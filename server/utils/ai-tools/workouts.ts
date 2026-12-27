@@ -1,3 +1,4 @@
+import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import { readAverageSpeed } from '../../../shared/units'
 import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
@@ -834,7 +835,10 @@ export const workoutTools = (
           }
           return { success: true, message: `Workout notes update prepared (${mode}).` }
         } catch (e: any) {
-          if (e.code === 'P2025' && attempt < 2) continue
+          if (e.code === 'P2025') {
+            if (mode === 'APPEND' && attempt < 2) continue
+            return refuseWrite({ error: SERVER_MESSAGES.structure_changed })
+          }
           return { error: `Failed to update notes: ${e.message}` }
         }
       }

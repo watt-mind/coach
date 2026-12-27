@@ -1,0 +1,52 @@
+import { it, expect, vi, beforeEach } from 'vitest'
+import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
+const { getById, update, create, planned, savePlan, search } = vi.hoisted(() => ({
+  getById: vi.fn(),
+  update: vi.fn(),
+  create: vi.fn(),
+  planned: vi.fn(),
+  savePlan: vi.fn(),
+  search: vi.fn(async () => [])
+}))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    getById,
+    update,
+    create,
+    getForUser: search,
+    count: async () => 0
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: { getById: planned }
+}))
+vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  updatePlannedWorkoutForUser: savePlan
+}))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn()
+}))
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: async () => false
+}))
+const tools = workoutTools('runner', 'America/Denver', { aiRequireToolApproval: true } as any)
+const conflict = { code: 'P2025', message: 'Record changed' }
+beforeEach(() => vi.resetAllMocks())
+it.each([true, false])(
+  'keeps a concurrent note edit instead of replacing it on retry (planned %s)',
+  async (isPlanned) => {
+    const read = isPlanned ? planned : getById
+    const write = isPlanned ? savePlan : update
+    const field = isPlanned ? 'description' : 'notes'
+    read.mockResolvedValueOnce({ [field]: 'Hills' }).mockResolvedValueOnce({ [field]: 'Knee pain' })
+    write.mockRejectedValueOnce(conflict).mockResolvedValueOnce({})
+    const result = await tools.update_workout_notes.execute!(
+      { workout_id: 'run', notes: 'Flat route', mode: 'REPLACE' },
+      {} as any
+    )
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(write).toHaveBeenCalledTimes(1)
+  }
+)
