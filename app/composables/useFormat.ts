@@ -144,7 +144,7 @@ export const useFormat = (zone?: Ref<string>) => {
       if (typeof value === 'string') {
         const trimmed = value.trim()
         if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
-          const normalized = trimmed.length === 5 ? `${trimmed}:00` : trimmed
+          const normalized = trimmed.replace(/^(\d):/, '0$1:')
           const locale = currentDateLocale()
           return format(new Date(`2000-01-01T${normalized}`), localizedPattern(formatStr, locale), {
             locale

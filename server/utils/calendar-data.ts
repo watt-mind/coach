@@ -5,6 +5,7 @@ import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getTssLoad, hasEditedTss } from '../../shared/training-load'
+import { formatPromptPace } from './ai-prompt-format'
 import { prisma } from './db'
 import { withoutClearedMetrics } from './cleared-legacy-metrics'
 import {
@@ -78,6 +79,7 @@ export async function getCalendarDataForUser(
     where: { id: userId },
     select: {
       timezone: true,
+      distanceUnits: true,
       weight: true,
       weightSourceMode: true,
       ftp: true,
@@ -617,14 +619,8 @@ export async function getCalendarDataForUser(
     let formattedOldValue = m.oldValue?.toString()
     let unit = ''
     if (m.type === 'THRESHOLD_PACE') {
-      const formatPace = (s: number) => {
-        const min = Math.floor(s / 60)
-        const sec = Math.round(s % 60)
-        return `${min}:${sec.toString().padStart(2, '0')}`
-      }
-      formattedValue = formatPace(m.value)
-      if (m.oldValue) formattedOldValue = formatPace(m.oldValue)
-      unit = '/km'
+      formattedValue = formatPromptPace(m.value, user?.distanceUnits)
+      if (m.oldValue != null) formattedOldValue = formatPromptPace(m.oldValue, user?.distanceUnits)
     } else if (m.type.includes('HR')) {
       unit = ' bpm'
     } else if (m.type === 'FTP') {

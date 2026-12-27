@@ -1,6 +1,7 @@
 import { willRetryTask, type TaskAttemptContext } from './task-retry'
 import { recoverInterruptedTelegramReplies, telegramQueueCutoff } from './telegram-recovery'
 import { prisma } from './db'
+import { answerText, chatAnswerLocale } from './chat/answer-texts'
 import { chatService } from './services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from './telegram'
 import { generateText, isStepCount } from 'ai'
@@ -264,7 +265,9 @@ async function answerMessage(
       provider: 'telegram',
       externalUserId: chatId
     },
-    include: { user: { select: { deactivatedAt: true } } }
+    include: {
+      user: { select: { deactivatedAt: true, uiLanguage: true, language: true, timezone: true } }
+    }
   })
 
   if (!integration) {
@@ -278,6 +281,7 @@ async function answerMessage(
   }
 
   const userId = integration.userId
+  const locale = chatAnswerLocale(integration.user)
 
   // 3. Process Chat
   await sendTelegramAction(chatId, 'typing')
@@ -309,15 +313,24 @@ async function answerMessage(
   let roomId: string
 
   if (shouldCreateNewRoom) {
-    const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    const timeStr = now.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    })
+    const formatTime = (timeZone: string) =>
+      new Intl.DateTimeFormat(locale, {
+        timeZone,
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(now)
+    let timestamp: string
+    try {
+      timestamp = formatTime(integration.user?.timezone || 'UTC')
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      timestamp = formatTime('UTC')
+    }
     const newRoom = await prisma.chatRoom.create({
       data: {
-        name: `Telegram Chat (${dateStr} ${timeStr})`,
+        name: `Telegram Chat (${timestamp})`,
         users: {
           create: { userId }
         }
@@ -334,16 +347,7 @@ async function answerMessage(
 
   // 4. Handle Authenticated Commands
   if (text === '/help') {
-    const helpText = [
-      '⚡ **Coach Watts Telegram Help**',
-      '',
-      '/help - Show this help message',
-      '/roominfo - Get the current chat room ID',
-      '/start - Restart or link your account',
-      '',
-      'Just send me a message to start chatting! I can help with training plans, nutrition, and analyzing your workouts.'
-    ].join('\n')
-    await reply(chatId, helpText, 'Markdown')
+    await reply(chatId, answerText(locale, 'telegram_help'), 'Markdown')
     return { status: 'help' }
   }
 

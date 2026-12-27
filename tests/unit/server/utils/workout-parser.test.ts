@@ -343,3 +343,22 @@ describe('a target in front of a heart rate range', () => {
     expect(step!.name).toBeFalsy()
   })
 })
+
+it.each(['Z2', 'Set 2', 'Zone 2'])('keeps %s separate from a pool length', (label) => {
+  const [step] = WorkoutParser.parseIntervalsICU('- ' + label + ' 400m', { workoutType: 'Swim' })
+  expect(step?.distance).toBe(400)
+})
+
+it.each(['1 500', '1 500', '1 500'])('reads a grouped pool distance of %s m', (amount) => {
+  const [step] = WorkoutParser.parseIntervalsICU(`- ${amount} m 1:55/100m`, { workoutType: 'Swim' })
+  expect(step?.distance).toBe(1500)
+})
+
+it.each(['1:30,5/100yd', '1:30.5/100 yards'])(
+  'keeps the pace of a typed yard set at %s',
+  (pace) => {
+    const [step] = WorkoutParser.parseIntervalsICU('- 200yd ' + pace, { workoutType: 'Swim' })
+    expect(step?.distance).toBe(182.88)
+    expect(step?.pace?.value).toBeCloseTo(91.44 / 90.5, 4)
+  }
+)

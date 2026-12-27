@@ -2,6 +2,7 @@ import {
   convertTemperature,
   convertElevation,
   LBS_TO_KG,
+  isAbsoluteSkinTemperature,
   usesImperialDistance
 } from '~/utils/metrics'
 
@@ -71,6 +72,13 @@ export function elevationInputToMeters(
 export interface BodyUnit {
   label: string
   factor: number
+  fahrenheit?: boolean
+}
+
+export function skinTemperatureUnit(temperatureUnits: Units): BodyUnit {
+  return temperatureUnits === 'Fahrenheit'
+    ? { label: '°F', factor: 5 / 9, fahrenheit: true }
+    : { label: '°C', factor: 1 }
 }
 
 export function bodyWeightUnit(weightUnits: string | null | undefined): BodyUnit {
@@ -81,14 +89,17 @@ export function bodyLengthUnit(heightUnits: string | null | undefined): BodyUnit
   return heightUnits === 'ft/in' ? { label: 'in', factor: 2.54 } : { label: 'cm', factor: 1 }
 }
 
-/** A stored measurement (kilograms or centimetres) in the unit that the athlete reads. */
+/** A stored measurement (kilograms, centimetres or degrees Celsius) in the unit that the athlete reads. */
 export function bodyValue(stored: number, unit: BodyUnit): number {
+  if (unit.fahrenheit)
+    return round(stored / unit.factor + (isAbsoluteSkinTemperature(stored) ? 32 : 0), 2)
   return unit.factor === 1 ? stored : round(stored / unit.factor, 1)
 }
 
 /** What to store for a measurement typed in that unit. */
 export function bodyValueToStored(value: number, unit: BodyUnit): number {
-  return unit.factor === 1 ? value : round(value * unit.factor, 2)
+  const offset = unit.fahrenheit && value >= 59 ? 32 : 0
+  return unit.factor === 1 ? value : round((value - offset) * unit.factor, 2)
 }
 
 /**

@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Gemiddelde hartslag tijdens de slaap.",
   "wellness_edit_sdnn_help": "SDNN-variabiliteit in milliseconden.",
   "wellness_edit_skin_temp": "Huidtemp.",
-  "wellness_edit_skin_temp_help": "Afwijking van de huidtemperatuur ten opzichte van de basiswaarde.",
+  "wellness_edit_skin_temp_help": "Vul je huidtemperatuur of de afwijking van je normale waarde in.",
   "wellness_edit_soreness": "Spierpijn",
   "wellness_edit_soreness_help": "Subjectieve schaal voor spierpijn (1-10).",
   "wellness_edit_spo2_help": "Zuurstofverzadiging van het bloed in procenten.",

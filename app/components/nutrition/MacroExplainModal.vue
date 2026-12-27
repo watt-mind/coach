@@ -15,7 +15,7 @@
           class="rounded-lg bg-muted p-3 text-sm text-default"
           data-testid="assumed-weight"
         >
-          {{ t('assumed_weight_note', { weight: formatNumber(weight, 1) }) }}
+          {{ t('assumed_weight_note', { weight: formatWeight(weight || 75) }) }}
           <NuxtLink to="/profile/settings?tab=basic" class="font-semibold text-primary underline">
             {{ t('assumed_weight_link') }}
           </NuxtLink>
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+  import { bodyWeightUnit } from '~/utils/display-units'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('nutrition')
@@ -98,6 +99,12 @@
   const DEFAULT_CARB_RANGES = { 1: [2.5, 4.0], 2: [4.5, 6.5], 3: [7.0, 10.0] } as const
 
   const userStore = useUserStore()
+  const { formatWeight } = useFormat()
+  function perWeight(gramsPerKg: number, trimZeros = false) {
+    const unit = bodyWeightUnit(userStore.profile?.weightUnits)
+    const amount = formatNumber(gramsPerKg * unit.factor, 2, { trimZeros })
+    return amount + (unit.label === 'lbs' ? ' g/lb' : ' g/kg')
+  }
   // Without a known weight the targets are calculated for a standard one.
   const weightAssumed = computed(() => Boolean(userStore.profile) && !userStore.currentWeightKg)
   const weightDescription = computed(() =>
@@ -151,7 +158,7 @@
       items.push({
         label: t.value('item_metabolic_baseline'),
         description: t.value('item_metabolic_baseline_desc', { state: props.fuelState }),
-        value: `${formatNumber(base, 2, { trimZeros: true })} g/kg`
+        value: perWeight(base, true)
       })
       items.push({
         label: t.value('item_sensitivity'),
@@ -206,7 +213,7 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_carbs_desc'),
-        value: `${formatNumber(finalGkg, 2)} g/kg`
+        value: perWeight(finalGkg)
       })
       items.push({
         label: t.value('item_energy'),
@@ -236,12 +243,12 @@
       items.push({
         label: t.value('item_muscle'),
         description: t.value('item_muscle_desc'),
-        value: `${formatNumber(s.baseProteinPerKg || 1.6, 2, { trimZeros: true })} g/kg`
+        value: perWeight(s.baseProteinPerKg || 1.6, true)
       })
       items.push({
         label: t.value('item_weight'),
         description: weightDescription.value,
-        value: `${formatNumber(w, 1)} kg`
+        value: formatWeight(w)
       })
       if (totalAllocation > 0) {
         items.push({
@@ -266,7 +273,7 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_desc'),
-        value: `${formatNumber(finalGkg, 2)} g/kg`
+        value: perWeight(finalGkg)
       })
       items.push({
         label: t.value('item_energy'),
@@ -296,12 +303,12 @@
       items.push({
         label: t.value('item_hormonal'),
         description: t.value('item_hormonal_desc'),
-        value: `${formatNumber(s.baseFatPerKg || 1.0, 2, { trimZeros: true })} g/kg`
+        value: perWeight(s.baseFatPerKg || 1.0, true)
       })
       items.push({
         label: t.value('item_weight'),
         description: weightDescription.value,
-        value: `${formatNumber(w, 1)} kg`
+        value: formatWeight(w)
       })
       if (totalAllocation > 0) {
         items.push({
@@ -326,7 +333,7 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_desc'),
-        value: `${formatNumber(finalGkg, 2)} g/kg`
+        value: perWeight(finalGkg)
       })
       items.push({
         label: t.value('item_energy'),

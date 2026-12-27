@@ -133,6 +133,8 @@
   } from 'chart.js'
   import {
     convertElevation,
+    convertVelocity,
+    getVelocityUnitLabel,
     getDistanceUnitLabel,
     getElevationUnitLabel,
     usesImperialDistance
@@ -244,7 +246,7 @@
         key: 'velocity',
         label: t.value('timeline_velocity'),
         color: chartColors.blue,
-        unit: 'm/s'
+        unit: getVelocityUnitLabel(distanceUnits.value)
       })
     }
     if (streamData.value.watts && streamData.value.watts.length > 0) {
@@ -433,7 +435,7 @@
     const numeric = Number(value)
     if (Number.isNaN(numeric)) return '-'
     if (metricKey === 'distance') return formatNumber(numeric, 2)
-    if (metricKey === 'temp') return formatNumber(numeric, 1)
+    if (metricKey === 'temp' || metricKey === 'velocity') return formatNumber(numeric, 1)
     return formatNumber(numeric)
   }
 
@@ -445,6 +447,11 @@
       const divisor = usesImperialDistance(distanceUnits.value) ? 1609.344 : 1000
       return rawDistance.map((value: unknown) =>
         typeof value === 'number' && Number.isFinite(value) ? value / divisor : value
+      )
+    }
+    if (metricKey === 'velocity') {
+      return (streamData.value.velocity || []).map((value: unknown) =>
+        typeof value === 'number' ? convertVelocity(value, distanceUnits.value) : value
       )
     }
     if (metricKey === 'altitude') {
@@ -595,7 +602,7 @@
               size: 12
             },
             callback: function (value: any) {
-              if (metricKey === 'distance' || metricKey === 'temp') {
+              if (metricKey === 'distance' || metricKey === 'temp' || metricKey === 'velocity') {
                 return formatNumber(value, 1)
               }
               return formatNumber(value)

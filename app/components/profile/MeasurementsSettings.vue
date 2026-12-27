@@ -79,9 +79,8 @@
             </div>
             <UInput
               v-else
-              v-model.number="value"
-              type="number"
-              step="0.1"
+              v-model="value"
+              inputmode="decimal"
               :placeholder="selectedValuePlaceholder"
               class="w-full"
             />
@@ -352,7 +351,7 @@
                 </template>
               </UInput>
             </div>
-            <UInput v-else v-model.number="editValue" type="number" step="0.1" class="w-full">
+            <UInput v-else v-model="editValue" inputmode="decimal" class="w-full">
               <template #trailing>
                 <span class="text-muted text-xs">
                   {{
@@ -410,6 +409,7 @@
   import { safeRandomUUID } from '~/utils/uuid'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { parseNumberInput } from '~/utils/number-format'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
 
   const { errorText } = useServerMessage()
@@ -488,7 +488,7 @@
 
   const selectedMetric = ref('waist')
   const customName = ref('')
-  const value = ref<number | null>(null)
+  const value = ref('')
   const customUnitKind = ref<'cm' | 'kg' | 'pct'>('cm')
   const notes = ref('')
   const historyMetricFilter = ref('all')
@@ -499,7 +499,7 @@
   const savingEdit = ref(false)
   const showEditModal = ref(false)
   const editingEntry = ref<any | null>(null)
-  const editValue = ref<number | null>(null)
+  const editValue = ref('')
   const editNotes = ref('')
   const heightFt = ref<number | null>(null)
   const heightIn = ref<number | null>(null)
@@ -508,7 +508,7 @@
   // What the edit form showed when it opened: rounded, so not the stored value
   let shownEditValue = ''
   const editedValueKey = () =>
-    JSON.stringify([editValue.value, editHeightFt.value, editHeightIn.value])
+    JSON.stringify([parseNumberInput(editValue.value), editHeightFt.value, editHeightIn.value])
   // Entered and shown in the athlete's timezone, which may differ from the browser's.
   const recordedAt = ref(toDateTimeLocalInput(new Date()))
   const defaultMetricOption = { label: 'Weight', value: 'weight', unit: 'kg' as const }
@@ -874,6 +874,7 @@
 
   async function saveMeasurement() {
     if (saving.value) return
+    const entered = parseNumberInput(value.value)
     const imperialHeight = selectedMetricCategory.value === 'height' && prefersImperialHeight.value
     const feet =
       heightFt.value == null || String(heightFt.value).trim() === '' ? 0 : Number(heightFt.value)
@@ -886,8 +887,7 @@
           feet < 0 ||
           inches < 0 ||
           feet * 12 + inches <= 0)) ||
-      (selectedMetricCategory.value === 'height' && !prefersImperialHeight.value && !value.value) ||
-      (selectedMetricCategory.value !== 'height' && !value.value)
+      (!imperialHeight && (!entered || !Number.isFinite(entered)))
     ) {
       toast.add({
         title: t.value('measurements_toast_missing_value_title'),
@@ -908,10 +908,9 @@
 
     saving.value = true
     try {
-      const canonicalValue =
-        selectedMetricCategory.value === 'height' && prefersImperialHeight.value
-          ? ftInToCm(heightFt.value || 0, heightIn.value || 0)
-          : fromDisplayValue(value.value || 0, buildMetricKey(), selectedUnit.value)
+      const canonicalValue = imperialHeight
+        ? ftInToCm(feet, inches)
+        : fromDisplayValue(entered!, buildMetricKey(), selectedUnit.value)
 
       const metricKey = buildMetricKey()
       const measuredAt = getUserDateFromLocal(
@@ -932,7 +931,7 @@
       })
       pendingEntry = { id: '', of: '' }
 
-      value.value = null
+      value.value = ''
       notes.value = ''
       customName.value = ''
       customUnitKind.value = 'cm'
@@ -994,9 +993,9 @@
       const { ft, in: inches } = cmToFtIn(entry.value)
       editHeightFt.value = ft
       editHeightIn.value = inches
-      editValue.value = null
+      editValue.value = ''
     } else {
-      editValue.value = toDisplayValue(entry.value, entry.metricKey, entry.unit)
+      editValue.value = String(toDisplayValue(entry.value, entry.metricKey, entry.unit))
       editHeightFt.value = null
       editHeightIn.value = null
     }
@@ -1005,13 +1004,13 @@
   }
 
   async function saveEdit() {
+    const entered = parseNumberInput(editValue.value)
+    const imperialHeight = editingEntry.value?.metricKey === 'height' && prefersImperialHeight.value
     if (
       !editingEntry.value ||
-      (editingEntry.value.metricKey === 'height'
-        ? prefersImperialHeight.value
-          ? editHeightFt.value == null && editHeightIn.value == null
-          : editValue.value == null
-        : editValue.value == null)
+      (imperialHeight
+        ? !Number(editHeightFt.value) && !Number(editHeightIn.value)
+        : !Number.isFinite(entered))
     ) {
       toast.add({
         title: t.value('measurements_toast_missing_value_title'),
@@ -1023,14 +1022,9 @@
 
     savingEdit.value = true
     try {
-      const nextValue =
-        editingEntry.value.metricKey === 'height' && prefersImperialHeight.value
-          ? ftInToCm(editHeightFt.value || 0, editHeightIn.value || 0)
-          : fromDisplayValue(
-              editValue.value || 0,
-              editingEntry.value.metricKey,
-              editingEntry.value.unit
-            )
+      const nextValue = imperialHeight
+        ? ftInToCm(Number(editHeightFt.value), Number(editHeightIn.value))
+        : fromDisplayValue(entered!, editingEntry.value.metricKey, editingEntry.value.unit)
       await $fetch<any, string & {}>(`/api/body-measurements/${editingEntry.value.id}`, {
         method: 'PATCH',
         body: {
