@@ -7,7 +7,12 @@
  * - TSB (Training Stress Balance) - CTL - ATL representing "Form"
  */
 import type { Prisma } from '@prisma/client'
-import { getStressScore, getStressScoreUnit, isOutOfTraining } from '../../shared/training-load'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  isOutOfTraining,
+  WORKOUT_LOAD_SELECT
+} from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { MAX_FITNESS, readIntervalsFitness } from './intervals-loads'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
@@ -319,12 +324,8 @@ export async function readIntervalsLoads(
 
 const LOAD_ROW_SELECT = {
   id: true,
-  source: true,
   date: true,
-  tss: true,
-  trainingLoad: true,
-  hrLoad: true,
-  trimp: true,
+  ...WORKOUT_LOAD_SELECT,
   ctl: true,
   atl: true
 } as const

@@ -136,6 +136,34 @@ describe('Training Stress Utils', () => {
   })
 
   describe('calculatePMCForDateRange', () => {
+    it.each([
+      { manuallyEditedFields: [], expected: 48 },
+      { manuallyEditedFields: ['tss'], expected: 0 }
+    ])(
+      'uses the selected Garmin load for $manuallyEditedFields',
+      async ({ manuallyEditedFields, expected }) => {
+        const row = {
+          id: 'ride',
+          date: new Date('2023-01-01T10:00:00Z'),
+          source: 'garmin',
+          tss: 0,
+          hrLoad: 48,
+          trimp: 60,
+          tssEstimate: null,
+          manuallyEditedFields
+        }
+        vi.mocked(prisma.workout.findMany).mockImplementationOnce(
+          ({ select }: any) =>
+            Promise.resolve([
+              Object.fromEntries(Object.entries(row).filter(([key]) => select[key]))
+            ]) as any
+        )
+        const day = new Date('2023-01-01')
+        const curve = await calculatePMCForDateRange(day, day, 'user1', 50, 50)
+        expect(curve[0]!.tss).toBe(expected)
+      }
+    )
+
     it('should calculate PMC correctly merging workouts and wellness', async () => {
       const userId = 'user1'
       const startDate = new Date('2023-01-01T00:00:00Z')

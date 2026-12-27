@@ -1,4 +1,4 @@
-import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { coveredDays } from '../../utils/report-period'
 
@@ -138,6 +138,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...report,
+    workouts: report.workouts.map((link) => ({ ...link, workout: withTssOrigin(link.workout) })),
     ...coveredDays(report.type, report.nutrition),
     template: accessibleTemplate,
     llmUsageId: llmUsage?.id,

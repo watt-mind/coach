@@ -55,9 +55,6 @@ export default defineEventHandler(async (event) => {
       id: true,
       type: true,
       durationSec: true,
-      source: true,
-      manuallyEditedFields: true,
-      tssEstimate: true,
       ...WORKOUT_LOAD_SELECT
     },
     orderBy: { date: 'desc' }

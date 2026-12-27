@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getUserTimezone, getStartOfLocalDateUTC, getEndOfLocalDateUTC } from '../../utils/date'
@@ -77,14 +78,11 @@ export default defineEventHandler(async (event) => {
         durationSec: true,
         distanceMeters: true,
         plannedWorkoutId: true,
-        tss: true,
-        trainingLoad: true,
-        hrLoad: true,
-        trimp: true
+        ...WORKOUT_LOAD_SELECT
       }
     })
 
-    return workouts
+    return workouts.map(withTssOrigin)
   } catch (error: any) {
     if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error fetching workouts by date:', error)

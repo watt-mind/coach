@@ -172,6 +172,7 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    ...(workout.tss === 0 && getStressScoreFields(workout)),
     ...(speed != null && { averageSpeed: speed }),
     ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
@@ -312,7 +313,6 @@ export const workoutTools = (
             date: true,
             title: true,
             type: true,
-            source: true,
             tags: true,
             durationSec: true,
             ...WORKOUT_LOAD_SELECT,
@@ -460,7 +460,7 @@ export const workoutTools = (
           select: {
             ...Object.fromEntries(COMPLETED_DETAIL_FIELDS.map((field) => [field, true])),
             date: true,
-            source: true,
+            ...WORKOUT_LOAD_SELECT,
             rawJson: true,
             // Thresholds that the sport settings don't have, as on the workout page
             user: { select: { ftp: true, lthr: true, maxHr: true } },

@@ -221,6 +221,9 @@ describe('check-in stream context', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true
         }
       })

@@ -55,6 +55,12 @@ describe('Training Metrics Utils', () => {
   })
 
   describe('calculateTSS', () => {
+    it('resolves an unedited provider zero before falling back to the plan', () => {
+      const ride = { source: 'garmin', tss: 0, hrLoad: 48, trimp: 60, plannedTss: 55 }
+      expect(calculateTSS({ ...ride, manuallyEditedFields: [] })).toBe(48)
+      expect(calculateTSS({ ...ride, manuallyEditedFields: ['tss'] })).toBe(0)
+    })
+
     it('should calculate TSS from fields in priority order', () => {
       expect(calculateTSS({ tss: 100, trimp: 50, plannedTss: 20 })).toBe(100)
       expect(calculateTSS({ hrLoad: 70, trimp: 50, plannedTss: 20 })).toBe(70)
@@ -289,6 +295,38 @@ describe('Training Metrics Utils', () => {
 
   describe('generateTrainingContext', () => {
     afterEach(() => vi.useRealTimers())
+
+    it('counts all rides but only averages known TSS, including an entered zero', async () => {
+      const ride = {
+        source: 'garmin',
+        tss: 0,
+        manuallyEditedFields: [],
+        type: 'Ride',
+        durationSec: 1800,
+        date: new Date('2023-01-02')
+      }
+      const rides = [
+        { ...ride, id: 'fallback', hrLoad: 48 },
+        { ...ride, id: 'entered', manuallyEditedFields: ['tss'] },
+        { ...ride, id: 'missing' },
+        { ...ride, id: 'trimp', trimp: 60 }
+      ]
+      vi.mocked(prisma.workout.findMany).mockResolvedValueOnce(rides as any)
+      const context = await generateTrainingContext(
+        'user1',
+        new Date('2023-01-01'),
+        new Date('2023-01-07')
+      )
+      expect(context.summary).toMatchObject({
+        totalWorkouts: 4,
+        totalTSS: 48,
+        avgTSS: 24,
+        totalTrimp: 60
+      })
+      expect(context.activityBreakdown).toMatchObject([
+        { count: 4, totalTSS: 48, avgTSS: 24, totalTrimp: 60 }
+      ])
+    })
 
     it('should generate comprehensive context', async () => {
       const userId = 'user1'

@@ -4,6 +4,7 @@ import { z } from 'zod/v3'
 import {
   getStressScore,
   getStressScoreUnit,
+  getStressScoreFields,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -102,7 +103,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       })
 
       const trimpWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TRIMP')
-      const tssWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TSS')
+      const tssWorkouts = workouts.filter((w) => getStressScoreFields(w).tss != null)
       const sumLoad = (list: typeof workouts) => list.reduce((sum, w) => sum + getStressScore(w), 0)
       const totalTSS = sumLoad(tssWorkouts)
 
@@ -207,10 +208,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           },
           select: {
             date: true,
-            tss: true,
-            trainingLoad: true,
-            hrLoad: true,
-            trimp: true,
+            ...WORKOUT_LOAD_SELECT,
             durationSec: true,
             type: true
           },

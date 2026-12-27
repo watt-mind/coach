@@ -155,6 +155,34 @@ describe('analysisTools', () => {
       })
     })
 
+    it('counts all rides but only averages known TSS, including an entered zero', async () => {
+      const ride = {
+        source: 'garmin',
+        tss: 0,
+        manuallyEditedFields: [],
+        type: 'Ride',
+        durationSec: 1800,
+        date: new Date('2023-01-02')
+      }
+      const rides = [
+        { ...ride, id: 'fallback', hrLoad: 48 },
+        { ...ride, id: 'entered', manuallyEditedFields: ['tss'] },
+        { ...ride, id: 'missing' },
+        { ...ride, id: 'trimp', trimp: 60 }
+      ]
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue(rides as any)
+      const result = await tools.analyze_training_load.execute(
+        { start_date: '2023-01-01' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({
+        total_workouts: 4,
+        total_tss: 48,
+        avg_tss: 24,
+        total_trimp: 60
+      })
+    })
+
     it('keeps TRIMP apart from TSS and returns the loads it names', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([{ trimp: 80 }, { tss: 50 }] as any)
       vi.mocked(getInitialPMCValues).mockResolvedValueOnce({ ctl: 40, atl: 50 })
@@ -502,6 +530,9 @@ describe('analysisTools', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true,
           durationSec: true,
           type: true
@@ -559,6 +590,9 @@ describe('analysisTools', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true,
           durationSec: true,
           type: true

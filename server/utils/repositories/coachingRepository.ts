@@ -373,9 +373,6 @@ export const coachingRepository = {
                 type: true,
                 durationSec: true,
                 ...WORKOUT_LOAD_SELECT,
-                source: true,
-                tssEstimate: true,
-                manuallyEditedFields: true,
                 overallScore: true,
                 plannedWorkoutId: true
               }

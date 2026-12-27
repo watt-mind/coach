@@ -1,6 +1,9 @@
 import {
+  WORKOUT_LOAD_SELECT,
+  getEffectiveTss,
   getStressScore,
   getStressScoreUnit,
+  getStressScoreFields,
   getTssLoad,
   isOutOfTraining
 } from '../../shared/training-load'
@@ -120,7 +123,7 @@ interface TrainingContext {
  * Calculate Training Stress Score using the same fallback logic as the frontend
  */
 export function calculateTSS(workout: any): number {
-  return workout.tss ?? (getStressScore(workout) || (workout.plannedTss ?? 0))
+  return getEffectiveTss(workout) ?? workout.plannedTss ?? 0
 }
 
 /**
@@ -366,10 +369,11 @@ function computeActivityBreakdownFromWorkouts(
   }>
 ): ActivityBreakdown[] {
   const breakdown = new Map<string, ActivityBreakdown>()
+  const tssCounts = new Map<string, number>()
 
   for (const workout of workouts) {
     const type = workout.type || 'Unknown'
-    const tss = getTssLoad(workout)
+    const { tss, trimp } = getStressScoreFields(workout)
 
     if (!breakdown.has(type)) {
       breakdown.set(type, {
@@ -387,13 +391,13 @@ function computeActivityBreakdownFromWorkouts(
     current.count++
     current.totalDuration += workout.durationSec
     current.totalDistance += workout.distanceMeters || 0
-    current.totalTSS += tss
-    current.totalTrimp = (current.totalTrimp ?? 0) + getStressScore(workout) - tss
-  }
-
-  // Calculate averages
-  for (const b of Array.from(breakdown.values())) {
-    b.avgTSS = b.count > 0 ? b.totalTSS / b.count : 0
+    if (tss != null) {
+      const count = (tssCounts.get(type) ?? 0) + 1
+      tssCounts.set(type, count)
+      current.totalTSS += tss
+      current.avgTSS = current.totalTSS / count
+    }
+    current.totalTrimp = (current.totalTrimp ?? 0) + (trimp ?? 0)
   }
 
   return Array.from(breakdown.values()).sort((a, b) => b.totalTSS - a.totalTSS)
@@ -418,10 +422,7 @@ export async function calculateActivityBreakdown(
       type: true,
       durationSec: true,
       distanceMeters: true,
-      tss: true,
-      trainingLoad: true,
-      hrLoad: true,
-      trimp: true
+      ...WORKOUT_LOAD_SELECT
     }
   })
 
@@ -559,10 +560,7 @@ export async function generateTrainingContext(
         date: true,
         durationSec: true,
         distanceMeters: true,
-        tss: true,
-        trainingLoad: true,
-        hrLoad: true,
-        trimp: true,
+        ...WORKOUT_LOAD_SELECT,
         ctl: true,
         atl: true,
         intensity: true,
@@ -587,7 +585,7 @@ export async function generateTrainingContext(
     totalTrimp: trimpWorkouts.reduce((sum, w) => sum + getStressScore(w), 0),
     avgTSS: 0
   }
-  const tssWorkoutCount = workouts.length - trimpWorkouts.length
+  const tssWorkoutCount = workouts.filter((w) => getStressScoreFields(w).tss != null).length
   summary.avgTSS = tssWorkoutCount > 0 ? summary.totalTSS / tssWorkoutCount : 0
 
   // The same values as the dashboard summary; without any stored loads they are unknown, not zero.

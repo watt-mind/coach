@@ -1,5 +1,6 @@
 import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../../utils/session'
+import { workoutTssSql } from '../../../utils/workout-load-sql'
 import { prisma } from '../../../utils/db'
 
 interface WorkoutSummaryRow {
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
         COUNT(*) FILTER (WHERE "isDuplicate" = false)::bigint AS total_workouts,
         COALESCE(SUM("distanceMeters") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_distance,
         COALESCE(SUM("durationSec") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_duration,
-        COALESCE(SUM("tss") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_tss,
+        COALESCE(SUM(${workoutTssSql}) FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_tss,
         COALESCE(SUM("kilojoules") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_kj,
         COUNT(*) FILTER (WHERE "isDuplicate" = false AND "aiAnalysisStatus" = 'COMPLETED')::bigint AS analyzed
       FROM "Workout"
