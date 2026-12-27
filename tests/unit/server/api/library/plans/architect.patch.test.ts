@@ -462,6 +462,50 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     })
     expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
   })
+
+  it('writes the recovery mark, distance and intensity of a copied week (CW-1505)', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.trainingWeek.create).mockResolvedValue({ id: 'week-new' } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+    const week = baseBlockPayload.weeks[0]
+
+    await handler({
+      params: { id: 'plan-attacker' },
+      body: {
+        revision: planRevision(attackerPlan as any),
+        blocks: [
+          {
+            ...baseBlockPayload,
+            weeks: [
+              week,
+              {
+                ...week,
+                id: 'temp-week-1',
+                weekNumber: 2,
+                isRecovery: true,
+                workouts: [
+                  {
+                    ...week.workouts[0],
+                    id: 'temp-workout-1',
+                    distanceMeters: 15000,
+                    workIntensity: 0.65
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+    expect(vi.mocked(prisma.trainingWeek.create).mock.lastCall![0].data).toMatchObject({
+      isRecovery: true
+    })
+    expect(vi.mocked(prisma.plannedWorkout.create).mock.lastCall![0].data).toMatchObject({
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+  })
 })
 
 describe('PATCH /api/library/plans/:id/architect library session uses', () => {

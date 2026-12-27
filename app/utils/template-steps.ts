@@ -1,6 +1,7 @@
 import { searchKey } from './search-key'
 import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
 import { paceToMps } from '#shared/pace-units'
+import { expandSportTypes } from '#shared/sport-family'
 import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
 import {
   destinationAllowsExport,
@@ -8,6 +9,7 @@ import {
   normalizeWorkoutSport
 } from '#shared/workout-support-matrix'
 import { getCanonicalActivityType } from '~/utils/activity-types'
+import { plannedWorkoutView } from '~/utils/planned-workout-view'
 import {
   getStepMetric,
   getTargetForMetric,
@@ -320,9 +322,31 @@ export function setStepPercent(
   )
 }
 
-/** A type saved as "Gym" or "Cycling" is found under Weight Training or Ride. */
+/**
+ * The parts of a structure that do not fit a new type: exercises and intervals cannot be turned
+ * into each other.
+ */
+export function structureKeysDroppedBySport(
+  structure: any,
+  from: string | null | undefined,
+  to: string | null | undefined
+): Array<'steps' | 'blocks' | 'exercises'> {
+  const sport = normalizeWorkoutSport(to)
+  let keys: Array<'steps' | 'blocks' | 'exercises'> = []
+  if (sport === 'strength') {
+    if (plannedWorkoutView(from, structure) !== 'strength') keys = ['steps']
+  } else if (['ride', 'run', 'swim'].includes(sport)) {
+    keys = ['blocks', 'exercises']
+  }
+  return keys.filter((key) => structure?.[key]?.length)
+}
+
+/**
+ * A type saved as "Gym" or "Cycling" is found under Weight Training or Ride, and a virtual or trail
+ * variant under its sport.
+ */
 export function matchesTemplateType(type: string | null | undefined, selected: string) {
-  return getCanonicalActivityType(type || '') === selected
+  return expandSportTypes([selected]).includes(getCanonicalActivityType(type || ''))
 }
 
 /** `label` is the name that the list shows for the type. */
