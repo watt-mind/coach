@@ -1441,7 +1441,8 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
               start: Number(target.range.start) || 0,
               end: Number(target.range.end) || 0
             },
-            units: target.units
+            units: target.units,
+            ...(typeof target.ramp === 'boolean' && { ramp: target.ramp })
           }
         }
         if (target.start !== undefined && target.end !== undefined) {
@@ -1450,7 +1451,8 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
               start: Number(target.start) || 0,
               end: Number(target.end) || 0
             },
-            units: target.units
+            units: target.units,
+            ...(typeof target.ramp === 'boolean' && { ramp: target.ramp })
           }
         }
         if (target.value !== undefined) {

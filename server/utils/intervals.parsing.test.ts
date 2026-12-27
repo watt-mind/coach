@@ -396,3 +396,13 @@ it('keeps the original event intact when normalizing nested workout targets twic
   expect(first.rawJson).toEqual(original)
   expect(event).toEqual(original)
 })
+
+it('keeps target-level ramp flags on the way back from Intervals', () => {
+  const power = { range: { start: 100, end: 200 }, units: 'w', ramp: true }
+  const event = createEvent([{ duration: 300, power }])
+  const { structuredWorkout } = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  expect(structuredWorkout!.steps[0].power).toEqual(power)
+  expect(
+    WorkoutConverter.toERG({ title: 'Build', description: '', steps: structuredWorkout!.steps })
+  ).toContain('0.00\t100\r\n5.00\t200')
+})
