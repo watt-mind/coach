@@ -1057,3 +1057,9 @@ it.each(['0% 80% Pace', '80% Pace 0%'])('keeps the pace beside zero power in %s'
     pace: { relativeToThreshold: { min: 0.8, max: 0.8 } }, power: { value: 0 }
   })
 })
+
+it('leaves a 0% incline in the cue without prescribing power', () => {
+  const [step] = WorkoutParser.parseIntervalsICU('- 10m 0% incline', { workoutType: 'Run' })
+  expect(step?.power).toBeUndefined()
+  expect(step?.name).toBe('0% incline')
+})

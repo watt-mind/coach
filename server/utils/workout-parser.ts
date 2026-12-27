@@ -307,6 +307,9 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
         /(?<![\d.])(\d+(?:\.\d+)?)(?:(\s*[-–]\s*)(\d+(?:\.\d+)?))?(\s*)(%|(?:w(?:atts?)?|bpm|rpm)(?![a-z/]))/gi,
         (token, start, dash, end, space, unit, offset: number, line: string) => {
           const kind = unit[0].toLowerCase()
+          if (kind === '%' && !end && Number(start) === 0 && /^\s*(incline|grade|gradient)\b/i.test(line.slice(offset + token.length))) {
+            return protectNameTargets(token, false)
+          }
           if (seen.has(kind)) return token
           // "6.5 %" is a grade, and so is "6.5%" with a "90%" on the line, which goes before "80 %".
           const isGrade = kind === '%' && Number(end ?? start) < 20 && start !== '0'
