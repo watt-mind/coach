@@ -820,6 +820,16 @@ describe('generate structured workout FTP handling', () => {
     await expect(run()).resolves.toMatchObject({ success: false, stale: true })
   })
 
+  it('keeps strict RPE targeting in a cycling prompt without an FTP', async () => {
+    mocks.sportSettings.mockResolvedValue({
+      ftp: null,
+      targetPolicy: { primaryMetric: 'rpe', strictPrimary: true }
+    })
+    returns(ride(active({ rpe: 6 })))
+    await run()
+    expect(prompts()[0]).not.toMatch(/% FTP|power targets only as percent/i)
+  })
+
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {
     returns(ride(active({ power: { value: 0.7, units: '%' } })))
 

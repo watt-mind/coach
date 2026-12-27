@@ -296,7 +296,11 @@ export function buildSportSpecificInstructions(params: {
     const targets =
       params.primaryMetric === 'heartRate'
         ? 'Use heart rate targets for work and recovery. Do not require a power meter.'
-        : 'Use % FTP for power (0.95 = 95%), power.units="%". Use power ramps (start/end) for warmup/cooldown when appropriate.'
+        : params.primaryMetric === 'rpe'
+          ? 'Use RPE targets for work and recovery.'
+          : params.primaryMetric === 'pace'
+            ? 'Use pace targets for work and recovery.'
+            : 'Use % FTP for power (0.95 = 95%), power.units="%". Use power ramps (start/end) for warmup/cooldown when appropriate.'
     return `FOR CYCLING:
 - ${targets}
 - Include cadence (RPM) on every step; vary cadence on focus steps.
@@ -405,7 +409,7 @@ export function buildDraftOutputRules(params: { preserveExistingStructure: boole
 - Use ONE \`target\` object per step, never multiple metric objects.
 - \`target.metric\` must be one of: power, heartRate, pace, rpe.
 - Use \`target.units\` from: %, w, bpm, LTHR, Pace, /km.
-- Percentages use decimal fractions (0.80 LTHR, 0.95 FTP).
+- Percentages use decimal fractions (0.80 = 80%).
 - Use \`durationSeconds\` for timed steps; \`distanceMeters\` when distance is central.
 - Use nested \`steps\` plus \`reps\` for repeats. Interval repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work steps (e.g. Rest steps or explicit restSeconds).
 - Every step needs a clear purpose and \`intent\`.

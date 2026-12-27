@@ -322,3 +322,22 @@ it('does not require power ramps on a heart rate only ride', () => {
   }
   expect(buildSportSpecificInstructions(options)).not.toMatch(/FTP|power ramps/i)
 })
+
+it.each(['rpe', 'pace'] as const)(
+  'avoids FTP prescriptions when a ride requires %s',
+  (primaryMetric) => {
+    const policy = normalizeTargetPolicy({ primaryMetric, strictPrimary: true })
+    const targetFormatPolicy = normalizeTargetFormatPolicy(null)
+    const rules = buildSportSpecificInstructions({
+      workoutType: 'Ride',
+      primaryMetric,
+      targetFormatPolicy,
+      steadyTargetStyleRule: ''
+    })
+    expect(rules).toMatch(new RegExp(primaryMetric, 'i'))
+    expect(rules).not.toMatch(/FTP|power ramps/i)
+    expect(formatCompactTargetingBlock(policy, targetFormatPolicy, primaryMetric)).not.toContain(
+      '% FTP'
+    )
+  }
+)

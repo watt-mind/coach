@@ -55,6 +55,7 @@ import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
   formatCompactTargetingBlock,
+  requiresPaceOrRpe,
   STEP_INTENTS,
   applyTargetPolicyToStep,
   applyTargetFormatPolicyToStep,
@@ -1069,7 +1070,7 @@ export async function runGenerateStructuredWorkout(
 DURATION: ${durationMinutes} minutes
 INTENSITY: ${workout.workIntensity || 'Moderate'}
 DESCRIPTION: ${workout.description || 'No specific description'}
-USER FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
+${requiresPaceOrRpe(targetPolicy) ? '' : `USER FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}`}
 USER LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 TYPE: ${workout.type}
 PREFERRED LANGUAGE: ${language} (all text fields must use this language)
@@ -1157,7 +1158,9 @@ OUTPUT JSON matching the schema.`
           timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS
         })
         const attemptPrompt =
-          !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
+          !ftp && !requiresPaceOrRpe(targetPolicy) && attempt > 1
+            ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}`
+            : promptForAttempt
         const counted: boolean = !hasCountedCall
         const usageTracking = {
           counted,

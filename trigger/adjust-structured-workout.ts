@@ -30,6 +30,7 @@ import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
   formatCompactTargetingBlock,
+  requiresPaceOrRpe,
   STEP_INTENTS,
   applyTargetPolicyToStep,
   applyTargetFormatPolicyToStep,
@@ -967,7 +968,7 @@ USER PROFILE:
 ${formatAthleteIdentity(workout.user)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${workout.user.sex || 'Unknown'}
-- FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
+${requiresPaceOrRpe(targetPolicy) ? '' : `- FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}`}
 - LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 - Distance units: ${formatPromptDistanceUnitRule(workout.user.distanceUnits)}
 
@@ -1061,7 +1062,9 @@ OUTPUT JSON matching the schema.`
           }
         }
         const attemptPrompt =
-          !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
+          !ftp && !requiresPaceOrRpe(targetPolicy) && attempt > 1
+            ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}`
+            : promptForAttempt
         if (generatorMode === 'draft_json_v1') {
           const draft = await generateStructuredAnalysis(
             attemptPrompt,
