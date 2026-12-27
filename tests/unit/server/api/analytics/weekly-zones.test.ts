@@ -69,6 +69,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('uses the shared five-second clock up to the last heart rate sample', async () => {
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date() }])
+  mocks.findSeries.mockResolvedValue(
+    new Map([
+      [
+        'ride',
+        { time: Array.from({ length: 721 }, (_, i) => 5 * i), heartrate: Array(720).fill(120) }
+      ]
+    ])
+  )
+  expect((await handler(event)).weeks.at(-1)!.hrZones[0]).toBeCloseTo(1)
+})
+
 describe('weekly zones local-day upper bound', () => {
   const cases = [
     ['UTC', '2026-11-11T12:00:00Z', '2026-11-11T09:00:00Z', '2026-11-11T23:59:59.999Z'],
