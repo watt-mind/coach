@@ -3,7 +3,7 @@ import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
 import {
-  getStressScore,
+  getEffectiveTss,
   getStressScoreUnit,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
@@ -207,6 +207,9 @@ export async function buildAthleteContext(
         normalizedPower: true,
         averageHr: true,
         ...WORKOUT_LOAD_SELECT,
+        source: true,
+        manuallyEditedFields: true,
+        tssEstimate: true,
         intensity: true,
         rpe: true,
         feel: true,
@@ -539,8 +542,8 @@ export async function buildAthleteContext(
       if (workout.distanceMeters)
         athleteContext += ` | Distance: ${formatPromptDistance(workout.distanceMeters, userProfile?.distanceUnits)}`
       if (workout.averageWatts) athleteContext += ` | Avg Power: ${workout.averageWatts}W`
-      const load = getStressScore(workout)
-      if (load > 0) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
+      const load = getEffectiveTss(workout)
+      if (load != null) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 

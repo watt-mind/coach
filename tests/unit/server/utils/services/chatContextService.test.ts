@@ -145,6 +145,18 @@ describe('chatContextService', () => {
     expect(result.context).not.toContain('**Nickname**')
   })
 
+  it('keeps entered zero stress in recent chat context and omits provider zeros', async () => {
+    const { workoutRepository } =
+      await import('../../../../../server/utils/repositories/workoutRepository')
+    const ride = { id: 'w', date: new Date(), durationSec: 3600, tss: 0, source: 'garmin' }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { ...ride, manuallyEditedFields: ['tss'] },
+      { ...ride, id: 'w2', manuallyEditedFields: [] }
+    ] as any)
+    const { context } = await buildAthleteContext(userId)
+    expect(context.match(/Duration: 60 min \| TSS: 0/g)).toHaveLength(1)
+  })
+
   it('reports sleep recorded only in seconds', async () => {
     const { wellnessRepository } =
       await import('../../../../../server/utils/repositories/wellnessRepository')
