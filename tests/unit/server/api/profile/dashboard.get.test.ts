@@ -110,6 +110,18 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
   })
 
+  it('excludes hidden copies from the latest workout date', async () => {
+    await (
+      await getHandler()
+    )({} as any)
+    expect(prisma.workout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ isDuplicate: false }),
+        select: { date: true }
+      })
+    )
+  })
+
   it('fills only missing readings from daily metrics for the same day', async () => {
     const date = new Date('2026-07-21')
     vi.mocked(prisma.wellness.findFirst).mockResolvedValue({

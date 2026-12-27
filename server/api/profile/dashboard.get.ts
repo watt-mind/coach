@@ -219,7 +219,7 @@ export default defineEventHandler(async (event) => {
       nutritionRepository.count(user.id),
       wellnessRepository.count(user.id),
       prisma.workout.findFirst({
-        where: { userId: user.id },
+        where: { userId: user.id, isDuplicate: false },
         orderBy: { date: 'desc' },
         select: { date: true }
       }),
