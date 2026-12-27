@@ -9,6 +9,7 @@ import {
   splitPaceTarget,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
+import { sportFamily } from '../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -95,10 +96,13 @@ function computeFormerMetrics(structure: unknown, targeting: Targeting) {
   const { powerZones } = targeting.refs as { powerZones?: unknown[] }
   // An empty zone at the end leaves the one before it without a cap.
   const refs = { ...targeting.refs, ...(powerZones?.length && { powerZones: [...powerZones, {}] }) }
+  const family = sportFamily(targeting.workoutType)
+  // Walks and hikes used the running defaults for untargeted work, warm-ups and recovery.
+  const workoutType = family === 'Walk' || family === 'Hike' ? 'Run' : targeting.workoutType
   const marked = markImportedLengths(structure as any)
   return computeStructuredWorkoutMetrics(
     { ...marked, steps: marked.steps.map(formerStep) },
-    { ...targeting, refs }
+    { ...targeting, refs, workoutType }
   )
 }
 
