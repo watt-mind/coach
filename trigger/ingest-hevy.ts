@@ -12,6 +12,7 @@ import {
 } from '../server/utils/outdated-adherence'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
+import { lockImportedWorkout } from './utils/lock-imported-workout'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -125,26 +126,6 @@ export const ingestHevyTask = task({
             continue
           }
 
-          // Check if workout exists to optimize "incremental" sync
-          const existingWorkout = await prisma.workout.findUnique({
-            where: {
-              userId_source_externalId: {
-                userId,
-                source: 'hevy',
-                externalId: hevyWorkout.id
-              }
-            }
-          })
-
-          if (existingWorkout && !fullSync) {
-            // If we found an existing workout and not doing full sync, we might stop
-            // But Hevy sort is by date desc? Usually API default.
-            // Let's assume date desc.
-            // keepFetching = false
-            // break
-            // Actually, safe to just update.
-          }
-
           // Handle Exercises & Sets
           const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []
 
@@ -232,41 +213,48 @@ export const ingestHevyTask = task({
           }
 
           const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-          // New sets can outdate only a comparison with a plan or an analysis
-          const storedSets =
-            existingWorkout?.plannedWorkoutId || existingWorkout?.aiAnalysis
-              ? await readRecordedSets(existingWorkout.id)
-              : null
-          let haveSetsChanged = false
 
           // 3. Save the workout, its exercises and what that outdates in one step, so a failure
           // can't leave half of them
-          const workout = await prisma.$transaction(async (tx) => {
-            // First, as in a merge of copies: that one locks the sets before this workout
-            await lockUser(tx, userId)
-            const workout = await tx.workout.upsert({
-              where: {
-                userId_source_externalId: {
-                  userId,
-                  source: 'hevy',
-                  externalId: normalized.externalId
-                }
-              },
-              // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-              update: keepManualEdits(
-                { ...normalized, ...importedStrengthLoad(normalized.durationSec, existingWorkout) },
-                existingWorkout
-              ),
-              create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
-            })
-            await discardAdherenceIfRemeasured(existingWorkout, workout, tx)
-            await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
-            for (const data of exercises) {
-              await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
-            }
-            haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
-            return workout
-          }, USER_LOCK_TRANSACTION)
+          const { workout, existingWorkout, haveSetsChanged } = await prisma.$transaction(
+            async (tx) => {
+              // First, as in a merge of copies: that one locks the sets before this workout
+              await lockUser(tx, userId)
+              // Held until the commit, so that no correction is saved between reading and writing
+              const existingWorkout = await lockImportedWorkout(tx, userId, 'hevy', hevyWorkout.id)
+              // New sets can outdate only a comparison with a plan or an analysis
+              const storedSets =
+                existingWorkout?.plannedWorkoutId || existingWorkout?.aiAnalysis
+                  ? await readRecordedSets(existingWorkout.id, tx)
+                  : null
+              const workout = await tx.workout.upsert({
+                where: {
+                  userId_source_externalId: {
+                    userId,
+                    source: 'hevy',
+                    externalId: normalized.externalId
+                  }
+                },
+                // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
+                update: keepManualEdits(
+                  {
+                    ...normalized,
+                    ...importedStrengthLoad(normalized.durationSec, existingWorkout)
+                  },
+                  existingWorkout
+                ),
+                create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
+              })
+              await discardAdherenceIfRemeasured(existingWorkout, workout, tx)
+              await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
+              for (const data of exercises) {
+                await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
+              }
+              const haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+              return { workout, existingWorkout, haveSetsChanged }
+            },
+            USER_LOCK_TRANSACTION
+          )
           await workoutRepository.markAnalysisOutdatedIfRemeasured(
             existingWorkout,
             workout,

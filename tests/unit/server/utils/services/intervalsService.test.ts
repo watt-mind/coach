@@ -1090,6 +1090,25 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     expect(prisma.workout.update).toHaveBeenCalledBefore(vi.mocked(workoutStreamRepository.upsert))
   })
 
+  it('leaves an elevation gain that was corrected after the workout was read', async () => {
+    mockStreams([130, 150], [100, 200])
+    const stored = { type: 'Ride', averageWatts: 200, maxWatts: 200, normalizedPower: 210 }
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
+      // Only the read in the saving transaction sees the correction
+      Object.keys(args.select ?? {}).join() === 'manuallyEditedFields'
+        ? { manuallyEditedFields: ['elevationGain'] }
+        : { ...stored, elevationGain: 0, manuallyEditedFields: [] }) as any)
+    vi.mocked(computeElevationGainFromAltitudeStream).mockReturnValueOnce(100)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    for (const [args] of vi.mocked(prisma.workout.update).mock.calls) {
+      expect(args.data).not.toHaveProperty('elevationGain')
+    }
+    expect(prisma.workout.update).toHaveBeenCalled()
+  })
+
   it.each([
     [{ tss: 36, tssEstimate: 36 }, 1],
     [{ tss: null, tssEstimate: null }, 1],
