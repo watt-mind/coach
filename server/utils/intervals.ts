@@ -1570,11 +1570,12 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
     // Cadence
     // Intervals often returns { value: 90, units: 'rpm' } or { start: 80, end: 90, units: 'rpm' }
     if (step.cadence && typeof step.cadence === 'object') {
-      if (step.cadence.value !== undefined) {
+      const { start, end } = step.cadence.range ?? step.cadence
+      if (Number(start) > 0 && Number(end) > 0) {
+        step.cadenceRange = { start: Number(start), end: Number(end) }
+        step.cadence = Math.round((Number(start) + Number(end)) / 2)
+      } else if (step.cadence.value !== undefined) {
         step.cadence = step.cadence.value
-      } else if (step.cadence.start !== undefined && step.cadence.end !== undefined) {
-        // Average the range for a single value representation
-        step.cadence = Math.round((step.cadence.start + step.cadence.end) / 2)
       } else {
         // Fallback: If we can't parse it, better to delete it than crash UI with object
         delete step.cadence

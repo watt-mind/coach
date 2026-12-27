@@ -227,7 +227,14 @@ function collectMetricCandidates(
     candidates.push({ kind: 'PACE', targetValue: pace.value })
   }
 
-  if (cadence != null) {
+  if (step.cadenceRange) {
+    const { start, end } = step.cadenceRange
+    candidates.push({
+      kind: 'CADENCE',
+      targetValueLow: Math.min(start, end),
+      targetValueHigh: Math.max(start, end)
+    })
+  } else if (cadence != null) {
     candidates.push({ kind: 'CADENCE', targetValue: cadence })
   }
 

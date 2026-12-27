@@ -161,3 +161,14 @@ it('writes running cadence per leg and reads it back in steps per minute', async
   expect([low, high]).toEqual([88, 92])
   expect(toCanonicalCadence((low + high) / 2, true)).toBe(180)
 })
+
+it('writes the actual cadence range instead of a window around the midpoint', async () => {
+  const fit = await decode('Ride', [
+    { type: 'Active', durationSeconds: 60, cadenceRange: { start: 75, end: 95 } }
+  ])
+  expect(fit.workout_step).toMatchObject({
+    target_type: 'cadence',
+    custom_target_value_low: 75,
+    custom_target_value_high: 95
+  })
+})

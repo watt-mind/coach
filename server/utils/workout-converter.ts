@@ -45,6 +45,7 @@ interface WorkoutStep {
   }
   rpe?: number
   cadence?: number
+  cadenceRange?: { start: number; end: number }
   primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
   name?: string
   stroke?: string
@@ -709,8 +710,13 @@ export const WorkoutConverter = {
         const running = isRunningCadenceFamily(workout.type)
         const cadence = Math.round(step.cadence / (running ? 2 : 1))
         const tolerance = running ? 2 : 5
-        customTargetValueLow = Math.max(0, cadence - tolerance)
-        customTargetValueHigh = cadence + tolerance
+        const range = step.cadenceRange
+        customTargetValueLow = range
+          ? Math.round(Math.min(range.start, range.end) / (running ? 2 : 1))
+          : Math.max(0, cadence - tolerance)
+        customTargetValueHigh = range
+          ? Math.round(Math.max(range.start, range.end) / (running ? 2 : 1))
+          : cadence + tolerance
       }
 
       const length = prescribedStepLength(step, workout.type)
@@ -1671,7 +1677,9 @@ export const WorkoutConverter = {
         if (lengthStr && !isLengthFirst) line += ` ${lengthStr}`
 
         if (intensityStr) line += ` ${intensityStr}`
-        if (step.cadence) line += ` ${step.cadence}rpm`
+        if (workout.exactTargets && step.cadenceRange) {
+          line += ` ${step.cadenceRange.start}-${step.cadenceRange.end}rpm`
+        } else if (step.cadence) line += ` ${step.cadence}rpm`
         // The editor would lose them. Other readers get them as words of the name.
         if (isSwim && workout.exactTargets) {
           const plain = (word: unknown) =>

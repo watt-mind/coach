@@ -951,3 +951,21 @@ it('keeps a descending heart rate ramp in beats per minute', () => {
   expect(second.structure.steps[0].heartRate).toEqual(first.structure.steps[0].heartRate)
   expect(second.structure.steps[0].heartRate.ramp).toBe(true)
 })
+
+it('retains the cadence bounds from text and from Intervals', () => {
+  const cue = '- Spin 1m 50% 75-85rpm'
+  const { structure } = save('Ride', cue, settings)
+  const range = { start: 75, end: 85 }
+  expect(structure.steps[0]).toMatchObject({ name: 'Spin', cadence: 80, cadenceRange: range })
+  expect(editorText('Ride', structure, settings, true)).toBe(cue)
+  for (const cadence of [range, { range }]) {
+    const imported = importWorkout('Ride', [{ duration: 60, cadence }])
+    expect(imported.steps[0]).toMatchObject({ cadence: 80, cadenceRange: range })
+  }
+  const [watch] = garminSteps(
+    'Ride',
+    { steps: [{ type: 'Active', durationSeconds: 60, cadenceRange: { start: 75, end: 95 } }] },
+    settings
+  )
+  expect(watch).toMatchObject({ targetValueLow: 75, targetValueHigh: 95 })
+})

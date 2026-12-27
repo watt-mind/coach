@@ -26,6 +26,7 @@ export interface ParsedWorkoutStep {
     units?: string
   }
   cadence?: number
+  cadenceRange?: { start: number; end: number }
   rpe?: number
   /** Only where the text tells which of two targets goes first. */
   primaryTarget?: 'rpe'
@@ -555,9 +556,12 @@ export const WorkoutParser = {
     }
 
     // 1. Extract Cadence: "90rpm"
-    const rpmMatch = text.match(/(\d+)\s*rpm/i)
+    const rpmMatch = text.match(/(\d+)(?:\s*[-–]\s*(\d+))?\s*rpm/i)
     if (rpmMatch) {
-      step.cadence = parseInt(rpmMatch[1] || '0', 10)
+      const start = Number(rpmMatch[1])
+      const end = Number(rpmMatch[2] ?? start)
+      step.cadence = Math.round((start + end) / 2)
+      if (rpmMatch[2]) step.cadenceRange = { start, end }
       text = text.replace(rpmMatch[0], '').trim()
     }
 
