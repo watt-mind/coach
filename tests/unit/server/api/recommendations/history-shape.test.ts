@@ -254,3 +254,20 @@ describe('the list of cards', () => {
     )
   })
 })
+
+it('answers with the rating of the action plan beside that of the recommendation', async () => {
+  repository.findById.mockResolvedValue({
+    ...stored(null),
+    llmUsageId: 'usage-1',
+    implementationGuide: { steps: [], llmUsageId: 'usage-2' }
+  })
+  prismaMock.llmUsage.findMany.mockResolvedValueOnce([
+    { id: 'usage-1', feedback: 'THUMBS_UP', feedbackText: null },
+    { id: 'usage-2', feedback: 'THUMBS_DOWN', feedbackText: 'Too long' }
+  ])
+
+  expect(await load.detail()).toMatchObject({
+    feedback: 'THUMBS_UP',
+    implementationGuide: { steps: [], feedback: 'THUMBS_DOWN', feedbackText: 'Too long' }
+  })
+})

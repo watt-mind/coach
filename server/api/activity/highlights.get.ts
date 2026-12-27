@@ -17,8 +17,6 @@ import {
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { sportTypeFilter } from '../../../shared/sport-family'
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000
-
 defineRouteMeta({
   openAPI: {
     tags: ['Activity'],
@@ -110,6 +108,10 @@ export default defineEventHandler(async (event) => {
   // Calendar days of the athlete with today as one of them: 7 against 42
   const acuteStartDate = getStartOfDaysAgoUTC(timezone, 6)
   const chronicStartDate = getStartOfDaysAgoUTC(timezone, 41)
+  // Local midnights, as a clock change makes a week an hour longer or shorter
+  const weekStarts = [41, 34, 27, 20, 13, 6].map((daysAgo) =>
+    getStartOfDaysAgoUTC(timezone, daysAgo)
+  )
   const unionStartDate = startDate < chronicStartDate ? startDate : chronicStartDate
 
   // Single lean query covering period, acute (7d), and chronic (42d) windows.
@@ -151,7 +153,7 @@ export default defineEventHandler(async (event) => {
     }
     if (workoutDate >= chronicStartDate) {
       chronicStressSum += stress
-      recordedWeeks.add(Math.floor((workoutDate.getTime() - chronicStartDate.getTime()) / WEEK_MS))
+      recordedWeeks.add(weekStarts.filter((start) => workoutDate >= start).length)
     }
   }
 

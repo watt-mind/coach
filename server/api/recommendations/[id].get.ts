@@ -37,6 +37,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Recommendation not found' })
   }
 
-  const [rated] = await withRatings(user.id, [rec])
-  return { ...rated, ...toRecommendationResponse(rec) }
+  const guide = rec.implementationGuide as { llmUsageId?: string } | null
+  // The action plan comes from an AI call of its own, with its own rating.
+  const [rated, ratedGuide] = await withRatings<{ llmUsageId: string | null }>(user.id, [
+    rec,
+    { ...guide, llmUsageId: guide?.llmUsageId ?? null }
+  ])
+  return {
+    ...rated,
+    ...toRecommendationResponse(rec),
+    ...(guide?.llmUsageId && { implementationGuide: ratedGuide })
+  }
 })

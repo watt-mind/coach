@@ -526,6 +526,11 @@ describe('athlete profile without the data for a score', () => {
     })
   })
 
+  it('does not ask for recovery patterns without recovery data', async () => {
+    await run()
+    expect(mocks.generate.mock.calls[0]![0]).not.toContain('Recovery patterns')
+  })
+
   it('asks for it when a workout recorded both', async () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
       { ...workout, type: 'Ride', averageHr: 140, averageWatts: 200 }

@@ -248,7 +248,11 @@
                     v-if="rec.implementationGuide.llmUsageId"
                     class="flex justify-end px-1 pt-2 border-t border-default"
                   >
-                    <AiFeedback :llm-usage-id="rec.implementationGuide.llmUsageId" />
+                    <AiFeedback
+                      :llm-usage-id="rec.implementationGuide.llmUsageId"
+                      :initial-feedback="rec.implementationGuide.feedback"
+                      :initial-feedback-text="rec.implementationGuide.feedbackText"
+                    />
                   </div>
                 </div>
               </div>
