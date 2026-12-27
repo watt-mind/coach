@@ -141,3 +141,12 @@ it('writes UTF-8 workout and step names without splitting an emoji at the byte l
   expect(decoded.workout?.wkt_name).toBe('Vélo 🚴')
   expect(decoded.workout_step?.wkt_step_name).toBe('Échauffement')
 })
+
+it('exports a cadence-only step as a cadence target', async () => {
+  const fit = await decode('Ride', [{ type: 'Active', durationSeconds: 30, cadence: 95 }])
+  expect(fit.workout_step).toMatchObject({
+    target_type: 'cadence',
+    custom_target_value_low: 90,
+    custom_target_value_high: 100
+  })
+})

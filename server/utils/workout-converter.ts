@@ -656,7 +656,7 @@ export const WorkoutConverter = {
       // BUT for workout steps, we define intensity target.
       // target_type: 0 (speed), 1 (heart_rate), 2 (open), 3 (cadence), 4 (power)
 
-      let targetType: 'power' | 'heart_rate' | 'speed' | 'open' = 'power' // 4
+      let targetType: 'power' | 'heart_rate' | 'speed' | 'cadence' | 'open' = 'power' // 4
       let customTargetValueLow: number
       let customTargetValueHigh: number
 
@@ -701,6 +701,12 @@ export const WorkoutConverter = {
             : fitPowerWindow(val && val - 10, val && val + 10)
         customTargetValueLow = target.low
         customTargetValueHigh = target.high
+      }
+
+      if (targetType === 'open' && step.cadence) {
+        targetType = 'cadence'
+        customTargetValueLow = Math.max(0, Math.round(step.cadence) - 5)
+        customTargetValueHigh = Math.round(step.cadence) + 5
       }
 
       const length = prescribedStepLength(step, workout.type)
