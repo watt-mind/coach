@@ -1,6 +1,6 @@
 import {
   inBaselineWindow,
-  MIN_BASELINE_READINGS,
+  minimumBaselineReadings,
   recoveryStatus,
   usualRange
 } from '~/utils/recovery-baseline'
@@ -45,13 +45,15 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
   const hrv = computed(() => (latest.value?.hrv ? Math.round(latest.value.hrv) : null))
   const hrvWindow = computed(() => lastReadings('hrv'))
   const usual = computed(() =>
-    hrv.value && hrvWindow.value.length >= MIN_BASELINE_READINGS
+    hrv.value && hrvWindow.value.length >= minimumBaselineReadings(options().baselineDays)
       ? usualRange(hrvWindow.value, options().deviations)
       : null
   )
   const usualRhr = computed(() => {
     const values = lastReadings('restingHr')
-    return values.length >= MIN_BASELINE_READINGS ? Math.round(usualRange(values).mean) : null
+    return values.length >= minimumBaselineReadings(options().baselineDays)
+      ? Math.round(usualRange(values).mean)
+      : null
   })
 
   // A reading of an earlier day says nothing about today, so it is shown but not judged.

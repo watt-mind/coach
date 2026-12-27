@@ -45,20 +45,7 @@ export function changedWorkoutFields(current: any, update: Record<string, any>):
   return changed
 }
 
-/**
- * Whether the athlete entered the stored TSS, so that no calculation may replace it, even a 0. On a
- * workout they created that is any TSS that we did not estimate.
- */
-export function hasEditedTss(workout: {
-  tss: number | null
-  tssEstimate?: number | null
-  source?: string
-  manuallyEditedFields?: string[] | null
-}): boolean {
-  if (workout.tss === null) return false
-  if (workout.manuallyEditedFields?.includes('tss')) return true
-  return workout.source === 'manual' && workout.tss !== workout.tssEstimate
-}
+export { hasEditedTss } from '../../shared/training-load'
 
 /**
  * Whether the TSS is only the rough estimate from duration and heart rate, which any other value

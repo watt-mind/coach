@@ -24,7 +24,8 @@ import {
   getCurrentFitnessSummary,
   getInitialPMCValues
 } from '../../utils/training-stress'
-import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
+import { PLANNED_LOAD_WHERE } from '../planned-sessions'
+import { plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
 import { createReportWithinAllowance } from '../quotas/report-allowance'
@@ -80,12 +81,14 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       if (end_date && start_date > end_date) {
         return { error: 'start_date must be on or before end_date' }
       }
+      const firstDay = new Date(`${start_date}T00:00:00Z`)
+      const today = getUserLocalDate(timezone)
+      if (firstDay > today) return { error: 'No data yet for future dates' }
+      const requestedEnd = end_date ? new Date(`${end_date}T00:00:00Z`) : today
+      const lastDay = requestedEnd < today ? requestedEnd : today
       const start = getStartOfLocalDateUTC(timezone, start_date)
-      // Whole days: a workout without a time is stored at noon, which may not have come yet.
-      const end = getEndOfLocalDateUTC(
-        timezone,
-        end_date || formatDateUTC(getUserLocalDate(timezone))
-      )
+      // Include workouts entered without a time, which are stored at noon.
+      const end = getEndOfLocalDateUTC(timezone, formatDateUTC(lastDay))
 
       const workouts = await workoutRepository.getForUser(userId, {
         startDate: start,
@@ -103,14 +106,22 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const sumLoad = (list: typeof workouts) => list.reduce((sum, w) => sum + getStressScore(w), 0)
       const totalTSS = sumLoad(tssWorkouts)
 
-      const firstDay = new Date(`${start_date}T00:00:00Z`)
-      const today = getUserLocalDate(timezone)
-      const requestedEnd = end_date ? new Date(`${end_date}T00:00:00Z`) : today
-      const lastDay = requestedEnd < today ? requestedEnd : today
       let days: Awaited<ReturnType<typeof calculatePMCForDateRange>> = []
       if (firstDay <= lastDay) {
         const initial = await getInitialPMCValues(userId, firstDay)
         days = await calculatePMCForDateRange(firstDay, lastDay, userId, initial.ctl, initial.atl)
+      }
+      if (days.length && lastDay.getTime() === today.getTime()) {
+        const current = await getCurrentFitnessSummary(userId, undefined, {
+          adjustForTodayUncompletedPlannedTSS: true,
+          timezone
+        })
+        if (current.day) {
+          const { ctl, atl, tsb } = current
+          Object.assign(days.at(-1)!, { ctl, atl, tsb })
+        } else {
+          days = []
+        }
       }
       const formOn = (day: (typeof days)[number] | undefined) =>
         day
@@ -123,7 +134,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           : null
 
       return {
-        period: { start: start_date, end: end_date || 'now' },
+        period: { start: start_date, end: end_date ? formatDateUTC(lastDay) : 'now' },
         total_workouts: workouts.length,
         total_tss: Math.round(totalTSS),
         avg_tss: Math.round(totalTSS / (tssWorkouts.length || 1)),
@@ -213,11 +224,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const givenWorkloads = (planned_workouts || [])
         .map((workout) => ({
           date: new Date(`${workout.date}T00:00:00Z`),
-          tss:
-            workout.tss ??
-            (workout.duration_minutes
-              ? estimateTssFromWorkoutType(workout.duration_minutes, workout.type)
-              : 0)
+          tss: plannedTss({ ...workout, durationSec: (workout.duration_minutes ?? 0) * 60 })
         }))
         .filter((workout) => workout.date >= todayDate && workout.date <= endDate)
 
@@ -242,6 +249,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
                   userId,
                   date: { gte: todayDate, lte: calendarEnd },
                   ...NOT_COMPLETED,
+                  ...PLANNED_LOAD_WHERE,
                   completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] }
                 },
                 select: {

@@ -168,6 +168,12 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
     expect((await percentages(['w1', 'w2'])).hr).toEqual([37.5, 62.5])
   })
 
+  it('keeps stored times for a custom profile with fewer than five zones', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', hrZoneTimes: [30, 10], powerZoneTimes: [10, 30] }
+    ])
+    expect(await percentages(['w1'])).toEqual({ hr: [75, 25], power: [25, 75] })
+  })
   it('uses the stored zone times of a workout without readings', async () => {
     vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
       {

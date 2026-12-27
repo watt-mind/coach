@@ -143,7 +143,7 @@
           </EText>
 
           <EText
-            v-if="workoutDate || durationMinutes || tss || workoutType"
+            v-if="workoutDate || durationMinutes || tss != null || workoutType"
             style="
               font-size: 13px;
               line-height: 1.5;
@@ -154,7 +154,7 @@
           >
             {{ workoutDate || copy?.recent || 'Recent workout' }}
             <span v-if="durationMinutes"> • {{ durationMinutes }} min</span>
-            <span v-if="tss"> • {{ tss }} TSS</span>
+            <span v-if="tss != null"> • {{ tss }} TSS</span>
             <span v-if="workoutType"> • {{ workoutType }}</span>
           </EText>
 
@@ -256,7 +256,7 @@
           </EContainer>
 
           <EContainer
-            v-if="averageHr || averageWatts || tss"
+            v-if="averageHr || averageWatts || tss != null"
             style="
               background-color: #fafafa;
               border-radius: 12px;
@@ -294,8 +294,8 @@
                 ><strong style="color: #09090b">{{ copy?.power ?? `Avg Power:` }}</strong>
                 {{ averageWatts }} W</span
               >
-              <span v-if="(averageHr || averageWatts) && tss"> | </span>
-              <span v-if="tss"><strong style="color: #09090b">TSS:</strong> {{ tss }}</span>
+              <span v-if="(averageHr || averageWatts) && tss != null"> | </span>
+              <span v-if="tss != null"><strong style="color: #09090b">TSS:</strong> {{ tss }}</span>
             </EText>
           </EContainer>
 

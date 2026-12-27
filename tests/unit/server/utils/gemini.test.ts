@@ -1,7 +1,9 @@
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   generateCoachAnalysis,
   generateStructuredAnalysis,
+  buildMetricsSummary,
   buildWorkoutSummary,
   buildConciseWorkoutSummary,
   loadFlatFileMock,
@@ -34,6 +36,39 @@ vi.mock('../../../../server/utils/ai-operation-settings', () => ({
 }))
 
 describe('Gemini Utility & Prompt Formatters', () => {
+  it('uses the available provider load when zero is unedited', () => {
+    const ride = { ...athleteWeek.ride, manuallyEditedFields: [], trainingLoad: null, hrLoad: 48 }
+    expect(buildWorkoutSummary([ride])).toContain('**TSS**: 48')
+    expect(buildConciseWorkoutSummary([{ ...ride, hrLoad: null }])).toContain('TRIMP: 93')
+  })
+  it('keeps manual zero load in both summaries and leaves a missing comparison unknown', () => {
+    const { ride, timezone } = athleteWeek
+    expect(buildWorkoutSummary([ride], timezone)).toContain('**TSS**: 0')
+    expect(buildConciseWorkoutSummary([ride], timezone)).toContain('TSS: 0')
+    const missing = {
+      ...ride,
+      tss: null,
+      trainingLoad: null,
+      trimp: null,
+      plannedWorkout: { title: 'Tempo', tss: 60 }
+    }
+    expect(buildWorkoutSummary([missing], timezone)).not.toContain('Actual: 0, -60')
+  })
+
+  it('omits a retracted night from report inputs', () => {
+    expect(buildMetricsSummary([{ date: new Date(), sleepHours: 0, sleepSecs: 0 }])).not.toContain(
+      'Sleep'
+    )
+  })
+
+  it('includes sleep stored in seconds in reports', () => {
+    const summary = buildMetricsSummary([
+      { date: new Date(athleteWeek.sunday), sleepHours: null, sleepSecs: 27000 }
+    ])
+    expect(summary).toContain('Sleep 7.5h')
+    expect(summary).not.toContain('undefined')
+  })
+
   it('writes run cadence in steps per minute in buildWorkoutSummary', () => {
     const workout = { date: new Date('2026-03-10T10:00:00Z'), durationSec: 3600 }
     const summary = buildWorkoutSummary(
@@ -163,6 +198,7 @@ describe('Gemini Utility & Prompt Formatters', () => {
     const summary = buildWorkoutSummary(mockWorkouts, 'UTC', 'Miles')
 
     expect(summary).toContain('- **Distance**: 10.00 mi')
+    expect(summary).toContain('- **Avg Speed**: 10.0 mph')
     expect(summary).not.toContain('km')
   })
 
@@ -564,4 +600,11 @@ describe.each([
       await vi.waitFor(() => expect(abortSignal.aborted).toBe(true))
     }
   })
+})
+
+it('uses moving time and corrected distance for speed in reports', () => {
+  const { ride, timezone } = athleteWeek
+  expect(buildWorkoutSummary([{ ...ride, averageSpeed: 5 }], timezone)).toContain(
+    '**Avg Speed**: 22.4 km/h'
+  )
 })

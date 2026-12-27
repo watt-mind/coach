@@ -69,6 +69,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('uses the shared five-second clock up to the last heart rate sample', async () => {
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date() }])
+  mocks.findSeries.mockResolvedValue(
+    new Map([
+      [
+        'ride',
+        { time: Array.from({ length: 721 }, (_, i) => 5 * i), heartrate: Array(720).fill(120) }
+      ]
+    ])
+  )
+  expect((await handler(event)).weeks.at(-1)!.hrZones[0]).toBeCloseTo(1)
+})
+
 describe('weekly zones local-day upper bound', () => {
   const cases = [
     ['UTC', '2026-11-11T12:00:00Z', '2026-11-11T09:00:00Z', '2026-11-11T23:59:59.999Z'],
@@ -140,6 +153,15 @@ describe('weekly zones local-day upper bound', () => {
       }
     )
   }
+  it('counts untimed samples like the workout chart', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['ride', { watts: [0, 120, 180], heartrate: [0, 125, 155] }]])
+    )
+    const week = (await handler(event)).weeks.at(-1)!
+    expect(week.powerZones).toEqual([3 / 3600])
+    expect(week.hrZones).toEqual([2 / 3600])
+  })
   it('keeps zone times too short to show as a tenth of an hour', async () => {
     mocks.workouts.mockResolvedValue([{ id: 'short', date: new Date(), type: 'Ride' }])
     mocks.findSeries.mockResolvedValue(

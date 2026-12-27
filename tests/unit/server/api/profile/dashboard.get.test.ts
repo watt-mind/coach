@@ -111,6 +111,36 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
 
+  it('excludes hidden copies from the latest workout date', async () => {
+    await (
+      await getHandler()
+    )({} as any)
+    expect(prisma.workout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ isDuplicate: false }),
+        select: { date: true }
+      })
+    )
+  })
+
+  it('fills only missing readings from daily metrics for the same day', async () => {
+    const date = new Date('2026-07-21')
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue({
+      date,
+      hrv: 65,
+      restingHr: null,
+      recoveryScore: null
+    } as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue({
+      date,
+      hrv: 40,
+      restingHr: 49,
+      recoveryScore: 74
+    } as any)
+    const { profile } = await (await getHandler())({} as any)
+    expect(profile).toMatchObject({ recentHRV: 65, restingHr: 49, recentRecoveryScore: 74 })
+  })
+
   it('keeps the interface locale separate from the coaching language', async () => {
     vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)

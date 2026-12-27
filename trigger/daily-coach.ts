@@ -1,3 +1,4 @@
+import { toSleepHours } from '../shared/sleep-quality'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { formatStressScore, getStressScore, getStressScoreUnit } from '../shared/training-load'
 import './init'
@@ -205,7 +206,7 @@ export const dailyCoachTask = task({
       history: todayMetric?.history,
       rawJson: todayMetric?.rawJson,
       hrv: todayMetric?.hrv,
-      sleepHours: todayMetric?.sleepHours,
+      sleepHours: toSleepHours(todayMetric?.sleepHours, todayMetric?.sleepSecs),
       sleepQuality: todayMetric?.sleepQuality,
       sleepScore: todayMetric?.sleepScore,
       atl: currentFitness?.atl,
@@ -314,7 +315,7 @@ ${
 - HRV (rMSSD): ${todayMetric.hrv ?? 'Unknown'} ms
 - HRV (SDNN): ${todayMetric.hrvSdnn ?? 'Unknown'} ms
 - Resting HR: ${todayMetric.restingHr ?? 'Unknown'} bpm
-- Sleep: ${todayMetric.sleepHours?.toFixed(1) ?? 'Unknown'} hours (Score: ${todayMetric.sleepScore ?? 'Unknown'}%)
+- Sleep: ${toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)?.toFixed(1) ?? 'Unknown'} hours (Score: ${todayMetric.sleepScore ?? 'Unknown'}%)
 ${todayMetric.spO2 ? `- SpO2: ${todayMetric.spO2}%` : ''}`
     : 'No recovery data available'
 }

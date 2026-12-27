@@ -1,4 +1,5 @@
 // @vitest-environment nuxt
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -169,4 +170,30 @@ describe('duration in the workout quick view', () => {
     const stats = (wrapper.vm as any).stats
     expect(stats.find((stat: any) => stat.label === 'quick_duration').value).toBe('1h')
   })
+})
+
+it('omits empty provider stats from quick view', async () => {
+  const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+    shallow: true,
+    props: {
+      modelValue: true,
+      workout: {
+        ...athleteWeek.ride,
+        averageHr: 0,
+        averageWatts: 0,
+        normalizedPower: 0,
+        kilojoules: 0
+      }
+    }
+  })
+  expect((wrapper.vm as any).stats.filter((s: any) => s.value === 0)).toEqual([
+    { label: 'TSS', value: 0 }
+  ])
+})
+it('keeps entered zero TSS in the quick stats', async () => {
+  const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+    shallow: true,
+    props: { modelValue: true, workout: athleteWeek.ride }
+  })
+  expect((wrapper.vm as any).stats).toContainEqual({ label: 'TSS', value: 0 })
 })

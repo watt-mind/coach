@@ -15,3 +15,11 @@ export function sleepQualityPercent(quality: number | null | undefined): number 
   if (quality == null) return null
   return isSleepEfficiency(quality) ? quality : quality * 10
 }
+
+export const toSleepHours = (
+  sleepHours: number | null | undefined,
+  sleepSecs: number | null | undefined
+) => {
+  if (sleepHours != null && sleepHours > 0) return sleepHours
+  return sleepSecs != null && sleepSecs > 0 ? Math.round((sleepSecs / 3600) * 10) / 10 : null
+}
