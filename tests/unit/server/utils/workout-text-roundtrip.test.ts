@@ -1048,3 +1048,12 @@ it('keeps an active zero power step active', () => {
     type: 'Active', power: { value: 0 }
   })
 })
+
+it.each(['0% 80% Pace', '80% Pace 0%'])('keeps the pace beside zero power in %s', (cue) => {
+  const saved = save('Run', '- 5m ' + cue, settings)
+  const text = editorText('Run', saved.structure, settings, true)
+  expect(text).toContain('0% 80% Pace')
+  expect(save('Run', text, settings, saved.structure).structure.steps[0]).toMatchObject({
+    pace: { relativeToThreshold: { min: 0.8, max: 0.8 } }, power: { value: 0 }
+  })
+})

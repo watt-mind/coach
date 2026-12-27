@@ -801,7 +801,7 @@ export const WorkoutParser = {
       )
     }
 
-    if (!step.power && step.heartRate && /(?:^|\s)0%(?=\s|$)/.test(text)) {
+    if (!step.power && (step.heartRate || step.pace) && /(?:^|\s)0%(?=\s|$)/.test(text)) {
       step.power = { value: 0, units: '%' }
       text = text.replace(/(?:^|\s)0%(?=\s|$)/, ' ').trim()
     }

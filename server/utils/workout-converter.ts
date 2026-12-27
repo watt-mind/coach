@@ -1595,13 +1595,12 @@ export const WorkoutConverter = {
         const effort = workout.exactTargets ? getRpeStr() : ''
         if (effort && !intensities.includes(effort)) intensities.push(effort)
 
-        // In the editor a bare power percentage must precede the labelled heart rate.
-        if (workout.exactTargets && power && heartRate) {
-          const watts = getPowerStr()
-          const hr = getHrStr()
-          if (watts && hr) {
-            const others = intensities.filter((token) => token !== watts && token !== hr)
-            intensities.splice(0, intensities.length, watts, hr, ...others)
+        // In the editor a bare power percentage must precede labelled targets.
+        if (workout.exactTargets) {
+          const targets = [getPowerStr(), getHrStr(), getPaceStr()].filter(Boolean)
+          if (targets.length > 1) {
+            const others = intensities.filter((token) => !targets.includes(token))
+            intensities.splice(0, intensities.length, ...targets, ...others)
           }
         }
         const intensityStr = intensities.join(' ')
