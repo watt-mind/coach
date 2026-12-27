@@ -23,8 +23,11 @@
   })
 
   // The bell in the menu shows the same list, and there it is the latest ones
-  onBeforeUnmount(() => {
-    if (page.value > 1) void notificationStore.fetchNotifications(1, limit)
+  onBeforeUnmount(async () => {
+    if (page.value <= 1) return
+    await notificationStore.fetchNotifications(1, limit)
+    // After a failure the next reload still asks for the latest ones
+    if (error.value) page.value = 1
   })
 
   async function handleMarkRead(id: string) {

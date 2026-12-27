@@ -32,3 +32,19 @@ it('gives the bell its latest notifications back when a later page is left', asy
 
   expect(fetch.mock.lastCall![1].query.page).toBe(1)
 })
+
+it('asks for the latest notifications again when leaving a later page failed', async () => {
+  const fetch = vi.fn().mockResolvedValue({ notifications: [{ id: 'a' }], total: 41 })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(Notifications, { shallow: true })
+  await flushPromises()
+  const store = useNotificationStore()
+  await store.fetchNotifications(2, 20)
+
+  fetch.mockRejectedValueOnce(new Error('offline'))
+  wrapper.unmount()
+  await flushPromises()
+  await store.reload()
+
+  expect(fetch.mock.lastCall![1].query.page).toBe(1)
+})

@@ -953,6 +953,11 @@
 
     saving.value = true
     try {
+      // The key of a custom name depends on the names that exist
+      if (selectedMetric.value === 'custom' && (loading.value || loadFailed.value)) {
+        await refreshMeasurements()
+        loadFailed.value = false
+      }
       const canonicalValue = imperialHeight
         ? ftInToCm(feet, inches)
         : fromDisplayValue(entered!, buildMetricKey(), selectedUnit.value)

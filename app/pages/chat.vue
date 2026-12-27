@@ -1340,7 +1340,8 @@
 
   /** The list shows the last message of a room and the latest room first, as the server sorts it. */
   function updateRoomPreview(roomId: string, messages: any[]) {
-    const last = messages.findLast((message) => message.content && message.createdAt)
+    // An answer that has no text yet comes as a single space
+    const last = messages.findLast((message) => message.content?.trim() && message.createdAt)
     const room = rooms.value.find((entry) => entry.roomId === roomId)
     if (!last || !room) return
     const index = Math.max(room.index ?? 0, new Date(last.createdAt).getTime())
@@ -1349,7 +1350,7 @@
     const updated = {
       ...room,
       index,
-      lastMessage: { ...room.lastMessage, content: last.content, senderId: last.senderId }
+      lastMessage: { ...room.lastMessage, content: last.content, senderId: last.metadata?.senderId }
     }
     rooms.value = rooms.value
       .map((entry) => (entry === room ? updated : entry))

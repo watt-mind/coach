@@ -78,7 +78,12 @@ export default defineEventHandler(async (event) => {
       })
       const folderIds = [folderId]
       for (const id of folderIds) {
-        folderIds.push(...folders.filter((f) => f.parentId === id).map((f) => f.id))
+        folderIds.push(
+          ...folders
+            // Folders moved into each other must not be followed forever
+            .filter((f) => f.parentId === id && !folderIds.includes(f.id))
+            .map((f) => f.id)
+        )
       }
       where.folderId = { in: folderIds }
     }

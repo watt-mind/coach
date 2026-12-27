@@ -1895,7 +1895,7 @@ export const nutritionPlanService = {
       // saved share; excluded sibling rows must not redistribute their allocation.
       const openShare = openShareOfPlannedMeal(meal, foodOfMeals.get(meal.id)?.food ?? [])
       const allocationRatio = mealShare(meal.mealJson) * openShare
-      for (const ingredient of meal.mealJson.ingredients as any[]) {
+      for (const [index, ingredient] of (meal.mealJson.ingredients as any[]).entries()) {
         const name = normalizeIngredientName(ingredient?.item || ingredient?.name)
         const unit = String(ingredient?.unit || '').trim()
         if (!name) continue
@@ -1909,7 +1909,8 @@ export const nutritionPlanService = {
         let written =
           amount === null && allocationRatio > 0 ? String(ingredient?.quantity ?? '').trim() : ''
         if (written && meal.mealJson?.allocation?.splitAcrossWindows) {
-          const part = JSON.stringify([meal.eatingDate, meal.mealJson.title, key, written])
+          // The parts share the day they were planned for, but one can be eaten the evening before.
+          const part = JSON.stringify([toDateKey(meal.date), meal.mealJson.title, index, written])
           if (countedInWords.has(part)) written = ''
           countedInWords.add(part)
         }
