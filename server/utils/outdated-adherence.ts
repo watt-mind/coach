@@ -178,15 +178,20 @@ export async function readRecordedSets(workoutId: string, tx?: Prisma.Transactio
   }))
 }
 
-/** Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read. */
+/**
+ * Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read.
+ * Returns whether they changed.
+ */
 export async function discardAdherenceIfSetsChanged(
   before: Awaited<ReturnType<typeof readRecordedSets>> | null,
   workout: Pick<Workout, 'id' | 'plannedWorkoutId'>,
   tx?: Prisma.TransactionClient
-) {
-  if (!before || !workout.plannedWorkoutId) return
-  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx))) return
-  await discardPlanAdherence(workout.id, tx)
+): Promise<boolean> {
+  if (!before) return false
+  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx)))
+    return false
+  if (workout.plannedWorkoutId) await discardPlanAdherence(workout.id, tx)
+  return true
 }
 
 /**

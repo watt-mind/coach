@@ -12,6 +12,7 @@ import {
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
     integration: {
       findUnique: vi.fn(),

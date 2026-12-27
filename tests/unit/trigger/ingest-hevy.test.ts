@@ -60,7 +60,8 @@ vi.mock('../../../server/utils/integration-sync-status', () => ({
   integrationDisconnectedResult: vi.fn(),
   writeSyncStatus: mocks.writeSyncStatus
 }))
-vi.mock('../../../server/utils/outdated-adherence', () => ({
+vi.mock('../../../server/utils/outdated-adherence', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   discardAdherenceIfRemeasured: vi.fn(),
   discardAdherenceIfSetsChanged: mocks.discardSets,
   readRecordedSets: vi.fn()

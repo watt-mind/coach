@@ -14,6 +14,7 @@ vi.mock('../../../../../server/utils/db', () => {
     prisma: {
       goal: { findUnique: vi.fn(), ...writes() },
       trainingPlan: { ...writes(), updateMany: vi.fn() },
+      $queryRaw: vi.fn(),
       $transaction: vi.fn(),
       trainingBlock: writes(),
       trainingWeek: writes(),

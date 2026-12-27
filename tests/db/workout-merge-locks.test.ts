@@ -4,7 +4,11 @@ import { promoteBestDuplicate } from '../../server/utils/duplicate-promotion'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
 import { WhoopService } from '../../server/utils/services/whoopService'
-import { linkWorkoutToPairedPlannedWorkout } from '../../server/utils/planned-workout-linking'
+import {
+  linkWorkoutToPairedPlannedWorkout,
+  unlinkFromPlan
+} from '../../server/utils/planned-workout-linking'
+import { GarminService } from '../../server/utils/services/garminService'
 import { lockUser } from '../../server/utils/user-lock'
 
 const userId = 'merge-locks-user'
@@ -18,11 +22,16 @@ vi.stubGlobal('recalculateStressAfterDate', async () => {})
 vi.mock('../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'merge-locks-user' } })
 }))
+vi.mock('../../server/utils/auth-guard', () => ({
+  requireAuth: async () => ({ id: 'merge-locks-user' })
+}))
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
 
 let handler: (event: unknown) => Promise<unknown>
 let unlinkHandler: typeof handler
 let promoteHandler: typeof handler
+let linkHandler: typeof handler
+let deleteGoalHandler: typeof handler
 const merge = (primaryWorkoutId: string, secondaryWorkoutId: string) =>
   handler({ body: { primaryWorkoutId, secondaryWorkoutId } })
 const visible = async () =>
@@ -45,6 +54,8 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     handler = (await import('../../server/api/workouts/merge.post')).default as any
     unlinkHandler = (await import('../../server/api/workouts/[id]/unlink.post')).default as any
     promoteHandler = (await import('../../server/api/workouts/[id]/promote.post')).default as any
+    linkHandler = (await import('../../server/api/workouts/[id]/link.post')).default as any
+    deleteGoalHandler = (await import('../../server/api/goals/[id].delete')).default as any
   }, 30_000)
   beforeEach(async () => {
     await clear()
@@ -188,6 +199,35 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
       expect(await plan()).toMatchObject({ completed: false, completionStatus: 'PENDING' })
     })
 
+    it('reopens a plan that loses both activities at the same time', async () => {
+      const otherPlanId = 'merge-locks-other-plan'
+      await prisma.plannedWorkout.create({
+        data: { ...(await plan()), id: otherPlanId, externalId: otherPlanId } as any
+      })
+      await prisma.plannedWorkout.update({
+        where: { id: planId },
+        data: { completed: true, completionStatus: 'COMPLETED' }
+      })
+      await prisma.workout.updateMany({
+        where: { id: { in: [a, b] } },
+        data: { plannedWorkoutId: planId }
+      })
+      let linking: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        linking = linkHandler({
+          context: { params: { id: a } },
+          body: { plannedWorkoutId: otherPlanId }
+        })
+        linking.catch(() => {})
+        await untilBlocked()
+        await unlinkFromPlan(tx, { id: b, userId, duplicateOf: null }, planId)
+      })
+      await expect(linking).resolves.toEqual({ success: true })
+
+      expect(await plan()).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+    })
+
     it('pairs with a plan only after the athlete lock is free', async () => {
       let pairing: Promise<unknown> | undefined
       await prisma.$transaction(async (tx) => {
@@ -203,6 +243,31 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
       expect(linked.map(({ id }) => id)).toEqual([b])
     })
   })
+
+  it.each(['a Garmin file is split', 'a goal is deleted'])(
+    'waits for the athlete lock before %s (CW-1482)',
+    async (change) => {
+      await prisma.fitFile.create({
+        data: { userId, workoutId: a, filename: 'a.fit', fileData: Buffer.from('fit'), hash: 'a' }
+      })
+      const goalId = 'merge-locks-goal'
+      await prisma.goal.create({ data: { id: goalId, userId, type: 'EVENT', title: 'Race' } })
+      const ingest = vi
+        .spyOn(GarminService, 'ingestFitArtifactsForWorkout')
+        .mockResolvedValue(undefined as any)
+      let changing: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        changing = change.includes('goal')
+          ? deleteGoalHandler({ context: { params: { id: goalId } } })
+          : GarminService.reingestMultisportFile(userId, a, 'a')
+        changing.catch(() => {})
+        await untilBlocked()
+      })
+      await changing
+      ingest.mockRestore()
+    }
+  )
 
   it.each([
     ['opposite', [a, b], [b, a], 2],

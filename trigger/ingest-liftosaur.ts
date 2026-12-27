@@ -10,6 +10,7 @@ import {
   MEASURED_SELECT,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
@@ -210,6 +211,7 @@ export const ingestLiftosaurTask = task({
             !hasIncompleteSets(existing?.rawJson) &&
             !!storedSets?.some((exercise) => exercise.sets.length > 0)
 
+          let haveSetsChanged = false
           const saved = await prisma.$transaction(async (tx) => {
             // First, as in a merge of copies: that one locks the sets before this workout
             await lockUser(tx, userId)
@@ -315,9 +317,10 @@ export const ingestLiftosaurTask = task({
                 })
               }
             }
-            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+            haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
             return workout
           }, USER_LOCK_TRANSACTION)
+          await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, saved, haveSetsChanged)
           loads.record(existing, saved)
 
           if (!existing) newWorkouts++

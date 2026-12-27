@@ -10,6 +10,7 @@ import {
   discardAdherenceIfSetsChanged,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
@@ -231,10 +232,12 @@ export const ingestHevyTask = task({
           }
 
           const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-          // Only a workout with a plan has a comparison that new sets can outdate
-          const storedSets = existingWorkout?.plannedWorkoutId
-            ? await readRecordedSets(existingWorkout.id)
-            : null
+          // New sets can outdate only a comparison with a plan or an analysis
+          const storedSets =
+            existingWorkout?.plannedWorkoutId || existingWorkout?.aiAnalysis
+              ? await readRecordedSets(existingWorkout.id)
+              : null
+          let haveSetsChanged = false
 
           // 3. Save the workout, its exercises and what that outdates in one step, so a failure
           // can't leave half of them
@@ -261,9 +264,14 @@ export const ingestHevyTask = task({
             for (const data of exercises) {
               await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
             }
-            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+            haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
             return workout
           }, USER_LOCK_TRANSACTION)
+          await workoutRepository.markAnalysisOutdatedIfRemeasured(
+            existingWorkout,
+            workout,
+            haveSetsChanged
+          )
           loads.record(existingWorkout, workout)
 
           if (!existingWorkout) newWorkouts++

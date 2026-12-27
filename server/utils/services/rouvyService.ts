@@ -144,6 +144,7 @@ async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
       where: { id: workoutId },
       select: {
         manuallyEditedFields: true,
+        averageHr: true,
         tss: true,
         tssEstimate: true,
         trainingLoad: true,
@@ -162,6 +163,7 @@ async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
       keepManualEdits(omitUnstatedSessionTotals(fitDetails, session), stored)
     )
     await discardAdherenceIfRemeasured(stored, updated)
+    await workoutRepository.markAnalysisOutdatedIfRemeasured(stored, updated)
 
     // Save streams
     await workoutStreamRepository.upsert(workoutId, {

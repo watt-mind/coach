@@ -43,6 +43,7 @@ import {
   type FitData
 } from '../fit'
 import { completeLinkedPlan } from '../planned-workout-linking'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
@@ -1444,13 +1445,14 @@ export const GarminService = {
     if (!file) return
 
     await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
       const workout = await tx.workout.update({
         where: { id: workoutId },
         data: { isDuplicate: false, duplicateOf: null },
         select: { plannedWorkoutId: true }
       })
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
-    })
+    }, USER_LOCK_TRANSACTION)
     await this.ingestFitArtifactsForWorkout(
       userId,
       workoutId,
@@ -1559,6 +1561,7 @@ export const GarminService = {
         data: keepManualEdits(workoutUpdate, stored)
       })
       await discardAdherenceIfRemeasured(stored, updated)
+      await workoutRepository.markAnalysisOutdatedIfRemeasured(stored, updated)
     }
 
     await workoutStreamRepository.upsert(workoutId, {

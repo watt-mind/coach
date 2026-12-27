@@ -42,7 +42,10 @@ vi.mock('../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { upsert: mocks.repositoryUpsert }
+  workoutRepository: {
+    upsert: mocks.repositoryUpsert,
+    markAnalysisOutdatedIfRemeasured: vi.fn()
+  }
 }))
 vi.mock('../../../server/utils/normalize-tss', () => ({
   normalizeTSS: async () => ({ tss: null })
