@@ -264,6 +264,7 @@
   "planned_duration_range": "A tervezett edzés időtartama 0 és 24 óra között lehet.",
   "recovery_event_future_day": "Jövőbeli napra nem lehet regenerációs eseményt rögzíteni.",
   "lthr_above_max_hr": "A küszöbpulzus nem lehet magasabb a maximális pulzusnál.",
+  "zone_limits_impossible": "Minden zónának kell alsó és felső határ, növekvő sorrendben és átfedés nélkül.",
   "threshold_pace_impossible": "Ez a küszöbtempó nem lehet helyes ennél a sportágnál. Ellenőrizd a tempót és a mértékegységét.",
   "goal_weekly_workouts_too_high": "Egy hétre legfeljebb 50 edzés adható meg.",
   "weekly_load_range": "A heti edzésterhelésnek 0 és 10 000 között kell lennie.",

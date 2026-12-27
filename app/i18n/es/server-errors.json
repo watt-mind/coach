@@ -264,6 +264,7 @@
   "planned_duration_range": "La duración de un entrenamiento planificado debe estar entre 0 y 24 horas.",
   "recovery_event_future_day": "No se puede registrar un evento de recuperación en un día futuro.",
   "lthr_above_max_hr": "La frecuencia cardíaca umbral no puede ser mayor que la frecuencia cardíaca máxima.",
+  "zone_limits_impossible": "Cada zona necesita un límite inferior y uno superior, en orden ascendente y sin solaparse.",
   "threshold_pace_impossible": "Este ritmo umbral no puede ser correcto para este deporte. Revisa el ritmo y su unidad.",
   "goal_weekly_workouts_too_high": "Una semana puede tener como máximo 50 entrenamientos.",
   "weekly_load_range": "La carga de entrenamiento semanal debe estar entre 0 y 10 000.",

@@ -936,8 +936,16 @@
     }
   }
 
+  // Detected and saved weights are in kg
+  function weightInFormUnit(kg: number) {
+    return localProfile.value.weightUnits === 'Pounds' ? Number((kg / LBS_TO_KG).toFixed(1)) : kg
+  }
+
   function confirmAutodetect() {
     Object.assign(localProfile.value, pendingDiffs.value)
+    if (pendingDiffs.value.weight) {
+      localProfile.value.weight = weightInFormUnit(pendingDiffs.value.weight)
+    }
     if (pendingDiffs.value.dob) {
       dobValue.value = toDateInputValue(pendingDiffs.value.dob)
     }
@@ -959,6 +967,10 @@
 
   function formatValue(key: string | number, value: any) {
     if (value === null || value === undefined) return tr('basic_not_set', 'Not set')
+    if (key === 'weight') {
+      const unit = localProfile.value.weightUnits === 'Pounds' ? 'lbs' : 'kg'
+      return `${formatNumber(weightInFormUnit(value), 1)} ${unit}`
+    }
     if (key === 'restingHr' || key === 'maxHr' || key === 'lthr') {
       return `${value} bpm`
     }

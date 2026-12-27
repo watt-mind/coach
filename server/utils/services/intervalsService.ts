@@ -91,6 +91,54 @@ import {
 } from '../../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 
+const THRESHOLDS_OF_ZONES = {
+  powerZones: ['ftp'],
+  hrZones: ['lthr', 'maxHr'],
+  paceZones: ['thresholdPace']
+}
+
+/**
+ * Fills what the profile of one sport lacks. An import is no profile sync, which the athlete may have
+ * turned off: nothing that is stored is replaced, and no other sport or general value is written.
+ */
+async function addMissingSportSettings(userId: string, sport: string) {
+  const integration = await prisma.integration.findUnique({
+    where: { userId_provider: { userId, provider: 'intervals' } }
+  })
+  if (!integration) return
+
+  const profile = await fetchIntervalsAthleteProfile(integration)
+  const incoming = withoutDeletedSportProfiles<any>(
+    profile.sportSettings ?? [],
+    integration.settings
+  ).find((setting) => setting.types?.some((type: string) => normalizeWorkoutSport(type) === sport))
+  if (!incoming) return
+
+  const stored = await sportSettingsRepository.getByUserId(userId)
+  const existing: any = stored.find(
+    (setting: any) => setting.source === 'intervals' && setting.externalId === incoming.externalId
+  )
+  if (!existing) {
+    await sportSettingsRepository.upsertSettings(userId, [incoming])
+    return
+  }
+
+  const missing: Record<string, unknown> = {}
+  for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
+    if (!existing[key] && incoming[key]) missing[key] = incoming[key]
+  }
+  for (const [zones, thresholds] of Object.entries(THRESHOLDS_OF_ZONES)) {
+    // The provider's zones belong to its thresholds, not to other ones of the athlete
+    const fits = thresholds.every((key) => !existing[key] || existing[key] === incoming[key])
+    if (!existing[zones]?.length && incoming[zones]?.length && fits) {
+      missing[zones] = incoming[zones]
+    }
+  }
+  if (Object.keys(missing).length === 0) return
+
+  await sportSettingsRepository.upsertSettings(userId, [{ id: existing.id, ...missing }])
+}
+
 async function ensureSportSettingsForIntervalsImport(userId: string, workoutType: string) {
   const sport = normalizeWorkoutSport(workoutType)
   const profile = await sportSettingsRepository.getForActivityType(userId, workoutType)
@@ -101,7 +149,7 @@ async function ensureSportSettingsForIntervalsImport(userId: string, workoutType
   if (!needsPaceProfile && !needsPowerProfile) return
 
   try {
-    await IntervalsService.syncProfile(userId)
+    await addMissingSportSettings(userId, sport)
   } catch (error) {
     console.warn('[Intervals Import] Failed to refresh sport settings before import', {
       userId,

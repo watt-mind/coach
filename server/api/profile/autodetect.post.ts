@@ -2,7 +2,6 @@ import { isOutOfRange } from '../../../shared/body-ranges'
 import { getServerSession } from '../../utils/session'
 import { IntervalsService } from '../../utils/services/intervalsService'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { LBS_TO_KG } from '../../utils/number'
 import { withoutDeletedSportProfiles } from '../../utils/deleted-sport-profiles'
 
 export default defineEventHandler(async (event) => {
@@ -21,7 +20,6 @@ export default defineEventHandler(async (event) => {
       select: {
         id: true,
         weight: true,
-        weightUnits: true,
         restingHr: true,
         maxHr: true,
         lthr: true,
@@ -59,8 +57,8 @@ export default defineEventHandler(async (event) => {
     const detected: any = {} // Store the full detected values for preview
 
     // 1. Basic Fields
-    // Intervals.icu strictly uses Kilograms for weight.
-    // Database is now standardized to Kilograms.
+    // Weight stays in kilograms, as Intervals.icu and the database have it: clients convert it for
+    // display, so that a unit preference changed elsewhere cannot change what is saved.
     const userWeightInKg = user.weight || 0
 
     if (
@@ -68,14 +66,9 @@ export default defineEventHandler(async (event) => {
       !isOutOfRange('weight', intervalsProfile.weight) &&
       Math.abs(userWeightInKg - intervalsProfile.weight) > 0.1
     ) {
-      // Return the weight in the user's preferred unit for the UI diff
-      const detectedWeight =
-        user.weightUnits === 'Pounds'
-          ? intervalsProfile.weight / LBS_TO_KG
-          : intervalsProfile.weight
-
-      diff.weight = Number(detectedWeight.toFixed(2))
-      detected.weight = Number(detectedWeight.toFixed(2))
+      const detectedWeight = Number(intervalsProfile.weight.toFixed(2))
+      diff.weight = detectedWeight
+      detected.weight = detectedWeight
     }
 
     if (intervalsProfile.restingHR && user.restingHr !== intervalsProfile.restingHR) {

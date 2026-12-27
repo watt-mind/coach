@@ -264,6 +264,7 @@
   "planned_duration_range": "La durata di un allenamento pianificato deve essere compresa tra 0 e 24 ore.",
   "recovery_event_future_day": "Non è possibile registrare un evento di recupero per un giorno futuro.",
   "lthr_above_max_hr": "La frequenza cardiaca di soglia non può essere superiore alla frequenza cardiaca massima.",
+  "zone_limits_impossible": "Ogni zona richiede un limite inferiore e uno superiore, in ordine crescente e senza sovrapposizioni.",
   "threshold_pace_impossible": "Questo ritmo di soglia non può essere corretto per questo sport. Controlla il ritmo e l'unità.",
   "goal_weekly_workouts_too_high": "Una settimana può avere al massimo 50 allenamenti.",
   "weekly_load_range": "Il carico di allenamento settimanale deve essere compreso tra 0 e 10.000.",
