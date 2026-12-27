@@ -66,6 +66,21 @@ describe('useUserStore Pinia Store', () => {
       hr: { max: 190 }
     })
   })
+  it('keeps the confirmed fields of a workout chart when a later field fails', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { workoutCharts: { load: { smooth: true } } } } as any
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValueOnce({}).mockRejectedValue(new Error('offline'))
+    )
+    await store.updateDashboardSettings({ workoutCharts: { load: { showLabels: true } } })
+    await expect(
+      store.updateDashboardSettings({ workoutCharts: { load: { showPoints: true } } })
+    ).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings.workoutCharts).toEqual({
+      load: { smooth: true, showLabels: true }
+    })
+  })
   it.each(['map', 'chart'])(
     'restores the confirmed %s value after both overlapping saves fail',
     async (kind) => {

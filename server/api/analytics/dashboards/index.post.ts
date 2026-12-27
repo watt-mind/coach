@@ -4,6 +4,7 @@ import {
   decodeDashboardLayout,
   encodeDashboardLayout
 } from '../../../utils/analyticsDashboardLayout'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
@@ -45,36 +46,40 @@ export default defineEventHandler(async (event) => {
 
   try {
     if (id) {
-      const existingDashboard = await prisma.dashboard.findFirst({
-        where: {
-          id,
-          ownerId: user.id
-        },
-        select: { id: true, layout: true }
-      })
-
-      if (!existingDashboard) {
-        throw createError({
-          statusCode: 404,
-          statusMessage: 'Dashboard not found'
+      // Locked, because what the request leaves out is written back: a parallel save would be lost
+      return await prisma.$transaction(async (tx) => {
+        await lockUser(tx, user.id)
+        const existingDashboard = await tx.dashboard.findFirst({
+          where: {
+            id,
+            ownerId: user.id
+          },
+          select: { id: true, layout: true }
         })
-      }
 
-      // A rename sends only the name and a pin only the layout, so keep what they leave out
-      const stored = decodeDashboardLayout(existingDashboard.layout)
-
-      return await prisma.dashboard.update({
-        where: { id },
-        data: {
-          name,
-          layout: encodeDashboardLayout(
-            layout ?? stored.layout,
-            scope ?? stored.scope,
-            dateRange === undefined ? stored.dateRange : dateRange
-          ),
-          order: order !== undefined ? order : undefined
+        if (!existingDashboard) {
+          throw createError({
+            statusCode: 404,
+            statusMessage: 'Dashboard not found'
+          })
         }
-      })
+
+        // A rename sends only the name and a pin only the layout, so keep what they leave out
+        const stored = decodeDashboardLayout(existingDashboard.layout)
+
+        return tx.dashboard.update({
+          where: { id },
+          data: {
+            name,
+            layout: encodeDashboardLayout(
+              layout ?? stored.layout,
+              scope ?? stored.scope,
+              dateRange === undefined ? stored.dateRange : dateRange
+            ),
+            order: order !== undefined ? order : undefined
+          }
+        })
+      }, USER_LOCK_TRANSACTION)
     }
 
     return await prisma.dashboard.create({

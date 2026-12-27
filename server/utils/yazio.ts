@@ -1,4 +1,5 @@
 import { Yazio } from 'yazio'
+import { scaleNutrient } from '../../shared/food-portion'
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import {
@@ -390,6 +391,9 @@ export function mergeYazioNutritionWithExisting(
       const changedInYazio =
         !isCorrected && !!lastItem && toFiniteNumber(incomingItem.amount) !== before
       const preserveFluidOverride = isDrink && !changedInYazio
+      // A portion of solid food can be corrected too. Without an amount there is none to keep.
+      const preservePortion =
+        preserveFluidOverride || (isCorrected && (toFiniteNumber(existing.amount) ?? 0) > 0)
 
       const mergedItem: any = {
         ...incomingItem,
@@ -401,17 +405,27 @@ export function mergeYazioNutritionWithExisting(
         ...(existing.mealChosen ? { mealChosen: true } : {})
       }
 
-      if (preserveFluidOverride && isCorrected) {
-        for (const field of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar']) {
-          if (existing[field] !== undefined) mergedItem[field] = existing[field]
+      if (preservePortion && isCorrected) {
+        const fields = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar']
+        // Corrected while the product could not be looked up: its figures arrive only now
+        const hadNoFigures =
+          existing.unresolved_product && fields.every((field) => !Number(existing[field]))
+        const factor = Number(existing.amount) / Number(incomingItem.amount)
+        for (const field of fields) {
+          if (hadNoFigures && factor > 0 && Number.isFinite(factor)) {
+            mergedItem[field] = scaleNutrient(Number(incomingItem[field]) || 0, factor)
+          } else if (existing[field] !== undefined) mergedItem[field] = existing[field]
         }
       }
 
-      if (preserveFluidOverride) {
+      if (preservePortion) {
         if (existing.unit !== undefined) mergedItem.unit = existing.unit
         if (existing.quantity !== undefined) mergedItem.quantity = existing.quantity
         if (existing.amount !== undefined) mergedItem.amount = existing.amount
         if (existing.entryType !== undefined) mergedItem.entryType = existing.entryType
+      }
+
+      if (preserveFluidOverride) {
         if (
           existing.water_ml !== undefined &&
           ((incomingWaterMl ?? 0) === 0 || incomingItem.unit === 'g')

@@ -680,8 +680,12 @@ export const analyticsRepository = {
         })
       }
 
-      const customMetrics = workout.customMetrics as Record<string, any> | null
-      return normalizeNumber(customMetrics?.[fieldKey])
+      const value = (workout.customMetrics as Record<string, unknown> | null)?.[fieldKey]
+      // The same values as `toFieldExpression` takes: blank text or true is no number
+      return typeof value === 'number' ||
+        (typeof value === 'string' && new RegExp(NUMBER_PATTERN).test(value))
+        ? normalizeNumber(value)
+        : null
     }
 
     if (!standardFieldsBySource.workouts.has(field)) {

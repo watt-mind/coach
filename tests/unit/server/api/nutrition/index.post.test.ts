@@ -575,3 +575,37 @@ describe('POST /api/nutrition with some items identified', () => {
     expect(day.calories).toBe(300)
   })
 })
+
+describe('POST /api/nutrition from an app without item IDs', () => {
+  it('counts a repeated upload once and finishes the recalculation', async () => {
+    vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+    vi.stubGlobal('createError', (error: any) => error)
+    vi.stubGlobal('readBody', async (event: any) => event.body ?? body)
+    vi.stubGlobal('formatUserTime', () => '12:0')
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: [] } as any)
+    const { nutritionPlanService } =
+      await import('../../../../../server/utils/services/nutritionPlanService')
+    vi.mocked(nutritionPlanService.reconcileLoggedMealsForDate).mockClear()
+    let day: any = null
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => day)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockReset()
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_userId, _date, _existing, data) =>
+        (day = { id: 'n1', updatedAt: new Date(0), ...data }) as any
+    )
+    const banana = item('Banana', '12:00')
+    body = { date: '2026-07-21', items: [banana, banana] }
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    const event = { context: { authType: 'oauth', oauthAppId: 'app' } } as any
+
+    await handler(event)
+    await handler(event)
+
+    expect(day.lunch).toHaveLength(2)
+    expect(day.calories).toBe(200)
+    expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledOnce()
+    expect(nutritionPlanService.reconcileLoggedMealsForDate).toHaveBeenCalledTimes(2)
+  })
+})
