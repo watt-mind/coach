@@ -237,7 +237,7 @@ export function matchesSplit(step: any): boolean | null {
  * has none. A pace known in m/s goes before the split, and the split before a share of the
  * threshold pace.
  */
-function swimTargetSpeedMps(
+export function swimTargetSpeedMps(
   step: any,
   refs: SpeedRefs,
   fallbackOrder: readonly StepMetric[]

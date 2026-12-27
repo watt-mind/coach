@@ -700,6 +700,31 @@ it('uses a timed run step in durationSec for duration, distance and load', () =>
   const steps = [{ durationSec: 900, pace: { value: 3, units: 'm/s' } }]
   const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
   expect(
-    computeStructuredWorkoutMetrics({ steps }, { refs, workoutType: 'Run', fallbackOrder: ['pace'] })
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Run', fallbackOrder: ['pace'] }
+    )
   ).toMatchObject({ durationSec: 900, distanceMeters: 2700, tss: 14 })
+})
+
+it('estimates the distance of timed swim steps at the entered pace', () => {
+  const steps = [{ durationSeconds: 900, pace: { value: 90, units: 's/100yd' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Swim', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 900, distanceMeters: 914 })
+})
+
+it('rounds a set of timed yard swims only after adding up the lengths', () => {
+  const steps = [{ reps: 10, durationSeconds: 90, pace: { value: 90, units: 's/100yd' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Swim', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 900, distanceMeters: 914 })
 })

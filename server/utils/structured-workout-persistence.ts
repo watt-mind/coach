@@ -19,6 +19,7 @@ import {
   matchesSplit,
   prescribedStepLength,
   splitPaceTarget,
+  swimTargetSpeedMps,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
 import { isRelativePaceUnit, isSpeedUnit, paceToMps } from '../../shared/pace-units'
@@ -355,10 +356,15 @@ export function estimateStepDistanceMeters(
   const isEstimate = prescribedStepLength(step, context.workoutType).type === 'time'
   if (explicitDistance > 0 && !isEstimate) return explicitDistance
 
-  if (normalizeWorkoutSport(context.workoutType) !== 'run') return explicitDistance
-
   const durationSec = plannedStepDurationSeconds(step ?? {})
   if (durationSec <= 0) return explicitDistance
+
+  const sport = normalizeWorkoutSport(context.workoutType)
+  if (sport === 'swim') {
+    const speed = swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
+    return speed ? durationSec * speed : explicitDistance
+  }
+  if (sport !== 'run') return explicitDistance
 
   const speedMps =
     inferStepSpeedMps(step, context.refs, context.fallbackOrder) ||
