@@ -1023,11 +1023,11 @@ async function buildPowerDurationChart(
 
   const requiredSeries: WorkoutStreamSeriesField[] =
     mode === 'weekly-hr-zones'
-      ? ['time', 'heartrate']
+      ? ['time', 'heartrate', 'hrZoneTimes']
       : mode === 'weekly-pace-zones'
         ? ['time', 'velocity']
         : ['time', 'watts']
-  if (mode === 'weekly-power-zones') requiredSeries.push('extrasMeta')
+  if (mode === 'weekly-power-zones') requiredSeries.push('extrasMeta', 'powerZoneTimes')
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
     series: requiredSeries
   })
@@ -1119,15 +1119,16 @@ async function buildPowerDurationChart(
           if (zoneIndex !== -1) bucket[zoneIndex]! += delta
         }
       } else {
-        const fallbackValue =
+        // An average does not tell how the time was spread over the zones
+        const stored =
           type === 'power'
-            ? Number(workout.averageWatts || 0) * powerScale
+            ? workout.streams?.powerZoneTimes
             : type === 'hr'
-              ? Number(workout.averageHr || 0)
-              : 0
-        if (!fallbackValue || !workout.durationSec) continue
-        const zoneIndex = sampleZoneIndex(fallbackValue, zoneTemplate, type)
-        if (zoneIndex !== -1) bucket[zoneIndex]! += workout.durationSec
+              ? workout.streams?.hrZoneTimes
+              : null
+        // Times of another number of zones can't be told apart into these
+        if (!Array.isArray(stored) || stored.length !== zoneTemplate.length) continue
+        stored.forEach((seconds, zoneIndex) => (bucket[zoneIndex]! += Number(seconds) || 0))
       }
     }
 
