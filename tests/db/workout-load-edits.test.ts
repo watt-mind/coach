@@ -164,7 +164,7 @@ describe('an edit that stops after it was saved', () => {
 
     await editWorkout(userId, await read(), { durationSec: 7200 })
 
-    expect(await read()).toMatchObject({ tss: 90, manuallyEditedFields: ['durationSec'] })
+    expect(await read()).toMatchObject({ tss: 90, trainingLoad: 90 })
   })
 })
 
