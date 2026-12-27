@@ -87,7 +87,10 @@
     return share >= 0 && share <= 1 ? share * 100 : null
   }
 
-  const todayPosition = computed(() => positionOf(Date.parse(today.value)))
+  const todayPosition = computed(() => {
+    const position = positionOf(Date.parse(today.value))
+    return position === 100 ? null : position
+  })
   // Counted in whole days: a share of the strip can round a week's first day into the week before.
   const currentWeek = computed(() => {
     if (todayPosition.value === null) return null

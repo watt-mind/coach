@@ -83,3 +83,12 @@ describe(`plan calendar days (TZ=${process.env.TZ})`, () => {
     expect(state.calculateBlockStartDate(1).toISOString()).toBe(day('2027-03-29'))
   })
 })
+
+it('stops showing week one on the first day after a one-week plan', async () => {
+  const state = await strip('2027-01-04', {
+    startDate: day('2026-12-28'),
+    blocks: [{ id: 'a', type: 'BASE', durationWeeks: 1 }]
+  })
+  expect(state.currentWeek).toBeNull()
+  expect(state.todayPosition).toBeNull()
+})
