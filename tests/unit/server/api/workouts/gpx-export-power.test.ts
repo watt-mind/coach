@@ -31,9 +31,9 @@ it('leaves out the power of a meter that was off, and keeps recorded zeros', asy
   }
   const gpx: string = await (handler as any)({})
   expect(gpx.match(/<trkpt /g)).toHaveLength(5)
-  expect(gpx.match(/<power>\d+<\/power>/g)).toEqual([
-    '<power>250</power>',
-    '<power>0</power>',
-    '<power>250</power>'
+  expect(gpx.match(/<gpxpx:PowerInWatts>\d+<\/gpxpx:PowerInWatts>/g)).toEqual([
+    '<gpxpx:PowerInWatts>250</gpxpx:PowerInWatts>',
+    '<gpxpx:PowerInWatts>0</gpxpx:PowerInWatts>',
+    '<gpxpx:PowerInWatts>250</gpxpx:PowerInWatts>'
   ])
 })

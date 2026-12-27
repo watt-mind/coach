@@ -56,6 +56,7 @@ export async function buildIntervalsSyncPayload(userId: string, workout: any, bo
     type: workout.type,
     category: importedCategory(workout),
     durationSec: workout.durationSec,
+    distanceMeters: workout.distanceMeters ?? undefined,
     tss: workout.tss,
     workout_doc: await buildWorkoutDoc(userId, workout, body),
     managedBy: workout.managedBy

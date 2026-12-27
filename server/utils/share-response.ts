@@ -85,7 +85,7 @@ const SHARED_WORKOUT_FIELDS = [
 ] as const
 
 const SHARED_WORKOUT_RELATION_FIELDS = {
-  user: ['name', 'image', 'distanceUnits', 'temperatureUnits'],
+  user: ['name', 'image', 'distanceUnits', 'temperatureUnits', 'timezone'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
   planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt']
@@ -219,6 +219,46 @@ export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
   return pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
 }
 
+/**
+ * The author's thresholds that the targets of these steps are drawn against. The settings captured
+ * with a workout stay private; only these numbers leave them.
+ */
+function chartThresholds(workout: Record<string, any>) {
+  const captured =
+    workout.lastGenerationSettingsSnapshot ||
+    workout.generationSettingsSnapshot ||
+    workout.createdFromSettingsSnapshot
+  const profile = workout.structuredWorkout?.zoneProfileSnapshot
+  const used = new Set<string>()
+  const collect = (steps: any) => {
+    for (const step of Array.isArray(steps) ? steps : []) {
+      if (step?.power) used.add('ftp')
+      if (step?.heartRate) used.add('lthr').add('maxHr')
+      if (step?.pace || step?.distance) used.add('thresholdPace')
+      collect(step?.steps)
+    }
+  }
+  collect(workout.structuredWorkout?.steps)
+
+  const known: Record<string, unknown> = {
+    ftp: profile?.power?.thresholdWatts,
+    lthr: profile?.heartRate?.thresholdBpm,
+    thresholdPace: profile?.pace?.thresholdMps
+  }
+  const thresholds = [...used].flatMap((key) => {
+    const value = Number(captured?.thresholds?.[key] || captured?.[key] || known[key])
+    return value > 0 ? [[key, value] as const] : []
+  })
+  return thresholds.length ? Object.fromEntries(thresholds) : null
+}
+
+/** A plan workout on a public page, where the chart has no settings of the author. */
+export function sanitizePublicPlanWorkout(workout: Record<string, unknown>) {
+  const shared = sanitizeSharedPlanWorkout(workout)
+  const thresholds = chartThresholds(workout)
+  return thresholds ? { ...shared, chartThresholds: thresholds } : shared
+}
+
 function sanitizeSharedPlanGoal(goal: unknown) {
   if (!goal || typeof goal !== 'object') return null
   const { title } = goal as Record<string, unknown>
@@ -245,7 +285,7 @@ export function sanitizeSharedPlannedWorkout(
   workout: Record<string, unknown>,
   accessMode?: string | null
 ) {
-  const shared = sanitizeSharedPlanWorkout(workout)
+  const shared = sanitizePublicPlanWorkout(workout)
   if ('trainingWeek' in workout) {
     shared.trainingWeek = sanitizeSharedWorkoutContext(workout.trainingWeek)
   }
@@ -258,6 +298,7 @@ export function sanitizeSharedPlannedWorkout(
     structuredWorkout: _structuredWorkout,
     description: _description,
     shareToken: _shareToken,
+    chartThresholds: _chartThresholds,
     ...preview
   } = shared
 

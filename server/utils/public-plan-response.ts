@@ -2,7 +2,7 @@ import { toSafeLinkUrl } from '../../shared/safe-url'
 import { isPlanFullyPublic } from '../../shared/public-plans'
 import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
 import { planWeekday } from './plans/template-dates'
-import { sanitizeSharedPlanWorkout } from './share-response'
+import { sanitizePublicPlanWorkout } from './share-response'
 
 function sortWeeks(weeks: any[]) {
   return [...(weeks || [])].sort((a, b) => a.weekNumber - b.weekNumber)
@@ -16,10 +16,16 @@ function sortWorkouts(workouts: any[]) {
   return [...(workouts || [])].sort((a, b) => a.dayIndex - b.dayIndex)
 }
 
-/** Templates keep the weekday they were given; older ones without any are shown apart. */
+/**
+ * In a plan on the calendar the date tells the weekday. A template has only the weekday: its date is
+ * a placeholder, so none is given.
+ */
 function withWeekdays(plan: any, workouts: any[]) {
-  if (plan.isTemplate !== false) return workouts
-  return workouts.map((workout) => ({ ...workout, dayIndex: planWeekday(plan, workout) }))
+  return workouts.map((workout) => ({
+    ...workout,
+    dayIndex: planWeekday(plan, workout),
+    ...(plan.isTemplate === true ? { date: null } : {})
+  }))
 }
 
 function flattenWeeks(plan: any) {
@@ -105,7 +111,7 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
         .map((week) => ({
           ...week,
           workouts: sortWorkouts(withWeekdays(plan, week.workouts || [])).map((workout) =>
-            sanitizeSharedPlanWorkout({ ...workout, shareToken: undefined })
+            sanitizePublicPlanWorkout({ ...workout, shareToken: undefined })
           )
         }))
     }))

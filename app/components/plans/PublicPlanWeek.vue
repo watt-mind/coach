@@ -69,6 +69,7 @@
             <MiniWorkoutChart
               v-if="hasStructure(workout)"
               :workout="workout"
+              :sport-settings="workout.chartThresholds"
               class="h-full! w-full!"
               aria-hidden="true"
             />

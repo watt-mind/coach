@@ -53,9 +53,22 @@ describe('generateGPX', () => {
     expect(gpx.match(/<trkpt /g)).toHaveLength(3)
     expect(gpx.match(/<time>2026-07-01T08:00:00\.000Z<\/time>/g)).toHaveLength(2) // metadata + pt 0
     expect(gpx).toContain('<gpxtpx:hr>140</gpxtpx:hr>')
-    expect(gpx).toContain('<power>210</power>')
-    expect(gpx).toContain('<power>220</power>')
-    expect(gpx).toContain('<power>230</power>')
-    expect(gpx).not.toContain('<power>240</power>')
+    expect(gpx).toContain('<gpxpx:PowerInWatts>210</gpxpx:PowerInWatts>')
+    expect(gpx).toContain('<gpxpx:PowerInWatts>220</gpxpx:PowerInWatts>')
+    expect(gpx).toContain('<gpxpx:PowerInWatts>230</gpxpx:PowerInWatts>')
+    expect(gpx).not.toContain('<gpxpx:PowerInWatts>240</gpxpx:PowerInWatts>')
+  })
+
+  it('starts a new track segment after a gap in the positions', () => {
+    const gpx = generateGPX(
+      'Tunnel',
+      start,
+      [null, [47.5, 19], [47.501, 19], null, null, [47.51, 19], [47.511, 19], null],
+      [0, 1, 2, 3, 4, 5, 6, 7]
+    )
+
+    const segments = gpx.split('<trkseg>').slice(1)
+    expect(segments.map((segment) => segment.match(/<trkpt /g)?.length)).toEqual([2, 2])
+    expect(gpx.match(/<\/trkseg>/g)).toHaveLength(2)
   })
 })

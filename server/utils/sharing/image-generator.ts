@@ -209,7 +209,9 @@ export const imageGenerator = {
   prepareImageData(workout: WorkoutData, ratio: WorkoutImageRatio = 'story'): WorkoutImageTextData {
     const ratioScale = ratio === 'square' ? 0.74 : ratio === 'post' ? 0.86 : 1
     const miles = workout.distanceUnits === 'Miles'
-    const distance = ((workout.distanceMeters || 0) / (miles ? 1609.344 : 1000)).toFixed(1)
+    const distance = workout.distanceMeters
+      ? (workout.distanceMeters / (miles ? 1609.344 : 1000)).toFixed(1)
+      : '--'
     const paceStr = getPaceString(workout)
     const fittedTitle = fitTitle(workout.title || 'Untitled Activity')
     const heroScale = getHeroScale(distance)
@@ -911,12 +913,8 @@ function scaleFontByRatio(value: number, ratioScale = 1) {
 }
 
 function getPaceString(workout: WorkoutData) {
-  const speed =
-    workout.averageSpeed && workout.averageSpeed > 0
-      ? workout.averageSpeed
-      : workout.durationSec > 0
-        ? (workout.distanceMeters || 0) / workout.durationSec
-        : 0
+  // As the workout pages: the stored speed can be of another duration than the one shown
+  const speed = workout.durationSec > 0 ? (workout.distanceMeters || 0) / workout.durationSec : 0
   if (!(speed > 0)) return 'N/A'
   return formatSplitPace(1000 / speed, workout.distanceUnits, workout.type).split('/')[0]!
 }
