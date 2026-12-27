@@ -104,6 +104,97 @@ describe('ChatPlannedWorkoutCard', () => {
     wrapper.unmount()
   })
 
+  it('refreshes both polls immediately on return, replaces imminent ticks and detaches on unmount', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    await vi.advanceTimersByTimeAsync(0)
+    fetchMock.mockClear()
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(11_999)
+    expect(fetchMock).not.toHaveBeenCalled()
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([
+      '/api/runs/run-1',
+      '/api/workouts/planned/workout-1'
+    ])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    wrapper.unmount()
+    const handlers = add.mock.calls.filter(([name]) => name === 'visibilitychange')
+    expect(handlers.length).toBeGreaterThan(0)
+    for (const [name, handler] of handlers) expect(remove).toHaveBeenCalledWith(name, handler)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('uses the visibility refresh when an earlier run check then reports completion', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    await vi.advanceTimersByTimeAsync(0)
+    const run = Promise.withResolvers<any>()
+    fetchMock
+      .mockClear()
+      .mockReturnValueOnce(run.promise)
+      .mockResolvedValue({
+        workout: {
+          id: 'workout-1',
+          structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] }
+        }
+      })
+    await vi.advanceTimersByTimeAsync(3000)
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    run.resolve({ status: 'COMPLETED' })
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    for (const [, options] of fetchMock.mock.calls) expect(options?.timeout).toBe(15_000)
+    wrapper.unmount()
+  })
+
+  it('shares in-flight refreshes when a run finishes as the tab returns', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    await vi.advanceTimersByTimeAsync(0)
+    const run = Promise.withResolvers<any>()
+    const workout = Promise.withResolvers<any>()
+    fetchMock
+      .mockClear()
+      .mockImplementation((url: string) =>
+        url.startsWith('/api/runs/') ? run.promise : workout.promise
+      )
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    run.resolve({ status: 'COMPLETED' })
+    await vi.advanceTimersByTimeAsync(0)
+    workout.resolve({
+      workout: {
+        id: 'workout-1',
+        structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] }
+      }
+    })
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('retries a failed catch-up before timing out a structure delivered while hidden', async () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
     const live = trackIntervals()

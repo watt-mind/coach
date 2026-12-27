@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -40,6 +41,7 @@
     'SYSTEM_FAILURE'
   ])
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
+  const POLL_TIMEOUT_MS = 15_000
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
   const LOST_RUN_FOLLOW_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
@@ -403,29 +405,15 @@
     return issues
   })
 
-  let runPollTimer: ReturnType<typeof setInterval> | null = null
-  let workoutPollTimer: ReturnType<typeof setInterval> | null = null
+  const runPoll = useVisiblePolling()
+  const workoutPoll = useVisiblePolling()
   let cardActive = true
   // Only the newest startPolling() call may create timers after its requests resolve
   let latestPollingStart = 0
 
-  const clearRunPolling = () => {
-    if (runPollTimer) {
-      clearInterval(runPollTimer)
-      runPollTimer = null
-    }
-  }
-
-  const clearWorkoutPolling = () => {
-    if (workoutPollTimer) {
-      clearInterval(workoutPollTimer)
-      workoutPollTimer = null
-    }
-  }
-
   const clearPolling = () => {
-    clearRunPolling()
-    clearWorkoutPolling()
+    runPoll.stop()
+    workoutPoll.stop()
     isPolling.value = false
     pollStartedAt.value = null
   }
@@ -434,7 +422,9 @@
     if (!cardActive || !workoutId.value) return
 
     try {
-      const data = (await ($fetch as any)(`/api/workouts/planned/${workoutId.value}`)) as {
+      const data = (await ($fetch as any)(`/api/workouts/planned/${workoutId.value}`, {
+        timeout: POLL_TIMEOUT_MS
+      })) as {
         workout?: any
         sportSettings?: any
       }
@@ -470,7 +460,9 @@
     if (!cardActive || !runId.value) return
 
     try {
-      const run = (await ($fetch as any)(`/api/runs/${runId.value}`)) as {
+      const run = (await ($fetch as any)(`/api/runs/${runId.value}`, {
+        timeout: POLL_TIMEOUT_MS
+      })) as {
         status?: string
         error?: any
       }
@@ -480,13 +472,13 @@
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
       runError.value = errorText(error) || t.value('planned_run_read_failed')
-      clearRunPolling()
+      runPoll.stop()
       runOverAt ??= Date.now()
       // Without the run, only the workout itself can still show the change. A run that is gone
       // has ended.
       if ((error?.statusCode ?? error?.status) !== 404) runLostAt = Date.now()
       if (!isWorkoutPending() && !isFollowingLostRun()) {
-        clearWorkoutPolling()
+        workoutPoll.stop()
         isPolling.value = false
       }
     }
@@ -541,41 +533,26 @@
       Boolean(runError.value) ||
       Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value))
 
+    let workoutChecks = 0
     if (!runFinished) {
-      runPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearRunPolling()
-          return
-        }
-        if (document.hidden) return
+      runPoll.start(async () => {
+        const checksBeforeRun = workoutChecks
         await fetchRunStatus()
+        if (isSuperseded()) return
 
         if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) {
-          clearRunPolling()
-
-          if (hasWorkout) {
-            await fetchWorkout()
-          }
-
-          if (!isWorkoutPending()) {
-            clearWorkoutPolling()
-            isPolling.value = false
-          }
+          runPoll.stop()
+          // A timer or visibility change may already have refreshed the workout during this check.
+          if (workoutChecks === checksBeforeRun) await workoutPoll.refresh()
+          if (!isSuperseded() && !isWorkoutPending()) clearPolling()
         }
       }, 3000)
     }
 
-    if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer) || isFollowingLostRun())) {
+    if (hasWorkout && (isWorkoutPending() || runPoll.isActive() || isFollowingLostRun())) {
       let missedRefresh = false
-      workoutPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearPolling()
-          return
-        }
-        if (document.hidden) {
-          missedRefresh = true
-          return
-        }
+      workoutPoll.start(async (resumed) => {
+        if (resumed) missedRefresh = true
         // Check for a structure delivered while hidden before reporting a timeout.
         if (!missedRefresh && checkStructureWaitTimeout()) {
           pollError.value = t.value('planned_no_generation')
@@ -583,15 +560,21 @@
           return
         }
 
+        workoutChecks++
         if (await fetchWorkout()) missedRefresh = false
 
-        if (!isWorkoutPending() && !runPollTimer && !isFollowingLostRun()) {
+        if (
+          !isSuperseded() &&
+          !isWorkoutPending() &&
+          !runPoll.isActive() &&
+          !isFollowingLostRun()
+        ) {
           clearPolling()
         }
       }, 4000)
     }
 
-    if (!workoutPollTimer && !runPollTimer) {
+    if (!workoutPoll.isActive() && !runPoll.isActive()) {
       isPolling.value = false
     }
   }
