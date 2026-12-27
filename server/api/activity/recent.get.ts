@@ -1,5 +1,5 @@
 import { formatSleepQuality, toSleepHours } from '../../../shared/sleep-quality'
-import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
+import { getEffectiveTss, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
 import { getEndOfDayUTC, getStartOfLocalDateUTC } from '../../utils/date'
@@ -81,6 +81,8 @@ export default defineEventHandler(async (event) => {
           date: true,
           durationSec: true,
           tss: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trainingLoad: true,
           hrLoad: true,
           trimp: true,
@@ -154,8 +156,8 @@ export default defineEventHandler(async (event) => {
           color: 'text-gray-500 dark:text-gray-400'
         })
       }
-      const load = getStressScore(workout)
-      if (load > 0) {
+      const load = getEffectiveTss(workout)
+      if (load != null) {
         description.push(`${Math.round(load)} ${getStressScoreUnit(workout)}`)
         details.push({
           label: getStressScoreUnit(workout),

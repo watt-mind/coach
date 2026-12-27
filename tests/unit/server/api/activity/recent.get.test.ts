@@ -74,6 +74,13 @@ describe('GET /api/activity/recent', () => {
     }
   })
 
+  it('shows an entered zero in the recent workout details', async () => {
+    workoutRepositoryMock.getForUser.mockResolvedValue([
+      { id: 'ride', durationSec: 60, date: new Date(), tss: 0, manuallyEditedFields: ['tss'] }
+    ])
+    const { items } = await (await getHandler())({} as any)
+    expect(items[0].description).toContain('0 TSS')
+  })
   it('hides sleep withdrawn by a provider', async () => {
     wellnessRepositoryMock.getForUser.mockResolvedValue([
       { id: 'night', date: new Date(), sleepHours: 0, sleepSecs: 0, hrv: 55 }
