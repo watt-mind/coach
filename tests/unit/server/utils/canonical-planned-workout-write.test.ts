@@ -115,6 +115,29 @@ describe('canonical planned workout write', () => {
       ).toBeUndefined()
     })
 
+    it.each(['Swim', 'Rowing'])(
+      'keeps a stored %s total on adding a partly estimated set',
+      async (type) => {
+        const steps = [{ distance: 400 }, { durationSeconds: 300 }]
+        vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+          type,
+          structuredWorkout: { steps },
+          distanceMeters: 1200
+        } as any)
+        await writeCanonicalPlannedWorkoutStructure({
+          plannedWorkoutId: 'pw-1',
+          source: 'MANUAL_EDIT',
+          incrementRevision: false,
+          structure: {
+            steps: [...steps, { durationSeconds: 120, pace: { units: 'm/s', value: 1.25 } }]
+          }
+        })
+        expect(
+          vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
+        ).toBeUndefined()
+      }
+    )
+
     it('is cleared when the new steps have none', async () => {
       expect(await writtenDistance(swimByDistance, swimByTime)).toBeNull()
     })

@@ -1043,7 +1043,7 @@ export async function writeCanonicalPlannedWorkoutStructure(
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (!metrics.distanceMeters && !options.messagesOnly) {
+  if (!metrics.distanceMeters && !metrics.partialDistance && !options.messagesOnly) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||

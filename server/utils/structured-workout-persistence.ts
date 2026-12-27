@@ -743,7 +743,13 @@ export function computeStructuredWorkoutMetrics(
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
   const distanceMeters =
     !totals.distanceKnown && (isRun || hasEstimatedDistance) ? 0 : Math.round(totals.distance)
-  return { durationSec, distanceMeters, tss, workIntensity }
+  return {
+    durationSec,
+    distanceMeters,
+    tss,
+    workIntensity,
+    ...(!isRun && hasEstimatedDistance && !totals.distanceKnown ? { partialDistance: true } : {})
+  }
 }
 
 export function computeStructuredWorkoutDurationSec(
