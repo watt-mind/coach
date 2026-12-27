@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { integration } = vi.hoisted(() => ({
-  integration: { findUnique: vi.fn(), update: vi.fn() }
-}))
-vi.mock('../../../../../server/utils/db', () => ({ prisma: { integration } }))
+const { integration, prisma } = vi.hoisted(() => {
+  const integration = { findUnique: vi.fn(), update: vi.fn() }
+  // The locked row holds what `findUnique` is set to return
+  const $queryRaw = async () => [await integration.findUnique()].filter(Boolean)
+  const $transaction = (run: any) => run({ $queryRaw, integration })
+  return { integration, prisma: { integration, $transaction } }
+})
+vi.mock('../../../../../server/utils/db', () => ({ prisma }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
-vi.stubGlobal('prisma', { integration })
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', async (event: any) => event.body)
@@ -25,6 +28,13 @@ describe('POST /api/integrations/update', () => {
   it('keeps the pending history that the client does not send', async () => {
     integration.findUnique.mockResolvedValue({ settings: history })
     expect(await save({ readinessScale: 'TEN' })).toEqual({ readinessScale: 'TEN', ...history })
+  })
+
+  it('reads the kept keys inside the transaction that writes them', async () => {
+    integration.findUnique.mockResolvedValue({ settings: history })
+    const transaction = vi.spyOn(prisma, '$transaction')
+    await save({ readinessScale: 'TEN' })
+    expect(transaction).toHaveBeenCalledOnce()
   })
 
   it('does not bring a finished history import back from an old copy', async () => {

@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   integrationFindUnique,
   integrationUpdate,
+  settingsRows,
   syncPlannedWorkouts,
   syncActivities,
   syncWellness,
@@ -30,6 +31,7 @@ const {
 } = vi.hoisted(() => ({
   integrationFindUnique: vi.fn(),
   integrationUpdate: vi.fn(),
+  settingsRows: vi.fn(),
   syncPlannedWorkouts: vi.fn(),
   syncActivities: vi.fn(),
   syncWellness: vi.fn(),
@@ -59,15 +61,16 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: loggerError }
 }))
 
-vi.mock('../../../server/utils/db', () => ({
-  prisma: {
-    plannedWorkout: { findMany: plannedFindMany },
-    integration: {
-      findUnique: integrationFindUnique,
-      update: integrationUpdate
+vi.mock('../../../server/utils/db', () => {
+  const integration = { findUnique: integrationFindUnique, update: integrationUpdate }
+  return {
+    prisma: {
+      plannedWorkout: { findMany: plannedFindMany },
+      integration,
+      $transaction: (run: any) => run({ $queryRaw: settingsRows, integration })
     }
   }
-}))
+})
 
 vi.mock('../../../server/utils/services/intervalsService', () => ({
   IntervalsService: {
@@ -129,6 +132,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     vi.resetModules()
 
     integrationFindUnique.mockResolvedValue(INTEGRATION)
+    settingsRows.mockResolvedValue([{ settings: {} }])
     integrationUpdate.mockResolvedValue(INTEGRATION)
     syncPlannedWorkouts.mockResolvedValue({ plannedWorkouts: 1, events: 2, notes: 3 })
     syncActivities.mockResolvedValue(4)
@@ -162,7 +166,8 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
   it('does not throw when the row is deleted between the fetch and the finally update', async () => {
     // The initial SYNCING write lands; the finalizing write finds the row gone.
     integrationUpdate
-      .mockResolvedValueOnce(INTEGRATION)
+      .mockResolvedValueOnce(INTEGRATION) // SYNCING
+      .mockResolvedValueOnce(INTEGRATION) // the history to bring in
       .mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
@@ -173,7 +178,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
       success: true,
       counts: { workouts: 4, plannedWorkouts: 1, events: 2 }
     })
-    expect(integrationUpdate).toHaveBeenCalledTimes(2)
+    expect(integrationUpdate).toHaveBeenCalledTimes(3)
   })
 
   it('notes a long range until a run has brought it in', async () => {
@@ -184,15 +189,18 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const noted = { historySyncStart: PAYLOAD.startDate, historySyncTries: 1 }
     expect(integrationUpdate.mock.calls[0]![0].data.settings).toEqual(noted)
 
-    integrationFindUnique.mockResolvedValue({ ...INTEGRATION, settings: noted })
+    settingsRows.mockResolvedValue([{ settings: noted }])
+    integrationUpdate.mockClear()
     await runIngestIntervals(PAYLOAD)
-    expect(integrationUpdate.mock.lastCall![0].data.settings).toEqual({})
+    const saved = integrationUpdate.mock.calls.map(([args]) => args.data.settings).filter(Boolean)
+    expect(saved.at(-1)).toEqual({})
   })
 
   it('skips instead of failing when the row was deleted during a failing run', async () => {
     syncActivities.mockRejectedValue(new Error('Intervals.icu API returned 502'))
     integrationUpdate
-      .mockResolvedValueOnce(INTEGRATION)
+      .mockResolvedValueOnce(INTEGRATION) // SYNCING
+      .mockResolvedValueOnce(INTEGRATION) // the history to bring in
       .mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
@@ -204,6 +212,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
   })
 
   it('skips the sync when the row is deleted before the SYNCING status write', async () => {
+    settingsRows.mockResolvedValue([]) // the row to lock is gone
     integrationUpdate.mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
@@ -228,7 +237,8 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const realError = new Error('Intervals.icu API returned 502')
     syncActivities.mockRejectedValue(realError)
     integrationUpdate
-      .mockResolvedValueOnce(INTEGRATION)
+      .mockResolvedValueOnce(INTEGRATION) // SYNCING
+      .mockResolvedValueOnce(INTEGRATION) // the history to bring in
       .mockRejectedValueOnce(new Error('connection terminated unexpectedly'))
 
     const { runIngestIntervals } = await importTask()

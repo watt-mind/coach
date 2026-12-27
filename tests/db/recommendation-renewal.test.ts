@@ -235,6 +235,42 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     expect(await sync()).toBe('current')
   })
 
+  it('renews it for an event that is logged late, as far back as the advice reads them', async () => {
+    await sync()
+    await prisma.wellness.create({
+      data: { userId, date: new Date('2026-10-31T00:00:00Z'), tags: 'Sick' }
+    })
+    expect(await sync()).toBe('started')
+    const logged = (timestamp: string) =>
+      prisma.athleteJourneyEvent.create({
+        data: {
+          userId,
+          timestamp: new Date(timestamp),
+          eventType: 'SYMPTOM',
+          category: 'FATIGUE',
+          severity: 7
+        }
+      })
+    await logged('2026-10-31T12:00:00Z')
+    expect(await sync()).toBe('started')
+    await prisma.calendarNote.create({
+      data: {
+        userId,
+        title: 'Flu',
+        category: 'SICK',
+        source: 'manual',
+        externalId: 'flu',
+        startDate: new Date('2026-10-29T00:00:00Z'),
+        endDate: new Date('2026-10-30T00:00:00Z')
+      }
+    })
+    expect(await sync()).toBe('started')
+
+    // Older than the 14 days of the advice
+    await logged('2026-10-25T12:00:00Z')
+    expect(await sync()).not.toBe('started')
+  })
+
   it('renews it for a logged illness and for another availability today (CW-1455)', async () => {
     await sync()
     await prisma.wellness.update({ ...day, data: { tags: 'Sick' } })

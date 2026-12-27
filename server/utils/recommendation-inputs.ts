@@ -5,6 +5,7 @@ import { getTimestampDateKey } from './date'
 import { prisma } from './db'
 import { notEndedEventWhere } from './event-schedule'
 import { normalizeIntervalsSportType } from './intervals'
+import { isInjured } from './proactive-alerts'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { getCanonicalWellnessStress } from './wellness'
@@ -159,10 +160,12 @@ export type RecommendationInputs = {
  */
 async function readInputs(userId: string, today: Date) {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
+  // The advice reads illness, injury and the like further back than everything else.
+  const eventsFrom = new Date(today.getTime() - 14 * DAY_MS)
   const [wellness, workouts, planned, races, notes, checkins, user, nutrition, availability, log] =
     await Promise.all([
       prisma.wellness.findMany({
-        where: { userId, date },
+        where: { userId, date: { gte: eventsFrom } },
         orderBy: { date: 'asc' },
         select: WELLNESS_SELECT
       }),
@@ -221,7 +224,7 @@ async function readInputs(userId: string, today: Date) {
         where: {
           userId,
           startDate: { lte: today },
-          OR: [{ endDate: null }, { endDate: date }]
+          OR: [{ endDate: null }, { endDate: { gte: eventsFrom } }]
         },
         orderBy: { id: 'asc' },
         select: {
@@ -272,7 +275,8 @@ async function readInputs(userId: string, today: Date) {
         }
       }),
       prisma.athleteJourneyEvent.findMany({
-        where: { userId, timestamp: date },
+        // A day wider than needed: the athlete's local days are cut out below.
+        where: { userId, timestamp: { gte: new Date(eventsFrom.getTime() - DAY_MS) } },
         orderBy: { id: 'asc' },
         select: {
           id: true,
@@ -286,9 +290,17 @@ async function readInputs(userId: string, today: Date) {
     ])
 
   const timezone = user?.timezone || 'UTC'
+  const recentWellness = wellness.filter((day) => day.date >= date.gte)
+  const olderEvents = wellness
+    .filter((day) => day.date < date.gte && (day.tags || isInjured(day.injury)))
+    .map(({ date, tags, injury }) => ({ date, tags, injury }))
+  const journey = log.filter(({ timestamp }) => {
+    const day = new Date(getTimestampDateKey(timestamp, timezone))
+    return day >= eventsFrom && day <= today
+  })
   const athlete = (dayOf: (date: Date) => string) =>
     hash([
-      wellness.map(wellnessInputs),
+      recentWellness.map(wellnessInputs),
       workouts.map(({ date, type, durationSec, rpe, sessionRpe, feel, ...load }) => ({
         day: dayOf(date),
         type,
@@ -301,7 +313,8 @@ async function readInputs(userId: string, today: Date) {
       notes,
       checkins,
       // Left out without any, so that the hashes of earlier runs still match.
-      ...(log.length > 0 ? [log] : [])
+      ...(journey.length > 0 ? [journey] : []),
+      ...(olderEvents.length > 0 ? [{ olderEvents }] : [])
     ])
   const isToday = (workout: { date: Date }) => workout.date.getTime() === today.getTime()
   const tracksNutrition = user?.nutritionTrackingEnabled !== false

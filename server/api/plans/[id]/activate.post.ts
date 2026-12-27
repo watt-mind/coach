@@ -558,7 +558,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
         userId,
         plan.startDate,
         shiftDays,
-        activatedAt
+        activatedAt,
+        ...(customInstructions === undefined ? [] : [plan.customInstructions])
       ))
     ) {
       throw error

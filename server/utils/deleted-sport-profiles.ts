@@ -1,4 +1,4 @@
-import { prisma } from './db'
+import { changeIntegrationSettings } from './integration-settings-write'
 
 // Kept in the Intervals integration settings, so that a sync does not recreate deleted profiles.
 export const DELETED_SPORT_PROFILES_KEY = 'deletedSportProfileIds'
@@ -12,32 +12,19 @@ export async function rememberDeletedSportProfiles(userId: string, externalIds: 
   const ids = externalIds.filter((id): id is string => !!id)
   if (ids.length === 0) return
 
-  const where = { userId_provider: { userId, provider: 'intervals' } }
-  const integration = await prisma.integration.findUnique({ where })
-  if (!integration) return
-
-  await prisma.integration.update({
-    where,
-    data: {
-      settings: {
-        ...(integration.settings as Record<string, any> | null),
-        [DELETED_SPORT_PROFILES_KEY]: [...new Set([...getDeletedIds(integration.settings), ...ids])]
-      }
-    }
-  })
+  await changeIntegrationSettings(userId, 'intervals', (settings) => ({
+    ...settings,
+    [DELETED_SPORT_PROFILES_KEY]: [...new Set([...getDeletedIds(settings), ...ids])]
+  }))
 }
 
 /** Lets the next profile sync recreate the profiles that were deleted. */
 export async function restoreDeletedSportProfiles(userId: string) {
-  const where = { userId_provider: { userId, provider: 'intervals' } }
-  const integration = await prisma.integration.findUnique({ where })
-  if (!integration || getDeletedIds(integration.settings).length === 0) return
-
-  const { [DELETED_SPORT_PROFILES_KEY]: _, ...settings } = integration.settings as Record<
-    string,
-    any
-  >
-  await prisma.integration.update({ where, data: { settings } })
+  await changeIntegrationSettings(userId, 'intervals', (settings) => {
+    if (getDeletedIds(settings).length === 0) return null
+    const { [DELETED_SPORT_PROFILES_KEY]: _, ...rest } = settings!
+    return rest
+  })
 }
 
 export function withoutDeletedSportProfiles<T extends { externalId?: string | null }>(

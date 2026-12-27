@@ -143,7 +143,7 @@
           </EText>
 
           <EText
-            v-if="workoutDate || durationMinutes || tss || workoutType"
+            v-if="workoutDate || durationMinutes || tss !== undefined || workoutType"
             style="
               font-size: 13px;
               line-height: 1.5;
@@ -154,7 +154,7 @@
           >
             {{ workoutDate || copy?.recent || 'Recent workout' }}
             <span v-if="durationMinutes"> • {{ durationMinutes }} min</span>
-            <span v-if="tss"> • {{ tss }} TSS</span>
+            <span v-if="tss !== undefined"> • {{ tss }} TSS</span>
             <span v-if="workoutType"> • {{ workoutType }}</span>
           </EText>
 
@@ -256,7 +256,7 @@
           </EContainer>
 
           <EContainer
-            v-if="averageHr || averageWatts || tss"
+            v-if="averageHr || averageWatts || tss !== undefined"
             style="
               background-color: #fafafa;
               border-radius: 12px;
@@ -294,13 +294,15 @@
                 ><strong style="color: #09090b">{{ copy?.power ?? `Avg Power:` }}</strong>
                 {{ averageWatts }} W</span
               >
-              <span v-if="(averageHr || averageWatts) && tss"> | </span>
-              <span v-if="tss"><strong style="color: #09090b">TSS:</strong> {{ tss }}</span>
+              <span v-if="(averageHr || averageWatts) && tss !== undefined"> | </span>
+              <span v-if="tss !== undefined"
+                ><strong style="color: #09090b">TSS:</strong> {{ tss }}</span
+              >
             </EText>
           </EContainer>
 
           <EContainer
-            v-if="adherenceSummary || adherenceScore"
+            v-if="adherenceSummary || adherenceScore != null"
             style="
               background-color: #fafafa;
               border-radius: 12px;
@@ -321,7 +323,7 @@
               >{{ copy?.adherence ?? `Plan Adherence` }}</EText
             >
             <EText
-              v-if="adherenceScore"
+              v-if="adherenceScore != null"
               style="
                 font-size: 14px;
                 color: #09090b;

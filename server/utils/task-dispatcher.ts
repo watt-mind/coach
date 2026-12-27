@@ -800,6 +800,29 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
   return listTriggerRunsForUser(userId, limit)
 }
 
+/**
+ * Which of these tags belong to a run that still waits or works, however many runs the user has.
+ * `listTaskRunsForUser` alone does not tell: it returns the newest ones only.
+ */
+export async function findActiveRunTags(userId: string, tags: string[]): Promise<Set<string>> {
+  if (getTaskDriver() === 'trigger') {
+    const found = await Promise.all(
+      tags.map(async (tag) => {
+        const response = await runs.list({ tag, limit: 10 })
+        return response.data.some((run) => ACTIVE_RUN_STATUSES.has(run.status)) ? tag : null
+      })
+    )
+    return new Set(found.filter((tag) => tag !== null))
+  }
+
+  // Large enough to cut off no run that the queue still holds.
+  const userRuns = await listTaskRunsForUser(userId, 10_000)
+  const active = new Set(
+    userRuns.filter((run) => ACTIVE_RUN_STATUSES.has(run.status)).flatMap((run) => run.tags ?? [])
+  )
+  return new Set(tags.filter((tag) => active.has(tag)))
+}
+
 async function listTriggerRunsForUser(
   userId: string,
   limit: number,
