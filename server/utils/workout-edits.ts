@@ -1,4 +1,4 @@
-import { getSessionRpe } from '../../shared/training-load'
+import { getSessionRpe, hasEditedTss } from '../../shared/training-load'
 
 // The choice belongs to the transferred plan. All other edits belong to the receiving workout.
 export function transferredPlanEdits(fields: string[] = [], manual: boolean) {
@@ -38,14 +38,14 @@ export function changedWorkoutFields(current: any, update: Record<string, any>):
   // The editor has one load field and sends it as both. An emptied one is not a correction.
   const load = current.tss ?? current.trainingLoad ?? null
   const isLoadChanged = [update.tss, update.trainingLoad].some(
-    (value) => value !== undefined && value !== null && value !== load
+    (value) => value != null && (value !== load || (value === 0 && !hasEditedTss(current)))
   )
   if (isLoadChanged) changed.push('tss', 'trainingLoad')
 
   return changed
 }
 
-export { hasEditedTss } from '../../shared/training-load'
+export { hasEditedTss }
 
 /**
  * Whether the TSS is only the rough estimate from duration and heart rate, which any other value

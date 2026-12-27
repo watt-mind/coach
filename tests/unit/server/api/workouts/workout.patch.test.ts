@@ -205,6 +205,23 @@ describe('remembering what the athlete corrected', () => {
     expect(saved().date.toISOString()).toBe(expected)
   })
 
+  it('records an explicit zero over a provider placeholder', async () => {
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...stored,
+      source: 'garmin',
+      tss: 0,
+      trainingLoad: null,
+      hrLoad: 48,
+      manuallyEditedFields: []
+    } as any)
+    await patch({ tss: 0, trainingLoad: 0 })
+    expect(saved()).toMatchObject({
+      tss: 0,
+      trainingLoad: 0,
+      manuallyEditedFields: ['tss', 'trainingLoad']
+    })
+  })
+
   it('protects both load fields after a corrected load', async () => {
     await patch({ tss: 80, trainingLoad: 80 })
 
