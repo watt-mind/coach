@@ -145,11 +145,39 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
   )
 }
 
-/** A time as HH:mm, or null when the text names none. */
+function chatStartTime(value: string) {
+  const text = value.trim().toLowerCase()
+  if (text === 'noon') return '12:00'
+  return parseEventStartTime(
+    text.replace(/^(\d{1,2})\s*([ap]m)$/, '$1:00$2').replace(/^(\d{1,2})[h.](\d{2})$/, '$1:$2')
+  )
+}
+
+const startTimeSchema = z
+  .string()
+  .transform((value, ctx) => {
+    const time = chatStartTime(value)
+    if (time === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: SERVER_MESSAGES.event_start_time_invalid
+      })
+      return z.NEVER
+    }
+    return time
+  })
+  .optional()
+  .describe('Start time, e.g. 07:30, 7am, 19h30, 7.30 or noon.')
+
 const readClock = (time: string | null | undefined) => parseEventStartTime(time ?? '')
 
 function matchesStartTime(stored: string | null, observed: string) {
-  return stored === observed || (readClock(stored) ?? '') === readClock(observed)
+  if (stored === observed) return true
+  const observedTime = chatStartTime(observed)
+  return (
+    (readClock(stored) ?? '') === observedTime ||
+    (observedTime !== null && chatStartTime(stored ?? '') === observedTime)
+  )
 }
 
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
@@ -173,7 +201,7 @@ function getMovedMeanwhileResult(
     args.current_time_of_day !== undefined &&
     !matchesStartTime(workout.startTime, args.current_time_of_day)
   ) {
-    const [now, seen] = [readClock(workout.startTime), readClock(args.current_time_of_day)]
+    const [now, seen] = [readClock(workout.startTime), chatStartTime(args.current_time_of_day)]
     const describeTime = (time: string | null) => (time ? `at ${time}` : 'without a start time')
     if (seen === null || now === null)
       return refuseWrite({
@@ -1663,7 +1691,7 @@ export const planningTools = (
       'Create a future planned workout in the calendar. If the user gives a relative date like "next Monday" or "tomorrow", first call `resolve_temporal_reference` and use its `resolved_date` here.',
     inputSchema: z.object({
       date: z.string().describe('Date (YYYY-MM-DD)'),
-      time_of_day: z.string().optional().describe('Time in HH:mm format'),
+      time_of_day: startTimeSchema,
       title: z.string(),
       description: z.string().optional(),
       type: z.string().describe('Sport type (Ride, Run, Swim, etc)'),
@@ -1696,7 +1724,7 @@ export const planningTools = (
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
-      const startTime = args.time_of_day == null ? undefined : parseEventStartTime(args.time_of_day)
+      const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
       if (startTime === null)
         return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
@@ -1934,7 +1962,7 @@ export const planningTools = (
           .string()
           .optional()
           .describe('When moving, pass the start time exactly as read, or "" for no time.'),
-        time_of_day: z.string().optional().describe('Time in HH:mm format'),
+        time_of_day: startTimeSchema,
         title: z.string().optional(),
         description: z.string().optional(),
         type: z.string().optional(),
@@ -1953,7 +1981,7 @@ export const planningTools = (
     ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
-      const startTime = args.time_of_day == null ? undefined : parseEventStartTime(args.time_of_day)
+      const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
       if (startTime === null)
         return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
@@ -2062,12 +2090,12 @@ export const planningTools = (
         'Pass the start time exactly as read, or "" for no time. Also used for lookup without an ID.'
       ),
       new_date: z.string().describe('Target date YYYY-MM-DD'),
-      new_time_of_day: z.string().optional().describe('Target time HH:mm (optional)')
+      new_time_of_day: startTimeSchema
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
       const startTime =
-        args.new_time_of_day == null ? undefined : parseEventStartTime(args.new_time_of_day)
+        args.new_time_of_day == null ? undefined : chatStartTime(args.new_time_of_day)
       if (startTime === null)
         return refuseWrite({ success: false, error: invalidStartTime().message })
       let workoutId = args.workout_id

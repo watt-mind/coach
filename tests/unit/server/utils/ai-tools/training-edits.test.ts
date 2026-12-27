@@ -230,3 +230,20 @@ it('allows the exact stored time or an empty observation for unreadable legacy t
     stored.startTime = '08:00'
   }
 })
+
+it.each([
+  ['7am', '07:00'],
+  ['19h30', '19:30'],
+  ['7.30', '07:30'],
+  ['noon', '12:00']
+])('normalizes %s before approval', (raw, time) => {
+  for (const [tool, base, key] of [
+    [tools.create_planned_workout, ride, 'time_of_day'],
+    [tools.update_planned_workout, seen, 'time_of_day'],
+    [tools.reschedule_planned_workout, { ...seen, new_date: ride.date }, 'new_time_of_day']
+  ] as const) {
+    const schema = tool.inputSchema as any
+    expect(schema.parse({ ...base, [key]: raw })[key]).toBe(time)
+    expect(schema.safeParse({ ...base, [key]: '25h60' }).success).toBe(false)
+  }
+})
