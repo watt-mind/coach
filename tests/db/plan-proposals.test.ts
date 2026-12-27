@@ -444,6 +444,8 @@ describe('plan proposals (CW-1384)', () => {
 
     await workout(userId, '2026-06-10', { ...ahead, date: new Date('2026-06-10T06:00:00Z') })
 
+    // The new suggestion is younger than the one it replaces
+    vi.setSystemTime(new Date(NOW).getTime() + 60_000)
     await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
     const offer = await current(userId)
     expect(offer?.kind).toBe('LOW_WEEK')

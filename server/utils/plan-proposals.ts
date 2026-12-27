@@ -1,6 +1,6 @@
 import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
 import { createError, isError } from 'h3'
-import { isIllnessEvent } from '../../shared/journey-events'
+import { isUnwellEvent } from '../../shared/journey-events'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import {
@@ -18,7 +18,6 @@ import {
   isUnwell,
   NEXT_DAYS,
   PAST_DAYS,
-  shortenedTss,
   type PlanChange,
   type PlanProposalKind,
   type PlanSession
@@ -124,8 +123,10 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   ])
 
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
-  const weekStart = formatDateUTC(from)
-  const thisWeek = workouts.filter((workout) => localDay(workout) >= weekStart)
+  const startOfToday = getStartOfDaysAgoUTC(timezone, 0, now)
+  const weekStart = getStartOfDaysAgoUTC(timezone, PAST_DAYS, now)
+  const lastMonth = workouts.filter(({ date }) => date < startOfToday)
+  const lastWeek = lastMonth.filter(({ date }) => date >= weekStart)
   const trainedDays = new Set(workouts.map(localDay))
   const unplanned = workouts
     .filter((w) => !w.plannedWorkoutId)
@@ -143,7 +144,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       return daysBetween(first < from ? from : first, last > until ? until : last)
     })
   // A later note does not make anyone ill or away yet.
-  const begun = notes.filter(({ startDate }) => startDate <= plusDays(today, 1))
+  const begun = notes.filter(({ startDate }) => startDate < plusDays(today, 1))
   const notedUnwell = notes.filter(({ category }) => category !== 'HOLIDAY')
 
   return {
@@ -180,7 +181,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     unwellDays: new Set([
       ...wellness.filter(isUnwellDay).map(({ date }) => formatDateUTC(date)),
       ...logged
-        .filter(isIllnessEvent)
+        .filter(isUnwellEvent)
         .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone)),
       ...daysOf(begun.filter(({ category }) => category !== 'HOLIDAY'))
     ]),
@@ -202,8 +203,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         session,
         date.getTime() === today.getTime() ? hour! * 60 + minute! : 0
       ),
-    weekTss: thisWeek.reduce((total, workout) => total + getStressScore(workout), 0),
-    monthTss: workouts.reduce((total, workout) => total + getStressScore(workout), 0)
+    weekTss: lastWeek.reduce((total, workout) => total + getStressScore(workout), 0),
+    monthTss: lastMonth.reduce((total, workout) => total + getStressScore(workout), 0)
   }
 }
 
@@ -256,15 +257,6 @@ function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: str
     return (change.action === 'MOVE' ? change.to : change.date) >= today
   })
 }
-
-/** The changes with the load that the sessions have now: it may have been edited since. */
-const withCurrentLoad = (changes: PlanChange[], workouts: CurrentWorkout[]) =>
-  changes.map((change) => {
-    const workout = workouts.find(({ id }) => id === change.workoutId)
-    if (change.action !== 'SHORTEN' || !workout || workout.tss === change.fromTss) return change
-    const toTss = shortenedTss(workout.tss, change.fromSec, change.toSec)
-    return { ...change, fromTss: workout.tss, toTss }
-  })
 
 const findWorkouts = (userId: string, changes: PlanChange[]) =>
   prisma.plannedWorkout.findMany({
@@ -329,14 +321,6 @@ function undoableChanges(
   })
 }
 
-/** Whether a race has moved onto one of the days that the changes are for. */
-async function isOnEventDay(userId: string, changes: PlanChange[]) {
-  const days = changes.map((change) => (change.action === 'MOVE' ? change.to : change.date)).sort()
-  if (!days.length) return false
-  const eventDays = await loadEventDays(prisma, userId, new Date(days[0]!), new Date(days.at(-1)!))
-  return days.some((day) => eventDays.has(day))
-}
-
 /** Whether both change the same sessions in the same way, whatever their load is now. */
 function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
   const key = (change: PlanChange) =>
@@ -369,18 +353,10 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
   if (!stillFits(changes, workouts, getTimestampDateKey(now, timezone))) return null
   const inputs = await loadProposalInputs(userId, timezone, now)
   if (isUnwell(inputs)) return null
-  if (await isOnEventDay(userId, changes)) return null
-  if (proposal.kind === 'MISSED') {
-    // The day may have other training, a race or an illness by now, or too little time left.
-    const current = proposalFor(inputs)?.changes
-    return current && isSameOffer(changes, current) ? current : null
-  }
-  // The missing workouts may have arrived since.
-  const current = buildPlanProposal(inputs)
-  if (current?.kind !== 'LOW_WEEK') return null
-  // One of the sessions may be done by a workout that is not linked to it.
-  if (changes.some(({ workoutId }) => inputs.doneIds.has(workoutId))) return current.changes
-  return withCurrentLoad(changes, workouts)
+  const current = proposalFor(inputs)
+  if (current?.kind !== proposal.kind) return null
+  if (proposal.kind === 'MISSED' && !isSameOffer(changes, current.changes)) return null
+  return current.changes
 }
 
 /**

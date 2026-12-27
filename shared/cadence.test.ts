@@ -72,3 +72,9 @@ describe('cadence of swims and Garmin runs (CW-1435)', () => {
     expect(workoutCadence(run, 98)).toBe(196)
   })
 })
+
+it('keeps wheelchair pushes in their original units on a wheelchair push run', () => {
+  const type = 'WheelchairPushRun'
+  expect(workoutCadence({ type, averageCadence: 68 }, 68)).toBe(68)
+  expect(toCanonicalCadenceStream([66, 70], type)).toEqual([66, 70])
+})

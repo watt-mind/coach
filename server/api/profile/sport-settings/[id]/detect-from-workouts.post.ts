@@ -1,7 +1,7 @@
-import { expandSportTypes, hasRunningPace } from '../../../../../shared/sport-family'
+import { expandSportTypes, sportFamily } from '../../../../../shared/sport-family'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
-import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
+import { canDetectFtp, hasOwnFtp } from '../../../../utils/workout-ftp'
 import { findPeakEfforts } from '../../../../utils/interval-detection'
 import { isPlausibleHeartRate } from '../../../../utils/stream-plausibility'
 import { getHrStats, getPlausibleHrPeak } from '../../../../utils/workout-analysis-facts'
@@ -164,7 +164,7 @@ export default defineEventHandler(async (event) => {
     await new Promise<void>((resolve) => setImmediate(resolve))
 
     const powerSeries = alignSeries(workout.streams.time, workout.streams.watts)
-    if (powerSeries.time.length > 0 && (isOwnFtp || usesGeneralFtp(workout.type))) {
+    if (powerSeries.time.length > 0 && canDetectFtp(workout.type, isOwnFtp)) {
       powerStreamCount++
       const peak20mPower = findPeak(powerSeries, 'power', FTP_TEST_DURATION_SEC)
       if (peak20mPower) {
@@ -213,7 +213,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    if (!hasRunningPace(workout.type)) continue
+    if (sportFamily(workout.type) !== 'Run') continue
 
     const paceSeries = alignSeries(workout.streams.time, workout.streams.velocity)
     if (paceSeries.time.length === 0) continue

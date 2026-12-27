@@ -118,7 +118,7 @@ export const isCompletedInPlan = (workout: any) =>
   Boolean(
     workout.completed ||
     workout.completionStatus === 'COMPLETED' ||
-    workout._count?.completedWorkouts
+    workout.completedWorkouts?.length
   )
 
 /** Whether the plan has everything the request asks for, as after a save whose answer got lost. */

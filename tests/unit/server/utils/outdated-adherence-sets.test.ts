@@ -9,6 +9,11 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: { workoutExercise: { findMany }, planAdherence: { deleteMany } }
 }))
 
+const { markAnalysisOutdated } = vi.hoisted(() => ({ markAnalysisOutdated: vi.fn() }))
+vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { markAnalysisOutdated }
+}))
+
 const stored = (set: Record<string, any>) => [
   {
     exerciseId: 'squat',
@@ -38,3 +43,21 @@ describe('adherence after an import of recorded sets', () => {
     expect(deleteMany).not.toHaveBeenCalled()
   })
 })
+
+it.each(['p', null])(
+  'retires strength scores after a corrected set, with plan %s',
+  async (plannedWorkoutId) => {
+    markAnalysisOutdated.mockClear()
+    findMany.mockResolvedValueOnce(stored({})).mockResolvedValueOnce(stored({ reps: 10 }))
+    const analyzed = {
+      id: 'w',
+      plannedWorkoutId,
+      aiAnalysisStatus: 'COMPLETED',
+      aiAnalyzedAt: new Date()
+    }
+    // The import holds the row until it commits, so the scores must go in the same transaction
+    const tx = { workoutExercise: { findMany }, planAdherence: { deleteMany } } as any
+    await discardAdherenceIfSetsChanged(await readRecordedSets('w'), analyzed, tx)
+    expect(markAnalysisOutdated).toHaveBeenCalledWith('w', undefined, tx)
+  }
+)

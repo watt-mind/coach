@@ -286,6 +286,71 @@ describe('thresholdDetectionService', () => {
     )
   })
 
+  it.each(['Triathlon', 'Duathlon', 'Multisport', 'Swimrun', 'Aquabike'])(
+    'does not nominate FTP from a whole %s even with its own profile',
+    async (type) => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        types: [type],
+        ftp: 200
+      } as any)
+      const time = Array.from({ length: 1500 }, (_, i) => i)
+      const result = await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'race',
+          userId: 'u',
+          type,
+          durationSec: 1500,
+          streams: { time, watts: time.map(() => 300) },
+          user: { ftp: 200 }
+        },
+        { dryRun: true }
+      )
+      expect(result?.ftp).toBeNull()
+    }
+  )
+
+  it('does not use a swimrun to set the default threshold pace', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      isDefault: true,
+      thresholdPace: 1000 / 300
+    } as any)
+    const result = await thresholdDetectionService.detectThresholdIncreases(
+      {
+        id: 'race',
+        userId: 'u',
+        type: 'Swimrun',
+        durationSec: 2700,
+        streams: runWithSustained40mEffort(4),
+        user: {}
+      },
+      { dryRun: true }
+    )
+    expect(result?.thresholdPace).toBeNull()
+  })
+
+  it.each([
+    ['Swimrun', true],
+    ['Aquabike', true],
+    ['Treadmill', false],
+    ['Cycling', false]
+  ] as const)(
+    'checks the heart rate duration of a 35-minute %s by sport family',
+    async (type, expected) => {
+      const result = await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'session',
+          userId: 'u',
+          type,
+          durationSec: 2100,
+          streams: sessionWith20mEffort({ warmupHr: 115, effortHr: 168 }),
+          user: { lthr: 165 }
+        },
+        { dryRun: true }
+      )
+      expect(result?.minDurationMet).toBe(expected)
+    }
+  )
+
   it('detects a threshold pace improvement from a real 40 minute effort', async () => {
     const workoutDate = new Date('2025-01-10T07:30:00Z')
 

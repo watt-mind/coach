@@ -80,6 +80,7 @@ describe('loadRaceSessions', () => {
   it.each([
     ['a warm-up', { type: 'Run', durationSec: 1200 }],
     ['another sport', { type: 'Ride', durationSec: 4 * HOUR }],
+    ['a coach note', { type: 'Run', category: 'Note', durationSec: null }],
     ['a rest day', { type: 'Rest', durationSec: null }],
     ['a skipped session', { type: 'Run', durationSec: 4 * HOUR, completionStatus: 'SKIPPED' }]
   ])('keeps a race next to %s', async (_name, plan) => {
@@ -92,6 +93,13 @@ describe('loadRaceSessions', () => {
     ['recorded without a time', [{ type: 'Run', durationSec: 4 * HOUR, date: DAY }]]
   ])('leaves out a race that was %s', async (_name, recorded) => {
     expect(await sessions({ recorded })).toEqual([])
+  })
+
+  it('counts an aquathlon once when the watch records it as a single session', async () => {
+    const events = [race({ type: 'Triathlon', subType: 'Aquathlon' })]
+    expect(
+      await sessions({ events, recorded: [{ type: 'Aquathlon', durationSec: 4 * HOUR }] })
+    ).toEqual([])
   })
 
   it('leaves out a triathlon whose legs were recorded or planned, but not one after a warm-up', async () => {
@@ -148,6 +156,16 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
   })
 
+  it.each(['Workout', 'Other', 'Race', 'Event', null])(
+    'counts a handcycle race once with a generic %s session',
+    async (type) => {
+      const events = [race({ type: 'Handcycle', subType: null })]
+      const generic = [{ type, durationSec: 4 * HOUR }]
+      expect(await sessions({ events, recorded: generic })).toEqual([])
+      expect(await sessions({ events, planned: generic })).toEqual([])
+    }
+  )
+
   it('counts an untimed planned or recorded session for one of two races only', async () => {
     const events = [
       race({ expectedDuration: 1 }),
@@ -196,6 +214,7 @@ describe('loadRaceSessions', () => {
     const recording = (type: string) => [{ type, durationSec: 4 * HOUR }]
     expect(await sessions({ events, recorded: recording('Handcycle') })).toEqual([])
     expect(await sessions({ events, recorded: recording('Wheelchair') })).toHaveLength(1)
+    expect(await sessions({ events, recorded: recording('Ride') })).toHaveLength(1)
     const ride = [race({ type: 'Ride', subType: null })]
     expect(await sessions({ events: ride, recorded: recording('Handcycle') })).toHaveLength(1)
   })

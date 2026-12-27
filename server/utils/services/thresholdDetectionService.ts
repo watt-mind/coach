@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
+import { canDetectFtp, hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
 import { findThresholdTarget, isFromOtherSport, readStoredThreshold } from '../threshold-target'
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
@@ -12,7 +12,7 @@ import { formatPromptPace } from '../ai-prompt-format'
 import { calculateHrZones, calculatePaceZones, calculatePowerZones } from '../zones'
 import { getHrStats, getPlausibleHrPeak } from '../workout-analysis-facts'
 import { calculateAge } from '../date'
-import { hasRunningPace } from '../../../shared/sport-family'
+import { hasRunningPace, sportFamily } from '../../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 
@@ -595,6 +595,7 @@ export const thresholdDetectionService = {
       { createDefault: !dryRun }
     )
 
+    const family = sportFamily(workout.type)
     const sportName = sportSettings?.name?.trim() || null
     const currentLthr = sportSettings?.lthr || workout.user?.lthr
     // Power of other sports says nothing about the general FTP, which is the one for cycling.
@@ -857,7 +858,7 @@ export const thresholdDetectionService = {
       const peak20mPower = peak20m?.value
 
       // Without a profile of its own, the FTP of a run would be stored as the one for cycling.
-      if (peak20m && peak20mPower && (isGeneralFtp || hasOwnProfile)) {
+      if (peak20m && peak20mPower && canDetectFtp(workout.type, hasOwnProfile)) {
         const estimatedFtp = Math.round(peak20mPower * 0.95)
 
         // Same two questions as the LTHR branch above, and the same decision
@@ -989,7 +990,7 @@ export const thresholdDetectionService = {
 
     // 4. Threshold Pace Detection (Running)
     if (
-      hasRunningPace(workout.type) &&
+      family === 'Run' &&
       workout.streams.velocity &&
       Array.isArray(workout.streams.velocity) &&
       Array.isArray(workout.streams.time)

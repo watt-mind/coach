@@ -71,7 +71,8 @@ export function changesFueling(event: {
   eventType?: string | null
   severity: number
 }) {
-  // An illness and a general note are stored as FATIGUE, and change no fueling
+  // An illness and a general note are stored as FATIGUE, an injury as MUSCLE_PAIN: they are no
+  // sign of hard training that more carbohydrates would answer, so they change no fueling
   const kind = journeyEventKind(event) as JourneyEventCategory
   return event.severity >= SEVERE_SYMPTOM && FUELING_CATEGORIES.includes(kind)
 }

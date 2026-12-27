@@ -3,6 +3,7 @@
  * Each cell documents whether a combination is supported end-to-end.
  */
 import { adaptiveSport } from './adaptive-sports'
+import { isWholeSession, raceSports } from './sport-family'
 
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
 
@@ -234,7 +235,8 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   const normalized = String(type || '').toLowerCase()
   // Motorcycling and horseback riding are no cycling.
-  if (/motor|horse/.test(normalized) || adaptiveSport(normalized)) return 'other'
+  if (/motor|horse/.test(normalized) || adaptiveSport(normalized) || isWholeSession(normalized))
+    return 'other'
   if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
   if (/run|walk|\bhik|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
@@ -257,6 +259,7 @@ export function namedWorkoutSport(type?: string | null): string | null {
   // A hike has the targets of a run, but the steps of a run do not fit it.
   if (sport === 'run' && isHike(type)) return 'hike'
   if (sport !== 'other') return sport
+  if (isWholeSession(type)) return 'multisport'
   const adaptive = adaptiveSport(type)
   if (adaptive) return adaptive
   return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
@@ -298,19 +301,22 @@ export type DestinationValidationIssue = {
 /** Formats that hold bike workouts only. */
 const RIDE_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy', 'mrc', 'erg'])
 
-/** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
-export function isRideOnlyExportType(type?: string | null): boolean {
+/** Whole sessions with a ride in them use cycling FTP for their power targets and load. */
+export function usesGeneralFtp(type?: string | null): boolean {
   const sport = namedWorkoutSport(type)
+  if (sport === 'multisport') return raceSports(type)?.includes('Ride') ?? true
   return sport === null || sport === 'ride'
 }
+
+/** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
+export const isRideOnlyExportType = usesGeneralFtp
 
 /**
  * Whether the FTP stored with a workout is one of its sport. Intervals.icu sends that one; on
  * other workouts that aren't rides it is the cycling FTP that an earlier calculation used.
  */
 export function hasFtpOfItsSport(workout: { type?: string | null; source?: string | null }) {
-  const sport = namedWorkoutSport(workout.type)
-  return sport === null || sport === 'ride' || workout.source === 'intervals'
+  return usesGeneralFtp(workout.type) || workout.source === 'intervals'
 }
 
 const hasStepLength = (step: any) =>

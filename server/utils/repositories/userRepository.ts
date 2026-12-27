@@ -1,7 +1,7 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
-import { namedWorkoutSport } from '../../../shared/workout-support-matrix'
+import { namedWorkoutSport, usesGeneralFtp } from '../../../shared/workout-support-matrix'
 import { findSportProfile } from '../../../shared/sport-family'
 import { sportSettingsRepository } from './sportSettingsRepository'
 
@@ -14,8 +14,9 @@ async function findTypesOfSport(
   activityType: string | null | undefined,
   sharesFtp: (type: string | null) => boolean
 ) {
-  // An activity that names no sport may be a ride.
-  const sportOf = (type?: string | null) => namedWorkoutSport(type) ?? 'ride'
+  // An activity that names no sport may be a ride, and a triathlon is measured by the cycling FTP.
+  const sportOf = (type?: string | null) =>
+    usesGeneralFtp(type) ? 'ride' : (namedWorkoutSport(type) ?? 'ride')
   const sport = sportOf(activityType)
   const stored = await prisma.workout.groupBy({
     by: ['type'],
