@@ -786,3 +786,11 @@ it('estimates the same load for a 250% sprint as its equivalent in watts', () =>
   const imported = importWorkout('Ride', [{ duration: 60, power: { value: 250, units: '%ftp' } }])
   expect(metricsOf('Ride', imported, settings).tss).toBe(absolute.metrics.tss)
 })
+
+it('keeps the only swim pace instruction after a long Garmin step name', () => {
+  const swim = { ...swimSet, name: 'A'.repeat(520), targetSplit: '1:40/100m', reps: 1 }
+  const { structure } = generate('Swim', [swim], swimSettings)
+  const [step] = garminSteps('Swim', structure, swimSettings)
+  expect(step.description).toContain('1:40/100m')
+  expect(step.description.length).toBeLessThanOrEqual(512)
+})

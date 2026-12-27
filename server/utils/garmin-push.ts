@@ -373,15 +373,15 @@ function buildWorkoutStep(
   // in the step and the watch gets an open one.
   const isSwim = sport === 'LAP_SWIMMING'
   const targets = isSwim ? { targetType: 'OPEN' } : getTargets(step, sport, thresholds)
-  const description = isSwim
-    ? [step.name, swimTargetText(step, thresholds)].filter(Boolean).join(' - ')
-    : step.name
+  const targetText = isSwim ? swimTargetText(step, thresholds) : ''
+  const nameLimit = GARMIN_STEP_DESCRIPTION_MAX_LEN - (targetText ? targetText.length + 3 : 0)
+  const description = [shorten(step.name || '', nameLimit), targetText].filter(Boolean).join(' - ')
 
   return {
     type: 'WorkoutStep',
     stepOrder,
     intensity: stepIntensity(step.type).toUpperCase(),
-    description: shorten(description || '', GARMIN_STEP_DESCRIPTION_MAX_LEN) || undefined,
+    description: description || undefined,
     durationType,
     ...(durationValue > 0 ? { durationValue } : {}),
     ...(durationType === 'DISTANCE' ? { durationValueType: 'METER' } : {}),
