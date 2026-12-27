@@ -350,6 +350,57 @@ describe('a file with the start and the name of a stored one', () => {
   })
 })
 
+describe('a summary with the start and the name of a stored one', () => {
+  const summary = (values: object) =>
+    fit(
+      [
+        {
+          start_time: at(0),
+          sport: 'training',
+          total_timer_time: 1800,
+          total_calories: 200,
+          avg_heart_rate: 110,
+          max_heart_rate: 140,
+          ...values
+        }
+      ],
+      []
+    )
+  const importTwo = async (second: any) => {
+    db.files = ['first', 'second'].map((id) => ({
+      id,
+      filename: 'indoor.fit',
+      fileData: Buffer.from(id),
+      workoutId: null
+    }))
+    vi.mocked(parseFitFile).mockResolvedValueOnce(summary({}))
+    await run({ fitFileId: 'first' })
+    vi.mocked(parseFitFile).mockResolvedValueOnce(second)
+    await run({ fitFileId: 'second' })
+    return db.workouts.length
+  }
+
+  it.each([
+    ['another sport and length', { sport: 'cycling', total_timer_time: 3600 }],
+    [
+      'another length, energy and heart rate',
+      { total_timer_time: 3600, total_calories: 600, avg_heart_rate: 140, max_heart_rate: 175 }
+    ]
+  ])('is a workout of its own with %s', async (_name, values) => {
+    expect(await importTwo(summary(values))).toBe(2)
+  })
+
+  it.each([
+    ['the same values', {}],
+    ['another sport for the same length', { sport: 'cycling' }],
+    ['a corrected length', { total_timer_time: 1500 }],
+    ['a trimmed end', { total_timer_time: 1500, total_calories: 170, avg_heart_rate: 112 }],
+    ['corrected energy', { total_calories: 300 }]
+  ])('updates the stored one with %s', async (_name, values) => {
+    expect(await importTwo(summary(values))).toBe(1)
+  })
+})
+
 describe('a refresh of a stored workout', () => {
   const position = { position_lat: 47.5, position_long: 19 }
   const session = (values = {}) => ({

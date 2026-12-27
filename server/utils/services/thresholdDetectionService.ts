@@ -1099,9 +1099,10 @@ export const thresholdDetectionService = {
   },
 
   /**
-   * For a workout that just got its first recording: an analysis that finished before it arrived
-   * found no thresholds. One that is still to finish looks for them itself. An effort from before the
-   * days that are analyzed automatically says little about the athlete of today. Never throws.
+   * For a workout that just got its first heart rate, power or speed: an analysis that finished
+   * before found no thresholds in it. One that is still to finish looks for them itself. An effort
+   * from before the days that are analyzed automatically says little about the athlete of today.
+   * Never throws.
    */
   async detectFromLateStreams(workoutId: string): Promise<void> {
     try {

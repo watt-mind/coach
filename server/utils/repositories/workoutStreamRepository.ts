@@ -1523,8 +1523,12 @@ export const workoutStreamRepository = {
       if (column in updateData) updateData[column] = writeData[column]
     }
 
-    const isFirstRecording =
-      Boolean(time?.length) && !(await this.existsByWorkoutId(workoutId).catch(() => true))
+    const channels = THRESHOLD_CHANNELS.filter(
+      (channel) => time?.length && writeData[channel].some((value: number) => value > 0)
+    )
+    const stored =
+      channels.length > 0 ? await readThresholdChannels(workoutId).catch(() => channels) : []
+    const hasNewChannel = channels.some((channel) => !stored.includes(channel))
 
     const write = () =>
       (prisma as any).workoutStreamV2.upsert({
@@ -1561,13 +1565,26 @@ export const workoutStreamRepository = {
       })
     }
 
-    if (isFirstRecording) {
+    if (hasNewChannel) {
       const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
       await thresholdDetectionService.detectFromLateStreams(workoutId)
     }
 
     return saved
   }
+}
+
+/** The channels that tell a threshold of the athlete. */
+const THRESHOLD_CHANNELS = ['heartrate', 'watts', 'velocity'] as const
+
+/** Which of them a stored recording has readings of. A missing sensor can be stored as zeros. */
+async function readThresholdChannels(workoutId: string) {
+  const [row] = await prisma.$queryRaw<Record<string, boolean | null>[]>`
+    SELECT 0 < ANY("heartrate") AS "heartrate", 0 < ANY("watts") AS "watts",
+      0 < ANY("velocity") AS "velocity"
+    FROM "WorkoutStreamV2"
+    WHERE "workoutId" = ${workoutId} AND cardinality("time") > 0`
+  return THRESHOLD_CHANNELS.filter((channel) => row?.[channel])
 }
 
 // Avoid a Prisma conversion per sample. Postgres quotes non-finite floats in JSON.
