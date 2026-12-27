@@ -1,4 +1,9 @@
-import { getStressScore, getStressScoreUnit, getTssLoad } from '../../../shared/training-load'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  getTssLoad,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
@@ -119,10 +124,7 @@ export default defineEventHandler(async (event) => {
         date: true,
         durationSec: true,
         distanceMeters: true,
-        tss: true,
-        trainingLoad: true,
-        hrLoad: true,
-        trimp: true
+        ...WORKOUT_LOAD_SELECT
       }
     }),
     // The ratio compares a week with six; below four recorded weeks it only shows the start.

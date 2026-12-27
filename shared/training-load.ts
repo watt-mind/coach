@@ -55,6 +55,9 @@ export function getEffectiveTss(workout: WorkoutLoad): number | null {
 
 /** The fields `getStressScore` reads, for Prisma selects. */
 export const WORKOUT_LOAD_SELECT = {
+  source: true,
+  manuallyEditedFields: true,
+  tssEstimate: true,
   tss: true,
   trainingLoad: true,
   hrLoad: true,

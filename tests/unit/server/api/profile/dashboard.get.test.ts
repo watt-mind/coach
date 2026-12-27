@@ -111,6 +111,18 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
 
+  it('looks past a retracted night in both sources', async () => {
+    await (
+      await getHandler()
+    )({} as any)
+    expect(vi.mocked(prisma.wellness.findFirst).mock.calls[1]![0]!.where).toMatchObject({
+      OR: [{ sleepHours: { gt: 0 } }, { sleepSecs: { gt: 0 } }]
+    })
+    expect(vi.mocked(prisma.dailyMetric.findFirst).mock.calls[1]![0]!.where).toMatchObject({
+      hoursSlept: { gt: 0 }
+    })
+  })
+
   it('excludes hidden copies from the latest workout date', async () => {
     await (
       await getHandler()

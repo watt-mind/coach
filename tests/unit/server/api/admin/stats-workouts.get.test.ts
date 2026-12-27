@@ -64,6 +64,7 @@ describe('GET /api/admin/stats/workouts', () => {
       expect.objectContaining({ by: ['source'], where: { isDuplicate: false } })
     )
 
+    expect(prismaMock.$queryRaw.mock.calls[0]![3]?.sql).toContain('"manuallyEditedFields"')
     expect(rawQueries).toHaveLength(1)
     const dailySql = rawQueries[0]!
     expect(dailySql).toContain('"isDuplicate" = false')

@@ -340,8 +340,9 @@ describe('analyzeWellness sleep duration', () => {
     { sleepHours: null, sleepSecs: 28800, expected: 8 },
     { sleepHours: 7.5, sleepSecs: null, expected: 7.5 },
     { sleepHours: 6, sleepSecs: 28800, expected: 6 },
-    { sleepHours: 0, sleepSecs: 28800, expected: 0 },
-    { sleepHours: null, sleepSecs: 0, expected: 0 }
+    { sleepHours: 0, sleepSecs: 28800, expected: 8 },
+    { sleepHours: null, sleepSecs: 0, expected: null },
+    { sleepHours: 0, sleepSecs: 0, expected: null }
   ])(
     'analyzes hours=$sleepHours seconds=$sleepSecs as $expected hours',
     async ({ sleepHours, sleepSecs, expected }) => {
@@ -354,7 +355,7 @@ describe('analyzeWellness sleep duration', () => {
       expect(checkQuotaMock).toHaveBeenCalledWith('user-1', 'wellness_analysis')
       expect(generateStructuredAnalysisMock).toHaveBeenCalledTimes(1)
       expect(generateStructuredAnalysisMock.mock.calls[0][0]).toContain(
-        `- Sleep: ${expected} hours`
+        expected == null ? '- Sleep: N/A (Score:' : `- Sleep: ${expected} hours`
       )
       expect(prismaWellnessUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -364,7 +365,7 @@ describe('analyzeWellness sleep duration', () => {
     }
   )
 
-  it('projects seconds and uses hours-first durations in history and averages, including zero', async () => {
+  it('projects seconds and uses hours-first durations in history and averages, excluding withdrawn nights', async () => {
     prismaWellnessFindUnique.mockResolvedValue({ ...record, sleepSecs: 28800 })
     historyMock.mockResolvedValue([
       { ...record, date: new Date('2026-03-06'), sleepSecs: 28800 },
@@ -386,10 +387,10 @@ describe('analyzeWellness sleep duration', () => {
     const prompt = generateStructuredAnalysisMock.mock.calls[0][0]
     expect(prompt).toContain('- 2026-03-06: Sleep:8.0h')
     expect(prompt).toContain('- 2026-03-07: Sleep:6.0h')
-    expect(prompt).toContain('- 2026-03-08: Sleep:0.0h')
+    expect(prompt).toContain('- 2026-03-08: Sleep:10.0h')
     expect(prompt).toContain('- 2026-03-09: Sleep:7.0h')
     expect(prompt).not.toContain('- 2026-03-10: Sleep:')
-    expect(prompt).toContain('Average Sleep: 5.3 hours')
+    expect(prompt).toContain('Average Sleep: 7.8 hours')
   })
 
   it('keeps truly empty records skipped before quota or analysis', async () => {

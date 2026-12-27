@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -202,9 +203,7 @@ export const summaryTools = (
               wellness: wellness
                 ? {
                     ...wellness,
-                    sleepHours:
-                      wellness.sleepHours ??
-                      (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
+                    sleepHours: toSleepHours(wellness.sleepHours, wellness.sleepSecs),
                     readiness:
                       wellness.readiness == null
                         ? null

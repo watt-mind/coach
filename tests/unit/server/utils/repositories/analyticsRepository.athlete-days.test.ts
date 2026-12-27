@@ -157,8 +157,8 @@ describe('analytics query by athlete days', () => {
   it('sums the TSS of a workout without TRIMP, and work above threshold in kJ', async () => {
     await analyticsRepository.query('u1', options('workouts', ['tss', 'workAboveFtp']))
 
-    expect(lastSql().sql).toContain(
-      'COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END, ' +
+    expect(lastSql().sql.replace(/\s+/g, ' ')).toContain(
+      'COALESCE(CASE WHEN "tss" <> 0 OR \'tss\' = ANY("manuallyEditedFields") OR ("source" = \'manual\' AND "tss" IS DISTINCT FROM "tssEstimate") THEN "tss" END, CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END, ' +
         'CASE WHEN "hrLoad" > 0 THEN "hrLoad" END)'
     )
     expect(lastSql().sql).toContain('("workAboveFtp" / 1000.0)')

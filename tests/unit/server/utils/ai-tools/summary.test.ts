@@ -95,6 +95,11 @@ describe('get_daily_summary training load', () => {
     }
   })
 
+  it('keeps a withdrawn night out of the daily summary', async () => {
+    db.wellness.push({ date: new Date('2026-12-24'), sleepHours: 0, sleepSecs: 0 })
+    expect((await summary()).wellness.sleepHours).toBeNull()
+  })
+
   it('derives wellness sleepHours from sleepSecs when sleepHours is null', async () => {
     db.wellness.push({
       date: new Date('2026-12-24T00:00:00.000Z'),

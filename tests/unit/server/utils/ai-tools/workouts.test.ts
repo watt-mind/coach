@@ -176,6 +176,26 @@ describe('workoutTools', () => {
   })
 
   describe('get_workout_details', () => {
+    it('gives chat the effective load without the edit history', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        source: 'garmin',
+        tss: 0,
+        hrLoad: 48,
+        manuallyEditedFields: ['title'],
+        tssEstimate: null
+      } as any)
+      const result = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({ tss: 48 })
+      expect(result).not.toHaveProperty('manuallyEditedFields')
+      expect(result).not.toHaveProperty('tssEstimate')
+    })
+
     it('should return workout details when found', async () => {
       const mockWorkout = {
         id: 'w1',

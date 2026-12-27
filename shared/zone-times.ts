@@ -35,7 +35,7 @@ export function calculateZoneSeconds(
 ): number[] {
   const seconds = new Array<number>(zones.length).fill(0)
   const covered =
-    Array.isArray(times) && times.length > 0 && hasUsableClock(times)
+    Array.isArray(times) && times.length >= values.length * 0.95 && hasUsableClock(times)
       ? sampleCoverageSeconds(times as number[])
       : null
 
