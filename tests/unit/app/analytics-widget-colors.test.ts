@@ -441,6 +441,23 @@ describe('axes of a combo chart', () => {
     expect(axes(chart)).toEqual(expected)
   })
 
+  it('repeats the units of the metrics for each athlete', async () => {
+    const chart = await chartOf(
+      {
+        visualType: 'combo',
+        scope: { target: 'athletes' },
+        metrics: [
+          { field: 'calories', aggregation: 'avg' },
+          { field: 'caloriesGoal', aggregation: 'avg' }
+        ],
+        units: { y: 'kcal', y1: 'kcal', datasets: ['kcal', 'kcal'] }
+      },
+      ['A', 'A goal', 'B', 'B goal'].map((label) => series(label))
+    )
+
+    expect(axes(chart)).toEqual(['y', 'y', 'y', 'y'])
+  })
+
   it('shows a count of durations as a number of sessions', async () => {
     const chart = await chartOf(
       { type: 'line', metrics: [{ field: 'durationSec', aggregation: 'count' }] },

@@ -234,7 +234,13 @@
     )
   }
 
-  function resolveDatasetUnit(index: number) {
+  function resolveDatasetUnit(datasetIndex: number) {
+    // With several athletes the metrics repeat for each of them
+    const metricCount = props.config.metrics?.length
+    const index =
+      props.config.scope?.target === 'athletes' && metricCount
+        ? datasetIndex % metricCount
+        : datasetIndex
     if (props.config.units?.datasets?.[index]) {
       return chartUnitForField(props.config.units.datasets[index], datasetField(index))
     }

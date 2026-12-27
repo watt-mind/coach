@@ -46,6 +46,17 @@ describe('workout tags', () => {
 })
 
 describe('tags that hold a comma', () => {
+  it.each([[['a\\', 'b']], [['a\\,b']], [['a\\\\', 'c,']]])(
+    'keeps the backslashes of %j',
+    (tags) => {
+      expect(parseTagQueryParam(joinTagQuery(tags))).toEqual(tags)
+    }
+  )
+
+  it('reads a lone backslash of a client that escapes nothing', () => {
+    expect(parseTagQueryParam('hot\\cold,long')).toEqual(['hot\\cold', 'long'])
+  })
+
   it('stay one tag through the query parameter', () => {
     const tags = ['race,wet', 'long']
 

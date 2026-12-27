@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   readinessHistory: vi.fn(),
   runSettings: vi.fn(),
   settings: vi.fn(),
+  ftpHistory: vi.fn(async () => ({ workouts: [] })),
   historicFtp: vi.fn(async (..._args: unknown[]): Promise<number | null> => null),
   fitness: new Map<string, number>(),
   streams: new Map<string, Record<string, number[]>>()
@@ -47,6 +48,7 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
   }
 }))
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
+  loadFtpHistory: mocks.ftpHistory,
   userRepository: { findFtpForDate: mocks.historicFtp }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
@@ -494,7 +496,26 @@ describe('analytics presets thresholds', () => {
     const chart = await run('power-duration', { mode: 'time-above-threshold' })
 
     expect(chart.datasets[0].data).toEqual([1])
-    expect(mocks.historicFtp).toHaveBeenCalledWith('a', new Date('2026-11-08T12:00:00Z'), 'Ride')
+    expect(mocks.historicFtp).toHaveBeenCalledWith(
+      'a',
+      new Date('2026-11-08T12:00:00Z'),
+      'Ride',
+      await mocks.ftpHistory.mock.results[0]!.value
+    )
+  })
+
+  it('reads the FTP history once for all rides, and not for rides that name theirs', async () => {
+    const rides = ['one', 'two', 'three']
+    for (const id of rides) mocks.streams.set(id, { time: [0, 1, 2], watts: [300, 300, 300] })
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC', ftp: 250 }])
+
+    mocks.workouts.mockResolvedValue(rides.map((id) => workout(id, { ftp: 240 })))
+    await run('power-duration', { mode: 'time-above-threshold' })
+    expect(mocks.ftpHistory).not.toHaveBeenCalled()
+
+    mocks.workouts.mockResolvedValue(rides.map((id) => workout(id)))
+    await run('power-duration', { mode: 'time-above-threshold' })
+    expect(mocks.ftpHistory).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a few minutes in a zone', async () => {
