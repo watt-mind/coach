@@ -685,14 +685,18 @@
         body: { force }
       })) as any
       refreshRuns()
-      if (version !== editorVersion) return
-      loadFailed.value = false
-      if (force && data.id && data.status === 'PENDING') {
+      const isRegenerating = force && data.id && data.status === 'PENDING'
+      // Also with another entry open: today's keeps its old questions until the job has started
+      if (isRegenerating) {
         regenerating.value = {
           id: data.id,
           updatedAt: data.updatedAt,
           questions: JSON.stringify(data.questions)
         }
+      }
+      if (version !== editorVersion) return
+      loadFailed.value = false
+      if (isRegenerating) {
         showCheckin({ ...data, questions: [] })
         localQuestions.value = []
         answers.value = {}
@@ -734,6 +738,7 @@
     const version = editorVersion
     const draft = draftState()
     const sentNotes = userNotes.value
+    let saved: any
     try {
       submitting.value = true
       // Only send answers for remaining questions
@@ -748,7 +753,7 @@
       const notes = userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value }
       // Answering keeps every stored question, so a removal saves the reduced list instead
       if (localQuestions.value.length < (checkin.value.questions?.length ?? 0)) {
-        await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
+        saved = await ($fetch as any)(`/api/checkin/${checkinId}`, {
           method: 'PATCH',
           body: {
             expectedQuestions: checkin.value.questions,
@@ -762,7 +767,7 @@
           }
         })
       } else {
-        await ($fetch as any)('/api/checkin/answer', {
+        saved = await ($fetch as any)('/api/checkin/answer', {
           method: 'POST',
           body: {
             checkinId,
@@ -777,7 +782,11 @@
       trackDailyCheckinComplete()
       if (version !== editorVersion) return
       if (draftState() === draft) emit('update:open', false)
-      else loadedNotes.value = sentNotes
+      else {
+        // The next save compares with what is stored now, and is refused otherwise
+        loadedNotes.value = sentNotes
+        if (saved?.questions) checkin.value = { ...checkin.value, ...saved }
+      }
       // Maybe toast success?
     } catch (e: any) {
       const current = e.data?.data

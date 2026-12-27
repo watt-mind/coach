@@ -2325,6 +2325,7 @@
   /** The templates being scheduled, with their days: a double click must not add one twice. */
   const schedulingTemplates = ref(new Set<string>())
   const createWorkout = createRepeatable()
+  watch(calendarResponse, (loaded) => createWorkout.forgetShown(loaded?.activities))
   const isSchedulingTemplate = computed(() => schedulingTemplates.value.size > 0)
 
   /** Tells whether the workout is on its day now. */

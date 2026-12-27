@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Event, PlannedWorkout, Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { z } from 'zod'
@@ -294,13 +294,13 @@ export async function preparePlannedWorkoutForUser(
   return { data, publish }
 }
 
-/** The workout that an earlier, repeated request has saved under the id the client chose. */
+/** The workout that an earlier, repeated request has saved under one of the ids. */
 async function findRepeated(
   userId: string,
-  id: string,
+  ids: string[],
   client: Prisma.TransactionClient = prisma
 ): Promise<PlannedWorkout | null> {
-  const saved = await client.plannedWorkout.findUnique({ where: { id } })
+  const saved = await client.plannedWorkout.findFirst({ where: { id: { in: ids } } })
   if (saved && saved.userId !== userId) {
     throw createError({ statusCode: 409, message: 'This ID is already in use.' })
   }
@@ -308,11 +308,54 @@ async function findRepeated(
 }
 
 /**
+ * The first workout of a schedule has its id, and the others have ids that follow from it. So any
+ * workout that is left tells that the schedule was saved, also after the first one was deleted.
+ */
+function scheduledWorkoutId(scheduleId: string, index: number) {
+  if (index === 0) return scheduleId
+  const hash = createHash('sha256').update(`${scheduleId}:${index}`).digest('hex')
+  return [
+    hash.slice(0, 8),
+    hash.slice(8, 12),
+    `5${hash.slice(13, 16)}`,
+    `a${hash.slice(17, 20)}`,
+    hash.slice(20, 32)
+  ].join('-')
+}
+
+/** What an interrupted request left undone for the workout it had saved. */
+async function finishCreation(userId: string, workout: PlannedWorkout) {
+  const { id, externalId, structureRevision, durationSec } = workout
+  if (workout.syncStatus !== 'PENDING' || isIntervalsEventId(externalId)) return
+  const waiting = await prisma.syncQueue.count({
+    where: {
+      userId,
+      entityType: 'planned_workout',
+      entityId: id,
+      operation: 'CREATE',
+      status: { in: ['PENDING', 'PROCESSING'] }
+    }
+  })
+  if (waiting > 0) return
+  // Should the first request still be publishing, the queue waits for it and updates its event.
+  await queueSyncOperation({
+    userId,
+    entityType: 'planned_workout',
+    entityId: id,
+    operation: 'CREATE',
+    structureRevision,
+    payload: { id, durationSec }
+  })
+  await processQueuedRemovals(1)
+  await refreshFueling(userId, [workout.date], 'Create')
+}
+
+/**
  * Puts prepared workouts on the calendar, in place of the open ones from the day `replaceFrom` on,
  * other than races.
  * Either all of it is saved or nothing. Intervals.icu gets the changes through the sync queue.
  * Notes are not in the returned counts, which are of workouts.
- * With `scheduleId`, which becomes the id of the first workout, a repeated call changes nothing.
+ * With `scheduleId` a repeated call changes nothing.
  */
 export async function schedulePreparedPlannedWorkouts(
   userId: string,
@@ -321,7 +364,7 @@ export async function schedulePreparedPlannedWorkouts(
 ) {
   const rows = prepared.map(({ data, publish }, index) => ({
     publish,
-    data: { id: (index === 0 && scheduleId) || randomUUID(), ...data }
+    data: { id: scheduleId ? scheduledWorkoutId(scheduleId, index) : randomUUID(), ...data }
   }))
   const createdCount = rows.filter((row) => !isPlannedNote(row.data)).length
   const published = rows.filter((row) => row.publish)
@@ -329,7 +372,8 @@ export async function schedulePreparedPlannedWorkouts(
   const saved = await prisma.$transaction(
     async (tx) => {
       await lockUser(tx, userId)
-      if (scheduleId && (await findRepeated(userId, scheduleId, tx))) return null
+      const ids = rows.map((row) => row.data.id)
+      if (scheduleId && (await findRepeated(userId, ids, tx))) return null
       let deletedCount = 0
       let removedDates: Date[] = []
       let queued = published.length
@@ -402,8 +446,11 @@ export async function createPlannedWorkoutForUser(
     throw createError({ statusCode: 400, message: 'Invalid creation ID.' })
   }
   const id = creationId.data
-  const earlier = id ? await findRepeated(userId, id) : null
-  if (earlier) return { success: true, workout: earlier, repeated: true }
+  const earlier = id ? await findRepeated(userId, [id]) : null
+  if (earlier) {
+    await finishCreation(userId, earlier)
+    return { success: true, workout: earlier, repeated: true }
+  }
 
   const { data, publish } = await preparePlannedWorkoutForUser(userId, body, options)
   let plannedWorkout: PlannedWorkout
@@ -411,7 +458,7 @@ export async function createPlannedWorkoutForUser(
     plannedWorkout = await plannedWorkoutRepository.create(id ? { ...data, id } : data)
   } catch (error: any) {
     // The first request can save it in the meantime.
-    const saved = id && error?.code === 'P2002' ? await findRepeated(userId, id) : null
+    const saved = id && error?.code === 'P2002' ? await findRepeated(userId, [id]) : null
     if (!saved) throw error
     return { success: true, workout: saved, repeated: true }
   }
