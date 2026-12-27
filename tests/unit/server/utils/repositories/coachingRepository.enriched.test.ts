@@ -88,6 +88,26 @@ describe('coachingRepository.getEnrichedAthleteForCoach overdue planned count', 
     expect(detail!.readinessSummary).toMatchObject({ date: today, score: 80, hrv: 62 })
   })
 
+  it('limits advice to local today and yesterday on both coach screens', async () => {
+    const db = prisma as any
+    db.coachingRelationship.findMany.mockResolvedValueOnce([
+      { athlete: { id: 'athlete-1', timezone: 'America/New_York' } }
+    ])
+    const advice = [
+      { userId: 'athlete-1', date: new Date('2026-06-10') },
+      { userId: 'athlete-1', date: new Date('2026-06-08') }
+    ]
+    const latest = async ({ where }: any) => {
+      const { gte, lte } = where.OR?.[0].date ?? where.date
+      return advice.filter(({ date }) => date >= gte && (!lte || date <= lte)).slice(0, 1)
+    }
+    db.activityRecommendation.findMany.mockImplementation(latest)
+    const [listed] = await coachingRepository.getAthletesForCoach('coach')
+    const detail = await coachingRepository.getEnrichedAthleteForCoach('coach', 'athlete-1')
+    expect(listed!.athlete.recommendations).toEqual([advice[1]])
+    expect(detail!.recommendations).toEqual([advice[1]])
+  })
+
   it('uses each local day for the next session, event and seven inclusive dates', async () => {
     const db = prisma as any
     db.coachingRelationship.findMany.mockResolvedValue([

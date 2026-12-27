@@ -2,7 +2,7 @@ import { createError } from 'h3'
 import { readinessPercent, type ReadinessOrigin } from '../../../shared/readiness'
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
-import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
+import { notEndedEventWhere } from '../event-schedule'
 import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { countDueSessions, dueSessionWhere, PLANNED_SESSION_WHERE } from '../planned-sessions'
@@ -184,12 +184,14 @@ async function getLatestWellness(days: AthleteDay[]) {
 }
 
 /** The advice for today, or yesterday's where there is none yet. */
-function getCurrentRecommendations(athleteIds: string[]) {
+function getCurrentRecommendations(days: AthleteDay[]) {
   return prisma.activityRecommendation.findMany({
     where: {
-      userId: { in: athleteIds },
       status: 'COMPLETED',
-      date: { gte: addDays(startOfUtcToday(), -1) }
+      OR: days.map(({ userId, today }) => ({
+        userId,
+        date: { gte: addDays(today, -1), lte: today }
+      }))
     },
     distinct: ['userId'],
     orderBy: [{ userId: 'asc' }, { date: 'desc' }, { createdAt: 'desc' }],
@@ -288,7 +290,7 @@ export const coachingRepository = {
         orderBy: [{ userId: 'asc' }, { date: 'asc' }],
         select: { id: true, userId: true, date: true, title: true }
       }),
-      getCurrentRecommendations(athleteIds),
+      getCurrentRecommendations(days),
       getReadinessScales(athleteIds)
     ])
 
@@ -423,6 +425,7 @@ export const coachingRepository = {
     const athlete = relationship.athlete
     const athleteIdStr = athlete.id
     const today = getUserLocalDate(athlete.timezone || 'UTC')
+    const days = [{ today, userId: { in: [athleteIdStr] } }]
     const athleteWellness = await applyMeasurementCorrections<(typeof athlete.wellness)[number]>(
       athleteIdStr,
       athlete.wellness.filter(({ date }: { date: Date }) => date <= today)
@@ -504,8 +507,8 @@ export const coachingRepository = {
       correctWellnessLoads(athleteIdStr, athleteWellness),
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr),
-      getCurrentRecommendations([athleteIdStr]),
-      getLatestWellness([{ today, userId: { in: [athleteIdStr] } }]),
+      getCurrentRecommendations(days),
+      getLatestWellness(days),
       getReadinessScale(athleteIdStr),
       prisma.plannedWorkout.count({
         where: {
