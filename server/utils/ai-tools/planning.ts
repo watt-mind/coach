@@ -132,10 +132,7 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
 }
 
 /** A time as HH:mm, or null when the text names none. */
-const readClock = (time: string | null | undefined) => {
-  const [, hours, minutes] = time?.trim().match(/^(\d{1,2}):(\d{2})/) || []
-  return hours && minutes ? `${hours.padStart(2, '0')}:${minutes}` : null
-}
+const readClock = (time: string | null | undefined) => parseEventStartTime(time ?? '')
 
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
 function getMovedMeanwhileResult(
@@ -157,6 +154,7 @@ function getMovedMeanwhileResult(
   if (args.current_time_of_day !== undefined) {
     const [now, seen] = [readClock(workout.startTime), readClock(args.current_time_of_day)]
     const describeTime = (time: string | null) => (time ? `at ${time}` : 'without a start time')
+    if (seen === null) return refuseWrite({ success: false, error: invalidStartTime().message })
     if (now !== seen) return refuse(describeTime(now), describeTime(seen))
   }
   return null

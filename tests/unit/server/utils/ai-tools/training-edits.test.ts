@@ -82,3 +82,12 @@ it('rejects invalid start times on every route to the calendar', async () => {
   expect(create).not.toHaveBeenCalled()
   expect(update).not.toHaveBeenCalled()
 })
+
+it('does not interpret a seen evening start as morning on approval', async () => {
+  const result = await tools.reschedule_planned_workout.execute!(
+    { ...seen, current_time_of_day: '8:00 PM', new_date: '2027-01-04' },
+    {} as any
+  )
+  expect(isWriteRefusal(result)).toBe(true)
+  expect(update).not.toHaveBeenCalled()
+})
