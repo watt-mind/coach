@@ -113,6 +113,40 @@ describe('mealRecommendationService', () => {
     })
   })
 
+  it('takes the next window from the day it is planned with', async () => {
+    vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([
+      {
+        id: 'm1',
+        title: 'Rice',
+        windowType: 'PRE',
+        baseMacros: { carbs: 60, protein: 2, fat: 1, kcal: 260 },
+        ingredients: [{ item: 'Rice', quantity: 80, unit: 'g', isScalable: true }],
+        absorptionType: 'FAST'
+      }
+    ] as any)
+    const window = { type: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1' }
+    vi.mocked(metabolicService.getMealTargetContext).mockImplementation((async (
+      _userId: string,
+      day: Date
+    ) =>
+      day.toISOString().startsWith('2026-02-14')
+        ? { nextFuelingWindow: null, windowProgress: [{ ...window, requiredCarbs: 60 }] }
+        : {
+            nextFuelingWindow: { ...window, requiredCarbs: 60, planDate: '2026-02-14' },
+            // The ride of this morning has the same key
+            windowProgress: [{ ...window, requiredCarbs: 100 }]
+          }) as any)
+
+    const result: any = await mealRecommendationService.getRecommendations(userId, date, {
+      scope: 'MEAL'
+    })
+
+    expect(result).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
+    expect(result.options[0].totals.carbs).toBe(60)
+    expect(prisma.nutritionRecommendation.create).toHaveBeenCalledTimes(1)
+  })
+
   it('does not tell the model a weight the athlete never set', async () => {
     vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: null } as any)
     vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)

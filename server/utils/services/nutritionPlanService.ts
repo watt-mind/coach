@@ -473,16 +473,14 @@ export const nutritionPlanService = {
         continue
       }
 
-      // A new allergy, diet or strategy: the meal goes, and the next draft picks another one.
-      if (isGenerated && (pick ??= await loadPicker()).excludes(meal.mealJson, window)) {
-        await remove(meal)
-        continue
-      }
+      // A new allergy, diet or strategy: another meal takes its place, if there is one.
+      const isExcluded =
+        isGenerated && (pick ??= await loadPicker()).excludes(meal.mealJson, window)
 
       const scheduledAt = new Date(window.startTime)
       const isMoved = new Date(meal.scheduledAt).getTime() !== scheduledAt.getTime()
       const targetJson = this.buildTargetJson(window, meal.mealJson?.totals)
-      if (hasSameTargets(meal.targetJson, targetJson)) {
+      if (!isExcluded && hasSameTargets(meal.targetJson, targetJson)) {
         if (isMoved || !hasSameSessions(meal.targetJson, targetJson)) {
           await updateMealIfUnchanged(meal, { targetJson, scheduledAt })
         }
@@ -502,8 +500,9 @@ export const nutritionPlanService = {
         const mealJson = generatedMealJson(option)
         await updateMealIfUnchanged(meal, { targetJson, scheduledAt, mealJson })
       } else if (
-        window.targetCarbs != null &&
-        exceedsCarbTarget(Number(meal.mealJson?.totals?.carbs || 0), Number(window.targetCarbs))
+        isExcluded ||
+        (window.targetCarbs != null &&
+          exceedsCarbTarget(Number(meal.mealJson?.totals?.carbs || 0), Number(window.targetCarbs)))
       ) {
         await remove(meal)
       } else if (isMoved) {
