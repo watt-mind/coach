@@ -86,6 +86,7 @@
                     label: t('detail_save_to_library'),
                     icon: 'i-ph-bookmark-simple-bold',
                     class: '2xl:hidden',
+                    disabled: savingToLibrary,
                     onSelect: () => saveToLibrary()
                   },
                   {
@@ -2819,7 +2820,7 @@
   }
 
   async function saveToLibrary() {
-    if (!workout.value) return
+    if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {

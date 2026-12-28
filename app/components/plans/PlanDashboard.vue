@@ -528,6 +528,17 @@
     }))
   )
 
+  // One at a time: saving the hours also rescales the TSS, which must not undo a TSS typed later.
+  let weekSaves: Promise<unknown> = Promise.resolve()
+
+  function patchWeek(weekId: string, body: object) {
+    const save = weekSaves.then(() =>
+      $fetch<any, string & {}>(`/api/plans/weeks/${weekId}`, { method: 'PATCH', body })
+    )
+    weekSaves = save.catch(() => {})
+    return save
+  }
+
   async function updateWeekFocus(value: string) {
     if (!selectedWeek.value) return
 
@@ -536,16 +547,12 @@
     if (!focus) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
+      await patchWeek(selectedWeek.value.id, {
+        focusKey: focus.value,
 
-        body: {
-          focusKey: focus.value,
+        focusLabel: focus.label,
 
-          focusLabel: focus.label,
-
-          isRecovery: focus.value === 'RECOVERY'
-        }
+        isRecovery: focus.value === 'RECOVERY'
       })
 
       emit('refresh')
@@ -600,11 +607,7 @@
     if (!selectedWeek.value) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { volumeTargetMinutes: minutes }
-      })
+      await patchWeek(selectedWeek.value.id, { volumeTargetMinutes: minutes })
 
       emit('refresh')
 
@@ -619,11 +622,7 @@
     if (!selectedWeek.value || tss === null) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { tssTarget: tss }
-      })
+      await patchWeek(selectedWeek.value.id, { tssTarget: tss })
 
       emit('refresh')
 
@@ -639,11 +638,7 @@
     try {
       const newState = !selectedWeek.value.isRecovery
 
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { isRecovery: newState }
-      })
+      await patchWeek(selectedWeek.value.id, { isRecovery: newState })
 
       emit('refresh')
 

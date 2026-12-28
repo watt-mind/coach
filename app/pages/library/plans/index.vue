@@ -185,6 +185,7 @@
             >
               <UButton
                 v-if="selectedTab === 'my' && !searchQuery"
+                :loading="isCreating"
                 @click="
                   () => {
                     void createNewPlanTemplate()
@@ -680,6 +681,7 @@
   })
 
   async function createNewPlanTemplate() {
+    if (isCreating.value) return
     isCreating.value = true
     try {
       const newPlan: any = await $fetch<any, string & {}>('/api/library/plans', {
@@ -900,7 +902,8 @@
           body: { name: folderFormName.value.trim(), ownerScope: librarySource.value }
         })
       }
-      await refreshFolders()
+      // The plan cards name their folder.
+      await Promise.all([refresh(), refreshFolders()])
       isFolderModalOpen.value = false
     } catch (error) {
       console.error('Failed to save folder:', error)
@@ -934,7 +937,7 @@
         method: 'PATCH',
         body: { ...payload, ownerScope: librarySource.value }
       })
-      await refreshFolders()
+      await Promise.all([refresh(), refreshFolders()])
     } catch (e) {
       toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
     }

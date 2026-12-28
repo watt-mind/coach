@@ -657,7 +657,14 @@
     'analyze-workout',
     {
       refresh: () => Promise.all([fetchWorkouts(), refreshWorkoutTrends()]),
-      announce({ completed, failure }) {
+      announce({ completed, failure, skipped }) {
+        if (skipped) {
+          toast.add({
+            title: t.value('analyze_all_nothing_new'),
+            color: 'info',
+            icon: 'i-ph-info-bold'
+          })
+        }
         if (completed) {
           toast.add({
             title: t.value('index_analysis_complete'),

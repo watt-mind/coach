@@ -9,7 +9,7 @@ import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
   layout: z.array(z.any()).optional(),
   // The `updatedAt` of the dashboard that `layout` was made from. Without it, the layout is saved
   // over whatever is stored.

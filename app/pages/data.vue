@@ -1409,7 +1409,20 @@
     return `${baseClass} bg-error/10 text-error`
   }
 
-  function announceAnalyses({ failure }: { failure?: { error?: any } }) {
+  function announceAnalyses({
+    failure,
+    skipped
+  }: {
+    failure?: { error?: any }
+    skipped?: boolean
+  }) {
+    if (skipped) {
+      toast.add({
+        title: tWorkout.value('analyze_all_nothing_new'),
+        color: 'info',
+        icon: 'i-ph-info-bold'
+      })
+    }
     if (!failure) return
     toast.add({
       title: tr('data_analysis_failed_title', 'Analysis Failed'),

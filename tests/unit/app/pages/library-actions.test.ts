@@ -14,7 +14,8 @@ mockNuxtImport('navigateTo', () => navigate)
 mockNuxtImport('useLibrarySource', () => () => ({ source: ref('all'), options: ref([]) }))
 const fetchMock = vi.hoisted(() => vi.fn())
 
-mockNuxtImport('useRequestFetch', () => () => async () => [])
+const listRequest = vi.hoisted(() => vi.fn(async (_url: string, _options?: any) => []))
+mockNuxtImport('useRequestFetch', () => () => listRequest)
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z')
@@ -203,4 +204,31 @@ it('finds a sport outside the four library filters by its translated name', asyn
   vm.searchQuery = 'Wandern'
   await flushPromises()
   expect(vm.visibleGroups[0]?.items[0]?.id).toBe('walk')
+})
+
+it('creates one plan for a double tap on New Plan', async () => {
+  const vm = await mountPage(PlansPage)
+  fetchMock.mockClear()
+  await Promise.all([vm.createNewPlanTemplate(), vm.createNewPlanTemplate()])
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/library/plans')).toHaveLength(1)
+})
+
+it.each([
+  [
+    'renaming',
+    (vm: any) => {
+      vm.openRenameFolder({ id: 'f1', name: 'Base' })
+      vm.folderFormName = 'Winter'
+      return vm.submitFolderForm()
+    }
+  ],
+  ['moving', (vm: any) => vm.moveFolder({ folderId: 'f1', parentId: null })]
+])('loads the plan cards again after %s a folder', async (_name, change) => {
+  const request = vi.fn(async () => ({}))
+  vi.stubGlobal('$fetch', request)
+  const vm = await mountPage(PlansPage)
+  await flushPromises()
+  listRequest.mockClear()
+  await change(vm)
+  expect(listRequest.mock.calls.map(([url]) => url)).toContain('/api/library/plans')
 })

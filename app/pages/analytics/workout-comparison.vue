@@ -703,6 +703,8 @@
       return
     }
 
+    // Copied now: another chart can be chosen while the dashboards load.
+    const config = JSON.parse(JSON.stringify(previewConfig.value ?? null))
     saving.value = true
 
     try {
@@ -722,7 +724,7 @@
       }
 
       const widget = {
-        ...previewConfig.value,
+        ...config,
         instanceId: crypto.randomUUID(),
         scopeMode: 'override',
         timeRangeMode: 'override'

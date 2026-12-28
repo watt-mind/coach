@@ -286,6 +286,7 @@
   "goal_deadline_past": "L’échéance ne peut pas être dans le passé.",
   "goal_value_too_low": "Un objectif doit avoir une cible supérieure à zéro et ses autres valeurs ne peuvent pas être négatives.",
   "goal_weekly_hours_too_high": "Une semaine ne compte que 168 heures.",
+  "planned_date_required": "Une séance planifiée doit avoir une date.",
   "planned_duration_range": "La durée d'une séance planifiée doit être comprise entre 0 et 24 heures.",
   "recovery_event_future_day": "Un événement de récupération ne peut pas être enregistré pour un jour à venir.",
   "lthr_above_max_hr": "La fréquence cardiaque au seuil ne peut pas dépasser la fréquence cardiaque maximale.",

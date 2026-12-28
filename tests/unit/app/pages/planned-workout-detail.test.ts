@@ -162,6 +162,19 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     vi.unstubAllGlobals()
   })
 
+  it('saves to the library once while the request runs', async () => {
+    const answered = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/library/workouts/save' ? {} : answered(url)
+    )
+    const vm = (await mountPage()).vm as any
+
+    await Promise.all([vm.saveToLibrary(), vm.saveToLibrary()])
+
+    const saves = fetchMock.mock.calls.filter(([url]) => url === '/api/library/workouts/save')
+    expect(saves).toHaveLength(1)
+  })
+
   it('asks before unsaved step edits are left for another page or workout', async () => {
     const wrapper = await mountPage()
     const at = (id: string) => ({ params: { id } })

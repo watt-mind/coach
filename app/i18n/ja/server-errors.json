@@ -286,6 +286,7 @@
   "goal_deadline_past": "期限に過去の日付は指定できません。",
   "goal_value_too_low": "目標値は0より大きくし、その他の値は0以上にしてください。",
   "goal_weekly_hours_too_high": "1週間は168時間です。",
+  "planned_date_required": "予定のワークアウトには日付が必要です。",
   "planned_duration_range": "予定ワークアウトの時間は0～24時間の範囲で入力してください。",
   "recovery_event_future_day": "未来の日付の回復イベントは記録できません。",
   "lthr_above_max_hr": "閾値心拍数は最大心拍数以下にしてください。",

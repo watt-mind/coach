@@ -1109,6 +1109,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()
@@ -1175,6 +1176,8 @@
   <UModal
     v-if="showStructureModal"
     v-model:open="showStructureModal"
+    :dismissible="!isSavingStructure"
+    :close="!isSavingStructure"
     :title="t('detail_structure_title')"
     :description="t('detail_structure_desc')"
     :ui="{ content: 'sm:max-w-2xl' }"
@@ -1195,7 +1198,7 @@
           v-model="structureText"
           :aria-label="t('detail_structure_title')"
           :placeholder="STRUCTURE_TEXT_EXAMPLE"
-          :disabled="isLoadingStructureText"
+          :disabled="isLoadingStructureText || isSavingStructure"
           :rows="12"
           autofocus
           class="font-mono text-sm"
@@ -1205,6 +1208,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="isSavingStructure"
             @click="
               () => {
                 showStructureModal = false
@@ -1871,6 +1875,7 @@
         items.push({
           label: t.value('detail_save_library'),
           icon: 'i-ph-bookmark-simple-bold',
+          disabled: savingToLibrary.value,
           onSelect: () => {
             saveToLibrary()
           }
@@ -3328,7 +3333,7 @@
   }
 
   async function saveToLibrary() {
-    if (!workout.value) return
+    if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {

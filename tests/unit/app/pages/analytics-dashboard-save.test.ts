@@ -128,3 +128,16 @@ describe('analytics dashboard autosave', () => {
     wrapper.unmount()
   })
 })
+
+it('creates no dashboard with a blank name', async () => {
+  const fetchMock = vi.fn(async (_url: string, _options?: any): Promise<any> => [])
+  vi.stubGlobal('$fetch', fetchMock)
+  clearNuxtData()
+  const wrapper = await mountSuspended(Page, { shallow: true })
+  await flushPromises()
+  const vm = wrapper.vm as any
+  vm.newDashboardName = '   '
+  await vm.createDashboard()
+  expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toEqual([])
+  wrapper.unmount()
+})
