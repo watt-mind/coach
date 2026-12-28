@@ -980,6 +980,7 @@
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
+  import { createLatestRequest } from '~/utils/latest-request'
   import { eventTypeLabel } from '~/utils/event-labels'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -1127,12 +1128,14 @@
     return wellnessRequest
   }
 
-  // Fetch recent workouts
+  const workoutRequest = createLatestRequest(() => null)
   async function fetchRecentWorkouts() {
+    const isLatest = workoutRequest.begin()
     loading.value = true
     try {
       // Fetch total count
       const { count } = await $fetch<any, string & {}>('/api/workouts/count')
+      if (!isLatest()) return
       workoutsTotalItems.value = count
       workoutsPage.value = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
 
@@ -1144,11 +1147,11 @@
           offset
         }
       })
-      recentWorkouts.value = workouts
+      if (isLatest()) recentWorkouts.value = workouts
     } catch (error) {
       console.error('Error fetching workouts:', error)
     } finally {
-      loading.value = false
+      if (isLatest()) loading.value = false
     }
   }
 
@@ -1221,8 +1224,9 @@
     }
   }
 
-  // Fetch nutrition data
+  const nutritionRequest = createLatestRequest(() => nutritionPage.value)
   async function fetchNutritionData() {
+    const isLatest = nutritionRequest.begin()
     const page = nutritionPage.value
     try {
       const response: any = await $fetch<any, string & {}>('/api/nutrition', {
@@ -1232,7 +1236,7 @@
           includeTotal: true
         }
       })
-      if (page !== nutritionPage.value) return
+      if (!isLatest()) return
       nutritionTotalItems.value = response.total || 0
       const lastPage = existingPage(page, nutritionTotalItems.value, nutritionItemsPerPage)
       if (lastPage < page) {
@@ -1242,7 +1246,7 @@
       nutritionData.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition data:', error)
-      if (page !== nutritionPage.value) return
+      if (!isLatest()) return
       nutritionData.value = []
     }
   }

@@ -233,3 +233,37 @@ it('refreshes the tables behind the new counts when a sync finishes', async () =
   expect(page.fitnessData).toHaveLength(14)
   wrapper.unmount()
 })
+
+it.each([
+  ['fetchRecentWorkouts', 'recentWorkouts'],
+  ['fetchNutritionData', 'nutritionData']
+])('keeps the latest analysis when %s finishes out of order', async (reload, rows) => {
+  const fetch = vi.fn(async (url: string): Promise<any> => {
+    if (url === '/api/workouts/count') return { count: 1 }
+    if (url === '/api/nutrition') return { total: 1, nutrition: [] }
+    return []
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+  const page = wrapper.vm as any
+  const pending = Promise.withResolvers<any[]>()
+  const response = (url: string, rows: any[]) =>
+    url === '/api/nutrition' ? { total: 1, nutrition: rows } : rows
+  const earlier = [{ aiAnalysisStatus: 'PROCESSING' }]
+  const latest = [{ aiAnalysisStatus: 'COMPLETED' }]
+  fetch.mockImplementation(async (url: string) => {
+    if (url === '/api/workouts/count') return { count: 1 }
+    return response(url, await pending.promise)
+  })
+  const slow = page[reload]()
+  await flushPromises()
+  fetch.mockImplementation(async (url: string) =>
+    url === '/api/workouts/count' ? { count: 1 } : response(url, latest)
+  )
+  await page[reload]()
+  pending.resolve(earlier)
+  await slow
+  expect(page[rows]).toEqual(latest)
+  wrapper.unmount()
+})
