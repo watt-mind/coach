@@ -1,3 +1,4 @@
+import { saveInLibraryFolder } from '../../../utils/library-folder'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
@@ -73,16 +74,6 @@ export default defineEventHandler(async (event) => {
 
   const data = validation.data
   const ownerUserId = existing.userId
-
-  if (data.folderId) {
-    const folder = await (prisma as any).workoutTemplateFolder.findFirst({
-      where: { id: data.folderId, userId: ownerUserId }
-    })
-
-    if (!folder) {
-      throw createError({ statusCode: 404, message: 'Folder not found' })
-    }
-  }
 
   data.structuredWorkout = withoutLeftoverExercises(
     data.structuredWorkout,
@@ -197,8 +188,8 @@ export default defineEventHandler(async (event) => {
     data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)
   }
 
-  const template = await (prisma as any).workoutTemplate
-    .update({
+  const template = await saveInLibraryFolder('workout', ownerUserId, data.folderId, async (tx) =>
+    (tx as any).workoutTemplate.update({
       where: {
         id: existing.id,
         ...(data.expectedUpdatedAt ? { updatedAt: new Date(data.expectedUpdatedAt) } : {})
@@ -226,14 +217,14 @@ export default defineEventHandler(async (event) => {
         }
       }
     })
-    .catch((error: unknown) => {
-      if (data.expectedUpdatedAt && (error as { code?: string })?.code === 'P2025')
-        throw createError({
-          statusCode: 409,
-          message: 'This workout was changed after you opened it. Reload it before you save.'
-        })
-      throw error
-    })
+  ).catch((error: unknown) => {
+    if (data.expectedUpdatedAt && (error as { code?: string })?.code === 'P2025')
+      throw createError({
+        statusCode: 409,
+        message: 'This workout was changed after you opened it. Reload it before you save.'
+      })
+    throw error
+  })
 
   return annotateLibraryOwner(context, template)
 })

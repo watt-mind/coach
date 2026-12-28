@@ -202,6 +202,7 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
   import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
@@ -231,15 +232,14 @@
   // Constant for items per page (used in pagination display)
   const itemsPerPage = 20
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveToLibrary(workout: any) {
     savingId.value = workout.id
     try {
-      await $fetch<any, string & {}>('/api/library/workouts/save', {
-        method: 'POST',
-        body: {
-          workoutId: workout.id,
-          title: workout.title
-        }
+      await saveLibraryCopy({
+        workoutId: workout.id,
+        title: workout.title
       })
       toast.add({
         title: t.value('table_saved'),

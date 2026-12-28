@@ -243,6 +243,8 @@
     try {
       const res = (await ($fetch as any)('/api/workouts/planned/bulk-delete', {
         method: 'POST',
+        // Large deletions also refresh fueling targets for the affected days.
+        timeout: 5 * 60_000,
         body: {
           ...preview.value.filters,
           ids: preview.value.ids,

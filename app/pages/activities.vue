@@ -1067,6 +1067,7 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
   import { searchKey } from '~/utils/search-key'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
@@ -2269,7 +2270,7 @@
     }
   }
 
-  const saveLibraryCopy = createRepeatable()
+  const saveLibraryCopy = createWorkoutLibrarySaver()
 
   async function saveActivityToLibrary(activity: CalendarActivity) {
     if (savingToLibraryId.value) return
@@ -2281,12 +2282,7 @@
         activity.source === 'planned'
           ? { plannedWorkoutId: activity.id, title: activity.title }
           : { workoutId: activity.id, title: activity.title }
-      const response = await saveLibraryCopy(JSON.stringify(copy), (creationId) =>
-        $fetch<any, string & {}>('/api/library/workouts/save', {
-          method: 'POST',
-          body: { ...copy, creationId }
-        })
-      )
+      const response = await saveLibraryCopy(copy)
 
       if (response?.template) {
         const existingTemplates = workoutTemplates.value || []

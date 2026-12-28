@@ -1,4 +1,5 @@
 // @vitest-environment nuxt
+import { createFetch } from 'ofetch'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { computed } from 'vue'
@@ -69,6 +70,33 @@ describe('bulk delete (CW-1410)', () => {
     await flushPromises()
     expect(locked()).not.toBe('true')
     expect(vm.step).toBe('confirm')
+  })
+
+  it('allows a long deletion and releases the confirmation when the server never answers', async () => {
+    void vm.previewDeletion()
+    answers[0]!({ success: true, counts, ids })
+    await flushPromises()
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        '$fetch',
+        createFetch({
+          fetch: (_url, init) =>
+            new Promise<Response>((_, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+            })
+        })
+      )
+      void vm.executeDeletion()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(vm.deleting).toBe(true)
+      await vi.advanceTimersByTimeAsync(4 * 60_000)
+      expect(vm.deleting).toBe(false)
+      expect(vm.step).toBe('confirm')
+      expect(vm.preview.ids).toEqual(ids)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('explains a network failure without showing the request URL', async () => {

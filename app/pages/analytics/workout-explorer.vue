@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
-  import { dashboardForPin } from '~/utils/saved-charts'
+  import { createChartPinner } from '~/utils/saved-charts'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -890,7 +890,10 @@
     })
   })
 
+  const pinChart = createChartPinner()
+
   async function pinToDashboard() {
+    if (saving.value) return
     if (!selectedWorkoutId.value || !previewConfig.value) {
       toast.add({ title: t.value('explorer_toast_select'), color: 'warning' })
       leftRailTab.value = 'workout'
@@ -902,22 +905,7 @@
     saving.value = true
 
     try {
-      const dashboard = await dashboardForPin(t.value('default_dashboard_name'))
-
-      const widget = {
-        ...config,
-        instanceId: crypto.randomUUID(),
-        scopeMode: 'override',
-        timeRangeMode: 'override'
-      }
-
-      await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          id: dashboard.id,
-          addWidgets: [widget]
-        }
-      })
+      await pinChart(t.value('default_dashboard_name'), config)
 
       toast.add({ title: t.value('explorer_toast_dashboard'), color: 'success' })
     } catch (error) {
