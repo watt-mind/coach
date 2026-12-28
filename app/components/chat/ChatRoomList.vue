@@ -58,11 +58,32 @@
     }
   }
 
-  function handleRename() {
-    if (roomToRename.value && newRoomName.value.trim()) {
-      emit('rename', roomToRename.value.roomId, newRoomName.value.trim())
+  const renaming = ref(false)
+
+  async function handleRename() {
+    const roomId = roomToRename.value?.roomId
+    const name = newRoomName.value.trim()
+    if (!roomId || !name || renaming.value) return
+
+    renaming.value = true
+    try {
+      await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
+        method: 'PATCH',
+        timeout: 60_000,
+        body: { name }
+      })
+      emit('rename', roomId, name)
       isRenameModalOpen.value = false
       roomToRename.value = null
+      toast.add({ title: t.value('toast_room_renamed'), color: 'success' })
+    } catch {
+      toast.add({
+        title: t.value('common_error_title'),
+        description: t.value('toast_room_rename_failed'),
+        color: 'error'
+      })
+    } finally {
+      renaming.value = false
     }
   }
 
@@ -327,9 +348,10 @@
       {{ t('sidebar_empty_history') }}
     </div>
 
-    <UModal
+    <UiSaveModal
       v-if="isRenameModalOpen"
       v-model:open="isRenameModalOpen"
+      :saving="renaming"
       :title="t('modal_rename_title')"
       :description="t('modal_rename_desc')"
     >
@@ -359,6 +381,7 @@
             {{ t('action_cancel') }}
           </UButton>
           <UButton
+            :loading="renaming"
             :disabled="!newRoomName.trim()"
             @click="
               () => {
@@ -370,7 +393,7 @@
           </UButton>
         </div>
       </template>
-    </UModal>
+    </UiSaveModal>
 
     <UModal
       v-if="isShareModalOpen"
