@@ -222,17 +222,22 @@ export function areConsecutiveSports(w1: any, w2: any): boolean {
 /** Further apart than this, the clocks of two devices are no explanation for other start times. */
 const MAX_CLOCK_GAP_MS = 10 * 60 * 1000
 
+/** Null for a type that names no sport of its own, or all parts of a multisport activity. */
+function ownSport(type?: string | null): string | null {
+  const sport = /brick/i.test(type || '') ? null : namedWorkoutSport(type)
+  return sport === 'multisport' ? null : sport
+}
+
 /**
  * Whether two recordings are of sports with different names, of which one starts too long after the
- * other to be the same activity under a wrong name. A type that names no sport of its own, or all
- * parts of a multisport activity, says nothing.
+ * other to be the same activity under a wrong name. A type without an own sport says nothing.
+ * Neither does a recording with the title of the other.
  */
 function areOtherSportsApart(w1: any, w2: any): boolean {
-  const [sport1, sport2] = [w1, w2].map(({ type }) =>
-    /brick/i.test(type || '') ? null : namedWorkoutSport(type)
-  )
-  if (!sport1 || !sport2 || !isMovedToOtherSport(w1.type, w2.type)) return false
-  if (sport1 === 'multisport' || sport2 === 'multisport') return false
+  if (haveSimilarTitles(w1, w2)) return false
+  if (!ownSport(w1.type) || !ownSport(w2.type) || !isMovedToOtherSport(w1.type, w2.type)) {
+    return false
+  }
   if (deduplicationService.areTypesSimilar(w1.type, w2.type)) return false
   const gapMs = Math.abs(new Date(w1.date).getTime() - new Date(w2.date).getTime())
   const halfMs = Math.min(w1.durationSec, w2.durationSec) * 500
@@ -1421,7 +1426,8 @@ export const deduplicationService = {
   /**
    * Tells whether two workouts are, or are copies of, separate recordings of one source. A copy
    * from another provider can resemble several of them and belongs to its best match only, so that
-   * it does not bring them together.
+   * it does not bring them together. The same goes for one that names no sport and resembles
+   * recordings of two different sports.
    */
   separateRecordingsCheck(workouts: any[], assignments = new Map<string, any>()): SeparationCheck {
     const startOf = (w: any) => new Date(w.date).getTime()
@@ -1455,7 +1461,15 @@ export const deduplicationService = {
       return recordings
     }
 
+    /** The workout that tells the sport: its best match, if it names none itself. */
+    const sportSourceOf = (workout: any) => {
+      if (ownSport(workout.type)) return workout
+      const copies = [...recordingsOf(workout).values()].filter((w) => w !== workout)
+      return assignments.get(workout.id) ?? this.findBestMatch(workout, copies) ?? workout
+    }
+
     return (w1, w2) => {
+      if (areOtherSportsApart(sportSourceOf(w1), sportSourceOf(w2))) return true
       const others = recordingsOf(w2)
       return [...recordingsOf(w1)].some(
         ([source, recording]) =>
@@ -1705,7 +1719,7 @@ export const deduplicationService = {
     if (areSameActivityParts(w1, w2) || areGarminWholeAndPart(w1, w2)) return false
     if (areSeparateRecordings(w1, w2)) return false
     // Equal lengths are common, so they say nothing about two different sports one after the other.
-    if (areOtherSportsApart(w1, w2) && !haveSimilarTitles(w1, w2)) return false
+    if (areOtherSportsApart(w1, w2)) return false
     return this.lookAlike(w1, w2)
   },
 

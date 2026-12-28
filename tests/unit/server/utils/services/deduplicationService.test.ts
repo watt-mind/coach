@@ -131,6 +131,36 @@ describe('deduplicationService.areDuplicates', () => {
     expect(deduplicationService.findDuplicateGroups(rows)).toHaveLength(expected ? 1 : 0)
   })
 
+  it('does not bring two sports together through a recording that names none', () => {
+    const workout = (source: string, type: string, minute: number) => ({
+      id: source,
+      source,
+      externalId: source,
+      title: source,
+      type,
+      durationSec: 1800,
+      date: new Date(Date.UTC(2026, 4, 3, 18, minute)),
+      isDuplicate: false,
+      duplicateOf: null
+    })
+    const rows = [
+      workout('whoop', 'Activity', 29),
+      workout('garmin', 'WeightTraining', 0),
+      workout('strava', 'VirtualRide', 28)
+    ]
+    for (const order of [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [2, 0, 1]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups(order.map((i) => rows[i]!))
+      expect(groups.map((group) => group.workouts.map(({ id }) => id).sort())).toEqual([
+        ['strava', 'whoop']
+      ])
+    }
+  })
+
   it('leaves a copy hidden that would count as another activity now', () => {
     const ride = (id: string, source: string, minute: number, distanceMeters: number) => ({
       id,

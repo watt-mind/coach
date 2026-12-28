@@ -90,9 +90,16 @@ async function getWithdrawnThresholdReason(templateKey: string, eventKey: string
   const isCurrent =
     (recommendation?.status === 'ACTIVE' || recommendation?.status === 'COMPLETED') &&
     recommendation.metric === metric &&
-    history.workoutId === workoutId &&
     (value === null || history.newValue === value)
-  return isCurrent ? null : 'Threshold detection was withdrawn or changed'
+  const reason = 'Threshold detection was withdrawn or changed'
+  if (!isCurrent) return reason
+  if (history.workoutId === workoutId) return null
+  // A merge moves the recommendation to the copy that stays visible.
+  const workout = await prisma.workout.findUnique({
+    where: { id: workoutId },
+    select: { isDuplicate: true, duplicateOf: true }
+  })
+  return workout?.isDuplicate && workout.duplicateOf === history.workoutId ? null : reason
 }
 
 /** A daily recommendation may have been replaced, or turned misleading, while its email waited. */

@@ -45,12 +45,12 @@ const NOT_CJK = 'ない|なし|なく|ません|不|没|沒|无|無'
 /** Words for what is over: "the pain is gone", "recovered from the flu", "less sore". */
 const RELIEVED = [
   // Not "my lower back hurts"
-  'free|gone|resolved|recovered|despite|subsided|cleared up|painless|better|improved|improving|eased|easing|lower(?! (back|leg|limb|body|half|ab|abs|abdom\\p{L}*|stomach|belly|spine|lumbar|calf|calves|shin|quad|hamstring|trap|rib|side)s?(?!\\p{L}))|reduced',
+  'free|gone|resolved|recovered|despite|subsided|cleared up|painless|better|improved|improving|eased|easing|lower(?![ -]((left|right) )?(back|leg|limb|body|half|ab|abs|abdom\\p{L}*|stomach|tummy|belly|spine|lumbar|hip|glute|knee|calf|calves|shin|achilles|ankle|foot|feet|quad|hamstring|arm|neck|trap|rib|side|extremit\\p{L}*)s?(?!\\p{L}))|reduced',
   'weg|trotz|abgeklungen|\\p{L}*frei|besser|nachgelassen',
   'desaparecido|recuperad\\p{L}*|mejor\\p{L}*',
   'disparu\\p{L}*|remis|remise|mieux',
   // "jobb" is also the right side: "jobb térdem fáj"
-  'elmult|felepult\\p{L}*|\\p{L}+(mentes|mentesen)|jobb(?! (terd|lab|vall|boka|comb|vadli|kar|kez|csipo|oldal|konyok|csuklo|talp|sark|sarok|achilles)\\p{L}*)\\p{L}*|javul\\p{L}*',
+  'elmult|felepult\\p{L}*|\\p{L}+(mentes|mentesen)|jobb(?! (terd|lab|vall|boka|comb|vadli|kar|kez|csipo|oldal|konyok|csuklo|talp|sark|sarok|achilles|hatam|hatfaj|derek|farizm|farizom|ujj)\\p{L}*)\\p{L}*|javul\\p{L}*',
   'passat\\p{L}*|guarit\\p{L}*|meglio|migliorat\\p{L}*',
   '\\p{L}+vrij|hersteld|beter',
   'прошл\\p{L}*|прошел|лучше'

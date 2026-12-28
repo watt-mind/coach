@@ -12,6 +12,7 @@ import {
   disprovesThreshold,
   hasCompleteChannel,
   improvesThreshold,
+  isClearlyStronger,
   isCheckedAfterAnalysis,
   isCoarseRecording,
   type ShownThresholds,
@@ -574,6 +575,51 @@ async function deleteDetectedMetrics(
       ...(kept.length > 0 && { NOT: { OR: kept } })
     }
   })
+}
+
+type Improvement = { old: number; new: number }
+
+/**
+ * Whether what a corrected recording shows only improves on the athlete's threshold because they
+ * lowered it since the activity. They did so on purpose, so a mere correction does not offer the
+ * value again.
+ */
+async function isLoweredSince(
+  workout: { id: string; userId: string; date: Date },
+  metric: ThresholdMetric,
+  { old: current, new: shown }: Improvement
+) {
+  if (!current) return false
+  const accepted = await globalPrisma.recommendation.findMany({
+    where: {
+      userId: workout.userId,
+      sourceType: 'workout',
+      status: 'COMPLETED',
+      metric,
+      history: { path: ['workoutId'], equals: workout.id }
+    },
+    select: { history: true }
+  })
+  const isLowered = accepted.some(({ history }) => {
+    const value = Number((history as { newValue?: unknown } | null)?.newValue)
+    return value > 0 && isClearlyStronger(metric, value, current)
+  })
+  if (isLowered) return true
+
+  const changes = await globalPrisma.metricHistory.findMany({
+    where: {
+      userId: workout.userId,
+      type: metric,
+      source: 'MANUAL',
+      date: { gte: workout.date }
+    },
+    orderBy: { date: 'asc' },
+    select: { value: true, oldValue: true }
+  })
+  // Only the general values are logged, which a sport with a threshold of its own does not follow.
+  const last = changes.at(-1)
+  if (!last || Math.abs(last.value - current) >= 0.5) return false
+  return changes.some(({ oldValue }) => oldValue && !isClearlyStronger(metric, shown, oldValue))
 }
 
 const findWorkoutToCheck = (userId: string, workoutId: string) =>
@@ -1222,10 +1268,15 @@ export const thresholdDetectionService = {
   /**
    * After the recording of a workout was saved again with other data: takes back the thresholds
    * detected in it that it no longer shows, and offers what it shows now. `changed` names the
-   * samples that differ: after a finished analysis they can show a threshold for the first time.
+   * samples that differ from the recording `before`: after a finished analysis they can show a
+   * threshold for the first time.
    * Sends no messages, because the athlete knows the effort. Never throws.
    */
-  async recheckAfterCorrection(workoutId: string, changed: string[] = []): Promise<void> {
+  async recheckAfterCorrection(
+    workoutId: string,
+    changed: string[] = [],
+    before?: Record<string, any>
+  ): Promise<void> {
     try {
       const detected = await globalPrisma.metricHistory.findMany({
         where: { workoutId, source: 'AUTOMATIC', type: { in: THRESHOLD_METRICS } },
@@ -1259,7 +1310,26 @@ export const thresholdDetectionService = {
         }, USER_LOCK_TRANSACTION)
       }
       const metrics = new Set([...lost, ...raised, ...unseen])
-      if (metrics.size > 0) await this.recommendQuietly(read.workout, metrics)
+      if (metrics.size === 0) return
+      const shownBefore =
+        unseen.length > 0 && before
+          ? await this.detectThresholdIncreases(
+              { ...read.workout, streams: before },
+              { dryRun: true }
+            )
+          : null
+      const earlier: Partial<Record<ThresholdMetric, Improvement | null>> = {
+        FTP: shownBefore?.ftp,
+        LTHR: shownBefore?.lthr,
+        MAX_HR: shownBefore?.maxHr,
+        THRESHOLD_PACE: shownBefore?.thresholdPace
+      }
+      await this.recommendQuietly(read.workout, metrics, async (metric, result) => {
+        // The analysis did not offer it then, so the athlete's threshold changed, not the recording.
+        const known = unseen.includes(metric) && earlier[metric]
+        if (known && !isClearlyStronger(metric, result.new, known.new)) return false
+        return !(await isLoweredSince(read.workout, metric, result))
+      })
     } catch (error) {
       console.error('[ThresholdDetection] Failed to check a corrected recording', {
         workoutId,
@@ -1269,7 +1339,11 @@ export const thresholdDetectionService = {
   },
 
   /** Recommends what the workout shows for these thresholds, without a message. */
-  async recommendQuietly(workout: any, metrics: Set<string>) {
+  async recommendQuietly(
+    workout: any,
+    metrics: Set<string>,
+    isWanted?: (metric: ThresholdMetric, result: Improvement) => Promise<boolean>
+  ) {
     const results = await this.detectThresholdIncreases(workout, { dryRun: true })
     if (!results) return
     const profile = await sportSettingsRepository.getForActivityType(
@@ -1286,6 +1360,7 @@ export const thresholdDetectionService = {
     ] as const
     for (const [metric, result] of detections) {
       if (!result?.detected || !metrics.has(metric)) continue
+      if (isWanted && !(await isWanted(metric, result))) continue
       const owner = thresholdProfile(profile, THRESHOLD_FIELDS[metric]!)
       await this.createThresholdRecommendation(
         workout.userId,

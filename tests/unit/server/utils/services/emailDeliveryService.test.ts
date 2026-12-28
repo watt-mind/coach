@@ -206,6 +206,21 @@ describe('dispatch consent revalidation', () => {
     expect(prisma.emailDelivery.create).not.toHaveBeenCalled()
   })
 
+  it('sends a threshold email after a merge moved the detection to the other copy', async () => {
+    vi.mocked(prisma.recommendation.findUnique).mockResolvedValue({
+      ...detection,
+      history: { workoutId: 'copy', newValue: 285 }
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      isDuplicate: true,
+      duplicateOf: 'copy'
+    } as any)
+    Object.assign(user.emailPreferences[0], { thresholdUpdates: true })
+    Object.assign(row, threshold, { metadata: thresholdProps })
+
+    expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SENT')
+  })
+
   it.each([
     ['that still holds', thresholdProps],
     ['queued without a recommendation', { newValue: 285 }]

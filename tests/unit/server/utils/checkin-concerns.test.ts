@@ -74,6 +74,10 @@ describe('words for less that also name a part of the body', () => {
     'Severe lower back pain',
     'Pain in my lower leg',
     'Lower abdominal cramps',
+    'Lower-back pain',
+    'Pain in my lower right leg',
+    'Lower Achilles pain',
+    'Jobb derekam fáj',
     'Jobb térdem fáj',
     'Fáj a jobb lábam'
   ])('"%s" tells of a concern', (note) => {

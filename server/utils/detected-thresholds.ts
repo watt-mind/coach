@@ -14,6 +14,10 @@ const isStronger = (metric: string, a: number, b: number, slack: number) =>
   // A pace gets stronger as it gets lower.
   metric === 'THRESHOLD_PACE' ? a < b - slack : a > b + slack
 
+/** Whether `a` is better than `b` by more than rounding. */
+export const isClearlyStronger = (metric: ThresholdMetric, a: number, b: number) =>
+  isStronger(metric, a, b, ROUNDING)
+
 /** As far back as the automatic analysis looks. */
 const LATE_STREAMS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 

@@ -144,6 +144,54 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
     }
   )
 
+  describe('after the athlete lowered the threshold on purpose', () => {
+    const ftpIs = async (value: number, oldValue?: number) => {
+      await prisma.user.update({ where: { id: userId }, data: { ftp: value } })
+      await prisma.sportSettings.updateMany({ where: { userId }, data: { ftp: value } })
+      if (oldValue) {
+        await prisma.metricHistory.create({
+          data: { userId, type: 'FTP', value, oldValue, source: 'MANUAL' }
+        })
+      }
+    }
+    const analyzedAt = async (ftp: number, watts: number) => {
+      await clear()
+      await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ftp } })
+      await prisma.sportSettings.create({
+        data: { userId, name: 'Default', isDefault: true, types: [], ftp, externalId: userId }
+      })
+      await addRide('ride')
+      await record('ride', watts)
+      await prisma.workout.update({
+        where: { id: 'ride' },
+        data: { aiAnalysisStatus: 'COMPLETED' }
+      })
+    }
+
+    it('offers nothing that was no improvement when the ride was analyzed', async () => {
+      await analyzedAt(250, 250)
+      await ftpIs(220, 250)
+      await record('ride', 256)
+      expect(await cards()).toEqual([])
+      await record('ride', 300)
+      expect(await cards()).toEqual([['ACTIVE', 285]])
+    })
+
+    it('offers nothing when a change that was not logged is the only reason', async () => {
+      await analyzedAt(250, 250)
+      await ftpIs(220)
+      await record('ride', 251)
+      expect(await cards()).toEqual([])
+    })
+
+    it.each([270, 304])('offers nothing in place of an accepted value at %i W', async (watts) => {
+      expect(await accept()).toMatchObject({ success: true })
+      await ftpIs(240)
+      await record('faulty', watts)
+      expect(await cards()).toEqual([['COMPLETED', 285]])
+    })
+  })
+
   it('cannot be accepted when the correction was not noticed', async () => {
     await prisma.workoutStreamV2.update({
       where: { workoutId: 'faulty' },

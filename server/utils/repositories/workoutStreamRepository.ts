@@ -1591,7 +1591,8 @@ export const workoutStreamRepository = {
       // A new channel is checked as a whole below, with its message
       await thresholdDetectionService.recheckAfterCorrection(
         workoutId,
-        hasNewChannel ? [] : changed
+        hasNewChannel ? [] : changed,
+        detectedIn!
       )
     }
     if (hasNewChannel) await thresholdDetectionService.detectFromLateStreams(workoutId)
