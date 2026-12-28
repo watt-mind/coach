@@ -210,6 +210,19 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(locked()).toBe(false)
   })
 
+  it('opens the messages dialog unlocked while an earlier job still writes them', async () => {
+    const wrapper = await mountPage(true)
+    const page = wrapper.vm as any
+    page.openMessageModal()
+    fetchMock.mockResolvedValueOnce({ success: true })
+    await page.submitMessages()
+    expect(page.showMessageModal).toBe(false)
+    expect(page.generatingMessages).toBe(true)
+    page.openMessageModal()
+    await nextTick()
+    expect(wrapper.get('u-textarea-stub').element.closest('[inert]')).toBeNull()
+  })
+
   it('saves to the library once while the request runs', async () => {
     const answered = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (url: string) =>

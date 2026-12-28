@@ -1169,6 +1169,7 @@
       await saveLibraryCopy(JSON.stringify(template), (creationId) =>
         $fetch<any, string & {}>('/api/library/workouts', {
           method: 'POST',
+          timeout: 60_000,
           body: { ...template, creationId }
         })
       )

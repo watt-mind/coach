@@ -182,6 +182,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/${selectedCompleted.value.id}/link`, {
         method: 'POST',
+        timeout: 60_000,
         // The matcher offers unlinked workouts only, so an existing link is news to it.
         body: { plannedWorkoutId: selectedPlanned.value.id, expectUnlinked: true }
       })

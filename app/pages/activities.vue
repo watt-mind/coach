@@ -2131,6 +2131,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/${linkCompleted.value.id}/link`, {
         method: 'POST',
+        timeout: 60_000,
         body: {
           plannedWorkoutId: linkPlanned.value.id,
           // The link may have changed since the workout was dropped here
@@ -2178,6 +2179,7 @@
     try {
       await $fetch<any, string & {}>('/api/workouts/merge', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           primaryWorkoutId: mergeTarget.value.id,
           secondaryWorkoutId: mergeSource.value.id

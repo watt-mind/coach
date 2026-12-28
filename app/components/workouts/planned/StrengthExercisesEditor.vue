@@ -1587,6 +1587,7 @@
     return createExercise(JSON.stringify([source, exercise]), (creationId) =>
       $fetch<any, string & {}>('/api/library/strength-exercises', {
         method: 'POST',
+        timeout: 60_000,
         body: { ...exercise, creationId }
       })
     )

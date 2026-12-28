@@ -1600,6 +1600,7 @@
       console.log('[Dashboard] Starting generate-ai-week', { weekId: selectedWeekId.value })
       await $fetch<any, string & {}>('/api/plans/generate-ai-week', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           blockId: selectedBlockId.value,
           weekId: selectedWeekId.value,
@@ -1627,6 +1628,7 @@
           t.value('dashboard_week_planning_upgrade')
         )
       ) {
+        showAIPlanModal.value = false
         generatingWorkouts.value = false
         return
       }
