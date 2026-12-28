@@ -227,7 +227,7 @@ const sentences = (text: string) =>
   text
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => /[a-z]{3}.* .*[a-z]{3}/i.test(line) && !/^https?:|coachwatts\.com/.test(line))
+    .filter((line) => /[a-z]{3}.* .*[a-z]{3}/i.test(line) && !line.includes('coachwatts.com'))
 
 describe.each(UI_LOCALES)('email bodies in %s', (lang) => {
   it.each(Object.keys(emails).filter((template) => template !== 'MarketingBroadcast'))(
