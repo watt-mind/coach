@@ -45,6 +45,7 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.in) return value.in.includes(row[key])
+      if (value?.notIn) return !value.notIn.includes(row[key])
       if (value && 'not' in Object(value)) return (row[key] ?? null) !== value.not
       return row[key] === value
     })
@@ -105,7 +106,12 @@ const links = () => Object.fromEntries(db.workouts.map((w) => [w.id, w.duplicate
 describe('manual duplicate groups', () => {
   beforeEach(() => {
     db.workouts = [copy('a'), copy('b'), copy('c')]
-    db.plans = ['p', 'q'].map((id) => ({ id, completed: true, completionStatus: 'COMPLETED' }))
+    db.plans = ['p', 'q'].map((id) => ({
+      id,
+      userId: 'user-1',
+      completed: true,
+      completionStatus: 'COMPLETED'
+    }))
     db.records = [{ userId: 'user-1', workoutId: 'b' }]
   })
 

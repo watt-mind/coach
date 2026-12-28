@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { globSync } from 'glob'
-import { describe, expect, it } from 'vitest'
+import { resourceCatalog } from '@trigger.dev/core/v3'
+import { describe, expect, it, vi } from 'vitest'
 import {
   ensureTaskHandlersRegistered,
   getLoadedTaskDefinitions
@@ -74,6 +75,15 @@ describe('Redis task parity', () => {
     await expect(executeRegisteredTask('hello-world', { message: 'Redis' })).resolves.toEqual({
       message: 'Hello, Redis!'
     })
+  })
+
+  it('tells a task when its run was queued (CW-1538)', async () => {
+    await ensureTaskHandlersRegistered()
+    const run = vi.spyOn(resourceCatalog.getTask('hello-world')!.fns, 'run')
+    const createdAt = new Date('2026-12-28T10:00:00Z')
+    await executeRegisteredTask('hello-world', { message: 'Redis' }, { createdAt })
+    expect(run.mock.calls[0]![1]).toMatchObject({ ctx: { run: { createdAt } } })
+    run.mockRestore()
   })
 
   it('does not bypass the dispatcher from task or server producers', () => {

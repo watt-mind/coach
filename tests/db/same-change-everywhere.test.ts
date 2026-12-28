@@ -259,6 +259,54 @@ it('published workouts deleted together without a connection go after the next o
   expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map(([, id]) => id)).toEqual(['123'])
 })
 
+describe('a published workout deleted without a connection, then one without the import (CW-1538)', () => {
+  const reconnect = (externalUserId?: string) =>
+    prisma.integration.create({
+      data: {
+        userId,
+        provider: 'intervals',
+        accessToken: 'token',
+        externalUserId,
+        settings: { importPlannedWorkouts: false }
+      }
+    })
+  const remove = async () => {
+    await bulk(remote('2027-01-10', { athlete_id: 'i1' }))
+    await prisma.integration.deleteMany({ where: { userId } })
+    await prisma.$transaction((tx) => deletePlannedWorkoutsAndQueueRemovals(tx, userId, {}))
+    for (const item of await queue()) await processSyncQueueItem(item)
+    expect(await queue()).toMatchObject([{ status: 'FAILED', payload: { athleteId: 'i1' } }])
+  }
+  const sync = async () => {
+    await bulk(remote('2027-01-10'))
+    for (const item of await queue()) {
+      if (item.status === 'PENDING') await processSyncQueueItem(item)
+    }
+    return (await queue()).map(({ status }) => status)
+  }
+
+  it.each([undefined, 'i1', '1'])('is removed there from account %s', async (account) => {
+    await remove()
+    await reconnect(account)
+    expect(await sync()).toEqual(['COMPLETED'])
+    expect(deleteIntervalsPlannedWorkout).toHaveBeenCalledExactlyOnceWith(expect.anything(), '123')
+  })
+
+  it('waits while another account is connected', async () => {
+    await remove()
+    await reconnect('i2')
+    expect(await sync()).toEqual(['FAILED'])
+    expect(deleteIntervalsPlannedWorkout).not.toHaveBeenCalled()
+  })
+
+  it('is left alone when it failed for another reason', async () => {
+    await remove()
+    await prisma.syncQueue.updateMany({ where: { userId }, data: { error: 'Status 403' } })
+    await reconnect('i1')
+    expect(await sync()).toEqual(['FAILED'])
+  })
+})
+
 describe('steps and a load saved together', () => {
   const steps = (value: number) => ({
     steps: [{ type: 'Active', durationSeconds: 3600, power: { value, units: '%' } }]

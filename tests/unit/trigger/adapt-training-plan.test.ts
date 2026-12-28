@@ -165,6 +165,18 @@ describe('adapt-training-plan task', () => {
     })
   })
 
+  it('passes on when a run without a time was queued (CW-1538)', async () => {
+    const createdAt = new Date('2026-03-18T10:00:00.000Z')
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(1)
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } })
+
+    await runAdaptTrainingPlan(payload, { ctx: { run: { createdAt } } })
+
+    expect(vi.mocked(dispatchTaskAndWait).mock.calls[0]![1]).toMatchObject({
+      requestedAt: createdAt.toISOString()
+    })
+  })
+
   it('does not generate on the last day of the week', async () => {
     vi.setSystemTime(new Date('2026-03-22T12:00:00Z'))
     await expect(runAdaptTrainingPlan(payload)).rejects.toThrow('no days left')

@@ -235,6 +235,8 @@ type LoadedSession = {
 function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   const { tss, workIntensity, durationSec, structuredWorkout } = session
   if (!tss) return isZeroLoadHandSet(tss, structuredWorkout) ? 0 : null
+  // Also when it equals what Intervals.icu had calculated: the athlete can choose that number.
+  if (tss > 0 && hasHandSetMark(structuredWorkout)) return tss
   // Intervals.icu calculates this one from the steps, in its own way.
   const remoteLoad = Number((session.rawJson as any)?.icu_training_load)
   if (remoteLoad > 0 && Math.abs(remoteLoad - tss) <= 0.1) return null

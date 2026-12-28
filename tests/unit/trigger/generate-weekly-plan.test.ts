@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { runGenerateWeeklyPlan } from '../../../trigger/generate-weekly-plan'
+import {
+  generateWeeklyPlanTask,
+  runGenerateWeeklyPlan
+} from '../../../trigger/generate-weekly-plan'
 import { prisma } from '../../../server/utils/db'
 import { getEndOfDayUTC, getUserLocalDate } from '../../../server/utils/date'
 import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
@@ -14,6 +17,7 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@trigger.dev/sdk/v3')>()
   return {
     ...actual,
+    task: (definition: any) => definition,
     logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn() }
   }
 })
@@ -1490,6 +1494,32 @@ describe('generateWeeklyPlan task', () => {
         expect(createdDays()).toEqual(['2026-03-18'])
       })
 
+      it('keeps the week when no session of the answer fits a day that is still open (CW-1538)', async () => {
+        const { availabilityRepository } =
+          await import('../../../server/utils/repositories/availabilityRepository')
+        const closed = (dayOfWeek: number) => ({
+          dayOfWeek,
+          slots: [],
+          morning: false,
+          afternoon: false,
+          evening: false
+        })
+        vi.mocked(availabilityRepository.getFullSchedule)
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([closed(1), closed(3)] as any)
+        onCalendar([session('friday', '2026-03-20')])
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+          days: structuredClone(compliantDays)
+        } as any)
+
+        await expect(
+          runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        ).resolves.toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+        expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      })
+
       it('saves nothing when the last day of the week ends meanwhile', async () => {
         const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
         vi.setSystemTime(new Date('2026-03-22T23:59:00Z'))
@@ -2182,6 +2212,19 @@ describe('generateWeeklyPlan task', () => {
           expect(result).toEqual({ success: false, skipped: true, reason: 'SUPERSEDED' })
           expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
           expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+        })
+
+        it('is not overwritten by a run that was queued before it without a time (CW-1538)', async () => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+          saved('2026-02-01T11:00:05.000Z')
+          await expect(
+            (generateWeeklyPlanTask as any).run(
+              { userId: 'user-1', trainingWeekId: 'week-1' },
+              { ctx: { run: { createdAt: new Date(requestedAt) } } }
+            )
+          ).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+          expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
         })
 
         it('replaces an older one and leaves its time', async () => {

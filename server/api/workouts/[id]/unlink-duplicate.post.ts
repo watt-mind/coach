@@ -4,7 +4,7 @@ import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
-import { returnMovedValues } from '../../../utils/merge-record'
+import { releaseTakenPlan, returnMovedValues } from '../../../utils/merge-record'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 
@@ -112,9 +112,12 @@ export default defineEventHandler(async (event) => {
       // Its plan can have gone back to a copy that stays hidden
       const separated = await tx.workout.findFirst({
         where: { id: workoutId, userId },
-        select: { plannedWorkoutId: true }
+        select: { id: true, type: true, plannedWorkoutId: true, manuallyEditedFields: true }
       })
-      await completeLinkedPlan(tx, separated?.plannedWorkoutId)
+      if (separated) {
+        const { plannedWorkoutId } = await releaseTakenPlan(tx, userId, separated)
+        await completeLinkedPlan(tx, plannedWorkoutId)
+      }
       return {
         workout,
         dates: [workout.date, ...changedDates],

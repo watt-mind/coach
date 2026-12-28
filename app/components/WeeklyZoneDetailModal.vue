@@ -169,6 +169,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { useZoneDistribution, zoneWorkoutSettings } from '~/composables/useZoneDistribution'
   import { getPreferredMetric } from '~/utils/sportSettings'
+  import { hasReadings } from '../../shared/zone-times'
   import { getZoneColor } from '~/utils/zone-colors'
 
   const { t } = useTranslate('activities')
@@ -348,7 +349,7 @@
     // An empty list: the athlete has no zones for this sport.
     if (Array.isArray(shown)) return null
     const result = new Array<number>(8).fill(0)
-    if (Array.isArray(readings) && readings.length > 0 && zones?.length) {
+    if (hasReadings(readings) && zones?.length) {
       readings.forEach((value: number | null, index: number) => {
         if (value === null || value === undefined) return
         const zone = getZoneIndex(value, zones)

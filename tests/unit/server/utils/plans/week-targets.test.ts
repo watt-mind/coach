@@ -256,6 +256,13 @@ describe('scaleTssTargetToVolume (CW-1196)', () => {
     expect(scaleTssTargetToVolume({ volumeTargetMinutes: 600, tssTarget: 300 }, 180)).toBe(90)
   })
 
+  it('does not carry on a target that an older change of the volume left behind (CW-1538)', () => {
+    const week = { volumeTargetMinutes: 360, tssTarget: 100, updatedAt: new Date('2026-12-01') }
+    expect(scaleTssTargetToVolume(week, 180)).toBe(150)
+    const recent = { ...week, updatedAt: new Date('2026-12-26') }
+    expect(scaleTssTargetToVolume(recent, 180)).toBe(50)
+  })
+
   it('uses the usual TSS per hour for a week without targets', () => {
     expect(scaleTssTargetToVolume({ volumeTargetMinutes: 0, tssTarget: 0 }, 120)).toBe(100)
   })

@@ -99,6 +99,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     },
     plannedWorkout: {
+      findFirst: vi.fn(async () => db.planned),
       update: vi.fn(async ({ data }) => {
         if (db.failPlanUpdate) throw new Error('write failed')
         return Object.assign(db.planned, data)

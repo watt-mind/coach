@@ -22,11 +22,15 @@ import {
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
-import { applyUploadCorrection } from '../../utils/nutrition/items'
+import {
+  applyUploadCorrection,
+  changedFromStored,
+  uploadBaseline
+} from '../../utils/nutrition/items'
 import {
   appliedUploadEntry,
   appliedUploads,
-  hasAppliedUpload,
+  findAppliedUpload,
   withAppliedUploads,
   withProviderSnapshot
 } from '../../utils/nutrition/synced-day'
@@ -55,6 +59,12 @@ const hashOf = (content: unknown) => createHash('sha256').update(JSON.stringify(
 
 /** The same ID each time the same content is sent. */
 const contentId = (content: unknown) => uuidv5(JSON.stringify(content), uuidv5.URL)
+
+/** How the released version shaped its upload keys and item IDs. Both can still come back. */
+function releasedId(content: unknown) {
+  const hex = hashOf(content).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
 
 /** A time without an offset, which names the athlete's local time. */
 const LOCAL_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
@@ -100,7 +110,13 @@ defineRouteMeta({
               type: 'object',
               properties: {
                 success: { type: 'boolean' },
-                data: { type: 'object' }
+                data: { type: 'object' },
+                notUpdated: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description:
+                    'IDs of items that were not corrected because they were changed in Coach Watts'
+                }
               }
             }
           }
@@ -108,7 +124,11 @@ defineRouteMeta({
       },
       400: { description: 'Invalid data' },
       401: { description: 'Unauthorized' },
-      403: { description: 'Forbidden' }
+      403: { description: 'Forbidden' },
+      409: {
+        description:
+          'Updated elsewhere at the same time (send it again), or none of the items can be corrected because they were changed in Coach Watts'
+      }
     },
     $global: {
       components: {
@@ -243,13 +263,18 @@ export default defineEventHandler(async (event) => {
   // within the athlete's day.
   const append = event.context.authType === 'oauth' || items.some((item) => item.id)
   const repeats = new Map<string, number>()
+  const releasedIds = new Map<string, string>()
   const entries = items.map((item) => {
     if (item.id || !append) return item
     const content = JSON.stringify([targetDate, item])
     const repeat = repeats.get(content) ?? 0
     repeats.set(content, repeat + 1)
-    return { ...item, id: contentId([content, repeat]) }
+    const id = contentId([content, repeat])
+    releasedIds.set(id, releasedId([content, repeat]))
+    return { ...item, id }
   })
+  const releasedKey = (day: Date) =>
+    requestId ? [releasedId([source, requestId, day, items, totals])] : []
 
   const clientIds = new Set<string>()
   for (const [index, item] of entries.entries()) {
@@ -314,28 +339,76 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Items that the app has changed and that stay as they are, as it can't be told what an edit made
+  // here would lose
+  const notUpdatedIn = (day: any) => {
+    const stored = [day?.breakfast, day?.lunch, day?.dinner, day?.snacks].flatMap((meal) =>
+      Array.isArray(meal) ? meal : []
+    )
+    return Object.values(mealGroups as Record<string, any[]>)
+      .flat()
+      .filter((item) => {
+        const held = item.uploadedAs && stored.find((entry) => entry?.id === item.id)
+        return (
+          held &&
+          held.source === item.source &&
+          !uploadBaseline(held) &&
+          changedFromStored(held, item).length > 0
+        )
+      })
+      .map((item) => item.id as string)
+  }
+  const assertSomethingApplies = (notUpdated: string[]) => {
+    const isAll = notUpdated.length > 0 && notUpdated.length === clientIds.size
+    if (!isAll || rawJson !== undefined || Object.keys(totals).length > 0) return
+    throw createError({
+      statusCode: 409,
+      message:
+        'Not updated: this food was changed in Coach Watts after it was uploaded. Edit it there.',
+      data: { notUpdated }
+    })
+  }
+  const answer = (data: any, notUpdated: string[] = []) => ({
+    success: true,
+    data,
+    ...(notUpdated.length ? { notUpdated } : {})
+  })
+  /** The answer to a request that the day already holds. */
+  const repeatedAnswer = async (day: any, note: { isPartial: boolean }) => {
+    const notUpdated = note.isPartial ? notUpdatedIn(day) : []
+    assertSomethingApplies(notUpdated)
+    await refreshPlan(day.date)
+    return answer(day, notUpdated)
+  }
+
   if (uploadKey && !isValidCalendarDate(date)) {
     // The first request can have counted for another day, in another time zone.
     const nearbyDays = await nutritionRepository.getForUser(userId, {
       startDate: new Date(targetDate.getTime() - MAX_DAY_SHIFT_MS),
       endDate: new Date(targetDate.getTime() + MAX_DAY_SHIFT_MS)
     })
-    const appliedTo = nearbyDays.find((day) => hasAppliedUpload(day.rawJson, [uploadKey]))
-    if (appliedTo) {
-      await refreshPlan(appliedTo.date)
-      return { success: true, data: appliedTo }
+    for (const day of nearbyDays) {
+      const note = findAppliedUpload(day.rawJson, [uploadKey, ...releasedKey(day.date)])
+      if (note) return repeatedAnswer(day, note)
     }
   }
 
   // IDs and buckets are fixed above; each retry merges against a fresh committed day.
   let record
+  let notUpdated: string[] = []
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
     const applied = appliedUploads(existing?.rawJson)
-    if (existing && contentKey && hasAppliedUpload(existing.rawJson, [contentKey])) {
-      await refreshPlan()
-      return { success: true, data: existing }
-    }
+    const note =
+      existing && contentKey
+        ? findAppliedUpload(existing.rawJson, [contentKey, ...releasedKey(targetDate)])
+        : null
+    if (note) return repeatedAnswer(existing, note)
+    notUpdated = notUpdatedIn(existing)
+    assertSomethingApplies(notUpdated)
+    const noted = uploadKey
+      ? [...applied, appliedUploadEntry(notUpdated.length ? `${uploadKey}.p` : uploadKey)]
+      : applied
 
     const storedIds = new Set<string>()
     const corrections: Array<{ from: string; to: string; item: any }> = []
@@ -348,6 +421,9 @@ export default defineEventHandler(async (event) => {
               storedIds.add(entry.id)
           }
       }
+      for (const [id, released] of releasedIds) {
+        if (storedIds.has(released)) storedIds.add(id)
+      }
       for (const [to, incoming] of Object.entries(mealGroups as Record<string, any[]>)) {
         for (const item of incoming) {
           for (const from of Object.keys(mealGroups)) {
@@ -356,7 +432,7 @@ export default defineEventHandler(async (event) => {
             if (!corrected) continue
             assertPlausibleFood(corrected, stored)
             // It changes meal only when the app names another one than before
-            const moved = item.meal && item.meal !== stored.uploadedAs.meal
+            const moved = item.meal && item.meal !== uploadBaseline(stored)!.meal
             if (moved) corrected.mealChosen = item.mealChosen
             corrections.push({ from, to: moved ? to : from, item: corrected })
             break
@@ -365,8 +441,20 @@ export default defineEventHandler(async (event) => {
       }
       replay = !corrections.length && entries.every((item) => item.id && storedIds.has(item.id))
       if (replay && rawJson === undefined && Object.keys(totals).length === 0) {
+        // Also a request that changes nothing is noted: sent late again, it must not undo a
+        // correction made after it
+        const saved = uploadKey
+          ? await nutritionRepository.saveWithVersionCheck(
+              userId,
+              targetDate,
+              existing,
+              { rawJson: withAppliedUploads(existing.rawJson, noted) as any },
+              existing.sourcePrecedence
+            )
+          : existing
+        if (saved === CONCURRENT_UPDATE_CONFLICT) continue
         await refreshPlan()
-        return { success: true, data: existing }
+        return answer(saved, notUpdated)
       }
     }
     // Identified items are incremental logs. Unidentified session/API-key uploads
@@ -402,10 +490,7 @@ export default defineEventHandler(async (event) => {
 
     const finalData: any = {
       ...finalMeals,
-      rawJson: withAppliedUploads(
-        withProviderSnapshot(rawJson, existing?.rawJson),
-        uploadKey ? [...applied, appliedUploadEntry(uploadKey)] : applied
-      )
+      rawJson: withAppliedUploads(withProviderSnapshot(rawJson, existing?.rawJson), noted)
     }
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of
@@ -450,8 +535,5 @@ export default defineEventHandler(async (event) => {
   // 7. REACTIVE: Recalculate fueling plan
   await refreshPlan()
 
-  return {
-    success: true,
-    data: record
-  }
+  return answer(record, notUpdated)
 })

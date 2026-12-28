@@ -41,7 +41,7 @@ import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { hasPlanEnded } from '../plans/ended-plan'
-import { scaleTssTargetToVolume } from '../plans/week-targets'
+import { outdatedTssTarget, scaleTssTargetToVolume } from '../plans/week-targets'
 import { sessionLoadWarning, weekTargetWarning } from '../plans/load-warning'
 import { recoveryTargets, saveWeekOff } from '../plans/change-week'
 import { completeWeekFocus } from '../plans/complete-week-focus'
@@ -1310,6 +1310,7 @@ export const planningTools = (
       if (volume_target_minutes !== undefined && tss_target === undefined) {
         updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
+      Object.assign(updateData, outdatedTssTarget(week, updateData))
 
       if (volume_target_minutes !== undefined && volume_target_minutes > MAX_WEEKLY_HOURS * 60) {
         return refuseWrite({ success: false, error: GOAL_MESSAGES.hours })

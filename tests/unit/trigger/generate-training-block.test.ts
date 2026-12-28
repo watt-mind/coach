@@ -675,6 +675,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       oldWorkout('thursday', '102', { date: new Date('2026-10-15') })
     ]
     const { weeks } = await mocks.generate()
+    weeks[0].workouts.push(workout(5, 'Friday'))
     mocks.generate.mockImplementation(async () => {
       vi.setSystemTime(new Date('2026-10-14T00:01:00Z'))
       return { weeks }
@@ -683,7 +684,11 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
 
     expect(committedQueue.map((item) => item.entityId)).toEqual(['thursday'])
-    expect(createdWorkouts().map((w) => w.title)).toEqual(['Next Monday', 'Next Wednesday'])
+    expect(createdWorkouts().map((w) => w.title)).toEqual([
+      'Friday',
+      'Next Monday',
+      'Next Wednesday'
+    ])
     const [{ where }] = mocks.tx.plannedWorkout.deleteMany.mock.calls[0]!
     expect(where.AND).toContainEqual({ date: { gte: new Date('2026-10-14') } })
   })
@@ -1238,6 +1243,112 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
 
     expect(mocks.generate).toHaveBeenCalledTimes(2)
     expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  describe('a week that would lose its sessions (CW-1538)', () => {
+    const answer = (workouts: any[]) => ({
+      weeks: [
+        { weekNumber: 1, workouts },
+        { weekNumber: 2, workouts: [workout(1, 'Next Monday')] }
+      ]
+    })
+    const setInstructions = async (customInstructions: string) => {
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      block.plan.customInstructions = customInstructions
+    }
+    const run = () => runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    const deletedIds = () => {
+      const [{ where }] = mocks.tx.plannedWorkout.deleteMany.mock.calls[0]!
+      return replacedRows.map(({ id }) => id).filter((id) => !where.id.notIn.includes(id))
+    }
+
+    it.each([[[]], [[workout(2, 'Rest', 'Rest')]]])(
+      'is not emptied because of instructions about something else: %j',
+      async (workouts) => {
+        await setInstructions('Use flat routes.')
+        mocks.generate.mockResolvedValue(answer(workouts))
+
+        await expect(run()).rejects.toThrow('week 1')
+        expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+      }
+    )
+
+    it('is emptied when the athlete asked for a week of rest', async () => {
+      await setInstructions('Use flat routes. Week 1 is a rest week.')
+      mocks.generate.mockResolvedValue(answer([]))
+      replacedRows = [oldWorkout('tuesday', '101')]
+
+      await run()
+
+      expect(deletedIds()).toEqual(['tuesday'])
+      expect(createdWorkouts().map((w) => w.title)).toEqual(['Next Monday'])
+    })
+
+    it('keeps its sessions when the answer for its last days is empty', async () => {
+      vi.setSystemTime(new Date('2026-10-17T08:00:00Z'))
+      mocks.generate.mockResolvedValue(answer([]))
+      replacedRows = [
+        oldWorkout('sunday', '101', { date: new Date('2026-10-18') }),
+        oldWorkout('next-tuesday', '102', { date: new Date('2026-10-20') })
+      ]
+
+      await run()
+
+      expect(deletedIds()).toEqual(['next-tuesday'])
+      expect(committedQueue.map((item) => item.entityId)).toEqual(['next-tuesday'])
+      expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['sunday'] } },
+        data: { trainingWeekId: 'new-week-1' }
+      })
+    })
+
+    const adjusting = () => [{ startedAt: null, createdAt: new Date() }]
+    const seeAdjusted = async (runs: any[]) => {
+      replacedRows = [
+        oldWorkout('monday', '100', { date: new Date('2026-10-12'), durationSec: 2400 }),
+        oldWorkout('tuesday', '101'),
+        oldWorkout('thursday', '102', { date: new Date('2026-10-15') })
+      ]
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      block.weeks[0].workouts = replacedRows.map(({ id, date }) => ({
+        id,
+        date,
+        structureGenerationRuns: id === 'monday' ? runs : []
+      }))
+      const byId = (query: any) => replacedRows.filter(({ id }) => query.where.id.in.includes(id))
+      const readTx = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+      mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+        query.where.id?.in
+          ? byId(query).map((w) => ({
+              ...w,
+              structureGenerationRuns: w.id === 'monday' ? adjusting() : []
+            }))
+          : readTx(query)
+      )
+      const read = mocks.prisma.plannedWorkout.findMany.getMockImplementation()!
+      mocks.prisma.plannedWorkout.findMany.mockImplementation(async (query) =>
+        query.where.id?.in ? byId(query) : read(query)
+      )
+    }
+
+    it('counts no session on the day of one that is being adjusted', async () => {
+      await seeAdjusted(adjusting())
+      mocks.generate.mockResolvedValue(answer([workout(1, 'Monday')]))
+
+      await expect(run()).rejects.toThrow('week 1')
+      expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it('keeps the others when the adjustment starts during the generation', async () => {
+      await seeAdjusted([])
+      mocks.generate.mockResolvedValue(answer([workout(1, 'Monday')]))
+
+      await run()
+
+      expect(deletedIds()).toEqual([])
+      expect(committedQueue).toEqual([])
+      expect(createdWorkouts().map((w) => w.title)).toEqual(['Next Monday'])
+    })
   })
 
   it('accepts no sessions on the last days before a Monday', async () => {

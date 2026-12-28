@@ -1274,6 +1274,17 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     expect(payload.powerZoneTimes).toEqual([1, 2])
   })
 
+  it('stores no power zones for a power channel of zeros alone', async () => {
+    mockStoredWorkoutType('Ride')
+    mockStreams([130, 150], [0, 0])
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    const payload = vi.mocked(workoutStreamRepository.upsert).mock.calls[0]?.[1] as any
+    expect(payload.powerZoneTimes).toBeNull()
+  })
+
   it('falls back to built-in zones when profile and user zones are both missing', async () => {
     mockStoredWorkoutType('Ride')
     mockStreams([130, 150], [100])

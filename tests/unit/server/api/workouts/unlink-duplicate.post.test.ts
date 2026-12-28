@@ -39,12 +39,14 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.in) return value.in.includes(row[key])
+      if (value?.notIn) return !value.notIn.includes(row[key])
       if (value && typeof value === 'object' && 'not' in value) return row[key] !== value.not
       return row[key] === value
     })
   const client: any = {
     $queryRaw: async () => [],
     plannedWorkout: {
+      findFirst: async ({ where }: any) => ({ id: where.id, type: 'Ride', title: 'Ride' }),
       update: async ({ where, data }: any) => {
         db.plans[where.id] = data.completionStatus
       },

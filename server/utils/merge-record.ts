@@ -95,12 +95,47 @@ export function mergeRecord(
   return { customMetrics: withRecord(receiver, record) }
 }
 
+/**
+ * Before `deletedId` is deleted, the first of its copies that got a load or plan from it becomes
+ * where that came from. Else no later separation could tell whose it is.
+ */
+export async function handOverOrigin(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  deletedId: string,
+  copyIds: string[]
+) {
+  const rows = await tx.workout.findMany({
+    where: { userId, id: { in: copyIds } },
+    orderBy: { id: 'asc' }
+  })
+  const heirs: { load?: string; plan?: string } = {}
+  for (const row of rows) {
+    const record = { ...readRecord(row) }
+    const { load, plan } = record
+    if (load?.from === deletedId) {
+      record.load = heirs.load ? { ...load, from: heirs.load } : undefined
+      if (holdsLoad(row, load)) heirs.load ??= row.id
+    }
+    if (plan?.from === deletedId) {
+      record.plan = heirs.plan ? { ...plan, from: heirs.plan } : undefined
+      if (row.plannedWorkoutId === plan.planId) heirs.plan ??= row.id
+    }
+    if (record.load === load && record.plan === plan) continue
+    await tx.workout.update({
+      where: { id: row.id },
+      data: { customMetrics: withRecord(row, record) }
+    })
+  }
+}
+
 /** Whether the plan still exists and no other activity has taken it since. */
 async function isFreePlan(
   tx: Prisma.TransactionClient,
   userId: string,
   planId: string,
-  workout: Pick<Workout, 'id' | 'type'>
+  workout: Pick<Workout, 'id' | 'type'>,
+  exceptIds: string[] = []
 ) {
   const plan = await tx.plannedWorkout.findFirst({
     where: { id: planId, userId },
@@ -108,11 +143,43 @@ async function isFreePlan(
   })
   if (!plan) return false
   const others = await tx.workout.findMany({
-    where: { userId, plannedWorkoutId: planId, isDuplicate: false, id: { not: workout.id } },
+    where: {
+      userId,
+      plannedWorkoutId: planId,
+      isDuplicate: false,
+      id: { notIn: [workout.id, ...exceptIds] }
+    },
     select: { type: true }
   })
   // The legs of a triathlon share their plan
   return others.length === 0 || [workout, ...others].every(({ type }) => isPlanLeg(plan, type))
+}
+
+/**
+ * A hidden copy keeps its link, but its plan is open again and another activity can have completed
+ * it since. Call it before the copy counts again: it clears the link in that case. `replacedIds` are
+ * the workouts whose place the copy takes. Returns the link that is left.
+ */
+export async function releaseTakenPlan(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  workout: Pick<Workout, 'id' | 'type' | 'plannedWorkoutId' | 'manuallyEditedFields'>,
+  replacedIds?: string[]
+): Promise<Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'>> {
+  const { id, plannedWorkoutId, manuallyEditedFields } = workout
+  if (!plannedWorkoutId || (await isFreePlan(tx, userId, plannedWorkoutId, workout, replacedIds))) {
+    return { plannedWorkoutId, manuallyEditedFields }
+  }
+  const data = {
+    plannedWorkoutId: null,
+    manuallyEditedFields: (manuallyEditedFields ?? []).filter(
+      (field) => field !== 'plannedWorkoutId'
+    )
+  }
+  await tx.workout.update({ where: { id }, data })
+  await discardPlanAdherence(id, tx)
+  await workoutRepository.markAnalysisOutdated(id, undefined, tx)
+  return data
 }
 
 /**

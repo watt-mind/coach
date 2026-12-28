@@ -84,12 +84,13 @@ function createRunContext(
   signal?: AbortSignal,
   attemptNumber = 1,
   maxAttempts = 1,
-  isRestart = false
+  isRestart = false,
+  createdAt?: Date
 ) {
   return {
     ctx: {
       task: { id: taskId },
-      run: { id: runId || `redis:${taskId}`, maxAttempts },
+      run: { id: runId || `redis:${taskId}`, maxAttempts, createdAt },
       attempt: { number: attemptNumber, isRestart },
       queue: {},
       environment: {},
@@ -199,7 +200,8 @@ async function loadTriggerModules() {
           context?.signal,
           context?.attemptNumber,
           context?.maxAttempts,
-          context?.isRestart
+          context?.isRestart,
+          context?.createdAt
         ) as any
       )
     })

@@ -445,7 +445,9 @@ export async function schedulePreparedPlannedWorkouts(
         })
         removedDates = found.map((workout) => workout.date)
         const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, replaced, {
-          includeImported: importPlannedWorkouts
+          includeImported: importPlannedWorkouts,
+          // Without synchronization their events stay, and must not come back once it is on.
+          hideImported: !importPlannedWorkouts
         })
         deletedCount = Math.max(0, removal.deleted.count - found.filter(isPlannedNote).length)
         queued += removal.queued
@@ -1474,7 +1476,7 @@ export async function deletePlannedWorkoutForUser(
       // stays and the athlete sees it.
       const { error } = await syncPlannedWorkoutToIntervals(
         'DELETE',
-        { id: workout.id, externalId: eventId },
+        { id: workout.id, externalId: eventId, rawJson: workout.rawJson },
         userId
       )
       removalPending = Boolean(error)

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordConnection } from '../../server/utils/activity-source-status'
 import { prisma } from '../../server/utils/db'
+import * as fueling from '../../server/utils/nutrition/refresh-stored-fueling'
 import { answerPlanProposal, getCurrentPlanProposal } from '../../server/utils/plan-proposals'
 import { updatePlannedWorkoutForUser } from '../../server/utils/planned-workout-service'
 import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
@@ -476,6 +477,78 @@ describe('plan proposals (CW-1384)', () => {
     })
     expect(status).toBe('UNDONE')
     expect(undoneAt!.getTime()).toBeGreaterThan(answeredAt!.getTime())
+  })
+
+  it.each([
+    ['Today opens', (userId: string) => current(userId)],
+    ['the daily check runs', () => tick('2026-06-11T07:15:00Z')]
+  ])('finishes an undo that stopped before it was sent, once %s (CW-1538)', async (_, open) => {
+    const userId = await athlete('stopped-undo', { user: { nutritionTrackingEnabled: true } })
+    await planned(userId, '2026-06-09')
+    await tick()
+    await answer(userId, 'accept')
+    const accepted = await prisma.planProposal.findFirstOrThrow({ where: { userId } })
+    const [move] = accepted.changes as any[]
+    expect(move).toMatchObject({ action: 'MOVE', date: '2026-06-09' })
+    // As the server left it when it stopped after it had moved the session back.
+    await prisma.plannedWorkout.updateMany({ where: { userId }, data: { date: day(move.date) } })
+    await prisma.planProposal.update({ where: { id: accepted.id }, data: { status: 'UNDOING' } })
+    const status = async () =>
+      (await prisma.planProposal.findUniqueOrThrow({ where: { id: accepted.id } })).status
+    const refresh = vi.spyOn(fueling, 'refreshStoredFuelingPlans')
+    const publish = vi.spyOn(plannedWorkoutRepository, 'update')
+
+    expect(await current(userId)).toBeNull()
+    expect(await status()).toBe('UNDOING')
+    expect(refresh).not.toHaveBeenCalled()
+
+    vi.setSystemTime(Date.now() + 6 * 60 * 1000)
+    await open(userId)
+    expect(await status()).toBe('UNDONE')
+    expect(refresh).toHaveBeenCalledWith(userId, [day(move.date), day(move.to)], 'PlanProposal')
+    expect(publish).toHaveBeenCalled()
+
+    publish.mockClear()
+    await current(userId)
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  describe('a shorter session of an older version (CW-1538)', () => {
+    /** `before` as it was stored then: without what an athlete can edit, or the result. */
+    const acceptOld = async (name: string, data: object, keepsResult = true) => {
+      const userId = await athlete(name)
+      // The third day of an illness is only shortened
+      await planned(userId, '2026-06-13', data)
+      await sick(userId)
+      await tick()
+      await answer(userId, 'accept')
+      const { id, before } = await prisma.planProposal.findFirstOrThrow({ where: { userId } })
+      const [session] = before as any[]
+      const { title, description, type, fuelingStrategy, startTime, trainingWeekId, ...old } =
+        session
+      if (!keepsResult) delete old.after
+      await prisma.planProposal.update({ where: { id }, data: { before: [old] } })
+      return userId
+    }
+
+    it.each([
+      ['with steps', {}],
+      ['without steps', { structuredWorkout: undefined }]
+    ])('stays with the athlete when it is undone, %s', async (name, data) => {
+      const userId = await acceptOld(`old-${name.replace(' ', '-')}`, data)
+      await prisma.plannedWorkout.updateMany({ where: { userId }, data: { title: 'My ride' } })
+      await answer(userId, 'undo')
+      expect(await workouts(userId)).toMatchObject([{ durationSec: 5400, managedBy: 'USER' }])
+    })
+
+    it('is not undone over a load entered since, when no result was noted', async () => {
+      const userId = await acceptOld('old-load', {}, false)
+      expect(await current(userId)).toMatchObject({ status: 'ACCEPTED' })
+      await prisma.plannedWorkout.updateMany({ where: { userId }, data: { tss: 77 } })
+      expect(await current(userId)).toBeNull()
+      await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+      expect(await workouts(userId)).toMatchObject([{ tss: 77 }])
+    })
   })
 
   it('keeps an accepted change undoable for its day', async () => {
