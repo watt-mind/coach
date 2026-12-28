@@ -435,6 +435,7 @@
   "sync_toast_partial_title": "同期は一部完了しました",
   "sync_toast_partial_description": "データは更新されましたが、{count}件の連携アプリを同期できませんでした。詳細は連携設定を確認してください。",
   "sync_toast_title": "同期完了",
+  "system_message_dismiss_failed": "このメッセージを非表示にできませんでした。もう一度お試しください。",
   "system_message_no_commitment": "契約義務なし • いつでもキャンセル可能",
   "system_message_reward": "1回限りの報酬 • +3日間",
   "threshold_pace_notice_button": "スポーツ設定を開く",

@@ -435,6 +435,7 @@
   "sync_toast_partial_title": "同步部分完成",
   "sync_toast_partial_description": "数据已刷新，但有 {count} 个已连接应用同步失败。请在集成中查看详情。",
   "sync_toast_title": "同步完成",
+  "system_message_dismiss_failed": "无法隐藏此消息，请重试。",
   "system_message_no_commitment": "无需承诺 • 随时取消",
   "system_message_reward": "一次性奖励 • +3 天",
   "threshold_pace_notice_button": "打开运动设置",
