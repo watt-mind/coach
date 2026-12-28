@@ -123,7 +123,9 @@ describe('dispatch consent revalidation', () => {
   it.each([
     ['2026-12-25', ['SATURDAY'], 'SUPPRESSED'],
     ['2026-12-26', ['FRIDAY'], 'SUPPRESSED'],
-    ['2026-12-26', ['SATURDAY'], 'SENT']
+    ['2026-12-26', ['SATURDAY'], 'SENT'],
+    // Queued by v0.5.34, which stored no day.
+    [undefined, ['SATURDAY'], 'SENT']
   ] as const)(
     'checks the local day %s and weekdays %j at delivery',
     async (localDay, days, status) => {

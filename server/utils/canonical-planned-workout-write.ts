@@ -253,6 +253,17 @@ function isSameTarget(before: any, after: any, meters: number) {
   )
 }
 
+/** The target that rates a step with several. A step that names none goes by the profile. */
+function hasSamePrimaryTarget(before: any, after: any) {
+  const isRatedByOne = RATED_METRICS.filter((metric) => before[metric]).length < 2
+  return (
+    isRatedByOne ||
+    !before.primaryTarget ||
+    !after.primaryTarget ||
+    before.primaryTarget === after.primaryTarget
+  )
+}
+
 /** Whether an edit left everything that the load depends on, apart from rounding in the text. */
 function hasSameRatedSteps(before: unknown, after: unknown, context: SessionContext) {
   const sport = sportFamily(context.workoutType)
@@ -268,7 +279,8 @@ function hasSameRatedSteps(before: unknown, after: unknown, context: SessionCont
         Math.abs(seconds - now[index]!.seconds) <= (step.type === 'Rest' ? 1 : 0) &&
         RATED_METRICS.every((metric) =>
           isSameTarget(step[metric], now[index]!.step[metric], paceMeters)
-        )
+        ) &&
+        hasSamePrimaryTarget(step, now[index]!.step)
     )
   )
 }

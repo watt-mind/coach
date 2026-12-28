@@ -81,7 +81,8 @@ export function architectWorkoutWrite(
   // 0 for a library session that has none, also when they repeat the save that calculated one. A
   // stored 0 stays.
   const keepsZero = sendsNullLoads || (stored?.tss === 0 && stored.structuredWorkout)
-  if ((tss ?? 0) > 0 || (tss === 0 && keepsZero)) data.tss = tss
+  const isEntered = (tss ?? 0) > 0 || (tss === 0 && keepsZero)
+  if (isEntered) data.tss = tss
   // Later recalculations keep a 0 only with this mark, and an emptied load loses it.
   const marksZero = sendsNullLoads && tss === 0 && stored?.tss !== 0
   const unmarks = sendsNullLoads && tss === null && stored?.structuredWorkout?.isLoadHandSet
@@ -90,14 +91,21 @@ export function architectWorkoutWrite(
   if (hasSameSteps(stored?.structuredWorkout, structuredWorkout)) {
     const isSameSession =
       isSameValue(stored.type, type) && isSameValue(stored.durationSec, durationSec)
+    // A save of something else leaves a session without a load as it is.
+    const staysWithoutLoad = isSameSession && tss === null && stored.tss == null
+    const loadRating = data.structuredWorkout?.loadRating
+    // A newly calculated load comes with its rating.
+    const structure =
+      !isEntered && !staysWithoutLoad && loadRating
+        ? { ...stored.structuredWorkout, loadRating }
+        : stored.structuredWorkout
     return {
       fields: {
         ...fields,
-        ...(isHandSet !== null && {
-          structuredWorkout: markHandSetLoad(stored.structuredWorkout, isHandSet)
+        ...((isHandSet !== null || structure !== stored.structuredWorkout) && {
+          structuredWorkout: isHandSet === null ? structure : markHandSetLoad(structure, isHandSet)
         }),
-        // A save of something else leaves a session without a load as it is.
-        tss: isSameSession && tss === null && stored.tss == null ? null : data.tss,
+        tss: staysWithoutLoad ? null : data.tss,
         ...(isSameSession
           ? {}
           : {

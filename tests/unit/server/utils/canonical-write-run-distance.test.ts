@@ -106,6 +106,22 @@ describe('distance of a time-based structure', () => {
       return vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data
     }
 
+    it('calculates the load again after a change of the target that rates a step', async () => {
+      const both = (primaryTarget: string) => ({
+        type: 'Active',
+        durationSeconds: 1800,
+        power: { value: 0.6, units: '%' },
+        heartRate: { value: 0.95, units: 'LTHR' },
+        primaryTarget
+      })
+      const [before, after] = ['power', 'heartRate'].map((target) => [both(target), bpm])
+      const stored = { tss: 41, workIntensity: 0.7 }
+      const previous = { loadRating: { tss: 41, refs: none } }
+      expect(await save('Ride', before!, before!, stored, { previous })).toMatchObject({ tss: 41 })
+      const { tss } = await save('Ride', before!, after!, stored, { previous })
+      expect(tss).toBeGreaterThan(41)
+    })
+
     it.each([
       ['a changed target', 'Ride', [watts(200)], [watts(240)], 0.8],
       [
