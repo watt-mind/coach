@@ -181,17 +181,19 @@ export function buildRemoteImportAcceptedWriteData(options: {
   }
 }
 
-/** Only the source snapshot can rate an absolute target missing a receiver threshold. */
+/** Use the last rating before the original snapshot when the receiver lacks a threshold. */
 export function sourceRating(source: any) {
   const { tss, workIntensity } = source
   if (!(Number.isFinite(tss) && tss > 0)) {
     return undefined
   }
   const snapshot = source.structuredWorkout?.zoneProfileSnapshot
+  const rated = source.structuredWorkout?.loadRating?.refs
   const { refs } = resolveSportLoadTargeting({
-    ftp: snapshot?.power?.thresholdWatts,
-    lthr: snapshot?.heartRate?.thresholdBpm,
-    thresholdPace: snapshot?.pace?.thresholdMps
+    ftp: rated?.ftp || snapshot?.power?.thresholdWatts,
+    lthr: rated?.lthr || snapshot?.heartRate?.thresholdBpm,
+    maxHr: rated?.maxHr,
+    thresholdPace: rated?.thresholdPace || snapshot?.pace?.thresholdMps
   })
   return {
     tss,
@@ -296,6 +298,7 @@ function hasSameThresholds(structure: any, refs: LoadRefs) {
       thresholdPace: snapshot.pace?.thresholdMps
     })
   if (!rated) return true
+  if (rated.maxHr != null && rated.maxHr !== refs.maxHr) return false
   return (['ftp', 'lthr', 'thresholdPace'] as const).every(
     (field) => (rated[field] || 0) === (refs[field] || 0)
   )
@@ -1216,17 +1219,16 @@ export async function writeCanonicalPlannedWorkoutStructure(
   if (options.messagesOnly) {
     // Left out when nothing was published, as a first publication may just be under way.
     data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
-    if (isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout)) {
-      data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
-    }
   } else if (
-    options.source === 'MANUAL_EDIT' &&
+    !keepsTotals &&
+    (options.source === 'MANUAL_EDIT' || options.source === 'AI_GENERATION') &&
     loadMode !== 'recalculate' &&
     options.extra?.tss === undefined
   ) {
     const context = metricsContext(options)
     // The author's thresholds that rated these steps are no longer known.
     const keepsRating =
+      options.source === 'MANUAL_EDIT' &&
       previous?.tss &&
       hasUnratedSteps(previous.structuredWorkout, context) &&
       hasSameThresholds(previous.structuredWorkout, context.refs) &&
@@ -1240,8 +1242,13 @@ export async function writeCanonicalPlannedWorkoutStructure(
       if (loadRating) data.structuredWorkout = { ...canonical, loadRating }
       if (previous.workIntensity) data.workIntensity = previous.workIntensity
     }
-    // Only the mark tells that a zero was chosen, also at the next edit.
-    if (load === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+  }
+  // An adjustment can supply the load separately from the new steps.
+  if (
+    data.tss === 0 ||
+    (keepsTotals && isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout))
+  ) {
+    data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
   }
 
   // A total that came from the replaced structure must not outlive it. A distance that was

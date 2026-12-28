@@ -16,6 +16,22 @@ export const RECOVERY_WEEK_FACTOR = 0.6
 /** Heuristic TSS per hour used for week targets across the app. */
 export const TSS_PER_HOUR = 50
 
+/** Changing the volume of a week changes its TSS target only since then. */
+const TSS_FOLLOWS_VOLUME_SINCE = new Date('2026-12-25T00:00:00Z')
+
+// Older volume changes left the stored TSS target behind. For those weeks the limit is never below
+// what their volume usually brings, so that such a target can't shrink a correct week.
+export const ownTssTarget = (week: {
+  volumeTargetMinutes: number
+  tssTarget: number
+  updatedAt?: Date
+}) => {
+  if (!week.tssTarget) return null
+  if (week.updatedAt && week.updatedAt >= TSS_FOLLOWS_VOLUME_SINCE) return week.tssTarget
+  const usualTss = Math.round(((week.volumeTargetMinutes || 0) / 60) * TSS_PER_HOUR)
+  return Math.max(week.tssTarget, usualTss)
+}
+
 /** The TSS target that belongs to a week's new volume: the week keeps its TSS per hour. */
 export function scaleTssTargetToVolume(
   week: { volumeTargetMinutes: number; tssTarget: number },

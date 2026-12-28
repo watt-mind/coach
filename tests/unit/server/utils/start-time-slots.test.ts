@@ -91,6 +91,24 @@ describe('start times from availability (CW-1381)', () => {
     expect(picker(slots, null, booked)(date, 'Run', 3600)).toBe(expected)
   })
 
+  it('keeps sessions apart at the default time without any slots', () => {
+    const pick = picker([], '07:00')
+    expect(pick(date, 'Run', 3600)).toBe('07:00')
+    expect(pick(date, 'Gym', 3600)).toBe('08:00')
+  })
+
+  it('leaves a free minute for a workout without a duration', () => {
+    const pick = picker([], '18:00', [{ date, startTime: '18:00', durationSec: 3600 }])
+    expect(pick(date, 'Run', null)).toBe('17:59')
+  })
+
+  it('reserves the final partial minute of a structured workout', () => {
+    const pick = picker([slot('07:00', 150)], '07:00', [
+      { date, startTime: '07:00', durationSec: 3615 }
+    ])
+    expect(pick(date, 'Run', 3600)).toBe('08:01')
+  })
+
   it('takes a slot without a default, and none on a rest day', () => {
     expect(picker([slot('18:00', 60)], null)(date, 'Run', 3600)).toBe('18:00')
     expect(picker([slot('18:00', 60)])(date, 'Rest', 0)).toBeNull()

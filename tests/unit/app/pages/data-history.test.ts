@@ -203,6 +203,105 @@ it('loads days that are more than ten years apart (CW-1517)', async () => {
   wrapper.unmount()
 })
 
+it.each([
+  ['plannedWorkouts', 'plannedWorkouts', 'planned'],
+  ['fitnessData', 'wellness', 'compact'],
+  ['fitnessData', 'wellness', 'complete']
+])(
+  'keeps the newer %s and %s count when the %s request arrives late',
+  async (rows, count, slow) => {
+    const pending = Promise.withResolvers<any[]>()
+    let synced = false
+    const current = [{ id: 'day', date: '2026-01-01', hrv: 80 }]
+    vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+      if (url === '/api/workouts/count') return { count: 0 }
+      if (url === '/api/nutrition') return { total: 0, nutrition: [] }
+      if (url === '/api/events') return []
+      const request =
+        url === '/api/planned-workouts' ? 'planned' : options.query.compact ? 'compact' : 'complete'
+      return !synced && request === slow ? pending.promise : current
+    })
+    const wrapper = await mountSuspended(DataPage, { shallow: true })
+    await flushPromises()
+    synced = true
+    await mocks.onCompleted.get('ingest-all')!({})
+    pending.resolve([
+      { ...current[0], hrv: 40 },
+      { id: 'old', date: '2025-12-30', hrv: 55 }
+    ])
+    await flushPromises()
+    const page = wrapper.vm as any
+    expect(page[rows]).toEqual(current)
+    expect(page.dataSummary[count]).toBe(1)
+    wrapper.unmount()
+  }
+)
+
+it('refreshes the tables behind the new counts when a sync finishes', async () => {
+  let synced = false
+  const days = Array.from({ length: 15 }, (_, i) => ({
+    id: String(i),
+    date: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    hrv: 50
+  }))
+  vi.stubGlobal('$fetch', async (url: string) => {
+    if (url === '/api/wellness') return synced ? days.slice(1) : days
+    if (url === '/api/workouts/count') return { count: synced ? 1 : 0 }
+    if (url === '/api/nutrition') return { total: 0, nutrition: [] }
+    return synced ? [{ id: url }] : []
+  })
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+  const page = wrapper.vm as any
+  page.fitnessPage = 2
+  await page.fetchFitnessData()
+  expect(page.fitnessData).toHaveLength(1)
+
+  synced = true
+  await mocks.onCompleted.get('ingest-all')!({})
+  expect(page.dataSummary).toMatchObject({ workouts: 1, plannedWorkouts: 1, wellness: 14 })
+  expect(page.recentWorkouts).toEqual([{ id: '/api/workouts' }])
+  expect(page.plannedWorkouts).toEqual([{ id: '/api/planned-workouts' }])
+  expect(page.events).toEqual([{ id: '/api/events' }])
+  expect(page.fitnessPage).toBe(1)
+  expect(page.fitnessData).toHaveLength(14)
+  wrapper.unmount()
+})
+
+it.each([
+  ['fetchRecentWorkouts', 'recentWorkouts'],
+  ['fetchNutritionData', 'nutritionData']
+])('keeps the latest analysis when %s finishes out of order', async (reload, rows) => {
+  const fetch = vi.fn(async (url: string): Promise<any> => {
+    if (url === '/api/workouts/count') return { count: 1 }
+    if (url === '/api/nutrition') return { total: 1, nutrition: [] }
+    return []
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+  const page = wrapper.vm as any
+  const pending = Promise.withResolvers<any[]>()
+  const response = (url: string, rows: any[]) =>
+    url === '/api/nutrition' ? { total: 1, nutrition: rows } : rows
+  const earlier = [{ aiAnalysisStatus: 'PROCESSING' }]
+  const latest = [{ aiAnalysisStatus: 'COMPLETED' }]
+  fetch.mockImplementation(async (url: string) => {
+    if (url === '/api/workouts/count') return { count: 1 }
+    return response(url, await pending.promise)
+  })
+  const slow = page[reload]()
+  await flushPromises()
+  fetch.mockImplementation(async (url: string) =>
+    url === '/api/workouts/count' ? { count: 1 } : response(url, latest)
+  )
+  await page[reload]()
+  pending.resolve(earlier)
+  await slow
+  expect(page[rows]).toEqual(latest)
+  wrapper.unmount()
+})
+
 it('goes back to the loaded page after a failure, and offers the other one again', async () => {
   const fetch = vi.fn(async (url: string, _options?: any): Promise<any> => {
     if (url === '/api/nutrition') return { total: 28, nutrition: [{ id: 'page-1' }] }

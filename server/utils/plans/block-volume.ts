@@ -1,3 +1,4 @@
+import { estimateTssFromWorkoutType } from '../planned-tss'
 import { titleWithoutAmounts, withoutAmounts } from './session-text'
 import { TSS_PER_HOUR } from './week-targets'
 
@@ -96,10 +97,13 @@ export function weekScheduledMinutes(week: GeneratedBlockWeek, target: WeekVolum
     .reduce((sum, w) => sum + (w.durationMinutes || 0), takenMinutes(target))
 }
 
+const scheduledLoad = (workout: GeneratedBlockWorkout) =>
+  workout.tssEstimate ?? estimateTssFromWorkoutType(workout.durationMinutes ?? 0, workout.type)
+
 export function weekScheduledTss(week: GeneratedBlockWeek, target: WeekVolumeTarget): number {
   return (week.workouts || [])
     .filter((w) => countsForWeek(w, target))
-    .reduce((sum, w) => sum + (w.tssEstimate || 0), takenTss(target))
+    .reduce((sum, w) => sum + scheduledLoad(w), takenTss(target))
 }
 
 /** The part of the training beside the plan that counts, so that the open days keep key sessions. */
@@ -329,7 +333,6 @@ function fitWeek(
   const { locked, aim, limit, round } = options
   const totalOf = (workouts: GeneratedBlockWorkout[]) =>
     options.totalOf({ weekNumber: target.weekNumber, workouts }, target)
-  const load = (w: GeneratedBlockWorkout) => w.tssEstimate ?? w.durationMinutes ?? 0
 
   let kept = sessions
   for (;;) {
@@ -346,7 +349,7 @@ function fitWeek(
     })
     if (totalOf(scaled) <= limit || (counted.length === 1 && !locked)) return scaled
 
-    const lightest = counted.reduce((a, b) => (load(b) <= load(a) ? b : a))
+    const lightest = counted.reduce((a, b) => (scheduledLoad(b) <= scheduledLoad(a) ? b : a))
     kept = kept.filter((w) => w !== lightest)
   }
 }

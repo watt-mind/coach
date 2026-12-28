@@ -106,6 +106,61 @@ describe('distance of a time-based structure', () => {
       return vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data
     }
 
+    it.each([
+      [90, 90],
+      [0, 0],
+      [64, 36]
+    ])('regenerates steps for a planned load of %i', async (tss, expected) => {
+      const previous = {
+        steps: [watts(200)],
+        ...(tss === 0
+          ? { isLoadHandSet: true }
+          : { loadRating: { tss: 64, refs: { ...none, ftp: 250 } } })
+      }
+      const data = await save(
+        'Ride',
+        previous.steps,
+        [watts(150)],
+        { tss, workIntensity: 0.8 },
+        {
+          previous,
+          write: { source: 'AI_GENERATION', refs: { ...none, ftp: 250 } }
+        }
+      )
+      expect(data).toMatchObject({ tss: expected, workIntensity: 0.6 })
+      if (tss === 0) expect(data.structuredWorkout).toMatchObject({ isLoadHandSet: true })
+    })
+
+    it('keeps the explicit zero of an AI adjustment for the next edit', async () => {
+      const data = await save(
+        'Ride',
+        [watts(200)],
+        [watts(150)],
+        { tss: 0, workIntensity: 0.8 },
+        {
+          previous: { isLoadHandSet: true },
+          write: { source: 'AI_GENERATION', extra: { tss: 0 } }
+        }
+      )
+      expect(data).toMatchObject({ tss: 0, structuredWorkout: { isLoadHandSet: true } })
+    })
+
+    it.each([
+      [65, 250],
+      [100, 200]
+    ])('keeps an override of %i TSS when editing at an FTP of %i', async (tss, ftp) => {
+      const previous = { loadRating: { tss: 64, refs: { ...none, ftp: 250 } } }
+      const data = await save(
+        'Ride',
+        [watts(200)],
+        [watts(150)],
+        { tss, workIntensity: 0.8 },
+        { previous, write: { refs: { ...none, ftp } } }
+      )
+      expect(data.tss).toBe(tss)
+      expect(data.workIntensity).toBe(150 / ftp)
+    })
+
     it('calculates the load again after a change of the target that rates a step', async () => {
       const both = (primaryTarget: string) => ({
         type: 'Active',
@@ -244,6 +299,39 @@ describe('distance of a time-based structure', () => {
         expect(data.durationSec).toBe(author.durationSec)
       }
     )
+
+    it('copies a mixed ride using the thresholds of the last calculation', () => {
+      const source = {
+        tss: 82,
+        workIntensity: 0.91,
+        structuredWorkout: {
+          steps: [watts(200, 1800), { ...share, durationSeconds: 1800 }],
+          zoneProfileSnapshot: { power: { thresholdWatts: 250 } },
+          loadRating: { tss: 82, refs: { ...none, ftp: 200 } }
+        }
+      }
+      const { data } = buildTemplateStructureWriteData({
+        structure: source.structuredWorkout,
+        sourceRating: sourceRating(source),
+        workoutType: 'Ride'
+      })
+      expect(data).toMatchObject({ tss: 82, workIntensity: 0.91 })
+    })
+
+    it('recalculates the heart rate steps when only maximum heart rate changes', async () => {
+      const steps = [watts(200, 1800), { ...bpm, durationSeconds: 1800 }]
+      const data = await save(
+        'Ride',
+        steps,
+        steps,
+        { tss: 56, workIntensity: 0.75 },
+        {
+          previous: { loadRating: { tss: 56, refs: { ...none, maxHr: 200 } } },
+          write: { refs: { ...none, maxHr: 160 } }
+        }
+      )
+      expect(data).toMatchObject({ tss: 72, workIntensity: 0.85 })
+    })
 
     it('calculates a load again once the athlete has the threshold', async () => {
       const snapshot = (thresholdWatts: number | null) => ({ power: { thresholdWatts } })
