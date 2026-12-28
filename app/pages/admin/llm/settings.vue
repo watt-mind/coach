@@ -274,7 +274,7 @@
     </template>
 
     <template #body>
-      <div class="p-4 sm:p-6 flex-1 overflow-y-auto max-w-7xl mx-auto w-full">
+      <div class="flex-1 overflow-y-auto max-w-7xl mx-auto w-full">
         <div v-if="pending && !settings?.length" class="flex items-center justify-center py-12">
           <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
         </div>
@@ -287,21 +287,19 @@
                 :color="getLevelColor(level.level)"
                 size="lg"
                 variant="subtle"
-                class="font-bold px-3 py-1 uppercase"
+                class="font-semibold px-3 py-1"
               >
-                {{ level.level }} ANALYSIS
+                {{ level.level }} analysis
               </UBadge>
-              <div class="h-px flex-1 bg-gray-200 dark:bg-gray-800"></div>
+              <div class="h-px flex-1 bg-accented"></div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <!-- Level Default Settings Card -->
-              <UCard class="lg:col-span-1 border-2 border-primary-500/10 shadow-sm">
+              <UCard class="lg:col-span-1 border-2 border-primary-500/10">
                 <template #header>
                   <div class="flex items-center justify-between">
-                    <span class="font-semibold text-sm uppercase tracking-wider text-gray-500"
-                      >Level Defaults</span
-                    >
+                    <span class="font-semibold text-sm text-muted">Level Defaults</span>
                     <UIcon name="i-ph-sliders-horizontal-bold" class="size-4 text-primary-500" />
                   </div>
                 </template>
@@ -329,7 +327,7 @@
 
                   <UFormField v-if="level.model === 'flash'" label="Thinking Budget">
                     <div class="space-y-2">
-                      <div class="flex items-center justify-between text-xs text-gray-500">
+                      <div class="flex items-center justify-between text-xs text-muted">
                         <span>{{ level.thinkingBudget.toLocaleString() }} tokens</span>
                         <span>16k max</span>
                       </div>
@@ -356,7 +354,7 @@
 
                   <UFormField label="Max Tool Steps">
                     <div class="space-y-2">
-                      <div class="flex items-center justify-between text-xs text-gray-500">
+                      <div class="flex items-center justify-between text-xs text-muted">
                         <span>{{ level.maxSteps }} steps</span>
                         <span>20 max</span>
                       </div>
@@ -374,14 +372,10 @@
               </UCard>
 
               <!-- Operation Overrides Card -->
-              <UCard
-                class="lg:col-span-2 border-dashed border-2 border-gray-200 dark:border-gray-800"
-              >
+              <UCard class="lg:col-span-2 border-dashed border-2 border-default">
                 <template #header>
                   <div class="flex items-center justify-between">
-                    <span class="font-semibold text-sm uppercase tracking-wider text-gray-500"
-                      >Operation Overrides</span
-                    >
+                    <span class="font-semibold text-sm text-muted">Operation Overrides</span>
                     <UButton
                       icon="i-ph-plus-bold"
                       label="Add Override"
@@ -400,7 +394,7 @@
                 <div>
                   <div
                     v-if="!level.overrides?.length"
-                    class="flex flex-col items-center justify-center py-12 text-gray-400"
+                    class="flex flex-col items-center justify-center py-12 text-muted"
                   >
                     <UIcon name="i-ph-stack-bold" class="size-8 mb-2 opacity-20" />
                     <p class="text-sm">No operation overrides for this level.</p>
@@ -410,30 +404,12 @@
                   <div v-else class="overflow-x-auto">
                     <table class="w-full text-left text-sm border-collapse">
                       <thead>
-                        <tr class="border-b border-gray-200 dark:border-gray-800">
-                          <th
-                            class="py-2 px-1 font-semibold text-gray-500 text-xs uppercase tracking-wider"
-                          >
-                            Operation
-                          </th>
-                          <th
-                            class="py-2 px-1 font-semibold text-gray-500 text-xs uppercase tracking-wider"
-                          >
-                            Model
-                          </th>
-                          <th
-                            class="py-2 px-1 font-semibold text-gray-500 text-xs uppercase tracking-wider"
-                          >
-                            Thinking
-                          </th>
-                          <th
-                            class="py-2 px-1 font-semibold text-gray-500 text-xs uppercase tracking-wider"
-                          >
-                            Steps
-                          </th>
-                          <th
-                            class="py-2 px-1 text-right font-semibold text-gray-500 text-xs uppercase tracking-wider"
-                          >
+                        <tr class="border-b border-default">
+                          <th class="py-2 px-1 font-medium text-muted text-xs">Operation</th>
+                          <th class="py-2 px-1 font-medium text-muted text-xs">Model</th>
+                          <th class="py-2 px-1 font-medium text-muted text-xs">Thinking</th>
+                          <th class="py-2 px-1 font-medium text-muted text-xs">Steps</th>
+                          <th class="py-2 px-1 text-right font-medium text-muted text-xs">
                             Actions
                           </th>
                         </tr>
@@ -442,10 +418,10 @@
                         <tr
                           v-for="override in level.overrides"
                           :key="override.id"
-                          class="border-b border-gray-100 dark:border-gray-800/50 hover:bg-gray-50/50 dark:hover:bg-gray-800/50 transition-colors group"
+                          class="border-b border-default hover:bg-muted transition-colors group"
                         >
                           <td class="py-3 px-1">
-                            <span class="font-medium text-gray-900 dark:text-white">{{
+                            <span class="font-medium text-highlighted">{{
                               override.operation
                             }}</span>
                           </td>
@@ -453,15 +429,13 @@
                             <div class="flex flex-col">
                               <span
                                 class="text-xs"
-                                :class="
-                                  override.model ? 'text-gray-900 dark:text-white' : 'text-gray-400'
-                                "
+                                :class="override.model ? 'text-highlighted' : 'text-muted'"
                               >
                                 {{ override.model || 'Inherited' }}
                               </span>
                               <span
                                 v-if="override.modelId"
-                                class="text-[10px] font-mono opacity-50 truncate max-w-[120px]"
+                                class="text-2xs font-mono text-muted truncate max-w-[120px]"
                                 :title="override.modelId"
                               >
                                 {{ override.modelId }}
@@ -489,7 +463,7 @@
                             >
                               Level: {{ override.thinkingLevel }}
                             </UBadge>
-                            <span v-else class="text-xs text-gray-400">Inherited</span>
+                            <span v-else class="text-xs text-muted">Inherited</span>
                           </td>
                           <td class="py-3 px-1">
                             <UBadge
@@ -500,7 +474,7 @@
                             >
                               {{ override.maxSteps }} steps
                             </UBadge>
-                            <span v-else class="text-xs text-gray-400">Inherited</span>
+                            <span v-else class="text-xs text-muted">Inherited</span>
                           </td>
                           <td class="py-3 px-1 text-right">
                             <div
@@ -559,18 +533,13 @@
         :title="editingOverride ? 'Edit Override' : 'New Operation Override'"
         description="Fine-tune LLM parameters for this specific operation and analysis level."
       >
-        <template #content>
-          <div class="p-6 space-y-6">
-            <div class="flex items-center justify-between">
-              <h3 class="text-lg font-semibold sr-only">
-                {{ editingOverride ? 'Edit Override' : 'New Operation Override' }}
-              </h3>
-              <UBadge v-if="activeLevel" :color="getLevelColor(activeLevel.level)" class="uppercase"
-                >{{ activeLevel.level }} Level</UBadge
-              >
-            </div>
+        <template #body
+          ><div class="space-y-4">
+            <UBadge v-if="activeLevel" :color="getLevelColor(activeLevel.level)"
+              >{{ activeLevel.level }} level</UBadge
+            >
 
-            <UForm :state="overrideState" @submit="saveOverride">
+            <UForm id="llm-override-form" :state="overrideState" @submit="saveOverride">
               <div class="space-y-4">
                 <UFormField label="Operation" name="operation" required>
                   <USelectMenu
@@ -623,7 +592,7 @@
                         value-key="value"
                       />
                       <div v-if="overrideState.thinkingMode === 'custom'" class="pt-2">
-                        <div class="flex items-center justify-between text-xs text-gray-500 mb-1">
+                        <div class="flex items-center justify-between text-xs text-muted mb-1">
                           <span>{{ overrideState.thinkingBudget.toLocaleString() }} tokens</span>
                         </div>
                         <UInput
@@ -666,23 +635,23 @@
                     placeholder="Inherit..."
                   />
                 </UFormField>
-
-                <div class="flex justify-end gap-3 mt-8">
-                  <UButton
-                    color="neutral"
-                    variant="ghost"
-                    @click="
-                      () => {
-                        isModalOpen = false
-                      }
-                    "
-                    >Cancel</UButton
-                  >
-                  <UButton type="submit" color="primary" :loading="saving">Save Override</UButton>
-                </div>
               </div>
             </UForm>
-          </div>
+          </div> </template
+        ><template #footer>
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="
+              () => {
+                isModalOpen = false
+              }
+            "
+            >Cancel</UButton
+          >
+          <UButton type="submit" form="llm-override-form" color="primary" :loading="saving"
+            >Save Override</UButton
+          >
         </template>
       </UModal>
     </template>

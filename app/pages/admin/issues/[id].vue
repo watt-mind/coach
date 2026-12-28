@@ -586,14 +586,14 @@
     </template>
 
     <template #body>
-      <div class="w-full p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
+      <div class="space-y-6 max-w-4xl mx-auto">
         <div v-if="reportPending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
         <div v-else-if="reportError || !report" class="p-12 text-center space-y-4">
-          <UIcon name="i-ph-warning-circle-bold" class="h-12 w-12 text-red-500 mx-auto" />
-          <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Issue not found</h2>
-          <p class="text-sm text-gray-500">
+          <UIcon name="i-ph-warning-circle-bold" class="h-12 w-12 text-error mx-auto" />
+          <h2 class="text-xl font-semibold text-highlighted">Issue not found</h2>
+          <p class="text-sm text-muted">
             {{ reportError?.statusMessage || 'This issue could not be loaded.' }}
           </p>
           <UButton to="/admin/issues" color="neutral" variant="outline">Back to Issues</UButton>
@@ -602,19 +602,17 @@
           <!-- Main Content (2/3) -->
           <div class="lg:col-span-2 space-y-6">
             <!-- Issue Title Section -->
-            <UCard class="border-primary-100 dark:border-primary-900 shadow-sm overflow-hidden">
+            <UCard class="border-primary-100 dark:border-primary-900 overflow-hidden">
               <div class="flex flex-col gap-1">
-                <h1
-                  class="text-2xl font-black tracking-tight text-gray-900 dark:text-white break-words"
-                >
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                   {{ report?.title }}
                 </h1>
                 <div class="flex flex-wrap items-center gap-2">
-                  <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
+                  <p class="text-xs text-muted font-medium">
                     Reported on {{ formatDateTime(report.createdAt, 'MMM d, yyyy h:mm:ss a') }}
                   </p>
-                  <span class="text-gray-300 dark:text-gray-700">•</span>
-                  <span class="text-[11px] font-mono text-gray-500 dark:text-gray-400 break-all">
+                  <span class="text-dimmed">•</span>
+                  <span class="text-2xs font-mono text-muted break-all">
                     ID: {{ report?.id }}
                   </span>
                   <UButton
@@ -636,9 +634,7 @@
             <UCard>
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
-                    Description
-                  </h3>
+                  <h3 class="text-xs font-medium text-muted">Description</h3>
                   <UButton
                     icon="i-ph-clipboard-bold"
                     variant="ghost"
@@ -667,15 +663,11 @@
                   </UButton>
                 </div>
               </template>
-              <p
-                class="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed"
-              >
+              <p class="text-sm text-toned whitespace-pre-wrap leading-relaxed">
                 {{ report?.description }}
               </p>
               <!-- Issue Reactions -->
-              <div
-                class="mt-4 flex items-center gap-1 border-t border-gray-100 dark:border-gray-800 pt-3"
-              >
+              <div class="mt-4 flex items-center gap-1 border-t border-default pt-3">
                 <template v-if="report?.reactions">
                   <UButton
                     v-for="(uids, emoji) in report.reactions as any"
@@ -683,7 +675,7 @@
                     variant="subtle"
                     :color="uids.includes(userId) ? 'primary' : 'neutral'"
                     size="xs"
-                    class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-[10px]"
+                    class="rounded-full"
                     @click="
                       () => {
                         toggleIssueReaction(String(emoji))
@@ -701,7 +693,7 @@
                       variant="ghost"
                       color="neutral"
                       size="xs"
-                      class="rounded-full p-1 opacity-70 hover:opacity-100"
+                      class="rounded-full"
                       :loading="reactingIssueId"
                     />
                   </template>
@@ -732,17 +724,12 @@
               <template #header>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-ph-chat-circle-dots-bold" class="text-primary" />
-                  <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
-                    Developer & User Communications
-                  </h3>
+                  <h3 class="text-xs font-medium text-muted">Developer & User Communications</h3>
                 </div>
               </template>
 
               <div class="space-y-6">
-                <div
-                  v-if="comments?.length === 0"
-                  class="text-center py-8 text-gray-500 italic text-sm"
-                >
+                <div v-if="comments?.length === 0" class="text-center py-8 text-muted text-sm">
                   No messages in this thread yet.
                 </div>
 
@@ -756,13 +743,11 @@
                     :src="comment.user.image || undefined"
                     :alt="comment.user.name || comment.user.email || ''"
                     size="sm"
-                    class="shrink-0 ring-2 ring-white dark:ring-gray-900"
+                    class="shrink-0 ring-2 ring-white"
                   />
                   <div class="flex flex-col max-w-[85%]" :class="{ 'items-end': comment.isAdmin }">
                     <div class="flex items-center gap-2 mb-1">
-                      <span
-                        class="text-[10px] font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                      >
+                      <span class="text-xs font-medium text-highlighted">
                         {{ comment.user.name || comment.user.email }}
                       </span>
                       <UBadge v-if="comment.isAdmin" color="primary" variant="subtle" size="xs"
@@ -775,7 +760,7 @@
                         size="xs"
                         >Internal Note</UBadge
                       >
-                      <span class="text-[10px] text-gray-500">
+                      <span class="text-2xs text-muted">
                         {{ new Date(comment.createdAt).toLocaleString() }}
                       </span>
                       <UButton
@@ -805,16 +790,16 @@
                       />
                     </div>
                     <div
-                      class="px-4 py-2 rounded-2xl text-sm shadow-sm"
+                      class="px-4 py-2 rounded-xl text-sm"
                       :class="[
                         comment.isAdmin
                           ? 'rounded-tr-none'
-                          : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-tl-none border border-gray-200 dark:border-gray-700',
+                          : 'bg-elevated text-highlighted rounded-tl-none border border-default',
                         comment.isAdmin && comment.type === 'MESSAGE'
-                          ? 'bg-primary-600 text-white'
+                          ? 'bg-primary text-inverted'
                           : '',
                         comment.isAdmin && comment.type === 'NOTE'
-                          ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-900 dark:text-amber-100 border border-amber-200 dark:border-amber-800'
+                          ? 'bg-warning/10 text-warning border border-warning/30'
                           : ''
                       ]"
                     >
@@ -824,7 +809,7 @@
                       <div v-if="!comment.isAdmin">
                         <div v-if="comment.acknowledgedAt" class="flex items-center gap-1">
                           <UIcon name="i-ph-check-circle-bold" class="size-3 text-success" />
-                          <span class="text-[9px] text-gray-500 italic">
+                          <span class="text-2xs text-muted">
                             Viewed {{ new Date(comment.acknowledgedAt).toLocaleString() }}
                           </span>
                         </div>
@@ -835,7 +820,6 @@
                           color="neutral"
                           size="xs"
                           :loading="acknowledgingCommentId === comment.id"
-                          class="text-[9px] px-1 h-auto font-black uppercase tracking-tighter"
                           @click="
                             () => {
                               void acknowledgeComment(comment.id)
@@ -854,7 +838,7 @@
                             variant="subtle"
                             :color="uids.includes(userId) ? 'primary' : 'neutral'"
                             size="xs"
-                            class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-[10px]"
+                            class="rounded-full"
                             @click="
                               () => {
                                 toggleReaction(comment.id, String(emoji))
@@ -880,7 +864,7 @@
                               variant="ghost"
                               color="neutral"
                               size="xs"
-                              class="rounded-full p-1 opacity-70 hover:opacity-100"
+                              class="rounded-full"
                               :loading="reactingCommentId === comment.id"
                             />
                           </template>
@@ -920,7 +904,7 @@
                     :rows="3"
                     :maxlength="ISSUE_COMMENT_MAX_LENGTH"
                     class="w-full"
-                    :class="{ 'bg-amber-50/50 dark:bg-amber-900/10': newCommentType === 'NOTE' }"
+                    :class="{ '': newCommentType === 'NOTE' }"
                     @keydown.meta.enter="addComment"
                   />
                   <URadioGroup
@@ -935,15 +919,13 @@
                   />
                   <div class="flex justify-between items-center gap-4">
                     <div class="flex items-center justify-between gap-4 w-full">
-                      <p class="text-[10px] text-gray-400 hidden sm:block">
-                        Press Cmd+Enter to send
-                      </p>
+                      <p class="text-2xs text-muted hidden sm:block">Press Cmd+Enter to send</p>
                       <p
-                        class="text-[10px] ml-auto"
+                        class="text-2xs ml-auto"
                         :class="
                           newCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
-                            ? 'font-semibold text-error-500'
-                            : 'text-gray-400'
+                            ? 'font-semibold text-error'
+                            : 'text-muted'
                         "
                       >
                         {{ newCommentLength.toLocaleString() }}/{{ ISSUE_COMMENT_MAX_LENGTH_LABEL }}
@@ -970,12 +952,10 @@
 
             <UCard v-if="report?.context">
               <template #header>
-                <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">Context</h3>
+                <h3 class="text-xs font-medium text-muted">Context</h3>
               </template>
-              <div
-                class="bg-gray-50 dark:bg-gray-900 rounded p-4 overflow-x-auto border border-gray-200 dark:border-gray-800"
-              >
-                <pre class="text-xs font-mono text-gray-800 dark:text-gray-200">{{
+              <div class="bg-muted rounded p-4 overflow-x-auto border border-default">
+                <pre class="text-xs font-mono text-highlighted">{{
                   JSON.stringify(report.context, null, 2)
                 }}</pre>
               </div>
@@ -984,7 +964,7 @@
             <UCard v-if="report?.logs">
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">Logs</h3>
+                  <h3 class="text-xs font-medium text-muted">Logs</h3>
                   <UButton
                     icon="i-ph-clipboard-bold"
                     variant="ghost"
@@ -1000,12 +980,8 @@
                   </UButton>
                 </div>
               </template>
-              <div
-                class="bg-gray-50 dark:bg-gray-900 rounded p-4 overflow-x-auto border border-gray-200 dark:border-gray-800 max-h-96"
-              >
-                <pre class="text-xs font-mono text-gray-800 dark:text-gray-200">{{
-                  report.logs
-                }}</pre>
+              <div class="bg-muted rounded p-4 overflow-x-auto border border-default max-h-96">
+                <pre class="text-xs font-mono text-highlighted">{{ report.logs }}</pre>
               </div>
             </UCard>
           </div>
@@ -1018,10 +994,7 @@
               </template>
               <div class="space-y-4">
                 <div>
-                  <label
-                    class="block text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1"
-                    >Status</label
-                  >
+                  <label class="block text-xs font-medium text-muted mb-1">Status</label>
                   <USelect
                     v-if="report"
                     :model-value="report.status"
@@ -1032,10 +1005,7 @@
                   />
                 </div>
                 <div>
-                  <label
-                    class="block text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1"
-                    >Priority</label
-                  >
+                  <label class="block text-xs font-medium text-muted mb-1">Priority</label>
                   <USelect
                     v-if="report"
                     :model-value="report.priority || 'MEDIUM'"
@@ -1054,7 +1024,7 @@
               </template>
               <div class="space-y-3">
                 <div v-for="(val, key) in report.metadata as any" :key="key">
-                  <p class="text-[10px] font-black uppercase text-gray-400 tracking-tighter">
+                  <p class="text-xs font-medium text-muted">
                     {{ String(key).replace('_', ' ') }}
                   </p>
                   <p class="text-xs font-mono break-all">{{ val }}</p>
@@ -1084,18 +1054,18 @@
                     size="lg"
                   />
                   <div class="flex-1 min-w-0">
-                    <p class="text-sm font-bold text-gray-900 dark:text-white truncate">
+                    <p class="text-sm font-semibold text-highlighted truncate">
                       {{ report?.user.name }}
                     </p>
-                    <p class="text-xs text-gray-500 truncate">{{ report?.user.email }}</p>
+                    <p class="text-xs text-muted truncate">{{ report?.user.email }}</p>
                   </div>
                 </div>
 
-                <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+                <div class="space-y-2 pt-2 border-t border-default">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="text-gray-500">User ID</span>
+                    <span class="text-muted">User ID</span>
                     <div class="flex items-center gap-1">
-                      <span class="font-mono text-[10px] text-gray-400"
+                      <span class="font-mono text-2xs text-muted"
                         >{{ report?.user.id.substring(0, 8) }}...</span
                       >
                       <UButton
@@ -1113,34 +1083,26 @@
                     </div>
                   </div>
 
-                  <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div class="grid grid-cols-2 gap-2 text-2xs">
                     <div>
-                      <span class="text-gray-400 uppercase font-black tracking-tighter block"
-                        >Country</span
-                      >
-                      <span class="font-bold">{{ report?.user.country || 'Unknown' }}</span>
+                      <span class="text-muted font-semibold block">Country</span>
+                      <span class="font-semibold">{{ report?.user.country || 'Unknown' }}</span>
                     </div>
                     <div>
-                      <span class="text-gray-400 uppercase font-black tracking-tighter block"
-                        >Age</span
-                      >
-                      <span class="font-bold">{{
+                      <span class="text-muted font-semibold block">Age</span>
+                      <span class="font-semibold">{{
                         report?.user.dob ? calculateAge(report.user.dob) : 'N/A'
                       }}</span>
                     </div>
                     <div>
-                      <span class="text-gray-400 uppercase font-black tracking-tighter block"
-                        >Timezone</span
-                      >
-                      <span class="font-bold truncate block">{{
+                      <span class="text-muted font-semibold block">Timezone</span>
+                      <span class="font-semibold truncate block">{{
                         report?.user.timezone || 'UTC'
                       }}</span>
                     </div>
                     <div>
-                      <span class="text-gray-400 uppercase font-black tracking-tighter block"
-                        >Status</span
-                      >
-                      <span class="font-bold">{{
+                      <span class="text-muted font-semibold block">Status</span>
+                      <span class="font-semibold">{{
                         isReportedUserDeactivated
                           ? 'DEACTIVATED'
                           : report?.user.subscriptionStatus || 'NONE'
@@ -1149,10 +1111,8 @@
                   </div>
                 </div>
 
-                <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                  <p class="text-[10px] font-black uppercase text-gray-400 tracking-tighter">
-                    Account Support Actions
-                  </p>
+                <div class="space-y-2 pt-2 border-t border-default">
+                  <p class="text-xs font-medium text-muted">Account Support Actions</p>
                   <div class="flex flex-col gap-2">
                     <UButton
                       v-if="isReportedUserDeactivated"
@@ -1198,44 +1158,41 @@
                         }
                       "
                     />
-                    <p v-if="!canRunUserSupportActions" class="text-[11px] text-gray-500">
+                    <p v-if="!canRunUserSupportActions" class="text-2xs text-muted">
                       Support actions are unavailable for your own account.
                     </p>
                   </div>
                 </div>
 
-                <div
-                  class="grid grid-cols-3 gap-2 pt-2 border-t border-gray-100 dark:border-gray-800"
-                >
-                  <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
-                    <p class="text-[9px] font-black text-gray-400 uppercase">Workouts</p>
-                    <p class="text-xs font-bold">
+                <div class="grid grid-cols-3 gap-2 pt-2 border-t border-default">
+                  <div class="text-center p-1.5 bg-muted rounded">
+                    <p class="text-xs font-medium text-muted">Workouts</p>
+                    <p class="text-xs font-semibold">
                       {{ (report?.user as any)?._count?.workouts || 0 }}
                     </p>
                   </div>
-                  <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
-                    <p class="text-[9px] font-black text-gray-400 uppercase">Planned</p>
-                    <p class="text-xs font-bold">
+                  <div class="text-center p-1.5 bg-muted rounded">
+                    <p class="text-xs font-medium text-muted">Planned</p>
+                    <p class="text-xs font-semibold">
                       {{ (report?.user as any)?._count?.plannedWorkouts || 0 }}
                     </p>
                   </div>
-                  <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
-                    <p class="text-[9px] font-black text-gray-400 uppercase">Wellness</p>
-                    <p class="text-xs font-bold">
+                  <div class="text-center p-1.5 bg-muted rounded">
+                    <p class="text-xs font-medium text-muted">Wellness</p>
+                    <p class="text-xs font-semibold">
                       {{ (report?.user as any)?._count?.wellness || 0 }}
                     </p>
                   </div>
                 </div>
 
-                <div class="pt-2 border-t border-gray-100 dark:border-gray-800">
+                <div class="pt-2 border-t border-default">
                   <div
                     class="flex justify-between items-center bg-primary-50 dark:bg-primary-950/30 p-2 rounded"
                   >
-                    <span
-                      class="text-[10px] font-black text-primary-600 dark:text-primary-400 uppercase"
+                    <span class="text-2xs font-semibold text-primary-600 dark:text-primary-400"
                       >Total LLM Cost</span
                     >
-                    <span class="text-sm font-black text-primary-700 dark:text-primary-300">
+                    <span class="text-sm font-semibold text-primary-700 dark:text-primary-300">
                       ${{ (report?.user as any)?.totalLlmCost?.toFixed(4) || '0.0000' }}
                     </span>
                   </div>
@@ -1281,9 +1238,9 @@
               </template>
               <div class="space-y-2">
                 <div class="flex justify-between text-xs">
-                  <span class="text-gray-500">Issue ID</span>
+                  <span class="text-muted">Issue ID</span>
                   <div class="flex items-center gap-1">
-                    <span class="font-mono text-[11px] break-all">{{ report?.id }}</span>
+                    <span class="font-mono text-2xs break-all">{{ report?.id }}</span>
                     <UButton
                       aria-label="Copy"
                       icon="i-ph-clipboard-bold"
@@ -1299,7 +1256,7 @@
                   </div>
                 </div>
                 <div v-if="(report?.metadata as any)?.github_issue_url" class="flex flex-col gap-1">
-                  <span class="text-xs text-gray-500">GitHub Issue</span>
+                  <span class="text-xs text-muted">GitHub Issue</span>
                   <UButton
                     :href="(report?.metadata as any).github_issue_url"
                     target="_blank"
@@ -1312,10 +1269,8 @@
                     View on GitHub
                   </UButton>
                 </div>
-                <div
-                  class="flex justify-between text-xs pt-2 border-t border-gray-100 dark:border-gray-800"
-                >
-                  <span class="text-gray-500">Last Updated</span>
+                <div class="flex justify-between text-xs pt-2 border-t border-default">
+                  <span class="text-muted">Last Updated</span>
                   <span>{{ formatDate(report.updatedAt) }}</span>
                 </div>
               </div>
@@ -1327,65 +1282,41 @@
       <!-- Metadata Editing Modal -->
       <UModal
         v-model:open="isMetadataModalOpen"
-        title="Internal Metadata"
+        title="Edit internal metadata"
         description="Update internal tracking metadata for this issue, such as associated GitHub issue URLs."
       >
-        <template #content>
-          <UCard :ui="{ body: 'p-6' }">
-            <template #header>
-              <div class="flex items-center justify-between">
-                <h3 class="text-base font-semibold leading-6">Edit Internal Metadata</h3>
-                <UButton
-                  aria-label="Close"
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-ph-x-bold"
-                  class="-my-1"
-                  @click="
-                    () => {
-                      isMetadataModalOpen = false
-                    }
-                  "
-                />
-              </div>
-            </template>
-
-            <div class="space-y-4">
-              <UFormField label="GitHub Issue URL" help="Link to the tracking issue on GitHub">
-                <UInput
-                  v-model="metadataForm.github_issue_url"
-                  placeholder="https://github.com/org/repo/issues/123"
-                  class="w-full"
-                />
-              </UFormField>
-            </div>
-
-            <template #footer>
-              <div class="flex justify-end gap-3">
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  @click="
-                    () => {
-                      isMetadataModalOpen = false
-                    }
-                  "
-                >
-                  Cancel
-                </UButton>
-                <UButton
-                  color="primary"
-                  @click="
-                    () => {
-                      void saveMetadata()
-                    }
-                  "
-                >
-                  Save Changes
-                </UButton>
-              </div>
-            </template>
-          </UCard>
+        <template #body>
+          <div class="space-y-4">
+            <UFormField label="GitHub Issue URL" help="Link to the tracking issue on GitHub">
+              <UInput
+                v-model="metadataForm.github_issue_url"
+                placeholder="https://github.com/org/repo/issues/123"
+                class="w-full"
+              />
+            </UFormField>
+          </div> </template
+        ><template #footer>
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="
+              () => {
+                isMetadataModalOpen = false
+              }
+            "
+          >
+            Cancel
+          </UButton>
+          <UButton
+            color="primary"
+            @click="
+              () => {
+                void saveMetadata()
+              }
+            "
+          >
+            Save Changes
+          </UButton>
         </template>
       </UModal>
 
@@ -1410,7 +1341,7 @@
       >
         <template #body>
           <div class="space-y-3">
-            <p class="text-sm text-gray-600 dark:text-gray-300">
+            <p class="text-sm text-toned">
               Are you sure you want to delete <strong>{{ report?.title }}</strong>?
             </p>
             <div class="flex justify-end gap-2">
@@ -1455,11 +1386,11 @@
               autoresize
             />
             <p
-              class="text-[10px] text-right"
+              class="text-2xs text-right"
               :class="
                 editingCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
-                  ? 'font-semibold text-error-500'
-                  : 'text-gray-400'
+                  ? 'font-semibold text-error'
+                  : 'text-muted'
               "
             >
               {{ editingCommentLength.toLocaleString() }}/{{ ISSUE_COMMENT_MAX_LENGTH_LABEL }}

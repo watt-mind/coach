@@ -37,16 +37,7 @@
     }
   }
 
-  // Generate consistent colors for countries
-  const getCountryColor = (country: string) => {
-    // Simple hash to color
-    let hash = 0
-    for (let i = 0; i < country.length; i++) {
-      hash = country.charCodeAt(i) + ((hash << 5) - hash)
-    }
-    const c = (hash & 0x00ffffff).toString(16).toUpperCase()
-    return '#' + '00000'.substring(0, 6 - c.length) + c
-  }
+  const getCountryColor = createSeriesColors()
 
   const countryChartData = computed(() => {
     if (!stats.value?.usersByCountry) return { labels: [], datasets: [] }
@@ -79,9 +70,9 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
@@ -89,64 +80,62 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Total Users
-                </div>
-                <div class="text-3xl font-bold">{{ stats?.activity.totalUsers }}</div>
+                <div class="text-xs font-medium text-muted mb-1">Total Users</div>
+                <div class="text-3xl font-semibold">{{ stats?.activity.totalUsers }}</div>
               </div>
             </UCard>
             <UCard>
               <div class="text-center">
                 <div
-                  class="flex items-center justify-center gap-1 text-xs font-bold text-green-500 uppercase tracking-widest mb-1"
+                  class="flex items-center justify-center gap-1 text-xs font-medium text-muted mb-1"
                 >
                   Active (30d)
                   <UTooltip text="Users who logged at least one workout in the last 30 days">
-                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-muted" />
                   </UTooltip>
                 </div>
-                <div class="text-3xl font-bold">{{ stats?.activity.activeLast30Days }}</div>
+                <div class="text-3xl font-semibold">{{ stats?.activity.activeLast30Days }}</div>
               </div>
             </UCard>
             <UCard>
               <div class="text-center">
                 <div
-                  class="flex items-center justify-center gap-1 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1"
+                  class="flex items-center justify-center gap-1 text-xs font-medium text-muted mb-1"
                 >
                   Recurring
                   <UTooltip text="Users with LLM activity on 3+ distinct days in the last 7 days">
-                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-muted" />
                   </UTooltip>
                 </div>
-                <div class="text-3xl font-bold">{{ stats?.activity.recurringUsers }}</div>
+                <div class="text-3xl font-semibold">{{ stats?.activity.recurringUsers }}</div>
               </div>
             </UCard>
             <UCard>
               <div class="text-center">
                 <div
-                  class="flex items-center justify-center gap-1 text-xs font-bold text-red-500 uppercase tracking-widest mb-1"
+                  class="flex items-center justify-center gap-1 text-xs font-medium text-muted mb-1"
                 >
                   Inactive
                   <UTooltip text="Users who have not logged a workout in the last 30 days">
-                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-muted" />
                   </UTooltip>
                 </div>
-                <div class="text-3xl font-bold">{{ stats?.activity.inactiveUsers }}</div>
+                <div class="text-3xl font-semibold">{{ stats?.activity.inactiveUsers }}</div>
               </div>
             </UCard>
             <UCard>
               <div class="text-center">
                 <div
-                  class="flex items-center justify-center gap-1 text-xs font-bold text-blue-500 uppercase tracking-widest mb-1"
+                  class="flex items-center justify-center gap-1 text-xs font-medium text-muted mb-1"
                 >
                   Retention
                   <UTooltip
                     text="Percentage of total users who are active (logged a workout in the last 30 days)"
                   >
-                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-gray-400" />
+                    <UIcon name="i-ph-info-bold" class="w-3.5 h-3.5 text-muted" />
                   </UTooltip>
                 </div>
-                <div class="text-3xl font-bold">
+                <div class="text-3xl font-semibold">
                   {{ stats?.activity.retentionRate.toFixed(1) }}%
                 </div>
               </div>
@@ -158,10 +147,8 @@
             <UCard>
               <template #header>
                 <div class="flex justify-between items-center">
-                  <h2 class="text-lg font-bold uppercase tracking-tight text-purple-500">
-                    New Users
-                  </h2>
-                  <span class="text-xs text-gray-500">Last 30 Days</span>
+                  <h2 class="text-lg font-semibold tracking-tight text-highlighted">New Users</h2>
+                  <span class="text-xs text-muted">Last 30 Days</span>
                 </div>
               </template>
               <div class="h-48">
@@ -169,13 +156,13 @@
                   <div
                     v-for="day in stats.activity.usersByDay"
                     :key="day.date"
-                    class="group relative flex-1 bg-purple-500 rounded-t transition-all hover:bg-purple-600"
+                    class="group relative flex-1 bg-data-purple rounded-t transition-all hover:opacity-80"
                     :style="{
                       height: `${(day.count / (Math.max(...stats.activity.usersByDay.map((d: any) => d.count)) || 1)) * 100}%`
                     }"
                   >
                     <div
-                      class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded px-2 py-1 whitespace-nowrap z-10"
+                      class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-inverted text-inverted text-xs rounded px-2 py-1 whitespace-nowrap z-10"
                     >
                       {{ day.date }}: {{ day.count }} users
                     </div>
@@ -187,10 +174,10 @@
             <UCard>
               <template #header>
                 <div class="flex justify-between items-center">
-                  <h2 class="text-lg font-bold uppercase tracking-tight text-amber-500">
+                  <h2 class="text-lg font-semibold tracking-tight text-highlighted">
                     Active Users
                   </h2>
-                  <span class="text-xs text-gray-500">Last 30 Days</span>
+                  <span class="text-xs text-muted">Last 30 Days</span>
                 </div>
               </template>
               <div class="h-48">
@@ -198,13 +185,13 @@
                   <div
                     v-for="day in stats.activity.activeUsersByDay"
                     :key="day.date"
-                    class="group relative flex-1 bg-amber-500 rounded-t transition-all hover:bg-amber-600"
+                    class="group relative flex-1 bg-data-amber rounded-t transition-all hover:opacity-80"
                     :style="{
                       height: `${(day.count / (Math.max(...stats.activity.activeUsersByDay.map((d: any) => d.count)) || 1)) * 100}%`
                     }"
                   >
                     <div
-                      class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded px-2 py-1 whitespace-nowrap z-10"
+                      class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-inverted text-inverted text-xs rounded px-2 py-1 whitespace-nowrap z-10"
                     >
                       {{ day.date }}: {{ day.count }} active
                     </div>
@@ -216,10 +203,10 @@
             <UCard>
               <template #header>
                 <div class="flex justify-between items-center">
-                  <h2 class="text-lg font-bold uppercase tracking-tight text-emerald-500">
+                  <h2 class="text-lg font-semibold tracking-tight text-highlighted">
                     Daily Check-ins
                   </h2>
-                  <span class="text-xs text-gray-500">Last 30 Days</span>
+                  <span class="text-xs text-muted">Last 30 Days</span>
                 </div>
               </template>
               <div class="h-48" role="img" :aria-label="checkinsChartLabel">
@@ -227,13 +214,13 @@
                   <div
                     v-for="day in stats.activity.dailyCheckinsByDay"
                     :key="day.date"
-                    class="group relative flex-1 bg-emerald-500 rounded-t transition-all hover:bg-emerald-600"
+                    class="group relative flex-1 bg-data-green rounded-t transition-all hover:opacity-80"
                     :style="{
                       height: `${(day.count / (Math.max(...stats.activity.dailyCheckinsByDay.map((d: any) => d.count)) || 1)) * 100}%`
                     }"
                   >
                     <div
-                      class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded px-2 py-1 whitespace-nowrap z-10"
+                      class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-inverted text-inverted text-xs rounded px-2 py-1 whitespace-nowrap z-10"
                     >
                       {{ day.date }}: {{ day.count }} check-ins
                     </div>
@@ -253,7 +240,7 @@
                 <div v-for="item in stats?.integrations" :key="item.provider" class="space-y-1">
                   <div class="flex justify-between text-sm">
                     <span class="capitalize">{{ item.provider }}</span>
-                    <span class="font-bold">{{ item.count }}</span>
+                    <span class="font-semibold">{{ item.count }}</span>
                   </div>
                   <UProgress
                     :model-value="Number(item.count)"
@@ -261,7 +248,7 @@
                     color="primary"
                   />
                 </div>
-                <div v-if="!stats?.integrations.length" class="text-center text-gray-400 py-4">
+                <div v-if="!stats?.integrations.length" class="text-center text-muted py-4">
                   No integrations data
                 </div>
               </div>
@@ -273,17 +260,15 @@
                 <h3 class="font-semibold">Sharing Activity</h3>
               </template>
               <div class="space-y-4">
-                <div
-                  class="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800 rounded-lg"
-                >
+                <div class="flex items-center justify-between p-4 bg-muted rounded-lg">
                   <span class="font-medium">Total Shared Items</span>
-                  <span class="text-2xl font-bold">{{ stats?.sharing.total }}</span>
+                  <span class="text-2xl font-semibold">{{ stats?.sharing.total }}</span>
                 </div>
                 <div class="space-y-2">
                   <div
                     v-for="item in stats?.sharing.byType"
                     :key="item.type"
-                    class="flex justify-between text-sm border-b border-gray-100 dark:border-gray-800 py-2 last:border-0"
+                    class="flex justify-between text-sm border-b border-default py-2 last:border-0"
                   >
                     <span class="capitalize">{{ item.type.toLowerCase().replace('_', ' ') }}</span>
                     <span class="font-mono">{{ item.count }}</span>
@@ -304,10 +289,10 @@
                 <div
                   v-for="item in stats?.authProviders"
                   :key="item.provider"
-                  class="px-4 py-2 bg-gray-100 dark:bg-gray-800 rounded-lg flex flex-col items-center min-w-[100px]"
+                  class="px-4 py-2 bg-elevated rounded-lg flex flex-col items-center min-w-[100px]"
                 >
-                  <span class="font-bold text-lg">{{ item.count }}</span>
-                  <span class="text-xs text-gray-500 uppercase">{{ item.provider }}</span>
+                  <span class="font-semibold text-lg">{{ item.count }}</span>
+                  <span class="text-xs text-muted">{{ item.provider }}</span>
                 </div>
               </div>
             </UCard>
@@ -320,14 +305,14 @@
               <div class="h-64 relative" role="img" :aria-label="countryChartLabel">
                 <Pie :data="countryChartData" :options="pieOptions" />
               </div>
-              <div class="mt-4 space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
+              <div class="mt-4 space-y-2 border-t border-default pt-4">
                 <div
                   v-for="item in stats?.usersByCountry.slice(0, 3)"
                   :key="item.country"
                   class="flex justify-between text-xs"
                 >
                   <span class="font-medium truncate">{{ item.country }}</span>
-                  <span class="text-gray-500 font-mono">{{ item.count }} users</span>
+                  <span class="text-muted font-mono">{{ item.count }} users</span>
                 </div>
               </div>
             </UCard>
