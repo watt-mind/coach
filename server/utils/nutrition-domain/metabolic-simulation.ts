@@ -1,17 +1,14 @@
 import { getStartOfLocalDateUTC } from '../../../shared/local-day'
-import { differenceInMinutes } from 'date-fns'
 import { fromZonedTime, formatInTimeZone } from 'date-fns-tz'
 import {
   ABSORPTION_PROFILES,
   getAbsorbedFraction,
-  getAbsorbedInInterval,
   getProfileForItem,
   type AbsorptionType
 } from './absorption'
 import { DEFAULT_WORKOUT_INTENSITY, getWorkoutDate } from './workout'
 import type {
   DayCarryOver,
-  GlycogenResult,
   EnergyPoint,
   GlycogenBreakdown,
   MealContext,
@@ -326,9 +323,7 @@ export function resolveWorkoutIntensity(workout: any): number {
  *
  * An explicit starting value - including an honest zero - is evidence and is used as-is (floored at
  * 0, since a negative tank is not meaningful). Only the absence of a value falls back to the
- * metabolic floor. `calculateEnergyTimeline` and `calculateGlycogenState` used to apply this
- * distinction differently: one tolerated a non-finite explicit value by silently propagating NaN
- * through the rest of the simulation, and only one of them floored a negative value at 0.
+ * metabolic floor.
  */
 export function resolveStartingGlycogenPercentage(
   explicitPercentage: number | undefined,
@@ -406,137 +401,6 @@ export function classifyGlycogenPercentage(percentage: number): {
   return {
     advice: 'Low fuel. Prioritize carbohydrate intake soon to support your next effort.',
     state: 3
-  }
-}
-
-export function calculateGlycogenState(
-  nutritionRecord: any,
-  workouts: any[],
-  settings: any,
-  timezone: string,
-  currentTime: Date = new Date(),
-  startingPercentage?: number
-): GlycogenResult {
-  const C_cap = resolveGlycogenCapacityG(settings)
-
-  const metabolicFloor = settings?.metabolicFloor || 0.6
-  const baselinePct = resolveStartingGlycogenPercentage(startingPercentage, metabolicFloor)
-  let currentGrams = C_cap * (baselinePct / 100)
-
-  const targetCarbs = nutritionRecord.carbsGoal ?? 300
-
-  let absorbedUntilNow = 0
-  const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks']
-  const { dateStr, dayStart } = resolveSimulationStartTime(nutritionRecord.date, timezone)
-
-  mealTypes.forEach((type) => {
-    if (Array.isArray(nutritionRecord[type])) {
-      nutritionRecord[type].forEach((item: any) => {
-        const timeVal = item.logged_at || item.date
-        let mealTime = parseMealDateTime(timeVal, dateStr, timezone)
-
-        if (!mealTime) {
-          const configuredTime = getConfiguredMealTime(type, settings)
-          if (configuredTime) {
-            mealTime = parseMealDateTime(configuredTime, dateStr, timezone)
-          }
-        }
-
-        if (mealTime && mealTime <= currentTime) {
-          const minsSince = differenceInMinutes(currentTime, mealTime)
-          const profile = item.absorptionType
-            ? ABSORPTION_PROFILES[item.absorptionType as AbsorptionType] ||
-              getProfileForItem(item.name || item.product_name || '')
-            : getProfileForItem(item.name || item.product_name || '')
-
-          const absorbed = getAbsorbedInInterval(0, minsSince, item.carbs || 0, profile)
-          absorbedUntilNow += absorbed
-        }
-      })
-    }
-  })
-
-  // A day total without items has no time, so all of it counts
-  const actualCarbs = absorbedUntilNow + unitemizedAmount(nutritionRecord, 'carbs')
-
-  currentGrams += actualCarbs
-
-  const replenishmentPct = (actualCarbs / C_cap) * 100
-
-  const minsSinceMidnight = differenceInMinutes(currentTime, dayStart)
-  const dailyBmr = settings?.bmr || 1600
-  const restingDailyKcal = dailyBmr * RESTING_ACTIVITY_FACTOR
-  const gramsDrainedBmr =
-    ((restingDailyKcal * GLYCOGEN_SHARE_OF_RESTING_ENERGY) / 4) * (minsSinceMidnight / 1440)
-
-  currentGrams -= gramsDrainedBmr
-
-  const bmrPctDrop = (gramsDrainedBmr / C_cap) * 100
-
-  const depletionEvents: GlycogenBreakdown['depletion'] = []
-  let totalDepletionGrams = 0
-
-  workouts.forEach((workout) => {
-    if (!isExercise(workout)) return
-
-    const workoutStart = new Date(getWorkoutDate(workout, timezone))
-    const isCompleted = workout.source === 'completed' || workout.completed === true
-
-    const intensity = resolveWorkoutIntensity(workout)
-    const durationMin = resolveWorkoutDurationMin(workout)
-
-    const gramsPerMin =
-      getGramsPerMin(intensity, getSportFuelingClass(workout.type)) * WORKOUT_DRAIN_MULTIPLIER
-    const drainGramsTotal = gramsPerMin * durationMin
-    const drainAmountPct = (drainGramsTotal / C_cap) * 100
-
-    if (isCompleted) {
-      totalDepletionGrams += drainGramsTotal
-      depletionEvents.push({
-        title: workout.title,
-        value: Math.round(drainAmountPct),
-        intensity,
-        durationMin: Math.round(durationMin)
-      })
-    } else if (workoutStart <= currentTime) {
-      const minsElapsed = Math.max(0, differenceInMinutes(currentTime, workoutStart))
-      const effectiveMins = Math.min(durationMin, minsElapsed)
-      const partialDrain = gramsPerMin * effectiveMins
-
-      if (partialDrain > 0) {
-        totalDepletionGrams += partialDrain
-        depletionEvents.push({
-          title: workout.title,
-          value: Math.round((partialDrain / C_cap) * 100),
-          intensity,
-          durationMin: Math.round(effectiveMins),
-          // Only planned rows have `completed`; a recording has none
-          projected: workout.completed === false
-        })
-      }
-    }
-  })
-
-  currentGrams -= totalDepletionGrams
-  currentGrams = Math.max(0, Math.min(C_cap, currentGrams))
-
-  const percentage = Math.round((currentGrams / C_cap) * 100)
-  const { advice, state } = classifyGlycogenPercentage(percentage)
-
-  return {
-    percentage,
-    advice,
-    state,
-    breakdown: {
-      midnightBaseline: baselinePct,
-      replenishment: {
-        value: Math.round(replenishmentPct),
-        actualCarbs,
-        targetCarbs
-      },
-      depletion: depletionEvents,
-      restingMetabolism: Math.round(bmrPctDrop)
-    }
   }
 }
 
@@ -659,8 +523,7 @@ export function simulateEnergyDay(
   //
   // A day that ended empty now starts empty. That reads as an athlete digging a hole, which is the
   // signal worth showing; a chain that is actually broken supplies no starting value at all and
-  // still gets the floor. `resolveStartingGlycogenPercentage` is shared with `calculateGlycogenState`
-  // so the two calculators cannot drift apart on this again.
+  // still gets the floor.
   const startingPct = resolveStartingGlycogenPercentage(
     options.startingGlycogenPercentage,
     metabolicFloor
@@ -1360,9 +1223,10 @@ export function simulateEnergyDay(
   const explain = (index: number): GlycogenBreakdown => {
     const at = ledger[index]!
     return {
-      midnightBaseline: startingPct,
+      midnightBaseline: Math.round(startingPct),
       replenishment: {
-        value: percentOfTank(at.intakeGrams),
+        value: percentOfTank(at.loggedGrams),
+        notLogged: percentOfTank(at.intakeGrams) - percentOfTank(at.loggedGrams),
         actualCarbs: at.loggedGrams,
         targetCarbs: nutritionRecord.carbsGoal ?? 300
       },

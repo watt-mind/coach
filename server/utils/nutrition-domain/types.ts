@@ -3,7 +3,10 @@ import type { AbsorptionProfile } from './absorption'
 export interface GlycogenBreakdown {
   midnightBaseline: number
   replenishment: {
+    /** From logged food, which the app names as its source */
     value: number
+    /** From assumed and planned meals, on top of `value` */
+    notLogged: number
     actualCarbs: number
     targetCarbs: number
   }
@@ -16,13 +19,6 @@ export interface GlycogenBreakdown {
     projected?: boolean
   }>
   restingMetabolism?: number
-}
-
-export interface GlycogenResult {
-  percentage: number
-  advice: string
-  state: number
-  breakdown: GlycogenBreakdown
 }
 
 export interface EnergyPoint {

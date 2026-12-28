@@ -90,6 +90,12 @@ describe('the explanation of the tank level', () => {
       now: new Date(`${date}T23:59:00Z`)
     })
 
+  it('starts from a whole percentage without a known level', () => {
+    const floor = { ...settings, metabolicFloor: 0.55 }
+    const { explain } = simulateEnergyDay(day('2026-07-21'), [], floor, 'UTC')
+    expect(explain(0).midnightBaseline).toBe(55)
+  })
+
   it('ends a day at its own end', () => {
     const { points, explain } = simulate('2026-07-21', 'UTC')
 
@@ -123,6 +129,7 @@ describe('the explanation of the tank level', () => {
     const { replenishment } = explain(8)
     expect(replenishment.actualCarbs).toBeCloseTo(100 * (1 - 13 * Math.exp(-4)), 0)
     expect(replenishment.value).toBe(13)
+    expect(replenishment.notLogged).toBe(0)
   })
 
   it('adds up to the level of the same point', () => {
@@ -134,7 +141,28 @@ describe('the explanation of the tank level', () => {
     const trained = depletion.reduce((sum, session) => sum + session.value, 0)
 
     expect(depletion).toMatchObject([{ title: 'Ride', durationMin: 60 }])
-    const total = midnightBaseline + replenishment.value - trained - restingMetabolism!
+    const eaten = replenishment.value + replenishment.notLogged
+    const total = midnightBaseline + eaten - trained - restingMetabolism!
     expect(Math.abs(total - points[64]!.level)).toBeLessThanOrEqual(1)
+  })
+
+  it('does not count assumed meals as logged food', () => {
+    const record = day('2026-07-21', {
+      breakfast: [food('2026-07-21T08:00:00.000Z', 60, { mealChosen: true })]
+    })
+    const pattern = { mealPattern: ['08:00', '13:00'].map((time) => ({ name: time, time })) }
+    const replenishmentOf = (stored: any) =>
+      simulateEnergyDay(stored, [], { ...settings, ...pattern }, 'UTC', undefined, {
+        now: new Date('2026-07-21T23:59:00Z')
+      }).explain(96).replenishment
+
+    const unlogged = replenishmentOf(day('2026-07-21'))
+    expect(unlogged).toMatchObject({ value: 0, actualCarbs: 0 })
+    expect(unlogged.notLogged).toBeGreaterThan(20)
+
+    const logged = replenishmentOf(record)
+    expect(logged.actualCarbs).toBeCloseTo(60, 0)
+    expect(logged.value).toBe(10)
+    expect(logged.notLogged).toBeGreaterThan(5)
   })
 })

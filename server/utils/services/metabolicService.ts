@@ -37,7 +37,6 @@ import {
 } from '../date'
 import {
   simulateEnergyDay,
-  calculateGlycogenState,
   classifyGlycogenPercentage,
   buildDayFuelingPlan,
   carryForwardGlycogen,
@@ -472,42 +471,6 @@ export const metabolicService = {
   isActivePlanMeal(planMeal: any) {
     const status = String(planMeal?.status || 'PLANNED').toUpperCase()
     return status !== 'SKIPPED' && status !== 'REPLACED'
-  },
-
-  /**
-   * Calculates the current "Live" glycogen status for a user.
-   */
-  async getGlycogenState(
-    userId: string,
-    date: Date,
-    startingGlycogen: number,
-    currentTime: Date = new Date()
-  ) {
-    const timezone = await getUserTimezone(userId)
-    const settings = await getUserNutritionSettings(userId)
-    const [dayNutrition, dayWorkouts] = await Promise.all([
-      nutritionRepository.getByDate(userId, date),
-      this.getRelevantWorkouts(userId, date, timezone)
-    ])
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true }
-    })
-
-    const weightKg = await resolveWeightKg(userId, user)
-
-    return calculateGlycogenState(
-      dayNutrition || {
-        date: date.toISOString(),
-        carbsGoal: settings.fuelState1Min * weightKg
-      },
-      dayWorkouts,
-      { ...settings, weight: weightKg }, // Inject converted weight
-      timezone,
-      currentTime,
-      startingGlycogen
-    )
   },
 
   /**
