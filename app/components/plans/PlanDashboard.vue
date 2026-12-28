@@ -1113,6 +1113,7 @@
         : [
             {
               label: t.value('dashboard_plan_with_ai'),
+              disabled: generatingWorkouts.value,
               icon: 'i-ph-sparkle-bold',
               onSelect: () => {
                 showAIPlanModal.value = true
@@ -1593,7 +1594,6 @@
   async function generatePlanWithAI(instructions?: string, anchorWorkoutIds?: string[]) {
     if (!selectedBlockId.value || !selectedWeekId.value) return
 
-    showAIPlanModal.value = false
     generatingWorkouts.value = true
 
     try {
@@ -1607,6 +1607,7 @@
           anchorWorkoutIds
         }
       })
+      showAIPlanModal.value = false
       refreshRuns()
 
       toast.add({
