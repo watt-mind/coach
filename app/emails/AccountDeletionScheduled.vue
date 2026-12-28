@@ -11,6 +11,7 @@
       initiatedBy: 'self' | 'admin'
       actorEmail?: string | null
       requestedAt: string
+      requestedText?: string
     }>(),
     { siteUrl: 'https://coachwatts.com' }
   )
@@ -26,7 +27,7 @@
     <EmailPanel>
       <EmailFacts
         :rows="[
-          { label: copy?.requested ?? '', value: requestedAt },
+          { label: copy?.requested ?? '', value: requestedText ?? requestedAt },
           {
             label: copy?.by ?? '',
             value: (initiatedBy === 'admin' ? copy?.staff : copy?.you) ?? ''

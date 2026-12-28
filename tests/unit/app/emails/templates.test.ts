@@ -1,5 +1,5 @@
 import { UI_LOCALES } from '../../../../shared/ui-locale'
-import { localizedEmailProps } from '../../../../server/utils/email-body-i18n'
+import { completeEmailProps, localizedEmailProps } from '../../../../server/utils/email-body-i18n'
 import { describe, expect, it } from 'vitest'
 import { config } from '@vue-email/compiler'
 import { dailyEmailProps } from '../../../../server/utils/daily-recommendation-i18n'
@@ -300,6 +300,45 @@ it('writes the workout received email in the language of the athlete', async () 
   for (const english of ['Hi Anna', 'Load', 'View workout', 'history'])
     expect(text).not.toContain(english)
   expect(resolveEmailSubject('WorkoutReceived', 'de', undefined, { ...props, ...localized })).toBe(
-    'Training erfasst – Anna, 10,5 km'
+    'Workout erfasst – Anna, 10,5 km'
   )
+})
+
+it('keeps label and value apart in the plain text', async () => {
+  const { text } = await renderEmail('TeamInvite')
+  expect(text).toMatch(/Your role\s+Coach\s+Invitation code\s+ABC/)
+})
+
+describe('emails of a worker from before the new templates', () => {
+  it('get all texts, with the figures and dates it has formatted', async () => {
+    const { html } = await render(
+      'WorkoutReceived.vue',
+      completeEmailProps('WorkoutReceived', {
+        lang: 'de',
+        name: 'Anna',
+        workoutTitle: 'Tempo',
+        distanceValue: '38,4',
+        distanceUnitLabel: 'km',
+        tss: '62,4',
+        copy: { greeting: 'Hallo Anna,', intro: 'Wir haben' }
+      })
+    )
+    const text = readableText(html)
+    expect(text).toMatch(/62,4\s+TSS/)
+    expect(text).toMatch(/38,4\s+km/)
+    expect(text).toContain('Trainingshistorie')
+    expect(text).toContain('E-Mail-Einstellungen')
+  })
+
+  it('keep the day in the time zone of the athlete', () => {
+    const props = { trialEndsAt: 'Friday, December 25', trialEndInstant: '2026-12-26T03:10:00Z' }
+    const { copy } = completeEmailProps('TrialEndingSoon', props) as any
+    expect(copy.intro).toContain('Friday, December 25')
+  })
+
+  it('keep the texts of the daily recommendation', () => {
+    const copy = { why: 'Warum jetzt?', greeting: 'Hallo Anna,' }
+    const props = completeEmailProps('DailyRecommendation', { lang: 'de', copy }) as any
+    expect(props.copy).toMatchObject({ ...copy, settings: 'E-Mail-Einstellungen' })
+  })
 })

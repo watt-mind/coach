@@ -110,7 +110,7 @@
     "peak": "Grundlage ist dein Spitzenwert: {peak}",
     "why": "Aus diesem Wert werden deine Zonen und deine Trainingsbelastung berechnet. Prüfe ihn und übernimm ihn, wenn er für dich stimmt.",
     "action": "Neuen Wert prüfen",
-    "pace": "Schwellentempo"
+    "pace": "Schwellenpace"
   },
   "AccountDeletionScheduled": {
     "preview": "Wir löschen dein Coach-Watts-Konto.",

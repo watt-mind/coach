@@ -15,7 +15,7 @@
     "hours": "h",
     "minutes": "min",
     "watts": "W",
-    "bpm": "ppm"
+    "bpm": "bpm"
   },
   "WorkoutAnalysisReady": {
     "preview": "Tu análisis de {title} está listo.",

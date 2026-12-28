@@ -61,7 +61,7 @@ describe('Email i18n Subject Resolution', () => {
       resolveEmailSubject('ThresholdUpdateDetected', 'de', undefined, {
         metricLabel: 'Threshold Pace'
       })
-    ).toContain('Schwellentempo')
+    ).toContain('Schwellenpace')
   })
   it('resolves English subject by default', () => {
     const subject = resolveEmailSubject('Welcome', 'en')

@@ -2,7 +2,7 @@
   "SubscriptionStarted": "Willkommen bei Coach Watts {value}!",
   "CoachInvite": "{value} lädt dich zu Coach Watts ein",
   "TeamInvite": "Tritt {value} auf Coach Watts bei",
-  "WorkoutReceived": "Training erfasst – {value}",
+  "WorkoutReceived": "Workout erfasst – {value}",
   "WorkoutAnalysisReady": "Deine Analyse für {value} ist fertig",
   "ThresholdUpdateDetected": "Neuer Schwellenwert erkannt – {value}",
   "DailyRecommendation": "Heutiges Training – {value}",

@@ -17,7 +17,7 @@
         class="cw-text"
         style="padding: 4px 12px 4px 0; color: #333d37; vertical-align: top; text-align: left"
       >
-        {{ row.label }}
+        {{ row.label }}{{ ' ' }}
       </td>
       <td
         class="cw-strong"
@@ -29,7 +29,7 @@
           text-align: right;
         "
       >
-        {{ row.value }}
+        {{ row.value }}<br />
       </td>
     </tr>
   </table>

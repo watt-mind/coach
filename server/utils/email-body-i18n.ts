@@ -134,8 +134,9 @@ function workoutStats(props: Record<string, any>, lang: UiLocale): Stat[] {
 }
 
 /** A value with its unit: "256 W", but "4:10/km". */
-function withUnit(value: unknown, unit: string, lang: string) {
+function withUnit(value: unknown, unit: string | undefined, lang: string) {
   const text = typeof value === 'number' ? new Intl.NumberFormat(lang).format(value) : String(value)
+  if (!unit) return text
   return unit.startsWith('/') ? text + unit : `${text} ${unit}`
 }
 
@@ -178,7 +179,7 @@ export function localizedEmailProps(
       result.workoutType = sports[`sport_${props.workoutType.toLowerCase()}`] ?? props.workoutType
   }
   if (template === 'AccountDeletionScheduled')
-    result.requestedAt = formatDate(props.requestedAt, props.requestedAt, lang, timezone, {
+    result.requestedText = formatDate(props.requestedAt, props.requestedAt, lang, timezone, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -243,4 +244,30 @@ export function localizedEmailProps(
   if (template === 'ThresholdUpdateDetected')
     Object.assign(result, { metric: values.metric, oldText: values.old, newText: values.new })
   return result
+}
+
+/**
+ * Gives an email its texts when a worker of the version before v0.5.37 rendered it, which happens
+ * during the release. Such a worker sends English users no texts and others the texts of the old
+ * templates, with figures and dates that are formatted already. Can go after that release.
+ */
+export function completeEmailProps(template: string, props: Record<string, any>) {
+  if (props.copy?.enabled) return props
+  const { workoutAt: _, trialEndInstant: __, ...old } = props
+  for (const key of ['tss', 'distanceValue', 'averageWatts', 'averageHr'])
+    if (typeof old[key] === 'string') old[key] = Number(old[key].replace(',', '.')) || undefined
+  const localized = localizedEmailProps(template, String(props.lang ?? 'en'), old)
+  if (!props.copy) return { ...old, ...localized }
+  const { usageHighlights, supporterHighlights, workoutType } = props
+  return {
+    ...old,
+    ...localized,
+    usageHighlights,
+    supporterHighlights,
+    workoutType,
+    // The daily recommendation has texts of its own, which are still the same
+    ...(template === 'DailyRecommendation' && {
+      copy: { ...(localized.copy as object), ...props.copy }
+    })
+  }
 }
