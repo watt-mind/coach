@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
+import { writeCanonicalPlannedWorkoutStructure } from '../../../../server/utils/canonical-planned-workout-write'
 import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
 import { publishActivityEvent } from '../../../../server/utils/activity-realtime'
@@ -507,6 +508,44 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     })
     expect(superseded()).toBe(true)
   })
+
+  it.each([
+    [202, 135, 64],
+    [192, 128, 128],
+    [240, 160, 160]
+  ])(
+    'regenerates a legacy ride of %i TSS after shortening it',
+    async (tss, shortened, regenerated) => {
+      const power = { value: 0.8, units: '%' }
+      const refs = { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 }
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(refs as any)
+      const data = await edit(
+        { durationSec: 7200 },
+        {
+          durationSec: 10800,
+          workIntensity: 0.8,
+          tss,
+          structuredWorkout: { steps: [step(11340, { power })] }
+        }
+      )
+      expect(data.tss).toBe(shortened)
+      const next = { steps: [step(3600, { power })] }
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+        ...data,
+        type: 'Ride',
+        workIntensity: 0.8
+      })
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'w1',
+        source: 'AI_GENERATION',
+        structure: next,
+        refs,
+        fallbackOrder: ['power']
+      })
+      expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(regenerated)
+      if (tss === 202) expect(data.structuredWorkout.loadRating).toEqual({ tss: shortened, refs })
+    }
+  )
 
   it('stretches the steps to a new duration', async () => {
     const data = await edit({ durationSec: 1800 })
