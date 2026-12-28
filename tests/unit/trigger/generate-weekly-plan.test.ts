@@ -1924,7 +1924,7 @@ describe('generateWeeklyPlan task', () => {
         it.each([
           ['far above', 600, 50, 0],
           ['just below', 230, 50, 0],
-          ['close to', 210, 50, 200],
+          ['next to other training just below', 230, 50, 200],
           ['in load just below', 60, 280, 0]
         ])(
           'adds nothing, and does not fail, when kept sessions are %s the limit',
@@ -1967,20 +1967,157 @@ describe('generateWeeklyPlan task', () => {
           expect(minutes(created)).toEqual([140])
         })
 
-        it('follows an athlete who asks for more', async () => {
+        it.each([
+          ['a long run', { asksForBigWeek: false, asksForLongRun: true }, [180]],
+          ['a big week', { asksForBigWeek: true, asksForLongRun: false }, [75]],
+          ['a short ride', { asksForBigWeek: false, asksForLongRun: false }, [75]]
+        ])('lifts only the limit that a wish is about: %s', async (_name, wish, expected) => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          vi.mocked(generateStructuredAnalysis).mockReset()
+          vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) =>
+            args[3].operation === 'weekly_plan_instruction_check'
+              ? { violations: [], setsLoad: true, requestedSports: [], ...wish }
+              : { days: [long('2026-03-18', 180)], weekSummary: 's', totalTSS: 180 }) as any)
+          await runGenerateWeeklyPlan({
+            userId: 'user-1',
+            userInstructions: 'The wish',
+            ...withoutPlan
+          })
+          const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
+          expect(minutes(data)).toEqual(expected)
+        })
+
+        it('keeps the week within its limit next to a wish for a short ride', async () => {
           const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
           vi.mocked(generateStructuredAnalysis).mockReset()
           vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) =>
             args[3].operation === 'weekly_plan_instruction_check'
               ? { violations: [], setsLoad: true, requestedSports: [] }
-              : { days: [long('2026-03-18', 180)], weekSummary: 's', totalTSS: 180 }) as any)
+              : { days: structuredClone(overBudgetDays), weekSummary: 's', totalTSS: 9 }) as any)
           await runGenerateWeeklyPlan({
             userId: 'user-1',
-            userInstructions: 'A run of three hours on Wednesday',
+            userInstructions: 'A ride of 45 minutes on Tuesday',
             ...withoutPlan
           })
           const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
-          expect(minutes(data)).toEqual([180])
+          const total = minutes(data).reduce((sum: number, m: number) => sum + m, 0)
+          expect(total).toBeLessThanOrEqual(240)
+        })
+
+        it('leaves an hour when the finished training reaches the limit', async () => {
+          vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
+          vi.mocked(prisma.workout.findMany).mockResolvedValue([
+            { ...run60, durationSec: 240 * 60, tss: 200, date: new Date('2026-03-17') }
+          ] as any)
+          const { created, generate } = await run([[day('2026-03-20', 180)]], withoutPlan)
+          expect(generate.mock.calls[0]![0]).toContain('stay below 60 minutes and')
+          expect(minutes(created)).toEqual([60])
+        })
+
+        it('leaves a load of 50 when the finished training was hard', async () => {
+          vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
+          vi.mocked(prisma.workout.findMany).mockResolvedValue([
+            { ...run60, durationSec: 100 * 60, tss: 300, date: new Date('2026-03-17') }
+          ] as any)
+          const { created, generate } = await run([[day('2026-03-20', 120, 100)]], withoutPlan)
+          expect(generate.mock.calls[0]![0]).toMatch(/stay below \d+ minutes and 50 TSS/)
+          expect(created[0].tss).toBeLessThanOrEqual(50)
+        })
+
+        it('counts what is finished while the model answers', async () => {
+          vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
+          const done = { ...run60, date: new Date('2026-03-10') }
+          vi.mocked(prisma.workout.findMany)
+            .mockResolvedValueOnce([] as any)
+            .mockResolvedValueOnce([done] as any)
+            .mockResolvedValue([{ ...done, durationSec: 240 * 60, tss: 150 }] as any)
+          const { created } = await run([[day('2026-03-20', 180)]], withoutPlan)
+          expect(minutes(created)).toEqual([60])
+        })
+
+        describe('sessions that the athlete asked for one by one', () => {
+          const ask = async (days: any[], check: any = {}, payload: any = withoutPlan) => {
+            const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+            vi.mocked(generateStructuredAnalysis).mockReset()
+            vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) =>
+              args[3].operation === 'weekly_plan_instruction_check'
+                ? {
+                    violations: [],
+                    setsLoad: true,
+                    requestedSports: [],
+                    requestedDates: ['2026-03-20'],
+                    ...check
+                  }
+                : { days: structuredClone(days), weekSummary: 's', totalTSS: 9 }) as any)
+            const result = await runGenerateWeeklyPlan({
+              userId: 'user-1',
+              userInstructions: 'A ride of 45 minutes on Friday',
+              ...payload
+            })
+            const data = vi
+              .mocked(prisma.plannedWorkout.createMany)
+              .mock.calls.flatMap(([args]: any) => args.data) as any[]
+            return { result, data }
+          }
+
+          it('keeps one that no longer fits into the week', async () => {
+            onCalendar([lockedOn('2026-03-18', 230)])
+            const { data } = await ask(
+              [day('2026-03-20', 45)],
+              {},
+              {
+                ...withoutPlan,
+                anchorWorkoutIds: ['locked-2026-03-18']
+              }
+            )
+            expect(minutes(data)).toEqual([45])
+          })
+
+          it('lets the others give way', async () => {
+            onCalendar([lockedOn('2026-03-18', 150)])
+            const { data } = await ask(
+              [day('2026-03-19', 60), day('2026-03-20', 45, 20), day('2026-03-21', 60)],
+              {},
+              { ...withoutPlan, anchorWorkoutIds: ['locked-2026-03-18'] }
+            )
+            expect(minutes(data)).toEqual([15, 45])
+          })
+
+          it.each([
+            ['alone', []],
+            ['with others', [day('2026-03-19', 45), day('2026-03-21', 45)]]
+          ])('saves nothing for an impossible load %s', async (_name, others) => {
+            const gym = { ...day('2026-03-20', 45, 3000), workoutType: 'Gym' }
+            const { result, data } = await ask([gym, ...others])
+            expect(result.success).toBe(false)
+            expect(data).toEqual([])
+          })
+
+          it('keeps one that is over the limit by itself', async () => {
+            const { result, data } = await ask([day('2026-03-20', 330, 320), day('2026-03-21', 60)])
+            expect(result.success).toBe(true)
+            expect(minutes(data)).toEqual([330])
+          })
+        })
+
+        it('keeps a long run that was asked for when the target changes meanwhile', async () => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          vi.mocked(generateStructuredAnalysis).mockReset()
+          vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) =>
+            args[3].operation === 'weekly_plan_instruction_check'
+              ? { violations: [], setsLoad: false, asksForLongRun: true, requestedSports: [] }
+              : { days: [long('2026-03-18', 150)], weekSummary: 's', totalTSS: 150 }) as any)
+          const week = { ...trainingWeek, volumeTargetMinutes: 200 }
+          vi.mocked(prisma.trainingWeek.findUnique)
+            .mockResolvedValueOnce(week as any)
+            .mockResolvedValue({ ...week, volumeTargetMinutes: 195 } as any)
+          await runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            userInstructions: 'A long run'
+          })
+          const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
+          expect(minutes(data)).toEqual([150])
         })
 
         it('leaves a short week without targets as it is', async () => {

@@ -97,6 +97,8 @@ import {
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
   countExtraLoad,
+  countExtraToLimit,
+  LIMIT_RESERVE,
   isCoveredByLocked,
   isFarBelowTarget,
   lacksSessions,
@@ -238,6 +240,22 @@ const instructionCheckSchema = {
       description:
         'True when the instructions ask for specific sessions, durations, volume or load. False for preferences such as time of day, sport or mood.'
     },
+    asksForBigWeek: {
+      type: 'boolean',
+      description:
+        'True only when the instructions ask for a total amount of training for the week or for more training than usual. False when they only ask for certain sessions.'
+    },
+    requestedDates: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'The dates (YYYY-MM-DD) in the generated week of the sessions that the instructions ask for one by one, such as "a 45-minute ride on Tuesday". Empty for general wishes, such as training every day.'
+    },
+    asksForLongRun: {
+      type: 'boolean',
+      description:
+        'True only when the instructions ask for a long run, or for a run of a certain duration or distance that takes longer than an hour.'
+    },
     wantsLess: {
       type: 'boolean',
       description:
@@ -249,7 +267,16 @@ const instructionCheckSchema = {
       description: 'The sports the instructions ask for by name. Empty when they name none.'
     }
   },
-  required: ['violations', 'hasClearViolation', 'setsLoad', 'wantsLess', 'requestedSports']
+  required: [
+    'violations',
+    'hasClearViolation',
+    'setsLoad',
+    'asksForBigWeek',
+    'requestedDates',
+    'asksForLongRun',
+    'wantsLess',
+    'requestedSports'
+  ]
 }
 
 const INSTRUCTION_CHECK_TIMEOUT_MS = 60_000
@@ -267,6 +294,10 @@ async function checkAthleteInstructions(params: {
   /** Whether one of them is beyond doubt, so that the week must not be saved. */
   hasClearViolation: boolean
   setsLoad: boolean
+  /** What may exceed the limits from the recent training. */
+  asksForBigWeek: boolean
+  requestedDates: string[]
+  asksForLongRun: boolean
   /** Also true when nobody knows. */
   wantsLess: boolean
   requestedSports: string[]
@@ -275,6 +306,9 @@ async function checkAthleteInstructions(params: {
     violations: [],
     hasClearViolation: false,
     setsLoad: false,
+    asksForBigWeek: false,
+    requestedDates: [],
+    asksForLongRun: false,
     wantsLess: Boolean(params.userInstructions?.trim()),
     requestedSports: namedPlanSports(params.userInstructions)
   }
@@ -293,6 +327,9 @@ async function checkAthleteInstructions(params: {
       violations?: unknown
       hasClearViolation?: unknown
       setsLoad?: unknown
+      asksForBigWeek?: unknown
+      requestedDates?: unknown
+      asksForLongRun?: unknown
       wantsLess?: unknown
       requestedSports?: unknown
     }>(
@@ -326,6 +363,9 @@ ${days}`,
       violations,
       hasClearViolation: violations.length > 0 && result?.hasClearViolation === true,
       setsLoad: result?.setsLoad === true,
+      asksForBigWeek: result?.asksForBigWeek === true,
+      requestedDates: Array.isArray(result?.requestedDates) ? result.requestedDates : [],
+      asksForLongRun: result?.asksForLongRun === true,
       wantsLess: result?.wantsLess !== false,
       requestedSports: Array.isArray(result?.requestedSports) ? result.requestedSports : []
     }
@@ -1132,10 +1172,10 @@ No active goals set. Plan for general fitness maintenance and improvement.
   const limitTexts: string[] = []
   if (weekLimits.maxMinutes && weekLimits.maxTss) {
     const { lockedMinutes, lockedTss } = loadOfLocked(anchoredSessions)
-    const left = (limit: number, locked: number, extra: number) =>
-      Math.max(0, limit - locked - countExtraLoad(limit, locked, extra))
+    const left = (limit: number, locked: number, extra: number, reserve: number) =>
+      Math.max(0, limit - locked - countExtraToLimit(limit, locked, extra, reserve))
     limitTexts.push(
-      `all new sessions together stay below ${left(weekLimits.maxMinutes, lockedMinutes, extraTraining.minutes)} minutes and ${left(weekLimits.maxTss, lockedTss, extraTraining.tss)} TSS`
+      `all new sessions together stay below ${left(weekLimits.maxMinutes, lockedMinutes, extraTraining.minutes, LIMIT_RESERVE.minutes)} minutes and ${left(weekLimits.maxTss, lockedTss, extraTraining.tss, LIMIT_RESERVE.tss)} TSS`
     )
   }
   if (weekLimits.maxRunMinutes && sports.includes('Run')) {
@@ -1379,17 +1419,20 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   ): WeekVolumeTarget => ({
     ...target,
     ...locked,
-    extraMinutes: countExtraLoad(
-      target.volumeTargetMinutes || (target.maxMinutes ?? null),
-      locked.lockedMinutes,
-      extra.minutes
-    ),
-    extraTss: countExtraLoad(
-      target.tssTarget || (target.maxTss ?? null),
-      locked.lockedTss,
-      extra.tss
-    )
+    extraMinutes: target.maxMinutes
+      ? countExtraToLimit(
+          target.maxMinutes,
+          locked.lockedMinutes,
+          extra.minutes,
+          LIMIT_RESERVE.minutes
+        )
+      : countExtraLoad(target.volumeTargetMinutes, locked.lockedMinutes, extra.minutes),
+    extraTss: target.maxTss
+      ? countExtraToLimit(target.maxTss, locked.lockedTss, extra.tss, LIMIT_RESERVE.tss)
+      : countExtraLoad(target.tssTarget ?? null, locked.lockedTss, extra.tss)
   })
+  /** What the instructions change about the limits, once they are read. */
+  const wishes: Partial<WeekVolumeTarget> = {}
   const toWeekTargets = (minutes: number | null, tss: number | null): WeekVolumeTarget[] => [
     withTakenLoad(
       {
@@ -1398,7 +1441,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         tssTarget: tss,
         allowedDaysOfWeek: freeDaysOfWeek,
         allowsRest,
-        ...weekLimits
+        ...weekLimits,
+        ...wishes
       },
       loadOfLocked(anchoredSessions),
       extraTraining
@@ -1472,14 +1516,18 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   let breaksInstructions = instructionCheck.hasClearViolation
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
   if (instructionCheck.setsLoad) {
-    Object.assign(weekTargets[0]!, {
-      volumeTargetMinutes: null,
-      tssTarget: null,
-      maxMinutes: undefined,
-      maxTss: undefined,
-      maxRunMinutes: undefined
-    })
+    weekTargets[0]!.volumeTargetMinutes = null
+    weekTargets[0]!.tssTarget = null
   }
+  // The limits only make way for a wish that is about them.
+  if (instructionCheck.asksForBigWeek) {
+    Object.assign(wishes, { maxMinutes: undefined, maxTss: undefined })
+  }
+  if (instructionCheck.asksForLongRun) wishes.maxRunMinutes = undefined
+  wishes.requestedDaysOfWeek = freeDays
+    .filter((date) => instructionCheck.requestedDates.includes(date))
+    .map((date) => new Date(date).getUTCDay())
+  Object.assign(weekTargets[0]!, wishes)
 
   const isOffPlan = (d: any) =>
     planSports !== null &&
