@@ -174,10 +174,16 @@ describe('start times without slots and for today (CW-1521)', () => {
     ['no time when the day is too short', [], '07:00', '22:30', 60, null],
     ['a later slot', [slot('07:00', 60), slot('19:00', 60)], '07:00', '17:00', 60, '19:00'],
     ['the rest of a slot', [slot('17:00', 180)], '17:00', '17:00', 60, '18:00'],
-    ['no time in a slot that ends with the day', [slot('21:00', 180)], null, '22:30', 60, null]
+    ['no time in a slot that ends with the day', [slot('21:00', 180)], null, '22:30', 60, null],
+    ['no time for a later default that runs past midnight', [], '23:30', '22:10', 60, null]
   ])('takes %s', (_name, slots, defaultTime, now, minutes, expected) => {
     const pick = picker(slots, defaultTime, [], `2027-01-05T${now}:00Z`)
     expect(pick(date, 'Run', minutes * 60)).toBe(expected)
+  })
+
+  it('counts a started minute as taken', () => {
+    const booked = [{ date, startTime: '07:00', durationSec: 3620 }]
+    expect(picker([], '08:00', booked)(date, 'Run', 1800)).not.toBe('08:00')
   })
 
   it('leaves the other days and explicit times alone', () => {

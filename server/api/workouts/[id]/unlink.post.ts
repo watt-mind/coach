@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-fueling'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { publishLinkEvents, unlinkFromPlan } from '../../../utils/planned-workout-linking'
@@ -107,6 +108,12 @@ export default defineEventHandler(async (event) => {
     try {
       if (await isNutritionTrackingEnabled(userId)) {
         await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
+        await refreshReopenedPlanDay(
+          userId,
+          unlinked.plannedWorkoutId,
+          workout.date,
+          'WorkoutUnlink'
+        )
       }
     } catch (err) {
       console.error('[WorkoutUnlink] Failed to trigger regeneration:', err)

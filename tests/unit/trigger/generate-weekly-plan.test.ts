@@ -1339,6 +1339,16 @@ describe('generateWeeklyPlan task', () => {
         })
       })
 
+      it('keeps a session the athlete removed from the plan meanwhile', async () => {
+        const removed = { ...session('removed', '2026-03-17'), trainingWeekId: 'week-1' as any }
+        onCalendar([removed])
+        const { deletes } = await run(() => {
+          removed.trainingWeekId = null
+        })
+
+        expect(deletes('removed')).toBe(false)
+      })
+
       it('keeps a session the athlete moved to another day', async () => {
         const moved = session('moved', '2026-03-17')
         onCalendar([moved])

@@ -81,6 +81,16 @@ describe('GET /api/stats/monthly-comparison', () => {
     )
   })
 
+  it('leaves skipped sessions out of the planned training', async () => {
+    await (
+      await getHandler()
+    )({ query: {} } as any)
+
+    expect(prismaMock.plannedWorkout.findMany.mock.calls[0]![0].where.completionStatus).toEqual({
+      not: 'SKIPPED'
+    })
+  })
+
   it('counts races, which are in the completed totals as well', async () => {
     await (
       await getHandler()
@@ -248,7 +258,8 @@ describe('GET /api/stats/monthly-comparison', () => {
             gte: new Date('2026-11-01T00:00:00Z'),
             lte: new Date('2026-11-30T00:00:00Z')
           },
-          ...PLANNED_LOAD_WHERE
+          ...PLANNED_LOAD_WHERE,
+          completionStatus: { not: 'SKIPPED' }
         }
       })
     )

@@ -1,6 +1,7 @@
 import { DEFAULT_TIMEZONE, getStartOfDayUTC, getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
+import { refreshDaysMovedByTimezone } from '../nutrition/timezone-change'
 import { roundToTwoDecimals } from '../number'
 import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -238,6 +239,14 @@ export const profileUpdateService = {
     const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
     if (timezoneChanged && !isRecalculated) {
       await athleteMetricsService.updateFuelingPlans(userId, true)
+    }
+    // Past days are not part of that
+    if (timezoneChanged) {
+      await refreshDaysMovedByTimezone(
+        userId,
+        currentUser?.timezone || DEFAULT_TIMEZONE,
+        fields.timezone || DEFAULT_TIMEZONE
+      )
     }
   },
 

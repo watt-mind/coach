@@ -38,6 +38,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     trainingAvailability: { findMany: vi.fn().mockResolvedValue([]) },
     weeklyTrainingPlan: { findFirst: vi.fn().mockResolvedValue(null) },
+    trainingPlan: { findFirst: vi.fn() },
     integration: { findUnique: vi.fn().mockResolvedValue(null) },
     calendarNote: { findMany: vi.fn().mockResolvedValue([]) },
     athleteJourneyEvent: { findMany: vi.fn().mockResolvedValue([]) }

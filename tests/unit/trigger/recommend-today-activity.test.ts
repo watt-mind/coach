@@ -42,6 +42,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
+    trainingPlan: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
     activityRecommendation: { update: vi.fn(), findFirst: vi.fn() },
     userNotification: { findFirst: vi.fn() }

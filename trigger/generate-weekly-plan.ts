@@ -352,6 +352,7 @@ const WEEK_WORKOUT_FIELDS = {
   startTime: true,
   managedBy: true,
   category: true,
+  trainingWeekId: true,
   ...SETTLED_FIELDS
 } satisfies Prisma.PlannedWorkoutSelect
 
@@ -1870,8 +1871,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const isChangedMeanwhile = (w: ExistingWorkout) => {
         if (w.managedBy === 'USER') return false
         const seen = existingPlannedWorkouts.find(({ id }) => id === w.id)
+        // Moved, or taken out of the plan: then the athlete keeps it.
         return seen
-          ? seen.date.getTime() !== w.date.getTime()
+          ? seen.date.getTime() !== w.date.getTime() || seen.trainingWeekId !== w.trainingWeekId
           : !isGeneratedFor(w, formatDateUTC(w.date))
       }
       const raceIds = await findRaceIds(

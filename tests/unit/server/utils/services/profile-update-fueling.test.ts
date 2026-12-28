@@ -8,6 +8,9 @@ const { findUnique, update, updateFuelingPlans, follow } = vi.hoisted(() => ({
   follow: vi.fn(async (_userId: string, write: () => Promise<unknown>) => write())
 }))
 
+vi.mock('../../../../../server/utils/nutrition/timezone-change', () => ({
+  refreshDaysMovedByTimezone: vi.fn()
+}))
 vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique } } }))
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { update }

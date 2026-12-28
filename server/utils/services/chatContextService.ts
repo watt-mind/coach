@@ -9,7 +9,7 @@ import {
 } from '../../../shared/training-load'
 import { describeGoalRaces, goalContextText, goalRaces } from '../event-schedule'
 import { prisma } from '../db'
-import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { readCurrentPlan } from '../plans/live-week'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
   getUserLocalDate,
@@ -193,7 +193,7 @@ export async function buildAthleteContext(
     journeyEvents,
     plannedWorkouts,
     lastPlannedWorkout,
-    latestWeeklyPlan,
+    planState,
     trainingContext
   ] = await Promise.all([
     readinessScale === 'HRV4TRAINING'
@@ -336,7 +336,7 @@ export async function buildAthleteContext(
       orderBy: { date: 'desc' },
       select: { date: true }
     }),
-    findWeeklyPlan(userId, todayDate),
+    readCurrentPlan(userId, todayDate),
     generateTrainingContext(userId, fourteenDaysStart, getEndOfDayUTC(userTimezone), {
       includeZones: false, // Skip expensive zone calculation for chat context
       period: 'Last 14 Days',
@@ -679,26 +679,29 @@ export async function buildAthleteContext(
   athleteContext += '\n\n## Training Plan & Schedule\n'
 
   // Current Training Plan
-  const { plan: weeklyPlan, isCurrent } = latestWeeklyPlan
-  const currentPlan = isCurrent ? weeklyPlan : null
-  if (currentPlan) {
-    athleteContext += `\n### Current Training Plan\n`
-    athleteContext += `- **Week**: ${formatDateUTC(currentPlan.weekStartDate)} - ${formatDateUTC(currentPlan.weekEndDate)}\n`
-    athleteContext += `- **Status**: ${currentPlan.status}\n`
-    if (currentPlan.totalTSS)
-      athleteContext += `- **Weekly TSS Target**: ${Math.round(currentPlan.totalTSS)}\n`
-    if (currentPlan.workoutCount)
-      athleteContext += `- **Workouts Planned**: ${currentPlan.workoutCount}\n`
-    if (currentPlan.totalDuration)
-      athleteContext += `- **Total Duration**: ${Math.round(currentPlan.totalDuration / 60)} minutes\n`
-    if (currentPlan.notes) athleteContext += `- **Notes**: ${currentPlan.notes}\n`
-    if (currentPlan.createdAt) {
-      athleteContext += `\n*Plan generated: ${formatUserDate(currentPlan.createdAt, userTimezone)}*\n`
+  const { weeklyPlan, endedWeeklyPlan, trainingPlan, trainingBlock, trainingWeek, week } = planState
+  athleteContext += `\n### Current Training Plan\n`
+  if (week) {
+    if (trainingPlan?.name) athleteContext += `- **Plan**: ${trainingPlan.name}\n`
+    if (trainingBlock && trainingWeek) {
+      athleteContext += `- **Block**: ${trainingBlock.name} (week ${trainingWeek.weekNumber} of ${trainingBlock.durationWeeks}, focus ${trainingWeek.focusLabel || trainingWeek.focus || trainingBlock.primaryFocus})\n`
+    }
+    athleteContext += `- **Week**: ${formatDateUTC(week.weekStartDate)} - ${formatDateUTC(week.weekEndDate)}\n`
+    athleteContext += `- **Status**: ${weeklyPlan?.status ?? trainingPlan?.status}\n`
+    if (week.targetTss) athleteContext += `- **Weekly TSS Target**: ${Math.round(week.targetTss)}\n`
+    if (week.targetMinutes)
+      athleteContext += `- **Weekly Volume Target**: ${week.targetMinutes} minutes\n`
+    athleteContext += `- **Scheduled Now** (without skipped sessions): ${week.workoutCount} workouts, ${week.totalMinutes} minutes, ${week.totalTss} TSS\n`
+    if (weeklyPlan?.notes) athleteContext += `- **Notes**: ${weeklyPlan.notes}\n`
+    if (weeklyPlan?.createdAt) {
+      athleteContext += `\n*Plan generated: ${formatUserDate(weeklyPlan.createdAt, userTimezone)}*\n`
     }
   } else {
-    athleteContext += '\n### Current Training Plan\nNo active training plan\n'
-    if (weeklyPlan) {
-      athleteContext += `The last weekly plan has ended: ${formatDateUTC(weeklyPlan.weekStartDate)} - ${formatDateUTC(weeklyPlan.weekEndDate)}\n`
+    athleteContext += trainingPlan
+      ? `Active training plan${trainingPlan.name ? ` "${trainingPlan.name}"` : ''}, but none of its weeks covers today\n`
+      : 'No active training plan\n'
+    if (endedWeeklyPlan) {
+      athleteContext += `The last weekly plan has ended: ${formatDateUTC(endedWeeklyPlan.weekStartDate)} - ${formatDateUTC(endedWeeklyPlan.weekEndDate)}\n`
     }
   }
 

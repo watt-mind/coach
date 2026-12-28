@@ -18,6 +18,7 @@ vi.mock('../../../../server/utils/db', () => ({
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
     trainingAvailability: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
+    trainingPlan: { findFirst: vi.fn() },
     nutrition: { findMany: vi.fn() },
     wellness: { findMany: vi.fn() },
     integration: { findUnique: vi.fn() },

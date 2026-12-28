@@ -185,7 +185,9 @@ export const nutritionRepository = {
           { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
           { aiAnalysisStatus: 'QUOTA_EXCEEDED' },
-          { aiAnalysisStatus: 'OUTDATED' }
+          { aiAnalysisStatus: 'OUTDATED' },
+          // Can have got notes or training since; the caller leaves out the still empty ones
+          { aiAnalysisStatus: 'SKIPPED_EMPTY' }
         ]
       },
       select: {

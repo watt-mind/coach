@@ -10,7 +10,10 @@ import {
   pbDetectionService,
   type ClearedBackfillMarker
 } from '../../utils/services/pbDetectionService'
-import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
+import {
+  refreshCompletedDays,
+  refreshReopenedPlanDay
+} from '../../utils/nutrition/refresh-stored-fueling'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
@@ -84,6 +87,7 @@ export default defineEventHandler(async (event) => {
     let promotedDate: Date | undefined
     let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
+    let reopenedPlanId: string | null = null
     await prisma.$transaction(async (tx) => {
       recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
         promotedId = promoted
@@ -102,6 +106,7 @@ export default defineEventHandler(async (event) => {
         where: { id }
       })
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
+      reopenedPlanId = plannedWorkoutId
       if (pbTypes.length > 0 || promotedId) {
         clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
       }
@@ -136,6 +141,9 @@ export default defineEventHandler(async (event) => {
     try {
       if (await isNutritionTrackingEnabled(userId)) {
         await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
+        if (reopenedPlanId) {
+          await refreshReopenedPlanDay(userId, reopenedPlanId, workout.date, 'WorkoutDelete')
+        }
       }
     } catch (err) {
       console.error('[WorkoutDelete] Failed to trigger regeneration:', err)

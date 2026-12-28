@@ -1,4 +1,5 @@
 import { toSleepHours } from '../shared/sleep-quality'
+import { readCurrentPlan } from '../server/utils/plans/live-week'
 import {
   dailyRecommendationCopy,
   dailyRecommendationLocale
@@ -622,22 +623,7 @@ export async function runRecommendTodayActivity(
       }),
 
       // Current active training plan
-      prisma.weeklyTrainingPlan.findFirst({
-        where: {
-          userId,
-          status: 'ACTIVE',
-          weekStartDate: {
-            lte: today
-          },
-          weekEndDate: {
-            gte: today
-          }
-        },
-        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
-        select: {
-          planJson: true
-        }
-      }),
+      readCurrentPlan(userId, today),
 
       // Upcoming Events (next 14 days)
       prisma.event.findMany({
@@ -876,12 +862,17 @@ ${activeGoals
 
     // Build plan context
     let planContext = ''
-    if (currentPlan) {
-      const plan = currentPlan.planJson as any
+    if (currentPlan.week) {
+      const { week, weeklyPlan, trainingWeek } = currentPlan
+      const focus =
+        (weeklyPlan?.planJson as any)?.weekSummary ||
+        trainingWeek?.focusLabel ||
+        trainingWeek?.focus
       planContext = `
 CURRENT TRAINING PLAN:
-- Weekly Focus: ${plan.weekSummary || 'Not specified'}
-- Planned TSS: ${plan.totalTSS || 'Unknown'}
+- Weekly Focus: ${focus || 'Not specified'}
+- Week TSS Target: ${week.targetTss ? Math.round(week.targetTss) : 'Unknown'}
+- Scheduled This Week: ${week.workoutCount} workouts, ${week.totalTss} TSS
 `
     }
 
