@@ -1193,7 +1193,7 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
-  if (body.tss === 0 && body.structuredWorkout === undefined) {
+  if (body.tss === 0 && existing.tss !== 0 && body.structuredWorkout === undefined) {
     const structure = changes.structuredWorkout ?? existing.structuredWorkout
     if (hasRenderableStructure(structure)) {
       changes.structuredWorkout = markHandSetLoad(structure, true)
