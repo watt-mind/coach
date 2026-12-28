@@ -151,6 +151,7 @@
   })
 
   const toast = useToast()
+  const { serverError } = useServerMessage()
   const { getUserLocalDate } = useFormat()
   const step = ref<'filter' | 'confirm'>('filter')
   const previewing = ref(false)
@@ -228,7 +229,7 @@
       if (!isLatest()) return
       toast.add({
         title: t.value('bulk_delete_preview_failed'),
-        description: err.message || t.value('bulk_delete_preview_failed_desc'),
+        description: serverError(err) || t.value('bulk_delete_preview_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -269,7 +270,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('bulk_delete_failed'),
-        description: err.message || t.value('bulk_delete_failed_desc'),
+        description: serverError(err) || t.value('bulk_delete_failed_desc'),
         color: 'error'
       })
     } finally {
