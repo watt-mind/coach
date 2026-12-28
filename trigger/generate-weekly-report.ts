@@ -36,13 +36,13 @@ import {
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
 import { withRecordFigures } from '../server/utils/report-records'
-import { BACKGROUND_AI_RETRY, willRetryTask } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import {
   assertReportHasContent,
-  failReportAttempt,
-  startReportAttempt,
+  getFailedAttemptStatus,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { coachNotice } from '../server/utils/coach-notices'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
@@ -174,17 +174,30 @@ export const generateWeeklyReportTask = task({
       return { success: true, skipped: true, reason: 'TURNED_OFF' }
     }
 
-    // Update report status
-    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+    const report = await prisma.report.findUnique({
+      where: { id: reportId },
+      select: { dateRangeEnd: true, updatedAt: true }
+    })
+    if (!report) return SUPERSEDED_RUN_RESULT
+
+    // A worker can resume while its replacement is still processing the same report.
+    const retry = isRetryAttempt(context)
+    const updatedAt = new Date(Math.max(Date.now(), report.updatedAt.getTime() + 1))
+    const claim = await prisma.report.updateMany({
+      where: {
+        id: reportId,
+        updatedAt: report.updatedAt,
+        status: retry ? { not: 'COMPLETED' } : { in: ['PENDING', 'QUEUED'] }
+      },
+      data: { status: 'PROCESSING', updatedAt }
+    })
+    if (!claim.count) return SUPERSEDED_RUN_RESULT
+    const owned = { id: reportId, status: 'PROCESSING', updatedAt }
+    if (retry) await releaseReportUsage(reportId)
 
     try {
-      // The day the report was requested on and the six days before it, in the athlete's timezone.
-      // The run may start after midnight, when "today" is another day.
-      const [timezone, report] = await Promise.all([
-        payload.timezone ?? getUserTimezone(userId),
-        prisma.report.findUnique({ where: { id: reportId }, select: { dateRangeEnd: true } })
-      ])
-      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const timezone = payload.timezone ?? (await getUserTimezone(userId))
+      const requestedAt = report.dateRangeEnd
       const startDate = getStartOfDaysAgoUTC(timezone, 6, requestedAt)
       const endDate = getEndOfDayUTC(timezone, requestedAt)
       // Wellness is stored per day, at UTC midnight
@@ -244,10 +257,10 @@ export const generateWeeklyReportTask = task({
         logger.warn('No workout data available for analysis', { userId, startDate })
 
         // Nobody asked for an automatic report, so it leaves no failed one behind.
-        if (automatic) await prisma.report.deleteMany({ where: { id: reportId } })
-        else {
-          await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
-        }
+        const result = automatic
+          ? await prisma.report.deleteMany({ where: owned })
+          : await prisma.report.updateMany({ where: owned, data: { status: 'FAILED' } })
+        if (!result.count) return SUPERSEDED_RUN_RESULT
 
         return {
           success: false,
@@ -392,10 +405,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
       if (dataCutoff) analysisJson.data_cutoff = dataCutoff.toISOString()
 
       // Save report with JSON structure, scores, and link workouts
-      await prisma.$transaction(async (tx) => {
-        // Update the report with scores and explanations
-        await tx.report.update({
-          where: { id: reportId },
+      const saved = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.report.updateMany({
+          where: owned,
           data: {
             status: 'COMPLETED',
             analysisJson: withRecordFigures(analysisJson, { workouts, timezone }) as any,
@@ -417,6 +429,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           }
         })
 
+        if (!count) return false
+
         // Link the workouts to the report
         await tx.reportWorkout.createMany({
           data: workouts.map((workout) => ({
@@ -424,7 +438,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
             workoutId: workout.id
           }))
         })
+        return true
       })
+      if (!saved) return SUPERSEDED_RUN_RESULT
 
       logger.log('Report saved to database with workout links', {
         workoutsLinked: workouts.length
@@ -438,14 +454,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         userId
       }
     } catch (error) {
+      const status = getFailedAttemptStatus(error, context)
+      const result =
+        automatic && status === 'FAILED'
+          ? await prisma.report.deleteMany({ where: owned })
+          : await prisma.report.updateMany({ where: owned, data: { status } })
+      if (!result.count) return SUPERSEDED_RUN_RESULT
+      if (!automatic || status !== 'FAILED') await releaseReportUsage(reportId)
       logger.error('Error generating report', { error })
-
-      if (automatic && !willRetryTask(error, context)) {
-        await prisma.report.deleteMany({ where: { id: reportId } })
-      } else {
-        await failReportAttempt(reportId, error, context)
-      }
-
       throw error
     }
   }
