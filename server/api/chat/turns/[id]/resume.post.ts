@@ -50,18 +50,16 @@ export default defineEventHandler(async (event) => {
     // The history ends at the question, so the question has to name what this answer, or an earlier
     // attempt, already saved.
     const changes = await findKeptChanges(tx, { lineageId: turn.lineageId })
-    if (changes.length > 0) {
-      const question = await tx.chatMessage.findUnique({
+    const question = await tx.chatMessage.findUnique({
+      where: { id: turn.userMessageId },
+      select: { content: true, metadata: true }
+    })
+    if (changes.length > 0 && question) {
+      const metadata = getJsonObject(question.metadata) || {}
+      await tx.chatMessage.update({
         where: { id: turn.userMessageId },
-        select: { metadata: true }
+        data: { metadata: keepChanges(metadata, changes, []) }
       })
-      if (question) {
-        const metadata = getJsonObject(question.metadata) || {}
-        await tx.chatMessage.update({
-          where: { id: turn.userMessageId },
-          data: { metadata: keepChanges(metadata, changes, []) }
-        })
-      }
     }
     const rebuiltMessages = await chatTurnService.buildStableRequestMessages(
       turn.roomId,
@@ -80,6 +78,8 @@ export default defineEventHandler(async (event) => {
         metadata: {
           request: {
             ...requestSnapshot,
+            // The question may have been edited since
+            ...(requestSnapshot.content && question?.content && { content: question.content }),
             messages: rebuiltMessages,
             lastMessageId: requestSnapshot.lastMessageId || turn.userMessageId
           }

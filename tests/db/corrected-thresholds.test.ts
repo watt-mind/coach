@@ -5,6 +5,7 @@ import { workoutRepository } from '../../server/utils/repositories/workoutReposi
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 import wipe from '../../server/api/profile/synced-activities.delete'
+import { queueThresholdUpdateEmail } from '../../server/utils/workout-insight-email'
 
 vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
@@ -53,6 +54,7 @@ const addRide = (id: string, source = 'intervals') =>
 
 const clear = () => prisma.user.deleteMany({ where: { id: userId } })
 beforeEach(async () => {
+  vi.mocked(queueThresholdUpdateEmail).mockClear()
   await clear()
   await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ftp: 240 } })
   await prisma.sportSettings.create({
@@ -61,6 +63,7 @@ beforeEach(async () => {
   await addRide('faulty')
   await record('faulty', 300)
   await thresholdDetectionService.detectThresholdIncreases('faulty')
+  vi.mocked(queueThresholdUpdateEmail).mockClear()
 })
 afterAll(async () => {
   await clear()
@@ -105,6 +108,41 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
     expect(await milestones()).toEqual([257])
     expect(await accept()).toMatchObject({ success: true })
   })
+
+  it('keeps the accepted value and withdraws a later one that is disproved', async () => {
+    expect(await accept()).toMatchObject({ success: true })
+    await record('faulty', 320)
+    expect(await milestones()).toEqual([285, 304])
+    await record('faulty', 300)
+    expect([await cards(), await milestones()]).toEqual([[['COMPLETED', 285]], [285]])
+  })
+
+  it.each([
+    ['recent', 1, [['ACTIVE', 285]]],
+    ['old', 40, []]
+  ])(
+    'is found when the power of a %s analyzed ride is corrected',
+    async (_name, daysAgo, found) => {
+      await clear()
+      await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ftp: 250 } })
+      await addRide('weak')
+      await record('weak', 240)
+      await prisma.workout.update({
+        where: { id: 'weak' },
+        data: {
+          aiAnalysisStatus: 'COMPLETED',
+          date: new Date(Date.now() - daysAgo * 86_400_000)
+        }
+      })
+      await record('weak', 240)
+      expect(await cards()).toEqual([])
+
+      await record('weak', 300)
+
+      expect(await cards()).toEqual(found)
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+    }
+  )
 
   it('cannot be accepted when the correction was not noticed', async () => {
     await prisma.workoutStreamV2.update({

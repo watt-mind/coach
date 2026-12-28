@@ -12,6 +12,7 @@ import {
   disprovesThreshold,
   hasCompleteChannel,
   improvesThreshold,
+  isCheckedAfterAnalysis,
   isCoarseRecording,
   type ShownThresholds,
   THRESHOLD_METRICS,
@@ -46,8 +47,13 @@ import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
  */
 export const THRESHOLD_PACE_PEAK_DURATION_SEC = 2400
 
-/** As far back as the automatic analysis looks. */
-const LATE_STREAMS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+/** The samples that each threshold is read from. */
+const METRIC_CHANNELS: Record<ThresholdMetric, string> = {
+  LTHR: 'heartrate',
+  FTP: 'watts',
+  MAX_HR: 'heartrate',
+  THRESHOLD_PACE: 'velocity'
+}
 
 /** The length of the effort that each threshold is read from. A max HR is a single peak. */
 const PEAK_DURATION_MINUTES = {
@@ -533,16 +539,40 @@ async function lockDetectedWorkout(
 
 /**
  * Makes room for new values of an analysis that runs again. A threshold the athlete has accepted is
- * not detected a second time, so its row must stay when nothing replaces it.
+ * not detected a second time, so its row must stay, unless the new value is the same.
  */
 async function deleteDetectedMetrics(
   tx: Prisma.TransactionClient,
   userId: string,
   workoutId: string,
-  types: string[]
+  types: string[],
+  newValue?: number
 ) {
+  const accepted =
+    newValue === undefined
+      ? []
+      : await tx.recommendation.findMany({
+          where: {
+            userId,
+            sourceType: 'workout',
+            status: 'COMPLETED',
+            metric: { in: types },
+            history: { path: ['workoutId'], equals: workoutId }
+          },
+          select: { metric: true, history: true }
+        })
+  const kept = (accepted ?? []).flatMap(({ metric, history }) => {
+    const value = Number((history as { newValue?: unknown } | null)?.newValue)
+    return metric && value && value !== newValue ? [{ type: metric, value }] : []
+  })
   await tx.metricHistory.deleteMany({
-    where: { userId, workoutId, source: 'AUTOMATIC', type: { in: types } }
+    where: {
+      userId,
+      workoutId,
+      source: 'AUTOMATIC',
+      type: { in: types },
+      ...(kept.length > 0 && { NOT: { OR: kept } })
+    }
   })
 }
 
@@ -1143,9 +1173,7 @@ export const thresholdDetectionService = {
 
   /**
    * For a workout that just got its first heart rate, power or speed: an analysis that finished
-   * before found no thresholds in it. One that is still to finish looks for them itself. An effort
-   * from before the days that are analyzed automatically says little about the athlete of today.
-   * Never throws.
+   * before found no thresholds in it. Never throws.
    */
   async detectFromLateStreams(workoutId: string): Promise<void> {
     try {
@@ -1153,9 +1181,7 @@ export const thresholdDetectionService = {
         where: { id: workoutId },
         select: { aiAnalysisStatus: true, date: true }
       })
-      // The first power of a recording marks a finished analysis as outdated
-      if (!workout || !['COMPLETED', 'OUTDATED'].includes(workout.aiAnalysisStatus ?? '')) return
-      if (Date.now() - workout.date.getTime() > LATE_STREAMS_MAX_AGE_MS) return
+      if (!isCheckedAfterAnalysis(workout)) return
       await this.detectThresholdIncreases(workoutId)
     } catch (error) {
       console.error('[ThresholdDetection] Failed to check a late recording', { workoutId, error })
@@ -1195,16 +1221,28 @@ export const thresholdDetectionService = {
 
   /**
    * After the recording of a workout was saved again with other data: takes back the thresholds
-   * detected in it that it no longer shows, and offers what it shows now. Sends no messages, because the athlete knows
-   * the effort. Never throws.
+   * detected in it that it no longer shows, and offers what it shows now. `changed` names the
+   * samples that differ: after a finished analysis they can show a threshold for the first time.
+   * Sends no messages, because the athlete knows the effort. Never throws.
    */
-  async recheckAfterCorrection(workoutId: string): Promise<void> {
+  async recheckAfterCorrection(workoutId: string, changed: string[] = []): Promise<void> {
     try {
       const detected = await globalPrisma.metricHistory.findMany({
         where: { workoutId, source: 'AUTOMATIC', type: { in: THRESHOLD_METRICS } },
         select: { userId: true, type: true, value: true }
       })
-      const userId = detected[0]?.userId
+      const workout = await globalPrisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { userId: true, aiAnalysisStatus: true, date: true }
+      })
+      const unseen = isCheckedAfterAnalysis(workout)
+        ? THRESHOLD_METRICS.filter(
+            (metric) =>
+              !detected.some(({ type }) => type === metric) &&
+              (changed.includes('time') || changed.includes(METRIC_CHANNELS[metric]))
+          )
+        : []
+      const userId = detected[0]?.userId ?? (unseen.length > 0 ? workout?.userId : undefined)
       if (!userId) return
       const read = await this.readShownThresholds(userId, workoutId)
       if (!read) return
@@ -1220,9 +1258,8 @@ export const thresholdDetectionService = {
           await withdrawDetectedThresholds(tx, userId, [workoutId], lost)
         }, USER_LOCK_TRANSACTION)
       }
-      if (lost.length + raised.length > 0) {
-        await this.recommendQuietly(read.workout, new Set([...lost, ...raised]))
-      }
+      const metrics = new Set([...lost, ...raised, ...unseen])
+      if (metrics.size > 0) await this.recommendQuietly(read.workout, metrics)
     } catch (error) {
       console.error('[ThresholdDetection] Failed to check a corrected recording', {
         workoutId,
@@ -1379,7 +1416,7 @@ export const thresholdDetectionService = {
         }
 
         // Always log to history table for permanent record
-        await deleteDetectedMetrics(tx, userId, workoutId, [metric])
+        await deleteDetectedMetrics(tx, userId, workoutId, [metric], newValue)
         await tx.metricHistory.create({
           data: {
             userId,

@@ -14,6 +14,25 @@ const isStronger = (metric: string, a: number, b: number, slack: number) =>
   // A pace gets stronger as it gets lower.
   metric === 'THRESHOLD_PACE' ? a < b - slack : a > b + slack
 
+/** As far back as the automatic analysis looks. */
+const LATE_STREAMS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * Whether thresholds are still to be looked for when the recording changes after the analysis. One
+ * that is still to finish looks for them itself. An effort from before the days that are analyzed
+ * automatically says little about the athlete of today.
+ */
+export function isCheckedAfterAnalysis(
+  workout: { aiAnalysisStatus: string | null; date: Date } | null | undefined
+) {
+  // The first power of a recording marks a finished analysis as outdated
+  return (
+    !!workout &&
+    ['COMPLETED', 'OUTDATED'].includes(workout.aiAnalysisStatus ?? '') &&
+    Date.now() - workout.date.getTime() <= LATE_STREAMS_MAX_AGE_MS
+  )
+}
+
 export type ShownThresholds = {
   /** Null where the recording is too incomplete to tell. */
   values: Record<ThresholdMetric, number | null>
@@ -89,5 +108,6 @@ export async function withdrawDetectedThresholds(
         SELECT 1 FROM "Recommendation" AS accepted
         WHERE accepted."userId" = ${userId} AND accepted."sourceType" = 'workout'
           AND accepted."status" = 'COMPLETED' AND accepted."metric" = milestone."type"
-          AND accepted."history"->>'workoutId' = milestone."workoutId")`
+          AND accepted."history"->>'workoutId' = milestone."workoutId"
+          AND (accepted."history"->>'newValue')::double precision = milestone."value")`
 }

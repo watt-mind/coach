@@ -195,6 +195,48 @@ describe('approvals that are given after the data changed', () => {
     await expect(isRefusedAfter(toolName, args, change)).resolves.toBe(false)
   })
 
+  describe('a correction of a logged food', () => {
+    const bar = { id: 'food-9', name: 'Bar', amount: 1, unit: 'bar', calories: 200, carbs: 30 }
+    const args = (change: object) => ({
+      date,
+      meal_type: 'breakfast',
+      updates: [{ item_id: 'food-9', ...change }]
+    })
+    const changedTo = (values: object) => () => (db.day = { breakfast: [{ ...bar, ...values }] })
+    beforeEach(() => (db.day = { breakfast: [bar] }))
+
+    it.each([
+      [{ carbs: 32 }, { carbs: 35 }],
+      [{ protein: 25 }, { protein: 15 }],
+      [{ amount: 2 }, { carbs: 35 }],
+      [{ unit: 'g' }, { unit: 'piece' }]
+    ])('is refused for %o after the entry changed to %o', async (change, values) => {
+      expect(await isRefusedAfter('patch_nutrition_items', args(change), changedTo(values))).toBe(
+        true
+      )
+    })
+
+    it('runs for an unchanged entry, whatever a sync rounds differently', async () => {
+      const refused = await isRefusedAfter(
+        'patch_nutrition_items',
+        args({ carbs: 32 }),
+        changedTo({ carbs: 30.0000001, fiber: 4 })
+      )
+      expect(refused).toBe(false)
+    })
+
+    it('runs one that an earlier version prepared', async () => {
+      const target = [JSON.stringify(['food-9', 'Bar', 1, null, 200, 0, null])]
+      expect(
+        await refuseChangedTarget('user-1', {
+          toolName: 'patch_nutrition_items',
+          args: args({ carbs: 32 }),
+          targetHash: hashToolArgs(target)
+        })
+      ).toBeNull()
+    })
+  })
+
   describe('an entry named by its ID', () => {
     const pear = { ...banana, name: 'Pear' }
     const replaceFood = () => (db.day = { ...db.day, breakfast: [pear, oats] })

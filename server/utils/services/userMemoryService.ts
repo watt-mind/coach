@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type {
   Prisma,
   UserMemory,
@@ -269,7 +270,10 @@ type ReplacedFact = Pick<
   'content' | 'normalizedKey' | 'category' | 'confidence' | 'sensitive'
 > & { metadata: Prisma.InputJsonObject }
 
-/** The latest fact that this one replaced and that does not rest only on the removed messages. */
+/**
+ * The latest fact that this one replaced and that does not rest only on the removed messages. The
+ * facts that it had replaced in turn are cleared of those messages as well.
+ */
 function findReplacedFact(metadata: unknown, removedIds: Set<string>): ReplacedFact | null {
   const replaced = getJsonObject(metadata as Prisma.JsonValue)?.replacedFact as
     ReplacedFact | undefined
@@ -278,7 +282,20 @@ function findReplacedFact(metadata: unknown, removedIds: Set<string>): ReplacedF
   const remaining = sources.filter((id) => !removedIds.has(id))
   if (sources.length > 0 && remaining.length === 0)
     return findReplacedFact(replaced.metadata, removedIds)
-  return { ...replaced, metadata: { ...replaced.metadata, sourceMessageIds: remaining } }
+  return {
+    ...replaced,
+    metadata: {
+      ...withoutRemoved(replaced.metadata, removedIds),
+      sourceMessageIds: remaining
+    } as Prisma.InputJsonObject
+  }
+}
+
+/** The metadata without what its replacement history took from the removed messages. */
+function withoutRemoved(metadata: unknown, removedIds: Set<string>) {
+  const { replacedFact, ...rest } = getJsonObject(metadata as Prisma.JsonValue) ?? {}
+  const earlier = findReplacedFact(metadata, removedIds)
+  return { ...rest, ...(earlier && { replacedFact: earlier }) }
 }
 
 function visibleInRoom(roomId?: string | null): Prisma.UserMemoryWhereInput {
@@ -585,7 +602,17 @@ class UserMemoryService {
     for (const memory of memories) {
       const sources = sourceIdsOf(memory.metadata)
       const remaining = sources.filter((id) => !removedIds.has(id))
-      if (remaining.length === sources.length || !isUnconfirmedFact(memory)) continue
+      const metadata = withoutRemoved(memory.metadata, removedIds) as Prisma.InputJsonObject
+      if (remaining.length === sources.length || !isUnconfirmedFact(memory)) {
+        // What it replaced must not come back from a message that no longer says it
+        if (!isDeepStrictEqual(metadata, getJsonObject(memory.metadata) ?? {})) {
+          await tx.userMemory.update({
+            where: { id: memory.id },
+            data: { metadata, updatedAt: memory.updatedAt }
+          })
+        }
+        continue
+      }
       const isTakenBack = sources.some((id) => messageIds.includes(id))
       if (remaining.length === 0 && (isTakenBack || !isSafetyFact(memory))) {
         const replaced = findReplacedFact(memory.metadata, removedIds)
@@ -596,7 +623,7 @@ class UserMemoryService {
       await tx.userMemory.update({
         where: { id: memory.id },
         data: {
-          metadata: { ...getJsonObject(memory.metadata), sourceMessageIds: remaining },
+          metadata: { ...metadata, sourceMessageIds: remaining },
           // It drives the expiry of temporary memories.
           updatedAt: memory.updatedAt
         }

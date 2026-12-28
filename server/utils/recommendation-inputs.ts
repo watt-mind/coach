@@ -474,22 +474,19 @@ async function isTargetClosed(userId: string, analysisJson: unknown) {
   return closed > 0
 }
 
-/** Whether a session that the advice was made for left today or became another one. */
-async function hasOldSession(
+/** Whether a session that the advice was made for left today or became another one, or one came. */
+async function hasOtherSessions(
   userId: string,
   today: Date,
   run: PlanInputs,
   now: PlanInputs,
   acceptances: RecommendationAcceptance[]
 ) {
-  const isOther = Object.entries(run.today).some(([id, before]) => {
-    const after = now.today[id]
-    return (
-      after &&
-      !isSameSession(before, after) &&
-      !acceptances.some(
-        (accepted) => accepted.plannedWorkoutId === id && isSameSession(accepted.after, after)
-      )
+  const isOther = Object.entries(now.today).some(([id, after]) => {
+    const before = run.today[id]
+    if (before ? isSameSession(before, after) : after.type === 'Rest') return false
+    return !acceptances.some(
+      (accepted) => accepted.plannedWorkoutId === id && isSameSession(accepted.after, after)
     )
   })
   if (isOther) return true
@@ -506,7 +503,7 @@ async function hasOldSession(
  * The last recommendation that was started today, whether it was made from the data that is still the
  * latest, and how often a sync renewed the first one. `isMisleading` tells whether the last finished
  * advice should no longer be sent, also when a newer run has not finished: a race or a session that it
- * was made for is gone or changed, its session is done, a race within its taper was added, an illness or
+ * was made for is gone or changed, a session was added, its session is done, a race within its taper was added, an illness or
  * injury was entered or removed, or the athlete told of one or of fatigue in a check-in since.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
@@ -593,7 +590,7 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
     (!!advised.health && advised.health !== current.health) ||
     (!!advised.plan &&
       !hasUnknownChange &&
-      (await hasOldSession(userId, today, advised.plan, current.plan, acceptances)))
+      (await hasOtherSessions(userId, today, advised.plan, current.plan, acceptances)))
   return {
     current,
     lastRunId: run.id,
