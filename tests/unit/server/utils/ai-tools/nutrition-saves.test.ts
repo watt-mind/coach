@@ -171,3 +171,30 @@ it('rejects negative volume before looking up an identified drink', async () => 
   expect(read).not.toHaveBeenCalled()
   expect((tools.delete_hydration.inputSchema as any).safeParse(args).success).toBe(false)
 })
+
+describe('plain water stored without the mark of a drink', () => {
+  const water = { id: 'w', name: 'Water', water_ml: 500, calories: 0 }
+  const bar = { id: 'bar', name: 'Cereal bar', calories: 200 }
+  const coconut = { id: 'c', name: 'Coconut water', water_ml: 300, calories: 60 }
+
+  it('stays when the snacks are cleared', async () => {
+    read.mockResolvedValue({ id: 'day', snacks: [water, coconut, bar], calories: 260 })
+
+    await tools.delete_nutrition_item.execute!({ date, meal_type: 'snacks' }, {} as any)
+
+    expect(save.mock.calls[0]![2].snacks).toEqual([water])
+  })
+
+  it('goes when the hydration is cleared', async () => {
+    read.mockResolvedValue({
+      id: 'day',
+      snacks: [water, coconut],
+      calories: 60,
+      waterMl: 800
+    })
+
+    await tools.delete_hydration.execute!({ date }, {} as any)
+
+    expect(save.mock.calls[0]![2]).toMatchObject({ snacks: [coconut], waterMl: 300 })
+  })
+})

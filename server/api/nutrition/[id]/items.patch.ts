@@ -8,6 +8,7 @@ import { z } from 'zod/v3'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import {
+  isPlainWater,
   normalizeFluidFields,
   recalculateTotalsAfterItemChange
 } from '../../../utils/nutrition/totals'
@@ -241,6 +242,8 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       logged_at: loggedAt,
       id: item.id || crypto.randomUUID(),
       source: 'manual',
+      // Water logged here comes on top of what a food app reports
+      ...(isPlainWater(item) ? { addsToSyncedTotal: true } : {}),
       // Keeps the food in that meal, also when it was eaten around a session
       ...(mealChosen ? { mealChosen: true } : {})
     })

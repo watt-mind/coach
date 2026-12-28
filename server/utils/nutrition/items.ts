@@ -47,6 +47,8 @@ const REPLACED_FIELDS = [
   'entryType',
   'setsHydrationTotal',
   'addsToSyncedTotal',
+  // What an app sent for the old food
+  'uploadedAs',
   // The product of an import. Its identity stays, so that the next sync knows what was replaced.
   'product_id',
   'product_name',
@@ -236,6 +238,28 @@ function applyFields(
   }
 
   return normalizeFluidFields(merged)
+}
+
+const UPLOAD_NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar']
+
+/**
+ * A food that an app sends again under its ID. `uploadedAs` holds what the app sent before, so only
+ * what the app has changed since is applied, and edits made here stay. Null when nothing changed.
+ */
+export function applyUploadCorrection(stored: Record<string, any>, sent: Record<string, any>) {
+  const before = stored.uploadedAs
+  const now = sent.uploadedAs
+  if (!before || !now || stored.source !== sent.source) return null
+  const changed = Object.keys(now).filter((field) => now[field] !== before[field])
+  if (!changed.length) return null
+  // The nutrients sent with another portion belong to it
+  if (changed.includes('quantity')) {
+    changed.push(...UPLOAD_NUTRIENTS.filter((field) => now[field] !== undefined))
+  }
+  const edit = Object.fromEntries(
+    changed.filter((field) => field !== 'meal').map((field) => [field, sent[field]])
+  )
+  return { ...applyItemEdit(stored, edit), uploadedAs: now }
 }
 
 const EDITABLE_NUMBERS = [

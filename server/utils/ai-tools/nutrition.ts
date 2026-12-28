@@ -33,6 +33,7 @@ import type { AiSettings } from '../ai-user-settings'
 import type { ChatToolExecutionContext, ChatToolRefusal } from '../chat/turns'
 import {
   holdsNutrients,
+  isDrinkEntry,
   normalizeFluidFields,
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
@@ -76,7 +77,8 @@ const parseOptionalToolDateInput = (
 
 const formatMealItems = (items: any, timezone: string) => {
   if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({
+  // What an app sent before is bookkeeping, and can differ from the food as it is now
+  return items.map(({ uploadedAs, ...item }: any) => ({
     ...item,
     logged_at_local: (() => {
       const parsed = parseDateTimeInTimezone(item.logged_at || item.date, timezone)
@@ -258,7 +260,7 @@ const hasNegativeValue = (item: Partial<Record<(typeof NUTRIENT_FIELDS)[number],
 
 /** Water and meals of the athlete's own slots are stored under snacks, but are no snacks. */
 export const isOrdinarySnack = (item: any) => {
-  if (item?.entryType === 'HYDRATION') return false
+  if (isDrinkEntry(item)) return false
   const slot = /^\[(.+?)\]/.exec(String(item?.name || ''))?.[1]
   return !slot || mealTypeForSlotName(slot) === 'snacks'
 }
@@ -581,7 +583,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             const items = (day[m] as any[]) || []
             if (items.length > 0) {
               changes[m] = items
-                .filter((i) => i?.entryType !== 'HYDRATION' || holdsNutrients(i))
+                .filter((i) => !isDrinkEntry(i) || holdsNutrients(i))
                 .map((i) =>
                   i && typeof i === 'object' ? { ...i, coveredByHydrationTotal: true } : i
                 )
@@ -685,14 +687,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const contributionMl = (i: any) => normalizeFluidFields(i).hydrationContributionMl || 0
         const describe = (list: any[]) =>
           list.map((i) => `${i.name} ${contributionMl(i)}ml at ${i.logged_at} (${i.id})`).join(', ')
-        let targets = entries.filter((i) => i.entryType === 'HYDRATION')
+        let targets = entries.filter(isDrinkEntry)
 
         if (item_id) {
           const matches = entries.filter((i) => i.id === item_id)
           if (matches.length > 1) {
             const changes = separateDuplicateIds(day)
             const separated = meals.flatMap((m) => changes[m] || (day[m] as any[]) || [])
-            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${describe(separated.filter((i) => i?.entryType === 'HYDRATION'))}.`
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${describe(separated.filter(isDrinkEntry))}.`
             return { data: changes }
           }
           targets = targets.filter((i) => i.id === item_id)

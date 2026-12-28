@@ -23,7 +23,8 @@ import {
   normalizeFluidFields,
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange,
-  holdsNutrients
+  holdsNutrients,
+  isPlainWater
 } from '../../../utils/nutrition/totals'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 
@@ -382,6 +383,12 @@ export default defineEventHandler(async (event) => {
       const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
       const items = grouped.items
       markDrinksWithMeals(items, untimedDrinks, mealType)
+      // Water logged on its own comes on top of what a food app reports
+      for (const item of items) {
+        if (item.entryType === 'HYDRATION' && !item.withMeal && isPlainWater(item)) {
+          item.addsToSyncedTotal = true
+        }
+      }
 
       // Get or create record for this date
       let targetNutrition = await nutritionRepository.getByDate(

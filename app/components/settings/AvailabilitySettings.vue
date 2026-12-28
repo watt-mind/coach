@@ -23,6 +23,19 @@
   const availability = ref<any[]>([])
   let initialDays = new Map<number, string>()
 
+  const accessActivities = {
+    gymAccess: ['Gym', 'WeightTraining', 'Crossfit'],
+    bikeAccess: ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide']
+  }
+  type Access = keyof typeof accessActivities
+  const accessKeys = Object.keys(accessActivities) as Access[]
+
+  const names = (slot: any, access: Access) =>
+    Boolean(slot.activityTypes?.some((type: string) => accessActivities[access].includes(type)))
+
+  /** The access that the activities of each session named when the week was loaded. */
+  let loadedAccess = new Map<string, Access[]>()
+
   function initialize() {
     const data = [...props.initialAvailability]
     const result = []
@@ -32,7 +45,11 @@
       if (existing) {
         result.push({
           ...existing,
-          slots: Array.isArray(existing.slots) ? existing.slots : []
+          // Sessions saved by the chat have no ID
+          slots: (Array.isArray(existing.slots) ? existing.slots : []).map((slot: any) => ({
+            ...slot,
+            id: slot.id || crypto.randomUUID()
+          }))
         })
       } else {
         result.push({
@@ -44,6 +61,11 @@
     }
     availability.value = result
     initialDays = new Map(result.map((day) => [day.dayOfWeek, JSON.stringify(day)]))
+    loadedAccess = new Map(
+      result.flatMap((day) =>
+        day.slots.map((slot: any) => [slot.id, accessKeys.filter((key) => names(slot, key))])
+      )
+    )
   }
 
   watch(() => props.initialAvailability, initialize, { immediate: true })
@@ -90,8 +112,9 @@
   }
 
   function removeSlot(day: any, index: number) {
-    day.slots.splice(index, 1)
-    if (day.slots.length === 0) Object.assign(day, restDayFlags)
+    const [removed] = day.slots.splice(index, 1)
+    if (day.slots.length === 0) return Object.assign(day, restDayFlags)
+    for (const key of accessKeys) if (names(removed, key)) day[key] = false
   }
 
   function clearDay(day: any) {
@@ -111,24 +134,32 @@
 
   function getAvailability() {
     return availability.value.map((day) => {
-      const slots = day.slots || []
-      if (slots.length === 0) return { ...day }
+      if (!day.slots?.length) return { ...day }
+
+      // The page only edits activities. Access that they don't name (as set in the chat) stays
+      // with its session, unless the athlete took the activity that names it off the day.
+      const access = {} as Record<Access, boolean>
+      let slots: any[] = day.slots
+      for (const key of accessKeys) {
+        const lost = (slot: any) =>
+          !names(slot, key) && Boolean(loadedAccess.get(slot.id)?.includes(key))
+        const removed = slots.some(lost)
+        slots = slots.map((s) => (lost(s) ? { ...s, [key]: false } : s))
+        access[key] =
+          slots.some((s) => names(s, key)) ||
+          (!removed && Boolean(day[key]) && slots.some((s) => s[key]))
+      }
+
       return {
         ...day,
+        slots,
         morning: slots.some((s: any) => parseInt((s.startTime || '0').split(':')[0]) < 12),
         afternoon: slots.some((s: any) => {
           const h = parseInt((s.startTime || '0').split(':')[0])
           return h >= 12 && h < 17
         }),
         evening: slots.some((s: any) => parseInt((s.startTime || '0').split(':')[0]) >= 17),
-        gymAccess: slots.some((s: any) =>
-          s.activityTypes?.some((t: string) => ['Gym', 'WeightTraining', 'Crossfit'].includes(t))
-        ),
-        bikeAccess: slots.some((s: any) =>
-          s.activityTypes?.some((t: string) =>
-            ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'].includes(t)
-          )
-        ),
+        ...access,
         indoorOnly: slots.every((s: any) => s.indoorOnly)
       }
     })
