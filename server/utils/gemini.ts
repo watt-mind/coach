@@ -914,7 +914,7 @@ export async function generateCoachAnalysis(
 
 /**
  * Reads a flat-file JSON mock fixture from tests/fixtures/llm-mocks/${operation}.json.
- * `{{today}}` in a fixture becomes the current UTC date, `{{today+3}}` the date three days later.
+ * `{{today}}` in a fixture becomes the current UTC date, `{{today+5}}` the date five days later.
  */
 export function loadFlatFileMock<T = any>(operation?: string): T {
   const normalizedOp = (operation || 'default_structured')
