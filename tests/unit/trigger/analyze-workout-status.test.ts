@@ -142,7 +142,10 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
 
     expect(result).toEqual({ success: true, skipped: true, reason: 'EMPTY_SESSION' })
     expect(prisma.workout.updateMany).not.toHaveBeenCalled()
-    expect(updateStatus).toHaveBeenCalledWith('workout-1', 'SKIPPED_EMPTY')
+    expect(status).toBe('SKIPPED_EMPTY')
+    expect(updateAnalysis).toHaveBeenCalledWith('workout-1', ['PROCESSING'], {
+      aiAnalysisStatus: 'SKIPPED_EMPTY'
+    })
   })
 
   it.each([

@@ -147,6 +147,8 @@ describe('Workout Analysis Service', () => {
     const result = await runWorkoutAnalysis({ workoutId: 'empty_w1', source: 'MANUAL' })
 
     expect(result).toEqual({ success: true, skipped: true, reason: 'EMPTY_SESSION' })
-    expect(workoutRepository.updateStatus).toHaveBeenCalledWith('empty_w1', 'SKIPPED_EMPTY')
+    expect(workoutRepository.updateAnalysis).toHaveBeenCalledWith('empty_w1', ['PROCESSING'], {
+      aiAnalysisStatus: 'SKIPPED_EMPTY'
+    })
   })
 })
