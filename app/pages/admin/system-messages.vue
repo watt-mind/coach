@@ -1,246 +1,199 @@
 <template>
-  <div class="flex flex-col flex-1 min-w-0 bg-gray-50 dark:bg-gray-900 min-h-screen">
-    <!-- Header simulation -->
-    <div
-      class="h-16 px-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-white dark:bg-gray-900 sticky top-0 z-10"
-    >
-      <div class="flex items-center gap-4">
-        <UDashboardSidebarCollapse />
-        <h1 class="text-xl font-semibold text-gray-900 dark:text-white">System Messages</h1>
+  <UDashboardPanel
+    ><template #header
+      ><UDashboardNavbar title="System Messages"
+        ><template #leading><UDashboardSidebarCollapse /></template
+        ><template #right>
+          <UButton
+            icon="i-ph-plus-bold"
+            label="New Message"
+            color="primary"
+            @click="
+              () => {
+                void openCreateModal()
+              }
+            " /></template></UDashboardNavbar></template
+    ><template #body>
+      <div>
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted">
+                <tr>
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                    Title
+                  </th>
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                    Type
+                  </th>
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                    Status
+                  </th>
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                    Dismissals
+                  </th>
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
+                    Created
+                  </th>
+                  <th scope="col" class="relative px-4 py-3">
+                    <span class="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="bg-default divide-y divide-default">
+                <tr v-if="messages.length === 0">
+                  <td colspan="6" class="px-4 py-12 text-center text-sm text-muted">
+                    No system messages found.
+                  </td>
+                </tr>
+                <tr v-for="msg in messages" :key="msg.id" class="hover:bg-muted transition-colors">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-highlighted">
+                    {{ msg.title }}
+                  </td>
+                  <td class="px-4 py-4 whitespace-nowrap text-sm">
+                    <UBadge :color="getTypeColor(msg.type) as any" variant="subtle">{{
+                      msg.type
+                    }}</UBadge>
+                  </td>
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
+                    <UBadge :color="msg.isActive ? 'success' : 'neutral'" variant="subtle">{{
+                      msg.isActive ? 'Active' : 'Inactive'
+                    }}</UBadge>
+                  </td>
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
+                    {{ msg.dismissals }}
+                  </td>
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
+                    {{ formatDate(msg.createdAt) }}
+                  </td>
+                  <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <div class="flex justify-end gap-2">
+                      <UButton
+                        aria-label="Edit"
+                        color="neutral"
+                        variant="ghost"
+                        icon="i-ph-note-pencil-bold"
+                        @click="
+                          () => {
+                            void openEditModal(msg)
+                          }
+                        "
+                      />
+                      <UButton
+                        aria-label="Delete"
+                        color="error"
+                        variant="ghost"
+                        icon="i-ph-trash-bold"
+                        @click="
+                          () => {
+                            void deleteMessage(msg.id)
+                          }
+                        "
+                      />
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
-      <div class="flex items-center gap-3">
-        <UButton
-          icon="i-ph-plus-bold"
-          label="New Message"
-          color="primary"
-          @click="
-            () => {
-              void openCreateModal()
-            }
-          "
-        />
-      </div>
-    </div>
 
-    <!-- Body -->
-    <div class="p-4 sm:p-6 flex-1 overflow-y-auto">
-      <div
-        class="bg-white dark:bg-gray-800 rounded-lg shadow ring-1 ring-gray-200 dark:ring-gray-800 overflow-hidden"
+      <UModal
+        v-model:open="isModalOpen"
+        :title="editingId ? 'Edit System Message' : 'Create System Message'"
+        description="Manage system-wide messages that are displayed to all users or specific groups."
       >
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-            <thead class="bg-gray-50 dark:bg-gray-800/50">
-              <tr>
-                <th
-                  scope="col"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                >
-                  Title
-                </th>
-                <th
-                  scope="col"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                >
-                  Type
-                </th>
-                <th
-                  scope="col"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                >
-                  Status
-                </th>
-                <th
-                  scope="col"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                >
-                  Dismissals
-                </th>
-                <th
-                  scope="col"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                >
-                  Created
-                </th>
-                <th scope="col" class="relative px-6 py-3">
-                  <span class="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-              <tr v-if="messages.length === 0">
-                <td
-                  colspan="6"
-                  class="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400"
-                >
-                  No system messages found.
-                </td>
-              </tr>
-              <tr
-                v-for="msg in messages"
-                :key="msg.id"
-                class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-              >
-                <td
-                  class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white"
-                >
-                  {{ msg.title }}
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm">
-                  <UBadge :color="getTypeColor(msg.type) as any" variant="subtle">{{
-                    msg.type
-                  }}</UBadge>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                  <UBadge :color="msg.isActive ? 'success' : 'neutral'" variant="subtle">{{
-                    msg.isActive ? 'Active' : 'Inactive'
-                  }}</UBadge>
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                  {{ msg.dismissals }}
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                  {{ formatDate(msg.createdAt) }}
-                </td>
-                <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                  <div class="flex justify-end gap-2">
-                    <UButton
-                      aria-label="Edit"
-                      color="neutral"
-                      variant="ghost"
-                      icon="i-ph-note-pencil-bold"
-                      @click="
-                        () => {
-                          void openEditModal(msg)
-                        }
-                      "
-                    />
-                    <UButton
-                      aria-label="Delete"
-                      color="error"
-                      variant="ghost"
-                      icon="i-ph-trash-bold"
-                      @click="
-                        () => {
-                          void deleteMessage(msg.id)
-                        }
-                      "
-                    />
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+        <template #body>
+          <UForm id="system-message-form" :state="state" :schema="schema" @submit="onSubmit">
+            <div class="space-y-5">
+              <UFormField label="Title" name="title" required>
+                <UInput
+                  v-model="state.title"
+                  class="w-full"
+                  placeholder="e.g., System Maintenance"
+                />
+              </UFormField>
 
-    <UModal
-      v-model:open="isModalOpen"
-      :title="editingId ? 'Edit System Message' : 'Create System Message'"
-      description="Manage system-wide messages that are displayed to all users or specific groups."
-    >
-      <template #content>
-        <div class="flex flex-col">
-          <div class="px-4 py-4 sm:px-6 border-b border-gray-200 dark:border-gray-800">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              {{ editingId ? 'Edit Message' : 'New Message' }}
-            </h3>
-          </div>
+              <UFormField label="Content" name="content" required>
+                <UTextarea
+                  v-model="state.content"
+                  :rows="4"
+                  class="w-full"
+                  placeholder="Enter the message content here..."
+                />
+              </UFormField>
 
-          <div class="px-4 py-5 sm:p-6">
-            <UForm :state="state" :schema="schema" @submit="onSubmit">
-              <div class="space-y-5">
-                <UFormField label="Title" name="title" required>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <UFormField label="Target URL (Optional)" name="targetUrl">
                   <UInput
-                    v-model="state.title"
+                    v-model="state.targetUrl"
                     class="w-full"
-                    placeholder="e.g., System Maintenance"
+                    placeholder="https://example.com"
                   />
                 </UFormField>
 
-                <UFormField label="Content" name="content" required>
-                  <UTextarea
-                    v-model="state.content"
-                    :rows="4"
+                <UFormField label="Action Button Label (Optional)" name="actionLabel">
+                  <UInput
+                    v-model="state.actionLabel"
                     class="w-full"
-                    placeholder="Enter the message content here..."
+                    placeholder="e.g., Subscribe Now"
+                  />
+                </UFormField>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <UFormField label="Type" name="type" required>
+                  <USelect
+                    v-model="state.type"
+                    :items="['INFO', 'WARNING', 'ERROR', 'SUCCESS', 'ADVERT', 'SHARE']"
+                    class="w-full"
                   />
                 </UFormField>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <UFormField label="Target URL (Optional)" name="targetUrl">
-                    <UInput
-                      v-model="state.targetUrl"
-                      class="w-full"
-                      placeholder="https://example.com"
-                    />
-                  </UFormField>
-
-                  <UFormField label="Action Button Label (Optional)" name="actionLabel">
-                    <UInput
-                      v-model="state.actionLabel"
-                      class="w-full"
-                      placeholder="e.g., Subscribe Now"
-                    />
-                  </UFormField>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <UFormField label="Type" name="type" required>
-                    <USelect
-                      v-model="state.type"
-                      :items="['INFO', 'WARNING', 'ERROR', 'SUCCESS', 'ADVERT', 'SHARE']"
-                      class="w-full"
-                    />
-                  </UFormField>
-
-                  <UFormField label="Expires At" name="expiresAt">
-                    <UInput v-model="state.expiresAt" type="datetime-local" class="w-full" />
-                    <p class="text-xs text-gray-500 mt-1">Leave empty for no expiration</p>
-                  </UFormField>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <UFormField label="Minimum User Age (Days)" name="minUserAgeDays">
-                    <UInput
-                      v-model="state.minUserAgeDays"
-                      type="number"
-                      min="0"
-                      class="w-full"
-                      placeholder="e.g., 7"
-                    />
-                    <p class="text-xs text-gray-500 mt-1">
-                      Only show to users registered for at least this many days
-                    </p>
-                  </UFormField>
-
-                  <UFormField name="isActive" class="flex items-end pb-1">
-                    <UCheckbox v-model="state.isActive" label="Active" />
-                  </UFormField>
-                </div>
+                <UFormField label="Expires At" name="expiresAt">
+                  <UInput v-model="state.expiresAt" type="datetime-local" class="w-full" />
+                  <p class="text-xs text-muted mt-1">Leave empty for no expiration</p>
+                </UFormField>
               </div>
 
-              <div
-                class="flex justify-end gap-3 mt-8 pt-4 border-t border-gray-200 dark:border-gray-800"
-              >
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  @click="
-                    () => {
-                      isModalOpen = false
-                    }
-                  "
-                  >Cancel</UButton
-                >
-                <UButton type="submit" color="primary" :loading="saving">Save Message</UButton>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <UFormField label="Minimum User Age (Days)" name="minUserAgeDays">
+                  <UInput
+                    v-model="state.minUserAgeDays"
+                    type="number"
+                    min="0"
+                    class="w-full"
+                    placeholder="e.g., 7"
+                  />
+                  <p class="text-xs text-muted mt-1">
+                    Only show to users registered for at least this many days
+                  </p>
+                </UFormField>
+
+                <UFormField name="isActive" class="flex items-end pb-1">
+                  <UCheckbox v-model="state.isActive" label="Active" />
+                </UFormField>
               </div>
-            </UForm>
-          </div>
-        </div>
-      </template>
-    </UModal>
-  </div>
+            </div> </UForm></template
+        ><template #footer>
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="
+              () => {
+                isModalOpen = false
+              }
+            "
+            >Cancel</UButton
+          >
+          <UButton type="submit" form="system-message-form" color="primary" :loading="saving"
+            >Save Message</UButton
+          >
+        </template>
+      </UModal>
+    </template></UDashboardPanel
+  >
 </template>
 
 <script setup lang="ts">
@@ -344,19 +297,19 @@
   function getTypeColor(type: string) {
     switch (type) {
       case 'INFO':
-        return 'blue'
+        return 'info'
       case 'WARNING':
-        return 'orange'
+        return 'warning'
       case 'ERROR':
-        return 'red'
+        return 'error'
       case 'SUCCESS':
-        return 'green'
+        return 'success'
       case 'ADVERT':
-        return 'yellow'
+        return 'warning'
       case 'SHARE':
         return 'primary'
       default:
-        return 'gray'
+        return 'neutral'
     }
   }
 

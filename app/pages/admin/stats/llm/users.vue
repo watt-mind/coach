@@ -51,7 +51,7 @@
       datasets: [
         {
           label: 'Avg Cost per User',
-          backgroundColor: ['#94a3b8', '#3b82f6', '#ec4899'], // gray, blue, pink
+          backgroundColor: [chartColors.gray, chartColors.blue, chartColors.pink],
           data: stats.value.tierStats.map((t) => t.avgCostPerUser)
         }
       ]
@@ -65,7 +65,7 @@
       datasets: [
         {
           label: 'Users',
-          backgroundColor: '#10b981',
+          backgroundColor: chartColors.green,
           data: Object.values(stats.value.costDistribution)
         }
       ]
@@ -87,8 +87,8 @@
       datasets: [
         {
           label: 'Active Users',
-          borderColor: '#8b5cf6',
-          backgroundColor: '#8b5cf633',
+          borderColor: chartColors.purple,
+          backgroundColor: chartAlpha('purple', 0.2),
           fill: true,
           data: stats.value.dailyActiveUsers.map((d) => d.count),
           tension: 0.3
@@ -100,8 +100,22 @@
 
 <template>
   <UDashboardPanel>
+    <template #header>
+      <UDashboardNavbar title="LLM User Economics">
+        <template #leading>
+          <UButton
+            aria-label="Back"
+            to="/admin/stats/llm"
+            icon="i-ph-arrow-left-bold"
+            color="neutral"
+            variant="ghost"
+          />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div class="flex justify-end">
           <USelectMenu
             v-model="period"
@@ -111,66 +125,58 @@
             class="w-40"
           >
             <template #leading>
-              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-gray-500" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </div>
 
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
           <!-- Comparison Cards -->
           <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <UCard class="bg-gray-50/50 dark:bg-gray-800/50">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Avg Cost Today
-                </div>
-                <div class="text-xl font-bold font-mono text-gray-900 dark:text-white">
+                <div class="text-xs font-medium text-muted mb-1">Avg Cost Today</div>
+                <div class="text-xl font-semibold font-mono text-highlighted">
                   ${{ (stats?.averages?.today?.avgCost || 0).toFixed(4) }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{ stats?.averages?.today?.userCount || 0 }} users
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-gray-50/50 dark:bg-gray-800/50">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Avg Cost Yesterday
-                </div>
-                <div class="text-xl font-bold font-mono text-gray-900 dark:text-white">
+                <div class="text-xs font-medium text-muted mb-1">Avg Cost Yesterday</div>
+                <div class="text-xl font-semibold font-mono text-highlighted">
                   ${{ (stats?.averages?.yesterday?.avgCost || 0).toFixed(4) }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{ stats?.averages?.yesterday?.userCount || 0 }} users
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-blue-50/50 dark:bg-blue-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-blue-500 uppercase tracking-widest mb-1">
-                  Avg Cost This Week
-                </div>
-                <div class="text-xl font-bold font-mono text-blue-600 dark:text-blue-400">
+                <div class="text-xs font-medium text-muted mb-1">Avg Cost This Week</div>
+                <div class="text-xl font-semibold font-mono text-highlighted">
                   ${{ (stats?.averages?.thisWeek?.avgCost || 0).toFixed(4) }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{ stats?.averages?.thisWeek?.userCount || 0 }} users
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-purple-50/50 dark:bg-purple-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-purple-500 uppercase tracking-widest mb-1">
-                  Avg Cost Last Week
-                </div>
-                <div class="text-xl font-bold font-mono text-purple-600 dark:text-purple-400">
+                <div class="text-xs font-medium text-muted mb-1">Avg Cost Last Week</div>
+                <div class="text-xl font-semibold font-mono text-highlighted">
                   ${{ (stats?.averages?.lastWeek?.avgCost || 0).toFixed(4) }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{ stats?.averages?.lastWeek?.userCount || 0 }} users
                 </div>
               </div>
@@ -236,28 +242,26 @@
               </div>
             </template>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+              <table class="min-w-full divide-y divide-default text-sm">
                 <thead>
-                  <tr
-                    class="text-left text-xs uppercase text-gray-500 bg-gray-50 dark:bg-gray-900/50"
-                  >
+                  <tr class="text-left text-xs text-muted bg-muted">
                     <th class="py-3 px-4">User</th>
                     <th class="py-3 px-4">Tier</th>
                     <th class="py-3 px-4 text-right">Total Cost</th>
                     <th class="py-3 px-4 text-right">Total Tokens</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="user in stats?.topSpenders"
                     :key="user.id || 'unknown'"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                    class="hover:bg-muted"
                   >
                     <td class="py-2 px-4">
-                      <div class="font-medium text-gray-900 dark:text-white">
+                      <div class="font-medium text-highlighted">
                         {{ user.name || 'Unknown' }}
                       </div>
-                      <div class="text-xs text-gray-500">{{ user.email }}</div>
+                      <div class="text-xs text-muted">{{ user.email }}</div>
                     </td>
                     <td class="py-2 px-4">
                       <UBadge
@@ -273,7 +277,7 @@
                         {{ user.tier }}
                       </UBadge>
                     </td>
-                    <td class="py-2 px-4 text-right font-mono text-emerald-600 font-bold">
+                    <td class="py-2 px-4 text-right font-mono text-highlighted font-semibold">
                       ${{ user.totalCost.toFixed(2) }}
                     </td>
                     <td class="py-2 px-4 text-right font-mono text-xs">

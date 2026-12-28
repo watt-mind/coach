@@ -78,16 +78,14 @@
     </template>
 
     <template #body>
-      <div class="p-6">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+      <div>
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div
-            class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row justify-between items-center gap-4"
+            class="px-6 py-4 border-b border-default flex flex-col sm:flex-row justify-between items-center gap-4"
           >
             <div>
-              <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Registered Users</h2>
-              <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                Manage and troubleshoot user accounts
-              </p>
+              <h2 class="text-xl font-semibold text-highlighted">Registered Users</h2>
+              <p class="text-sm text-toned mt-1">Manage and troubleshoot user accounts</p>
             </div>
             <div class="flex items-center gap-3 w-full sm:w-auto">
               <UInput
@@ -122,7 +120,7 @@
             </div>
           </div>
 
-          <div v-if="pending" class="p-8 text-center text-gray-600 dark:text-gray-400">
+          <div v-if="pending" class="p-8 text-center text-toned">
             <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 mx-auto mb-2" />
             Loading users...
           </div>
@@ -134,69 +132,33 @@
             </UButton>
           </div>
 
-          <div v-else-if="!users.length" class="p-8 text-center text-gray-600 dark:text-gray-400">
-            No users found.
-          </div>
+          <div v-else-if="!users.length" class="p-8 text-center text-toned">No users found.</div>
 
           <div v-else>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead class="bg-gray-50 dark:bg-gray-900">
+              <table class="min-w-full divide-y divide-default">
+                <thead class="bg-muted">
                   <tr>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      User
-                    </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      Integrations
-                    </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      Stats
-                    </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      LLM Usage
-                    </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      Joined
-                    </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      Country
-                    </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      LLM Spending
-                    </th>
-                    <th
-                      class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
-                      Actions
-                    </th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">User</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">Integrations</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">Stats</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">LLM Usage</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">Joined</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">Country</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-muted">LLM Spending</th>
+                    <th class="px-4 py-3 text-right text-xs font-medium text-muted">Actions</th>
                   </tr>
                 </thead>
-                <tbody
-                  class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-                >
+                <tbody class="bg-default divide-y divide-default">
                   <tr v-for="user in users as any[]" :key="user.id">
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="flex items-center gap-3">
                         <UAvatar :src="user.image || undefined" :alt="user.name || ''" size="sm" />
                         <div>
-                          <div class="text-sm font-medium text-gray-900 dark:text-white">
+                          <div class="text-sm font-medium text-highlighted">
                             {{ user.name || 'No name' }}
                           </div>
-                          <div class="text-xs text-gray-500 dark:text-gray-400">
+                          <div class="text-xs text-muted">
                             <NuxtLink
                               :to="`/admin/users/${user.id}`"
                               class="text-primary hover:underline"
@@ -207,7 +169,7 @@
                         </div>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="flex gap-1 flex-wrap max-w-[200px]">
                         <UBadge
                           v-for="integration in user.integrations"
@@ -218,50 +180,47 @@
                         >
                           {{ integration.provider }}
                         </UBadge>
-                        <span v-if="!user.integrations?.length" class="text-xs text-gray-400 italic"
+                        <span v-if="!user.integrations?.length" class="text-xs text-muted"
                           >None</span
                         >
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="text-xs space-y-1">
                         <div>
-                          <span class="font-bold">{{ user._count?.workouts || 0 }}</span> workouts
+                          <span class="font-semibold">{{ user._count?.workouts || 0 }}</span>
+                          workouts
                         </div>
                         <div>
-                          <span class="font-bold">{{ user._count?.plannedWorkouts || 0 }}</span>
+                          <span class="font-semibold">{{ user._count?.plannedWorkouts || 0 }}</span>
                           planned
                         </div>
                         <div>
-                          <span class="font-bold">{{ user._count?.nutrition || 0 }}</span> meals
+                          <span class="font-semibold">{{ user._count?.nutrition || 0 }}</span> meals
                         </div>
                         <div>
-                          <span class="font-bold">{{ user._count?.chatParticipations || 0 }}</span>
+                          <span class="font-semibold">{{
+                            user._count?.chatParticipations || 0
+                          }}</span>
                           chats
                         </div>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="text-xs">
-                        <span class="font-bold">{{ user.llmUsage?.count || 0 }}</span> calls
+                        <span class="font-semibold">{{ user.llmUsage?.count || 0 }}</span> calls
                       </div>
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                       {{ formatDate(user.createdAt) }}
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                       <span v-if="user.registrationCountry" class="flex items-center gap-1">
                         {{ user.registrationCountry }}
                       </span>
-                      <span v-else class="text-gray-400 italic">Unknown</span>
+                      <span v-else class="text-muted">Unknown</span>
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm font-medium text-emerald-600 dark:text-emerald-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-highlighted">
                       {{
                         new Intl.NumberFormat('en-US', {
                           style: 'currency',
@@ -269,7 +228,7 @@
                         }).format(user.llmUsage?.cost || 0)
                       }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <div class="flex justify-end gap-2">
                         <UButton
                           :to="`/admin/users/${user.id}`"
@@ -300,10 +259,8 @@
             </div>
 
             <!-- Pagination -->
-            <div
-              class="px-6 py-4 flex items-center justify-between border-t border-gray-200 dark:border-gray-700"
-            >
-              <p class="text-sm text-gray-500">Page {{ page }} ({{ total }} users)</p>
+            <div class="px-6 py-4 flex items-center justify-between border-t border-default">
+              <p class="text-sm text-muted">Page {{ page }} ({{ total }} users)</p>
               <UPagination v-model:page="page" :total="total" :items-per-page="pageCount" />
             </div>
           </div>

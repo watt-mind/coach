@@ -116,19 +116,19 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <!-- Charts -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <UCard>
             <template #header>
               <div class="flex items-center justify-between">
-                <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                <h3 class="text-base font-semibold leading-6 text-highlighted">
                   Hourly Volume (Last 24h)
                 </h3>
               </div>
             </template>
             <div v-if="statsPending" class="h-64 flex items-center justify-center">
-              <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+              <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
             </div>
             <WebhookChart v-else-if="stats?.hourly" :data="stats.hourly" period="hour" />
           </UCard>
@@ -136,13 +136,13 @@
           <UCard>
             <template #header>
               <div class="flex items-center justify-between">
-                <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+                <h3 class="text-base font-semibold leading-6 text-highlighted">
                   Daily Volume (Last 7 Days)
                 </h3>
               </div>
             </template>
             <div v-if="statsPending" class="h-64 flex items-center justify-center">
-              <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+              <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
             </div>
             <WebhookChart v-else-if="stats?.daily" :data="stats.daily" period="day" />
           </UCard>
@@ -176,7 +176,7 @@
             </template>
           </UTable>
 
-          <div class="flex justify-end px-3 py-3.5 border-t border-gray-200 dark:border-gray-700">
+          <div class="flex justify-end px-3 py-3.5 border-t border-default">
             <UPagination
               v-if="data?.meta"
               v-model:page="page"
@@ -198,11 +198,11 @@
       >
         <template #body>
           <div v-if="selectedLog" class="space-y-4">
-            <div><span class="font-bold">ID:</span> {{ selectedLog.id }}</div>
-            <div><span class="font-bold">Provider:</span> {{ selectedLog.provider }}</div>
-            <div><span class="font-bold">Event Type:</span> {{ selectedLog.eventType }}</div>
+            <div><span class="font-semibold">ID:</span> {{ selectedLog.id }}</div>
+            <div><span class="font-semibold">Provider:</span> {{ selectedLog.provider }}</div>
+            <div><span class="font-semibold">Event Type:</span> {{ selectedLog.eventType }}</div>
             <div>
-              <span class="font-bold">Status:</span>
+              <span class="font-semibold">Status:</span>
               <UBadge
                 :color="getStatusColor(selectedLog.status)"
                 variant="subtle"
@@ -213,7 +213,7 @@
               </UBadge>
             </div>
             <div>
-              <span class="font-bold">Processed At:</span>
+              <span class="font-semibold">Processed At:</span>
               {{
                 selectedLog.processedAt
                   ? format(new Date(selectedLog.processedAt), 'MMM d, yyyy HH:mm:ss')
@@ -221,30 +221,30 @@
               }}
             </div>
             <div v-if="selectedLog.secretStatus">
-              <span class="font-bold">Secret:</span>
+              <span class="font-semibold">Secret:</span>
               {{ selectedLog.secretStatus }}
             </div>
             <div v-if="selectedLog.message">
-              <span class="font-bold">Message:</span>
+              <span class="font-semibold">Message:</span>
               {{ selectedLog.message }}
             </div>
             <div v-if="selectedLog.error">
-              <span class="font-bold text-red-500">Error:</span>
-              <pre
-                class="mt-2 p-2 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded text-xs overflow-x-auto"
-                >{{ selectedLog.error }}</pre>
+              <span class="font-semibold text-error">Error:</span>
+              <pre class="mt-2 p-2 bg-error/10 text-error rounded text-xs overflow-x-auto">{{
+                selectedLog.error
+              }}</pre>
             </div>
 
             <div>
-              <h4 class="font-bold mb-2">Payload</h4>
-              <pre class="p-2 bg-gray-100 dark:bg-gray-800 rounded text-xs overflow-x-auto">{{
+              <h4 class="font-semibold mb-2">Payload</h4>
+              <pre class="p-2 bg-elevated rounded text-xs overflow-x-auto">{{
                 JSON.stringify(selectedLog.payload, null, 2)
               }}</pre>
             </div>
 
             <div v-if="selectedLog.headers">
-              <h4 class="font-bold mb-2">Headers</h4>
-              <pre class="p-2 bg-gray-100 dark:bg-gray-800 rounded text-xs overflow-x-auto">{{
+              <h4 class="font-semibold mb-2">Headers</h4>
+              <pre class="p-2 bg-elevated rounded text-xs overflow-x-auto">{{
                 JSON.stringify(selectedLog.headers, null, 2)
               }}</pre>
             </div>

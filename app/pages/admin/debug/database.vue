@@ -72,14 +72,12 @@
     </template>
 
     <template #body>
-      <div class="p-6">
+      <div>
         <UCard>
           <template #header>
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                Table Statistics
-              </h3>
-              <p class="text-sm text-gray-500">
+              <h3 class="text-base font-semibold leading-6 text-highlighted">Table Statistics</h3>
+              <p class="text-sm text-muted">
                 Overview of database tables, record counts, and storage usage.
               </p>
             </div>
