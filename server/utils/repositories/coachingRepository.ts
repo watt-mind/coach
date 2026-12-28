@@ -23,8 +23,7 @@ import {
   MAX_INVITE_CODE_RETRIES
 } from '../invite-code'
 
-const OPEN_SESSION_WHERE: Prisma.PlannedWorkoutWhereInput = {
-  completionStatus: { not: 'SKIPPED' },
+const NOT_COMPLETED_WHERE: Prisma.PlannedWorkoutWhereInput = {
   OR: [{ completed: false }, { completed: null }]
 }
 
@@ -253,7 +252,8 @@ export const coachingRepository = {
       prisma.plannedWorkout.findMany({
         where: {
           OR: days.map(({ userId, today }) => ({ userId, date: { gte: today } })),
-          AND: [...PLANNED_SESSION_WHERE.AND, OPEN_SESSION_WHERE]
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' }
         },
         distinct: ['userId'],
         orderBy: [{ userId: 'asc' }, { date: 'asc' }],
@@ -439,7 +439,8 @@ export const coachingRepository = {
         where: {
           userId: athleteIdStr,
           date: { gte: today },
-          AND: [...PLANNED_SESSION_WHERE.AND, OPEN_SESSION_WHERE]
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' }
         },
         orderBy: { date: 'asc' },
         take: 5
@@ -472,7 +473,8 @@ export const coachingRepository = {
           userId: athleteIdStr,
           date: { lt: today },
           ...nonTemplateWhere,
-          AND: [...PLANNED_SESSION_WHERE.AND, OPEN_SESSION_WHERE]
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' }
         }
       }),
       getCurrentFitnessSummary(athleteIdStr, undefined, {
@@ -488,7 +490,8 @@ export const coachingRepository = {
         where: {
           userId: athleteIdStr,
           date: today,
-          AND: [...PLANNED_SESSION_WHERE.AND, OPEN_SESSION_WHERE],
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' },
           ...nonTemplateWhere
         }
       })
