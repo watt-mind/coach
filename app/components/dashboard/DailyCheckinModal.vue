@@ -601,6 +601,25 @@
     checkin.value = entry
   }
 
+  /** What a background refresh must not undo: answers that are not saved yet, and removals. */
+  function takeEdits() {
+    const shown = localQuestions.value
+    const chosen = shown.filter((q) => answers.value[q.id] !== (q.answer || undefined))
+    const edits = chosen.map((q) => ({ id: q.id, text: q.text, answer: answers.value[q.id] }))
+    const removed: any[] = shown.length
+      ? (checkin.value?.questions ?? []).filter((q: any) => !shown.some(({ id }) => id === q.id))
+      : []
+    // Regeneration can reuse an id for another question
+    const isSame = (a: any) => (b: any) => a.id === b.id && a.text === b.text
+    return {
+      withoutRemoved: (questions: any[]) => questions.filter((q) => !removed.some(isSame(q))),
+      withEdits: (questions: any[]) => ({
+        ...storedAnswers(questions),
+        ...storedAnswers(edits.filter((edit) => questions.some(isSame(edit))))
+      })
+    }
+  }
+
   async function fetchToday(silent = false, taskCompleted = false) {
     if (import.meta.server) return
     const version = silent ? editorVersion : ++editorVersion
@@ -637,27 +656,20 @@
           }
           regenerating.value = null
         }
+        const edits = takeEdits()
         showCheckin(data)
 
         // Populate questions if available (stale-while-revalidate)
-        if (data.questions && data.questions.length > 0) {
-          localQuestions.value = data.questions
+        const stored = data.questions ?? []
+        if (stored.length > 0 || data.status === 'COMPLETED') {
+          localQuestions.value = silent ? edits.withoutRemoved(stored) : stored
         }
 
         // Opening it again drops the choices that were never saved
-        if (!silent) answers.value = storedAnswers(data.questions ?? [])
+        answers.value = silent ? edits.withEdits(localQuestions.value) : storedAnswers(stored)
 
         // Keep what the athlete is typing while a silent refresh runs
         if (!silent || userNotes.value === loadedNotes.value) loadNotes(data.userNotes)
-
-        if (data.status === 'COMPLETED') {
-          // Update reliable data
-          localQuestions.value = data.questions || []
-          // Pre-fill answers if they exist
-          data.questions.forEach((q: any) => {
-            if (q.answer) answers.value[q.id] = q.answer
-          })
-        }
       } else if (!silent) {
         // Generate if not found
         await generate(false)

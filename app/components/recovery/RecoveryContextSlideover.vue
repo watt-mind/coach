@@ -286,6 +286,8 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const saving = ref(false)
   const deleting = ref(false)
+  /** The slideover stays open while it saves, so an answer that never comes must not trap anyone. */
+  const SAVE_TIMEOUT_MS = 60_000
   const busy = computed(() => saving.value || deleting.value)
   const selectedTimePreset = ref<'now' | 'earlier-today' | 'yesterday' | 'custom'>('now')
 
@@ -646,6 +648,7 @@
       if (createMode.value) {
         await $fetch<any, string & {}>('/api/recovery-context/journey', {
           method: 'POST',
+          timeout: SAVE_TIMEOUT_MS,
           body: {
             timestamp,
             eventType: journeyForm.eventType,
@@ -659,6 +662,7 @@
           `/api/recovery-context/journey/${selectedItem.value.sourceRecordId}`,
           {
             method: 'PATCH',
+            timeout: SAVE_TIMEOUT_MS,
             body: {
               timestamp,
               eventType: journeyForm.eventType,
@@ -671,6 +675,7 @@
       } else if (isCheckin.value && selectedItem.value) {
         await $fetch<any, string & {}>('/api/checkin/answer', {
           method: 'POST',
+          timeout: SAVE_TIMEOUT_MS,
           body: {
             checkinId: selectedItem.value.sourceRecordId,
             answers: changedAnswers(),
@@ -718,12 +723,14 @@
         await $fetch<any, string & {}>(
           `/api/recovery-context/journey/${selectedItem.value.sourceRecordId}`,
           {
-            method: 'DELETE'
+            method: 'DELETE',
+            timeout: SAVE_TIMEOUT_MS
           }
         )
       } else if (selectedItem.value.kind === 'daily_checkin') {
         await $fetch<any, string & {}>(`/api/checkin/${selectedItem.value.sourceRecordId}`, {
-          method: 'DELETE'
+          method: 'DELETE',
+          timeout: SAVE_TIMEOUT_MS
         })
       }
 

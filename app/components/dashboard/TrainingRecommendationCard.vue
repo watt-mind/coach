@@ -839,9 +839,13 @@
   const refineUnsent = ref(false)
 
   async function handleRefine(feedback: string) {
+    // An outdated profile is brought up to date first, which can take a minute or more. The dialog
+    // does not wait for it, and shows the text again when it is opened after a failure.
     refineUnsent.value = true
+    showRefine.value = false
     if (!(await checkProfileAndGenerate(feedback))) return
     refineUnsent.value = false
+    // Opened again meanwhile, it still shows the text that was sent
     showRefine.value = false
   }
 

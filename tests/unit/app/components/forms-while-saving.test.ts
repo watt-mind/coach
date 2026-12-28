@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import BasicSettings from '../../../../app/components/profile/BasicSettings.vue'
 import FoodAiModal from '../../../../app/components/nutrition/FoodAiModal.vue'
+import WeekTargetsModal from '../../../../app/components/plans/dashboard/PlanWeekTargetsModal.vue'
 import RefineModal from '../../../../app/components/dashboard/DashboardRefineRecommendationModal.vue'
 import Slideover from '../../../../app/components/recovery/RecoveryContextSlideover.vue'
 import WellnessModal from '../../../../app/components/WellnessModal.vue'
@@ -118,6 +119,26 @@ it('keeps instructions that did not reach the server when the dialog is opened a
   expect(wrapper.find('textarea').element.value).toBe('Sore left calf')
 })
 
+it('keeps a TSS being typed while the plan reloads after the hours were saved', async () => {
+  const week = { focusKey: 'BASE', volumeTargetMinutes: 300, tssTarget: 250, isRecovery: false }
+  const wrapper = await mountSuspended(WeekTargetsModal, {
+    props: { open: true, week, focusOptions: [] },
+    global: { stubs: { UModal } }
+  })
+  const [hours, tss] = wrapper.findAll('input[type="number"]') as any[]
+  await tss.trigger('focus')
+  tss.element.value = '40'
+  await wrapper.setProps({ week: { ...week, volumeTargetMinutes: 360, tssTarget: 300 } })
+  expect([hours.element.value, tss.element.value]).toEqual(['6', '40'])
+
+  tss.element.value = '400'
+  await tss.trigger('change')
+  expect(wrapper.emitted('tss')).toEqual([[400]])
+  await tss.trigger('blur')
+  await wrapper.setProps({ week: { ...week, volumeTargetMinutes: 360, tssTarget: 400 } })
+  expect(tss.element.value).toBe('400')
+})
+
 it('takes no wellness entries while the logs are saved', async () => {
   vi.stubGlobal(
     '$fetch',
@@ -201,6 +222,7 @@ describe('recovery slideover', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/checkin/answer', {
       method: 'POST',
+      timeout: 60_000,
       body: {
         checkinId: 'c1',
         answers: {},

@@ -533,7 +533,12 @@
 
   function patchWeek(weekId: string, body: object) {
     const save = weekSaves.then(() =>
-      $fetch<any, string & {}>(`/api/plans/weeks/${weekId}`, { method: 'PATCH', body })
+      $fetch<any, string & {}>(`/api/plans/weeks/${weekId}`, {
+        method: 'PATCH',
+        body,
+        // One that is never answered must not hold up the next
+        timeout: 60_000
+      })
     )
     weekSaves = save.catch(() => {})
     return save

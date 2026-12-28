@@ -2673,6 +2673,8 @@
         `/api/workouts/planned/${workout.value.id}/structure`,
         {
           method: 'PATCH',
+          // The dialog cannot be closed while it saves
+          timeout: 60_000,
           body: {
             text: structureText.value,
             openedText: openedStructureText,
