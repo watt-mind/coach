@@ -11,7 +11,8 @@ import { config } from '@vue-email/compiler'
 import { resolve } from 'path'
 import { EMAIL_TEMPLATE_REGISTRY } from '../../server/utils/email-template-registry'
 import redactOrphanedCommand from './redact-orphaned'
-import { buildInterestingCopy, formatEmailDistance } from '../../server/utils/workout-insight-email'
+import { localizedEmailProps } from '../../server/utils/email-body-i18n'
+import { formatEmailDistance } from '../../server/utils/workout-insight-email'
 import { allowsAutomaticAi } from '../../server/utils/ai-consent'
 
 const emailCommand = new Command('email')
@@ -108,36 +109,6 @@ emailCommand
     process.exit(0)
   })
 
-function inferSportCategory(type?: string | null): 'run' | 'ride' | 'other' {
-  if (!type) return 'other'
-  const normalized = type.toLowerCase()
-  if (normalized.includes('run') || normalized.includes('jog') || normalized.includes('trail'))
-    return 'run'
-  if (
-    normalized.includes('ride') ||
-    normalized.includes('cycle') ||
-    normalized.includes('bike') ||
-    normalized.includes('cycling')
-  )
-    return 'ride'
-  return 'other'
-}
-
-function formatDurationShort(totalSeconds: number) {
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes} min`
-}
-
-function formatWorkoutDate(date: Date) {
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  })
-}
-
 emailCommand
   .command('send-workout-received-test')
   .description('Send a WorkoutReceived-style test email from an existing workout ID')
@@ -185,19 +156,11 @@ emailCommand
             id: true,
             userId: true,
             title: true,
-            date: true,
-            type: true,
             durationSec: true,
             distanceMeters: true,
-            elevationGain: true,
-            averageCadence: true,
             averageHr: true,
-            maxHr: true,
             averageWatts: true,
-            normalizedPower: true,
             tss: true,
-            kilojoules: true,
-            calories: true,
             user: {
               select: {
                 name: true,
@@ -212,94 +175,35 @@ emailCommand
           process.exit(1)
         }
 
-        const tssWindowStart = new Date(workout.date)
-        tssWindowStart.setDate(tssWindowStart.getDate() - 27)
-        const recentTssRows = await db.workout.findMany({
-          where: {
-            userId: workout.userId,
-            isDuplicate: false,
-            date: {
-              gte: tssWindowStart,
-              lte: workout.date
-            }
-          },
-          select: {
-            date: true,
-            tss: true
-          }
-        })
-
-        const tss28d = recentTssRows.reduce((sum, row) => sum + (row.tss || 0), 0)
-        const start7d = new Date(workout.date)
-        start7d.setDate(start7d.getDate() - 6)
-        const tss7d = recentTssRows.reduce((sum, row) => {
-          return row.date >= start7d ? sum + (row.tss || 0) : sum
-        }, 0)
-        const workoutsLast7Days = recentTssRows.filter((row) => row.date >= start7d).length
-        const weeklyTssBaseline28d = tss28d > 0 ? Math.round(tss28d / 4) : 0
-        const loadDeltaPct =
-          weeklyTssBaseline28d > 0
-            ? Math.round(((tss7d - weeklyTssBaseline28d) / weeklyTssBaseline28d) * 100)
-            : null
-
-        const sportCategory = inferSportCategory(workout.type)
-        const cadenceUnit = sportCategory === 'ride' ? 'rpm' : 'spm'
         const distanceDisplay = formatEmailDistance(
           workout.distanceMeters,
           workout.user?.distanceUnits
         )
-        const durationText = formatDurationShort(workout.durationSec)
-        const dateText = formatWorkoutDate(workout.date)
         const athleteName = workout.user?.name || 'Athlete'
         const workoutUrl = `${options.siteUrl.replace(/\/$/, '')}/workouts/${workout.id}`
-
-        const distanceLabel = distanceDisplay?.label ?? null
-        const { heroTitle, introLine, previewLine } = buildInterestingCopy({
-          workoutId: workout.id,
-          sportCategory,
-          workoutTitle: workout.title || 'Workout',
-          firstName: athleteName.split(' ')[0]!,
-          distanceLabel,
-          tss: workout.tss || undefined,
-          loadDeltaPct: loadDeltaPct === null ? undefined : loadDeltaPct,
-          workoutsLast7Days
-        })
 
         const subject = options.subject || `[Test] Workout Synced: ${workout.title}`
 
         const emailDir = resolve(process.cwd(), 'app/emails')
         const renderer = config(emailDir, { verbose: false })
+        const siteUrl = options.siteUrl.replace(/\/$/, '')
+        const props = {
+          siteUrl,
+          name: athleteName,
+          workoutId: workout.id,
+          workoutTitle: workout.title || 'Workout',
+          durationMinutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
+          distanceValue: distanceDisplay?.value,
+          distanceUnitLabel: distanceDisplay?.unitLabel,
+          averageHr: workout.averageHr || undefined,
+          averageWatts: workout.averageWatts || undefined,
+          tss: workout.tss ? Math.round(workout.tss) : undefined,
+          workoutUrl,
+          shareUrl: `${siteUrl}/workouts/${workout.id}?share=true`,
+          chatUrl: `${siteUrl}/chat?workoutId=${workout.id}`
+        }
         const rendered = await renderer.render('WorkoutReceived.vue', {
-          props: {
-            name: athleteName,
-            workoutId: workout.id,
-            workoutTitle: workout.title || 'Workout',
-            workoutDate: dateText,
-            workoutType: workout.type || undefined,
-            durationMinutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
-            distanceValue: distanceDisplay?.value,
-            distanceUnitLabel: distanceDisplay?.unitLabel,
-            elevationGain: workout.elevationGain || undefined,
-            averageCadence: workout.averageCadence || undefined,
-            cadenceUnit,
-            averageHr: workout.averageHr || undefined,
-            maxHr: workout.maxHr || undefined,
-            averageWatts: workout.averageWatts || undefined,
-            normalizedPower: workout.normalizedPower || undefined,
-            tss: workout.tss ? Math.round(workout.tss) : undefined,
-            tss7d: tss7d ? Math.round(tss7d) : undefined,
-            weeklyTssBaseline28d: weeklyTssBaseline28d || undefined,
-            loadDeltaPct: loadDeltaPct === null ? undefined : loadDeltaPct,
-            kilojoules: workout.kilojoules || undefined,
-            calories: workout.calories || undefined,
-            workoutUrl,
-            unsubscribeUrl: `${options.siteUrl.replace(/\/$/, '')}/profile/settings?tab=communication`,
-            shareUrl: `${options.siteUrl.replace(/\/$/, '')}/workouts/${workout.id}?share=true`,
-            chatUrl: `${options.siteUrl.replace(/\/$/, '')}/chat?workoutId=${workout.id}`,
-            heroTitle,
-            introLine,
-            previewLine
-          }
+          props: { ...props, ...localizedEmailProps('WorkoutReceived', 'en', props) }
         })
 
         const html = rendered.html
@@ -661,7 +565,7 @@ emailCommand
       templateKey: 'DailyRecommendation',
       eventKey: 'CLI_TEST_DAILY_COACH',
       audience: 'ENGAGEMENT',
-      subject: "Today's Training: PROCEED",
+      subject: "Today's training: PROCEED",
       props: {
         name: user.name || 'Athlete',
         localDay: formatDateUTC(today),

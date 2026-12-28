@@ -10,6 +10,5 @@
   "decision_modify": "修改训练",
   "decision_reduce": "降低强度",
   "decision_rest": "休息日",
-  "decision_optional": "可选训练",
-  "threshold_pace": "阈值配速"
+  "decision_optional": "可选训练"
 }

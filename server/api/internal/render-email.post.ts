@@ -6,6 +6,7 @@ import {
   authorizeInternalApiRequest,
   describeInternalAuthFailure
 } from '../../utils/internal-api-token'
+import { localizedEmailProps } from '../../utils/email-body-i18n'
 
 const renderEmailBodySchema = z.object({
   templateKey: z
@@ -92,7 +93,12 @@ export default defineEventHandler(async (event) => {
     const vueEmail = config(emailDir, { verbose: false })
 
     // Attempt rendering
-    const result = await vueEmail.render(templateFileName, { props })
+    const result = await vueEmail.render(templateFileName, {
+      // A worker of the previous version, still running during a release, sends no texts
+      props: props.copy
+        ? props
+        : { ...props, ...localizedEmailProps(templateKey, String(props.lang ?? 'en'), props) }
+    })
 
     return {
       html: result.html,

@@ -49,7 +49,7 @@ export async function queueDailyRecommendationEmail(
       eventKey,
       idempotencyKey: key,
       audience: 'ENGAGEMENT',
-      subject: `Today's Training: ${decision}`,
+      subject: `Today's training: ${decision}`,
       props: {
         name: name || '',
         localDay: today.toISOString().slice(0, 10),

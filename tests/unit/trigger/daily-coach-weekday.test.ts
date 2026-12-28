@@ -315,7 +315,7 @@ describe('a recommendation that was started for the daily email', () => {
     expect(emails).toHaveLength(1)
     expect(emails[0]![1]).toMatchObject({
       idempotencyKey: 'daily-recommendation:user-1:2026-11-09',
-      subject: "Today's Training: OPTIONAL SESSION"
+      subject: "Today's training: OPTIONAL SESSION"
     })
   })
 

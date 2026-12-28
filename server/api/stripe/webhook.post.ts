@@ -444,7 +444,7 @@ export default defineEventHandler(async (event) => {
                 eventKey: `INVOICE_PAYMENT_FAILED_${failedInvoice.id}`,
                 idempotencyKey: `stripe-payment-failed:${failedInvoice.id}:${failedInvoice.attempt_count}`,
                 audience: 'TRANSACTIONAL',
-                subject: 'Action Required: Payment failed for your Coach Watts subscription',
+                subject: "Your Coach Watts payment didn't go through",
                 props: {
                   name: user.name || 'Athlete',
                   tier: invoiceTier,

@@ -26,7 +26,7 @@ export interface EmailTemplateDefinition {
 export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = {
   Welcome: {
     templateKey: 'Welcome',
-    defaultSubject: 'Welcome to Coach Watts!',
+    defaultSubject: 'Welcome to Coach Watts',
     audience: 'TRANSACTIONAL',
     preferenceKey: null,
     requiredProps: [],
@@ -35,7 +35,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   WorkoutReceived: {
     templateKey: 'WorkoutReceived',
-    defaultSubject: 'Great shift: your workout is in the books',
+    defaultSubject: 'Your workout is synced',
     audience: 'ENGAGEMENT',
     preferenceKey: 'workoutAnalysis',
     requiredProps: ['workoutId', 'workoutTitle'],
@@ -46,7 +46,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   WorkoutAnalysisReady: {
     templateKey: 'WorkoutAnalysisReady',
-    defaultSubject: 'Excellent work: your workout analysis is ready',
+    defaultSubject: 'Your workout analysis is ready',
     audience: 'ENGAGEMENT',
     preferenceKey: 'workoutAnalysis',
     requiredProps: ['workoutTitle'],
@@ -57,7 +57,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   ThresholdUpdateDetected: {
     templateKey: 'ThresholdUpdateDetected',
-    defaultSubject: 'Level Up! New Threshold Detected',
+    defaultSubject: 'New threshold detected',
     audience: 'ENGAGEMENT',
     preferenceKey: 'thresholdUpdates',
     requiredProps: ['workoutTitle', 'metricLabel', 'oldValue', 'newValue', 'unit', 'peakValue'],
@@ -68,7 +68,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   DailyRecommendation: {
     templateKey: 'DailyRecommendation',
-    defaultSubject: "Today's Training",
+    defaultSubject: "Today's training",
     audience: 'ENGAGEMENT',
     preferenceKey: 'dailyCoach',
     requiredProps: ['date', 'recommendation', 'reasoning'],
@@ -79,7 +79,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   SubscriptionStarted: {
     templateKey: 'SubscriptionStarted',
-    defaultSubject: 'Welcome to Coach Watts Pro!',
+    defaultSubject: 'Your Coach Watts plan is active',
     audience: 'TRANSACTIONAL',
     preferenceKey: null,
     requiredProps: ['tier'],
@@ -88,7 +88,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   AccountDeletionScheduled: {
     templateKey: 'AccountDeletionScheduled',
-    defaultSubject: 'Your Coach Watts account deletion has been scheduled',
+    defaultSubject: 'Your Coach Watts account is being deleted',
     audience: 'TRANSACTIONAL',
     preferenceKey: null,
     requiredProps: ['initiatedBy', 'requestedAt'],
@@ -97,7 +97,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   TrialEndingSoon: {
     templateKey: 'TrialEndingSoon',
-    defaultSubject: 'Your Coach Watts performance trial ends soon',
+    defaultSubject: 'Your Coach Watts trial ends soon',
     audience: 'ENGAGEMENT',
     preferenceKey: 'retentionNudges',
     requiredProps: ['trialEndsAt', 'pricingUrl'],
@@ -106,7 +106,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   PaymentFailed: {
     templateKey: 'PaymentFailed',
-    defaultSubject: 'Action Required: Payment failed for your Coach Watts subscription',
+    defaultSubject: "Your Coach Watts payment didn't go through",
     audience: 'TRANSACTIONAL',
     preferenceKey: 'billing',
     requiredProps: [],
@@ -151,7 +151,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   MarketingBroadcast: {
     templateKey: 'MarketingBroadcast',
-    defaultSubject: 'Coach Watts Update',
+    defaultSubject: 'News from Coach Watts',
     audience: 'MARKETING',
     preferenceKey: 'marketing',
     requiredProps: ['headline', 'bodyContent'],
@@ -160,7 +160,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
   },
   OnboardingDripDay2: {
     templateKey: 'OnboardingDripDay2',
-    defaultSubject: 'Connect your training apps to unlock Coach Watts',
+    defaultSubject: 'Connect your training apps',
     audience: 'ENGAGEMENT',
     preferenceKey: 'onboarding',
     requiredProps: [],

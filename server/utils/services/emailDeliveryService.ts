@@ -243,6 +243,17 @@ async function getOptOutReason(delivery: EmailDelivery) {
     : null
 }
 
+/** Lets mail apps show their own unsubscribe button (RFC 8058) on mail that is optional. */
+function unsubscribeHeaders(delivery: EmailDelivery): Record<string, string> | undefined {
+  if (delivery.audience === 'TRANSACTIONAL') return
+  const { unsubscribeUrl } = (delivery.metadata ?? {}) as { unsubscribeUrl?: unknown }
+  if (typeof unsubscribeUrl !== 'string' || !unsubscribeUrl.includes('/unsubscribe?token=')) return
+  return {
+    'List-Unsubscribe': `<${unsubscribeUrl.replace('/unsubscribe?', '/api/auth/unsubscribe?')}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+  }
+}
+
 /**
  * Sends a delivery with a body that the caller has claimed (`SENDING`) and stores the result. With
  * `keepRetryable` a failure that may pass leaves it `SENDING`, for the next recovery to pick up.
@@ -278,7 +289,8 @@ async function sendClaimedDelivery(
         subject: delivery.subject,
         html: delivery.htmlBody!,
         text: delivery.textBody || undefined,
-        replyTo: delivery.replyToEmail || undefined
+        replyTo: delivery.replyToEmail || undefined,
+        headers: unsubscribeHeaders(delivery)
       },
       // Keyed by our own delivery id: if this exact dispatch attempt is
       // retried (e.g. the response was lost after Resend already accepted
@@ -506,7 +518,7 @@ export const EmailDeliveryService = {
     if (advice?.withheld) return
     if (advice && advice.eventKey !== eventKey) {
       eventKey = advice.eventKey!
-      subject = `Today's Training: ${advice.decision}`
+      subject = `Today's training: ${advice.decision}`
       props = { ...props, recommendation: advice.decision, reasoning: advice.reasoning }
     }
 
@@ -537,7 +549,7 @@ export const EmailDeliveryService = {
 
     const finalProps: Record<string, any> = {
       siteUrl: baseUrl,
-      logoUrl: `${baseUrl}/icon.png`,
+      logoUrl: `${baseUrl}/media/email-logo.png`,
       lang: userLang,
       ...props,
       ...(templateKey === 'DailyRecommendation' ? dailyEmailProps(userLang, props) : localized),
