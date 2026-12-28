@@ -28,3 +28,26 @@ it('gives the chart picker the configuration of a saved chart (CW-1431)', async 
   expect(chart.config).toEqual({ source: 'workouts', grouping: 'weekly' })
   wrapper.unmount()
 })
+
+it('opens metric definitions with the small-screen toolbar', async ({ onTestFinished }) => {
+  const style = document.createElement('style')
+  style.textContent = '.hidden { display: none }'
+  document.head.append(style)
+  onTestFinished(() => style.remove())
+
+  const wrapper = await mountSuspended(AnalyticsPage, {
+    shallow: true,
+    attachTo: document.body,
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+        UButton: { template: '<button />' }
+      }
+    }
+  })
+  onTestFinished(() => wrapper.unmount())
+  const metrics = wrapper.get('button[label="hub_manage_metrics"]')
+  expect(metrics.isVisible()).toBe(true)
+  await metrics.trigger('click')
+  expect((wrapper.vm as any).isFieldManagerOpen).toBe(true)
+})
