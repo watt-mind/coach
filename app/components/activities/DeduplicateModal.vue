@@ -514,6 +514,7 @@
     try {
       const res = await ($fetch as any)('/api/workouts/deduplicate', {
         method: 'POST',
+        timeout: 60_000,
         body: { dryRun: true }
       })
 
@@ -558,6 +559,7 @@
     try {
       const res = await ($fetch as any)('/api/workouts/deduplicate', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           dryRun: false,
           // During a release an older server or worker can get this. Without the ids it merges all.
