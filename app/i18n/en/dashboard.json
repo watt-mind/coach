@@ -351,6 +351,7 @@
   "sync_toast_title": "Sync complete",
   "sync_toast_partial_title": "Sync partially complete",
   "sync_toast_partial_description": "{count, plural, one {Your data was refreshed, but # connected app failed to sync. Check integrations for details.} other {Your data was refreshed, but # connected apps failed to sync. Check integrations for details.}}",
+  "system_message_dismiss_failed": "Could not dismiss this message. Please try again.",
   "system_message_no_commitment": "No commitment • cancel anytime",
   "system_message_reward": "One-time reward • +3 days",
   "threshold_pace_notice_button": "Open sport settings",

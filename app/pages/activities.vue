@@ -885,11 +885,11 @@
 
   <CalendarNoteModal v-model:open="showCalendarNoteModal" :note="selectedCalendarNote" />
 
-  <UModal
+  <UiSaveModal
     v-model:open="showMergeModal"
+    :saving="isMerging"
     :title="t('page_merge_title')"
     :description="t('page_merge_description')"
-    :prevent-close="isMerging"
   >
     <template #body>
       <p class="text-default">
@@ -925,13 +925,13 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="showLinkModal"
+    :saving="isLinking"
     :title="t('page_link_title')"
     :description="t('page_link_description')"
-    :prevent-close="isLinking"
   >
     <template #body>
       <p class="text-default">
@@ -966,17 +966,19 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showMatcherModal"
     v-model:open="showMatcherModal"
+    :saving="isMatching"
     :title="t('page_matcher_title')"
     :description="t('page_matcher_description')"
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
       <WorkoutMatcher
+        v-model:matching="isMatching"
         :completed-workouts="unlinkedCompletedWorkouts"
         :planned-workouts="unlinkedPlannedWorkouts"
         @matched="onWorkoutsMatched"
@@ -984,7 +986,7 @@
         @cancel="showMatcherModal = false"
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <CalendarSettingsModal v-model:open="showCalendarSettingsModal" />
 
@@ -1196,6 +1198,7 @@
   const mergeTarget = ref<CalendarActivity | null>(null)
   const isMerging = ref(false)
   const showMatcherModal = ref(false)
+  const isMatching = ref(false)
   const showMilestoneModal = ref(false)
   const selectedMilestone = ref<CalendarActivity | null>(null)
 
@@ -2264,25 +2267,24 @@
     }
   }
 
+  const saveLibraryCopy = createRepeatable()
+
   async function saveActivityToLibrary(activity: CalendarActivity) {
     if (savingToLibraryId.value) return
     const toast = useToast()
     savingToLibraryId.value = activity.id
 
     try {
-      const response = await ($fetch as any)('/api/library/workouts/save', {
-        method: 'POST',
-        body:
-          activity.source === 'planned'
-            ? {
-                plannedWorkoutId: activity.id,
-                title: activity.title
-              }
-            : {
-                workoutId: activity.id,
-                title: activity.title
-              }
-      })
+      const copy =
+        activity.source === 'planned'
+          ? { plannedWorkoutId: activity.id, title: activity.title }
+          : { workoutId: activity.id, title: activity.title }
+      const response = await saveLibraryCopy(JSON.stringify(copy), (creationId) =>
+        $fetch<any, string & {}>('/api/library/workouts/save', {
+          method: 'POST',
+          body: { ...copy, creationId }
+        })
+      )
 
       if (response?.template) {
         const existingTemplates = workoutTemplates.value || []

@@ -13,7 +13,8 @@ const today = vi.hoisted(() => ({ value: '2027-01-05' }))
 mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date(`${today.value}T00:00:00Z`)
 }))
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const notify = vi.hoisted(() => vi.fn())
+mockNuxtImport('useToast', () => () => ({ add: notify }))
 
 const counts = { plannedWorkouts: 2, events: 0, notes: 0, total: 2 }
 const ids = { plannedWorkouts: ['a', 'b'], events: [], notes: [] }
@@ -51,6 +52,39 @@ describe('bulk delete (CW-1410)', () => {
 
     await vm.executeDeletion()
     expect(bodies()).toHaveLength(1)
+  })
+
+  it('locks the confirmed selection during deletion and releases it on failure', async () => {
+    void vm.previewDeletion()
+    answers[0]!({ success: true, counts, ids })
+    await flushPromises()
+    const pending = Promise.withResolvers<never>()
+    fetchMock.mockReturnValueOnce(pending.promise)
+    const sending = vm.executeDeletion()
+    await flushPromises()
+    const locked = () => wrapper.find('ui-save-modal-stub').attributes('saving')
+    expect(locked()).toBe('true')
+    pending.reject(new Error('offline'))
+    await sending
+    await flushPromises()
+    expect(locked()).not.toBe('true')
+    expect(vm.step).toBe('confirm')
+  })
+
+  it('explains a network failure without showing the request URL', async () => {
+    const offline = new Error('[POST] "/api/workouts/planned/bulk-delete": Failed to fetch')
+    fetchMock.mockRejectedValueOnce(offline)
+    await vm.previewDeletion()
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ description: 'bulk_delete_preview_failed_desc' })
+    )
+    fetchMock.mockResolvedValueOnce({ counts, ids })
+    await vm.previewDeletion()
+    fetchMock.mockRejectedValueOnce(offline)
+    await vm.executeDeletion()
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ description: 'bulk_delete_failed_desc' })
+    )
   })
 
   it('deletes the items of the preview, once', async () => {

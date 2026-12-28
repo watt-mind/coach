@@ -819,23 +819,28 @@ export function usePlanArchitect(planId: string) {
   /** Workouts on their way to the library, so that a second click does not add them again. */
   const copyingWorkoutIds = ref<string[]>([])
 
+  const saveLibraryCopy = createRepeatable()
+
   async function saveToLibrary(workout: any, messages: { saved: string; failed: string }) {
     const { id } = workout
     if (copyingWorkoutIds.value.includes(id)) return
     copyingWorkoutIds.value.push(id)
     try {
-      await fetchAny('/api/library/workouts', {
-        method: 'POST',
-        body: {
-          title: workout.title,
-          description: workout.description || undefined,
-          type: workout.type,
-          category: workout.category,
-          durationSec: workout.durationSec,
-          tss: copiedLoad(workout) ?? undefined,
-          structuredWorkout: workout.structuredWorkout || null
-        }
-      })
+      const template = {
+        title: workout.title,
+        description: workout.description || undefined,
+        type: workout.type,
+        category: workout.category,
+        durationSec: workout.durationSec,
+        tss: copiedLoad(workout) ?? undefined,
+        structuredWorkout: workout.structuredWorkout || null
+      }
+      await saveLibraryCopy(JSON.stringify([id, template]), (creationId) =>
+        fetchAny('/api/library/workouts', {
+          method: 'POST',
+          body: { ...template, creationId }
+        })
+      )
       await refreshWorkoutTemplates()
       toast.add({ title: t.value(messages.saved), color: 'success' })
     } catch {

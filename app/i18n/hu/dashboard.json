@@ -435,6 +435,7 @@
   "sync_toast_partial_title": "A szinkronizálás részben sikerült",
   "sync_toast_partial_description": "{count, plural, one {Az adataid frissültek, de # csatlakoztatott alkalmazás szinkronizálása nem sikerült. Részletek az integrációknál.} other {Az adataid frissültek, de # csatlakoztatott alkalmazás szinkronizálása nem sikerült. Részletek az integrációknál.}}",
   "sync_toast_title": "A szinkronizálás kész",
+  "system_message_dismiss_failed": "Nem sikerült elrejteni az üzenetet. Próbáld újra.",
   "system_message_no_commitment": "Elköteleződés nélkül • Bármikor lemondható",
   "system_message_reward": "Egyszeri jutalom • +3 nap",
   "threshold_pace_notice_button": "Sportbeállítások megnyitása",

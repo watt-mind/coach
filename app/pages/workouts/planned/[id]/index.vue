@@ -708,9 +708,10 @@
     </template>
   </UModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showMessageModal"
     v-model:open="showMessageModal"
+    :saving="generatingMessages"
     :title="t('detail_messages_title')"
     :description="t('detail_messages_desc')"
   >
@@ -765,7 +766,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-if="showDownloadModal"

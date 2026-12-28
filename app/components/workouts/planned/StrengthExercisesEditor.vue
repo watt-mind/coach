@@ -473,8 +473,9 @@
       </template>
     </UModal>
 
-    <UModal
+    <UiSaveModal
       v-model:open="isCustomExerciseModalOpen"
+      :saving="creatingCustomExercise"
       :title="t('editor_create_custom')"
       :description="t('editor_create_desc')"
       :ui="{ content: 'sm:max-w-4xl' }"
@@ -703,7 +704,7 @@
           </UButton>
         </div>
       </template>
-    </UModal>
+    </UiSaveModal>
 
     <USlideover
       v-model:open="isAdvancedOpen"
@@ -1580,13 +1581,21 @@
     return getParameterTokens(customExerciseForm)
   }
 
+  const createExercise = createRepeatable()
+
+  function addLibraryExercise(source: string, exercise: StrengthLibraryExercisePayload) {
+    return createExercise(JSON.stringify([source, exercise]), (creationId) =>
+      $fetch<any, string & {}>('/api/library/strength-exercises', {
+        method: 'POST',
+        body: { ...exercise, creationId }
+      })
+    )
+  }
+
   async function createCustomExercise() {
     creatingCustomExercise.value = true
     try {
-      const saved: any = await $fetch<any, string & {}>('/api/library/strength-exercises', {
-        method: 'POST',
-        body: createCustomExercisePayload()
-      })
+      const saved: any = await addLibraryExercise('custom', createCustomExercisePayload())
       libraryItems.value = [saved, ...libraryItems.value.filter((item) => item.id !== saved.id)]
       applyExerciseToTarget(saved)
       isCustomExerciseModalOpen.value = false
@@ -1833,10 +1842,7 @@
               body: buildLibraryPayload(step)
             }
           )
-        : await $fetch<any, string & {}>('/api/library/strength-exercises', {
-            method: 'POST',
-            body: buildLibraryPayload(step)
-          })
+        : await addLibraryExercise(step.id, buildLibraryPayload(step))
 
       step.libraryExerciseId = saved.id
       step.videoUrl = saved.videoUrl || step.videoUrl
