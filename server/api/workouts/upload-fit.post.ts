@@ -306,107 +306,82 @@ export default defineEventHandler(async (event) => {
         (await acceptFitFileAgain(processedFile.id, existingWorkout.id))
       )
 
-      // Check if file already exists for this user
-      let existing = isProcessed
+      const file = isProcessed
         ? null
-        : await prisma.fitFile.findFirst({
-            where: {
-              userId: user.id,
-              hash: hash,
-              // A stored session can only take a file that no workout uses, from an attempt that
-              // did not finish.
-              ...(existingWorkout ? { workoutId: null } : {})
-            },
-            select: {
-              id: true,
-              workoutId: true,
-              workout: { select: { source: true, externalId: true } }
-            }
+        : await prisma.$transaction(async (tx) => {
+            // A second device can send the same bytes under a different name before either job runs.
+            const key = `fit-upload:${user.id}:${hash}`
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`
+            const existing = await tx.fitFile.findFirst({
+              where: {
+                userId: user.id,
+                hash,
+                ...(existingWorkout ? { workoutId: null } : {})
+              },
+              select: {
+                id: true,
+                workoutId: true,
+                workout: { select: { source: true, externalId: true } }
+              }
+            })
+            if (existingWorkout && !refreshExisting && (currentFile || !existing)) return null
+            if (existing && (await acceptFitFileAgain(existing.id, undefined, tx))) return existing
+            const { id } = await tx.fitFile.create({
+              data: {
+                userId: user.id,
+                filename,
+                fileData: Buffer.from(filePart.data),
+                hash,
+                createdAt: new Date()
+              },
+              select: { id: true }
+            })
+            return { id, workoutId: null, workout: null }
           })
-      const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
 
-      if (existingWorkout && (isProcessed || (!refreshExisting && !isUnfinishedImport))) {
+      if (!file) {
         results.duplicates++
         results.items.push({
           filename,
           state: 'stored',
-          workoutId: existingWorkout.id,
+          workoutId: existingWorkout!.id,
           ...(refreshExisting ? { refreshed: true } : {})
         })
         continue
       }
       const refreshedWorkoutId = refreshExisting ? existingWorkout?.id : undefined
 
-      if (existing && !(await acceptFitFileAgain(existing.id))) existing = null
-
-      if (existing && !refreshedWorkoutId) {
-        let jobId: string | undefined
-        // The athlete may have deleted a session of a multisport file. Only an upload by hand brings
-        // it back: apps send their files again by themselves.
-        const canRestore =
-          event.context.authType === 'session' &&
-          !stableExternalId &&
-          existing.workout?.source === 'fit_file' &&
-          !existing.workout.externalId.startsWith('health_')
-        if (existing.workoutId && stableExternalId) {
-          // Backfill durable platform identity for a hash duplicate created by
-          // an older client/server version that used a filename-derived id. A workout that belongs
-          // to another session keeps the id by which that one is corrected.
-          await prisma.workout.updateMany({
-            where: {
-              id: existing.workoutId,
-              userId: user.id,
-              source: 'fit_file',
-              NOT: { externalId: { startsWith: 'health_' } }
-            },
-            data: { externalId: stableExternalId }
-          })
-        } else if (!existing.workoutId || canRestore) {
-          const taskRun = await dispatchTask(
-            'ingest-fit-file',
-            {
-              userId: user.id,
-              fitFileId: existing.id,
-              activityName,
-              rawJson,
-              oauthAppId,
-              externalId: stableExternalId,
-              ...(canRestore ? { restoreDeleted: true } : {})
-            },
-            { concurrencyKey: user.id, tags: [`user:${user.id}`] }
-          )
-          jobId = taskRun.id
-        }
-        // A file whose import never finished is no duplicate: it is processed now.
-        if (existing.workoutId) results.duplicates++
-        else results.processed++
+      const fitFileId = file.id
+      const canRestore =
+        event.context.authType === 'session' &&
+        !stableExternalId &&
+        file.workout?.source === 'fit_file' &&
+        !file.workout.externalId.startsWith('health_')
+      if (file.workoutId && stableExternalId) {
+        // Backfill durable platform identity for a hash duplicate created by
+        // an older client/server version that used a filename-derived id. A workout that belongs
+        // to another session keeps the id by which that one is corrected.
+        await prisma.workout.updateMany({
+          where: {
+            id: file.workoutId,
+            userId: user.id,
+            source: 'fit_file',
+            NOT: { externalId: { startsWith: 'health_' } }
+          },
+          data: { externalId: stableExternalId }
+        })
+      }
+      if (file.workoutId && !canRestore) {
+        results.duplicates++
         results.items.push({
           filename,
-          state: existing.workoutId ? 'stored' : 'queued',
-          fitFileId: existing.id,
-          workoutId: existing.workoutId || undefined,
-          ...(jobId ? { jobId } : {}),
-          ...(existing.workoutId && refreshExisting ? { refreshed: true } : {})
+          state: 'stored',
+          fitFileId,
+          workoutId: file.workoutId,
+          ...(refreshExisting && { refreshed: true })
         })
         continue
       }
-
-      // Create fit file record
-      const fitFile =
-        existing ??
-        (await prisma.fitFile.create({
-          data: {
-            userId: user.id,
-            filename,
-            fileData: Buffer.from(filePart.data),
-            hash: hash,
-            createdAt: new Date()
-          },
-          select: { id: true }
-        }))
-
-      const fitFileId = fitFile.id
-
       // Trigger ingestion task
       const taskRun = await dispatchTask(
         'ingest-fit-file',
@@ -417,6 +392,7 @@ export default defineEventHandler(async (event) => {
           rawJson,
           oauthAppId,
           externalId: stableExternalId,
+          ...(canRestore && { restoreDeleted: true }),
           // Only workers of the previous release go by it.
           ...(refreshedWorkoutId ? { refresh: true } : {})
         },
@@ -426,10 +402,15 @@ export default defineEventHandler(async (event) => {
         }
       )
 
-      results.processed++
+      if (file.workoutId) results.duplicates++
+      else results.processed++
       results.items.push({
         filename,
-        state: 'queued',
+        state: file.workoutId ? 'stored' : 'queued',
+        ...(file.workoutId && {
+          workoutId: file.workoutId,
+          ...(refreshExisting && { refreshed: true })
+        }),
         fitFileId,
         jobId: taskRun.id,
         ...(refreshedWorkoutId ? { workoutId: refreshedWorkoutId } : {})
