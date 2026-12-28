@@ -15,8 +15,16 @@ const slot = (startTime: string, duration: number | string, activityTypes: strin
 const picker = (
   slots: unknown[],
   defaultStartTime: string | null = '07:00',
-  booked = [] as any[]
-) => createStartTimePicker({ availability: [{ dayOfWeek: 2, slots }], defaultStartTime, booked })
+  booked = [] as any[],
+  now = '2027-01-01T12:00:00Z'
+) =>
+  createStartTimePicker({
+    availability: [{ dayOfWeek: 2, slots }],
+    defaultStartTime,
+    booked,
+    timezone: 'Europe/Budapest',
+    now: new Date(now)
+  })
 
 describe('start times from availability (CW-1381)', () => {
   it.each([
@@ -121,6 +129,42 @@ describe('start times from availability (CW-1381)', () => {
   it('goes around a workout already booked at the requested time', () => {
     const pick = picker([], '07:00', [{ date, startTime: '18:00', durationSec: 3600 }])
     expect(pick(date, 'Ride', 3600, null, 'evening')).toBe('19:00')
+  })
+})
+
+describe('start times without slots and for today (CW-1521)', () => {
+  const at18 = { date, startTime: '18:00', durationSec: 3600 }
+
+  it('goes around a workout at the default time on a day without slots', () => {
+    const pick = picker([], '18:00', [at18])
+    expect([pick(date, 'Run', 2700), pick(date, 'Run', 2700)]).toEqual(['17:15', '19:00'])
+    expect(picker([], '16:00', [at18])(date, 'Run', 3600)).toBe('16:00')
+  })
+
+  it.each([{ type: 'Note' }, { category: 'Note' }, { completionStatus: 'SKIPPED' }])(
+    'keeps the default time next to %o',
+    (fields) => {
+      expect(picker([], '18:00', [{ ...at18, ...fields }])(date, 'Run', 3600)).toBe('18:00')
+    }
+  )
+
+  // Budapest is one hour ahead of UTC
+  it.each([
+    ['a default that is still ahead', [], '19:00', '17:00', 60, '19:00'],
+    ['now instead of a default that is over', [], '07:00', '17:01', 60, '18:05'],
+    ['no time when the day is too short', [], '07:00', '22:30', 60, null],
+    ['a later slot', [slot('07:00', 60), slot('19:00', 60)], '07:00', '17:00', 60, '19:00'],
+    ['the rest of a slot', [slot('17:00', 180)], '17:00', '17:00', 60, '18:00'],
+    ['no time in a slot that ends with the day', [slot('21:00', 180)], null, '22:30', 60, null]
+  ])('takes %s', (_name, slots, defaultTime, now, minutes, expected) => {
+    const pick = picker(slots, defaultTime, [], `2027-01-05T${now}:00Z`)
+    expect(pick(date, 'Run', minutes * 60)).toBe(expected)
+  })
+
+  it('leaves the other days and explicit times alone', () => {
+    const pick = picker([], '07:00', [], '2027-01-05T17:00:00Z')
+    expect(pick(new Date('2027-01-06T00:00:00Z'), 'Run', 3600)).toBe('07:00')
+    expect(pick(date, 'Run', 3600, '06:00')).toBe('06:00')
   })
 })
 

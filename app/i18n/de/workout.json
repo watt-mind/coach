@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration} bei {target}",
   "chart_main_set_rest": "Dazwischen {duration} bei {target}",
   "chart_total_time": "Gesamtzeit",
+  "chart_step_open": "Offen",
+  "chart_timed_duration": "Dauer mit Zeitvorgabe",
   "chart_zone_number": "Zone {number}",
   "delete_success_desc": "Die Aktivität wurde entfernt.",
   "delete_success_title": "Workout gelöscht",

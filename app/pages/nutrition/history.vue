@@ -658,7 +658,14 @@
     'analyze-nutrition',
     {
       refresh: () => Promise.all([fetchNutrition(), refreshNuxtData('nutrition-history-trends')]),
-      announce({ completed, failure }) {
+      announce({ completed, failure, skipped }) {
+        if (skipped) {
+          toast.add({
+            title: tWorkout.value('analyze_all_nothing_new'),
+            color: 'info',
+            icon: 'i-ph-info-bold'
+          })
+        }
         if (completed) {
           toast.add({
             title: t.value('history_analysis_complete_title'),

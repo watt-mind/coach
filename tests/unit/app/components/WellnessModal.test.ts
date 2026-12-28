@@ -403,3 +403,23 @@ describe('WellnessModal extras', () => {
     wrapper.unmount()
   })
 })
+
+describe('WellnessModal sleep trend', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('labels a night without sleep and fits a long one', async () => {
+    const at = (day: number, sleepHours: number) => ({
+      date: `2026-01-0${day}T00:00:00.000Z`,
+      sleepHours
+    })
+    const { wrapper } = await openWith({ id: 'day' }, [at(1, 0), at(2, 16)])
+    await vi.waitFor(() => expect(wrapper.text()).toContain('0.0 h'))
+
+    const heights = wrapper
+      .findAll('.hover\\:bg-data-purple')
+      .map((bar) => (bar.element as HTMLElement).style.height)
+    expect(heights).toEqual(['4px', '100%'])
+  })
+})

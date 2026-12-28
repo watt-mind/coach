@@ -397,7 +397,13 @@
             :title="t('detail_coaching_cues')"
             :summary="String(workout.structuredWorkout.messages.length)"
           >
-            <WorkoutMessagesTimeline :workout="workout.structuredWorkout" class="ring-0" />
+            <WorkoutMessagesTimeline
+              :workout="workout.structuredWorkout"
+              :planned-workout="workout"
+              :sport-settings="sportSettings"
+              :user-ftp="userFtp"
+              class="ring-0"
+            />
           </UiFold>
 
           <UiFold
@@ -1103,6 +1109,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()
@@ -1169,6 +1176,8 @@
   <UModal
     v-if="showStructureModal"
     v-model:open="showStructureModal"
+    :dismissible="!isSavingStructure"
+    :close="!isSavingStructure"
     :title="t('detail_structure_title')"
     :description="t('detail_structure_desc')"
     :ui="{ content: 'sm:max-w-2xl' }"
@@ -1189,7 +1198,7 @@
           v-model="structureText"
           :aria-label="t('detail_structure_title')"
           :placeholder="STRUCTURE_TEXT_EXAMPLE"
-          :disabled="isLoadingStructureText"
+          :disabled="isLoadingStructureText || isSavingStructure"
           :rows="12"
           autofocus
           class="font-mono text-sm"
@@ -1199,6 +1208,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="isSavingStructure"
             @click="
               () => {
                 showStructureModal = false
@@ -1331,6 +1341,7 @@
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
   import { compareStructuredWorkouts } from '#shared/workout-structure-diff'
+  import { getStructuredWorkoutStepDurationSec } from '#shared/planned-step-scaling'
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
@@ -1472,6 +1483,7 @@
       type: 'detail_field_type',
       duration: 'detail_field_duration',
       target: 'detail_field_target',
+      reps: 'detail_field_reps',
       missing_local: 'detail_field_missing_local',
       missing_remote: 'detail_field_missing_remote'
     }
@@ -1863,6 +1875,7 @@
         items.push({
           label: t.value('detail_save_library'),
           icon: 'i-ph-bookmark-simple-bold',
+          disabled: savingToLibrary.value,
           onSelect: () => {
             saveToLibrary()
           }
@@ -2190,13 +2203,7 @@
   const displayDuration = computed(() => {
     if (workout.value?.durationSec) return workout.value.durationSec
     // Fallback to structured workout total duration if available
-    if (workout.value?.structuredWorkout?.steps) {
-      return workout.value.structuredWorkout.steps.reduce(
-        (sum: number, step: any) => sum + (step.durationSeconds || step.duration || 0),
-        0
-      )
-    }
-    return 0
+    return getStructuredWorkoutStepDurationSec(workout.value?.structuredWorkout) || 0
   })
 
   const displayTss = computed(() => {
@@ -2666,6 +2673,8 @@
         `/api/workouts/planned/${workout.value.id}/structure`,
         {
           method: 'PATCH',
+          // The dialog cannot be closed while it saves
+          timeout: 60_000,
           body: {
             text: structureText.value,
             openedText: openedStructureText,
@@ -3326,7 +3335,7 @@
   }
 
   async function saveToLibrary() {
-    if (!workout.value) return
+    if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {

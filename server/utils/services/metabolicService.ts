@@ -41,6 +41,9 @@ import {
   classifyGlycogenPercentage,
   buildDayFuelingPlan,
   carryForwardGlycogen,
+  isExercise,
+  resolveWorkoutDurationMin,
+  toWorkoutEvents,
   hasLoggedNutritionData,
   estimateDailyCarbTargetGrams,
   ABSORPTION_PROFILES,
@@ -235,6 +238,9 @@ const METABOLIC_NUTRITION_SELECT = {
 } as const
 
 const METABOLIC_STATE_MAX_DEPTH = 5
+
+/** How many days before a day are searched for a session that still goes on. */
+const MAX_WORKOUT_DAYS = 5
 
 /** How often a day is calculated anew when something else writes it meanwhile. */
 const MAX_FUELING_SAVES = 5
@@ -959,19 +965,10 @@ export const metabolicService = {
         return { dayWorkouts: workouts, dayNutrition: nutrition, record: simRecord }
       }
 
-      const isDayBeforeOpen = dayBefore >= todayLocal
-      const [day, prevDay] = await Promise.all([
+      const [day, carryOver] = await Promise.all([
         loadDay(date, !isPast),
-        loadDay(dayBefore, isDayBeforeOpen)
+        this.getCarryOverInto(userId, date, athlete, currentTime, preloaded)
       ])
-      const carryOver = simulateEnergyDay(
-        prevDay.record,
-        prevDay.dayWorkouts,
-        { ...athlete.settings, weight: athlete.weightKg },
-        athlete.timezone,
-        undefined,
-        { now: currentTime }
-      ).carryOver
 
       const sim = simulateEnergyDay(
         day.record,
@@ -1616,24 +1613,11 @@ export const metabolicService = {
       return { dayWorkouts, record }
     }
 
-    const dayBefore = new Date(date)
-    dayBefore.setUTCDate(date.getUTCDate() - 1)
     const isPast = date < todayLocal
-    const isDayBeforeOpen = dayBefore >= todayLocal
-
-    const [day, prevDay] = await Promise.all([
+    const [day, carryOver] = await Promise.all([
       loadDay(date, !isPast),
-      loadDay(dayBefore, isDayBeforeOpen)
+      this.getCarryOverInto(userId, date, athlete, now, preloaded)
     ])
-
-    const carryOver = simulateEnergyDay(
-      prevDay.record,
-      prevDay.dayWorkouts,
-      { ...athlete.settings, weight: athlete.weightKg },
-      athlete.timezone,
-      undefined,
-      { now }
-    ).carryOver
 
     return simulateEnergyDay(
       day.record,
@@ -2195,19 +2179,14 @@ export const metabolicService = {
       const dayNutrition = nutritionMap.get(dateStr)
       const dayWorkouts = workoutsByDate.get(dateStr) || []
 
-      dayWorkouts.forEach((w) => {
-        let startTime = w.startTime || w.date
-        if (typeof startTime === 'string' && startTime.includes(':') && !startTime.includes('T')) {
-          startTime = buildZonedDateTimeFromUtcDate(w.date, startTime, timezone, 10, 0)
-        }
-
+      dayWorkouts.filter(isExercise).forEach((w) => {
         allWorkoutsInRange.push({
           id: w.id,
           title: w.title,
           type: w.type,
           date: w.date,
-          startTime: startTime,
-          durationSec: w.durationSec || w.plannedDuration || 0,
+          startTime: new Date(getWorkoutDate(w, timezone)),
+          durationSec: resolveWorkoutDurationMin(w) * 60,
           intensity: w.intensity || w.workIntensity || DEFAULT_WORKOUT_INTENSITY,
           source: w.completed !== undefined ? 'planned' : 'completed'
         })
@@ -2329,14 +2308,66 @@ export const metabolicService = {
       dayWorkouts = loaded.dayWorkouts
     }
 
+    const workouts = await this.getWorkoutsGoingInto(userId, dayBefore, athlete, preloadedWindow)
     return simulateEnergyDay(
       record,
       dayWorkouts,
       { ...athlete.settings, weight: athlete.weightKg },
       athlete.timezone,
       undefined,
-      { now }
+      { now, carryOver: { workouts, meals: [], gutCarbs: 0, gutKcal: 0 } }
     ).carryOver
+  },
+
+  /** The sessions of earlier days that still go on when `date` begins. */
+  async getWorkoutsGoingInto(
+    userId: string,
+    date: Date,
+    athlete: { settings: any; timezone: string; weightKg: number },
+    preloadedWindow?: PreloadedMetabolicWindow | null
+  ): Promise<DayCarryOver['workouts']> {
+    const { settings, timezone, weightKg } = athlete
+    const from = addDays(date, -MAX_WORKOUT_DAYS)
+    const lastDay = addDays(date, -1)
+    const dayStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+
+    let completedByDate = preloadedWindow?.completedByDate
+    let plannedByDate = preloadedWindow?.plannedByDate
+    if (!preloadedWindow || date < preloadedWindow.start) {
+      const [completed, planned, races] = await Promise.all([
+        workoutRepository.getForUser(userId, {
+          startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(from)),
+          endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(lastDay)),
+          includeDuplicates: false,
+          select: METABOLIC_WORKOUT_SELECT
+        }),
+        plannedWorkoutRepository.list(userId, {
+          startDate: from,
+          endDate: lastDay,
+          select: METABOLIC_PLANNED_SELECT
+        }),
+        loadRaceSessions(userId, from, lastDay, timezone)
+      ])
+      completedByDate = groupByKey(markRaces(completed as any[], races), (w) =>
+        getDateKey(w.date, timezone)
+      )
+      plannedByDate = groupByKey([...markRaces(planned as any[], races), ...races], (p) =>
+        formatDateUTC(p.date)
+      )
+    }
+
+    const todayLocal = getUserLocalDate(timezone)
+    const sessions = Array.from({ length: MAX_WORKOUT_DAYS }, (_, index) => {
+      const day = addDays(from, index)
+      const key = formatDateUTC(day)
+      return (day >= todayLocal ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+        completedByDate?.get(key) ?? [],
+        plannedByDate?.get(key) ?? []
+      )
+    }).flat()
+    return toWorkoutEvents(sessions, { ...settings, weight: weightKg }, timezone).filter(
+      ({ start, end }) => start < dayStart && end > dayStart
+    )
   },
 
   /**

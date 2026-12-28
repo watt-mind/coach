@@ -129,6 +129,7 @@
   "data_fitness_empty": "Geen fitnessgegevens gevonden. Koppel WHOOP en synchroniseer om te beginnen.",
   "data_fitness_empty_connected": "Nog geen fitnessgegevens. Je gekoppelde apps hebben er nog geen aangeleverd.",
   "data_loading": "Laden...",
+  "data_page_load_failed": "Deze pagina kon niet worden geladen",
   "data_open_workout": "Training openen: {title}",
   "data_open_nutrition": "Voedingsregistratie van {date} openen",
   "data_table_fitness_caption": "Fitness- en herstelgegevens",

@@ -15,6 +15,14 @@ describe('resolveCyclingCadence', () => {
     expect(resolveCyclingCadence(recoveryStep, parent, 1)).toBe(85)
   })
 
+  it("follows the cadence written for a recovery step, and softens only a parent's", () => {
+    expect(resolveCyclingCadence({ type: 'Active', name: 'Recovery 70 rpm' })).toBe(70)
+    expect(
+      resolveCyclingCadence({ type: 'Active', name: 'Recovery' }, { name: '3x5min at 100 rpm' })
+    ).toBe(95)
+    expect(resolveCyclingCadence({ type: 'Active', name: 'Easy spin 85-95 rpm' })).toBe(85)
+  })
+
   it('keeps default cadence behavior when no cadence hint exists', () => {
     expect(resolveCyclingCadence({ type: 'Warmup', name: 'Warmup' })).toBe(85)
     expect(resolveCyclingCadence({ type: 'Rest', name: 'Recovery' })).toBe(80)

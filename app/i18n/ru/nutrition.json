@@ -465,6 +465,7 @@
   "plan_details": "Детали плана · {date}",
   "status_done": "Выполнено",
   "status_skipped": "Пропущено",
+  "status_missed": "Пропущено",
   "status_planned": "Запланировано",
   "status_target": "Только цель",
   "meal_update_failed": "Не удалось обновить блюдо",

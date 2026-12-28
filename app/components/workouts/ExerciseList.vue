@@ -20,7 +20,7 @@
               v-else
               class="w-10 h-10 rounded-full bg-elevated flex items-center justify-center text-muted font-medium text-xs"
             >
-              {{ workoutExercise.exercise.title.substring(0, 2).toUpperCase() }}
+              {{ cutAtCharacters(workoutExercise.exercise.title, 2).toUpperCase() }}
             </div>
           </div>
 
@@ -139,6 +139,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { cutAtCharacters } from '#shared/truncate-text'
 
   const { t } = useTranslate('workout')
   const props = defineProps<{

@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration}, {target}",
   "chart_main_set_rest": "Между ними {duration}, {target}",
   "chart_total_time": "Общее время",
+  "chart_step_open": "Открытый",
+  "chart_timed_duration": "Время по заданным шагам",
   "chart_zone_number": "Зона {number}",
   "delete_success_desc": "Данная активность удалена.",
   "delete_success_title": "Тренировка удалена",

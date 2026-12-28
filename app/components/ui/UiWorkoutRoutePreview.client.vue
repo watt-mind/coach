@@ -71,8 +71,10 @@
         if (lng > maxLng) maxLng = lng
       })
 
+      // A degree of longitude gets shorter away from the equator
+      const lngScale = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180)
       const latRange = maxLat - minLat
-      const lngRange = maxLng - minLng
+      const lngRange = (maxLng - minLng) * lngScale
 
       // For background mode, we want a tighter fit but still some padding
       const padding = props.mode === 'background' ? 2 : 5
@@ -84,7 +86,7 @@
       const offsetY = (100 - latRange * scale) / 2
 
       const project = ([lat, lng]: [number, number]) => {
-        const x = offsetX + (lng - minLng) * scale
+        const x = offsetX + (lng - minLng) * lngScale * scale
         const y = 100 - (offsetY + (lat - minLat) * scale)
         return `${x.toFixed(1)},${y.toFixed(1)}`
       }

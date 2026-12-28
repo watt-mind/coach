@@ -1,3 +1,4 @@
+import { knownIntake } from '../../../../shared/nutrition-intake'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
@@ -27,6 +28,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { toSleepHours } from '../../../utils/wellness'
 import { storedSportTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import { loadFtpHistory, type FtpHistory } from '../../../utils/repositories/userRepository'
@@ -288,6 +290,11 @@ function averageByDay<T extends { date: Date }>(
     if (values.length === 1) return values[0]!
     return round(values.reduce((sum, value) => sum + value, 0) / values.length)
   })
+}
+
+/** Null on a day without an intake or a target, where nobody knows how far off it was. */
+function macroDelta(intake: number | null, goal: number | null) {
+  return intake === null || goal === null ? null : round(intake - goal)
 }
 
 function round(value: number, digits = 1) {
@@ -828,7 +835,7 @@ async function buildCorrelationChart(
         {
           label: 'Carbs Delta',
           data: averageByDay(nutrition, buckets, (day) =>
-            round(Number(day.carbs || 0) - Number(day.carbsGoal || 0))
+            macroDelta(knownIntake(day, 'carbs'), day.carbsGoal)
           ),
           color: CHART_COLORS[0],
           type: 'bar' as const
@@ -836,7 +843,7 @@ async function buildCorrelationChart(
         {
           label: 'Protein Delta',
           data: averageByDay(nutrition, buckets, (day) =>
-            round(Number(day.protein || 0) - Number(day.proteinGoal || 0))
+            macroDelta(knownIntake(day, 'protein'), day.proteinGoal)
           ),
           color: CHART_COLORS[1],
           type: 'bar' as const
@@ -844,7 +851,7 @@ async function buildCorrelationChart(
         {
           label: 'Fat Delta',
           data: averageByDay(nutrition, buckets, (day) =>
-            round(Number(day.fat || 0) - Number(day.fatGoal || 0))
+            macroDelta(knownIntake(day, 'fat'), day.fatGoal)
           ),
           color: CHART_COLORS[2],
           type: 'bar' as const
@@ -860,10 +867,13 @@ async function buildCorrelationChart(
         date: true,
         hrv: true,
         sleepHours: true,
+        sleepSecs: true,
         recoveryScore: true
       },
       orderBy: { date: 'asc' }
     })
+    const readingOf = (item: (typeof wellness)[number]) =>
+      mode === 'hrv-recovery' ? item.hrv : toSleepHours(item.sleepHours, item.sleepSecs)
 
     return {
       labels: [],
@@ -871,13 +881,9 @@ async function buildCorrelationChart(
         {
           label: mode === 'hrv-recovery' ? 'HRV vs Recovery' : 'Sleep vs Recovery',
           data: wellness
-            .filter((item) =>
-              mode === 'hrv-recovery'
-                ? item.hrv !== null && item.recoveryScore !== null
-                : item.sleepHours !== null && item.recoveryScore !== null
-            )
+            .filter((item) => readingOf(item) !== null && item.recoveryScore !== null)
             .map((item) => ({
-              x: mode === 'hrv-recovery' ? Number(item.hrv) : Number(item.sleepHours),
+              x: Number(readingOf(item)),
               y: Number(item.recoveryScore),
               date: item.date
             })),

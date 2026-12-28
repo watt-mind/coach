@@ -465,6 +465,7 @@
   "plan_details": "Plandetails · {date}",
   "status_done": "Erledigt",
   "status_skipped": "Übersprungen",
+  "status_missed": "Verpasst",
   "status_planned": "Geplant",
   "status_target": "Nur Ziel",
   "meal_update_failed": "Mahlzeit konnte nicht aktualisiert werden",

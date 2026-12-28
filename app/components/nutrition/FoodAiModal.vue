@@ -9,6 +9,7 @@
           :rows="4"
           :maxlength="2000"
           class="w-full"
+          :disabled="loading"
           autofocus
         />
 
@@ -21,6 +22,7 @@
             size="xs"
             color="neutral"
             variant="soft"
+            :disabled="loading"
             @update:model-value="mealChosen = true"
           />
         </div>

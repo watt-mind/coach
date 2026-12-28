@@ -350,6 +350,7 @@
   "usage_col_tokens": "Tokens",
   "usage_filter_placeholder": "Filter operations...",
   "usage_history_empty": "No AI activity found in your history.",
+  "usage_history_error": "Your AI usage history could not be loaded.",
   "usage_history_header": "AI usage history",
   "usage_model_flash": "Flash",
   "usage_next": "Next",

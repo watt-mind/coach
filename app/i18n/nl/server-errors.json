@@ -286,6 +286,7 @@
   "goal_deadline_past": "De deadline mag niet in het verleden liggen.",
   "goal_value_too_low": "Een doel heeft een streefwaarde boven nul nodig en de andere waarden mogen niet negatief zijn.",
   "goal_weekly_hours_too_high": "Een week heeft maar 168 uur.",
+  "planned_date_required": "Een geplande training heeft een datum nodig.",
   "planned_duration_range": "De duur van een geplande training moet tussen 0 en 24 uur liggen.",
   "recovery_event_future_day": "Een herstelgebeurtenis kan niet voor een toekomstige dag worden vastgelegd.",
   "lthr_above_max_hr": "De drempelhartslag mag niet hoger zijn dan de maximale hartslag.",

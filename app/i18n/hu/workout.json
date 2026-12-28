@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration}, {target}",
   "chart_main_set_rest": "Közte {duration}, {target}",
   "chart_total_time": "Teljes idő",
+  "chart_step_open": "Nyitott",
+  "chart_timed_duration": "Időzített időtartam",
   "chart_zone_number": "{number}. zóna",
   "delete_success_desc": "A tevékenységet eltávolítottuk.",
   "delete_success_title": "Edzés törölve",

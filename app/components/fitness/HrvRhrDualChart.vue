@@ -374,7 +374,7 @@
           border: { display: false },
           ...y
         },
-        y2: { type: 'linear' as const, display: false, min: 0, max: 12 }
+        y2: { type: 'linear' as const, display: false, min: 0, suggestedMax: 12 }
       }
     }
   }

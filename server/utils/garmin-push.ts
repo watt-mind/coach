@@ -1,6 +1,7 @@
 import type { Integration } from '@prisma/client'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import { stepIntensity } from '../../shared/planned-step-reading'
+import { cutAtCharacters } from '../../shared/truncate-text'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { ensureValidGarminToken } from './garmin'
@@ -63,7 +64,7 @@ function getGarminHeaders(accessToken: string) {
 }
 
 function shorten(text: string, maxLength: number): string {
-  return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text
+  return text.length > maxLength ? `${cutAtCharacters(text, maxLength - 1).trimEnd()}…` : text
 }
 
 /** An answer of Garmin that is not a success. */

@@ -129,6 +129,7 @@
   "data_fitness_empty": "Данных нет. Подключите WHOOP и синхронизируйте данные, чтобы начать.",
   "data_fitness_empty_connected": "Данных о физической форме пока нет. Подключённые приложения их ещё не передавали.",
   "data_loading": "Загрузка...",
+  "data_page_load_failed": "Не удалось загрузить эту страницу",
   "data_open_workout": "Открыть тренировку: {title}",
   "data_open_nutrition": "Открыть запись о питании за {date}",
   "data_table_fitness_caption": "Показатели формы и восстановления",

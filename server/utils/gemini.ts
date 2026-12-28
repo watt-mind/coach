@@ -914,7 +914,7 @@ export async function generateCoachAnalysis(
 
 /**
  * Reads a flat-file JSON mock fixture from tests/fixtures/llm-mocks/${operation}.json.
- * `{{today}}` in a fixture becomes the current UTC date.
+ * `{{today}}` in a fixture becomes the current UTC date, `{{today+5}}` the date five days later.
  */
 export function loadFlatFileMock<T = any>(operation?: string): T {
   const normalizedOp = (operation || 'default_structured')
@@ -928,8 +928,11 @@ export function loadFlatFileMock<T = any>(operation?: string): T {
 
   try {
     if (fs.existsSync(specificPath)) {
-      const today = new Date().toISOString().slice(0, 10)
-      const content = fs.readFileSync(specificPath, 'utf-8').replaceAll('{{today}}', today)
+      const content = fs
+        .readFileSync(specificPath, 'utf-8')
+        .replace(/\{\{today(?:\+(\d+))?\}\}/g, (_match, days = 0) =>
+          new Date(Date.now() + Number(days) * 86_400_000).toISOString().slice(0, 10)
+        )
       console.log(`[MockLLM] Loaded fixture: tests/fixtures/llm-mocks/${normalizedOp}.json`)
       return JSON.parse(content) as T
     }

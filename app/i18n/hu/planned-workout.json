@@ -25,6 +25,7 @@
   "detail_field_type": "típus",
   "detail_field_duration": "időtartam",
   "detail_field_target": "cél",
+  "detail_field_reps": "ismétlések",
   "detail_field_missing_local": "a helyi verzióból hiányzik",
   "detail_field_missing_remote": "a távoli verzióból hiányzik",
   "detail_local_only": "Csak helyi lépések:",

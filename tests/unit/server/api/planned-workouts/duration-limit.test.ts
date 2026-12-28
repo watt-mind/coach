@@ -89,3 +89,23 @@ it.each([routes[1]!, routes[3]!])('%s takes odd stored values back', async (_nam
   await expect(send({ tss: 5600 })).rejects.toMatchObject({ statusCode: 400 })
   await expect(send({ durationSec: 90001 })).rejects.toMatchObject({ statusCode: 400 })
 })
+
+describe.each(routes.filter(([name]) => name.endsWith('PATCH')))(
+  'planned workout date on %s',
+  (_name, load, save) => {
+    const send = async (body: object) =>
+      ((await load()).default as any)({ context: { params: { id: 'w1', workoutId: 'w1' } }, body })
+
+    beforeEach(() => save.mockClear())
+
+    it.each([{ date: '' }, { date: null }])('refuses an emptied date in %j', async (body) => {
+      await expect(send({ ...body, startTime: '09:00' })).rejects.toMatchObject({ statusCode: 400 })
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('keeps the date when none is sent', async () => {
+      await send({ startTime: '09:00' })
+      expect(save).toHaveBeenCalled()
+    })
+  }
+)

@@ -53,3 +53,10 @@ describe('workout render model', () => {
     expect(formatStepTargetLabel(step, metric)).toBe(label)
   })
 })
+
+describe('pace label', () => {
+  it('rounds the whole time before it splits off the minutes', () => {
+    const step = { pace: { value: 1000 / 599.8, units: 'm/s' } }
+    expect(formatStepTargetLabel(step, 'pace')).toBe('10:00/km')
+  })
+})

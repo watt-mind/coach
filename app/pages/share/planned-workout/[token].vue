@@ -113,6 +113,7 @@
         <WorkoutMessagesTimeline
           v-if="workout.structuredWorkout?.messages?.length"
           :workout="workout.structuredWorkout"
+          :planned-workout="workout"
         />
       </div>
     </template>

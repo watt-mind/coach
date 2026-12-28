@@ -28,6 +28,49 @@ enableAutoUnmount(afterEach)
 afterEach(() => setDarkChartColors(false))
 
 describe('custom chart', () => {
+  it.each([
+    ['a recorded stream', { mode: 'stream' }, false],
+    ['a trend over days', undefined, true]
+  ])('connects across missing points only in %s', async (_, analysis, spans) => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['1', '2', '3'],
+        datasets: [{ label: 'HR', data: [1, null, 3] }]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: { config: { name: 'HR', type: 'line', analysis } as any }
+    })
+    await flushPromises()
+
+    const [dataset] = wrapper.findComponent({ name: 'ChartRenderer' }).props('data').datasets
+    expect(dataset.spanGaps).toBe(spans)
+  })
+
+  it('joins the line of a recorded stream except across an outage', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['1', '2', '3', '4', '5', '6'],
+        datasets: [{ label: 'HR', data: [1, null, 3, null, null, 6], outages: [[2, 5]] }]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: { config: { name: 'HR', type: 'line', analysis: { mode: 'stream' } } as any }
+    })
+    await flushPromises()
+
+    const [dataset] = wrapper.findComponent({ name: 'ChartRenderer' }).props('data').datasets
+    expect(dataset.spanGaps).toBe(true)
+    const colors = [0, 1, 2, 3, 4].map((p0DataIndex) =>
+      dataset.segment.borderColor({ p0DataIndex })
+    )
+    expect(colors).toEqual([undefined, undefined, 'transparent', 'transparent', 'transparent'])
+  })
+
   it('aligns a decade of daily trend points in one pass, keeping missing dates empty', async () => {
     const data = Array.from({ length: 3650 }, (_, i) => (i === 20 ? null : i))
     const labels = data.map((_, i) => String(i))
@@ -535,4 +578,37 @@ it('fetches once when a hidden tab is seen again after workouts changed', async 
   await flushPromises()
   expect(fetch).toHaveBeenCalledTimes(2)
   visibility.mockRestore()
+})
+
+describe('difference overlay of a saved chart', () => {
+  it.each([
+    ['series of one unit', ['carbs', 'carbsGoal'], 3],
+    ['milliseconds and beats', ['hrv', 'restingHr'], 2]
+  ])('is calculated only for %s', async (_, fields, series) => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['1'],
+        datasets: [
+          { label: 'A', data: [70] },
+          { label: 'B', data: [50] }
+        ]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: {
+        config: {
+          name: 'A and B',
+          type: 'line',
+          metrics: fields.map((field) => ({ field })),
+          settings: { showDelta: true }
+        } as any
+      }
+    })
+    await flushPromises()
+
+    const chart = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
+    expect(chart.datasets).toHaveLength(series)
+  })
 })

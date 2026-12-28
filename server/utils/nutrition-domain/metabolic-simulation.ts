@@ -290,7 +290,7 @@ export function resolveWorkoutDurationMin(workout: any): number {
 }
 
 /** Whether a calendar entry is exercise at all: rest days and notes are planned rows too. */
-function isExercise(workout: any): boolean {
+export function isExercise(workout: any): boolean {
   return !hasNoDuration(workout) && resolveWorkoutDurationMin(workout) > 0
 }
 
@@ -552,6 +552,56 @@ export function calculateEnergyTimeline(
   return simulateEnergyDay(nutritionRecord, workouts, settings, timezone, ghostMeal, options).points
 }
 
+/** Minutes from one point of the simulation to the next. */
+const INTERVAL = 15
+
+/** The sessions of a day as the simulation counts them, without rest days and notes. */
+export function toWorkoutEvents(workouts: any[], settings: any, timezone: string): WorkoutEvent[] {
+  return workouts.filter(isExercise).map((w) => {
+    const start = new Date(getWorkoutDate(w, timezone))
+    const durationMin = resolveWorkoutDurationMin(w)
+    const intensity = resolveWorkoutIntensity(w)
+    const sweatRateLph =
+      settings.sweatRate && settings.sweatRate > 0
+        ? settings.sweatRate
+        : getEstimatedSweatRateLph({
+            intensity,
+            temperatureC: extractWorkoutTemperatureC(w),
+            fallback: 0.8
+          })
+
+    return {
+      start,
+      end: new Date(start.getTime() + durationMin * 60000),
+      drainGramsPerInterval: getGramsPerMin(intensity, getSportFuelingClass(w.type)) * INTERVAL,
+      drainKcalPerInterval:
+        ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
+      drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
+      title: w.title
+    }
+  })
+}
+
+type TimeSpan = { from: number; to: number }
+
+/** Gives each session the time that no session before it in the list takes, so none counts twice. */
+function withOwnTime(workouts: WorkoutEvent[]) {
+  return workouts.map((workout, index) => {
+    let ownTime: TimeSpan[] = [{ from: workout.start.getTime(), to: workout.end.getTime() }]
+    for (const other of workouts.slice(0, index)) {
+      const from = other.start.getTime()
+      const to = other.end.getTime()
+      ownTime = ownTime.flatMap((span) =>
+        [
+          { from: span.from, to: Math.min(span.to, from) },
+          { from: Math.max(span.from, to), to: span.to }
+        ].filter((part) => part.to > part.from)
+      )
+    }
+    return { ...workout, ownTime }
+  })
+}
+
 /**
  * Simulates one local day, from midnight to midnight.
  *
@@ -571,7 +621,6 @@ export function simulateEnergyDay(
   const now = options.now || new Date()
 
   const points: EnergyPoint[] = []
-  const INTERVAL = 15
   const INTERVAL_MS = INTERVAL * 60000
   const TOTAL_POINTS = Math.round((dayEnd.getTime() - dayStart.getTime()) / INTERVAL_MS)
 
@@ -752,33 +801,14 @@ export function simulateEnergyDay(
     })
   }
 
-  const workoutEvents: WorkoutEvent[] = workouts.filter(isExercise).map((w) => {
-    const start = new Date(getWorkoutDate(w, timezone))
-    const durationMin = resolveWorkoutDurationMin(w)
-    const intensity = resolveWorkoutIntensity(w)
-    const sweatRateLph =
-      settings.sweatRate && settings.sweatRate > 0
-        ? settings.sweatRate
-        : getEstimatedSweatRateLph({
-            intensity,
-            temperatureC: extractWorkoutTemperatureC(w),
-            fallback: 0.8
-          })
+  const workoutEvents = toWorkoutEvents(workouts, settings, timezone)
+  const activeWorkouts = withOwnTime([...(options.carryOver?.workouts ?? []), ...workoutEvents])
 
-    return {
-      start,
-      end: new Date(start.getTime() + durationMin * 60000),
-      drainGramsPerInterval: getGramsPerMin(intensity, getSportFuelingClass(w.type)) * INTERVAL,
-      drainKcalPerInterval:
-        ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
-      drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
-      title: w.title
-    }
-  })
-  const activeWorkouts = [...(options.carryOver?.workouts ?? []), ...workoutEvents]
-
-  const overlapMs = (w: WorkoutEvent, from: number, to: number) =>
-    Math.max(0, Math.min(w.end.getTime(), to) - Math.max(w.start.getTime(), from))
+  const overlapMs = (w: { ownTime: TimeSpan[] }, from: number, to: number) =>
+    w.ownTime.reduce(
+      (sum, span) => sum + Math.max(0, Math.min(span.to, to) - Math.max(span.from, from)),
+      0
+    )
 
   // What a day with no logged food should assume the athlete ate.
   //
@@ -1170,16 +1200,10 @@ export function simulateEnergyDay(
       cumulativeCarbDelta -= intervalRestDrainGrams
       currentFluidDeficit += intervalRestFluidLoss
 
-      // Overlapping sessions share the interval, so no minute is drained twice
-      let freeShare = 1
       for (const workout of activeWorkouts) {
         const from = currentTime.getTime()
-        const share = Math.min(
-          freeShare,
-          overlapMs(workout, from, from + INTERVAL_MS) / INTERVAL_MS
-        )
+        const share = overlapMs(workout, from, from + INTERVAL_MS) / INTERVAL_MS
         if (share <= 0) continue
-        freeShare -= share
 
         const drop = workout.drainGramsPerInterval * WORKOUT_DRAIN_MULTIPLIER * share
         currentGrams -= drop
@@ -1268,7 +1292,9 @@ export function simulateEnergyDay(
           isSynthetic: meal.isSynthetic,
           provenance: meal.provenance
         })),
-      workouts: activeWorkouts.filter((w) => w.end > dayEnd),
+      workouts: activeWorkouts
+        .filter((w) => w.end > dayEnd)
+        .map(({ ownTime: _, ...workout }) => workout),
       lateLogs: actualMeals
         .filter((m) => !m.isHydrationEntry && !m.isEmptyDrink)
         .map((m) => m.time)

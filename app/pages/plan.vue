@@ -306,7 +306,8 @@
   // Kept over a reload: a block that failed to queue is retried with the same choice.
   const chosenWorkouts = useLocalStorage('plan-chosen-workouts', {
     planId: '',
-    ids: [] as string[]
+    ids: [] as string[],
+    leftOutIds: [] as string[]
   })
 
   onMounted(loadRuns)
@@ -362,15 +363,22 @@
   async function retryBlocks() {
     if (isRetrying.value) return
     isRetrying.value = true
-    const { planId, ids } = chosenWorkouts.value
-    const anchorWorkoutIds = planId === activePlan.value?.id ? ids : []
+    const { planId, ids, leftOutIds } = chosenWorkouts.value
+    const isChosen = planId === activePlan.value?.id
+    const anchorWorkoutIds = isChosen ? ids : []
+    // A choice stored by an earlier version has no such list.
+    const leftOutWorkoutIds = (isChosen && leftOutIds) || []
     let failure: unknown
     try {
       for (const { id: blockId } of [...blocksToRetry.value]) {
         try {
           const { jobId } = await $fetch<any, string & {}>('/api/plans/generate-block', {
             method: 'POST',
-            body: { blockId, anchorWorkoutIds }
+            body: {
+              blockId,
+              anchorWorkoutIds,
+              ...(leftOutWorkoutIds.length > 0 && { leftOutWorkoutIds })
+            }
           })
           followBlockJob(blockId, jobId)
         } catch (error) {
@@ -401,9 +409,14 @@
     started: {
       blockJobs?: Array<{ blockId: string; jobId: string }>
       anchorWorkoutIds?: string[]
+      leftOutWorkoutIds?: string[]
     } = {}
   ) {
-    chosenWorkouts.value = { planId: plan.id, ids: started.anchorWorkoutIds ?? [] }
+    chosenWorkouts.value = {
+      planId: plan.id,
+      ids: started.anchorWorkoutIds ?? [],
+      leftOutIds: started.leftOutWorkoutIds ?? []
+    }
     for (const { blockId, jobId } of started.blockJobs ?? []) followBlockJob(blockId, jobId)
     hasLoadedRuns.value = false
     void loadRuns()
