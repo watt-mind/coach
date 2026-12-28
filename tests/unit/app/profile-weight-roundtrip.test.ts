@@ -149,6 +149,27 @@ describe('pounds weight across Basic Settings save and remount', () => {
     expect(form.emitted('update:modelValue')).toEqual([[{}], [{ city: 'Porto' }]])
   })
 
+  it('shows and sends the unconfirmed values in a form opened again', async () => {
+    // The page still holds what the server had before the save
+    const form = await mountSuspended(BasicSettings, {
+      shallow: true,
+      props: {
+        modelValue: { ...stored, height: 180, city: 'Porto' },
+        email: 'a@example.com',
+        unconfirmed: ['height', 'heightUnits'],
+        unconfirmedValues: { height: 182, heightUnits: 'cm' }
+      }
+    })
+    const vm = form.vm as any
+    expect(vm.localProfile.height).toBe(182)
+
+    vm.localProfile.city = 'Lisbon'
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')).toEqual([
+      [{ height: 182, heightUnits: 'cm', city: 'Lisbon' }]
+    ])
+  })
+
   it('converts incoming props once, including unit changes and null', async () => {
     const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
     const vm = form.vm as any
