@@ -1225,7 +1225,7 @@
   watch(loadedFolders, (loaded) => createFolderOnce.forgetShown(loaded))
 
   async function submitFolderForm() {
-    if (!folderFormName.value.trim()) return
+    if (savingFolder.value || !folderFormName.value.trim()) return
 
     savingFolder.value = true
     try {
@@ -1253,9 +1253,9 @@
         })
       }
 
-      await refreshFolders()
+      void refreshFolders()
       // The cards name their folder.
-      if (folderModalMode.value === 'rename') await refresh()
+      if (folderModalMode.value === 'rename') void refresh()
       isFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({

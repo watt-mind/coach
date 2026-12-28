@@ -351,3 +351,31 @@ it.each([
   expect(vm.loadedFolders).toEqual([saved])
   expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
 })
+
+it.each([
+  ['plan', PlansPage],
+  ['workout', WorkoutsPage]
+])(
+  'closes the %s folder editor on acknowledgement even while the list is pending',
+  async (kind, page) => {
+    const vm = await mountPage(page)
+    await flushPromises()
+    const reload = Promise.withResolvers<unknown>()
+    fetchMock.mockImplementation((path, options) =>
+      path === '/api/library/' + kind + '-folders' && !options.method
+        ? reload.promise
+        : Promise.resolve({})
+    )
+    vm.openCreateFolder(null)
+    vm.folderFormName = 'Base'
+    const save = vm.submitFolderForm()
+    await flushPromises()
+    try {
+      expect(vm.isFolderModalOpen).toBe(false)
+      expect(vm.savingFolder).toBe(false)
+    } finally {
+      reload.resolve({ tree: [], flat: [] })
+      await save
+    }
+  }
+)

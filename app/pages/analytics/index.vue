@@ -52,7 +52,7 @@
     data: dashboards,
     refresh: refreshDashboards,
     pending: loadingDashboards
-  } = await useFetch('/api/analytics/dashboards')
+  } = await useFetch('/api/analytics/dashboards', { timeout: 60_000 })
   const { data: customWidgets, refresh: refreshWidgets } = await useFetch('/api/analytics/widgets')
   const { data: coachedAthletes } = await useFetch<any[]>('/api/coaching/athletes', {
     key: 'analytics-browse-roster'
@@ -367,11 +367,17 @@
           }
         })
       )
-      await refreshDashboards()
-      activeDashboardId.value = dashboard.id
       isNewDashboardModalOpen.value = false
       newDashboardName.value = ''
       toast.add({ title: t.value('hub_toast_created'), color: 'success' })
+      const previous = activeDashboardId.value
+      void refreshDashboards().then(() => {
+        if (
+          previous === activeDashboardId.value &&
+          dashboards.value?.some((item) => item.id === dashboard.id)
+        )
+          activeDashboardId.value = dashboard.id
+      })
     } catch (e) {
       toast.add({ title: t.value('hub_toast_create_failed'), color: 'error' })
     } finally {

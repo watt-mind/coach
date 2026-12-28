@@ -1742,8 +1742,8 @@
         )
       }
 
-      await refresh()
       isEditorOpen.value = false
+      void refresh()
       toast.add({
         title:
           editorMode.value === 'edit'

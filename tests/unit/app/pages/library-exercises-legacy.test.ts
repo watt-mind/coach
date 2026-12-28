@@ -63,3 +63,38 @@ it('retries a new exercise with the same id after a lost response', async () => 
     page.unmount()
   }
 })
+
+it('releases the exercise editor when the save finishes before its list reload', async () => {
+  const list = Promise.withResolvers<unknown>()
+  let saved = false
+  let reloading = false
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (_url: string, options?: any) => {
+      if (options?.method === 'POST') {
+        saved = true
+        return {}
+      }
+      if (saved) {
+        reloading = true
+        return list.promise
+      }
+      return []
+    })
+  )
+  const page = await mountSuspended(ExercisesPage, { shallow: true })
+  const vm = page.vm as any
+  vm.openCreateModal()
+  vm.form.title = 'Squat'
+  const save = vm.saveExercise()
+  try {
+    await vi.waitFor(() => expect(reloading).toBe(true))
+    expect(vm.isEditorOpen).toBe(false)
+    expect(vm.saving).toBe(false)
+  } finally {
+    list.resolve([])
+    await save
+    vi.unstubAllGlobals()
+    page.unmount()
+  }
+})

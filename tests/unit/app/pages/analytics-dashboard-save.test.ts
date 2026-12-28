@@ -61,6 +61,31 @@ describe('analytics dashboard autosave', () => {
     return { wrapper, page: wrapper.vm as any, saves }
   }
 
+  it('closes the confirmed dashboard dialog before the list refresh finishes', async () => {
+    const list = Promise.withResolvers<unknown>()
+    let saved = false
+    const { page, wrapper } = await openPage((url, options) => {
+      if (url !== '/api/analytics/dashboards') return
+      if (options?.method === 'POST') {
+        saved = true
+        return { id: options.body.creationId }
+      }
+      if (saved) return list.promise
+    })
+    page.newDashboardName = 'Base'
+    page.isNewDashboardModalOpen = true
+    const saving = page.createDashboard()
+    await flushPromises()
+    try {
+      expect(saved).toBe(true)
+      expect(page.isNewDashboardModalOpen).toBe(false)
+    } finally {
+      list.resolve([dashboard])
+      await saving
+      wrapper.unmount()
+    }
+  })
+
   it('reuses the dashboard ID only until creation is confirmed', async () => {
     let lost = true
     const { page, saves, wrapper } = await openPage((_url, options) => {

@@ -905,7 +905,7 @@
   watch(loadedFolders, (loaded) => createFolderOnce.forgetShown(loaded))
 
   async function submitFolderForm() {
-    if (!folderFormName.value.trim()) return
+    if (savingFolder.value || !folderFormName.value.trim()) return
     savingFolder.value = true
     try {
       if (folderModalMode.value === 'create') {
@@ -929,7 +929,8 @@
         })
       }
       // The plan cards name their folder.
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
       isFolderModalOpen.value = false
     } catch (error) {
       console.error('Failed to save folder:', error)
