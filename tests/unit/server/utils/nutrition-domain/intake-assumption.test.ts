@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateEnergyTimeline,
-  calculateGlycogenState,
   hasLoggedNutritionData,
   simulateEnergyDay
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
@@ -218,11 +217,14 @@ describe('day totals without items', () => {
   it('credits the total in the breakdown when water was logged too', () => {
     const water = { name: 'Water', entryType: 'HYDRATION', carbs: 0, fluidMl: 250 }
     const state = (record: object) =>
-      calculateGlycogenState({ date: DATE, ...record }, [], settings, TIMEZONE, PAST_NOW).breakdown
-        .replenishment.actualCarbs
+      simulateEnergyDay({ date: DATE, ...record }, [], settings, TIMEZONE, undefined, {
+        now: PAST_NOW
+      }).explain(96).replenishment
 
-    expect(state({ carbs: 300, snacks: [water] })).toBe(300)
-    expect(state({ carbs: 300 })).toBe(300)
+    // The part of dinner that is still digested at midnight is missing
+    expect(state({ carbs: 300 }).actualCarbs).toBeGreaterThan(280)
+    expect(state({ carbs: 300 }).notLogged).toBe(0)
+    expect(state({ carbs: 300, snacks: [water] })).toEqual(state({ carbs: 300 }))
   })
 })
 

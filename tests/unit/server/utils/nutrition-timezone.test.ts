@@ -224,7 +224,7 @@ describe('Nutrition Timezone Handling', () => {
         advice: 'Low fuel',
         breakdown: {
           midnightBaseline: 3,
-          replenishment: { value: 19 },
+          replenishment: { value: 19, notLogged: 7 },
           depletion: [{ value: 8 }, { value: 6 }]
         }
       }
@@ -244,6 +244,7 @@ describe('Nutrition Timezone Handling', () => {
     expect(result.fuel_tank.level).toBe(2)
     expect(result.fuel_tank.breakdown.baseline).toBe(3)
     expect(result.fuel_tank.breakdown.replenished).toBe(19)
+    expect(result.fuel_tank.breakdown.replenished_by_assumed_meals_not_logged).toBe(7)
     expect(result.workouts_on_day).toBe(2)
     // 32% is critical for the classifier, although it is above 30
     expect(result.energy_timeline.critical_drop_periods).toBe('08:00 - 15:00')

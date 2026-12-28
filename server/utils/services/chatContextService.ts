@@ -42,6 +42,7 @@ import { loadGoalWeek } from '../goal-live-values'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getLastBegunDay } from '../planned-workout-completion'
+import { NOT_NOTE_WHERE } from '../planned-sessions'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { formatReadiness } from '../../../shared/readiness'
@@ -311,7 +312,8 @@ export async function buildAthleteContext(
           lte: fourteenDaysAhead
         },
         completed: false,
-        completionStatus: { not: 'SKIPPED' }
+        completionStatus: { not: 'SKIPPED' },
+        ...NOT_NOTE_WHERE
       },
       orderBy: { date: 'asc' },
       take: 21,
@@ -332,7 +334,8 @@ export async function buildAthleteContext(
         userId,
         completed: false,
         completionStatus: { not: 'SKIPPED' },
-        date: { gte: todayDate }
+        date: { gte: todayDate },
+        ...NOT_NOTE_WHERE
       },
       orderBy: { date: 'desc' },
       select: { date: true }

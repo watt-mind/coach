@@ -741,6 +741,41 @@ describe('PATCH /api/nutrition/:id/items', () => {
       )
     })
 
+    const gels = (breakfast: any[]) => {
+      const day = { ...baseNutrition(), breakfast }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(day as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(day as any)
+    }
+    const gel = (id: string, time: string) => ({
+      id,
+      name: 'Gel',
+      calories: 100,
+      logged_at: `2026-07-21T${time}:00.000Z`
+    })
+    const removeGel = async (item: Record<string, unknown>) => {
+      const handler = await getHandler()
+      const result: any = await handler({
+        params: { id: 'n1' },
+        body: { action: 'delete', mealType: 'breakfast', item }
+      } as any)
+      return result.items.map((food: any) => food.id)
+    }
+
+    it('takes the id inside the item', async () => {
+      gels([gel('a', '08:15'), gel('b', '09:00')])
+
+      expect(await removeGel(gel('b', '09:00'))).toEqual(['a'])
+    })
+
+    it.each([
+      ['the one of the sent time', '2026-07-21T08:15:00.000Z', ['b', 'c']],
+      ['else the last logged one', undefined, ['a', 'c']]
+    ])('of equal foods without an id removes %s', async (_name, logged_at, left) => {
+      gels([gel('a', '08:15'), gel('b', '09:00'), gel('c', '08:40')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(left)
+    })
+
     it('fails instead of reporting success when nothing matches', async () => {
       await expect(remove({ mealType: 'lunch', itemId: 'item-1' })).rejects.toMatchObject({
         statusCode: 404

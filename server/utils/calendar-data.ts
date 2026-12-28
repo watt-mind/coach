@@ -396,13 +396,15 @@ export async function getCalendarDataForUser(
 
   const missingPlanDateKeys: string[] = []
   if (nutritionEnabled) {
-    const seenPlannedDates = new Set<string>()
-    for (const p of [...plannedWorkouts, ...raceSessions]) {
-      const dateKey = p.date.toISOString().split('T')[0] ?? ''
-      if (!dateKey || seenPlannedDates.has(dateKey)) continue
-      seenPlannedDates.add(dateKey)
+    const sessionDateKeys = [...plannedWorkouts, ...raceSessions].map(
+      (p) => p.date.toISOString().split('T')[0] ?? ''
+    )
+    // A day with a record but no plan, such as a rest day first logged in chat, needs targets too
+    for (const dateKey of new Set([...sessionDateKeys, ...existingNutritionByKey.keys()])) {
+      if (!dateKey) continue
       const existing = existingNutritionByKey.get(dateKey)
-      if (!existing || (!existing.fuelingPlan && !existing.isManualLock)) {
+      // As in the nutrition detail, which also estimates for a stored plan without windows
+      if (!existing || (!existing.fuelingPlan?.windows?.length && !existing.isManualLock)) {
         missingPlanDateKeys.push(dateKey)
       }
     }

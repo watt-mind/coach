@@ -3,7 +3,10 @@ import {
   fetchIntervalsEvent,
   updateIntervalsPlannedWorkout
 } from '../../../../server/utils/intervals'
-import { importedCategory } from '../../../../server/utils/planned-workout-sync-payload'
+import {
+  buildIntervalsSyncPayload,
+  importedCategory
+} from '../../../../server/utils/planned-workout-sync-payload'
 
 const integration = { accessToken: 'token', externalUserId: 'i1' } as any
 const answer = (body: unknown, status = 200) =>
@@ -26,6 +29,29 @@ it.each([
   await updateIntervalsPlannedWorkout(integration, '12', workout)
   const [, options] = vi.mocked(fetch).mock.calls[0]!
   expect(JSON.parse(options!.body as string).category).toBe(sent)
+})
+
+it.each([
+  ['a removed distance', { rawJson: { distance: 45000 } }, 0],
+  ['no distance that was never there', { rawJson: {} }, undefined],
+  ['a new distance', { distanceMeters: 8000, rawJson: { distance: 45000 } }, 8000]
+])('sends %s, and a stored 7:30 as 07:30 (CW-1565)', async (_name, fields, distance) => {
+  answer({ id: 12 })
+  const workout = {
+    id: 'w1',
+    date: new Date('2026-12-26'),
+    startTime: '7:30',
+    title: 'Run',
+    type: 'Run',
+    distanceMeters: null,
+    ...fields
+  }
+  const payload = await buildIntervalsSyncPayload('user-1', workout)
+  await updateIntervalsPlannedWorkout(integration, '12', payload)
+  const [, options] = vi.mocked(fetch).mock.calls[0]!
+  const sent = JSON.parse(options!.body as string)
+  expect(sent.distance).toBe(distance)
+  expect(sent.start_date_local).toBe('2026-12-26T07:30:00')
 })
 
 it('sends the category again only for an imported workout', () => {

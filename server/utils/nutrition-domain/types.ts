@@ -3,7 +3,10 @@ import type { AbsorptionProfile } from './absorption'
 export interface GlycogenBreakdown {
   midnightBaseline: number
   replenishment: {
+    /** From logged food, which the app names as its source */
     value: number
+    /** From assumed and planned meals, on top of `value` */
+    notLogged: number
     actualCarbs: number
     targetCarbs: number
   }
@@ -16,13 +19,6 @@ export interface GlycogenBreakdown {
     projected?: boolean
   }>
   restingMetabolism?: number
-}
-
-export interface GlycogenResult {
-  percentage: number
-  advice: string
-  state: number
-  breakdown: GlycogenBreakdown
 }
 
 export interface EnergyPoint {
@@ -72,6 +68,9 @@ export interface WorkoutEvent {
   drainKcalPerInterval: number
   drainFluidPerInterval: number
   title: string
+  intensity: number
+  /** A planned session that nothing is recorded for */
+  projected: boolean
 }
 
 /** What is still going on when a simulated day ends at midnight. */
@@ -84,6 +83,8 @@ export interface DayCarryOver {
   /** Released by meals but above what the gut could take up so far */
   gutCarbs: number
   gutKcal: number
+  /** The part of `gutCarbs` that comes from logged food */
+  gutLoggedCarbs?: number
 }
 
 export interface MetabolicContext {

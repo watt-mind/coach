@@ -391,7 +391,7 @@ export async function upsertIntervalsEvent(
   const year = normalizedDate.getUTCFullYear()
   const month = String(normalizedDate.getUTCMonth() + 1).padStart(2, '0')
   const day = String(normalizedDate.getUTCDate()).padStart(2, '0')
-  const timeStr = data.startTime ? `${data.startTime}:00` : '06:00:00'
+  const timeStr = data.startTime ? `${data.startTime.padStart(5, '0')}:00` : '06:00:00'
   const dateStr = `${year}-${month}-${day}T${timeStr}`
 
   // 4. Handle Description/Structure
@@ -426,7 +426,8 @@ export async function upsertIntervalsEvent(
     eventData.tss = data.tss
   }
 
-  if (data.distanceMeters) {
+  // Only a removed distance is sent as 0.
+  if (data.distanceMeters != null) {
     eventData.distance = data.distanceMeters
   }
 

@@ -1,29 +1,13 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import {
-  calculateEnergyTimeline,
-  calculateGlycogenState,
   resolveSimulationStartTime,
   resolveStartingGlycogenPercentage,
   resolveWorkoutDurationMin,
   resolveWorkoutIntensity
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 
-const TIMEZONE = 'UTC'
-const DATE = '2026-07-22'
-
-const settings = {
-  weight: 80,
-  bmr: 1,
-  metabolicFloor: 0.6,
-  fuelState1Min: 2.5,
-  mealPattern: [{ name: 'Breakfast', time: '07:00' }]
-}
-
 describe('resolveWorkoutDurationMin', () => {
   it('prefers durationSec, the canonical field on both workout models', () => {
-    // Before the fix, `calculateGlycogenState` checked `duration` first and `calculateEnergyTimeline`
-    // checked `durationSec` first, so a workout carrying both disagreed on its own length depending
-    // on which calculator read it.
     const workout = { durationSec: 3600, duration: 7200, plannedDuration: 10800 }
     expect(resolveWorkoutDurationMin(workout)).toBe(60)
   })
@@ -45,9 +29,6 @@ describe('resolveWorkoutDurationMin', () => {
 
 describe('resolveWorkoutIntensity', () => {
   it('prefers workIntensity, the canonical field on PlannedWorkout', () => {
-    // Before the fix, `calculateGlycogenState` checked `intensity` first while
-    // `calculateEnergyTimeline` checked `workIntensity` first, so the two disagreed whenever both
-    // fields were present.
     const workout = { workIntensity: 0.9, intensityFactor: 0.6, intensity: 0.3 }
     expect(resolveWorkoutIntensity(workout)).toBe(0.9)
   })
@@ -77,9 +58,6 @@ describe('resolveStartingGlycogenPercentage', () => {
   })
 
   it('falls back to the metabolic floor for a non-finite value instead of propagating NaN', () => {
-    // `calculateGlycogenState` used to accept any non-undefined value verbatim, so a NaN starting
-    // percentage silently poisoned every downstream calculation instead of falling back like
-    // `calculateEnergyTimeline` already did.
     expect(resolveStartingGlycogenPercentage(NaN, 0.6)).toBe(60)
   })
 })
@@ -109,66 +87,5 @@ describe('resolveSimulationStartTime', () => {
 
     const { dateStr } = resolveSimulationStartTime(undefined, 'Europe/Berlin')
     expect(dateStr).toBe('2026-07-22')
-  })
-})
-
-describe('calculateGlycogenState and calculateEnergyTimeline agree on workout field resolution', () => {
-  it('drain the same share of capacity for a workout carrying conflicting duration/intensity fields', () => {
-    // A workout object populated the way merged completed+planned records sometimes are: several
-    // duration/intensity fields set to different values. Before the shared resolvers, the two
-    // calculators picked different fields and so disagreed on how much this session cost.
-    const workout = {
-      id: 'w1',
-      title: 'Conflicting Fields Ride',
-      type: 'Ride',
-      source: 'planned',
-      date: new Date(`${DATE}T00:00:00Z`),
-      startTime: new Date(`${DATE}T09:00:00Z`),
-      durationSec: 3600,
-      duration: 7200,
-      plannedDuration: 10800,
-      workIntensity: 0.8,
-      intensityFactor: 0.5,
-      intensity: 0.3
-    }
-
-    // A zero-carb logged breakfast counts as a real (if empty) log, so neither calculator synthesizes
-    // an assumed meal on top of it - the only thing moving the tank in this scenario is the workout.
-    const nutritionRecord = {
-      date: DATE,
-      carbsGoal: 500,
-      breakfast: [{ name: 'Water', carbs: 0, calories: 0, logged_at: `${DATE}T07:00:00Z` }],
-      lunch: [],
-      dinner: [],
-      snacks: []
-    }
-
-    const state = calculateGlycogenState(
-      nutritionRecord,
-      [workout],
-      settings,
-      TIMEZONE,
-      new Date(`${DATE}T11:00:00Z`),
-      80
-    )
-
-    const points = calculateEnergyTimeline(
-      nutritionRecord,
-      [workout],
-      settings,
-      TIMEZONE,
-      undefined,
-      {
-        startingGlycogenPercentage: 80,
-        startingFluidDeficit: 0,
-        now: new Date(`${DATE}T11:00:00Z`)
-      }
-    )
-
-    const timelinePoint = points.find((p) => p.time === '11:00')!
-
-    // Both calculators resolved `durationSec: 3600` (1 hour, fully elapsed by 11:00) and
-    // `workIntensity: 0.8`, so they should land on the same tank level within rounding.
-    expect(Math.abs(state.percentage - timelinePoint.level)).toBeLessThanOrEqual(1)
   })
 })

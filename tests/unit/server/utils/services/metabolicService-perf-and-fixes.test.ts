@@ -9,7 +9,8 @@ import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMet
 import {
   buildDayFuelingPlan,
   classifyGlycogenPercentage,
-  hasLoggedNutritionData
+  hasLoggedNutritionData,
+  normalizeIntensity
 } from '../../../../../server/utils/nutrition-domain'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -235,6 +236,19 @@ describe('metabolicService fixes and batching parity', () => {
     const coolIntra = coolPlan.windows.find((w) => w.type === 'INTRA_WORKOUT')
     expect(hotIntra!.targetFluid).toBeGreaterThan(coolIntra!.targetFluid)
     expect(hotPlan.dailyTotals.fluid).toBeGreaterThan(coolPlan.dailyTotals.fluid)
+  })
+
+  it('recognizes an impossible imported intensity by the load next to it (CW-1565)', () => {
+    const run = {
+      id: 'w-short',
+      type: 'Run',
+      durationSec: 480,
+      date: new Date('2026-02-15T10:00:00.000Z'),
+      intensity: 1.5,
+      tss: 31
+    }
+    const [context] = metabolicService.resolveDayWorkoutContexts([run], [], 'UTC')
+    expect(normalizeIntensity(context)).toBe(0.75)
   })
 
   it('5d: treats days with stored totals and empty meal arrays as logged in getWaveRange and getMetabolicStatesForRange', async () => {

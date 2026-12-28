@@ -720,6 +720,64 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(await edit({ durationSec: 0 })).not.toHaveProperty('durationSec')
   })
 
+  describe('without steps', () => {
+    const ride = {
+      type: 'Ride',
+      durationSec: 2700,
+      tss: 35,
+      distanceMeters: 45000,
+      workIntensity: 0.8,
+      structuredWorkout: null
+    }
+
+    it('drops the distance and intensity of the old sport, and keeps duration and load', async () => {
+      const data = await edit({ type: 'Run' }, ride)
+      expect(data).toMatchObject({ type: 'Run', distanceMeters: null, workIntensity: null })
+      expect(data).not.toHaveProperty('durationSec')
+      expect(data).not.toHaveProperty('tss')
+    })
+
+    it('takes a new intensity, but not the stored one that a form sends back', async () => {
+      expect((await edit({ type: 'Run', workIntensity: 0.7 }, ride)).workIntensity).toBe(0.7)
+      expect((await edit({ type: 'Run', workIntensity: 0.8 }, ride)).workIntensity).toBeNull()
+    })
+
+    it.each([{ type: 'VirtualRide' }, { title: 'New' }])('keeps both with %o', async (body) => {
+      const data = await edit(body, ride)
+      expect(data).not.toHaveProperty('distanceMeters')
+      expect(data).not.toHaveProperty('workIntensity')
+    })
+
+    it.each([
+      ['the type alone', { type: 'Rest' }],
+      ['a form with every field', { type: 'Rest', durationSec: 2700, tss: 35 }]
+    ])('leaves no duration and load to a rest day, from %s', async (_name, body) => {
+      const cleared = { durationSec: 0, tss: 0, distanceMeters: null, workIntensity: null }
+      expect(await edit(body, ride)).toMatchObject(cleared)
+    })
+
+    it('does not know the load of a session that replaces a rest day', async () => {
+      const rest = { ...ride, type: 'Rest', durationSec: 0, tss: 0 }
+      expect((await edit({ type: 'Ride' }, rest)).tss).toBeNull()
+      expect((await edit({ type: 'Ride', tss: 50 }, rest)).tss).toBe(50)
+    })
+  })
+
+  it('leaves no load to a rest day that had steps', async () => {
+    expect(await edit({ type: 'Rest' })).toMatchObject({
+      durationSec: 0,
+      tss: 0,
+      structuredWorkout: Prisma.JsonNull
+    })
+  })
+
+  it('saves a start time so that it sorts, and knows an unpadded one again', async () => {
+    expect((await edit({ startTime: '7:30' })).startTime).toBe('07:30')
+    expect((await edit({ startTime: '' })).startTime).toBeNull()
+    const move = { startTime: '18:00', sourceStartTime: '7:30' }
+    expect((await edit(move, { startTime: '07:30' })).startTime).toBe('18:00')
+  })
+
   it('gives a rest day that becomes a session a duration', async () => {
     const rest = { type: 'Rest', durationSec: 0, structuredWorkout: null }
     expect((await edit({ type: 'Ride' }, rest)).durationSec).toBe(3600)

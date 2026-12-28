@@ -4,7 +4,8 @@ import { tool } from 'ai'
 import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
-import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
+import { NOT_NOTE_WHERE, NOT_TEMPLATE_WHERE } from '../planned-sessions'
+import { sortByStartTime } from '../planned-start-time'
 import {
   formatUserDate,
   formatDateUTC,
@@ -99,7 +100,7 @@ export const summaryTools = (
         await Promise.all([
           canReadPlanned
             ? prisma.plannedWorkout.findMany({
-                where: { userId, date: queryDate, ...NOT_TEMPLATE_WHERE },
+                where: { userId, date: queryDate, ...NOT_TEMPLATE_WHERE, ...NOT_NOTE_WHERE },
                 orderBy: { startTime: 'asc' },
                 select: {
                   id: true,
@@ -169,7 +170,7 @@ export const summaryTools = (
         },
         ...(canReadPlanned
           ? {
-              planned_workouts: plannedWorkouts.map((workout) => {
+              planned_workouts: sortByStartTime(plannedWorkouts).map((workout) => {
                 const completed = isCompletedPlannedWorkout({
                   ...workout,
                   completedWorkouts: workout.completedWorkouts ?? []

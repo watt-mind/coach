@@ -1346,6 +1346,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           breakdown: {
             baseline: glycogenState.breakdown.midnightBaseline,
             replenished: glycogenState.breakdown.replenishment.value,
+            replenished_by_assumed_meals_not_logged:
+              glycogenState.breakdown.replenishment.notLogged,
             depleted_by_exercise: glycogenState.breakdown.depletion.reduce(
               (acc, curr) => acc + curr.value,
               0

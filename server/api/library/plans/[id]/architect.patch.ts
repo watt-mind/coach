@@ -28,6 +28,7 @@ import {
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
+import { normalizeStartTime } from '../../../../utils/planned-start-time'
 import { restartStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 import {
   findActiveStructureGenerationRun,
@@ -716,7 +717,7 @@ export default defineEventHandler(async (event) => {
                   date: workoutDate,
                   dayIndex: woData.dayIndex,
                   weekIndex: woData.weekIndex,
-                  startTime: woData.startTime,
+                  startTime: woData.startTime && normalizeStartTime(woData.startTime),
                   fuelingStrategy: woData.fuelingStrategy,
                   ...fields,
                   // Steps by heart rate or effort give none, so the planned ones stay
