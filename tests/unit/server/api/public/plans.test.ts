@@ -107,6 +107,35 @@ describe('public plan APIs', () => {
     vi.clearAllMocks()
   })
 
+  it('builds the author once per coach in each catalogue response', async () => {
+    const readPage = vi.fn(() => null)
+    const plans = Array.from({ length: 60 }, (_, i) =>
+      makePlan({
+        id: String(i),
+        userId: String(i % 2),
+        user: {
+          ...makeUser(),
+          publicDisplayName: 'Coach ' + (i % 2),
+          get coachPublicPage() {
+            return readPage()
+          }
+        }
+      })
+    )
+    findMany.mockResolvedValueOnce(plans.slice(0, 2)).mockResolvedValueOnce(plans)
+    const { default: list } = await import('../../../../../server/api/public/plans/index.get')
+    await list({} as any)
+    const reads = readPage.mock.calls.length
+    expect(reads).toBeGreaterThan(0)
+    readPage.mockClear()
+
+    const result = await list({} as any)
+    expect(result.plans).toHaveLength(60)
+    expect(result.plans[58]!.author.displayName).toBe('Coach 0')
+    expect(result.plans[59]!.author.displayName).toBe('Coach 1')
+    expect(readPage).toHaveBeenCalledTimes(reads)
+  })
+
   it('counts weeks without loading week rows or private plan fields', async () => {
     findMany.mockResolvedValue([
       makePlan({ blocks: [{ _count: { weeks: 3 } }, { _count: { weeks: 2 } }] })

@@ -124,6 +124,16 @@ function splitActivityId(workout: any): string {
   return parentId ? `garmin:${parentId}` : ''
 }
 
+function garminParents(workouts: any[]) {
+  const parents = new Map<string, any>()
+  for (const w of workouts) {
+    if (w.source !== 'garmin') continue
+    const key = `garmin:${w.externalId}`
+    if (!parents.has(key)) parents.set(key, w)
+  }
+  return parents
+}
+
 /** Whether Garmin names the workout as the whole of this multisport activity. */
 function isGarminParent(workout: any, activityId: string): boolean {
   return workout.source === 'garmin' && activityId === `garmin:${workout.externalId}`
@@ -505,6 +515,23 @@ const TOTAL_FIELDS = new Set<string>([
 
 /** Largest start difference that areDuplicates accepts. */
 const MAX_COPY_START_GAP_MS = 3 * 60 * 60 * 1000
+const MAX_WHOLE_GAP_HOURS = 3.05
+
+// Keep input order: it breaks ties between equally good matches, and manual logs can be
+// appended in priority order. Each start can match its own time bucket or either neighbour.
+function nearbyRecordings(workouts: any[], width = MAX_COPY_START_GAP_MS) {
+  const buckets = new Map<number, any[]>()
+  const bucket = (w: any) => Math.floor(+new Date(w.date) / width)
+  for (const workout of workouts) {
+    const key = bucket(workout)
+    for (const index of [key - 1, key, key + 1]) {
+      const rows = buckets.get(index)
+      if (rows) rows.push(workout)
+      else buckets.set(index, [workout])
+    }
+  }
+  return (workout: any) => buckets.get(bucket(workout)) ?? []
+}
 
 /**
  * Uploads of one recording that were merged before. Which one is visible stays, because it can be
@@ -637,13 +664,14 @@ function assignManualLogs(logs: any[], recordings: any[], areSeparated: Separati
       a.log.id.localeCompare(b.log.id) ||
       a.recording.id.localeCompare(b.recording.id)
   )
+  const nearby = nearbyRecordings(sorted)
   const taken = new Set<string>()
   for (const { recording, log } of pairs) {
     if (assignments.has(log.id) || taken.has(recording.id)) continue
     assignments.set(log.id, recording)
     taken.add(recording.id)
     // The same session from another source is no second one to assign a log to.
-    for (const copy of sorted) {
+    for (const copy of nearby(recording)) {
       if (
         copy.source !== recording.source &&
         !areSeparated(recording, copy) &&
@@ -861,7 +889,7 @@ export const deduplicationService = {
     const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
 
     const collect = (rows: any[], mayJoin: (members: any[], other: any) => boolean) => {
-      const starts = rows.map((w) => new Date(w.date).getTime())
+      const nearby = nearbyRecordings(rows)
       for (let i = 0; i < rows.length; i++) {
         if (processed.has(rows[i].id)) continue
 
@@ -870,10 +898,10 @@ export const deduplicationService = {
         let uncertain = false
         processed.add(workout.id)
 
-        for (let j = i + 1; j < rows.length; j++) {
-          if (Math.abs(starts[i]! - starts[j]!) > MAX_COPY_START_GAP_MS) continue
-          const other = rows[j]
+        for (const other of nearby(workout)) {
           if (processed.has(other.id)) continue
+          if (Math.abs(+new Date(workout.date) - +new Date(other.date)) > MAX_COPY_START_GAP_MS)
+            continue
           const assigned = assignments.get(other.id)
           if (assigned && !duplicates.includes(assigned)) continue
 
@@ -1242,11 +1270,12 @@ export const deduplicationService = {
     const legs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
     const assigned = new Map<string, any>(legs.map((leg) => [leg.id, leg]))
     if (legs.length === 0) return assigned
+    const nearby = nearbyRecordings(legs)
 
     for (const workout of workouts) {
       if (assigned.has(workout.id)) continue
 
-      const best = this.findBestMatch(workout, legs)
+      const best = this.findBestMatch(workout, nearby(workout))
       if (best) assigned.set(workout.id, best)
     }
 
@@ -1323,20 +1352,25 @@ export const deduplicationService = {
   ): Map<string, DuplicateGroup> {
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
     const groups = new Map<string, DuplicateGroup>()
-    for (const activityId of findSplitActivities(workouts)) {
-      const parent = workouts.find((w) => isGarminParent(w, activityId))
+    const splitActivities = findSplitActivities(workouts)
+    if (!splitActivities.size) return groups
+    const parents = garminParents(workouts)
+    if (!parents.size) return groups
+
+    const legsByActivity = Map.groupBy(workouts, splitActivityId)
+    const membersByActivity = Map.groupBy(workouts, (w) => {
+      const leg = legByWorkout.get(w.id)
+      return leg && splitActivityId(leg)
+    })
+    for (const activityId of splitActivities) {
+      const parent = parents.get(activityId)
       if (!parent) continue
-      const legs = workouts
-        .filter((w) => splitActivityId(w) === activityId)
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      const legs = legsByActivity.get(activityId)!
+      legs.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       if (legs.length < 2 || coverGarminParent(legs, parent)) continue
 
-      const legIds = new Set(legs.map((leg) => leg.id))
-      const members = workouts.filter(
-        (w) =>
-          w !== parent &&
-          legIds.has(legByWorkout.get(w.id)?.id) &&
-          !this.isCopyOfWhole(w, parent, legs)
+      const members = (membersByActivity.get(activityId) ?? []).filter(
+        (w) => w !== parent && !this.isCopyOfWhole(w, parent, legs)
       )
       const primary = findVisiblePrimary(parent, workoutsById)
       // Merged into one of its parts before, or kept apart by the athlete
@@ -1376,18 +1410,31 @@ export const deduplicationService = {
     const legsToShow = new Map<string, string[]>()
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
     const splitActivities = findSplitActivities(workouts)
-    const allLegs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
-    const allLegIds = new Set(allLegs.map((leg) => leg.id))
+    if (!splitActivities.size) return { wholeCopyIds, copiesByLeg, legsToShow }
+
+    const parents = garminParents(workouts)
+    const legsByActivity = Map.groupBy(workouts, splitActivityId)
+    const allLegIds = new Set(
+      workouts.filter((w) => splitActivities.has(splitActivityId(w))).map((w) => w.id)
+    )
+    const nearby = nearbyRecordings(workouts, MAX_WHOLE_GAP_HOURS * 3600000)
+    const order = new Map(workouts.map((w, index) => [w, index]))
 
     for (const activityId of splitActivities) {
       if (incompleteActivities.has(activityId)) continue
-      const legs = allLegs
-        .filter((leg) => splitActivityId(leg) === activityId)
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      const legs = legsByActivity.get(activityId)!
       if (legs.length < 2) continue
+      legs.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
-      const parent = workouts.find((w) => isGarminParent(w, activityId))
-      const wholeCopies = workouts.filter(
+      const parent = parents.get(activityId)
+      // A Garmin parent may start at a different time from the first leg. Its copies qualify
+      // against either start, in the same order as the original recordings.
+      const candidates = parent
+        ? [...new Set([...nearby(legs[0]), ...nearby(parent)])].sort(
+            (a, b) => order.get(a)! - order.get(b)!
+          )
+        : nearby(legs[0])
+      const wholeCopies = candidates.filter(
         (w) =>
           !allLegIds.has(w.id) &&
           !wholeCopyIds.has(w.id) &&
@@ -1442,7 +1489,7 @@ export const deduplicationService = {
     const isTimezoneShift =
       workout.source !== 'fit_file' &&
       gapInHours >= 0.95 &&
-      gapInHours <= 3.05 &&
+      gapInHours <= MAX_WHOLE_GAP_HOURS &&
       Math.abs(gapInHours - Math.round(gapInHours)) < 5 / 60
     if (startGap >= 10 * 60 * 1000 && !isTimezoneShift) return false
 
