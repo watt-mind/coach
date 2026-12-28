@@ -56,7 +56,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
       publishTargets: PUBLISHED_EVENT_TARGETS
     }
   })
-  if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0 }
+  if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0, hidden: 0 }
 
   const ids = candidates.map((w) => w.id)
   const recordedIds = candidates.filter((w) => w.completedWorkouts?.length).map((w) => w.id)
