@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
     // Workouts whose analysis failed or died go last, the longest untried first, so that the same
     // ones don't fill every batch. The others stay newest first.
     const triedAt = (workout: (typeof pending)[number]) =>
-      workout.aiAnalysisStatus === 'FAILED' || workout.aiAnalysisStatus === 'PROCESSING'
+      ['FAILED', 'QUOTA_EXCEEDED', 'PROCESSING'].includes(workout.aiAnalysisStatus ?? '')
         ? workout.updatedAt.getTime()
         : 0
     workoutsToAnalyze.sort((a, b) => triedAt(a) - triedAt(b))
@@ -118,13 +118,12 @@ export default defineEventHandler(async (event) => {
           currentStatus: workout.aiAnalysisStatus,
           updatedAt: workout.updatedAt,
           source: 'MANUAL',
-          allowReanalysis: workout.aiAnalysisStatus === 'OUTDATED'
+          allowReanalysis: ['OUTDATED', 'QUOTA_EXCEEDED'].includes(workout.aiAnalysisStatus ?? '')
         })
         // Not queued: another request claimed this workout first.
         return { success: true, queued, workoutId: workout.id, jobId: runId }
       } catch (error) {
         console.error(`Failed to trigger analysis for workout ${workout.id}:`, error)
-        await workoutRepository.updateStatus(workout.id, 'FAILED')
         return {
           success: false,
           queued: false,
