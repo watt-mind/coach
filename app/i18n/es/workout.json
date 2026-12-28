@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Salida prudente y final fuerte (parcial negativo)",
   "pacing_desc_insufficient_data": "No hay suficientes vueltas para analizar la estrategia de ritmo",
   "template_step_default_name": "Intervalo",
-  "upload_nothing_new_hint": "Estos archivos ya están en tu historial. No hay nada nuevo que añadir."
+  "upload_nothing_new_hint": "Estos archivos ya están en tu historial. No hay nada nuevo que añadir.",
+  "section_analysis_open": "Analizar un tramo",
+  "section_analysis_peaks": "Ver dónde fueron tus picos",
+  "map_layout_one_chart": "Un gráfico",
+  "map_layout_separate_charts": "Gráficos separados"
 }

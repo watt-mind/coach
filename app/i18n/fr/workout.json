@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Départ prudent et fin en force (split négatif)",
   "pacing_desc_insufficient_data": "Pas assez de tours pour analyser la gestion de l’allure",
   "template_step_default_name": "Intervalle",
-  "upload_nothing_new_hint": "Ces fichiers sont déjà dans votre historique. Il n’y a rien de nouveau à ajouter."
+  "upload_nothing_new_hint": "Ces fichiers sont déjà dans votre historique. Il n’y a rien de nouveau à ajouter.",
+  "section_analysis_open": "Analyser une portion",
+  "section_analysis_peaks": "Voir où se situent vos pics",
+  "map_layout_one_chart": "Un graphique",
+  "map_layout_separate_charts": "Graphiques séparés"
 }

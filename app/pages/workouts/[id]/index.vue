@@ -455,6 +455,16 @@
               :workout-id="workout.id"
               :recording-version="workout.streams?.updatedAt"
             />
+            <UButton
+              icon="i-ph-chart-bar-bold"
+              size="sm"
+              variant="outline"
+              color="neutral"
+              class="mt-4"
+              :to="`/workouts/${workout.id}/map?tab=peaks`"
+            >
+              {{ t('section_analysis_peaks') }}
+            </UButton>
           </UiFold>
 
           <UiFold

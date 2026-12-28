@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Óvatos kezdés, erős befejezés (negatív split)",
   "pacing_desc_insufficient_data": "Nincs elég kör a tempóstratégia elemzéséhez",
   "template_step_default_name": "Intervallum",
-  "upload_nothing_new_hint": "Ezek a fájlok már szerepelnek az előzményeidben. Nincs új hozzáadnivaló."
+  "upload_nothing_new_hint": "Ezek a fájlok már szerepelnek az előzményeidben. Nincs új hozzáadnivaló.",
+  "section_analysis_open": "Szakasz elemzése",
+  "section_analysis_peaks": "Hol voltak a csúcsértékek",
+  "map_layout_one_chart": "Egy grafikon",
+  "map_layout_separate_charts": "Külön grafikonok"
 }

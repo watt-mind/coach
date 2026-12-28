@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Partenza prudente e finale in spinta (split negativo)",
   "pacing_desc_insufficient_data": "Giri insufficienti per analizzare la strategia di ritmo",
   "template_step_default_name": "Intervallo",
-  "upload_nothing_new_hint": "Questi file sono già nel tuo storico. Non c’è nulla di nuovo da aggiungere."
+  "upload_nothing_new_hint": "Questi file sono già nel tuo storico. Non c’è nulla di nuovo da aggiungere.",
+  "section_analysis_open": "Analizza un tratto",
+  "section_analysis_peaks": "Vedi dove sono stati i picchi",
+  "map_layout_one_chart": "Un grafico",
+  "map_layout_separate_charts": "Grafici separati"
 }
