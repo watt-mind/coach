@@ -390,8 +390,9 @@
     </template>
   </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteFolderModalOpen"
+    :saving="savingFolder"
     :title="tl('plans_delete_folder')"
     :description="tl('plans_delete_folder_desc')"
   >
@@ -420,9 +421,13 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal v-model:open="isMovePlansModalOpen" :title="tl('plans_move_to_folder_title')">
+  <UiSaveModal
+    v-model:open="isMovePlansModalOpen"
+    :saving="movingPlans"
+    :title="tl('plans_move_to_folder_title')"
+  >
     <template #body>
       <div>
         <TrainingPlanFolderSelector
@@ -461,7 +466,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal v-model:open="showFolderModal" :title="tl('plans_folders')">
     <template #body>
@@ -488,8 +493,9 @@
 
   <PlanShareModal v-model:open="isShareModalOpen" :plan="activePlan" @updated="refresh" />
 
-  <UModal
+  <UiSaveModal
     v-model:open="isDeletePlanModalOpen"
+    :saving="deletingPlan"
     :title="t('library_plan_delete_title')"
     :description="deletePlanDescription"
   >
@@ -517,7 +523,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
@@ -843,11 +849,12 @@
     deletingPlan.value = true
     try {
       // Removes the template only: calendars and activated plans hold their own copies.
-      await $fetch<any, string & {}>(`/api/plans/${id}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/plans/${id}`, { timeout: 60_000, method: 'DELETE' })
       selectedPlanIds.value = selectedPlanIds.value.filter((selected) => selected !== id)
       isDeletePlanModalOpen.value = false
       toast.add({ title: t.value('library_plan_deleted'), color: 'success' })
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
     } catch (error: any) {
       toast.add({
         title: t.value('library_plan_delete_failed'),
@@ -941,14 +948,17 @@
   }
 
   async function deleteFolder() {
+    if (savingFolder.value) return
     if (!activeFolder.value) return
     savingFolder.value = true
     try {
       await $fetch<any, string & {}>(`/api/library/plan-folders/${activeFolder.value.id}`, {
+        timeout: 60_000,
         method: 'DELETE',
         query: { scope: librarySource.value }
       })
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
       isDeleteFolderModalOpen.value = false
     } catch (error) {
       console.error('Failed to delete folder:', error)
@@ -1002,10 +1012,12 @@
   }
 
   async function moveSelectedPlans() {
+    if (movingPlans.value) return
     if (movePlansTargetScope.value === 'all') return
     movingPlans.value = true
     try {
       await $fetch<any, string & {}>('/api/library/plans/bulk-move', {
+        timeout: 60_000,
         method: 'POST',
         body: {
           planIds: movePlanIds.value,
@@ -1015,7 +1027,8 @@
       })
       selectedPlanIds.value = []
       isMovePlansModalOpen.value = false
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
     } catch (error) {
       console.error('Failed to move plans:', error)
       toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })

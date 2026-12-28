@@ -68,6 +68,7 @@ it('moves from the combined list using the selected plan owner', async () => {
   await vm.moveSelectedPlans()
   expect(fetchMock).toHaveBeenCalledWith('/api/library/plans/bulk-move', {
     method: 'POST',
+    timeout: 60_000,
     body: { planIds: ['p'], folderId: null, ownerScope: 'coach' }
   })
 })
@@ -92,7 +93,10 @@ describe('library plan deletion (CW-1166)', () => {
 
     await vm.deletePlan()
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/plans/plan-1', { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/plans/plan-1', {
+      method: 'DELETE',
+      timeout: 60_000
+    })
   })
 })
 
@@ -377,5 +381,61 @@ it.each([
       reload.resolve({ tree: [], flat: [] })
       await save
     }
+  }
+)
+
+it.each([
+  [PlansPage, 'isDeletePlanModalOpen', 'confirmDeletePlan', 'deletePlan'],
+  [WorkoutsPage, 'isDeleteModalOpen', 'confirmDelete', 'deleteTemplate'],
+  [PlansPage, 'isDeleteFolderModalOpen', 'openDeleteFolder', 'deleteFolder'],
+  [WorkoutsPage, 'isDeleteFolderModalOpen', 'openDeleteFolder', 'deleteFolder'],
+  [PlansPage, 'isMovePlansModalOpen', 'openMovePlansModal', 'moveSelectedPlans'],
+  [WorkoutsPage, 'isMoveTemplatesModalOpen', 'openMoveTemplatesModal', 'moveSelectedTemplates']
+] as const)(
+  'locks library dialog %# only until the request settles',
+  async (page, flag, open, submit) => {
+    const wrapper = await mountSuspended(page as any, {
+      shallow: true,
+      global: {
+        stubs: {
+          UiSaveModal: false,
+          UModal: {
+            props: {
+              open: Boolean,
+              dismissible: { type: Boolean, default: true },
+              close: { type: Boolean, default: true }
+            },
+            template:
+              '<div v-if="open" class="dialog" :data-dismissible="dismissible" :data-close="close"><slot name="body"/><slot name="footer"/></div>'
+          }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    await flushPromises()
+    const moving = submit.startsWith('move')
+    await vm[open](moving ? ['a'] : { id: 'a', name: 'Base' })
+    if (moving)
+      vm[page === PlansPage ? 'movePlansTargetScope' : 'moveTemplatesTargetScope'] = 'unfiled'
+    const request = Promise.withResolvers<never>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    const pending = vm[submit]()
+    await flushPromises()
+    try {
+      expect(fetchMock.mock.calls.at(-1)?.[1].timeout).toBe(60_000)
+      const modal = wrapper.get('.dialog')
+      expect(modal.attributes('data-dismissible')).toBe('false')
+      expect(modal.attributes('data-close')).toBe('false')
+      expect(modal.find('fieldset[disabled]').exists()).toBe(true)
+      if (moving) expect(modal.find('fieldset[inert]').exists()).toBe(true)
+    } finally {
+      request.reject(new Error('offline'))
+      await pending
+      await flushPromises()
+    }
+    expect(vm[flag]).toBe(true)
+    expect(wrapper.get('.dialog').attributes('data-dismissible')).toBe('true')
+    wrapper.unmount()
   }
 )

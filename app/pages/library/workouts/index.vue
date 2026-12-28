@@ -649,8 +649,9 @@
   </UiSaveModal>
 
   <!-- Delete Confirmation -->
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteModalOpen"
+    :saving="deleting"
     :title="tl('workouts_delete_template')"
     :description="tl('workouts_delete_template_desc')"
   >
@@ -678,7 +679,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UiSaveModal
     v-model:open="isFolderModalOpen"
@@ -719,8 +720,9 @@
     </template>
   </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteFolderModalOpen"
+    :saving="savingFolder"
     :title="tl('workouts_delete_folder')"
     :description="tl('workouts_delete_folder_desc')"
   >
@@ -748,9 +750,13 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal v-model:open="isMoveTemplatesModalOpen" :title="tl('workouts_move_to_folder_title')">
+  <UiSaveModal
+    v-model:open="isMoveTemplatesModalOpen"
+    :saving="movingTemplates"
+    :title="tl('workouts_move_to_folder_title')"
+  >
     <template #body>
       <div>
         <WorkoutFolderSelector
@@ -789,7 +795,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <USlideover
     v-if="librarySource !== 'all'"
@@ -1159,11 +1165,13 @@
   }
 
   async function deleteTemplate() {
+    if (deleting.value) return
     if (!editingTemplate.value) return
 
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/library/workouts/${editingTemplate.value.id}`, {
+        timeout: 60_000,
         method: 'DELETE',
         query: {
           scope: editingTemplate.value.ownerScope
@@ -1269,18 +1277,20 @@
   }
 
   async function deleteFolder() {
+    if (savingFolder.value) return
     if (!activeFolder.value) return
 
     savingFolder.value = true
     try {
       await $fetch<any, string & {}>(`/api/library/workout-folders/${activeFolder.value.id}`, {
+        timeout: 60_000,
         method: 'DELETE',
         query: {
           scope: activeFolder.value.ownerScope || librarySource.value
         }
       })
-      await refresh()
-      await refreshFolders()
+      void refresh()
+      void refreshFolders()
       isDeleteFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({
@@ -1325,6 +1335,7 @@
   }
 
   async function moveSelectedTemplates() {
+    if (movingTemplates.value) return
     if (moveTemplatesTargetScope.value === 'all') {
       toast.add({
         title: tl.value('workouts_toast_choose'),
@@ -1337,6 +1348,7 @@
     movingTemplates.value = true
     try {
       await $fetch<any, string & {}>('/api/library/workouts/bulk-move', {
+        timeout: 60_000,
         method: 'POST',
         body: {
           templateIds: moveTemplateIds.value,
@@ -1349,8 +1361,8 @@
         (id) => !moveTemplateIds.value.includes(id)
       )
       isMoveTemplatesModalOpen.value = false
-      await refresh()
-      await refreshFolders()
+      void refresh()
+      void refreshFolders()
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_move_failed'),
