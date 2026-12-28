@@ -30,6 +30,7 @@ import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
   formatCompactTargetingBlock,
+  requiresPaceOrRpe,
   STEP_INTENTS,
   applyTargetPolicyToStep,
   applyTargetFormatPolicyToStep,
@@ -567,7 +568,7 @@ function hasRepeatBlock(steps: any[]): boolean {
 
 function getCoverageBounds(workout: any, plannedDurationSec: number) {
   const workoutType = String(workout?.type || '').toLowerCase()
-  if (workoutType.includes('gym') || workoutType.includes('weight')) {
+  if (isStrengthWorkoutType(workoutType)) {
     const absoluteToleranceRatio = plannedDurationSec > 0 ? 600 / plannedDurationSec : 0
     return {
       minCoverage: 0.7,
@@ -916,6 +917,7 @@ export async function runAdjustStructuredWorkout(
       // Watt zones mean nothing to the model without an FTP.
       sportSettings: ftp ? sportSettings : { ...sportSettings, powerZones: [] },
       primaryMetric: targetPolicy.primaryMetric,
+      strictPrimary: targetPolicy.strictPrimary,
       loadPreference,
       ftp,
       lthr,
@@ -935,6 +937,7 @@ export async function runAdjustStructuredWorkout(
     const sportSpecificInstructions = buildSportSpecificInstructions({
       workoutType: workout.type || '',
       targetFormatPolicy,
+      primaryMetric: targetPolicy.primaryMetric,
       steadyTargetStyleRule
     })
     const durationMinutes = Math.round((workout.durationSec || 3600) / 60)
@@ -966,7 +969,7 @@ USER PROFILE:
 ${formatAthleteIdentity(workout.user)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${workout.user.sex || 'Unknown'}
-- FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
+${requiresPaceOrRpe(targetPolicy) ? '' : `- FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}`}
 - LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 - Distance units: ${formatPromptDistanceUnitRule(workout.user.distanceUnits)}
 
@@ -1060,7 +1063,9 @@ OUTPUT JSON matching the schema.`
           }
         }
         const attemptPrompt =
-          !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
+          !ftp && !requiresPaceOrRpe(targetPolicy) && attempt > 1
+            ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}`
+            : promptForAttempt
         if (generatorMode === 'draft_json_v1') {
           const draft = await generateStructuredAnalysis(
             attemptPrompt,
@@ -1464,7 +1469,8 @@ OUTPUT JSON matching the schema.`
               powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
               paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
             },
-            targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
+            targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+            stepContext.workoutType
           )
 
           if (stepDuration > 0) {

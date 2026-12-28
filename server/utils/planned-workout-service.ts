@@ -48,6 +48,7 @@ import {
   hasRenderableStructure,
   isStrengthRoutine
 } from './structured-workout-persistence'
+import { isWithinWorkoutLimit } from '../../shared/workout-limits'
 import { isPlannedNote } from '../../shared/planned-note'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
@@ -64,10 +65,12 @@ import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-w
 import { buildIntervalsSyncPayload, buildWorkoutDoc } from './planned-workout-sync-payload'
 import {
   buildCanonicalPlannedWorkoutWriteData,
+  sourceRating,
+  scheduledStructure,
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
-import { isHandSetLoad, markHandSetLoad } from './template-load'
+import { isHandSetLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
 import { workoutValueError } from './workout-values'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
@@ -183,7 +186,8 @@ async function buildNewStructureWrite(userId: string, body: any) {
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
         source: 'MANUAL_EDIT',
-        structure: body.structuredWorkout,
+        sourceRating: sourceRating(body),
+        structure: scheduledStructure(body.structuredWorkout, structureSettings),
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         ...resolveSportLoadTargeting(structureSettings),
@@ -257,7 +261,8 @@ export async function preparePlannedWorkoutForUser(
   // of a library session is calculated again with the athlete's thresholds.
   if (
     structureWrite &&
-    ((options.keepTss && body.tss > 0) || (await isHandSetLibraryLoad(userId, body)))
+    ((options.keepTss && (body.tss > 0 || isZeroLoadHandSet(body.tss, body.structuredWorkout))) ||
+      (await isHandSetLibraryLoad(userId, body)))
   ) {
     structureWrite.data.tss = body.tss
     // Only the mark tells that a zero was chosen, when the steps are edited later.
@@ -268,6 +273,7 @@ export async function preparePlannedWorkoutForUser(
       )
     }
   }
+  const distanceMeters = structureWrite?.data.distanceMeters ?? body.distanceMeters
   body = {
     ...body,
     ...(structureWrite ? structureWrite.data : {})
@@ -295,6 +301,7 @@ export async function preparePlannedWorkoutForUser(
     managedBy: 'USER',
     ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
+    ...(isWithinWorkoutLimit('distanceMeters', distanceMeters) && { distanceMeters }),
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
     rawJson: {}
   } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
@@ -1000,13 +1007,23 @@ async function structureFieldsAfterEdit(
     existing.durationSec || getStructuredWorkoutStepDurationSec(existing.structuredWorkout)
   const factor = oldDurationSec ? edit.durationSec! / oldDurationSec : 1
   const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
+  // The calculated load follows along, or the stretched one would count as entered by hand.
+  const structure: any = scaled ?? existing.structuredWorkout
+  const loadRating = hasOnlySteps(structure) &&
+    structure?.loadRating && {
+      ...structure.loadRating,
+      tss: stretch(structure.loadRating.tss)
+    }
+  const rated = loadRating ? { ...structure, loadRating } : structure
   return {
     fields: {
       ...superseded,
-      ...(scaled && {
-        ...buildStructureEditFields(scaled, 'USER'),
-        structureRevision: { increment: 1 }
-      }),
+      ...(scaled
+        ? {
+            ...buildStructureEditFields(rated, 'USER'),
+            structureRevision: { increment: 1 }
+          }
+        : loadRating && { structuredWorkout: rated }),
       ...(hasOnlySteps(existing.structuredWorkout) && {
         distanceMeters: stretch(existing.distanceMeters),
         tss: stretch(existing.tss)

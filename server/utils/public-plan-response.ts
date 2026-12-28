@@ -144,7 +144,7 @@ export function buildFeaturedPublicPlanPreview(
   const summary = buildPublicPlanSummary(plan)
   const allWeeks = flattenWeeks(plan).map((week) => ({
     ...week,
-    workouts: sortWorkouts(week.workouts || [])
+    workouts: sortWorkouts(withWeekdays(plan, week.workouts || []))
   }))
   const lengthWeeks = allWeeks.length || summary.lengthWeeks || 1
   const sampleWeekIdSet = new Set((plan.sampleWeeks || []).map((entry: any) => entry.weekId))

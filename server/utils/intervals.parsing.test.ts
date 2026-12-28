@@ -385,3 +385,41 @@ describe.each(['typed', 'imported'])('%s swim distances', (source) => {
     if (row.startsWith('RPE')) expect(step.rpe).toBe(7)
   })
 })
+
+it('keeps the original event intact when normalizing nested workout targets twice', () => {
+  const power = { value: 250, units: '%ftp' }
+  const event = createEvent([{ reps: 2, steps: [{ duration: 10, power }] }])
+  const original = structuredClone(event)
+  const first = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  const second = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  expect(second.structuredWorkout).toEqual(first.structuredWorkout)
+  expect(first.rawJson).toEqual(original)
+  expect(event).toEqual(original)
+})
+
+it('keeps target-level ramp flags on the way back from Intervals', () => {
+  const power = { range: { start: 100, end: 200 }, units: 'w', ramp: true }
+  const event = createEvent([{ duration: 300, power }])
+  const { structuredWorkout } = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  expect(structuredWorkout!.steps[0].power).toEqual(power)
+  expect(
+    WorkoutConverter.toERG({ title: 'Build', description: '', steps: structuredWorkout!.steps })
+  ).toContain('0.00\t100\r\n5.00\t200')
+})
+
+it('exports an imported 350% sprint at the prescribed power', () => {
+  const event = createEvent([{ duration: 10, power: { value: 350, units: '%ftp' } }])
+  const { structuredWorkout } = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  const workout = { title: 'Sprint', description: '', steps: structuredWorkout!.steps, ftp: 250 }
+  expect(WorkoutConverter.toERG(workout)).toContain('0.00\t875')
+})
+
+it.each([
+  [200, 350],
+  [350, 200]
+])('reads %i to %i percent as one scale', (start, end) => {
+  const power = { range: { start, end }, units: '%ftp', ramp: true }
+  const event = createEvent([{ duration: 10, power }])
+  const { structuredWorkout } = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  expect(structuredWorkout!.steps[0].power).toEqual(power)
+})

@@ -20,7 +20,7 @@ const snapshot = {
 const workout = (steps: object[], extra: object = {}) => ({
   id: 'w',
   type: 'Ride',
-  structuredWorkout: { steps, zoneProfileSnapshot: snapshot },
+  structuredWorkout: { steps, zoneProfileSnapshot: snapshot, loadRating: { tss: 1, refs: {} } },
   ...extra
 })
 
@@ -51,6 +51,7 @@ describe('a public plan workout without the captured zones', () => {
     const shown = sanitizePublicPlanWorkout(source) as any
 
     expect(shown.structuredWorkout).not.toHaveProperty('zoneProfileSnapshot')
+    expect(shown.structuredWorkout).not.toHaveProperty('loadRating')
     expect(drawn(shown, shown.structuredWorkout, shown.chartThresholds, metric)).toEqual(
       drawn(shown, source.structuredWorkout, before, metric)
     )

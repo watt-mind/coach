@@ -95,6 +95,8 @@ export interface FuelingProfile {
   weight: number // kg
   ftp: number // watts, 0 when unknown
   sportSettings?: {
+    id?: string
+    createdAt?: Date | string
     isDefault?: boolean
     types?: string[] | null
     ftp?: number | null

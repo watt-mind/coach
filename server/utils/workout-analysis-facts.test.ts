@@ -4831,3 +4831,16 @@ it('detects intervals once for all signals in the same workout analysis', () => 
     detect.mockRestore()
   }
 })
+
+it('gives the model a swim lap pace per 100 metres', () => {
+  const workout = makeWorkout({
+    type: 'OpenWaterSwim',
+    rawJson: {
+      icu_intervals: [
+        { type: 'WORK', moving_time: 200, distance: 200, average_speed: 1 },
+        { type: 'RECOVERY', moving_time: 120, distance: 100, average_speed: 100 / 120 }
+      ]
+    }
+  })
+  expect(formatActualIntervalsForPrompt(workout)).toContain('1:40/100m')
+})

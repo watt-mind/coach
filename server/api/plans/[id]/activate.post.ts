@@ -14,8 +14,13 @@ import { createStartTimePicker, hasTimeSlots } from '../../../utils/start-time-s
 import { availabilityRepository } from '../../../utils/repositories/availabilityRepository'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
-import { isZeroLoadHandSet, markHandSetLoad } from '../../../utils/template-load'
+import {
+  buildTemplateStructureWriteData,
+  sourceRating,
+  scheduledStructure
+} from '../../../utils/canonical-planned-workout-write'
+import { isHandSetLoad, markHandSetLoad } from '../../../utils/template-load'
+import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
 import {
@@ -252,12 +257,26 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
+    const handSetLoads = new Set<object>()
     const settingsByType = new Map<string, any>()
     for (const block of plan.blocks) {
       const blockWeeks = 'weeks' in block && Array.isArray(block.weeks) ? block.weeks : []
       for (const week of blockWeeks) {
         for (const workout of week.workouts) {
           const type = workout.type || 'Ride'
+          if (
+            workout.structuredWorkout &&
+            (await isHandSetLoad(
+              workout.tss,
+              workout.workIntensity,
+              workout.structuredWorkout,
+              type,
+              [plan.userId, userId],
+              workout.durationSec
+            ))
+          ) {
+            handSetLoads.add(workout)
+          }
           if (!settingsByType.has(type)) {
             settingsByType.set(type, await sportSettingsRepository.getForActivityType(userId, type))
           }
@@ -274,21 +293,26 @@ const activate = async (event: H3Event): Promise<Activation> => {
           workIntensity: workout.workIntensity
         }
       }
+      const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
       const { data } = buildTemplateStructureWriteData({
-        structure: workout.structuredWorkout,
-        sportSettings: settingsByType.get(workout.type || 'Ride') || {},
+        sourceRating: sourceRating(workout),
+        structure: scheduledStructure(
+          workout.structuredWorkout,
+          withIndoorFtp(sportSettings, workout.type)
+        ),
+        sportSettings,
         preservePlannedDuration: workout.durationSec,
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })
-      const isHandSetZero = isZeroLoadHandSet(workout.tss, workout.structuredWorkout)
+      const load = handSetLoads.has(workout) ? workout.tss : null
       return {
         ...data,
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
         // A TSS the coach entered stands over the structure's estimate, also a zero.
-        ...((workout.tss ?? 0) > 0 || isHandSetZero ? { tss: workout.tss } : {}),
+        tss: load ?? data.tss ?? workout.tss,
         // Only the mark tells that a zero was chosen, when the steps are edited later.
-        ...(isHandSetZero && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+        ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }
     }
 
@@ -349,6 +373,11 @@ const activate = async (event: H3Event): Promise<Activation> => {
       goalId: plan.goalId,
       name: plan.name ? `${plan.name} (Active)` : 'New Plan from Template',
       description: plan.description,
+      ...(plan.userId === userId && {
+        coachNotes: plan.coachNotes,
+        athleteNotes: plan.athleteNotes
+      }),
+      difficulty: plan.difficulty,
       strategy: plan.strategy,
       recoveryRhythm: plan.recoveryRhythm,
       activityTypes: toPrismaNullableJsonValue(activityTypes),

@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   computeStructuredWorkoutMetrics,
-  hasRenderableStructure
+  hasRenderableStructure,
+  hasUnratedSteps
 } from './structured-workout-persistence'
 import {
   getTargetMidpoint,
@@ -9,6 +10,7 @@ import {
   splitPaceTarget,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
+import { sportFamily } from '../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -20,7 +22,11 @@ import { resolveSportLoadTargeting } from './sport-load-targeting'
  */
 export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
   if (!structure || typeof structure !== 'object') return structure
-  const { isLoadHandSet: _previous, ...rest } = structure as Record<string, unknown>
+  const {
+    isLoadHandSet: _previous,
+    loadRating: _rating,
+    ...rest
+  } = structure as Record<string, unknown>
   return isHandSet ? { ...rest, isLoadHandSet: true } : rest
 }
 
@@ -95,10 +101,13 @@ function computeFormerMetrics(structure: unknown, targeting: Targeting) {
   const { powerZones } = targeting.refs as { powerZones?: unknown[] }
   // An empty zone at the end leaves the one before it without a cap.
   const refs = { ...targeting.refs, ...(powerZones?.length && { powerZones: [...powerZones, {}] }) }
+  const family = sportFamily(targeting.workoutType)
+  // Walks and hikes used the running defaults for untargeted work, warm-ups and recovery.
+  const workoutType = family === 'Walk' || family === 'Hike' ? 'Run' : targeting.workoutType
   const marked = markImportedLengths(structure as any)
   return computeStructuredWorkoutMetrics(
     { ...marked, steps: marked.steps.map(formerStep) },
-    { ...targeting, refs }
+    { ...targeting, refs, workoutType }
   )
 }
 
@@ -133,6 +142,9 @@ function isCalculated(
   sessionDurationSec?: number | null
 ) {
   if ((structure as any)?.isLoadHandSet) return false
+  // A planned workout says what was last calculated for it.
+  const rated = (structure as any)?.loadRating?.tss
+  if (typeof rated === 'number' && Math.abs(rated - load) < 0.5) return true
   // The load of a strength session used to be that of its sets, whatever its length.
   const metrics = targetings.flatMap((targeting) =>
     [
@@ -142,6 +154,20 @@ function isCalculated(
     ].flat()
   )
   if (metrics.some(({ tss }) => Math.abs(tss - load) <= 1)) return true
+  // A changed threshold need not reproduce the original intensity. A calculated load still
+  // agrees with that stored intensity and the duration of the steps, to two decimal places.
+  // The duration of steps by distance depends on the thresholds as well.
+  const durations = [sessionDurationSec, metrics[0]?.durationSec].filter(Number) as number[]
+  const variesWithProfile = metrics.some(({ tss }) => tss !== metrics[0]?.tss)
+  if (variesWithProfile && durations.length && intensity) {
+    return durations.some(
+      (duration) => Math.abs(Math.sqrt((36 * load) / duration) - intensity) <= 0.011
+    )
+  }
+  // Beside a rating, steps that these thresholds can't rate would match a default by chance.
+  if (typeof rated === 'number' && targetings.some((entry) => hasUnratedSteps(structure, entry))) {
+    return false
+  }
   // Steps without targets have no intensity that could contradict the stored one.
   const known = metrics.flatMap(({ workIntensity }) => workIntensity ?? [])
   return (
@@ -166,6 +192,18 @@ export async function isHandSetLoad(
 ) {
   if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
   const targetings = await targetingsFor(userIds, workoutType)
+  const snapshot = (structure as any)?.zoneProfileSnapshot
+  if (snapshot) {
+    const { refs } = resolveSportLoadTargeting({
+      ftp: snapshot.power?.thresholdWatts,
+      lthr: snapshot.heartRate?.thresholdBpm,
+      thresholdPace: snapshot.pace?.thresholdMps,
+      powerZones: snapshot.power?.ranges,
+      hrZones: snapshot.heartRate?.ranges,
+      paceZones: snapshot.pace?.ranges
+    })
+    targetings.push({ ...targetings[0]!, refs })
+  }
   return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
 

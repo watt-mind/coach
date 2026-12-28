@@ -80,3 +80,30 @@ describe('zone times of the zone chart', () => {
     expect(vm.totalTime).toBe(5)
   })
 })
+
+it('honours the strict trail target when runs supply the missing pace', async () => {
+  const sportSettings = [
+    { types: ['Run'], thresholdPace: 3.5 },
+    {
+      types: ['TrailRun'],
+      maxHr: 195,
+      hrZones: [{ name: 'Trail', min: 125, max: 140 }],
+      targetPolicy: { primaryMetric: 'heartRate', strictPrimary: true },
+      loadPreference: 'POWER_HR'
+    }
+  ]
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async () => ({ profile: { sportSettings } }))
+  )
+  const wrapper = await mountSuspended(ZoneChart, {
+    props: {
+      workoutId: 'w1',
+      activityType: 'TrailRun',
+      streamData: { time: [0, 1], heartrate: [130, 131], watts: [180, 190] }
+    }
+  })
+  await flushPromises()
+  await vi.waitFor(() => expect((wrapper.vm as any).selectedZoneType).toBe('hr'))
+  expect(wrapper.text()).toContain('Trail')
+})

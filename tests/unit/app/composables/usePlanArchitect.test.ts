@@ -519,6 +519,18 @@ describe('usePlanArchitect saving new items', () => {
     expect(server.created).toEqual(['db-1', 'db-2'])
   })
 
+  it('keeps edits to one library insertion out of the other copies', () => {
+    const template = {
+      title: 'Intervals',
+      structuredWorkout: { steps: [{ reps: 2, steps: [{ name: 'Hard' }] }] }
+    }
+    const first = architect.addWorkoutFromTemplate('week-1', 0, template)!
+    const second = architect.addWorkoutFromTemplate('week-1', 1, template)!
+    first.structuredWorkout.steps[0].steps[0].name = 'Easy'
+    expect(second.structuredWorkout.steps[0].steps[0].name).toBe('Hard')
+    expect(template.structuredWorkout.steps[0]!.steps[0]!.name).toBe('Hard')
+  })
+
   it('names the library session of an added workout, but not in a copied week', async () => {
     architect.addWorkoutFromTemplate('week-1', 0, { id: 'template-1', title: 'Intervals' })
     architect.duplicateWeek('block-1', 'week-1')

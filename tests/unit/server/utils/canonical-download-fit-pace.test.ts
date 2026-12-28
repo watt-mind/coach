@@ -1,3 +1,4 @@
+import { toCanonicalCadence } from '../../../../shared/cadence'
 import FitParser from 'fit-file-parser'
 import { describe, expect, it } from 'vitest'
 import { serializeCanonicalDownload } from '../../../../server/utils/canonical-workout-serializer'
@@ -127,5 +128,60 @@ describe('FIT download targets', () => {
         workout: { type: 'WeightTraining' }
       })
     expect(download).toThrow('list of exercises')
+  })
+})
+
+it('writes UTF-8 workout and step names without splitting an emoji at the byte limit', async () => {
+  const file = WorkoutConverter.toFIT({
+    title: 'Vélo 🚴',
+    description: '',
+    type: 'Ride',
+    steps: [{ name: 'Échauffement🚴', type: 'Warmup', durationSeconds: 30 }]
+  })
+  const decoded = await new FitParser({ force: false }).parseAsync(Buffer.from(file))
+  expect(decoded.workout?.wkt_name).toBe('Vélo 🚴')
+  expect(decoded.workout_step?.wkt_step_name).toBe('Échauffement')
+})
+
+it('exports a cadence-only step as a cadence target', async () => {
+  const fit = await decode('Ride', [{ type: 'Active', durationSeconds: 30, cadence: 95 }])
+  expect(fit.workout_step).toMatchObject({
+    target_type: 'cadence',
+    custom_target_value_low: 90,
+    custom_target_value_high: 100
+  })
+})
+
+it('writes running cadence per leg and reads it back in steps per minute', async () => {
+  const fit = await decode('Run', [{ type: 'Active', durationSeconds: 60, cadence: 180 }])
+  const step = fit.workout_step
+  expect(step.target_type).toBe('cadence')
+  const low = step.custom_target_value_low
+  const high = step.custom_target_value_high
+  expect([low, high]).toEqual([88, 92])
+  expect(toCanonicalCadence((low + high) / 2, true)).toBe(180)
+})
+
+it('writes the actual cadence range instead of a window around the midpoint', async () => {
+  const fit = await decode('Ride', [
+    { type: 'Active', durationSeconds: 60, cadenceRange: { start: 75, end: 95 } }
+  ])
+  expect(fit.workout_step).toMatchObject({
+    target_type: 'cadence',
+    custom_target_value_low: 75,
+    custom_target_value_high: 95
+  })
+})
+
+it.each([
+  [{ cadence: 90 }, 88, 92],
+  [{ cadenceRange: { start: 110, end: 130 } }, 55, 65],
+  [{ cadenceRange: { start: 75, end: 95 } }, 75, 95],
+  [{ cadenceRange: { start: 150, end: 190 } }, 75, 95]
+] as const)('writes a running cadence only once per leg for %j', async (target, low, high) => {
+  const fit = await decode('Run', [{ type: 'Active', durationSeconds: 60, ...target }])
+  expect(fit.workout_step).toMatchObject({
+    custom_target_value_low: low,
+    custom_target_value_high: high
   })
 })

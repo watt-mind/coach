@@ -3,6 +3,11 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
+import {
+  isRunningCadenceFamily,
+  toCanonicalCadence,
+  workoutCadenceScale
+} from '../../shared/cadence'
 import { paceToMps } from '../../shared/pace-units'
 import {
   isHike,
@@ -43,7 +48,9 @@ interface WorkoutStep {
     units?: string
   }
   rpe?: number
+  rpeCue?: boolean
   cadence?: number
+  cadenceRange?: { start: number; end: number }
   primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
   name?: string
   stroke?: string
@@ -340,6 +347,12 @@ const OTHER_FIT_SPORTS = [
   [/yoga|pilates|crossfit|hyrox|hiit/i, 'training']
 ] as const
 
+// FitWriter writes one byte per character. Fit up to 15 complete UTF-8 bytes before the NUL.
+function fitName(name: string) {
+  const bytes = Buffer.alloc(15)
+  return bytes.toString('latin1', 0, bytes.write(name))
+}
+
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
   if (sport === 'run') {
@@ -629,7 +642,7 @@ export const WorkoutConverter = {
 
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
-      wkt_name: workout.title.substring(0, 15), // Max chars often limited
+      wkt_name: fitName(workout.title),
       sport: fitSport(workout.type),
       sub_sport: 'generic',
       num_valid_steps: steps.length
@@ -650,7 +663,7 @@ export const WorkoutConverter = {
       // BUT for workout steps, we define intensity target.
       // target_type: 0 (speed), 1 (heart_rate), 2 (open), 3 (cadence), 4 (power)
 
-      let targetType: 'power' | 'heart_rate' | 'speed' | 'open' = 'power' // 4
+      let targetType: 'power' | 'heart_rate' | 'speed' | 'cadence' | 'open' = 'power' // 4
       let customTargetValueLow: number
       let customTargetValueHigh: number
 
@@ -697,11 +710,35 @@ export const WorkoutConverter = {
         customTargetValueHigh = target.high
       }
 
+      if (targetType === 'open' && step.cadence) {
+        targetType = 'cadence'
+        const running = isRunningCadenceFamily(workout.type)
+        const fitCadence = (value: number) =>
+          Math.round(toCanonicalCadence(value, running)! / (running ? 2 : 1))
+        const range = step.cadenceRange
+        if (range) {
+          const scale = workoutCadenceScale({
+            type: workout.type,
+            averageCadence: (range.start + range.end) / 2,
+            maxCadence: Math.max(range.start, range.end)
+          })
+          const start = Math.round((range.start * scale) / (running ? 2 : 1))
+          const end = Math.round((range.end * scale) / (running ? 2 : 1))
+          customTargetValueLow = Math.min(start, end)
+          customTargetValueHigh = Math.max(start, end)
+        } else {
+          const cadence = fitCadence(step.cadence)
+          const tolerance = running ? 2 : 5
+          customTargetValueLow = Math.max(0, cadence - tolerance)
+          customTargetValueHigh = cadence + tolerance
+        }
+      }
+
       const length = prescribedStepLength(step, workout.type)
 
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
-        wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
+        wkt_step_name: step.name ? fitName(step.name) : undefined,
         duration_type: length.type,
         // Raw FIT units: centimetres for distance, milliseconds for time.
         duration_value:
@@ -728,7 +765,7 @@ export const WorkoutConverter = {
     lines.push('VERSION = 2')
     lines.push('UNITS = ENGLISH')
     lines.push(`DESCRIPTION = ${workout.description.replace(/[\r\n]+/g, ' ')}`)
-    lines.push(`FILE NAME = ${workout.title}`)
+    lines.push(`FILE NAME = ${workout.title.replace(/[\r\n]+/g, ' ')}`)
     lines.push('MINUTES PERCENT')
     lines.push('[END COURSE HEADER]')
     lines.push('[COURSE DATA]')
@@ -776,7 +813,7 @@ export const WorkoutConverter = {
     lines.push('VERSION = 2')
     lines.push('UNITS = ENGLISH') // ERG standard often uses ENGLISH even for metric users, refers to formatting
     lines.push(`DESCRIPTION = ${workout.description.replace(/[\r\n]+/g, ' ')}`)
-    lines.push(`FILE NAME = ${workout.title}`)
+    lines.push(`FILE NAME = ${workout.title.replace(/[\r\n]+/g, ' ')}`)
     if (ftp) lines.push(`FTP = ${ftp}`)
     lines.push('MINUTES WATTS')
     lines.push('[END COURSE HEADER]')
@@ -928,7 +965,7 @@ export const WorkoutConverter = {
             units: normalizeUnits(target.units)
           }
         }
-        if (target.value !== undefined) {
+        if (target.value !== undefined && !(workout.exactTargets && target.value === null)) {
           return {
             value: Number(target.value) || 0,
             units: normalizeUnits(target.units),
@@ -1102,6 +1139,10 @@ export const WorkoutConverter = {
         }
         if (kind === 'hr') {
           if (units === 'bpm') return formatHrZoneFromBpm(Math.round(value))
+          if (workout.exactTargets && units === 'lthr' && lthrRef > 0) {
+            const bpm = Math.round(value * lthrRef)
+            if (value === bpm / lthrRef && value !== toValuePct(value) / 100) return `${bpm}bpm`
+          }
           if (isHrZoneUnit) return `Z${Math.max(1, Math.round(value))} HR`
           return `${toValuePct(value)}% ${hrLabel}`
         }
@@ -1129,6 +1170,9 @@ export const WorkoutConverter = {
           return target.ramp === true ? `ramp ${pct.start}-${pct.end}%` : `${pct.start}-${pct.end}%`
         }
         if (kind === 'hr') {
+          if (units === 'bpm' && workout.exactTargets && target.ramp) {
+            return `ramp ${Math.round(start)}-${Math.round(end)}bpm`
+          }
           if (units === 'bpm') return formatHrZoneFromBpm(Math.round(start), Math.round(end))
           if (isHrZoneUnit) {
             return `${zoneRangeToken(start, end)} HR`
@@ -1148,15 +1192,27 @@ export const WorkoutConverter = {
               return formatSpeed(startBounds.start, endBounds.end)
             }
           }
-          if (units === 'm/s') return formatEnteredSpeed(target.kind, start, end)
+          if (units === 'm/s') {
+            const speed = formatEnteredSpeed(target.kind, start, end)
+            return workout.exactTargets &&
+              target.ramp &&
+              start !== end &&
+              target.kind === 'relative'
+              ? `ramp ${speed}`
+              : speed
+          }
         }
         if (units && units.includes('/')) return `${start}-${end}${units}`
         const pct = toRangePct(start, end)
-        return `${pct.start}-${pct.end}% Pace`
+        const ramp = target.kind === 'relative' && target.ramp && start !== end ? 'ramp ' : ''
+        return `${ramp}${pct.start}-${pct.end}% Pace`
       }
 
       if (target.range) return formatRange(target.range.start ?? 0, target.range.end ?? 0)
-      if (typeof target.value === 'number' && target.value > 0.01) return formatValue(target.value)
+      if (typeof target.value === 'number') {
+        if (target.value > 0.01 || (workout.exactTargets && kind === 'power' && target.value >= 0))
+          return formatValue(target.value)
+      }
       return ''
     }
 
@@ -1545,12 +1601,21 @@ export const WorkoutConverter = {
         if (poolPace && !intensities.includes(poolPace)) intensities.push(poolPace)
 
         // The editor would lose an effort that the profile leaves out of the text.
-        const effort = isSwim && workout.exactTargets ? getRpeStr() : ''
+        const effort = workout.exactTargets ? getRpeStr() : ''
         if (effort && !intensities.includes(effort)) intensities.push(effort)
 
+        // In the editor a bare power percentage must precede labelled targets.
+        if (workout.exactTargets) {
+          const targets = [getPowerStr(), getHrStr(), getPaceStr()].filter(Boolean)
+          if (targets.length > 1 || targets.some((token) => !intensities.includes(token))) {
+            const others = intensities.filter((token) => !targets.includes(token))
+            intensities.splice(0, intensities.length, ...targets, ...others)
+          }
+        }
         const intensityStr = intensities.join(' ')
         let line = `${indent}-`
         let name = (step.name || (step.type === 'Rest' ? 'Rest' : '')).trim()
+        if (workout.exactTargets) name = name.replace(/[\r\n]+/g, ' ')
 
         let nameHasLength = false
         // At the start of a line, "8x 100m" would be read as a set, so the length goes there.
@@ -1608,14 +1673,29 @@ export const WorkoutConverter = {
         const lengthStr = nameHasLength ? '' : distanceStr || durationStr
         const isLengthFirst = isSetName || (isSwim && Boolean(distanceStr))
         if (workout.exactTargets && name) {
-          name = protectNameTargets(name, !intensityStr || nameHasLength || isLengthFirst || isSwim)
+          name = protectNameTargets(
+            name,
+            !intensityStr || nameHasLength || isLengthFirst || isSwim || /\brpe\b/i.test(name)
+          )
+        }
+        const cue = getRpeStr()
+        if (
+          step.rpeCue &&
+          !workout.exactTargets &&
+          cue &&
+          !intensities.includes(cue) &&
+          !name.toUpperCase().includes(cue)
+        ) {
+          name = [name, cue].filter(Boolean).join(' ')
         }
         if (isLengthFirst && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`
         if (lengthStr && !isLengthFirst) line += ` ${lengthStr}`
 
         if (intensityStr) line += ` ${intensityStr}`
-        if (step.cadence) line += ` ${step.cadence}rpm`
+        if (workout.exactTargets && step.cadenceRange) {
+          line += ` ${step.cadenceRange.start}-${step.cadenceRange.end}rpm`
+        } else if (step.cadence) line += ` ${step.cadence}rpm`
         // The editor would lose them. Other readers get them as words of the name.
         if (isSwim && workout.exactTargets) {
           const plain = (word: unknown) =>

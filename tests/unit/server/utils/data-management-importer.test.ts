@@ -138,6 +138,31 @@ it.each([Buffer.from([1, 2, 255]), new Uint8Array([1, 2, 255])])(
     expect([...rows.fitFile![0].fileData]).toEqual([1, 2, 255])
   }
 )
+
+it('restores a structured workout with its saved load, distance and publication state', async () => {
+  const { rows, importer } = fixture()
+  const planned = {
+    id: 'p',
+    type: 'Ride',
+    durationSec: 3600,
+    distanceMeters: 31000,
+    tss: 0,
+    workIntensity: 0.8,
+    syncStatus: 'SYNCED',
+    modifiedLocally: false,
+    structuredWorkout: {
+      schemaVersion: 1,
+      source: 'TEMPLATE',
+      targetUnits: { pace: 'm/s', duration: 'seconds', distance: 'meters' },
+      zoneProfileSnapshot: {},
+      isLoadHandSet: true,
+      steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.8, units: '%' } }]
+    }
+  }
+  await importer.import({ profile, activities: { plannedWorkouts: [planned] } })
+  expect(rows.plannedWorkout).toEqual([planned])
+})
+
 it('gives the import of a big account more time than a minute', async () => {
   const transaction = vi.fn(async () => ({ id: 'a' }))
   const user = { findUnique: async () => null }

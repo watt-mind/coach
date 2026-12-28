@@ -83,6 +83,20 @@ describe('POST /api/library/plans/[id]/import', () => {
     )
   })
 
+  it('starts a copied workout without the original provider record', async () => {
+    const plan = source('TEAM', 'PRIVATE')
+    Object.assign(plan.blocks[0]!.weeks[0]!.workouts[0]!, {
+      externalId: '123',
+      rawJson: { id: 123 },
+      syncStatus: 'SYNCED'
+    })
+    store(plan)
+    await importAs('member', ['team-1'])
+    expect(copiedWorkout().externalId).not.toBe('123')
+    expect(copiedWorkout().rawJson).toBeUndefined()
+    expect(copiedWorkout().syncStatus).toBe('LOCAL_ONLY')
+  })
+
   function expectNoPrivateData() {
     expect(copy().goalId).toBeUndefined()
     for (const key of [

@@ -511,3 +511,41 @@ describe('weekly zones sport profile and all time (CW-1431)', () => {
     expect(response.weeks[0]!.powerZones[0]).toBeCloseTo((1050 * 361) / 3600)
   })
 })
+
+it('does not chart running watts against cycling zones, even in all sports', async () => {
+  const bike = { isDefault: true, ftp: 200, powerZones: zones, hrZones: zones }
+  mocks.settings.mockResolvedValue([bike, { types: ['Run'], lthr: 165 }])
+  mocks.workouts.mockResolvedValue([{ id: 'run', date: new Date(), type: 'TrailRun' }])
+  mocks.query = { sport: 'Run' }
+  const run = await handler(event)
+  expect(run.zoneLabels.power).toEqual([])
+  expect(run.weeks.at(-1)!.hrZones.some((hours) => hours > 0)).toBe(true)
+
+  mocks.query = { sport: 'all' }
+  const week = (await handler(event)).weeks.at(-1)!
+  expect(week.powerZones).toEqual([0])
+  expect(week.hrZones[0]).toBeGreaterThan(0)
+
+  mocks.settings.mockResolvedValue([bike, { types: ['Run'], ftp: 300 }])
+  mocks.query = { sport: 'Run' }
+  expect((await handler(event)).weeks.at(-1)!.powerZones[0]).toBeGreaterThan(0)
+})
+
+it('counts recorded indoor power against the normal zone boundaries', async () => {
+  mocks.query = { weeks: '12', sport: 'VirtualRide' }
+  mocks.settings.mockResolvedValue([
+    {
+      types: ['VirtualRide'],
+      indoorFtp: 240,
+      ftp: 260,
+      powerZones: [
+        { name: 'Easy', min: 0, max: 104 },
+        { name: 'Steady', min: 105, max: 250 }
+      ]
+    }
+  ])
+  mocks.workouts.mockResolvedValue([{ id: 'trainer', date: new Date(), type: 'VirtualRide' }])
+  const result = await handler(event)
+  expect(result.weeks.at(-1)!.powerZones[0]).toBeCloseTo(0.1)
+  expect(result.weeks.at(-1)!.powerZones[1]).toBe(0)
+})

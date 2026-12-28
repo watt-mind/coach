@@ -1,7 +1,7 @@
 import { isPlannedNote } from '../../../shared/planned-note'
 import { eventDayCount } from '../../../shared/event-dates'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
-import { raceSport } from '../../../shared/race-plan'
+import { enduranceRaceSport } from '../../../shared/race-plan'
 import { isWholeSession, sportFamily } from '../../../shared/sport-family'
 import { mayLackStartTime } from '../../../shared/undated-start'
 import {
@@ -20,7 +20,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 /** A watch is often started a little before the gun. */
 const EARLY_START_MS = 10 * MINUTE_MS
 
-type RaceKind = NonNullable<ReturnType<typeof raceSport>>
+type RaceKind = NonNullable<ReturnType<typeof enduranceRaceSport>>
 type Session = { type?: string | null; durationSec?: number | null }
 
 /** Typical effort of a race, as a share of the threshold. */
@@ -130,7 +130,7 @@ export async function loadRaceSessions(
       }
     })
     const races = events.flatMap((event) => {
-      const kind: RaceKind | null = raceSport(event)
+      const kind: RaceKind | null = enduranceRaceSport(event)
       if (!kind || !event.expectedDuration || eventDayCount(event) > 1) return []
       const dateKey = formatDateUTC(event.date)
       const session = {
