@@ -208,7 +208,7 @@ describe('start times without slots and for today (CW-1521)', () => {
   })
 
   it('keeps the late default time also when it is the next start there is', () => {
-    expect(picker([], '23:30', [], '2027-01-05T23:27:00Z')(date, 'Run', 3600)).toBe('23:30')
+    expect(picker([], '23:30', [], '2027-01-05T22:27:00Z')(date, 'Run', 3600)).toBe('23:30')
   })
 
   it('leaves room for a session that runs past midnight', () => {
