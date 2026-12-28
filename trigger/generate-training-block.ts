@@ -75,6 +75,7 @@ import { goalRaceDate } from '../server/utils/goal-context'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { clearEndedPlans } from '../server/utils/plans/replaced-plans'
 import { endGeneratedWeeks, processQueuedRemovals } from '../server/utils/planned-workout-service'
+import { isBeingAdjusted, RUNNING_ADJUSTMENTS } from '../server/utils/structure-generation-run'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import { DEFAULT_PLAN_SPORTS, planSportsOf, textSessionRule } from '../shared/plan-sports'
 import {
@@ -1027,7 +1028,8 @@ Return valid JSON matching the schema provided.`
 
           blockWorkoutIds = new Set(lockedWorkouts.map((w) => w.id))
 
-          // Races stay, and so does what the athlete moved to another day in the meantime.
+          // Races stay, and so does what the athlete moved to another day in the meantime or is
+          // having adjusted.
           const seenDates = new Map(
             block.weeks.flatMap((week) =>
               (week.workouts ?? []).map((w) => [w.id, w.date.getTime()] as const)
@@ -1047,7 +1049,8 @@ Return valid JSON matching the schema provided.`
                     date: true,
                     externalId: true,
                     category: true,
-                    managedBy: true
+                    managedBy: true,
+                    structureGenerationRuns: RUNNING_ADJUSTMENTS
                   }
                 })
               : []
@@ -1061,7 +1064,12 @@ Return valid JSON matching the schema provided.`
           }
           keptIds.push(
             ...seenWorkouts
-              .filter((w) => w.date.getTime() !== seenDates.get(w.id) || keptRaceIds.has(w.id))
+              .filter(
+                (w) =>
+                  w.date.getTime() !== seenDates.get(w.id) ||
+                  keptRaceIds.has(w.id) ||
+                  isBeingAdjusted(w)
+              )
               .map((w) => w.id)
           )
 

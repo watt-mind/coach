@@ -1126,8 +1126,10 @@ async function saveImport(
     }
     return isSaved
   }
-  return '$transaction' in client
-    ? client.$transaction(saveMove, USER_LOCK_TRANSACTION)
+  // The shared client is a proxy without keys, so `in` would not find it.
+  const { $transaction } = client as Partial<typeof prisma>
+  return typeof $transaction === 'function'
+    ? (client as typeof prisma).$transaction(saveMove, USER_LOCK_TRANSACTION)
     : saveMove(client)
 }
 

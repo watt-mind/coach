@@ -152,6 +152,26 @@ describe.each(imports)('a session moved in Intervals.icu, seen by the %s', (_nam
     expect(await plan()).toMatchObject({ trainingWeekId: null, managedBy: 'USER' })
   })
 
+  it('is not moved by half when the move cannot be saved', async () => {
+    const { first } = await setup()
+    // The last write of a move out of the plan
+    await prisma.$executeRaw`
+      ALTER TABLE "PlannedWorkoutPublishTarget"
+      ADD CONSTRAINT "refuse_target" CHECK ("externalId" <> '123')`
+    try {
+      await importEvent(remote('2027-01-20')).catch(() => {})
+    } finally {
+      await prisma.$executeRaw`
+        ALTER TABLE "PlannedWorkoutPublishTarget" DROP CONSTRAINT "refuse_target"`
+    }
+    expect(await plan()).toMatchObject({
+      date: day('2027-01-10'),
+      trainingWeekId: first.id,
+      completionStatus: 'SKIPPED',
+      managedBy: 'COACH_WATTS'
+    })
+  })
+
   it('stays skipped in its week when only its name changes', async () => {
     const { first } = await setup()
     await importEvent(remote('2027-01-10', { name: 'Long ride' }))
@@ -223,14 +243,19 @@ it('published workouts deleted together without a connection go after the next o
   await prisma.$transaction((tx) =>
     deletePlannedWorkoutsAndQueueRemovals(tx, userId, {}, { includeImported: true })
   )
-  // Only the event that Coach Watts published
-  expect((await queue()).map(({ payload }) => payload)).toEqual([{ externalId: '123' }])
-  for (const item of await queue()) await processSyncQueueItem(item)
+  // Only the event that Coach Watts published is removed. The imported one is left out from now on.
+  expect((await queue()).map(({ operation, payload }) => [operation, payload]).sort()).toEqual([
+    ['DELETE', { externalId: '123' }],
+    ['HIDE', { externalId: '200' }]
+  ])
+  const removals = async () => (await queue()).filter(({ operation }) => operation === 'DELETE')
+  for (const item of await removals()) await processSyncQueueItem(item)
 
   await connect()
+  await bulk(remote('2027-01-11', { id: 200, description: '- 30m 60%' }))
   await bulk(remote('2027-01-10'))
   expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
-  for (const item of await queue()) await processSyncQueueItem(item)
+  for (const item of await removals()) await processSyncQueueItem(item)
   expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map(([, id]) => id)).toEqual(['123'])
 })
 

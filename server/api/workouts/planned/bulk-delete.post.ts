@@ -290,7 +290,9 @@ export default defineEventHandler(async (event) => {
         events: deletedEvents.count,
         notes: deletedNotes.count,
         total: deletedWorkouts.deleted.count + deletedEvents.count + deletedNotes.count
-      }
+      },
+      // Imported ones, which are only hidden here
+      stayInIntervals: deletedWorkouts.hidden
     }
   } catch (error) {
     console.error('Bulk delete failed:', error)

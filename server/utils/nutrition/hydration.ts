@@ -434,8 +434,9 @@ export function namesPlainWater(text: string): boolean {
     .toLowerCase()
     // The athlete's own meal slot, and an amount beside the name
     .replace(/^\s*\[[^\]]*\]/, '')
-    .replace(/\([^)]*\)/g, '')
     .replace(/\d+(?:[.,]\d+)?\s*(?:ml|cl|dl|l|oz)(?![\p{L}])(?: of)?/gu, '')
+    // Other words in brackets can name what is in the water
+    .replace(/\(\s*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim()
   return PLAIN_WATER.test(name)

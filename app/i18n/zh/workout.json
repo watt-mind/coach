@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "删除 {count} 个项目",
   "bulk_delete_done": "删除完成",
   "bulk_delete_done_desc": "已删除 {count} 个项目。",
+  "bulk_delete_stay_in_intervals": "{count} 个导入的训练会保留在 Intervals.icu 中，但同步时不会再次导入。",
   "bulk_delete_end_date": "结束日期",
   "bulk_delete_events": "事件",
   "bulk_delete_intro": "选择条件以删除计划训练、事件和备注。此操作无法撤销。",

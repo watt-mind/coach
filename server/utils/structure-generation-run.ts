@@ -296,6 +296,28 @@ export async function findActiveStructureGenerationRun(plannedWorkoutId: string)
   return age > STRUCTURE_GENERATION_RUN_STALE_AFTER_MS ? null : run
 }
 
+/** What `isBeingAdjusted` reads of a planned workout. */
+export const RUNNING_ADJUSTMENTS = {
+  where: { mode: 'adjust', status: { in: ACTIVE_STATUSES } },
+  select: { startedAt: true, createdAt: true }
+} satisfies Prisma.PlannedWorkout$structureGenerationRunsArgs
+
+/**
+ * Whether the athlete's adjustment of a session still runs. The session becomes theirs only once the
+ * new steps are saved, so until then the planners have to leave it alone because of the run. One
+ * that failed, was cancelled or timed out holds nothing.
+ */
+export function isBeingAdjusted(workout: {
+  structureGenerationRuns?: Array<{ startedAt: Date | null; createdAt: Date }>
+}) {
+  const staleBefore = Date.now() - STRUCTURE_GENERATION_RUN_STALE_AFTER_MS
+  return Boolean(
+    workout.structureGenerationRuns?.some(
+      (run) => (run.startedAt ?? run.createdAt).getTime() >= staleBefore
+    )
+  )
+}
+
 export async function supersedeActiveStructureGenerationRuns(
   plannedWorkoutId: string,
   tx?: import('@prisma/client').Prisma.TransactionClient

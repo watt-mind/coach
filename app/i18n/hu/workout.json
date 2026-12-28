@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "{count, plural, other {# elem törlése}}",
   "bulk_delete_done": "A törlés kész",
   "bulk_delete_done_desc": "{count, plural, other {# elem törölve.}}",
+  "bulk_delete_stay_in_intervals": "{count, plural, other {# importált edzés megmarad az Intervals.icu-ban, de a szinkronizálás nem hozza vissza.}}",
   "bulk_delete_end_date": "Záró dátum",
   "bulk_delete_events": "Események",
   "bulk_delete_intro": "Add meg, milyen tervezett edzéseket, eseményeket és jegyzeteket szeretnél törölni. A művelet nem vonható vissza.",

@@ -32,7 +32,8 @@ export function isCompletedPlannedWorkout(workout: {
  * commit. With `includeImported`, imported events are removed too, or the next import would bring
  * them back. With `hideImported`, they stay but the next import leaves them out. The events named in
  * `keptEventIds` stay in any case. Without a connection, the removal of published events waits for
- * the next one.
+ * the next one, and imported events are only left out of it. `hidden` counts the workouts whose
+ * imported event stays on Intervals.icu like that.
  */
 export async function deletePlannedWorkoutsAndQueueRemovals(
   tx: Prisma.TransactionClient,
@@ -43,7 +44,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
     hideImported = false,
     keptEventIds = []
   }: { includeImported?: boolean; hideImported?: boolean; keptEventIds?: string[] } = {}
-): Promise<{ deleted: Prisma.BatchPayload; queued: number }> {
+): Promise<{ deleted: Prisma.BatchPayload; queued: number; hidden: number }> {
   const scoped = { ...where, userId }
   const candidates = await tx.plannedWorkout.findMany({
     where: scoped,
@@ -93,7 +94,8 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
     }
   })
   if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
-  if (hideImported) {
+  let hiddenCount = 0
+  if (hideImported || (includeImported && !isConnected)) {
     const removedIds = new Set(removals.map(({ entityId }) => entityId))
     const kept = candidates.filter(
       ({ id, externalId }) =>
@@ -115,13 +117,14 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
     const hidden = kept.filter(
       ({ externalId }) => !races.some((race) => race.externalId === externalId)
     )
+    hiddenCount = hidden.length
     if (hidden.length > 0) {
       await tx.syncQueue.createMany({
         data: hidden.map((workout) => hiddenWorkout(userId, workout))
       })
     }
   }
-  return { deleted, queued: removals.length }
+  return { deleted, queued: removals.length, hidden: hiddenCount }
 }
 
 /**

@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "{count, plural, one {Supprimer # élément} other {Supprimer # éléments}}",
   "bulk_delete_done": "Suppression terminée",
   "bulk_delete_done_desc": "{count, plural, one {# élément supprimé.} other {# éléments supprimés.}}",
+  "bulk_delete_stay_in_intervals": "{count, plural, one {# séance importée reste dans Intervals.icu, mais la synchronisation ne la ramène pas.} other {# séances importées restent dans Intervals.icu, mais la synchronisation ne les ramène pas.}}",
   "bulk_delete_end_date": "Date de fin",
   "bulk_delete_events": "Événements",
   "bulk_delete_intro": "Choisissez les critères de suppression des séances planifiées, événements et notes. Cette action est irréversible.",

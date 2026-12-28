@@ -185,6 +185,18 @@ describe('plain water stored without the mark of a drink', () => {
     expect(save.mock.calls[0]![2].snacks).toEqual([water])
   })
 
+  it.each([
+    ['Water (500 ml)', true],
+    ['Water (with syrup)', false]
+  ])('%s without values is only water when nothing else is named: %s', async (name, isKept) => {
+    const drink = { ...water, name }
+    read.mockResolvedValue({ id: 'day', snacks: [drink, bar], calories: 200 })
+
+    await tools.delete_nutrition_item.execute!({ date, meal_type: 'snacks' }, {} as any)
+
+    expect(save.mock.calls[0]![2].snacks).toEqual(isKept ? [drink] : [])
+  })
+
   it('goes when the hydration is cleared', async () => {
     read.mockResolvedValue({
       id: 'day',

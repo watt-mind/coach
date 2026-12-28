@@ -80,6 +80,7 @@ import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { raceTypesOfGoal } from '../shared/race-types'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { processQueuedRemovals } from '../server/utils/planned-workout-service'
+import { isBeingAdjusted, RUNNING_ADJUSTMENTS } from '../server/utils/structure-generation-run'
 import { findRaceIds, isAthleteRace, isOwnSession } from '../server/utils/planned-sessions'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import {
@@ -358,6 +359,7 @@ const WEEK_WORKOUT_FIELDS = {
   managedBy: true,
   category: true,
   trainingWeekId: true,
+  structureGenerationRuns: RUNNING_ADJUSTMENTS,
   ...SETTLED_FIELDS
 } satisfies Prisma.PlannedWorkoutSelect
 
@@ -670,6 +672,7 @@ export async function runGenerateWeeklyPlan(payload: {
       settledDays.has(date) ||
       isSettled(w) ||
       isOwnSession(w, ownRaceIds) ||
+      isBeingAdjusted(w) ||
       !!anchorWorkoutIds?.includes(w.id)
     )
   }
@@ -1883,7 +1886,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         ...current
           .filter(
             (w) =>
-              isOnSettledDay(w) || isSettled(w) || isChangedMeanwhile(w) || isOwnSession(w, raceIds)
+              isOnSettledDay(w) ||
+              isSettled(w) ||
+              isChangedMeanwhile(w) ||
+              isOwnSession(w, raceIds) ||
+              isBeingAdjusted(w)
           )
           .map((w) => w.id)
       )

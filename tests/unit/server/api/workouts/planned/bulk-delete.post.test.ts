@@ -759,6 +759,19 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
   })
 
+  it('says how many imported workouts stay in Intervals.icu', async () => {
+    db.events = []
+    const handler = await getHandler()
+    const result: any = await handler({ body: rangeBody({ preview: false }) } as any)
+
+    const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    const hidden = queued.filter(
+      (row: any) => row.operation === 'HIDE' && row.entityType === 'planned_workout'
+    )
+    expect(hidden.length).toBeGreaterThan(0)
+    expect(result.stayInIntervals).toBe(hidden.length)
+  })
+
   it('refreshes the fueling of a day that only loses its race', async () => {
     db.planned = []
     const date = D('2026-06-12T00:00:00Z')
