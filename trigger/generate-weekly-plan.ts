@@ -1525,7 +1525,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     const isLightAsAsked =
       instructionCheck.violations.length > 0 && instructionCheck.wantsLess && !isEmpty(retryDays)
     // Where the athlete's own sessions fill the week, adding nothing to them can be the correction.
-    const isOwnWeekKept = isFilledByOwn && breaksInstructions && retryPlan?.days?.length > 0
+    const isOwnWeekKept =
+      isFilledByOwn && breaksInstructions && (retryPlan as any)?.days?.length > 0
     if (
       (retryDays.length > 0 || isOwnWeekKept) &&
       (isUsable(retryDays) ||
