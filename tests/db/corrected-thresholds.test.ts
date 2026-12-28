@@ -76,6 +76,29 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
     expect([await cards(), await milestones()]).toEqual([[], []])
   })
 
+  it.each([
+    ['without its power', { watts: null }],
+    ['cut off', { time: time.slice(0, 1500), watts: time.slice(0, 1500).map(() => 200) }],
+    ['with dropouts', { watts: time.map((second) => (second < 900 ? 300 : 0)) }],
+    [
+      'thinned out',
+      {
+        time: time.filter((second) => second % 10 === 0),
+        watts: time.filter((second) => second % 10 === 0).map(() => 297)
+      }
+    ]
+  ])('stays when the recording comes back %s', async (_name, data) => {
+    await workoutStreamRepository.upsert('faulty', data)
+    expect([await cards(), await milestones()]).toEqual([[['ACTIVE', 285]], [285]])
+    expect(await accept()).toMatchObject({ success: true })
+  })
+
+  it('stays when the same data is saved again and would be read otherwise by now', async () => {
+    await prisma.metricHistory.updateMany({ where: { userId }, data: { value: 290 } })
+    await record('faulty', 300)
+    expect([await cards(), await milestones()]).toEqual([[['ACTIVE', 285]], [290]])
+  })
+
   it('gives way to the smaller improvement that the corrected recording shows', async () => {
     await record('faulty', 270)
     expect(await cards()).toEqual([['ACTIVE', 257]])
@@ -97,7 +120,9 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
     await prisma.metricHistory.create({
       data: { userId, type: 'LTHR', value: 165, source: 'MANUAL', workoutId: 'faulty' }
     })
+    expect(await prisma.userNotification.count({ where: { userId } })).toBeGreaterThan(0)
     await workoutRepository.delete('faulty', userId)
+    expect(await prisma.userNotification.count({ where: { userId } })).toBe(0)
     expect([await cards(), await milestones()]).toEqual([[], []])
     expect(await prisma.metricHistory.count({ where: { userId, source: 'MANUAL' } })).toBe(1)
 

@@ -25,7 +25,7 @@ import { plannedSession, type RecommendationAcceptance } from './recommendation-
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
-import { supportsThreshold, THRESHOLD_METRICS } from './detected-thresholds'
+import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
 import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
@@ -380,8 +380,8 @@ async function isDisproved(userId: string, recommendationId: string) {
   const { workoutId, newValue } = (rec.history ?? {}) as { workoutId?: unknown; newValue?: unknown }
   if (!metric || typeof workoutId !== 'string') return false
   const { thresholdDetectionService } = await import('./services/thresholdDetectionService')
-  const shown = await thresholdDetectionService.readShownThresholds(userId, workoutId)
-  return Boolean(shown) && !supportsThreshold(metric, Number(newValue), shown!.values[metric])
+  const read = await thresholdDetectionService.readShownThresholds(userId, workoutId)
+  return Boolean(read) && disprovesThreshold(read!.shown, metric, Number(newValue))
 }
 
 /**

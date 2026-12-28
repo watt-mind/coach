@@ -4,7 +4,8 @@ import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { calendarNotesBetween, isNoteSince } from './calendar-notes'
 import { getTimestampDateKey } from './date'
 import { prisma } from './db'
-import { notEndedEventWhere } from './event-schedule'
+import { isConcerningAnswer, isConcerningNote } from './checkin-concerns'
+import { isRaceNear, notEndedEventWhere } from './event-schedule'
 import { normalizeIntervalsSportType } from './intervals'
 import { isInjured } from './proactive-alerts'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
@@ -342,6 +343,16 @@ async function readInputs(userId: string, today: Date) {
   const tracksNutrition = user?.nutritionTrackingEnabled !== false
   const carbs = tracksNutrition ? Math.floor((nutrition?.carbs ?? 0) / CARBS_STEP) : null
 
+  const feedback = checkins.flatMap(({ date, answers, userNotes }) => [
+    ...answers.map(({ text, answer }) => ({
+      hash: hash([date, text, answer]),
+      isConcerning: isConcerningAnswer(String(text), String(answer))
+    })),
+    ...(userNotes
+      ? [{ hash: hash([date, userNotes]), isConcerning: isConcerningNote(userNotes) }]
+      : [])
+  ])
+
   const current: RecommendationInputs = {
     // The same days as in the recommendation
     inputs: athlete((date) => getTimestampDateKey(date, timezone)),
@@ -371,17 +382,19 @@ async function readInputs(userId: string, today: Date) {
       notes.filter(isHealthNote),
       journey
     ]),
-    checkins: checkins.flatMap(({ date, answers, userNotes }) => [
-      ...answers.map(({ text, answer }) => hash([date, text, answer])),
-      ...(userNotes ? [hash([date, userNotes])] : [])
-    ])
+    checkins: feedback.map((entry) => entry.hash)
   }
   // As runs from before CW-1353 stored it: two hashes, with the days in UTC.
   const legacy = {
     athlete: athlete((date) => date.toISOString().slice(0, 10)),
     plan: hash([planned, planned.some(isToday) ? carbs : null])
   }
-  return { current, legacy }
+  return {
+    current,
+    legacy,
+    concerns: feedback.filter((entry) => entry.isConcerning).map((entry) => entry.hash),
+    nearRaces: races.filter((race) => isRaceNear(race, today)).map(({ id }) => id)
+  }
 }
 
 export async function recommendationInputs(
@@ -493,11 +506,11 @@ async function hasOldSession(
  * The last recommendation that was started today, whether it was made from the data that is still the
  * latest, and how often a sync renewed the first one. `isMisleading` tells whether the last finished
  * advice should no longer be sent, also when a newer run has not finished: a race or a session that it
- * was made for is gone or changed, its session is done, a race was added, an illness or injury was
- * entered or removed, or the athlete answered a check-in since.
+ * was made for is gone or changed, its session is done, a race within its taper was added, an illness or
+ * injury was entered or removed, or the athlete told of one or of fatigue in a check-in since.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
-  const { current, legacy } = await readInputs(userId, today)
+  const { current, legacy, concerns, nearRaces } = await readInputs(userId, today)
   const entries = await prisma.auditLog.findMany({
     where: {
       userId,
@@ -537,8 +550,7 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
 
   const isRaceChanged = ({ races = current.races }: RunMetadata) =>
     Object.entries(races).some(([id, race]) => current.races[id] !== race)
-  const hasNewRace = ({ races = current.races }: RunMetadata) =>
-    Object.keys(current.races).some((id) => !(id in races))
+  const hasNewRace = Object.keys(current.races).some((id) => !(id in (run.races ?? current.races)))
 
   const syncRenewals = runs.slice(1).filter(({ source }) => source === SYNC_SOURCE).length
   const acceptances = recommendations.flatMap(({ analysisJson }) => {
@@ -559,7 +571,7 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const isCurrent =
     hasSameData &&
     !isRaceChanged(run) &&
-    !hasNewRace(run) &&
+    !hasNewRace &&
     recommendations.some(
       ({ status, createdAt }) => status === 'COMPLETED' && createdAt >= run.createdAt
     )
@@ -570,13 +582,14 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   )
   const finishedRun = runs.filter(({ createdAt }) => createdAt.getTime() <= finishedAt).at(-1)
   const advised = finishedRun ?? run
-  const hasNewCheckin =
-    !!advised.checkins && !!current.checkins?.some((entry) => !advised.checkins!.includes(entry))
+  const hasNewConcern =
+    !!advised.checkins && concerns.some((entry) => !advised.checkins!.includes(entry))
+  const hasNewNearRace = !!advised.races && nearRaces.some((id) => !(id in advised.races!))
   const isMisleading =
     isDone ||
     isRaceChanged(advised) ||
-    hasNewRace(advised) ||
-    hasNewCheckin ||
+    hasNewNearRace ||
+    hasNewConcern ||
     (!!advised.health && advised.health !== current.health) ||
     (!!advised.plan &&
       !hasUnknownChange &&

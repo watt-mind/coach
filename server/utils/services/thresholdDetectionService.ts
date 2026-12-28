@@ -9,7 +9,11 @@ import {
   THRESHOLD_FIELDS
 } from '../threshold-target'
 import {
-  supportsThreshold,
+  disprovesThreshold,
+  hasCompleteChannel,
+  improvesThreshold,
+  isCoarseRecording,
+  type ShownThresholds,
   THRESHOLD_METRICS,
   type ThresholdMetric,
   withdrawDetectedThresholds
@@ -1160,7 +1164,8 @@ export const thresholdDetectionService = {
 
   /**
    * What the recording of a visible workout gives for each threshold, whether or not that improves
-   * on the athlete's value. Null without a recording, which says nothing against a detected value.
+   * on the athlete's value. Null without a recording. That and an incomplete one say nothing against
+   * a detected value.
    */
   async readShownThresholds(userId: string, workoutId: string) {
     const workout = await findWorkoutToCheck(userId, workoutId)
@@ -1170,19 +1175,27 @@ export const thresholdDetectionService = {
     const recorded = { ...workout, streams }
     const results = await this.detectThresholdIncreases(recorded, { dryRun: true })
     if (!results) return null
-    const values: Record<ThresholdMetric, number | null | undefined> = {
-      FTP: results.ftp?.new,
-      LTHR: results.lthr?.new,
-      // Its result is only there for a new maximum.
-      MAX_HR: trustedHrPeak(streams),
-      THRESHOLD_PACE: results.thresholdPace?.new
+    const read = (
+      channel: 'heartrate' | 'watts' | 'velocity',
+      value: number | null | undefined
+    ): number | null =>
+      hasCompleteChannel(streams, channel, workout.durationSec) ? (value ?? null) : null
+    const shown: ShownThresholds = {
+      isCoarse: isCoarseRecording(streams.time),
+      values: {
+        FTP: read('watts', results.ftp?.new),
+        LTHR: read('heartrate', results.lthr?.new),
+        // Its result is only there for a new maximum.
+        MAX_HR: read('heartrate', trustedHrPeak(streams)),
+        THRESHOLD_PACE: read('velocity', results.thresholdPace?.new)
+      }
     }
-    return { workout: recorded, values }
+    return { workout: recorded, shown }
   },
 
   /**
-   * After the recording of a workout was saved again: takes back the thresholds detected in it that
-   * it no longer shows, and offers what it shows now. Sends no messages, because the athlete knows
+   * After the recording of a workout was saved again with other data: takes back the thresholds
+   * detected in it that it no longer shows, and offers what it shows now. Sends no messages, because the athlete knows
    * the effort. Never throws.
    */
   async recheckAfterCorrection(workoutId: string): Promise<void> {
@@ -1193,19 +1206,14 @@ export const thresholdDetectionService = {
       })
       const userId = detected[0]?.userId
       if (!userId) return
-      const shown = await this.readShownThresholds(userId, workoutId)
-      if (!shown) return
+      const read = await this.readShownThresholds(userId, workoutId)
+      if (!read) return
       const metricsWhere = (test: (type: ThresholdMetric, value: number) => boolean) =>
         detected
           .filter(({ type, value }) => test(type as ThresholdMetric, value))
           .map(({ type }) => type as ThresholdMetric)
-      const lost = metricsWhere(
-        (type, value) => !supportsThreshold(type, value, shown.values[type])
-      )
-      const raised = metricsWhere(
-        (type, value) =>
-          !lost.includes(type) && !supportsThreshold(type, shown.values[type]!, value)
-      )
+      const lost = metricsWhere((type, value) => disprovesThreshold(read.shown, type, value))
+      const raised = metricsWhere((type, value) => improvesThreshold(read.shown, type, value))
       if (lost.length > 0) {
         await globalPrisma.$transaction(async (tx) => {
           await lockUser(tx, userId)
@@ -1213,7 +1221,7 @@ export const thresholdDetectionService = {
         }, USER_LOCK_TRANSACTION)
       }
       if (lost.length + raised.length > 0) {
-        await this.recommendQuietly(shown.workout, new Set([...lost, ...raised]))
+        await this.recommendQuietly(read.workout, new Set([...lost, ...raised]))
       }
     } catch (error) {
       console.error('[ThresholdDetection] Failed to check a corrected recording', {

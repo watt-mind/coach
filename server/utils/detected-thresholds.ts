@@ -5,13 +5,64 @@ export type ThresholdMetric = 'FTP' | 'LTHR' | 'MAX_HR' | 'THRESHOLD_PACE'
 export const THRESHOLD_METRICS = Object.keys(THRESHOLD_FIELDS) as ThresholdMetric[]
 
 /** Rounding only; a pace is in seconds per km. */
-const TOLERANCE = 1
+const ROUNDING = 1
+/** Fewer samples miss the top of a peak and move an average a little. */
+const COARSE_SHARE = 0.05
 
-/** Whether a recording that now gives `shown` still supports a value detected in it. */
-export function supportsThreshold(metric: string, value: number, shown: number | null | undefined) {
-  if (!shown) return false
+/** `slack` is how far a value may be off without saying anything. */
+const isStronger = (metric: string, a: number, b: number, slack: number) =>
   // A pace gets stronger as it gets lower.
-  return metric === 'THRESHOLD_PACE' ? shown <= value + TOLERANCE : shown >= value - TOLERANCE
+  metric === 'THRESHOLD_PACE' ? a < b - slack : a > b + slack
+
+export type ShownThresholds = {
+  /** Null where the recording is too incomplete to tell. */
+  values: Record<ThresholdMetric, number | null>
+  /** Recorded or passed on with only a part of the samples. */
+  isCoarse: boolean
+}
+
+/** Whether the recording shows that a value detected in it is too good. */
+export function disprovesThreshold(shown: ShownThresholds, metric: ThresholdMetric, value: number) {
+  const now = shown.values[metric]
+  if (!now || !value) return false
+  return isStronger(metric, value, now, shown.isCoarse ? value * COARSE_SHARE : ROUNDING)
+}
+
+/** Whether the recording shows a clearly better value than the one detected in it. */
+export function improvesThreshold(shown: ShownThresholds, metric: ThresholdMetric, value: number) {
+  const now = shown.values[metric]
+  if (!now || !value) return false
+  return isStronger(metric, now, value, shown.isCoarse ? value * COARSE_SHARE : ROUNDING)
+}
+
+type Recording = {
+  time?: number[] | null
+  heartrate?: number[] | null
+  watts?: number[] | null
+  velocity?: number[] | null
+}
+
+const COARSE_SECONDS = 2
+const MIN_COVERED_SHARE = 0.9
+/** A heart rate of 0 is a missing reading; coasting and standing are not. */
+const MIN_READINGS = { heartrate: 0.8, watts: 0.5, velocity: 0.5 }
+
+/** Whether the recording is complete enough in this channel to speak against a detected value. */
+export function hasCompleteChannel(
+  recording: Recording,
+  channel: keyof typeof MIN_READINGS,
+  durationSec: number | null
+) {
+  const { time } = recording
+  const values = recording[channel]
+  if (!time?.length || !values?.length) return false
+  if (time.at(-1)! - time[0]! < (durationSec ?? 0) * MIN_COVERED_SHARE) return false
+  return values.filter((value) => value > 0).length >= time.length * MIN_READINGS[channel]
+}
+
+export function isCoarseRecording(time: number[]) {
+  const gaps = time.slice(1).map((second, index) => second - time[index]!)
+  return (gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] ?? 0) > COARSE_SECONDS
 }
 
 /**

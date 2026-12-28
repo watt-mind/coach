@@ -89,6 +89,14 @@ it('closes each day once for an import of years of activities', async () => {
   )
 })
 
+it('stops at the first day that ends as before', async () => {
+  await metabolicService.finalizeDay(userId, day('2026-06-13'))
+  await metabolicService.finalizeDay(userId, day('2026-06-14'))
+  const finalize = vi.spyOn(metabolicService, 'finalizeDay')
+  await metabolicService.recloseDays(userId, [day('2026-06-11'), day('2026-06-12')])
+  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(['2026-06-11', '2026-06-12'].map(day))
+})
+
 it('closes the day of a deleted ride again', async () => {
   const before = await endings()
   await rides(['2026-06-12T08:00:00Z'])

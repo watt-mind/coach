@@ -163,6 +163,14 @@ describe('planned workout linking', () => {
     ['a ten minute warm-up', { durationSec: 600 }, {}, false],
     ['the race', { durationSec: 6900 }, {}, true],
     ['a race far faster than guessed', { durationSec: 3000, distanceMeters: 10000 }, {}, true],
+    ['an abandoned race', { durationSec: 2700, distanceMeters: 4000 }, {}, true],
+    ['a race with a wrong planned time', { durationSec: 2700 }, { distanceMeters: null }, true],
+    [
+      'a short race at its start time',
+      { durationSec: 1200, date: new Date('2026-04-17T06:03:00Z') },
+      { startTime: '08:00' },
+      true
+    ],
     ['a short jog', { durationSec: 600, distanceMeters: 1500 }, {}, false],
     ['a warm-up without a planned time', { durationSec: 600 }, { durationSec: null }, true],
     ['a warm-up for a training run', { durationSec: 600 }, { category: 'WORKOUT' }, true]

@@ -91,6 +91,8 @@ import { nutritionPlanService } from './nutritionPlanService'
 
 /** How far back a changed workout closes days again. */
 const RECLOSE_DAYS = 30
+/** Glycogen in percent and fluid in ml. */
+const SAME_ENDING = 0.01
 
 interface FuelingWindow {
   type: string
@@ -1986,6 +1988,7 @@ export const metabolicService = {
         await this.checkCriticalAlerts(userId, startingGlycogen, date)
       }
     }
+    return lastPoint
   },
 
   /**
@@ -1993,6 +1996,7 @@ export const metabolicService = {
    * earliest of them through yesterday, oldest first, because each day starts from the one before.
    * Only days that were closed already; the nightly run closes the others. A change from longer ago
    * than `RECLOSE_DAYS` is left alone: hardly anything of it is left in the days that count now.
+   * Never throws.
    */
   async recloseDays(userId: string, changedDays: Date[]) {
     const today = getUserLocalDate(await getUserTimezone(userId))
@@ -2000,19 +2004,32 @@ export const metabolicService = {
     const ended = changedDays.filter((day) => day >= oldest && day < today)
     if (ended.length === 0) return
 
-    const rows = await nutritionRepository.getForUser(userId, {
-      startDate: new Date(Math.min(...ended.map((day) => day.getTime()))),
-      endDate: addDays(today, -1),
-      select: { date: true, endingGlycogenPercentage: true }
-    })
-    const closed = rows
-      .filter((row) => row.endingGlycogenPercentage != null)
-      .sort((a, b) => a.date.getTime() - b.date.getTime())
-    if (closed.length === 0) return
-    // Two of these at once could store what one of them read before the other's change.
-    await withFuelingPlanLock(userId, async () => {
-      for (const { date } of closed) await this.finalizeDay(userId, date)
-    })
+    const lastChanged = Math.max(...ended.map((day) => day.getTime()))
+    try {
+      // Two of these at once could store what one of them read before the other's change.
+      await withFuelingPlanLock(userId, async () => {
+        const rows = await nutritionRepository.getForUser(userId, {
+          startDate: new Date(Math.min(...ended.map((day) => day.getTime()))),
+          endDate: addDays(today, -1),
+          select: { date: true, endingGlycogenPercentage: true, endingFluidDeficit: true }
+        })
+        const closed = rows
+          .filter((row) => row.endingGlycogenPercentage != null)
+          .sort((a, b) => a.date.getTime() - b.date.getTime())
+        for (const row of closed) {
+          const ending = await this.finalizeDay(userId, row.date)
+          const isSame =
+            ending &&
+            Math.abs(ending.level - row.endingGlycogenPercentage!) < SAME_ENDING &&
+            Math.abs(ending.fluidDeficit - (row.endingFluidDeficit ?? 0)) < SAME_ENDING
+          // The days after it start as before.
+          if (isSame && row.date.getTime() >= lastChanged) break
+        }
+      })
+    } catch (error) {
+      // The change itself and the targets of its day are saved.
+      console.error('[MetabolicService] Failed to close ended days again', { userId, error })
+    }
   },
 
   /**

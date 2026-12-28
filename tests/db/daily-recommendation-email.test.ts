@@ -441,7 +441,16 @@ describe('what the job sends or starts', () => {
     expect(names('send-email')).toEqual([])
   })
 
-  it('does not send advice from before a race was added (CW-1540)', async () => {
+  it.each([
+    ['holds back', 'a race within its taper', { date: new Date('2026-11-12') }, []],
+    ['still sends', 'a later race (CW-1451)', { date: new Date('2026-11-20') }, ['entered']],
+    [
+      'still sends',
+      'a training race',
+      { date: new Date('2026-11-12'), priority: 'C' as const },
+      ['entered']
+    ]
+  ])('%s advice from before %s was added (CW-1540)', async (_verb, _name, race, sent) => {
     const id = await athlete('entered')
     await logManualRecommendation(id, today)
     await prisma.auditLog.updateMany({
@@ -449,13 +458,11 @@ describe('what the job sends or starts', () => {
       data: { createdAt: new Date('2026-11-09T05:00:00Z') }
     })
     await recommend(id, { createdAt: new Date('2026-11-09T05:05:00Z') })
-    await prisma.event.create({
-      data: { userId: id, title: 'Race', date: new Date('2026-11-12') }
-    })
+    await prisma.event.create({ data: { userId: id, title: 'Race', ...race } })
 
     await tick()
 
-    expect(names('send-email')).toEqual([])
+    expect(names('send-email')).toEqual(sent)
   })
 
   describe('advice made before the plan or the health changed (CW-1503)', () => {
@@ -805,6 +812,12 @@ describe('advice that changed before its email went out (CW-1540)', () => {
   it.each([
     ['a note added later', { userNotes: 'Fever, feeling terrible' }, []],
     ['an answer given later', { questions: [{ id: 'q', text: 'Ill?', answer: 'YES' }] }, []],
+    ['a harmless note', { userNotes: 'Slept well, all fine' }, ['checked']],
+    [
+      'a harmless answer',
+      { questions: [{ id: 'q', text: 'Any pain today?', answer: 'NO' }] },
+      ['checked']
+    ],
     ['nothing new', {}, ['checked']]
   ])('compares the check-in with the one of the advice: %s', async (_name, change, sent) => {
     const id = await athlete('checked', { user: { aiAutoAnalyzeReadiness: false } })

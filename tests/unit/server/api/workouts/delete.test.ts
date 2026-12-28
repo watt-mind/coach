@@ -11,7 +11,6 @@ import { metabolicService } from '../../../../../server/utils/services/metabolic
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { prisma } from '../../../../../server/utils/db'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
-import { notificationEventId } from '../../../../../server/utils/notifications'
 
 // Hoisted so the globals exist when the handler module is evaluated.
 const db = vi.hoisted(() => {
@@ -184,7 +183,7 @@ describe('DELETE /api/workouts/:id', () => {
     expect(prisma.userNotification.deleteMany).toHaveBeenCalledWith({
       where: {
         userId: 'user-1',
-        id: { in: [notificationEventId('user-1', 'workout-analysis:w1')] }
+        link: { in: ['/activities/w1'] }
       }
     })
   })

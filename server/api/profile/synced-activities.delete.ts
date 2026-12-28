@@ -8,7 +8,7 @@ import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { withdrawDetectedThresholds } from '../../utils/detected-thresholds'
 import { Prisma } from '@prisma/client'
-import { removeWorkoutAnalysisNotices } from '../../utils/workout-analysis-notification'
+import { removeWorkoutNotices } from '../../utils/workout-analysis-notification'
 
 defineRouteMeta({
   openAPI: {
@@ -105,7 +105,7 @@ export default defineEventHandler(async (event) => {
           select: { date: true }
         })
         const removed = await tx.workout.findMany({ where: imported, select: { id: true } })
-        await removeWorkoutAnalysisNotices(
+        await removeWorkoutNotices(
           tx,
           userId,
           removed.map(({ id }) => id)

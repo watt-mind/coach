@@ -172,6 +172,10 @@ function startAtVenue(workout: { date: Date; rawJson?: unknown }): Date | null {
 const isRace = (plan: { category?: string | null }) => RACE_CATEGORIES.includes(plan.category ?? '')
 
 const MIN_RACE_SHARE = 0.5
+/** Longer than anybody warms up on a race day: rather a race that was shortened or abandoned. */
+const MAX_WARM_UP_SEC = 40 * 60
+/** Who starts recording this close to the start is racing. */
+const RACE_START_SEC = 10 * 60
 
 /**
  * Whether the activity can only be a part of the planned race, as a warm-up is that the athlete
@@ -182,7 +186,8 @@ function isTooShortForRace(
   plan: Pick<PlannedWorkout, 'category' | 'durationSec' | 'distanceMeters'>
 ) {
   if (!isRace(plan) || !plan.durationSec || !workout.durationSec) return false
-  if (workout.durationSec >= plan.durationSec * MIN_RACE_SHARE) return false
+  if (workout.durationSec >= Math.min(plan.durationSec * MIN_RACE_SHARE, MAX_WARM_UP_SEC))
+    return false
   if (!plan.distanceMeters || !workout.distanceMeters) return true
   return workout.distanceMeters < plan.distanceMeters * MIN_RACE_SHARE
 }
@@ -272,7 +277,6 @@ export async function findMatchingPlannedWorkoutForWorkout(
     .filter(
       (plan) =>
         plan.completed !== null &&
-        !isTooShortForRace(workout, plan) &&
         workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
     )
     .map((plan) => {
@@ -288,6 +292,10 @@ export async function findMatchingPlannedWorkoutForWorkout(
         durationDiff: Math.abs((plan.durationSec ?? 0) - (workout.durationSec ?? 0))
       }
     })
+    .filter(
+      ({ plan, startDiff }) =>
+        (startDiff !== null && startDiff <= RACE_START_SEC) || !isTooShortForRace(workout, plan)
+    )
 
   function closestByDuration(options: typeof matches) {
     options.sort((a, b) => a.durationDiff - b.durationDiff)
