@@ -8,9 +8,10 @@ import {
   updateEventInTransaction
 } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
-import { loadGoalProfile } from '../../utils/goal-live-values'
+import { loadGoalProfile, loadGoalWeek } from '../../utils/goal-live-values'
 import {
   getGoalLiveMetric,
+  getWeeklyMetric,
   isActiveGoal,
   measuresSomethingElse
 } from '../../../shared/goal-current-value'
@@ -270,14 +271,16 @@ export default defineEventHandler(async (event) => {
     if (body.currentValue === undefined) data.currentValue = data.startValue
   } else if (
     // A goal that ends keeps what was reached by then.
-    liveMetric &&
     body.currentValue === undefined &&
     isActiveGoal(existingGoal) &&
     body.status &&
     !isActiveGoal(body)
   ) {
-    const reached = await loadLiveValue()
-    if (reached !== null) data.currentValue = reached
+    const weeklyMetric = getWeeklyMetric(nextGoal)
+    const reached = weeklyMetric
+      ? (await loadGoalWeek(userId, [nextGoal], await getUserTimezone(userId)))?.[weeklyMetric]
+      : await loadLiveValue()
+    if (reached != null) data.currentValue = reached
   }
 
   if (requestedEventIds) {

@@ -28,6 +28,7 @@ import {
 } from '../../utils/training-stress'
 import { PLANNED_LOAD_WHERE } from '../planned-sessions'
 import { plannedTss } from '../planned-tss'
+import { describeUnknownRaceLoads, loadRaceLoads } from '../plans/race-load'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
 import { createReportWithinAllowance } from '../quotas/report-allowance'
@@ -268,7 +269,14 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
             }))
           : []
 
-      const workloads = [...completedWorkloads, ...calendarWorkloads, ...givenWorkloads]
+      // A race without a session on the calendar is no rest day
+      const races =
+        todayDate <= calendarEnd
+          ? await loadRaceLoads(userId, todayDate, calendarEnd, timezone, calendarWorkloads)
+          : { workloads: [], unknown: [] }
+      const calendarAndRaces = [...calendarWorkloads, ...races.workloads]
+
+      const workloads = [...completedWorkloads, ...calendarAndRaces, ...givenWorkloads]
       let simulated = calculateProjectedPMC(
         simulationStart,
         endDate,
@@ -286,7 +294,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
             })
           : null
       if (current?.day) {
-        const openToday = [...calendarWorkloads, ...givenWorkloads].filter(
+        const openToday = [...calendarAndRaces, ...givenWorkloads].filter(
           (workout) => workout.date.getTime() === todayDate.getTime()
         )
         const { ctl, atl } = addOpenLoad(current, openToday)
@@ -382,7 +390,8 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         }),
         ...(ftp_forecast ? { ftp_forecast } : {}),
         ...(peak_power_forecast ? { peak_power_forecast } : {}),
-        focus_metric: focus_metric || 'CTL'
+        focus_metric: focus_metric || 'CTL',
+        ...(races.unknown.length ? { note: describeUnknownRaceLoads(races.unknown) } : {})
       }
     }
   }),

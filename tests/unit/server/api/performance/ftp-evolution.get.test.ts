@@ -32,6 +32,7 @@ vi.mock('../../../../../server/utils/shared-lock', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: vi.fn(),
+    metricHistory: { findMany: vi.fn(async () => []) },
     workoutStreamV2: { findMany: vi.fn() },
     workoutStream: { findMany: vi.fn() }
   }
@@ -488,5 +489,29 @@ describe('FTP evolution of the last days', () => {
       new Date('2026-02-28T00:00:00Z')
     )
     vi.useRealTimers()
+  })
+
+  it('dates a change made by hand on its own day, not on the day of the request', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T12:00:00Z') })
+    queryState.query = { months: '12', includeEstimates: 'false' }
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: 'user', ftp: 240, timezone: 'UTC' } as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { id: 'ride', type: 'Ride', date: new Date('2026-10-01T10:00:00Z'), ftp: 220 }
+    ] as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValueOnce([
+      { value: 240, date: new Date('2026-10-02T10:00:00Z') }
+    ] as any)
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default
+
+    const result = await handler({} as any).finally(() => vi.useRealTimers())
+
+    expect(result.context.lastConfiguredChangeDate).toEqual(new Date('2026-10-02T10:00:00Z'))
+    expect(result.context.daysSinceConfiguredChange).toBe(87)
+    expect(result.data.map((point: any) => [point.day, point.ftp])).toEqual([
+      ['2026-10-01', 220],
+      ['2026-10-02', 240],
+      ['2026-12-28', 240]
+    ])
   })
 })

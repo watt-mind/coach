@@ -24,6 +24,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { bodyMetricResolver } from './bodyMetricResolver'
 import { formatPromptWeight, formatPromptHeight, formatPromptDistance } from '../ai-prompt-format'
 import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
+import { describeUnknownRaceLoads, loadRaceLoads } from '../plans/race-load'
 import { plannedTss } from '../planned-tss'
 import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
@@ -467,10 +468,18 @@ export async function runGenerateDailyCheckin(
     })
 
     // The projection starts after today, so it counts today's completed and open workouts.
-    const endOfToday = addOpenLoad(
-      completedFitness,
-      openWorkouts.map((w) => ({ tss: plannedTss(w) }))
+    const futureLoads = futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+    const races = await loadRaceLoads(
+      userId,
+      today,
+      new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
+      userTimezone,
+      futureLoads
     )
+    const endOfToday = addOpenLoad(completedFitness, [
+      ...openWorkouts.map((w) => ({ tss: plannedTss(w) })),
+      ...races.workloads.filter((race) => race.date.getTime() === today.getTime())
+    ])
     // Without any history the zeros are placeholders, not a fitness to project from.
     const projectedMetrics =
       completedFitness.day === null
@@ -480,7 +489,7 @@ export async function runGenerateDailyCheckin(
             new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
             endOfToday.ctl,
             endOfToday.atl,
-            futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+            [...futureLoads, ...races.workloads]
           )
 
     let prompt = `You are Coach Watts generating a Daily Check-in for an athlete.
@@ -604,7 +613,7 @@ ${formatAthleteIdentity(aiSettings)}
 
     if (projectedMetrics.length > 0) {
       const last = projectedMetrics[projectedMetrics.length - 1]!
-      prompt += `\nPROJECTED FITNESS (7d): CTL ${Math.round(last.ctl)}, ATL ${Math.round(last.atl)}, TSB ${Math.round(last.tsb)}\n`
+      prompt += `\nPROJECTED FITNESS (7d): CTL ${Math.round(last.ctl)}, ATL ${Math.round(last.atl)}, TSB ${Math.round(last.tsb)}\n${describeUnknownRaceLoads(races.unknown)}\n`
     }
 
     prompt += `

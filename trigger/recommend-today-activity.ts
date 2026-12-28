@@ -44,6 +44,7 @@ import {
   correctWorkoutLoads
 } from '../server/utils/training-stress'
 import { plannedTss } from '../server/utils/planned-tss'
+import { describeUnknownRaceLoads, loadRaceLoads } from '../server/utils/plans/race-load'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -750,16 +751,25 @@ export async function runRecommendTodayActivity(
 
     // Calculate Projected PMC Trends
     // The current values cover today's completed workouts; the projection also needs the open ones.
-    const endOfToday = addOpenLoad(
-      currentFitness,
-      plannedWorkouts.map((w) => ({ tss: plannedTss(w) }))
+    // A race without a session on the calendar is no rest day
+    const futureLoads = futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+    const races = await loadRaceLoads(
+      userId,
+      today,
+      new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
+      userTimezone,
+      futureLoads
     )
+    const endOfToday = addOpenLoad(currentFitness, [
+      ...plannedWorkouts.map((w) => ({ tss: plannedTss(w) })),
+      ...races.workloads.filter((race) => race.date.getTime() === today.getTime())
+    ])
     const projectedMetrics = calculateProjectedPMC(
       new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
       endOfToday.ctl,
       endOfToday.atl,
-      futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+      [...futureLoads, ...races.workloads]
     )
 
     // Calculate local time context
@@ -917,6 +927,7 @@ ${projectedMetrics
       `- ${formatDateUTC(m.date, 'EEE dd')}: CTL=${Math.round(m.ctl)}, TSB=${Math.round(m.tsb)}`
   )
   .join('\n')}
+${describeUnknownRaceLoads(races.unknown)}
 `
     }
 

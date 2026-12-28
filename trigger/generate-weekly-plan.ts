@@ -111,7 +111,8 @@ import {
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
-import { ownTssTarget, TSS_PER_HOUR } from '../server/utils/plans/week-targets'
+import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
+import { planTargetsForPeriod } from '../server/utils/plans/period-targets'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import {
@@ -387,6 +388,7 @@ const SETTLED_FIELDS = {
     orderBy: { date: 'asc' },
     select: {
       id: true,
+      date: true,
       title: true,
       type: true,
       durationSec: true,
@@ -509,25 +511,24 @@ export async function runGenerateWeeklyPlan(payload: {
   let effectiveDaysToPlan = daysToPlan
 
   // Read once, so that the week, its plan and the kind of run can't disagree later on.
+  const weekWithPlan = {
+    block: {
+      include: {
+        plan: {
+          include: {
+            goal: {
+              include: { events: { where: { userId }, select: { date: true, endDate: true } } }
+            },
+            blocks: { select: { startDate: true, durationWeeks: true } }
+          }
+        }
+      }
+    }
+  } as const
   const plannedWeek = trainingWeekId
     ? await prisma.trainingWeek.findUnique({
         where: { id: trainingWeekId },
-        include: {
-          block: {
-            include: {
-              plan: {
-                include: {
-                  goal: {
-                    include: {
-                      events: { where: { userId }, select: { date: true, endDate: true } }
-                    }
-                  },
-                  blocks: { select: { startDate: true, durationWeeks: true } }
-                }
-              }
-            }
-          }
-        }
+        include: weekWithPlan
       })
     : null
   // The week of a draft is only shown in the draft; the live calendar stays as it is.
@@ -557,6 +558,29 @@ export async function runGenerateWeeklyPlan(payload: {
     effectiveDaysToPlan =
       Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
+
+  // Without a requested week, the sessions go to the weeks of the active plan on their days: the one
+  // that covers them all, or several, as the weeks of a plan need not start on a Monday.
+  const findActiveWeeks = async () => {
+    const ofActivePlan = { block: { plan: { userId, status: 'ACTIVE' } } }
+    const covering = await prisma.trainingWeek.findFirst({
+      where: { ...ofActivePlan, startDate: { lte: calendarStart }, endDate: { gte: calendarEnd } },
+      include: weekWithPlan
+    })
+    if (covering) return [covering]
+    return prisma.trainingWeek.findMany({
+      where: { ...ofActivePlan, startDate: { lte: calendarEnd }, endDate: { gte: calendarStart } },
+      orderBy: { startDate: 'asc' },
+      include: weekWithPlan
+    })
+  }
+  const activeWeeks = trainingWeekId ? [] : await findActiveWeeks()
+  // Plan weeks only set the targets when they hold every one of the days.
+  const planWeeks = plannedWeek
+    ? [plannedWeek]
+    : planTargetsForPeriod(activeWeeks, calendarStart, calendarEnd)
+      ? activeWeeks
+      : []
 
   // What the athlete did or left out on past days stays, so only the rest of a live week is planned.
   let firstPlannedDay = [
@@ -812,9 +836,19 @@ export async function runGenerateWeeklyPlan(payload: {
         : ''
     }
   }
+  // A recording counts in the week of its own day, also when it completes a session of this one.
+  const isOfOtherWeek = ({ date }: { date: Date }) =>
+    date < alignedWeekStart || date > alignedWeekEndUTC
+  const withRecordingsOfThisWeek = (w: ExistingWorkout): ExistingWorkout[] => {
+    const done = w.completedWorkouts ?? []
+    const here = done.filter((workout) => !isOfOtherWeek(workout))
+    if (here.length === done.length) return [w]
+    return here.length ? [{ ...w, completedWorkouts: here }] : []
+  }
   const loadOfLocked = (workouts: ExistingWorkout[]) => {
     const sessions = workouts
       .filter((w) => !isNotDone(w))
+      .flatMap(withRecordingsOfThisWeek)
       .map(lockedLoad)
       .filter((session) => session.type !== 'Rest')
     return {
@@ -854,7 +888,11 @@ export async function runGenerateWeeklyPlan(payload: {
     const { done, seconds, type, title, replaced } = lockedLoad(w)
     const load = done.map((workout) => formatStressScore(workout) ?? 'load not measured')
     const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
-    return `- ${formatDateUTC(w.date)}: ${title} (${type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})${replaced}`
+    const elsewhere = done.length && done.every(isOfOtherWeek)
+    const countsThere = elsewhere
+      ? `, done on ${formatUserDate(done[0]!.date, timezone)}: it counts for that week, not for this one`
+      : ''
+    return `- ${formatDateUTC(w.date)}: ${title} (${type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})${replaced}${countsThere}`
   }
   const otherWorkouts = recentWorkouts.filter(
     (w) => !anchoredSessions.some(({ id }) => id === w.plannedWorkoutId)
@@ -898,31 +936,52 @@ export async function runGenerateWeeklyPlan(payload: {
   const primaryGoal =
     activeGoals.find((g) => g.type === 'EVENT' && g.priority === 'HIGH') || activeGoals[0]
 
-  // Fetch full Plan context if available (via trainingWeekId)
+  // The master plan of the planned days: the requested week, or the active plan's weeks on them
   let planContext = ''
-  let weekVolumeTargetMinutes: number | null = null
-  let weekTssTarget: number | null = null
-  if (plannedWeek) {
-    weekVolumeTargetMinutes = plannedWeek.volumeTargetMinutes || null
-    weekTssTarget = plannedWeek.tssTarget || null
+  const planTargets = planWeeks.length
+    ? planTargetsForPeriod(planWeeks, calendarStart, calendarEnd)
+    : null
+  const weekVolumeTargetMinutes = planTargets?.volumeTargetMinutes ?? null
+  const weekTssTarget = planTargets?.tssTarget ?? null
+  if (planWeeks.length) {
+    const isOneWholeWeek =
+      planWeeks.length === 1 &&
+      formatDateUTC(planWeeks[0]!.startDate) === formatDateUTC(calendarStart) &&
+      formatDateUTC(planWeeks[0]!.endDate) === formatDateUTC(calendarEnd)
+    const describePlanWeek = (week: (typeof planWeeks)[number]) => `${
+      isOneWholeWeek
+        ? ''
+        : `Plan week from ${formatDateUTC(week.startDate)} to ${formatDateUTC(week.endDate)}:\n`
+    }- Plan Name: ${week.block.plan.name || week.block.plan.goal?.title || 'Custom Plan'}
+- Current Block: "${week.block.name}" (${week.block.type} Phase)
+- Block Focus: ${week.block.primaryFocus}
+- Current Week: Week ${week.weekNumber} of ${week.block.durationWeeks} in this block.
+- Week Focus: ${weekFocus(week) || 'Standard Progression'}
+- Recovery Week: ${week.isRecovery ? 'Yes. Keep the volume and intensity low.' : 'No'}
+- Target Weekly Volume: ${Math.round(week.volumeTargetMinutes / 60)} hours
+- Target Weekly TSS: ${week.tssTarget ?? 'not set'}
+`
     planContext = `
 CONTEXT FROM MASTER PLAN:
-- Plan Name: ${plannedWeek.block.plan.name || plannedWeek.block.plan.goal?.title || 'Custom Plan'}
-- Current Block: "${plannedWeek.block.name}" (${plannedWeek.block.type} Phase)
-- Block Focus: ${plannedWeek.block.primaryFocus}
-- Current Week: Week ${plannedWeek.weekNumber} of ${plannedWeek.block.durationWeeks} in this block.
-- Week Focus: ${weekFocus(plannedWeek) || 'Standard Progression'}
-- Recovery Week: ${plannedWeek.isRecovery ? 'Yes. Keep the volume and intensity low.' : 'No'}
-- Target Weekly Volume: ${Math.round(plannedWeek.volumeTargetMinutes / 60)} hours
-- Target Weekly TSS: ${weekTssTarget ?? 'not set'}
-`
-    if (plannedWeek.block.plan.customInstructions) {
-      planContext += `- Athlete's instructions for the whole plan: ${plannedWeek.block.plan.customInstructions}\n`
+${planWeeks.map(describePlanWeek).join('')}`
+    if (!isOneWholeWeek) {
+      planContext += `Targets for the planned days, as their share of these weeks: ${weekVolumeTargetMinutes ?? 0} minutes, TSS ${weekTssTarget ?? 'not set'}\n`
+    }
+    const { block, weekNumber } = planWeeks[0]!
+    if (block.plan.customInstructions) {
+      planContext += `- Athlete's instructions for the whole plan: ${block.plan.customInstructions}\n`
     }
     // Override phase instruction with strict block context
-    phaseInstruction = `\nCURRENT PHASE: ${plannedWeek.block.type}. Focus strictly on ${plannedWeek.block.primaryFocus}. This is Week ${plannedWeek.weekNumber} of the block.`
-    const { plan } = plannedWeek.block
-    const raceGap = describePlanRaceGap(plan, plan.goal, timezone, getUserLocalDate(timezone))
+    phaseInstruction =
+      planWeeks.length === 1
+        ? `\nCURRENT PHASE: ${block.type}. Focus strictly on ${block.primaryFocus}. This is Week ${weekNumber} of the block.`
+        : '\nCURRENT PHASE: follow the phase and focus of each plan week on its own days.'
+    const raceGap = describePlanRaceGap(
+      block.plan,
+      block.plan.goal,
+      timezone,
+      getUserLocalDate(timezone)
+    )
     if (raceGap) phaseInstruction += ` ${raceGap}`
   }
 
@@ -952,30 +1011,7 @@ CONTEXT FROM MASTER PLAN:
     }
   }
 
-  // Without a requested week, the sessions go to the weeks of the active plan on their days: the one
-  // that covers them all, or several, as the weeks of a plan need not start on a Monday.
-  const findActiveWeeks = async () => {
-    const ofActivePlan = { block: { plan: { userId, status: 'ACTIVE' } } }
-    const select = {
-      id: true,
-      startDate: true,
-      endDate: true,
-      block: { select: { trainingPlanId: true, plan: { select: { activityTypes: true } } } }
-    }
-    const covering = await prisma.trainingWeek.findFirst({
-      where: { ...ofActivePlan, startDate: { lte: calendarStart }, endDate: { gte: calendarEnd } },
-      select
-    })
-    if (covering) return [covering]
-    return prisma.trainingWeek.findMany({
-      where: { ...ofActivePlan, startDate: { lte: calendarEnd }, endDate: { gte: calendarStart } },
-      orderBy: { startDate: 'asc' },
-      select
-    })
-  }
-  const sportsPlan = trainingWeekId
-    ? plannedWeek?.block.plan
-    : (await findActiveWeeks())[0]?.block?.plan
+  const sportsPlan = trainingWeekId ? plannedWeek?.block.plan : activeWeeks[0]?.block?.plan
   const planSports = planSportsOf(sportsPlan?.activityTypes)
   const sports = planSports ?? DEFAULT_PLAN_SPORTS
   const recoveryTypes = [
@@ -983,7 +1019,7 @@ CONTEXT FROM MASTER PLAN:
     'Rest'
   ]
   // The plan's instructions can name another sport, which the week may then hold.
-  const planInstructions = plannedWeek?.block.plan.customInstructions?.trim()
+  const planInstructions = planWeeks[0]?.block.plan.customInstructions?.trim()
 
   // Weeks set to 0 hours among the planned days: the week asked for, else those of the live plan.
   const findRestWeeks = async (client: Prisma.TransactionClient) =>
@@ -1469,10 +1505,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       extraTraining
     )
   ]
-  const weekTargets = toWeekTargets(
-    weekVolumeTargetMinutes,
-    plannedWeek ? ownTssTarget(plannedWeek) : null
-  )
+  const weekTargets = toWeekTargets(weekVolumeTargetMinutes, planTargets?.ownTssTarget ?? null)
   const breaksBudget = (targets: WeekVolumeTarget[]) =>
     staysOverLoaded([daysToBlockWeek(newDays)], targets)
 
@@ -1574,8 +1607,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     restDays.length > 0 ||
     eventDays.size > 0 ||
     interruptions.length > 0 ||
-    Boolean(plannedWeek?.isRecovery) ||
-    ['PEAK', 'RACE', 'TRANSITION'].includes(plannedWeek?.block.type ?? '') ||
+    planWeeks.some(
+      (week) => week.isRecovery || ['PEAK', 'RACE', 'TRANSITION'].includes(week.block.type)
+    ) ||
     daysToRace.some((days) => days >= 0 && days <= TAPER_DAYS)
   const availableMinutes = freeDaysOfWeek.reduce((sum, day) => {
     const slots = availability.find((a) => a.dayOfWeek === day)?.slots
@@ -1920,6 +1954,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       let currentTargets = weekTargets
 
       // The lock makes a plan that is being ended right now wait for this save, or the reverse.
+      const currentWeeks: Array<{
+        startDate: Date
+        endDate: Date
+        volumeTargetMinutes: number
+        tssTarget: number
+        updatedAt: Date
+      }> = []
       for (const targetWeek of targetWeeks) {
         const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
         SELECT plan."status", plan."isTemplate" FROM "TrainingPlan" plan
@@ -1945,15 +1986,19 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           (field) => formatDateUTC(currentWeek[field]) === formatDateUTC(targetWeek[field])
         )
         if (!isSameWeek) return PLAN_CHANGED_RESULT
+        currentWeeks.push(currentWeek)
         // The athlete can also lower the targets while the model answers.
-        const { volumeTargetMinutes, tssTarget } = currentWeek
+        const current =
+          planTargets && currentWeeks.length === targetWeeks.length
+            ? planTargetsForPeriod(currentWeeks, calendarStart, calendarEnd)
+            : null
         const isRetargeted =
-          plannedWeek &&
+          current &&
           !instructionCheck.setsLoad &&
-          (volumeTargetMinutes !== plannedWeek.volumeTargetMinutes ||
-            tssTarget !== plannedWeek.tssTarget)
+          (current.volumeTargetMinutes !== planTargets!.volumeTargetMinutes ||
+            current.tssTarget !== planTargets!.tssTarget)
         if (isRetargeted) {
-          currentTargets = toWeekTargets(volumeTargetMinutes, ownTssTarget(currentWeek))
+          currentTargets = toWeekTargets(current.volumeTargetMinutes, current.ownTssTarget)
           allowedWorkouts = fitWorkouts(allowedWorkouts, currentTargets)
           if (breaksBudget(currentTargets)) return { ...UNUSABLE_RESULT, unusable: true }
           updatePlanDays(
