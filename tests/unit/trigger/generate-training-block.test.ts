@@ -276,6 +276,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     mocks.tx.plannedWorkout.findMany.mockImplementation(async ({ where, select }) => {
       expect(inTransaction).toBe(true)
+      if (where.date && select.startTime && !select.id) return []
       if (where.id?.in) return [anchor].filter((row) => where.id.in.includes(row.id))
       if (where.externalId) {
         return [anchor, ...pending].filter(

@@ -1156,12 +1156,13 @@ Return valid JSON matching the schema provided.`
         const lastDay = weekSchedules.at(-1)?.endDate
         // They can also change when they can train.
         const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
-        const booked = hasTimeSlots(currentAvailability)
-          ? await tx.plannedWorkout.findMany({
-              where: { userId, date: { gte: firstDay, lte: lastDay } },
-              select: { date: true, startTime: true, durationSec: true }
-            })
-          : []
+        const booked =
+          user?.defaultWorkoutStartTime || hasTimeSlots(currentAvailability)
+            ? await tx.plannedWorkout.findMany({
+                where: { userId, date: { gte: firstDay, lte: lastDay } },
+                select: { date: true, startTime: true, durationSec: true }
+              })
+            : []
         const pickStartTime = createStartTimePicker({
           availability: currentAvailability,
           defaultStartTime: user?.defaultWorkoutStartTime,

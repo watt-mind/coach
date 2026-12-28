@@ -193,7 +193,7 @@ export function createStartTimePicker(options: {
     const start = toMinutes(startTime)
     if (start === null) return
     const day = date.toISOString().slice(0, 10)
-    const end = start + Math.max(1, Math.round((durationSec || 0) / 60))
+    const end = start + Math.max(1, Math.ceil((durationSec || 0) / 60))
     booked.set(day, [...(booked.get(day) ?? []), { start, end }])
   }
   options.booked?.forEach(book)
@@ -212,19 +212,18 @@ export function createStartTimePicker(options: {
       const slots = slotIntervals(
         options.availability.find((day) => day.dayOfWeek === date.getUTCDay())?.slots
       )
-      const minutes = Math.round((durationSec || 0) / 60)
+      const minutes = Math.ceil((durationSec || 0) / 60)
       const timeOfDay = TIMES_OF_DAY[requestedTimeOfDay ?? '']
       const candidates = timeOfDay
         ? slotsAtTimeOfDay(slots, timeOfDay, options.defaultStartTime, minutes)
         : slots
+      const taken = booked.get(date.toISOString().slice(0, 10)) ?? []
+      const preferred = toMinutes(startTime)
       if (candidates.length > 0) {
-        startTime = pickSlotTime(
-          candidates,
-          booked.get(date.toISOString().slice(0, 10)) ?? [],
-          options.defaultStartTime,
-          minutes,
-          type
-        )
+        startTime = pickSlotTime(candidates, taken, options.defaultStartTime, minutes, type)
+      } else if (preferred !== null && overlaps(preferred, minutes, taken)) {
+        const free = closestFreeStart(taken, minutes, preferred)
+        if (free !== null) startTime = toTime(free)
       }
     }
     // An explicit time is booked by the caller, which knows all of them up front.
@@ -295,11 +294,12 @@ export async function pickStartTimeForDay(options: {
   const { userId, date, type, durationSec, defaultStartTime } = options
   const day = await availabilityRepository.getForDay(userId, date.getUTCDay())
   const availability = day ? [day] : []
-  const booked = hasTimeSlots(availability)
-    ? await prisma.plannedWorkout.findMany({
-        where: { userId, date },
-        select: { date: true, startTime: true, durationSec: true }
-      })
-    : []
+  const booked =
+    defaultStartTime || hasTimeSlots(availability)
+      ? await prisma.plannedWorkout.findMany({
+          where: { userId, date },
+          select: { date: true, startTime: true, durationSec: true }
+        })
+      : []
   return createStartTimePicker({ availability, defaultStartTime, booked })(date, type, durationSec)
 }

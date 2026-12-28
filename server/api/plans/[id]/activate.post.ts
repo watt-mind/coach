@@ -319,16 +319,17 @@ const activate = async (event: H3Event): Promise<Activation> => {
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
     const availability = await availabilityRepository.getFullSchedule(userId)
     // What is on the calendar without the replaced plan stays there.
-    const ownWorkouts = hasTimeSlots(availability)
-      ? await prisma.plannedWorkout.findMany({
-          where: {
-            userId,
-            date: { gte: startDate },
-            OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
-          },
-          select: { date: true, startTime: true, durationSec: true }
-        })
-      : []
+    const ownWorkouts =
+      defaultStartTime || hasTimeSlots(availability)
+        ? await prisma.plannedWorkout.findMany({
+            where: {
+              userId,
+              date: { gte: startDate },
+              OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
+            },
+            select: { date: true, startTime: true, durationSec: true }
+          })
+        : []
 
     // A coach can leave the targets of a week at 0. With workouts in it, that is no week off.
     const templateWeekTargets = (week: any, block: any) => {
