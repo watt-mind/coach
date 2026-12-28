@@ -5,7 +5,7 @@
  *
  * Reads GITHUB_REPOSITORY and GITHUB_TOKEN. Runs on Node 24 without dependencies.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 export type Api = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<any>
@@ -128,6 +128,10 @@ async function main() {
   })
   if (!release) return console.log('Nothing published: master has a newer commit.')
   const { tag, url, created } = release
+  // The next job posts a new release to Discord, once.
+  if (created && process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `published=${tag}\n`)
+  }
   console.log(`${created ? 'Published' : 'Already published'}: ${tag} ${url}`)
 }
 
