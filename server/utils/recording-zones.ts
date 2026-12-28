@@ -43,14 +43,16 @@ export function refreshRecordingZones(
 ) {
   const { hrZones, powerZones, updates } = zoneTotals(stream, settings, workout.type)
   const session = event.context?.session?.user
+  // A null only hides stored times from this answer; the stored ones stay.
+  const saved = Object.fromEntries(Object.entries(updates).filter(([, times]) => times !== null))
   if (
     workout.userId === userId &&
     !session?.isCoaching &&
     !session?.isImpersonating &&
-    Object.keys(updates).length
+    Object.keys(saved).length
   ) {
     void workoutStreamRepository
-      .updateMetadata(workout.id, updates)
+      .updateMetadata(workout.id, saved)
       .catch((error) => console.error('Failed to backfill zones:', error))
   }
   return { hrZones, powerZones, updates }

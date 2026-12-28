@@ -1,4 +1,6 @@
 import { toSleepHours } from '../../shared/sleep-quality'
+import { measuredPower } from '../../shared/power-gaps'
+import { storedPowerZoneTimes } from '../../shared/zone-times'
 import { getEffectiveTss, getStressScoreUnit } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
@@ -1233,8 +1235,12 @@ export function buildWorkoutSummary(
           }
         }
 
-        if (w.streams.powerZoneTimes && Array.isArray(w.streams.powerZoneTimes)) {
-          const times = w.streams.powerZoneTimes as number[]
+        const powerZoneTimes = storedPowerZoneTimes(
+          measuredPower(w.streams),
+          w.streams.powerZoneTimes
+        )
+        if (Array.isArray(powerZoneTimes)) {
+          const times = powerZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {
             lines.push(

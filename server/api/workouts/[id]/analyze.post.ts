@@ -134,8 +134,13 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error) {
     console.error('Failed to trigger workout analysis:', error)
-    // Update status to failed
-    await workoutRepository.updateStatus(id, 'FAILED')
+    // The result of an earlier analysis stays. An edit since the claim has set its own status.
+    const { aiAnalysisStatus } = current
+    const isUnfinished = aiAnalysisStatus === 'PENDING' || aiAnalysisStatus === 'PROCESSING'
+    await workoutRepository.updateMany(
+      { id, userId, aiAnalysisStatus: 'PENDING' },
+      { aiAnalysisStatus: isUnfinished ? 'FAILED' : aiAnalysisStatus }
+    )
 
     throw createError({
       statusCode: 500,

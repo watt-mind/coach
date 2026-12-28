@@ -49,6 +49,7 @@ import {
   type WorkoutAnalysisFactsV2
 } from '../workout-analysis-facts'
 import { measuredPower } from '../../../shared/power-gaps'
+import { storedPowerZoneTimes } from '../../../shared/zone-times'
 import { summarizePowerFromWatts } from '../power-metrics'
 import type { JourneyEventCategory } from '@prisma/client'
 
@@ -408,10 +409,13 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     measuredPower(workout.streams ?? {}),
     workout.streams?.time
   )
+  const storedPowerTimes = storedPowerZoneTimes(
+    measuredPower(workout.streams ?? {}),
+    workout.streams?.powerZoneTimes
+  )
   const powerZoneTimes =
-    hasPowerZonesOfItsSport(workout.type, options.sportSettings) &&
-    Array.isArray(workout.streams?.powerZoneTimes)
-      ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
+    hasPowerZonesOfItsSport(workout.type, options.sportSettings) && Array.isArray(storedPowerTimes)
+      ? (storedPowerTimes as number[]).filter((value) => typeof value === 'number')
       : []
 
   // Power metrics

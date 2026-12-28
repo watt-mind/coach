@@ -1,7 +1,6 @@
 {
   "hooks": {
-    "after:bump": "pnpm run cli changelog --write --release-version ${version} --from ${latestTag} && git add USER_CHANGELOG.md public/content/releases/",
-    "after:release": "pnpm run cli changelog publish --file public/content/releases/v${version}.md && pnpm run cli changelog publish --file CHANGELOG.md --type technical"
+    "after:bump": "pnpm run cli changelog --write --release-version ${version} --from ${latestTag} && git add USER_CHANGELOG.md public/content/releases/"
   },
   "plugins": {
     "@release-it/conventional-changelog": {
