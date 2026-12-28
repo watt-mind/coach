@@ -2671,9 +2671,9 @@
         plan?.distanceMeters &&
         planned(`${distanceValue(plan.distanceMeters)} ${distanceUnit.value}`),
       load:
-        plan?.tss &&
-        getStressScoreUnit(workout.value) === 'TSS' &&
-        planned(formatNumber(Math.round(plan.tss)))
+        plan?.tss != null && getStressScoreUnit(workout.value) === 'TSS'
+          ? planned(formatNumber(Math.round(plan.tss)))
+          : undefined
     }
     const set = intervalSet.value
     const metric = executionMetric.value
@@ -2745,7 +2745,7 @@
       {
         key: isTrimp ? 'TRIMP' : 'TSS (Load)',
         label: isTrimp ? 'TRIMP' : t.value('detail_load_tss'),
-        help: tt.value('tss_load'),
+        help: tt.value(isTrimp ? 'trimp' : 'tss_load'),
         metric: load,
         value: formatNumber(load)
       }

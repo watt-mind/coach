@@ -298,7 +298,9 @@
   const targetWaterMl = computed(() => props.nutrition?.fuelingPlan?.dailyTotals?.fluid || 2000)
   const progressPercent = computed(() => {
     if (targetWaterMl.value <= 0) return 0
-    return Math.round((effectiveWaterMl.value / targetWaterMl.value) * 100)
+    const percent = Math.round((effectiveWaterMl.value / targetWaterMl.value) * 100)
+    // 100% only once the target is met, not when rounding reaches it
+    return effectiveWaterMl.value < targetWaterMl.value ? Math.min(99, percent) : percent
   })
   const actualLiters = computed(() => `${formatNumber(effectiveWaterMl.value / 1000, 1)} L`)
   const targetLiters = computed(() => `${formatNumber(targetWaterMl.value / 1000, 1)} L`)

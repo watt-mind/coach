@@ -12,6 +12,8 @@ export interface GlycogenBreakdown {
     value: number
     intensity: number
     durationMin: number
+    /** A planned session that nothing is recorded for */
+    projected?: boolean
   }>
   restingMetabolism?: number
 }

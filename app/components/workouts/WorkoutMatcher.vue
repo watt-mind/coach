@@ -73,9 +73,9 @@
               <span>{{ formatDay(planned.date) }}</span>
               <span>•</span>
               <span>{{ activityTypeLabel(planned.type) }}</span>
-              <template v-if="planned.tss || planned.plannedTss">
+              <template v-if="(planned.tss ?? planned.plannedTss) != null">
                 <span>•</span>
-                <span>{{ Math.round(planned.tss || planned.plannedTss) }} TSS</span>
+                <span>{{ Math.round(planned.tss ?? planned.plannedTss) }} TSS</span>
               </template>
             </div>
           </div>

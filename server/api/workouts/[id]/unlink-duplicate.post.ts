@@ -109,7 +109,12 @@ export default defineEventHandler(async (event) => {
         workoutId,
         copies.map((w) => w.id)
       )
-      await completeLinkedPlan(tx, workout.plannedWorkoutId)
+      // Its plan can have gone back to a copy that stays hidden
+      const separated = await tx.workout.findFirst({
+        where: { id: workoutId, userId },
+        select: { plannedWorkoutId: true }
+      })
+      await completeLinkedPlan(tx, separated?.plannedWorkoutId)
       return {
         workout,
         dates: [workout.date, ...changedDates],

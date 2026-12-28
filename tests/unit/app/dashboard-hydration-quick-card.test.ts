@@ -35,6 +35,28 @@ describe('DashboardHydrationQuickCard', () => {
     vi.unstubAllGlobals()
   })
 
+  it('does not call the target reached before it is', () => {
+    const wrapper = mount(DashboardHydrationQuickCard, {
+      props: { settings: {}, date: '2026-03-31', nutrition: { waterMl: 1990 } },
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /></div>' },
+          UBadge: { template: '<span><slot /></span>' },
+          UButton: {
+            props: ['disabled', 'loading'],
+            template:
+              '<button :disabled="disabled" :data-loading="loading" @click="$emit(\'click\')"><slot /></button>'
+          },
+          UIcon: { template: '<i />' },
+          USkeleton: { template: '<div />' }
+        }
+      }
+    })
+
+    expect(wrapper.text()).toContain('99%')
+    expect(wrapper.text()).not.toContain(en.hydration_card_target_reached)
+  })
+
   it('renders hydration totals with fallback target when no plan is present', () => {
     const wrapper = mount(DashboardHydrationQuickCard, {
       props: {

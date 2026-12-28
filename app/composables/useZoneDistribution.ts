@@ -65,21 +65,23 @@ const METRICS = [
   { key: 'pace', metric: 'pace', zones: 'paceZones' }
 ] as const satisfies { key: TargetMetric; metric: string; zones: string }[]
 
-/** Index of the zone a step is planned in. A step without a target counts as easy. */
+/**
+ * Index of the zone a step is planned in. A step without a target counts as easy, but in the rows of
+ * one metric only a step with a target of that metric counts.
+ */
 function getStepZoneIndex(
   step: any,
   settings: any,
   metric?: TargetMetric,
   heartRateRows?: { max: number }[]
-): number {
+): number | null {
   const hasTarget = (target: any) =>
     typeof target === 'number' || typeof target?.value === 'number' || Boolean(target?.range)
   const targeted = METRICS.filter(({ key }) => hasTarget(step[key]))
-  const chosen =
-    targeted.find(({ key }) => key === metric) ??
-    targeted.find(({ key }) => key === step.primaryTarget) ??
-    targeted[0]
-  if (!chosen) return 0
+  const chosen = metric
+    ? targeted.find(({ key }) => key === metric)
+    : (targeted.find(({ key }) => key === step.primaryTarget) ?? targeted[0])
+  if (!chosen) return metric ? null : 0
 
   const target = step[chosen.key]
   const own = settings[chosen.zones]
@@ -89,6 +91,11 @@ function getStepZoneIndex(
     settings,
     own
   )
+  // Without a threshold heart rate a share of the maximum still says which bpm are meant
+  const maxShareBpm =
+    share.originalUnits === '% max HR' && share.approximate && settings.maxHr > 0
+      ? targetMidpoint(share) * settings.maxHr
+      : null
   if (chosen.key === 'heartRate' && heartRateRows?.length) {
     // The target stays in the zones of its sport; only its bpm are placed in the rows
     const band = isZoneTarget(target) ? zoneTargetBounds(target, own) : null
@@ -96,11 +103,14 @@ function getStepZoneIndex(
       ? (band.low + band.high) / 2
       : share.absolute
         ? targetMidpoint(share)
-        : settings.lthr > 0 && share.zone === undefined
-          ? targetMidpoint(share) * settings.lthr
-          : null
+        : maxShareBpm !== null
+          ? maxShareBpm
+          : settings.lthr > 0 && share.zone === undefined
+            ? targetMidpoint(share) * settings.lthr
+            : null
     if (bpm !== null) return findZoneIndex(bpm, heartRateRows)
   }
+  if (maxShareBpm !== null && own?.length) return findZoneIndex(maxShareBpm, own)
   if (typeof share.zone === 'number') return share.zone - 1
   if (share.absolute) {
     // Watts, bpm or m/s of an athlete without a threshold: their zones are in the same unit.
@@ -134,7 +144,7 @@ export function zoneWorkoutSettings(
 export function useZoneDistribution(
   workouts: ZoneDistributionWorkout[] | undefined | null,
   athlete: ZoneDistributionAthlete = {},
-  // For rows of one kind of zone: a step with a target of this kind counts by it
+  // For rows of one kind of zone: only steps with a target of this kind count, each by it
   metric?: TargetMetric,
   // Rows in bpm that are not the zones of the sports of these workouts
   heartRateRows?: { max: number }[]
@@ -212,6 +222,7 @@ export function useZoneDistribution(
             workoutType: w.type
           })
         const index = getStepZoneIndex(step, settings, metric, heartRateRows)
+        if (index === null) return
         const zone = intensityZones[Math.min(index, intensityZones.length - 1)]
         if (zone) zone.duration += duration
       })

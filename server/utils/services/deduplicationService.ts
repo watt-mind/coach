@@ -2197,9 +2197,10 @@ export const deduplicationService = {
                   w.tss === correctedLoad.tss &&
                   w.manuallyEditedFields?.includes('tss')
               ),
-            plan: bestWorkout.plannedWorkoutId
-              ? undefined
-              : planDonor(updates.plannedWorkoutId as string | undefined)
+            plan:
+              updates.plannedWorkoutId === bestWorkout.plannedWorkoutId
+                ? undefined
+                : planDonor(updates.plannedWorkoutId as string | undefined)
           }
           const withRecord = (w: any) => ({ ...w, ...pickMetrics(currentChoices.get(w.id)) })
           await tx.workout.update({

@@ -463,6 +463,18 @@ describe('FTP evolution of the last days', () => {
     expect(result.summary.improvement).toBe(0)
   })
 
+  it('compares nothing when only the setting of today is known', async () => {
+    queryState.query = { days: '90', includeEstimates: 'false' }
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: 'user', ftp: 250, timezone: 'UTC' } as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([])
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default
+
+    const { summary } = await handler({} as any)
+
+    expect(summary).toMatchObject({ currentFTP: 250, startingFTP: null, improvement: null })
+  })
+
   it('starts three months back on the last day of a month that lacks the date', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-05-31T12:00:00Z') })
     queryState.query = { months: '3', includeEstimates: 'false' }

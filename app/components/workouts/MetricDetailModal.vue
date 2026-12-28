@@ -29,7 +29,7 @@
                 {{ formatComparisonValue(stat.value) }}
               </dd>
               <dd v-if="stat.delta != null" class="text-xs tabular-nums text-muted">
-                {{ stat.delta >= 0 ? '↑' : '↓' }} {{ formatPercent(stat.delta) }}
+                {{ stat.delta >= 0 ? '↑' : '↓' }} {{ formatDelta(stat.delta, stat.inPoints) }}
               </dd>
             </div>
           </dl>
@@ -460,10 +460,10 @@
   })
 
   const comparisonStats = computed(() => [
-    { label: t.value('metric_modal_avg_7d'), value: avg7d.value, delta: delta7d.value },
-    { label: t.value('metric_modal_avg_45d'), value: avg45d.value, delta: delta45d.value },
-    { label: t.value('metric_modal_min_45d'), value: min45d.value, delta: null },
-    { label: t.value('metric_modal_max_45d'), value: max45d.value, delta: null }
+    { label: t.value('metric_modal_avg_7d'), value: avg7d.value, ...change7d.value },
+    { label: t.value('metric_modal_avg_45d'), value: avg45d.value, ...change45d.value },
+    { label: t.value('metric_modal_min_45d'), value: min45d.value, delta: null, inPoints: false },
+    { label: t.value('metric_modal_max_45d'), value: max45d.value, delta: null, inPoints: false }
   ])
 
   const historyChartPoints = computed(() => [...history.value.points].reverse())
@@ -548,16 +548,25 @@
     return Math.max(...values)
   })
 
-  function percentFrom(average: number | null) {
-    if (currentNumericValue.value === null || !average || historyDisplay.value?.hasNoRatio) {
-      return null
-    }
+  /**
+   * A percentage of a value that can be below zero, such as Form, points the wrong way or says
+   * nothing: these are compared in points.
+   */
+  function changeFrom(average: number | null) {
+    const none = { delta: null, inPoints: false }
+    if (currentNumericValue.value === null || average === null) return none
+    if (historyDisplay.value?.hasNoRatio) return none
     const converted = convertHistoryValue(average)
-    return ((currentNumericValue.value - converted) / converted) * 100
+    const difference = currentNumericValue.value - converted
+    if (/\btsb\b/.test(normalizedMetricKey.value) || converted < 0) {
+      return { delta: difference, inPoints: true }
+    }
+    return converted ? { delta: (difference / converted) * 100, inPoints: false } : none
   }
 
-  const delta7d = computed(() => percentFrom(avg7d.value))
-  const delta45d = computed(() => percentFrom(avg45d.value))
+  const change7d = computed(() => changeFrom(avg7d.value))
+  const change45d = computed(() => changeFrom(avg45d.value))
+  const delta7d = computed(() => change7d.value.delta)
 
   const hasComparisonStats = computed(
     () =>
@@ -571,8 +580,8 @@
     return value === null ? '-' : formatHistoryValue(value)
   }
 
-  function formatPercent(value: number) {
-    return `${formatNumber(Math.abs(value), 1)}%`
+  function formatDelta(value: number, inPoints: boolean) {
+    return `${formatNumber(Math.abs(value), 1)}${inPoints ? '' : '%'}`
   }
 
   const emptyHistory = () => ({

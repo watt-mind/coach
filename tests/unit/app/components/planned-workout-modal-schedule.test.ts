@@ -235,3 +235,11 @@ describe('a note that is being saved', () => {
     expect(fetchMock.mock.lastCall?.[1]).toHaveProperty('timeout')
   })
 })
+
+it('shows a planned load of zero', async () => {
+  const wrapper = await mountSuspended(PlannedWorkoutModal, {
+    props: { modelValue: true, plannedWorkout: { ...planned('w1', '2026-12-28'), tss: 0 } },
+    global: { stubs: { UModal: { template: '<div><slot name="body" /></div>' } } }
+  })
+  expect(wrapper.text()).toContain('modal_intensity_tss')
+})
