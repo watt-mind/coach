@@ -25,6 +25,10 @@ const mocks = vi.hoisted(() => ({
     syncQueue: { updateMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
+    workout: {
+      findMany: vi.fn(async (): Promise<any[]> => []),
+      findFirst: vi.fn(async (): Promise<any> => null)
+    },
     $transaction: vi.fn()
   },
   tx: {
@@ -1132,6 +1136,25 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     const rides = createdWorkouts().filter((w) => w.title === 'Ride')
     expect(rides.reduce((sum, w) => sum + w.durationSec, 0)).toBe(600 * 60)
     expect(mocks.tx.trainingWeek.create.mock.calls[0]![0].data.tssTarget).toBe(500)
+  })
+
+  it('lets the longest run grow by 15 minutes a week (CW-1534)', async () => {
+    mocks.prisma.workout.findMany.mockResolvedValueOnce([
+      { type: 'Run', date: new Date('2026-10-06T08:00:00Z'), durationSec: 4200, tss: 60 }
+    ])
+    const long = { ...workout(6, 'Long run', 'Run'), durationMinutes: 180 }
+    mocks.generate.mockResolvedValue({
+      weeks: [1, 2].map((weekNumber) => ({ weekNumber, workouts: [workout(2, 'Easy'), long] }))
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.generate.mock.calls[1]![0]).toContain('no run may last longer than 85 minutes')
+    const runs = mocks.tx.plannedWorkout.createMany.mock.calls
+      .flatMap(([{ data }]) => data)
+      .filter((row: Workout) => row.type === 'Run')
+    expect(runs.map((row: Workout) => row.durationSec! / 60)).toEqual([85, 100])
   })
 
   it('asks again when a week exceeds its TSS target', async () => {
