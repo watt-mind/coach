@@ -167,6 +167,46 @@ describe('buildRacePlan', () => {
     })
   })
 
+  it('gives a power target to athletes who ride with a power meter', async () => {
+    await prisma.sportSettings.create({
+      data: { userId, name: 'Default', isDefault: true, types: [], ftp: 250 }
+    })
+    const ride = await addEvent({ type: 'Ride', subType: 'Gran Fondo', expectedDuration: 5 })
+    const watts = { type: 'Ride', averageWatts: 180 }
+
+    // Watts that Strava worked out, and a run with power
+    await addRun('estimated', 5, 40000, 9000, { ...watts, rawJson: { device_watts: false } })
+    await addRun('run', 5, 10000, 20000, { averageWatts: 300 })
+    await addRun('old', 120, 40000, 9000, watts)
+    expect(await buildRacePlan(user, ride, now)).toMatchObject({
+      power: null,
+      powerNeedsDuration: false
+    })
+
+    await addRun('measured', 6, 40000, 7200, { ...watts, rawJson: { id: 1 } })
+    expect((await buildRacePlan(user, ride, now))!.power).toMatchObject({
+      ftp: 250,
+      watts: { low: 185, high: 205 },
+      isLeg: false,
+      climbWatts: null,
+      shortLongestRideSec: 9000
+    })
+
+    const triathlon = { type: 'Triathlon', subType: 'Triathlon (70.3)' }
+    const half = await addEvent({ ...triathlon, expectedDuration: 5.5, elevation: 800 })
+    expect((await buildRacePlan(user, half, now))!.power).toMatchObject({
+      isLeg: true,
+      seconds: 9900,
+      climbWatts: expect.any(Number)
+    })
+
+    const open = await addEvent(triathlon)
+    expect(await buildRacePlan(user, open, now)).toMatchObject({
+      power: null,
+      powerNeedsDuration: true
+    })
+  })
+
   it('makes no plan for races that are over, take several days, or are no endurance race', async () => {
     const past = await addEvent({ date: new Date('2026-12-19T00:00:00Z') })
     const stages = await addEvent({ endDate: new Date('2027-01-12T00:00:00Z') })
