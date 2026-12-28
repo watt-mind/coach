@@ -277,7 +277,8 @@ describe('clear schedule endpoints', () => {
           { trainingWeekId: null, date: { not: expect.any(Date) } },
           { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
         ],
-        AND: [NOT_COMPLETED, isNoRace]
+        AND: [NOT_COMPLETED, isNoRace],
+        NOT: { structureGenerationRuns: expect.any(Object) }
       }
     })
     expect(result).toMatchObject({ localCount: 2, pendingCount: 1 })

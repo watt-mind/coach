@@ -854,6 +854,26 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toBeNull()
   })
 
+  it.each([
+    ['is on Intervals.icu already', { syncStatus: 'SYNCED' }, 60],
+    ['was changed since', { durationSec: 4000, tss: 50 }, 60],
+    ['belongs to a suggestion of long ago', {}, 11 * 24 * 60]
+  ])('does not publish a session of a cut off acceptance that %s', async (_, data, minutes) => {
+    const userId = await athlete('stopped-long-ago')
+    await planned(userId, '2026-06-11')
+    const { id } = await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    await prisma.plannedWorkout.update({ where: { id }, data })
+    await prisma.planProposal.updateMany({ where: { userId }, data: { answeredAt: null } })
+    const publish = vi.spyOn(plannedWorkoutRepository, 'update')
+
+    vi.setSystemTime(Date.now() + minutes * 60 * 1000)
+    await current(userId)
+    expect(publish.mock.calls.filter(([updated]) => updated === id)).toEqual([])
+  })
+
   it('changes nothing when one of the changes fails', async () => {
     const userId = await athlete('failing')
     await planned(userId, '2026-06-11')

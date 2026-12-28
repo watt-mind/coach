@@ -10,6 +10,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 import { NOT_COMPLETED } from '../../../utils/plan-logic'
+import { isBeingAdjusted, RUNNING_ADJUSTMENTS } from '../../../utils/structure-generation-run'
 import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 import {
   COMPLETION_FIELDS,
@@ -53,26 +54,30 @@ export default defineEventHandler(async (event) => {
     },
     include: {
       publishTargets: PUBLISHED_EVENT_TARGETS,
-      completedWorkouts: COMPLETION_FIELDS.completedWorkouts
+      completedWorkouts: COMPLETION_FIELDS.completedWorkouts,
+      structureGenerationRuns: RUNNING_ADJUSTMENTS
     }
   })
-  // Completed ones stay with their activity, also when they are dated after today.
-  const completedWorkouts = futureWorkouts.filter(isCompletedPlannedWorkout)
+  // Completed ones stay with their activity, also when they are dated after today. One that the
+  // athlete is having adjusted becomes their own once it is saved.
+  const keptWorkouts = futureWorkouts.filter(
+    (workout) => isCompletedPlannedWorkout(workout) || isBeingAdjusted(workout)
+  )
   // Neither these events nor those of the athlete's own workouts are leftovers.
   const keptEventIds = new Set(
     futureWorkouts
-      .filter((workout) => workout.managedBy === 'USER' || completedWorkouts.includes(workout))
+      .filter((workout) => workout.managedBy === 'USER' || keptWorkouts.includes(workout))
       .flatMap(eventIdsOf)
   )
 
   // 1. Delete LOCAL CoachWatts workouts
   // We only delete workouts explicitly managed by CoachWatts
   const localWorkouts = futureWorkouts.filter(
-    (workout) => workout.managedBy === 'COACH_WATTS' && !completedWorkouts.includes(workout)
+    (workout) => workout.managedBy === 'COACH_WATTS' && !keptWorkouts.includes(workout)
   )
 
   let pendingCount = 0
-  const keptIds = completedWorkouts.map((workout) => workout.id)
+  const keptIds = keptWorkouts.map((workout) => workout.id)
 
   if (localWorkouts.length > 0) {
     // Process remote deletions for local records

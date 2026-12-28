@@ -279,6 +279,9 @@ function chartThresholds(workout: Record<string, any>) {
   // As for the author: another sport does not take a captured cycling FTP.
   const isForeignFtp =
     !usesGeneralFtp(workout.type) && captured?.profile && !hasOwnFtp(captured.profile)
+  const zoneProfile = isForeignFtp
+    ? { ...profile, power: { ...profile?.power, thresholdWatts: null } }
+    : profile
   const valueOf = (key: string) => {
     if (key === 'ftp' && isForeignFtp) return 0
     const value = Number(captured?.thresholds?.[key] || captured?.[key] || known[key])
@@ -293,7 +296,7 @@ function chartThresholds(workout: Record<string, any>) {
   ] as const) {
     if (!targeted.has(metric)) continue
     // The same choice the chart makes: a completed workout keeps the threshold it was done with.
-    const picked = pickWorkoutZones(metric, { workout, zoneProfile: profile })
+    const picked = pickWorkoutZones(metric, { workout, zoneProfile })
     const threshold = picked.threshold || valueOf(key)
     if (threshold > 0) settings[key] = threshold
     if (picked.zones.length && (threshold > 0 || used.has(key))) settings[zonesKey] = picked.zones

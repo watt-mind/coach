@@ -10,6 +10,9 @@ import { planService } from '../../server/utils/services/planService'
 
 vi.mock('../../server/utils/auth-guard', () => ({ requireAuth: async () => ({ id: userId }) }))
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
+vi.mock('../../server/utils/session', () => ({
+  getServerSession: async () => ({ user: { id: userId } })
+}))
 vi.mock('../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
   ...(await original<object>()),
@@ -328,6 +331,19 @@ describe('a session that the athlete is having adjusted (CW-1552)', () => {
       { id, name, type, primaryFocus, durationWeeks, order: 1 }
     ])
     expect(await left()).toEqual(own)
+  })
+
+  it('stays when the athlete clears the schedule ahead', async () => {
+    await seed()
+    await ((await import('../../server/api/plans/workouts/future.delete')).default as any)({})
+    expect((await left()).map(({ title }) => title)).toEqual(['running'])
+  })
+
+  it('is no orphan of a plan that has ended', async () => {
+    const { plan } = await seed()
+    await prisma.trainingPlan.update({ where: { id: plan.id }, data: { status: 'ARCHIVED' } })
+    await ((await import('../../server/api/plans/workouts/orphaned.delete')).default as any)({})
+    expect((await left()).map(({ title }) => title)).toEqual(['running'])
   })
 
   it('goes with a template, which is on no calendar', async () => {

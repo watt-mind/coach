@@ -70,15 +70,18 @@ describe('a public plan workout without the captured zones', () => {
   })
 
   it('does not draw running power against a captured cycling FTP', () => {
-    const run = (profile: object) =>
+    const run = (profile: object, extra: object = {}) =>
       sanitizePublicPlanWorkout(
         workout([{ power: { value: 200, units: 'w' } }], {
           type: 'Run',
-          lastGenerationSettingsSnapshot: { thresholds: { ftp: 250 }, profile }
+          lastGenerationSettingsSnapshot: { thresholds: { ftp: 250 }, profile },
+          ...extra
         })
       ) as any
 
     expect(run({ isDefault: true, types: [] }).chartThresholds?.ftp).toBeUndefined()
+    const done = { completed: true }
+    expect(run({ isDefault: true, types: [] }, done).chartThresholds?.ftp).toBeUndefined()
     expect(run({ isDefault: false, types: ['Run'] }).chartThresholds?.ftp).toBe(250)
   })
 

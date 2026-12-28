@@ -4,6 +4,7 @@ import {
   buildWorkoutAnalysisPrompt,
   getAnalysisSectionsGuidance
 } from '../../../../../server/utils/services/workout-analysis-prompt'
+import { buildWorkoutSummary } from '../../../../../server/utils/gemini'
 
 const prompt = (workout: Record<string, unknown>) =>
   buildWorkoutAnalysisPrompt(
@@ -73,5 +74,18 @@ describe('the analysis request per sport', () => {
     expect(text.includes('**FTP**: 250 W')).toBe(given)
     expect(text.includes('FTP at time: 250W')).toBe(given)
     expect(text.includes('Z2: 140-190 W')).toBe(given)
+  })
+
+  it('leaves out the zone times that were counted from a power channel of zeros', () => {
+    const zoneTimes = (watts: number[]) => {
+      const streams = { time: [0, 1, 2], watts, powerZoneTimes: [3, 0] }
+      const ride = { id: 'w1', date: new Date(), type: 'Ride', durationSec: 3, streams }
+      return [
+        buildWorkoutAnalysisData(ride).power_zone_times,
+        buildWorkoutSummary([ride]).includes('**Power Zones**')
+      ]
+    }
+    expect(zoneTimes([0, 0, 0])).toEqual([undefined, false])
+    expect(zoneTimes([0, 90, 0])).toEqual([[3, 0], true])
   })
 })

@@ -330,6 +330,22 @@ export function isBeingAdjusted(workout: {
   )
 }
 
+/** The sessions that `isBeingAdjusted` holds for, as a filter. */
+export function beingAdjustedWhere() {
+  const staleBefore = new Date(Date.now() - STRUCTURE_GENERATION_RUN_STALE_AFTER_MS)
+  return {
+    structureGenerationRuns: {
+      some: {
+        ...RUNNING_ADJUSTMENTS.where,
+        OR: [
+          { startedAt: { gte: staleBefore } },
+          { startedAt: null, createdAt: { gte: staleBefore } }
+        ]
+      }
+    }
+  } satisfies Prisma.PlannedWorkoutWhereInput
+}
+
 export async function supersedeActiveStructureGenerationRuns(
   plannedWorkoutId: string,
   tx?: import('@prisma/client').Prisma.TransactionClient

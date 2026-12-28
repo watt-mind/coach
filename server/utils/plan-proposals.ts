@@ -322,6 +322,7 @@ const findWorkouts = (userId: string, changes: PlanChange[]) =>
       structuredWorkout: true,
       completed: true,
       completionStatus: true,
+      syncStatus: true,
       completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
     }
   })
@@ -870,14 +871,14 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
  * What an answer that stopped midway may have left out for the sessions it had already changed:
  * their plan was saved, but not yet sent to Intervals.icu or used for the nutrition targets.
  */
-async function finishInterrupted(userId: string, changes: PlanChange[]) {
+async function finishInterrupted(userId: string, changes: PlanChange[], toPublish = changes) {
   // Publishing below only refreshes the day that a moved session is on now
   const dates = changes.flatMap((change) => {
     if (change.action === 'SKIP') return [new Date(change.date)]
     return change.action === 'MOVE' ? [new Date(change.date), new Date(change.to)] : []
   })
   if (dates.length) await refreshStoredFuelingPlans(userId, dates, 'PlanProposal')
-  for (const { action, workoutId } of changes) {
+  for (const { action, workoutId } of toPublish) {
     if (action === 'SKIP') continue
     await updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL).catch((error) =>
       console.error('[PlanProposal] Could not publish a session again:', error)
@@ -897,20 +898,27 @@ async function finishInterruptedUndo(userId: string, changes: PlanChange[]) {
 
 /**
  * Finishes an acceptance that stopped midway, for the changes that it had made. Those can still be
- * undone, for as long as without the stop. Returns the proposal as it is afterwards.
+ * undone, for as long as without the stop. Returns the proposal as it is afterwards. An older one
+ * is left alone: its days are over.
  */
 async function finishStoppedAcceptance(userId: string, proposal: PlanProposal) {
   const { id, status, answeredAt, updatedAt: stoppedAt } = proposal
   if (status !== 'ACCEPTED' || answeredAt) return proposal
   if (stoppedAt.getTime() > Date.now() - ACCEPT_LIMIT_MS) return proposal
+  if (stoppedAt < plusDays(new Date(), -NEXT_DAYS)) return proposal
   try {
     const all = changesOf(proposal)
-    const workouts = await findWorkouts(userId, all)
     await claim(proposal, 'ACCEPTED', null)
+    const workouts = await findWorkouts(userId, all)
+    const isPublished = ({ workoutId }: PlanChange) =>
+      workouts.find(({ id }) => id === workoutId)?.syncStatus === 'SYNCED'
     await finishInterrupted(
       userId,
       // Any day: only what is still as it was before has not been changed.
-      all.filter((change) => !stillFits([change], workouts, ''))
+      all.filter((change) => !stillFits([change], workouts, '')),
+      // Publishing again could overwrite a newer version on Intervals.icu. A later edit of the
+      // session has published itself.
+      undoableChanges(all, workouts, shortenedOf(proposal)).filter((c) => !isPublished(c))
     )
     await prisma.planProposal.updateMany({
       where: { id, status: 'ACCEPTED', answeredAt: null },

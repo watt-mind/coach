@@ -13,6 +13,7 @@ import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stor
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { loadRaceFilters } from '../../../utils/planned-sessions'
 import { NOT_COMPLETED } from '../../../utils/plan-logic'
+import { beingAdjustedWhere } from '../../../utils/structure-generation-run'
 import {
   COMPLETION_FIELDS,
   deletePlannedWorkoutsAndQueueRemovals,
@@ -205,7 +206,9 @@ export default defineEventHandler(async (event) => {
         { trainingWeekId: null, date: { not: getUserLocalDate(timezone) } },
         { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
       ],
-      AND: [NOT_COMPLETED, isStillNoRace]
+      AND: [NOT_COMPLETED, isStillNoRace],
+      // An adjusted session becomes the athlete's own once it is saved.
+      NOT: beingAdjustedWhere()
     })
   }, USER_LOCK_TRANSACTION)
   pendingCount += removal.queued
