@@ -3,8 +3,12 @@ import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
 import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
@@ -58,6 +62,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findFirst: vi.fn(),
       updateMany: vi.fn()
     },
+    user: { findUnique: vi.fn() },
     plannedWorkout: {
       findFirst: vi.fn(),
       update: vi.fn()
@@ -82,11 +87,30 @@ describe('workoutTools', () => {
       vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
 
-      await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
+      await workoutTools(userId, 'Africa/Abidjan', {} as any).get_recent_workouts.execute!(
+        { days: 7 },
+        {} as any
+      )
 
       expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
-        date: { gte: new Date('2026-03-02T00:00:00Z') }
+        date: {
+          gte: new Date('2026-03-02T00:00:00Z'),
+          lte: new Date('2026-03-08T23:59:59.999Z')
+        }
       })
+      vi.useRealTimers()
+    })
+
+    it('lists what an athlete without a time zone logged for a day that began elsewhere', async () => {
+      vi.useFakeTimers()
+      // The 9th in Auckland. Its date alone is stored as noon in UTC.
+      vi.setSystemTime(new Date('2026-03-08T20:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.get_recent_workouts.execute!({}, {} as any)
+
+      const { lte } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where!.date as any
+      expect(lte).toEqual(new Date('2026-03-09T23:59:59.999Z'))
       vi.useRealTimers()
     })
 
@@ -141,6 +165,7 @@ describe('workoutTools', () => {
             title: 'Morning Ride',
             sport: 'Ride',
             duration: 3600,
+            duration_unit: 'seconds',
             tss: 60,
             intensity: 0.65,
             rpe: 5,
@@ -152,6 +177,26 @@ describe('workoutTools', () => {
   })
 
   describe('get_workout_details', () => {
+    it('gives chat the effective load without the edit history', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        source: 'garmin',
+        tss: 0,
+        hrLoad: 48,
+        manuallyEditedFields: ['title'],
+        tssEstimate: null
+      } as any)
+      const result = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({ tss: 48 })
+      expect(result).not.toHaveProperty('manuallyEditedFields')
+      expect(result).not.toHaveProperty('tssEstimate')
+    })
+
     it('should return workout details when found', async () => {
       const mockWorkout = {
         id: 'w1',
@@ -168,11 +213,16 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(workoutRepository.getById).toHaveBeenCalledWith('w1', userId, {
-        include: {
-          plannedWorkout: true
-        }
-      })
+      expect(workoutRepository.getById).toHaveBeenCalledWith(
+        'w1',
+        userId,
+        expect.objectContaining({
+          select: expect.objectContaining({
+            id: true,
+            plannedWorkout: expect.objectContaining({ select: expect.any(Object) })
+          })
+        })
+      )
       expect(result).toEqual({
         id: 'w1',
         title: 'Hard Intervals',
@@ -183,6 +233,22 @@ describe('workoutTools', () => {
         intervals: [],
         intervalsSource: 'none'
       })
+    })
+
+    it('does not double the steps of a walk-heavy Garmin run', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        source: 'garmin',
+        averageCadence: 110
+      } as any)
+      const result = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({ averageCadence: 110 })
     })
 
     it.each([
@@ -208,6 +274,88 @@ describe('workoutTools', () => {
       if (type === 'Ride') expect(result).not.toHaveProperty('cadenceUnit')
     })
 
+    it('reads the thresholds of the profile, which the workout page uses too', async () => {
+      const hr = Array.from({ length: 2400 }, (_, i) =>
+        i >= 600 && i < 2100 && Math.floor(i / 300) % 2 === 0 ? 172 : 120
+      )
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce({} as any)
+      vi.mocked(workoutRepository.getById).mockImplementationOnce((async (
+        _id: string,
+        _userId: string,
+        { select }: any
+      ) => ({
+        id: 'w1',
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        durationSec: 2400,
+        user: select.user && { ftp: null, lthr: 170, maxHr: 190 }
+      })) as any)
+      vi.mocked(attachStreamToWorkout).mockImplementationOnce(
+        async (workout: any) =>
+          ({ ...workout, streams: { time: hr.map((_, i) => i), heartrate: hr } }) as any
+      )
+
+      const result: any = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.intervals.filter((i: any) => i.classification === 'work')).toHaveLength(3)
+      expect(result).not.toHaveProperty('user')
+    })
+
+    it('withholds the pacing verdict on an interval session, as the workout page does', async () => {
+      const time = Array.from({ length: 3600 }, (_, i) => i)
+      const isRep = (t: number) => t >= 600 && t < 3000 && Math.floor(t / 300) % 2 === 0
+      const velocity = time.map((t) => (isRep(t) ? 4.5 : 2.5))
+      const steps = [
+        { type: 'Warmup', durationSeconds: 600, pace: { value: 0.65 } },
+        ...Array.from({ length: 4 }, () => [
+          { type: 'Active', durationSeconds: 300, pace: { value: 1.1 } },
+          { type: 'Rest', durationSeconds: 300, pace: { value: 0.6 } }
+        ]).flat(),
+        { type: 'Cooldown', durationSeconds: 600, pace: { value: 0.6 } }
+      ]
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        thresholdPace: 4
+      } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        durationSec: 3600,
+        plannedWorkout: { id: 'p1', type: 'Run', structuredWorkout: { steps } }
+      } as any)
+      vi.mocked(attachStreamToWorkout).mockImplementationOnce(
+        async (workout: any) =>
+          ({
+            ...workout,
+            streams: {
+              time,
+              velocity,
+              lapSplits: [300, 240, 310, 250].map((paceSeconds, i) => ({
+                lap: i + 1,
+                distance: 1000,
+                paceSeconds
+              })),
+              pacingStrategy: { strategy: 'even', evenness: 95 }
+            }
+          }) as any
+      )
+
+      const result: any = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.streams.pacingStrategy).toMatchObject({
+        strategy: 'not_graded',
+        verdictApplicable: false
+      })
+      expect(result.streams.pacingStrategy).not.toHaveProperty('evenness')
+    })
+
     it('should return planned workout when completed workout not found but planned exists', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue(null)
       const mockPlanned = {
@@ -224,10 +372,15 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
-        where: { id: 'w1', userId },
-        include: { trainingWeek: true }
-      })
+      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'w1', userId },
+          select: expect.objectContaining({
+            id: true,
+            trainingWeek: expect.objectContaining({ select: expect.any(Object) })
+          })
+        })
+      )
       expect(result).toEqual({
         id: 'w1',
         title: 'Planned Ride',
@@ -341,6 +494,22 @@ describe('workoutTools', () => {
       ])
     })
 
+    it('uses one profile for zones, pacing and interval thresholds', async () => {
+      const time = Array.from({ length: 3600 }, (_, i) => i)
+      const streams = {
+        time,
+        watts: time.map((t) => (t % 600 < 300 ? 285 : 120)),
+        lapSplits: [{ lap: 1, paceSeconds: 300, distance: 1000 }]
+      }
+      const result = await run(base, streams)
+      expect(result.intervalsSource).toBe('detected')
+      expect(result.intervals.length).toBeGreaterThan(1)
+      expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledExactlyOnceWith(
+        userId,
+        'Ride'
+      )
+    })
+
     it('returns engine-detected intervals when there are no provider laps', async () => {
       const watts = [
         ...Array(600).fill(120),
@@ -358,11 +527,70 @@ describe('workoutTools', () => {
       expect(reps[0].intensityFactor).toBeNull()
     })
 
+    it('numbers neither a recovery lap in another language nor a steady block', async () => {
+      const laps = await run({
+        ...base,
+        rawJson: {
+          icu_intervals: [
+            lap('WORK', 0, 600, 250),
+            lap('DESCANSO', 600, 300, 60),
+            lap('WORK', 900, 600, 250)
+          ]
+        }
+      })
+      expect(laps.intervals.map((i: any) => i.classification)).toEqual(['work', 'recovery', 'work'])
+      expect(laps.intervals.map((i: any) => i.workRep)).toEqual([1, null, 2])
+
+      const watts = Array(1200).fill(125)
+      const steady = await run({ ...base, ftp: 250 }, { time: watts.map((_, i) => i), watts })
+      expect(steady.intervals.map((i: any) => [i.type, i.workRep])).toEqual([['STEADY', null]])
+    })
+
     it('returns no intervals, and no session figure in their place, when none resolve', async () => {
       const result = await run(base)
 
       expect(result.intervals).toEqual([])
       expect(result.intervalsSource).toBe('none')
+    })
+  })
+
+  describe('get_workout_details numbers', () => {
+    it('counts zones against the current boundaries and pace over the moving time', async () => {
+      const record = {
+        id: 'w1',
+        userId: 'user-123',
+        date: new Date('2026-12-01T10:00:00Z'),
+        type: 'Ride',
+        averageSpeed: 2.5,
+        durationSec: 3000,
+        distanceMeters: 10000
+      }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(record as any)
+      vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+        ...record,
+        streams: {
+          time: [0, 1, 2],
+          watts: [180, 180, 180],
+          avgPacePerKm: 6,
+          powerZoneTimes: [0, 3, 0]
+        }
+      } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        powerZones: [
+          { name: 'Z1', min: 0, max: 100 },
+          { name: 'Z2', min: 101, max: 170 },
+          { name: 'Z3', min: 171, max: 250 }
+        ]
+      } as any)
+
+      const result: any = await tools.get_workout_details.execute!(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.streams.powerZoneTimes).toEqual([0, 0, 3])
+      expect(result.averageSpeed).toBeCloseTo(10000 / 3000)
+      expect(result.streams.avgPacePerKm).toBe(5)
     })
   })
 
@@ -478,7 +706,70 @@ describe('workoutTools', () => {
     })
   })
 
+  describe('duplicate copies', () => {
+    const date = new Date('2026-03-02T08:00:00Z')
+    const copy = { id: 'b', date, source: 'strava', isDuplicate: true, duplicateOf: 'a' }
+
+    it.each([{ date: '2026-03-02', include_duplicates: true }, { workout_id: 'b' }])(
+      'are found by %o',
+      async (args) => {
+        vi.mocked(workoutRepository.getForUser).mockResolvedValue([copy] as any)
+
+        const result: any = await tools.search_workouts.execute(args as any, {
+          toolCallId: '1',
+          messages: [],
+          context: {}
+        })
+
+        expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+          includeDuplicates: true
+        })
+        expect(result.workouts[0]).toMatchObject({ is_duplicate: true, duplicate_of: 'a' })
+      }
+    )
+  })
+
   describe('search_workouts', () => {
+    it.each([
+      ['next', 'gt', [{ date: 'asc' }, { id: 'asc' }]],
+      ['prev', 'lt', undefined]
+    ])('looks %s from the given workout', async (relative_position, direction, orderBy) => {
+      const date = new Date('2026-03-02T08:00:00Z')
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'mon', date } as any)
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+      vi.mocked(workoutRepository.count).mockResolvedValue(0)
+
+      await tools.search_workouts.execute!(
+        { workout_id: 'mon', relative_position } as any,
+        {
+          toolCallId: '1',
+          messages: []
+        } as any
+      )
+
+      const options: any = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]
+      expect(options.limit).toBe(1)
+      expect(options.orderBy).toEqual(orderBy)
+      expect(options.where).toEqual({
+        OR: [{ date: { [direction]: date } }, { date, id: { [direction]: 'mon' } }]
+      })
+    })
+
+    it('can fetch the last page of a search', async () => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+        { id: 'last', date: new Date() }
+      ] as any)
+      vi.mocked(workoutRepository.count).mockResolvedValue(12)
+      const page = await tools.search_workouts.execute!(
+        { offset: 11, limit: 1 } as any,
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(page).toMatchObject({ total: 12, has_more: false, workouts: [{ id: 'last' }] })
+      expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ offset: 11, limit: 1 })
+      )
+    })
     it('should search across the full local day (UTC timezone) when a date is provided', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([
         {
@@ -494,7 +785,7 @@ describe('workoutTools', () => {
       ] as any)
 
       const result = await tools.search_workouts.execute(
-        { date: '2025-07-29', title_search: 'Blur' },
+        { date: '2025-07-29', title_search: 'Blur', type: 'Rowing' },
         { toolCallId: '1', messages: [], context: {} }
       )
 
@@ -502,9 +793,10 @@ describe('workoutTools', () => {
         userId,
         expect.objectContaining({
           limit: 5,
-          orderBy: { date: 'desc' },
+          offset: 0,
           where: expect.objectContaining({
             title: { contains: 'Blur', mode: 'insensitive' },
+            AND: [{ OR: [{ type: { contains: 'row', mode: 'insensitive' } }] }],
             date: {
               gte: new Date('2025-07-29T00:00:00.000Z'),
               lte: new Date('2025-07-29T23:59:59.999Z')
@@ -512,18 +804,23 @@ describe('workoutTools', () => {
           })
         })
       )
-      expect(result).toEqual([
-        {
-          id: 'blur-ride',
-          date: expect.any(String),
-          title: 'Blur',
-          sport: 'Ride',
-          tags: ['outdoor'],
-          duration: 5400,
-          tss: 88,
-          calories: 1200
-        }
-      ])
+      expect(result).toEqual({
+        count: 1,
+        total: 12,
+        has_more: true,
+        workouts: [
+          {
+            id: 'blur-ride',
+            date: expect.any(String),
+            title: 'Blur',
+            sport: 'Ride',
+            tags: ['outdoor'],
+            duration: 5400,
+            tss: 88,
+            calories: 1200
+          }
+        ]
+      })
     })
 
     it('should use the athlete local-day boundaries (not raw UTC) when timezone is behind UTC', async () => {
@@ -553,6 +850,54 @@ describe('workoutTools', () => {
           })
         })
       )
+    })
+  })
+
+  describe('what chat says it cannot do', () => {
+    const options = { toolCallId: '1', messages: [], context: {} }
+
+    it('sends a new analysis and the streams to the workout page', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.' },
+        aiAnalysisStatus: 'OUTDATED'
+      } as any)
+
+      const analysis: any = await tools.get_workout_analysis.execute({ workout_id: 'w1' }, options)
+      const streams: any = await tools.get_workout_streams.execute({ workout_id: 'w1' }, options)
+
+      for (const { message } of [analysis, streams]) {
+        expect(message).toContain('/workouts/w1')
+        expect(message).not.toContain('analyze_activity')
+      }
+    })
+  })
+
+  describe('update_workout_tags', () => {
+    it('adds to the tags as they are stored when the change is saved', async () => {
+      const stored = { id: 'w1', date: new Date('2026-07-18T12:00:00Z'), tags: ['road', 'wet'] }
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        ...stored,
+        tags: ['road']
+      } as any)
+      let saved: any
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, _data, _condition, afterUpdate) => {
+          const updated = { ...stored } as any
+          const tx = { workout: { update: async ({ data }: any) => (saved = data) } }
+          await afterUpdate?.(updated, tx as any)
+          return updated
+        }
+      )
+
+      const result: any = await tools.update_workout_tags.execute(
+        { workout_id: 'w1', add_tags: ['race'] },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(saved).toEqual({ tags: ['race', 'road', 'wet'] })
+      expect(result.workout.tags).toEqual(['race', 'road', 'wet'])
     })
   })
 
@@ -746,6 +1091,18 @@ describe('workoutTools', () => {
   })
 
   describe('update_workout', () => {
+    it('takes the feel on the 1 to 5 scale of the app (CW-1411)', async () => {
+      const { inputSchema, execute } = tools.update_workout as any
+      expect(inputSchema.safeParse({ workout_id: 'w1', feel: 5 }).success).toBe(true)
+      expect(inputSchema.safeParse({ workout_id: 'w1', feel: 6 }).success).toBe(false)
+
+      // An approval from before the change
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1', userId } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date: new Date() } as any)
+      await execute({ workout_id: 'w1', feel: 8 }, { toolCallId: '1', messages: [] })
+      expect(vi.mocked(workoutRepository.update).mock.lastCall![1]).toMatchObject({ feel: 4 })
+    })
+
     it('protects corrected values from the next sync and marks the analysis outdated', async () => {
       const stored = {
         id: 'w1',
@@ -762,18 +1119,49 @@ describe('workoutTools', () => {
       )
 
       const result = await tools.update_workout.execute(
-        { workout_id: 'w1', distance_meters: 42000, duration_seconds: 3600, feel: 7 },
+        { workout_id: 'w1', distance_meters: 42000, duration_seconds: 3600, feel: 4 },
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
-        distanceMeters: 42000,
-        durationSec: 3600,
-        feel: 7,
-        manuallyEditedFields: ['title', 'distanceMeters', 'feel']
-      })
+      expect(workoutRepository.update).toHaveBeenCalledWith(
+        'w1',
+        {
+          distanceMeters: 42000,
+          feel: 4,
+          manuallyEditedFields: ['title', 'distanceMeters', 'feel']
+        },
+        expect.objectContaining({ manuallyEditedFields: { equals: ['title'] } }),
+        // The comparison with the plan is discarded together with the save
+        expect.any(Function)
+      )
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
       expect(result).toMatchObject({ success: true, analysis_outdated: true })
+    })
+
+    it.each([
+      ['rpe', { rpe: 9 }],
+      ['feel', { feel: 1 }]
+    ])('outdates the analysis when only the %s changes', async (_name, change) => {
+      const stored = {
+        id: 'w1',
+        date: new Date('2026-07-24T08:00:00Z'),
+        durationSec: 3600,
+        rpe: 2,
+        feel: 5,
+        aiAnalysisStatus: 'COMPLETED'
+      }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, data) => ({ ...stored, ...(data as object) }) as any
+      )
+
+      const result: any = await tools.update_workout.execute(
+        { workout_id: 'w1', ...change },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.analysis_outdated).toBe(true)
+      expect(result.analysis_note).toContain('/workouts/w1')
     })
 
     it('reports that completed workout edits are local only', async () => {
@@ -825,10 +1213,15 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
-        date: new Date('2026-12-20T17:00:00Z'),
-        manuallyEditedFields: ['date']
-      })
+      expect(workoutRepository.update).toHaveBeenCalledWith(
+        'w1',
+        {
+          date: new Date('2026-12-20T17:00:00Z'),
+          manuallyEditedFields: ['date']
+        },
+        expect.objectContaining({ manuallyEditedFields: { equals: [] } }),
+        expect.any(Function)
+      )
     })
 
     it.each([
@@ -863,29 +1256,38 @@ describe('workoutTools', () => {
       const options = { toolCallId: '1', messages: [], context: {} }
 
       await tools.update_workout.execute({ workout_id: 'w1', training_load: 70 }, options)
-      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
-        trainingLoad: 70,
-        tss: 70,
-        manuallyEditedFields: ['tss', 'trainingLoad']
-      })
+      expect(workoutRepository.update).toHaveBeenLastCalledWith(
+        'w1',
+        {
+          trainingLoad: 70,
+          tss: 70,
+          manuallyEditedFields: ['tss', 'trainingLoad']
+        },
+        expect.objectContaining({ manuallyEditedFields: { equals: [] } }),
+        expect.any(Function)
+      )
       expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
 
       const edited = { tss: 70, trainingLoad: 70, manuallyEditedFields: ['tss', 'trainingLoad'] }
       vi.mocked(workoutRepository.getById).mockResolvedValue({ ...stored, ...edited } as any)
       await tools.update_workout.execute({ workout_id: 'w1', training_load: null }, options)
-      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
-        trainingLoad: null,
-        tss: null,
-        manuallyEditedFields: []
-      })
+      expect(workoutRepository.update).toHaveBeenLastCalledWith(
+        'w1',
+        {
+          trainingLoad: null,
+          tss: null,
+          manuallyEditedFields: []
+        },
+        expect.objectContaining({ manuallyEditedFields: { equals: ['tss', 'trainingLoad'] } }),
+        expect.any(Function)
+      )
     })
 
     it.each([
       ['duration only', { duration_seconds: 1800 }, { rpe: 6 }, 180],
       ['RPE only', { rpe: 8 }, { rpe: 6 }, 480],
       ['both', { duration_seconds: 1800, rpe: 8 }, { rpe: 6 }, 240],
-      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined],
-      ['nonpositive duration', { duration_seconds: 0 }, { rpe: 6 }, null]
+      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined]
     ])('keeps session-RPE load consistent: %s', async (_name, input, stored, expected) => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',
@@ -926,6 +1328,63 @@ describe('workoutTools', () => {
   })
 
   describe('create_manual_workout', () => {
+    it.each(['', null, undefined])(
+      'uses UTC for yearless dates without an athlete timezone (%j)',
+      async (zone) => {
+        vi.stubEnv('TZ', 'Pacific/Kiritimati')
+        vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00Z'), toFake: ['Date'] })
+        try {
+          const unzoned = workoutTools(userId, zone, {} as any)
+          const date = new Date('2026-01-01T12:00Z')
+          vi.mocked(workoutRepository.create).mockImplementationOnce(
+            async (data) => ({ ...data, id: 'w1' }) as any
+          )
+          vi.mocked(workoutRepository.getById).mockResolvedValueOnce({
+            id: 'w1',
+            date: new Date('2026-12-29')
+          } as any)
+          vi.mocked(workoutRepository.update).mockResolvedValueOnce({ id: 'w1', date } as any)
+          const result = await unzoned.create_manual_workout.execute!(
+            { title: 'Ride', date: '01-01', duration_seconds: 900, tss: 10 },
+            {} as any
+          )
+          expect(workoutRepository.create).toHaveBeenCalledWith(
+            expect.objectContaining({ date }),
+            expect.anything()
+          )
+          expect(result).toMatchObject({ workout: { date: '2026-01-01' } })
+          const edited = await unzoned.update_workout.execute!(
+            { workout_id: 'w1', date: '01-01' },
+            {} as any
+          )
+          expect(vi.mocked(workoutRepository.update).mock.lastCall?.[1].date).toEqual(date)
+          expect(edited).toMatchObject({ workout: { date: '2026-01-01' } })
+        } finally {
+          vi.useRealTimers()
+          vi.unstubAllEnvs()
+        }
+      }
+    )
+    it('preserves the translated same-day error on a rejected link', async () => {
+      const error = 'Workout and planned workout must be on the same day to link.'
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
+        id: 'pw',
+        date: new Date('2026-03-12')
+      } as any)
+      vi.mocked(workoutRepository.create).mockRejectedValueOnce({ statusCode: 400, message: error })
+      const result = await tools.create_manual_workout.execute!(
+        {
+          title: 'Run',
+          date: '2026-03-12',
+          type: 'Run',
+          duration_seconds: 900,
+          planned_workout_id: 'pw'
+        },
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(result).toEqual({ error })
+      expect(calculateWorkoutStress).not.toHaveBeenCalled()
+    })
     it('rejects an unowned or missing planned_workout_id before creating a workout', async () => {
       vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
 
@@ -943,10 +1402,29 @@ describe('workoutTools', () => {
       expect(result).toEqual({ error: 'Planned workout not found.' })
       expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
         where: { id: 'pw-other-user', userId },
-        select: { id: true }
+        select: { id: true, date: true }
       })
       expect(workoutRepository.create).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an activity', '2999-01-02', undefined],
+      ['a plan', '2026-04-02', 'pw-later']
+    ])('does not record %s of a future day as done', async (_name, date, planned_workout_id) => {
+      vi.mocked(workoutRepository.create).mockClear()
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+        id: 'pw-later',
+        date: new Date('2999-01-02T00:00:00Z')
+      } as any)
+
+      const result = await tools.create_manual_workout.execute(
+        { title: 'Tomorrow', date, duration_seconds: 1800, planned_workout_id },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ error: expect.stringContaining('future day') })
+      expect(workoutRepository.create).not.toHaveBeenCalled()
     })
 
     it('generates unique externalIds even when called in the same millisecond', async () => {

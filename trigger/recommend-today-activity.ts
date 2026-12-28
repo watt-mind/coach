@@ -1,9 +1,15 @@
+import { toSleepHours } from '../shared/sleep-quality'
+import {
+  dailyRecommendationCopy,
+  dailyRecommendationLocale
+} from '../server/utils/daily-recommendation-i18n'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import {
   describeEventDates,
+  describeRacePriority,
   multiDayEventGuidance,
   notEndedEventWhere
 } from '../server/utils/event-schedule'
@@ -35,14 +41,24 @@ import {
   getCurrentFitnessSummary,
   correctWorkoutLoads
 } from '../server/utils/training-stress'
+import { plannedTss } from '../server/utils/planned-tss'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { metabolicService } from '../server/utils/services/metabolicService'
+import {
+  dietaryConstraintValues,
+  namesExcludedFood
+} from '../server/utils/nutrition/dietary-constraints'
+import { nutritionSettingsRepository } from '../server/utils/repositories/nutritionSettingsRepository'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { releaseRecommendationUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import { userReportsQueue } from './queues'
+import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
+import { PLAN_SPORTS } from '../shared/plan-sports'
+import { raceTypesOfGoal } from '../shared/race-types'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -52,7 +68,11 @@ import {
   emailNewRecommendation,
   getDecisionLabel
 } from '../server/utils/daily-recommendation-email'
-import { createUserNotification } from '../server/utils/notifications'
+import {
+  createUserNotification,
+  notificationEventId,
+  updateUnreadNotification
+} from '../server/utils/notifications'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import {
@@ -64,6 +84,7 @@ import {
   getHydrationLabel,
   getInjuryLabel,
   evaluateFitbitRecoveryAlert,
+  hasFitbitHrv,
   getCanonicalWellnessStress
 } from '../server/utils/wellness'
 import {
@@ -76,9 +97,16 @@ import {
   attachRecommendationGuardrails,
   buildCalendarSourceOfTruthPrompt,
   NOTHING_PLANNED_PROMPT_BLOCK,
+  buildRecommendationTargetSnapshot,
+  isTargetChanged,
   OPEN_PLANNED_WORKOUT_WHERE,
   withoutPlannedWorkout
 } from '../server/utils/recommendation-guardrails'
+import {
+  noteRunInputs,
+  renewIfChangedDuringRun,
+  type AutomaticRun
+} from '../server/utils/recommendation-renewal'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import {
@@ -89,13 +117,16 @@ import {
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
-import { sportProfileTypes } from '../shared/ski-types'
+import { findSportProfile } from '../shared/sport-family'
+import { findShownFtp } from '../server/utils/workout-ftp'
+import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
   confidence: number
   reasoning: string
   planned_workout?: {
+    id?: string
     original_title: string
     original_tss: number
     original_duration_min: number
@@ -121,6 +152,9 @@ interface RecommendationAnalysis {
     absorptionType: 'RAPID' | 'FAST' | 'BALANCED' | 'DENSE' | 'HYPER_LOAD'
     timing: string
     reasoning: string
+    /** The fueling window the advice was made for. Set by us, not by the model. */
+    windowType?: string
+    windowKey?: string
   }
   key_factors?: string[]
 }
@@ -137,6 +171,7 @@ const recommendationSchema = {
     planned_workout: {
       type: 'object',
       properties: {
+        id: { type: 'string' },
         original_title: { type: 'string' },
         original_tss: { type: 'number' },
         original_duration_min: { type: 'number' }
@@ -147,7 +182,12 @@ const recommendationSchema = {
       properties: {
         action: { type: 'string' },
         new_title: { type: 'string' },
-        new_type: { type: 'string', enum: ['Ride', 'Run', 'Gym', 'Swim', 'Rest'] },
+        new_type: {
+          type: 'string',
+          description:
+            'The sport of the session. Keep that of the planned workout unless the change is about it.',
+          enum: [...PLAN_SPORTS, 'Rest']
+        },
         new_tss: { type: 'number' },
         new_duration_min: { type: 'number' },
         zone_adjustments: { type: 'string' },
@@ -184,6 +224,22 @@ const recommendationSchema = {
   required: ['recommendation', 'confidence', 'reasoning']
 }
 
+function plannedRecommendationSchema(ids: string[]) {
+  const planned = recommendationSchema.properties.planned_workout
+  return {
+    ...recommendationSchema,
+    required: [...recommendationSchema.required, 'planned_workout'],
+    properties: {
+      ...recommendationSchema.properties,
+      planned_workout: {
+        ...planned,
+        required: ['id'],
+        properties: { ...planned.properties, id: { type: 'string', enum: ids } }
+      }
+    }
+  }
+}
+
 const { planned_workout: _plannedWorkout, ...unplannedProperties } = recommendationSchema.properties
 
 /** For a day without a planned workout: there is nothing to proceed with or to reduce. */
@@ -195,30 +251,30 @@ const unplannedRecommendationSchema = {
   }
 }
 
-const READY_TITLE = "Today's recommendation is ready"
+function recommendationEvent(today: Date) {
+  return 'recommendation-ready:' + today.toISOString().slice(0, 10)
+}
 
-/** Whether the athlete was already told about advice for this day. `today` is a stored day. */
-async function wasNotifiedToday(
-  userId: string,
-  today: Date,
-  timezone: string,
-  recommendationId: string
-) {
-  // A run that ended after midnight notified on this day about the advice of the day before.
+async function wasNotifiedToday(userId: string, today: Date, recommendationId: string) {
   const earlier = await prisma.activityRecommendation.findFirst({
     where: { userId, date: today, status: 'COMPLETED', id: { not: recommendationId } },
     select: { id: true }
   })
   if (!earlier) return false
-  const notification = await prisma.userNotification.findFirst({
-    where: {
-      userId,
-      title: READY_TITLE,
-      createdAt: { gte: getStartOfLocalDateUTC(timezone, formatDateUTC(today)) }
-    },
+  return !!(await prisma.userNotification.findFirst({
+    where: { userId, id: notificationEventId(userId, recommendationEvent(today)) },
+    select: { id: true }
+  }))
+}
+
+/** Whether no newer advice for the day has finished before this one. */
+async function isLatestAdvice(userId: string, today: Date, recommendationId: string) {
+  const latest = await prisma.activityRecommendation.findFirst({
+    where: { userId, date: today, status: 'COMPLETED' },
+    orderBy: { createdAt: 'desc' },
     select: { id: true }
   })
-  return !!notification
+  return latest?.id === recommendationId
 }
 
 export async function runRecommendTodayActivity(
@@ -232,6 +288,8 @@ export async function runRecommendTodayActivity(
     emailForDay?: string
     /** Started by a sync to replace advice of today. */
     isRenewal?: boolean
+    /** Set for each automatic run, except those queued by an earlier release. */
+    run?: AutomaticRun
   },
   context?: TaskAttemptContext
 ) {
@@ -242,16 +300,30 @@ export async function runRecommendTodayActivity(
     userFeedback,
     source = 'MANUAL',
     emailForDay,
-    isRenewal
+    isRenewal,
+    run
   } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
+
+  // An attempt that ends without a saved recommendation takes nothing from the allowance.
+  let usageId: string | undefined
+  const releaseUsage = async () => {
+    if (usageId) await releaseRunUsage({ userId, operation: 'activity_recommendation', usageId })
+    usageId = undefined
+  }
 
   try {
     if (recommendationId && isRetryAttempt(context)) {
       const current = await activityRecommendationRepository.findById(recommendationId, userId)
       if (!current || current.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
+      // An attempt that died after the model had answered could not do this itself.
+      await releaseRecommendationUsage(recommendationId)
     }
+
+    // An automatic run stores nothing before it has the advice.
+    const saved = run ? await activityRecommendationRepository.findById(run.id, userId) : null
+    if (run && !saved && isRetryAttempt(context)) await releaseRecommendationUsage(run.id)
 
     const aiSettings = await getUserAiSettings(userId)
     // The athlete did not ask for a renewal, so it leaves the allowance for their own requests alone.
@@ -259,7 +331,7 @@ export async function runRecommendTodayActivity(
 
     // Check Quota
     try {
-      await checkQuota(userId, 'activity_recommendation')
+      if (!saved) await checkQuota(userId, 'activity_recommendation')
     } catch (quotaError: any) {
       if (quotaError.statusCode === 429) {
         logger.warn('Activity recommendation quota exceeded', { userId, recommendationId })
@@ -290,16 +362,18 @@ export async function runRecommendTodayActivity(
         dob: true,
         sex: true,
         language: true,
+        uiLanguage: true,
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
         aiConsentGranted: true,
-        distanceUnits: true
+        distanceUnits: true,
+        temperatureUnits: true
       }
     })
 
     const userTimezone = user?.timezone || 'UTC'
     const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, userTimezone)
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
       weight: user?.weight,
       weightSourceMode: user?.weightSourceMode,
@@ -326,6 +400,10 @@ export async function runRecommendTodayActivity(
       logger.log('EXIT: The day of the email is over.', { userId, emailForDay })
       return { success: true, skipped: true, reason: 'EMAIL_DAY_OVER' }
     }
+    if (run && run.day !== formatDateUTC(effectiveDate, 'yyyy-MM-dd')) {
+      logger.log('EXIT: The day of the automatic run is over.', { userId, day: run.day })
+      return { success: true, skipped: true, reason: 'DAY_OVER' }
+    }
     const payloadDateObj = new Date(payloadDate)
 
     logger.log('Timezone Context', {
@@ -349,6 +427,98 @@ export async function runRecommendTodayActivity(
 
     // Use effectiveDate for all subsequent queries
     const today = effectiveDate
+
+    /** Tells the athlete. Repeating it for the same recommendation does no harm. */
+    const announce = async (
+      recommendation: { id: string; reasoning: string },
+      decisionLabel: string
+    ) => {
+      if (source === 'AUTOMATIC') {
+        if (getUserLocalDate(userTimezone).getTime() !== today.getTime()) {
+          logger.log('Not announced: its day is over.', { recommendationId: recommendation.id })
+          return
+        }
+        try {
+          // The newer one is announced instead, or the athlete is waiting for it.
+          if (run && (await renewIfChangedDuringRun(userId, run, emailForDay))) return
+        } catch (error) {
+          logger.warn('Failed to look for data that arrived during the run', { userId, error })
+        }
+      }
+
+      // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
+      const {
+        ready: title,
+        label,
+        lang
+      } = dailyRecommendationCopy(dailyRecommendationLocale(user), decisionLabel)
+      const day = new Intl.DateTimeFormat(lang, {
+        timeZone: 'UTC',
+        month: 'long',
+        day: 'numeric'
+      }).format(today)
+      const notice = {
+        title,
+        // Its link opens the advice of the day on which it is read.
+        message: `${day}: ${label}`,
+        icon: 'i-lucide-zap',
+        link: '/today'
+      }
+      const event = recommendationEvent(today)
+      try {
+        const isNew =
+          source === 'AUTOMATIC' && !(await wasNotifiedToday(userId, today, recommendation.id))
+        const notification = isNew
+          ? await createUserNotification(userId, notice, event).catch((error) => {
+              if (error?.code === 'P2002') return null
+              throw error
+            })
+          : null
+        if (notification) {
+          await sendExpoPushToUser(userId, {
+            title,
+            body: label,
+            type: 'RECOMMENDATION_READY',
+            path: '/today',
+            notificationId: notification.id,
+            extra: { recommendationId: recommendation.id }
+          })
+        } else if (await isLatestAdvice(userId, today, recommendation.id)) {
+          await updateUnreadNotification(userId, event, notice)
+        }
+      } catch (error) {
+        logger.warn('Failed to notify about recommendation', {
+          recommendationId: recommendation.id,
+          error
+        })
+      }
+
+      await emailNewRecommendation({
+        userId,
+        today,
+        eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
+        decision: decisionLabel,
+        reasoning: recommendation.reasoning,
+        source,
+        timezone: userTimezone,
+        preferences: emailPrefs,
+        emailForDay
+      })
+    }
+
+    if (saved) {
+      const { guardrails } = (saved.analysisJson ?? {}) as {
+        guardrails?: { plannedWorkoutCandidateCount?: number }
+      }
+      await announce(
+        saved,
+        getDecisionLabel(saved.recommendation, !!guardrails?.plannedWorkoutCandidateCount)
+      )
+      return SUPERSEDED_RUN_RESULT
+    }
+
+    // Before the data is read, so that no change of it goes unnoticed.
+    const readAt = run ? await noteRunInputs(userId, run) : undefined
 
     // `today` is a calendar date (UTC midnight), not an instant: take its local day bounds.
     const recentWorkoutsStartDate = getStartOfLocalDateUTC(
@@ -383,7 +553,8 @@ export async function runRecommendTodayActivity(
           date: today,
           ...OPEN_PLANNED_WORKOUT_WHERE
         },
-        orderBy: { tss: 'desc' } // Prioritize hardest workout
+        // Prioritize hardest workout; one without a load is not known to be hard.
+        orderBy: { tss: { sort: 'desc', nulls: 'last' } }
       }),
 
       // Today's recovery metrics from Wellness table (WHOOP, Intervals.icu, etc.)
@@ -427,7 +598,8 @@ export async function runRecommendTodayActivity(
           description: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: { where: { userId }, select: { subType: true, date: true, endDate: true } }
         }
       }),
 
@@ -447,6 +619,7 @@ export async function runRecommendTodayActivity(
           title: true,
           type: true,
           tss: true,
+          durationSec: true,
           description: true
         }
       }),
@@ -492,7 +665,7 @@ export async function runRecommendTodayActivity(
       sportSettingsRepository.getByUserId(userId),
 
       // Today's Training Availability
-      availabilityRepository.getForDay(userId, today.getDay()),
+      availabilityRepository.getForDay(userId, today.getUTCDay()),
 
       // Full weekly training availability (for forward-looking guidance)
       availabilityRepository.getFullSchedule(userId),
@@ -500,12 +673,11 @@ export async function runRecommendTodayActivity(
       wellnessRepository.getForUser(userId, {
         startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
         endDate: today,
-        where: {
-          lastSource: 'fitbit'
-        },
         select: {
           date: true,
-          hrv: true
+          hrv: true,
+          lastSource: true,
+          history: true
         },
         orderBy: { date: 'desc' }
       }),
@@ -517,7 +689,8 @@ export async function runRecommendTodayActivity(
 
       getWellnessEventOverlaysForUser(userId, {
         startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
-        endDate: today
+        endDate: today,
+        loggedEventsTimezone: userTimezone
       })
     ])
     const activeGoals = filterGoalsForContext(
@@ -525,6 +698,7 @@ export async function runRecommendTodayActivity(
       userTimezone,
       today
     )
+    const goalRaceTypes = activeGoals.flatMap(raceTypesOfGoal)
 
     // Identify primary workout for linking (DB only allows 1:1) and logic fallback
     const primaryPlannedWorkout = plannedWorkouts[0] || null
@@ -572,6 +746,16 @@ export async function runRecommendTodayActivity(
         }
         // We continue without the analysis rather than failing the whole recommendation
       }
+
+      if (enrichedTodayMetric === todayMetric) {
+        // The values may have been corrected meanwhile, which also drops their analysis. An
+        // unfinished status means that a stored analysis is about earlier values.
+        const latest = await wellnessRepository.getByDate(userId, today)
+        enrichedTodayMetric =
+          latest && latest.aiAnalysisStatus !== 'COMPLETED'
+            ? { ...latest, aiAnalysisJson: null }
+            : latest
+      }
     }
 
     if (enrichedTodayMetric) {
@@ -594,13 +778,16 @@ export async function runRecommendTodayActivity(
 
     // Calculate Projected PMC Trends
     // The current values cover today's completed workouts; the projection also needs the open ones.
-    const endOfToday = addOpenLoad(currentFitness, plannedWorkouts)
+    const endOfToday = addOpenLoad(
+      currentFitness,
+      plannedWorkouts.map((w) => ({ tss: plannedTss(w) }))
+    )
     const projectedMetrics = calculateProjectedPMC(
       new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
       endOfToday.ctl,
       endOfToday.atl,
-      futureWorkouts
+      futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
     )
 
     // Calculate local time context
@@ -721,7 +908,7 @@ UPCOMING EVENTS (Next 14 Days):
 ${upcomingEvents
   .map(
     (e) =>
-      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - Priority: ${e.priority || 'B'}${eventDayCount(e) > 1 ? ` - ${describeEventDates(e)}` : ''}`
+      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - ${describeRacePriority(e.priority)}${eventDayCount(e) > 1 ? ` - ${describeEventDates(e)}` : ''}`
   )
   .join('\n')}
 ${multiDayEventGuidance(upcomingEvents)}
@@ -741,7 +928,8 @@ ${futureWorkouts
 
     // Build Projected Metrics Context
     let metricsContext = ''
-    if (projectedMetrics.length > 0) {
+    // Without any training on record it would start from a fitness of zero, which is not known.
+    if (projectedMetrics.length > 0 && currentFitness.day !== null) {
       metricsContext = `
 PROJECTED FITNESS TRENDS (Next 14 Days based on plan):
 ${projectedMetrics
@@ -753,40 +941,21 @@ ${projectedMetrics
 `
     }
 
-    // Build zone definitions based on today's activity type
+    // Build zone definitions for the sport of each of today's sessions
     let zoneDefinitions = ''
-    let activeProfile = sportSettings.find((s: any) => s.isDefault)
-    if (primaryPlannedWorkout?.type) {
-      const matchingTypes = sportProfileTypes(primaryPlannedWorkout.type)
-      const match = sportSettings.find(
-        (s: any) => !s.isDefault && s.types.some((type: string) => matchingTypes.includes(type))
-      )
-      if (match) activeProfile = match
-    }
-
-    if (activeProfile) {
-      zoneDefinitions += `**Applicable Zones for ${primaryPlannedWorkout?.type || 'Today'} (Profile: ${activeProfile.name}):**\n`
-
-      if (activeProfile.hrZones && Array.isArray(activeProfile.hrZones)) {
-        zoneDefinitions += '*Heart Rate Zones:*\n'
-        activeProfile.hrZones.forEach((z: any) => {
-          zoneDefinitions += `- ${z.name}: ${z.min}-${z.max} bpm\n`
-        })
-      }
-
-      if (activeProfile.powerZones && Array.isArray(activeProfile.powerZones)) {
-        zoneDefinitions += '*Power Zones:*\n'
-        activeProfile.powerZones.forEach((z: any) => {
-          zoneDefinitions += `- ${z.name}: ${z.min}-${z.max} Watts\n`
-        })
-      }
-
-      if (activeProfile.lthr) {
-        zoneDefinitions += `\n**Reference LTHR:** ${activeProfile.lthr} bpm\n`
-      }
-      if (activeProfile.ftp) {
-        zoneDefinitions += `**Reference FTP:** ${activeProfile.ftp} Watts\n`
-      }
+    const todayTypes = [...new Set(plannedWorkouts.map((w) => w.type).filter(Boolean))]
+    for (const type of todayTypes.length > 0 ? todayTypes : [null]) {
+      const profile: any = findSportProfile<any>(sportSettings, type)
+      if (!profile) continue
+      const general = profile.ftp || user?.ftp
+      const ftp = type ? await findShownFtp(userId, { date: today, type }, general) : profile.ftp
+      zoneDefinitions += `**Applicable Zones for ${type || 'Today'} (Profile: ${profile.name}):**\n`
+      zoneDefinitions += formatSportZones(profile, {
+        type,
+        ftp,
+        distanceUnits: user?.distanceUnits
+      })
+      zoneDefinitions += '\n'
     }
 
     // Build Wellness Analysis Context
@@ -797,18 +966,20 @@ ${projectedMetrics
 TODAY'S WELLNESS ANALYSIS (AI Generated):
 - Status: ${analysis.status ? analysis.status.toUpperCase() : 'Unknown'}
 - Summary: ${analysis.executive_summary || 'N/A'}
-${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description} (${r.priority})`).join('\n') : ''}
+${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description}${r.type ? ` (${r.type})` : ''}`).join('\n') : ''}
 `
     }
 
     const priorHrvValues = recentWellness
-      .filter((metric) => metric.date.getTime() < today.getTime())
+      .filter((metric) => metric.date.getTime() < today.getTime() && hasFitbitHrv(metric))
       .map((metric) => metric.hrv)
 
     const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
       lastSource: enrichedTodayMetric?.lastSource,
+      history: enrichedTodayMetric?.history,
+      rawJson: enrichedTodayMetric?.rawJson,
       hrv: enrichedTodayMetric?.hrv,
-      sleepHours: enrichedTodayMetric?.sleepHours,
+      sleepHours: toSleepHours(enrichedTodayMetric?.sleepHours, enrichedTodayMetric?.sleepSecs),
       sleepQuality: enrichedTodayMetric?.sleepQuality,
       sleepScore: enrichedTodayMetric?.sleepScore,
       atl: currentFitness?.atl,
@@ -874,6 +1045,26 @@ ${
 `
       : ''
 
+    // Food advice can turn up anywhere in the answer, so the whole prompt is bound by these
+    const dietarySettings = await nutritionSettingsRepository.getByUserId(userId)
+    const dietaryValues = dietaryConstraintValues(dietarySettings)
+    const dietaryContext = dietaryValues.length
+      ? `
+DIETARY RESTRICTIONS (MUST FOLLOW in every part of your answer):
+- Dietary Profile: ${dietarySettings?.dietaryProfile?.join(', ') || 'None'}
+- Allergies: ${dietarySettings?.foodAllergies?.join(', ') || 'None'}
+- Intolerances: ${dietarySettings?.foodIntolerances?.join(', ') || 'None'}
+- Exclusions: ${dietarySettings?.lifestyleExclusions?.join(', ') || 'None'}
+Never suggest a food or ingredient that breaks them. The food examples in these instructions never override them.
+`
+      : ''
+    const bedtimeProtein = ['Casein', 'Cottage Cheese'].filter(
+      (food) => !namesExcludedFood([food], dietaryValues)
+    )
+    const bedtimeExamples = bedtimeProtein.length
+      ? `like ${bedtimeProtein.join(' or ')}`
+      : 'from a source that fits the dietary restrictions'
+
     // Build focused recommendations context
     let focusedRecsContext = ''
     if (focusedRecommendations && focusedRecommendations.length > 0) {
@@ -902,10 +1093,14 @@ ${focusedRecommendations.map((r) => `- [${r.priority.toUpperCase()}] ${r.title}:
     // Build current fitness context
     const currentStatusContext = `
 CURRENT ATHLETE STATUS (Source of Truth):
-- Chronic Training Load (CTL/Fitness): ${currentFitness.ctl.toFixed(1)}
+${
+  currentFitness.day === null
+    ? NO_TRAINING_HISTORY
+    : `- Chronic Training Load (CTL/Fitness): ${currentFitness.ctl.toFixed(1)}
 - Acute Training Load (ATL/Fatigue): ${currentFitness.atl.toFixed(1)}
 - Training Stress Balance (TSB/Form): ${currentFitness.tsb.toFixed(1)} (${currentFitness.formStatus.status})
-- Status Description: ${currentFitness.formStatus.description}
+- Status Description: ${currentFitness.formStatus.description}`
+}
 - Metrics Last Updated: ${currentFitness.lastUpdated ? formatUserDate(currentFitness.lastUpdated, userTimezone, 'MMM dd, HH:mm') : 'Unknown'}
 `
 
@@ -923,13 +1118,14 @@ ${currentStatusContext}
 
 ATHLETE IDENTITY:
 ${formatAthleteIdentity(aiSettings)}
-
+${aiSettings.aiContext ? `\nUSER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${aiSettings.aiContext}\n` : ''}
 ${athleteContext}
 ${planContext}
 ${availabilityContext}
 ${weeklyAvailabilityContext}
 ${focusedRecsContext}
 
+${dietaryContext}
 TODAY'S PLANNED WORKOUT(S):
 ${
   plannedWorkouts.length > 0
@@ -937,6 +1133,7 @@ ${
         .map(
           (pw, i) => `
 WORKOUT ${i + 1}${i === 0 ? ' (Primary)' : ''}:
+- ID: ${pw.id}
 - Title: ${pw.title}
 - Duration: ${pw.durationSec ? Math.round(pw.durationSec / 60) : 'Unknown'} minutes
 - TSS: ${pw.tss || 'Unknown'}
@@ -963,7 +1160,7 @@ ${
 - HRV (rMSSD): ${enrichedTodayMetric.hrv ?? 'Unknown'} ms
 - HRV (SDNN): ${enrichedTodayMetric.hrvSdnn ?? 'Unknown'} ms
 - Resting HR: ${enrichedTodayMetric.restingHr ?? 'Unknown'} bpm
-- Sleep: ${enrichedTodayMetric.sleepHours?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
+- Sleep: ${toSleepHours(enrichedTodayMetric.sleepHours, enrichedTodayMetric.sleepSecs)?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
 ${enrichedTodayMetric.spO2 ? `- SpO2: ${enrichedTodayMetric.spO2}%` : ''}
 - Subjective:
   * Stress: ${enrichedTodayMetric.stress ? enrichedTodayMetric.stress + '/10' : 'N/A'} (${getStressLabel(enrichedTodayMetric.stress)})
@@ -987,10 +1184,10 @@ ${mealTargetContextText}
 ${checkinsSummary}
 
 TODAY'S COMPLETED TRAINING:
-${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits) : 'None so far'}
+${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'None so far'}
 
 RECENT TRAINING (Last 7 days):
-${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits) : 'No recent workouts'}
+${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'No recent workouts'}
 
 ${
   userFeedback
@@ -1019,7 +1216,7 @@ When suggesting modifications (e.g. "Ride in Zone 2"), target ONLY the user's de
 TASK:
 ${
   primaryPlannedWorkout
-    ? "Analyze whether the athlete should proceed with today's planned workout or modify it"
+    ? "Return planned_workout.id exactly as listed for the workout you are discussing. Analyze whether the athlete should proceed with today's planned workout or modify it"
     : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
 } based on their current recovery state, recent training load, AND FUTURE PLANS. 
 
@@ -1046,7 +1243,7 @@ DECISION CRITERIA:
 - **Completed Training**: If user already trained today, recommend REST or mark as complete.
 
 **NUTRITION & RECOVERY SENSOR (Hunger Sensor)**:
-- If Sleep Score < 60% OR HRV Balance is "Low", explicitly recommend: "Consider 30-40g of slow-digesting protein (like Casein or Cottage Cheese) before bed tonight to aid overnight repair."
+- If Sleep Score < 60% OR HRV Balance is "Low", explicitly recommend: "Consider 30-40g of slow-digesting protein (${bedtimeExamples}) before bed tonight to aid overnight repair."
 - If Training Load > 100 TSS yesterday, recommend "Ensure you hit your carb targets to refill glycogen stores."
 
 **MEAL RECOMMENDATION LOGIC**:
@@ -1074,7 +1271,7 @@ Absorption Profile Matrix for your guidance:
 Include this advice in your reasoning.${
       upcomingEvents.some((e) => e.subType === 'Social Ride') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('social ride')) ||
-      activeGoals.some((g) => g.eventType === 'Social Ride')
+      goalRaceTypes.includes('Social Ride')
         ? '\n\n**Social Ride**: Prioritize "Mental Freshness" and "Aerobic Base" over "Intensity". Recommend low-intensity, community-focused rides.'
         : ''
     }${
@@ -1084,31 +1281,31 @@ Include this advice in your reasoning.${
           w.title?.toLowerCase().includes('cyclotour') ||
           w.title?.toLowerCase().includes('toertocht')
       ) ||
-      activeGoals.some((g) => g.eventType === 'Cyclotour')
+      goalRaceTypes.includes('Cyclotour')
         ? '\n\n**Cyclotour (Toertocht)**: Treat these as "Priority B or C" events. They require a mini-taper (2-3 days leading up) and a focused fueling plan due to their long duration, even if they aren\'t competitive races.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Criterium') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('criterium')) ||
-      activeGoals.some((g) => g.eventType === 'Criterium')
+      goalRaceTypes.includes('Criterium')
         ? '\n\n**Criterium**: Prioritize anaerobic capacity, high-intensity intervals (VO2 Max), and repeated sprint efforts. Focus on repeatability.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Time Trial') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('time trial')) ||
-      activeGoals.some((g) => g.eventType === 'Time Trial')
+      goalRaceTypes.includes('Time Trial')
         ? '\n\n**Time Trial**: Focus on sustained threshold power (FTP), steady-state intervals, and pacing discipline.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Road Race') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('road race')) ||
-      activeGoals.some((g) => g.eventType === 'Road Race')
+      goalRaceTypes.includes('Road Race')
         ? '\n\n**Road Race**: Emphasize aerobic volume, sweet spot endurance, and the ability to handle repeatable surges.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Gran Fondo') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('gran fondo')) ||
-      activeGoals.some((g) => g.eventType === 'Gran Fondo')
+      goalRaceTypes.includes('Gran Fondo')
         ? '\n\n**Gran Fondo**: Prioritize muscular endurance (low cadence work), long climbs, and overall aerobic durability.'
         : ''
     }
@@ -1121,32 +1318,82 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     // Generate recommendation
     const generated = await generateStructuredAnalysis<RecommendationAnalysis>(
       prompt,
-      primaryPlannedWorkout ? recommendationSchema : unplannedRecommendationSchema,
+      primaryPlannedWorkout
+        ? plannedRecommendationSchema(plannedWorkouts.map((w) => w.id))
+        : unplannedRecommendationSchema,
       aiSettings.aiModelPreference, // Use user preference
       {
         userId,
         operation: 'activity_recommendation',
         counted,
         entityType: 'ActivityRecommendation',
-        entityId: recommendationId
+        entityId: recommendationId ?? run?.id,
+        onUsageLogged: (id) => {
+          if (counted) usageId = id
+        }
       }
     )
+
+    // Another attempt may bring a usable answer; this one gives its allowance back.
+    if (typeof generated.reasoning !== 'string' || !generated.reasoning.trim()) {
+      throw new Error('The AI answered without any advice')
+    }
 
     const analysis: RecommendationAnalysis = primaryPlannedWorkout
       ? generated
       : withoutPlannedWorkout(generated)
+    const target =
+      plannedWorkouts.find((w) => w.id === analysis.planned_workout?.id) ??
+      (plannedWorkouts.length === 1 ||
+      (analysis.recommendation === 'rest' && !analysis.planned_workout?.id)
+        ? primaryPlannedWorkout
+        : null)
+    if (target) {
+      if (analysis.recommendation === 'rest' && !analysis.suggested_modifications) {
+        analysis.suggested_modifications = {
+          action: 'rest',
+          new_type: 'Rest',
+          new_title: dailyRecommendationCopy(dailyRecommendationLocale(user), 'REST').label,
+          new_duration_min: 0,
+          new_tss: 0,
+          zone_adjustments: '',
+          description: analysis.reasoning
+        }
+      }
+      analysis.planned_workout = {
+        id: target.id,
+        original_title: target.title,
+        original_tss: target.tss ?? 0,
+        original_duration_min: Math.round((target.durationSec ?? 0) / 60)
+      }
+    } else if (plannedWorkouts.length) {
+      delete analysis.planned_workout
+      delete analysis.suggested_modifications
+    }
+    const meal = analysis.meal_recommendation
+    if (meal && namesExcludedFood([meal.item, meal.reasoning], dietaryValues)) {
+      delete analysis.meal_recommendation
+    } else if (meal && mealTargetContext?.nextFuelingWindow) {
+      // Lets the feed drop the advice once another window is next
+      meal.windowType = mealTargetContext.nextFuelingWindow.type
+      meal.windowKey = mealTargetContext.nextFuelingWindow.windowKey
+    }
+
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
-    // The planned workout may have been deleted while the model ran (CW-1062)
-    const linkedWorkout = primaryPlannedWorkout?.id
-      ? await prisma.plannedWorkout.findFirst({
-          where: { id: primaryPlannedWorkout.id, userId },
-          select: { id: true }
-        })
-      : null
-    const plannedWorkoutLink = linkedWorkout ? { connect: { id: linkedWorkout.id } } : undefined
+    // The session may have been moved, done, changed or deleted while the model ran. The advice and its
+    // reasoning are then about the old one, so the next attempt starts from the new plan.
+    if (target) {
+      const current = await prisma.plannedWorkout.findFirst({
+        where: { id: target.id, userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE }
+      })
+      if (!current || isTargetChanged(current, buildRecommendationTargetSnapshot(target)!)) {
+        throw new Error('The planned workout changed while the advice was generated')
+      }
+    }
+    const plannedWorkoutLink = target ? { connect: { id: target.id } } : undefined
 
     // Update or create the recommendation
     let recommendation
@@ -1157,6 +1404,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         logger.warn('Recommendation was deleted during generation, skipping update', {
           recommendationId
         })
+        await releaseUsage()
         return { success: true, skipped: true, reason: 'RECOMMENDATION_DELETED' }
       }
 
@@ -1167,7 +1415,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reasoning: analysis.reasoning,
         analysisJson: attachRecommendationGuardrails(
           analysis as any,
-          primaryPlannedWorkout,
+          target,
           plannedWorkouts
         ) as any,
         plannedWorkout: plannedWorkoutLink,
@@ -1177,6 +1425,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     } else {
       // Fallback: create new recommendation if no ID provided
       recommendation = await activityRecommendationRepository.create({
+        ...(run && { id: run.id, createdAt: readAt }),
         user: { connect: { id: userId } },
         date: today,
         recommendation: analysis.recommendation,
@@ -1184,7 +1433,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reasoning: analysis.reasoning,
         analysisJson: attachRecommendationGuardrails(
           analysis as any,
-          primaryPlannedWorkout,
+          target,
           plannedWorkouts
         ) as any,
         plannedWorkout: plannedWorkoutLink,
@@ -1193,51 +1442,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       })
     }
 
+    usageId = undefined
     logger.log('Recommendation saved', {
       recommendationId: recommendation.id,
       decision: analysis.recommendation
     })
 
-    // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
-    if (source === 'AUTOMATIC') {
-      const pushTitle = READY_TITLE
-      const pushBody = `Coach Watts suggests: ${decisionLabel}`
-      try {
-        if (!(await wasNotifiedToday(userId, today, userTimezone, recommendation.id))) {
-          const notification = await createUserNotification(userId, {
-            title: pushTitle,
-            message: pushBody,
-            icon: 'i-lucide-zap',
-            link: '/today'
-          })
-          await sendExpoPushToUser(userId, {
-            title: pushTitle,
-            body: pushBody,
-            type: 'RECOMMENDATION_READY',
-            path: '/today',
-            notificationId: notification.id,
-            extra: { recommendationId: recommendation.id }
-          })
-        }
-      } catch (pushError) {
-        logger.warn('Failed to notify mobile about recommendation', {
-          recommendationId: recommendation.id,
-          error: pushError
-        })
-      }
-    }
-
-    await emailNewRecommendation({
-      userId,
-      today,
-      eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
-      decision: decisionLabel,
-      reasoning: analysis.reasoning,
-      source,
-      timezone: userTimezone,
-      preferences: emailPrefs,
-      emailForDay
-    })
+    await announce({ id: recommendation.id, reasoning: analysis.reasoning }, decisionLabel)
 
     return {
       success: true,
@@ -1250,6 +1461,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       recommendationId,
       error
     })
+    await releaseUsage()
+    // Another worker took this job over and was faster.
+    if (run && error?.code === 'P2002') return SUPERSEDED_RUN_RESULT
 
     if (recommendationId && !willRetryTask(error, context)) {
       // The card shows `reasoning`, so the raw error stays in the log.
@@ -1291,6 +1505,7 @@ export const recommendTodayActivityTask = task({
       source?: 'AUTOMATIC' | 'MANUAL'
       emailForDay?: string
       isRenewal?: boolean
+      run?: AutomaticRun
     },
     context
   ) => {

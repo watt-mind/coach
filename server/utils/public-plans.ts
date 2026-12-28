@@ -5,9 +5,10 @@ import {
   PLAN_VISIBILITY_OPTIONS,
   PLAN_VOLUME_BAND_OPTIONS,
   PUBLIC_PLAN_ACCESS_MODE_OPTIONS,
-  normalizePlanAccessState,
-  normalizePlanVisibility,
-  slugifyPublicName
+  missingPublicationFields,
+  reservedPlanSlugs,
+  slugifyPublicName,
+  type PlanPublicationField
 } from '../../shared/public-plans'
 
 export const publicSocialLinksSchema = z
@@ -78,54 +79,42 @@ export function normalizePublicPlanSlug(value?: string | null, fallbackName?: st
   return slug || null
 }
 
-export function validatePublicationState(input: {
-  visibility?: string | null
-  accessState?: string | null
-  slug?: string | null
-  publicDescription?: string | null
-  primarySport?: string | null
-  skillLevel?: string | null
-  sampleWeekIds?: string[]
-}) {
-  const visibility = normalizePlanVisibility(input.visibility)
-  const accessState = normalizePlanAccessState(input.accessState)
+/** The slug itself, or with the first number behind it that no other plan has. */
+export function firstFreePlanSlug(slug: string, takenSlugs: Iterable<string | null>) {
+  const taken = new Set(takenSlugs)
+  let candidate = slug
+  for (let number = 2; taken.has(candidate) || reservedPlanSlugs.has(candidate); number += 1) {
+    const suffix = `-${number}`
+    candidate = `${slug.slice(0, 80 - suffix.length)}${suffix}`
+  }
+  return candidate
+}
 
-  if (visibility === 'PRIVATE') return
+const PUBLICATION_FIELD_NAMES: Record<PlanPublicationField, string> = {
+  accessState: 'free or restricted access',
+  slug: 'page address',
+  primarySport: 'primary sport',
+  skillLevel: 'skill level',
+  publicDescription: 'public description',
+  sampleWeekIds: 'at least one sample week'
+}
 
-  if (!input.slug) {
+/** `missing` in the error's data holds the fields, for apps that mark or translate them. */
+export function validatePublicationState(input: Parameters<typeof missingPublicationFields>[0]) {
+  const missing = missingPublicationFields(input)
+  if (missing.length === 0) return
+  if (missing.length === 1 && missing[0] === 'accessState') {
     throw createError({
       statusCode: 400,
-      message: 'Public plans require a slug.'
+      message: 'Choose free or restricted access for a public plan.'
     })
   }
-
-  if (!input.publicDescription?.trim()) {
-    throw createError({
-      statusCode: 400,
-      message: 'Public plans require a public description.'
-    })
-  }
-
-  if (!input.primarySport?.trim()) {
-    throw createError({
-      statusCode: 400,
-      message: 'Public plans require a primary sport.'
-    })
-  }
-
-  if (!input.skillLevel?.trim()) {
-    throw createError({
-      statusCode: 400,
-      message: 'Public plans require a skill level.'
-    })
-  }
-
-  if (accessState === 'RESTRICTED' && (!input.sampleWeekIds || input.sampleWeekIds.length === 0)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Restricted public plans require at least one sample week.'
-    })
-  }
+  const names = missing.map((field) => PUBLICATION_FIELD_NAMES[field]).join(', ')
+  throw createError({
+    statusCode: 400,
+    message: `Still missing for a public plan: ${names}.`,
+    data: { missing }
+  })
 }
 
 export function resolveShareTokenAccessMode(value?: string | null) {

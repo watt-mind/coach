@@ -1,0 +1,189 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { computed } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import PlannedWorkoutModal from '../../../../app/components/PlannedWorkoutModal.vue'
+
+const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: addToast }))
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
+}))
+
+const planned = (id: string, date: string) => ({
+  id,
+  title: 'Run',
+  type: 'Run',
+  date: `${date}T00:00:00.000Z`,
+  startTime: '07:00'
+})
+const mountModal = () =>
+  mountSuspended(PlannedWorkoutModal, {
+    shallow: true,
+    props: { modelValue: true, plannedWorkout: planned('w1', '2026-12-28') }
+  })
+
+describe('planned workout modal (CW-1410)', () => {
+  beforeEach(() => addToast.mockClear())
+  afterEach(() => vi.unstubAllGlobals())
+
+  const saveTime = async (fetch: any) => {
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    vm.openTimeModal()
+    vm.timeForm.startTime = '09:00'
+    await vm.submitTime()
+    return wrapper
+  }
+
+  it('sends the schedule it was opened with', async () => {
+    const fetch = vi.fn().mockResolvedValue({ syncStatus: 'synced' })
+    await saveTime(fetch)
+    const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
+    expect(patch![1].body).toEqual({
+      date: '2026-12-28',
+      startTime: '09:00',
+      sourceDate: '2026-12-28',
+      sourceStartTime: '07:00'
+    })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
+  })
+
+  it.each([
+    [false, 'toast_schedule_pending_desc'],
+    [true, 'toast_schedule_conflict_desc']
+  ])('warns when Intervals.icu does not have it yet (conflict: %s)', async (syncConflict, text) => {
+    await saveTime(vi.fn().mockResolvedValue({ syncStatus: 'pending', workout: { syncConflict } }))
+    expect(addToast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ color: 'warning', description: text })
+    )
+  })
+
+  it('takes back a workout that was marked as done, unless an activity completes it', async () => {
+    const fetch = vi.fn().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal()
+    await (wrapper.vm as any).undoCompletion()
+    expect(fetch).toHaveBeenCalledWith('/api/planned-workouts/w1/reopen', { method: 'POST' })
+    expect(wrapper.emitted('completed')).toEqual([['w1']])
+  })
+
+  it('knows a workout of a future day', async () => {
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    await wrapper.setProps({ plannedWorkout: planned('w1', '2999-01-01') })
+    expect(vm.isOnFutureDay).toBe(true)
+    await wrapper.setProps({ plannedWorkout: planned('w1', '2020-01-01') })
+    expect(vm.isOnFutureDay).toBe(false)
+  })
+
+  it('can be marked as done once its day has come, while it stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-30T23:59:50Z'))
+    try {
+      const wrapper = await mountModal()
+      const vm = wrapper.vm as any
+      await wrapper.setProps({ plannedWorkout: planned('w1', '2026-12-31') })
+      expect(vm.isOnFutureDay).toBe(true)
+
+      // Past midnight in every timezone
+      await vi.advanceTimersByTimeAsync(26 * 3_600_000)
+      expect(vm.isOnFutureDay).toBe(false)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refreshes and closes an outdated view', async () => {
+    const outdated = Object.assign(new Error('409'), { statusCode: 409 })
+    const wrapper = await saveTime(
+      vi.fn(async (_url: string, options?: any) => {
+        if (options?.method === 'PATCH') throw outdated
+        return {}
+      })
+    )
+    expect(wrapper.emitted('completed')).toEqual([['w1']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('keeps the activities of the shown day when those of another arrive late', async () => {
+    const answers: Record<string, (value: unknown) => void> = {}
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) => new Promise((resolve) => (answers[url.split('date=')[1]!] = resolve)))
+    )
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    void vm.fetchAvailableWorkouts()
+    await wrapper.setProps({ plannedWorkout: planned('w2', '2026-12-29') })
+    void vm.fetchAvailableWorkouts()
+
+    answers['2026-12-28']!([{ id: 'other day' }])
+    await flushPromises()
+    expect(vm.availableWorkouts).toEqual([])
+    expect(vm.loadingWorkouts).toBe(true)
+
+    answers['2026-12-29']!([{ id: 'ride' }])
+    await flushPromises()
+    expect(vm.availableWorkouts).toEqual([{ id: 'ride' }])
+  })
+})
+
+describe('note dialogs', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('saves the title and text of a note and speaks of a note', async () => {
+    addToast.mockClear()
+    const fetch = vi.fn().mockResolvedValue({ syncStatus: 'local' })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      shallow: true,
+      props: {
+        modelValue: true,
+        endpointBase: '/api/coaching/athletes/a1/planned-workouts',
+        plannedWorkout: { ...planned('n1', '2026-12-28'), type: 'Note', description: 'Old' }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.openNoteModal()
+    expect(vm.noteForm).toEqual({ title: 'Run', description: 'Old' })
+    vm.noteForm.title = '  '
+    await vm.saveNote()
+    expect(fetch.mock.calls.filter(([, options]) => options?.method)).toEqual([])
+
+    Object.assign(vm.noteForm, { title: ' Travel ', description: '' })
+    await vm.saveNote()
+    expect(fetch).toHaveBeenCalledWith('/api/coaching/athletes/a1/planned-workouts/n1', {
+      method: 'PATCH',
+      body: { title: 'Travel', description: '' }
+    })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'modal_note_saved' }))
+    expect(wrapper.emitted('completed')).toEqual([['n1']])
+    expect(wrapper.html()).toContain('modal_note_delete_desc')
+    expect(wrapper.html()).not.toContain('modal_delete_desc')
+  })
+})
+
+describe('planned workout modal activity lookup', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tells a failed lookup from a day without workouts, and tries again', async () => {
+    let offline = true
+    vi.stubGlobal('$fetch', async () => {
+      if (offline) throw new Error('offline')
+      return []
+    })
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    await vm.fetchAvailableWorkouts()
+    expect(vm.workoutsFailed).toBe(true)
+
+    offline = false
+    await vm.fetchAvailableWorkouts()
+    expect(vm.workoutsFailed).toBe(false)
+  })
+})

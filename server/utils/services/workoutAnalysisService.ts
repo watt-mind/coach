@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../plan-leg'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from '../db'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
@@ -8,7 +9,7 @@ import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
 import { publishWorkoutSummaryToIntervals } from './workout-summary-publish'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
-import { createUserNotification } from '../notifications'
+import { announceWorkoutAnalysis } from '../workout-analysis-notification'
 import { thresholdDetectionService } from './thresholdDetectionService'
 import { pbDetectionService } from './pbDetectionService'
 import { isWorkoutEligibleForAutomaticInsights } from '../automatic-workout-insights'
@@ -19,16 +20,19 @@ import {
   clampAnalysisScore
 } from './workout-analysis-prompt'
 import { generateWorkoutAnalysis } from './workout-analysis-generation'
+import { saveWorkoutAnalysis } from '../workout-analysis-result'
 import { registerTaskHandler } from '../task-registry'
 import { allowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
-  ANALYSIS_RESULT_STATUSES,
+  getClaimableAnalysisStatuses,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
-  SUPERSEDED_RUN_RESULT
+  SUPERSEDED_RUN_RESULT,
+  workoutExists
 } from '../analysis-run'
+import { bodyMetricResolver } from './bodyMetricResolver'
 
 // NOTE: the payload/prompt builders now live in ./workout-analysis-prompt so this
 // service and the Trigger.dev task (trigger/analyze-workout.ts) cannot drift apart
@@ -95,14 +99,22 @@ export async function runWorkoutAnalysis(
     // OUTDATED, and no later write of this run replaces that.
     const claimed = await workoutRepository.updateAnalysis(
       workoutId,
-      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+      isRetryAttempt(context)
+        ? getStartableAnalysisStatuses(context)
+        : getClaimableAnalysisStatuses(source),
       { aiAnalysisStatus: 'PROCESSING' }
     )
-    if (!claimed && isRetryAttempt(context)) {
+    // Only a later attempt of the same job may continue what is PROCESSING. Another queued job
+    // finds the workout claimed or done, and stops before it costs a call to the model.
+    if (!claimed) {
+      if (!isRetryAttempt(context) && !(await workoutExists(workoutId))) {
+        throw new AbortTaskRunError('Workout not found')
+      }
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
 
+    const readAt = new Date()
     const workoutRecord = await prisma.workout.findUnique({
       where: { id: workoutId },
       include: {
@@ -123,7 +135,8 @@ export async function runWorkoutAnalysis(
       throw new AbortTaskRunError('Workout not found')
     }
 
-    const workout = await attachStreamToWorkout(workoutRecord)
+    const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+    const workout = await attachStreamToWorkout(withPlan)
     const timezone = await getUserTimezone(workout.userId)
     const today = getUserLocalDate(timezone)
     const todayLocalDate = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
@@ -134,6 +147,9 @@ export async function runWorkoutAnalysis(
         where: { id: workout.userId },
         select: {
           dob: true,
+          ftp: true,
+          lthr: true,
+          maxHr: true,
           sex: true,
           weight: true,
           weightUnits: true,
@@ -158,12 +174,14 @@ export async function runWorkoutAnalysis(
         take: 5,
         select: {
           timestamp: true,
+          eventType: true,
           category: true,
           severity: true,
           description: true
         }
       })
     ])
+    if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(workout.userId)).value
 
     // A copy that deduplication has hidden gets no analysis of its own
     if (source === 'AUTOMATIC' && workout.isDuplicate) {
@@ -217,12 +235,8 @@ export async function runWorkoutAnalysis(
       throw quotaError
     }
 
-    if (!claimed) {
-      await workoutRepository.updateStatus(workoutId, 'PROCESSING')
-    }
-
     const aiSettings = await getUserAiSettings(workout.userId)
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, timezone)
 
     const sportSettings = await sportSettingsRepository.getForActivityType(
       workout.userId,
@@ -233,13 +247,17 @@ export async function runWorkoutAnalysis(
     // against the same athlete references as the v2 facts below (CW-391).
     const workoutData = buildWorkoutAnalysisData(workout, {
       plannedWorkout: workout.plannedWorkout,
-      sportSettings
+      sportSettings,
+      athlete: user
     })
     const analysisFactsV2 = buildWorkoutAnalysisFactsV2({
       workout,
       sportSettings,
       plannedWorkout: workout.plannedWorkout,
       userProfile: {
+        ftp: user?.ftp,
+        lthr: user?.lthr,
+        maxHr: user?.maxHr,
         weight: user?.weight || null,
         weightUnits: user?.weightUnits || null,
         language: user?.language || null
@@ -268,12 +286,7 @@ export async function runWorkoutAnalysis(
       workout.plannedWorkout,
       analysisFactsV2,
       {
-        symptoms: recentJourneyEvents.map((event) => ({
-          timestamp: event.timestamp,
-          category: event.category,
-          severity: event.severity,
-          description: event.description
-        }))
+        symptoms: recentJourneyEvents
       }
     )
 
@@ -288,14 +301,12 @@ export async function runWorkoutAnalysis(
 
     const markdownAnalysis = convertWorkoutAnalysisToMarkdown(structuredAnalysis)
 
-    const saved = await workoutRepository.updateAnalysis(
-      workoutId,
-      ANALYSIS_RESULT_STATUSES,
+    const saved = await saveWorkoutAnalysis(
+      workout,
+      readAt,
       {
         aiAnalysis: markdownAnalysis,
         aiAnalysisJson: structuredAnalysis as any,
-        aiAnalysisStatus: 'COMPLETED',
-        aiAnalyzedAt: new Date(),
         overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
         technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
         effortScore: clampAnalysisScore(structuredAnalysis.scores?.effort),
@@ -307,7 +318,8 @@ export async function runWorkoutAnalysis(
         pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
         executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
       },
-      source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+      source,
+      workoutRecord.plannedWorkout
     )
     if (!saved) {
       if (source === 'AUTOMATIC') {
@@ -335,18 +347,13 @@ export async function runWorkoutAnalysis(
       // ignore error
     }
 
-    if (source === 'AUTOMATIC') {
-      try {
-        await createUserNotification(workout.userId, {
-          title: 'Workout Analysis Ready',
-          message: `Your workout "${workout.title || 'Untitled workout'}" has a new AI analysis.`,
-          icon: 'i-ph-chart-bar-bold',
-          link: `/activities/${workoutId}`
-        })
-      } catch {
-        // ignore notification error
-      }
+    if (saved === 'OUTDATED') {
+      logger.log('The workout changed during its analysis', { workoutId })
+      // Not announced as a new analysis, here or on the open page
+      return { success: true, skipped: true, reason: 'OUTDATED', workoutId, outdated: true }
     }
+
+    if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout)
 
     try {
       await publishWorkoutSummaryToIntervals(workoutId, workout.userId)

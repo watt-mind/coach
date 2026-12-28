@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { resolveGoalCurrentValue } from '../../../../shared/goal-current-value'
+import {
+  findWeightGoal,
+  getWeeklyMetric,
+  measuresSomethingElse,
+  resolveGoalCurrentValue
+} from '../../../../shared/goal-current-value'
 
 const profile = { weight: 75, ftp: 250 }
 const resolve = (goal: Record<string, unknown>) =>
@@ -30,4 +35,55 @@ describe('resolveGoalCurrentValue', () => {
   it('keeps the stored value when the profile has none', () => {
     expect(resolveGoalCurrentValue({ metric: 'weight_kg', currentValue: 80 }, {})).toBe(80)
   })
+
+  it.each(['COMPLETED', 'ARCHIVED'])('keeps the last value of a goal that is %s', (status) => {
+    expect(resolve({ metric: 'ftp', currentValue: 260, status })).toBe(260)
+  })
+
+  it('takes a weekly commitment from the week, never from the day it was made', () => {
+    const goal = { type: 'CONSISTENCY', metric: 'Workouts', currentValue: 1 }
+    const week = { hours: 2.5, workouts: 0, tss: 120 }
+    expect(resolveGoalCurrentValue(goal, { week })).toBe(0)
+    expect(resolveGoalCurrentValue({ ...goal, metric: 'weekly_hours' }, { week })).toBe(2.5)
+    expect(resolveGoalCurrentValue(goal, {})).toBeNull()
+  })
+})
+
+it('reads only amounts per week as weekly metrics', () => {
+  const metric = (name: string, type = 'CONSISTENCY') => getWeeklyMetric({ type, metric: name })
+  expect(['Hours', 'workouts_per_week', 'TSS'].map((name) => metric(name))).toEqual([
+    'hours',
+    'workouts',
+    'tss'
+  ])
+  expect(['sleep_hours', 'workouts_per_month', 'yoga_sessions'].map((n) => metric(n))).toEqual([
+    null,
+    null,
+    null
+  ])
+  expect(metric('Hours', 'PERFORMANCE')).toBeNull()
+})
+
+it('tells another measure from another spelling', () => {
+  const vo2 = { type: 'PERFORMANCE', title: 'Engine', metric: 'VO2 Max' }
+  const ftp = { ...vo2, metric: 'FTP (Watts)' }
+  expect(measuresSomethingElse(vo2, ftp)).toBe(true)
+  expect(measuresSomethingElse({ ...ftp, metric: 'ftp_watts' }, ftp)).toBe(false)
+  expect(measuresSomethingElse({ ...vo2, metric: null }, ftp)).toBe(false)
+  const watts = { ...vo2, metric: 'watts' }
+  expect(measuresSomethingElse(watts, { ...watts, title: 'Raise FTP' })).toBe(false)
+})
+
+it('takes the target of the weight chart from a weight goal only', () => {
+  const body = { type: 'BODY_COMPOSITION', status: 'ACTIVE' }
+  const weight = { ...body, metric: 'weight_kg', targetValue: 76 }
+  expect(
+    findWeightGoal([
+      { ...body, metric: 'body_fat', targetValue: 15 },
+      { ...weight, targetValue: null },
+      { ...weight, status: 'COMPLETED', targetValue: 80 },
+      weight
+    ])
+  ).toBe(weight)
+  expect(findWeightGoal([{ ...body, metric: 'body_fat', targetValue: 15 }])).toBeNull()
 })

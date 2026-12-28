@@ -4,6 +4,7 @@ import IORedis from 'ioredis'
 import chalk from 'chalk'
 import http from 'http'
 import v8 from 'node:v8'
+import { randomUUID } from 'node:crypto'
 import { WORKER_MAX_OLD_SPACE_SIZE_MB } from './ensure-heap'
 import { acquireExclusiveLock } from '../../server/utils/exclusive-lock'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
@@ -27,6 +28,7 @@ import {
 } from '../../server/utils/realtime-bus'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
+import { recoverInterruptedTelegramReplies } from '../../server/utils/telegram-recovery'
 import { webhookQueue, pingQueue, streamsQueue, mainTaskQueue } from '../../server/utils/queue'
 import { executeRegisteredTask, getRegisteredTaskIds } from '../../server/utils/task-registry'
 import {
@@ -39,15 +41,19 @@ import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import {
   dispatchTask,
+  withTaskSlot,
   formatTaskRunId,
   getRedisBackoff,
   getTaskDriver,
   markUserRedisRunInactive,
   recordUserRedisRun,
-  redisBackoffStrategy
+  redisBackoffStrategy,
+  touchUserRunIndex
 } from '../../server/utils/task-dispatcher'
+import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
+import { releaseRecommendationUsage, releaseReportUsage } from '../../server/utils/quotas/run-usage'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
-import { isAbortTaskError } from '../../server/utils/task-retry'
+import { isAbortTaskError, runWithDeadline } from '../../server/utils/task-retry'
 import { getGeminiErrorTags } from '../../server/utils/gemini-error-tag'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
@@ -55,6 +61,22 @@ import * as Sentry from '@sentry/node'
 import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
 
 const verboseWorkerLogs = process.env.CW_VERBOSE_WORKER_LOGS === '1'
+
+/** The task ids in `CW_DISABLED_SCHEDULES`, a comma-separated list. */
+function getDisabledSchedules(scheduledTasks: LoadedTaskDefinition[]) {
+  const ids = (process.env.CW_DISABLED_SCHEDULES || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  for (const id of ids) {
+    if (scheduledTasks.some((task) => task.id === id)) {
+      console.warn(chalk.yellow(`Schedule ${id} is off (CW_DISABLED_SCHEDULES)`))
+    } else {
+      console.warn(chalk.yellow(`CW_DISABLED_SCHEDULES names an unknown schedule: ${id}`))
+    }
+  }
+  return new Set(ids)
+}
 
 export async function registerScheduledTasks(
   queue: {
@@ -76,7 +98,9 @@ export async function registerScheduledTasks(
   },
   taskDefinitions: LoadedTaskDefinition[]
 ): Promise<number> {
-  const scheduledTasks = taskDefinitions.filter((task) => task.schedule?.cron)
+  const allScheduledTasks = taskDefinitions.filter((task) => task.schedule?.cron)
+  const disabled = getDisabledSchedules(allScheduledTasks)
+  const scheduledTasks = allScheduledTasks.filter((task) => !disabled.has(task.id))
   const desiredSchedulerIds = new Set(
     scheduledTasks.map((definition) => `task-schedule:${definition.id}`)
   )
@@ -399,15 +423,16 @@ export const STRAVA_WEBHOOK_JOB_OPTIONS: JobsOptions = {
   backoff: { type: 'exponential', delay: 5 * 60 * 1000 }
 }
 
-/** A Fitbit job only starts syncs, so it can be repeated soon. */
-const FITBIT_WEBHOOK_JOB_OPTIONS: JobsOptions = {
+/** Retry transient failures quickly while download tokens are still valid. */
+const SHORT_WEBHOOK_RETRY_OPTIONS: JobsOptions = {
   attempts: 5,
   backoff: { type: 'exponential', delay: 30_000 }
 }
 
 const WEBHOOK_RETRY_OPTIONS: Record<string, JobsOptions | undefined> = {
   strava: STRAVA_WEBHOOK_JOB_OPTIONS,
-  fitbit: FITBIT_WEBHOOK_JOB_OPTIONS
+  garmin: SHORT_WEBHOOK_RETRY_OPTIONS,
+  intervals: SHORT_WEBHOOK_RETRY_OPTIONS
 }
 
 /**
@@ -483,7 +508,7 @@ export async function drainClaimedWebhookLogs(
     try {
       await waitForEnqueue(
         queue.add(queueJobName, jobData, {
-          ...WEBHOOK_RETRY_OPTIONS[log.provider],
+          ...WEBHOOK_RETRY_OPTIONS[String(jobData.provider)],
           jobId: webhookJobId(log.id)
         })
       )
@@ -795,87 +820,6 @@ async function findUserIdsByExternalIds(
   return map
 }
 
-/** Start a sync for each athlete and day of a Fitbit delivery. */
-export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
-  const { payload, logId } = job.data
-
-  console.log(
-    chalk.cyan(`[FitbitJob ${job.id}]`) +
-      ` Processing Fitbit webhook payload with ${chalk.yellow(payload.length)} events`
-  )
-
-  const ownerIds = payload
-    .filter((u: any) => u.collectionType !== 'userRevokedAccess' && u.date && u.ownerId)
-    .map((u: any) => String(u.ownerId))
-  let userIdByOwnerId: Map<string, string>
-  try {
-    userIdByOwnerId = await findUserIdsByExternalIds('fitbit', ownerIds)
-  } catch (error) {
-    console.error(chalk.red(`[FitbitJob ${job.id}] Failed to look up Fitbit integrations:`), error)
-    if (logId) {
-      await updateWebhookStatus(logId, 'FAILED', formatErrorMessage(error))
-    }
-    throw error
-  }
-
-  let triggeredCount = 0
-  const errors: unknown[] = []
-
-  for (const update of payload) {
-    const { collectionType, date, ownerId } = update
-
-    if (collectionType === 'userRevokedAccess') {
-      console.log(chalk.yellow(`[FitbitJob ${job.id}] User revoked access: ${ownerId}`))
-      continue
-    }
-
-    if (!date) {
-      console.warn(
-        chalk.yellow(`[FitbitJob ${job.id}] Skipping update without date: ${collectionType}`)
-      )
-      continue
-    }
-
-    try {
-      const userId = ownerId ? userIdByOwnerId.get(String(ownerId)) : undefined
-      if (!userId) {
-        console.warn(`[FitbitJob ${job.id}] No integration found for ownerId: ${ownerId}`)
-        continue
-      }
-
-      await dispatchTask(
-        'ingest-fitbit',
-        { userId, startDate: date, endDate: date },
-        {
-          // A retry of this job does not repeat the syncs that were started already.
-          idempotencyKey: `fitbit-webhook:${logId ?? job.id}:${userId}:${date}`,
-          concurrencyKey: userId,
-          tags: [`user:${userId}`]
-        }
-      )
-      triggeredCount++
-      console.log(chalk.green(`[FitbitJob ${job.id}] Triggered sync for user ${userId} on ${date}`))
-    } catch (error) {
-      console.error(chalk.red(`[FitbitJob ${job.id}] Failed to trigger sync:`), error)
-      errors.push(error)
-    }
-  }
-
-  if (errors.length > 0) {
-    if (logId) {
-      await updateWebhookStatus(
-        logId,
-        'FAILED',
-        errors.map((error) => formatErrorMessage(error)).join('; ')
-      )
-    }
-    throw errors[0]
-  }
-
-  if (logId) await updateWebhookStatus(logId, 'PROCESSED', `Triggered ${triggeredCount} syncs`)
-  return { triggeredCount }
-}
-
 const findIntervalsUserId = async (athleteId: unknown) =>
   (
     await prisma.integration.findFirst({
@@ -958,7 +902,10 @@ export async function processIntervalsBulkJob(
       await queue.add(
         'intervals-webhook',
         { provider: 'intervals', type: eventType, userId, event: intervalEvent, logId: childLogId },
-        childLogId ? { jobId: webhookJobId(childLogId) } : undefined
+        {
+          ...WEBHOOK_RETRY_OPTIONS.intervals,
+          ...(childLogId && { jobId: webhookJobId(childLogId) })
+        }
       )
       queuedCount++
     } catch (error) {
@@ -1005,12 +952,19 @@ export async function processIntervalsBulkJob(
 }
 
 /** Process a single event of Intervals.icu. A job rebuilt from its log has no user yet. */
-export async function processIntervalsWebhookJob(job: Pick<Job, 'id' | 'data'>) {
+export async function processIntervalsWebhookJob(
+  job: Pick<Job, 'id' | 'data'> & Partial<Pick<Job, 'attemptsMade' | 'timestamp'>>
+) {
   const { type, event, logId } = job.data
   try {
     const userId = job.data.userId || (await findIntervalsUserId(event?.athlete_id))
     const result = userId
-      ? await IntervalsService.processWebhookEvent(userId, type, event)
+      ? await IntervalsService.processWebhookEvent(
+          userId,
+          type,
+          event,
+          ...(job.attemptsMade ? [{ logId, queuedAt: job.timestamp }] : [])
+        )
       : { handled: false, message: 'User not found' }
 
     if (logId) {
@@ -1024,44 +978,101 @@ export async function processIntervalsWebhookJob(job: Pick<Job, 'id' | 'data'>) 
   }
 }
 
+function jobUserId(job: Job): string | undefined {
+  const tag = job.data?.options?.tags?.find((value: string) => value.startsWith('user:'))
+  return job.data?.payload?.userId || tag?.slice(5)
+}
+
+/**
+ * Ends the report or recommendation of a job that has no attempt left. The task does this itself,
+ * unless it failed before it could, and the open page would then wait for the result forever.
+ */
+async function failUnfinishedResult(job: Job) {
+  const { reportId, recommendationId, automatic } = job.data?.payload ?? {}
+  const userId = jobUserId(job)
+  if (!userId) return
+  if (typeof reportId === 'string') {
+    const where = { id: reportId, userId, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } }
+    if (automatic && job.name === 'generate-weekly-report') {
+      // Nobody asked for it, so the task leaves no failed one behind either.
+      await prisma.report.deleteMany({ where })
+      return
+    }
+    const { count } = await prisma.report.updateMany({ where, data: { status: 'FAILED' } })
+    // Also for one that failed before: an earlier release may not have reached the database.
+    const failed =
+      count || (await prisma.report.count({ where: { id: reportId, userId, status: 'FAILED' } }))
+    if (failed) await releaseReportUsage(reportId, { rethrow: true })
+  } else if (typeof recommendationId === 'string') {
+    const { count } = await activityRecommendationRepository.failUnfinished(
+      recommendationId,
+      userId
+    )
+    const failed =
+      count ||
+      (await prisma.activityRecommendation.count({
+        where: { id: recommendationId, userId, status: 'FAILED' }
+      }))
+    if (failed) await releaseRecommendationUsage(recommendationId, { rethrow: true })
+  }
+}
+
+/** The database that made the job fail may need a moment to come back. */
+const RECONCILE_DELAYS_MS = [5_000, 30_000, 120_000]
+
+async function reconcileFailedJob(job: Job, reconcile: (job: Job) => Promise<void>) {
+  for (const delay of [...RECONCILE_DELAYS_MS, null]) {
+    try {
+      return await reconcile(job)
+    } catch (error) {
+      if (delay === null) {
+        console.error('[TaskJob] Failed to reconcile failed job', job.id, error)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay))
+    }
+  }
+}
+
+async function failStalledAnalysis(job: Job) {
+  await failUnfinishedResult(job)
+  const payload = job.data?.payload
+  const userId = jobUserId(job)
+  const unfinished = { in: ['PENDING', 'PROCESSING'] }
+  if (job.name === 'analyze-workout' && typeof payload?.workoutId === 'string') {
+    await prisma.workout.updateMany({
+      where: { id: payload.workoutId, userId, aiAnalysisStatus: unfinished },
+      data: { aiAnalysisStatus: 'FAILED' }
+    })
+  } else if (job.name === 'analyze-wellness' && typeof payload?.wellnessId === 'string') {
+    await prisma.wellness.updateMany({
+      where: { id: payload.wellnessId, userId, aiAnalysisStatus: unfinished },
+      data: { aiAnalysisStatus: 'FAILED' }
+    })
+  }
+}
+
 export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   const message = err?.message || 'Unknown error'
-  if (message === 'job stalled more than allowable limit') return
+  if (message === 'job stalled more than allowable limit') {
+    if (!job) return
+    return reconcileFailedJob(job, failStalledAnalysis)
+  }
   console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
+  reportTaskFailure(job, err)
   // In the `failed` event `attemptsMade` already includes the attempt that just failed.
+  const isFinal =
+    err instanceof UnrecoverableError || (job?.attemptsMade ?? 0) >= (job?.opts?.attempts ?? 1)
+  if (job && isFinal) return reconcileFailedJob(job, failUnfinishedResult)
+}
+
+function reportTaskFailure(job: Job | undefined, err: Error) {
   if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return
   if (err && process.env.SENTRY_DSN) {
     Sentry.captureException(err, {
       tags: { worker: 'mainTaskWorker', taskId: job?.name, ...getGeminiErrorTags(err) },
       extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
     })
-  }
-}
-
-/** Aborts the signal once a task has run for `maxDurationSec`. Waiting for a slot does not count. */
-async function runWithDeadline<T>(
-  taskId: string,
-  maxDurationSec: number,
-  work: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
-  const abortController = new AbortController()
-  const timer =
-    maxDurationSec > 0
-      ? setTimeout(
-          () =>
-            abortController.abort(
-              new DOMException(
-                `Task ${taskId} exceeded its time limit of ${maxDurationSec}s`,
-                'TimeoutError'
-              )
-            ),
-          maxDurationSec * 1000
-        )
-      : undefined
-  try {
-    return await work(abortController.signal)
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -1146,6 +1157,11 @@ export function resolveScheduledJobTimestamp(
   )
 }
 
+/** A single file or activity has a shorter time limit and somebody may be waiting for it. */
+const LONG_IMPORT_SEC = 600
+// Unique, because each worker process counts its own slots.
+const IMPORT_SLOTS_KEY = `imports:${randomUUID()}`
+
 export async function processMainTaskJob(
   job: Job,
   runWithConcurrencyKey: <T>(
@@ -1154,7 +1170,9 @@ export async function processMainTaskJob(
     work: () => Promise<T>,
     onFull?: () => Promise<never>
   ) => Promise<T>,
-  token?: string
+  token?: string,
+  /** How many long imports may run in this process at once, so that other work finds a slot. */
+  importLimit = 0
 ) {
   const taskId = job.name
   const scheduled = job.data?.schedule
@@ -1193,27 +1211,47 @@ export async function processMainTaskJob(
     const fullQueueDelayMs = options.concurrencyKey ? FULL_USER_QUEUE_DELAY_MS : FULL_QUEUE_DELAY_MS
     const deferJob = token
       ? async (): Promise<never> => {
+          // After a failure, a delayed retry can be waiting for a slot or still in backoff.
+          // BullMQ increments attemptsMade on failure, so this marker expires with the attempt.
+          if (job.attemptsMade > 0 && job.data.slotWaitAttempt !== job.attemptsMade) {
+            await job.updateData({ ...job.data, slotWaitAttempt: job.attemptsMade })
+          }
           await job.moveToDelayed(Date.now() + fullQueueDelayMs, token)
           throw new DelayedError()
         }
       : undefined
+    const runTask = () =>
+      withTaskSlot(
+        'redis',
+        taskId,
+        async () => {
+          console.log(
+            chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
+          )
+          await publishRunning()
+          return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
+            executeRegisteredTask(taskId, payload, {
+              runId,
+              signal,
+              updateRetryPayload: (payload) => job.updateData({ ...job.data, payload }),
+              attemptNumber: job.attemptsMade + 1,
+              maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1,
+              // A stalled job starts again without a higher attempt number.
+              isRestart: job.stalledCounter > 0
+            })
+          )
+        },
+        { onFull: deferJob }
+      )
+    const isLongImport =
+      taskId.startsWith('ingest-') && Number(options.maxDuration) > LONG_IMPORT_SEC
+    const limitsImport = importLimit > 0 && deferJob && isLongImport
     const result = await runWithConcurrencyKey(
       queueScope,
       concurrencyLimit,
-      async () => {
-        console.log(
-          chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
-        )
-        await publishRunning()
-        return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
-          executeRegisteredTask(taskId, payload, {
-            runId,
-            signal,
-            attemptNumber: job.attemptsMade + 1,
-            maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-          })
-        )
-      },
+      limitsImport
+        ? () => runWithConcurrencyKey(IMPORT_SLOTS_KEY, importLimit, runTask, deferJob)
+        : runTask,
       deferJob
     )
     const finishedAt = new Date().toISOString()
@@ -1480,10 +1518,6 @@ export const startCommand = new Command('start')
           }
         }
 
-        if (provider === 'fitbit') {
-          return await processFitbitWebhookJob(job)
-        }
-
         if (provider === 'oura') {
           const { type, payload, headers } = job.data
           let { userId } = job.data
@@ -1643,10 +1677,12 @@ export const startCommand = new Command('start')
             const result = await GarminService.processWebhookEvent(payload, {
               query,
               headers,
+              updateRetryPayload: (payload) => job.updateData({ ...job.data, payload }),
               // A retry is repeated by its own job attempts.
-              retryAdminEvents: adminRetry
-                ? undefined
-                : (events) => queueGarminAdminRetry(webhookQueue, events, logId)
+              retryAdminEvents:
+                adminRetry || job.attemptsMade > 0
+                  ? undefined
+                  : (events) => queueGarminAdminRetry(webhookQueue, events, logId)
             })
 
             console.log(chalk.green(`[GarminJob ${job.id}] Completed: ${result.message}`))
@@ -1717,6 +1753,11 @@ export const startCommand = new Command('start')
         }
       } catch (err) {
         console.error(chalk.red('[Poller] Failed to recover webhooks without a job:'), err)
+      }
+      try {
+        await recoverInterruptedTelegramReplies()
+      } catch {
+        console.error(chalk.red('[Poller] Failed to recover Telegram replies'))
       }
     }, 60_000)
 
@@ -1798,9 +1839,12 @@ export const startCommand = new Command('start')
     })
 
     const taskConcurrency = parseInt(process.env.CW_WORKER_QUEUE_TASK_CONCURRENCY || '3')
+    // Below two, the shared lock of a single slot would hold back the other worker processes.
+    const importLimit = taskConcurrency > 2 ? taskConcurrency - 1 : 0
     const mainTaskWorker = new Worker(
       'mainTaskQueue',
-      (job: Job, token?: string) => processMainTaskJob(job, runWithConcurrencyKey, token),
+      (job: Job, token?: string) =>
+        processMainTaskJob(job, runWithConcurrencyKey, token, importLimit),
       {
         connection,
         concurrency: taskConcurrency,
@@ -1811,6 +1855,7 @@ export const startCommand = new Command('start')
     mainTaskWorker.on('ready', () => {
       console.log(chalk.green.bold('🚀 Main Task Worker listening on "mainTaskQueue"'))
       console.log(chalk.white(`   Concurrency: ${chalk.yellow(taskConcurrency)}`))
+      void touchUserRunIndex(connection as any).catch(() => {})
     })
 
     mainTaskWorker.on('failed', handleMainTaskFailure)
@@ -1825,6 +1870,7 @@ export const startCommand = new Command('start')
     // Stats Reporter
     const statsInterval = setInterval(async () => {
       try {
+        void touchUserRunIndex(connection as any).catch(() => {})
         const counts = await webhookQueue.getJobCounts(
           'waiting',
           'active',

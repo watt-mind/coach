@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recommendationTools } from '../../../../../server/utils/ai-tools/recommendations'
 import { recommendationRepository } from '../../../../../server/utils/repositories/recommendationRepository'
 import { activityRecommendationRepository } from '../../../../../server/utils/repositories/activityRecommendationRepository'
+import { acceptActivityRecommendation } from '../../../../../server/utils/recommendation-actions'
 
 vi.mock('../../../../../server/utils/repositories/recommendationRepository', () => ({
   recommendationRepository: {
@@ -12,7 +13,8 @@ vi.mock('../../../../../server/utils/repositories/recommendationRepository', () 
 
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
   activityRecommendationRepository: {
-    findToday: vi.fn()
+    findToday: vi.fn(),
+    findById: vi.fn()
   }
 }))
 
@@ -43,6 +45,36 @@ describe('recommendationTools', () => {
     )
 
     expect(completeProfile).toHaveBeenCalledWith(userId, 'rec-1', generatedAt)
+  })
+
+  it('needs the shown version of a profile recommendation from the chat model only', () => {
+    const input = { recommendation_id: 'rec-1', source: 'profile' }
+    const accepts = (chat: typeof tools, value: object) =>
+      (chat.accept_recommendation.inputSchema as any).safeParse(value).success
+
+    expect(accepts(tools, input)).toBe(false)
+    expect(accepts(tools, { ...input, generated_at: '2026-08-10T10:00:00.123Z' })).toBe(true)
+    expect(accepts(tools, { recommendation_id: 'rec-1' })).toBe(true)
+    expect(accepts(recommendationTools(userId, timezone, {} as any), input)).toBe(true)
+  })
+
+  it.each([
+    ['2020-01-01', 0],
+    ['2999-01-01', 1]
+  ])('accepts a workout recommendation for %s only while its day is not over', async (date, n) => {
+    vi.mocked(activityRecommendationRepository.findById).mockResolvedValueOnce({
+      date: new Date(`${date}T00:00:00Z`)
+    } as any)
+    vi.mocked(acceptActivityRecommendation).mockResolvedValueOnce({ success: true } as any)
+
+    const result: any = await tools.accept_recommendation.execute!({ recommendation_id: 'rec-1' }, {
+      toolCallId: 'tool-1',
+      messages: [],
+      context: {}
+    } as any)
+
+    expect(acceptActivityRecommendation).toHaveBeenCalledTimes(n)
+    expect(result.success).toBe(n === 1)
   })
 
   it('makes workout recommendations explicit that they are not scheduled or synced', async () => {
@@ -286,6 +318,33 @@ describe('recommendationTools', () => {
       expect(result).toEqual(mockRec)
     })
 
+    it('finds the daily recommendation that recommend_workout returned (CW-1411)', async () => {
+      vi.mocked(recommendationRepository.findById).mockResolvedValue(null)
+      vi.mocked(activityRecommendationRepository.findById).mockResolvedValueOnce({
+        id: 'act-1',
+        date: new Date('2026-03-10T00:00:00Z'),
+        status: 'COMPLETED',
+        recommendation: 'modify',
+        confidence: 0.8,
+        reasoning: 'Tired',
+        analysisJson: { suggested_modifications: { new_title: 'Easy spin' } },
+        plannedWorkout: null
+      } as any)
+
+      const result = await tools.get_recommendation_details.execute(
+        { recommendation_id: 'act-1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(activityRecommendationRepository.findById).toHaveBeenCalledWith('act-1', userId)
+      expect(result).toMatchObject({
+        recommendation_id: 'act-1',
+        title: 'Easy spin',
+        date: '2026-03-10',
+        accepted: false
+      })
+    })
+
     it('should return error when not found', async () => {
       vi.mocked(recommendationRepository.findById).mockResolvedValue(null)
 
@@ -299,6 +358,12 @@ describe('recommendationTools', () => {
   })
 
   describe('list_pending_recommendations', () => {
+    it('signals a sixth result without returning it', async () => {
+      vi.mocked(recommendationRepository.list).mockResolvedValueOnce(Array(6).fill({ id: 'r' }))
+      expect(
+        await tools.list_pending_recommendations.execute!({ status: 'ACTIVE', limit: 5 }, {} as any)
+      ).toMatchObject({ count: 5, has_more: true, recommendations: Array(5).fill({ id: 'r' }) })
+    })
     it('should return list of recommendations', async () => {
       const mockRecs = [
         { id: 'rec1', priority: 'HIGH' },
@@ -312,11 +377,15 @@ describe('recommendationTools', () => {
         context: {}
       })
 
-      expect(recommendationRepository.list).toHaveBeenCalledWith(userId, {
-        status: 'ACTIVE',
-        limit: 5
-      })
-      expect(result).toEqual({ count: 2, recommendations: mockRecs })
+      expect(recommendationRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          status: 'ACTIVE',
+          limit: 6,
+          select: expect.any(Object)
+        })
+      )
+      expect(result).toEqual({ count: 2, recommendations: mockRecs, has_more: false })
     })
 
     it('leaves the priority to the query, so the limit applies to matching ones', async () => {
@@ -327,11 +396,15 @@ describe('recommendationTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(recommendationRepository.list).toHaveBeenCalledWith(userId, {
-        status: 'ACTIVE',
-        priority: 'high',
-        limit: 1
-      })
+      expect(recommendationRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          status: 'ACTIVE',
+          priority: 'high',
+          limit: 2,
+          select: expect.any(Object)
+        })
+      )
       expect(result.count).toBe(1)
     })
   })
@@ -397,10 +470,43 @@ describe('recommendationTools', () => {
       expect(result).toMatchObject({ success: false, error: expect.stringContaining(reason) })
     })
 
+    it.each([
+      ['VirtualSki', 'Hills', undefined],
+      ['Walk', 'Treadmill walk', undefined],
+      ['Hike', 'Hills', '40 min on the treadmill at 8%']
+    ])('keeps a %s that is done indoors', async (type, title, description) => {
+      const rec: any = daily(type)
+      Object.assign(rec.plannedWorkout, { title, description })
+      vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue(rec)
+
+      const result = await recommend({ day_of_week: 3, indoor_only: true })
+      expect(result.recommendation?.title).toBe(title)
+    })
+
     it('keeps a ride that can be done on a trainer', async () => {
       const result = await recommend({ day_of_week: 3, indoor_only: true })
       expect(result.recommendation.title).toBe('Hills')
       expect(result.note).toContain('indoors')
     })
+  })
+
+  it('does not have a session that is on the calendar created again', async () => {
+    vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+      id: 'act-rec-9',
+      recommendation: 'proceed',
+      confidence: 0.9,
+      reasoning: 'Fresh.',
+      status: 'COMPLETED',
+      analysisJson: {},
+      plannedWorkout: { id: 'pw-9', title: 'Ride', type: 'Ride', durationSec: 3600, tss: 50 }
+    } as any)
+
+    const result: any = await tools.recommend_workout.execute(
+      { day_of_week: 3 },
+      { toolCallId: 'tool-1', messages: [], context: {} }
+    )
+
+    expect(result.next_action).toContain('already on the calendar')
+    expect(result.next_action).not.toContain('create_planned_workout')
   })
 })

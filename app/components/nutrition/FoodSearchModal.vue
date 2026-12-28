@@ -98,7 +98,10 @@
         </div>
 
         <div
-          v-else-if="!loading && (searchQuery.trim().length >= 2 || hasSearchedBarcode)"
+          v-else-if="
+            !loading &&
+            (searchMode === 'keyword' ? searchQuery.trim().length >= 2 : hasSearchedBarcode)
+          "
           class="p-6 text-center text-sm text-muted"
         >
           {{ t('search_empty') }}
@@ -116,7 +119,10 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <UFormField :label="t('portion_size')">
+            <UFormField
+              :label="t('portion_size')"
+              :error="hasPortion ? undefined : t('amount_positive')"
+            >
               <UInput v-model.number="portionGrams" type="number" min="1" step="5" class="w-full" />
             </UFormField>
 
@@ -203,7 +209,7 @@
       <UButton
         color="primary"
         icon="i-ph-plus-bold"
-        :disabled="!selectedItem"
+        :disabled="!selectedItem || !hasPortion"
         @click="confirmSelection"
       >
         {{ t('use_food_item') }}
@@ -249,48 +255,67 @@
   const items = ref<any[]>([])
   const selectedItem = ref<any | null>(null)
   const portionGrams = ref<number>(100)
+  const hasPortion = computed(() => Number(portionGrams.value) > 0)
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   // Only the response to the newest search or lookup may touch results and selection
   let latestRequest = 0
 
-  watch(searchQuery, (newVal) => {
-    if (searchMode.value !== 'keyword') return
+  /** Drops what was found for another input, also answers that are still on the way. */
+  function clearResults() {
     if (debounceTimer) clearTimeout(debounceTimer)
-    const requestId = ++latestRequest
+    latestRequest++
+    items.value = []
+    selectedItem.value = null
     errorMessage.value = ''
+    hasSearchedBarcode.value = false
+    loading.value = false
+  }
 
-    if (!newVal || newVal.trim().length < 2) {
-      items.value = []
-      selectedItem.value = null
-      loading.value = false
-      return
-    }
+  function searchKeyword() {
+    clearResults()
+    const query = searchQuery.value?.trim() ?? ''
+    if (query.length < 2) return
+    const requestId = latestRequest
+    loading.value = true
 
     debounceTimer = setTimeout(async () => {
-      loading.value = true
       try {
         const res = await $fetch<any, string & {}>('/api/nutrition/search', {
-          params: { q: newVal.trim(), limit: 10 }
+          params: { q: query, limit: 10 }
         })
         if (requestId !== latestRequest) return
         items.value = res.items || []
-        if (items.value.length > 0) {
-          selectItem(items.value[0])
-        } else {
-          selectedItem.value = null
-        }
+        if (items.value.length > 0) selectItem(items.value[0])
       } catch (err: any) {
         if (requestId !== latestRequest) return
         console.error('Failed to search food database:', err)
         errorMessage.value = serverError(err) || t.value('search_error')
-        items.value = []
-        selectedItem.value = null
       } finally {
         if (requestId === latestRequest) loading.value = false
       }
     }, 300)
+  }
+
+  watch(searchQuery, () => {
+    if (searchMode.value === 'keyword') searchKeyword()
   })
+  // In the same tick as the change, so that a lookup started right after it is not dropped.
+  watch(
+    searchMode,
+    (mode) => {
+      if (mode === 'keyword') searchKeyword()
+      else clearResults()
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    barcodeQuery,
+    () => {
+      if (searchMode.value === 'barcode') clearResults()
+    },
+    { flush: 'sync' }
+  )
 
   async function performBarcodeLookup() {
     if (!barcodeQuery.value || !barcodeQuery.value.trim()) return
@@ -334,7 +359,7 @@
       return { calories: 0, carbs_g: 0, protein_g: 0, fat_g: 0 }
     }
 
-    const factor = (portionGrams.value || 100) / 100
+    const factor = hasPortion.value ? portionGrams.value / 100 : 0
     const n = selectedItem.value.nutrients_per_100g || {}
 
     const round1 = (val?: number) => (val !== undefined ? Math.round(val * factor * 10) / 10 : 0)
@@ -350,7 +375,7 @@
   })
 
   function confirmSelection() {
-    if (!selectedItem.value) return
+    if (!selectedItem.value || !hasPortion.value) return
 
     const displayName = selectedItem.value.brand
       ? `${selectedItem.value.brand} ${selectedItem.value.name}`
@@ -360,7 +385,7 @@
       name: displayName,
       brand: selectedItem.value.brand,
       barcode: selectedItem.value.barcode,
-      amount: portionGrams.value || 100,
+      amount: portionGrams.value,
       unit: 'g',
       calories: calculatedPortion.value.calories,
       carbs: calculatedPortion.value.carbs_g,

@@ -8,6 +8,7 @@ import { prisma } from '../../utils/db'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
+import { LOGGED_INTAKE_WHERE } from '../../../shared/nutrition-intake'
 
 defineRouteMeta({
   openAPI: {
@@ -100,7 +101,8 @@ export default defineEventHandler(async (event) => {
 
   await assertQuotaAllowed(user.id, 'trend_explanation', AI_FEATURE_QUOTA_MESSAGE, event)
 
-  const startDate = getUserLocalDate(await getUserTimezone(user.id))
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+  const startDate = new Date(today)
   startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
 
   const aiSettings = await getUserAiSettings(user.id)
@@ -108,6 +110,8 @@ export default defineEventHandler(async (event) => {
   // Get recent nutrition entries
   const nutrition = await nutritionRepository.getForUser(user.id, {
     startDate,
+    endDate: today,
+    where: LOGGED_INTAKE_WHERE,
     select: {
       date: true,
       calories: true,
@@ -118,17 +122,20 @@ export default defineEventHandler(async (event) => {
     limit: 10 // Last 10 days for context
   })
 
+  const score = (value: unknown) =>
+    typeof value === 'number' ? `${value.toFixed(1)}/10` : 'not available'
+
   const prompt = `You are a **${aiSettings.aiPersona}** expert nutrition coach analyzing trends for an endurance athlete.
 Adapt your analysis tone and insights to match your **${aiSettings.aiPersona}** persona.
 ${formatAthleteIdentity(aiSettings)}
 
 SUMMARY (Last ${days} days):
 - Total Days: ${summary.total}
-- Overall Score: ${summary.avgOverall?.toFixed(1)}/10
-- Macro Balance: ${summary.avgMacroBalance?.toFixed(1)}/10
-- Quality: ${summary.avgQuality?.toFixed(1)}/10
-- Adherence: ${summary.avgAdherence?.toFixed(1)}/10
-- Hydration: ${summary.avgHydration?.toFixed(1)}/10
+- Overall Score: ${score(summary.avgOverall)}
+- Macro Balance: ${score(summary.avgMacroBalance)}
+- Quality: ${score(summary.avgQuality)}
+- Adherence: ${score(summary.avgAdherence)}
+- Hydration: ${score(summary.avgHydration)}
 
 RECENT DATA:
 ${nutrition

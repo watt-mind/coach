@@ -5,10 +5,14 @@
   "approval_back": "Retour",
   "approval_cancel_action": "Annuler l'action",
   "approval_denied": "Non approuvé",
+  "approval_failed": "Cela n’a pas fonctionné : {reason}",
   "approval_question": "L'IA souhaite exécuter {tool}. Voulez-vous continuer ?",
   "approval_reason_placeholder": "Motif facultatif de l'annulation...",
+  "approval_replaced": "Remplacée par une demande plus récente.",
   "approval_ticket_placeholder": "Indiquez à l'IA ce qu'il faut modifier dans ce brouillon...",
   "approval_title": "Demande d'autorisation",
+  "input_error_too_many_files": "Trop de fichiers",
+  "input_error_too_many_files_desc": "Vous pouvez joindre jusqu’à {max} fichiers à un message.",
   "prefill_completed_workout": "Analysez ma séance terminée (ID : {id}). Qu’en pensez-vous ?",
   "prefill_planned_workout": "Je voudrais parler de ma séance prévue (ID : {id}). Sur quoi dois-je me concentrer ?",
   "prefill_recommendation": "Pouvez-vous m’expliquer cette recommandation (ID : {id}) plus en détail ?",
@@ -305,7 +309,6 @@
   "planned_blocked": "Génération de la structure en cours — modification directe bloquée",
   "planned_checking": "Vérification de l'état...",
   "planned_generating": "Génération de la structure en cours",
-  "planned_generation_start_failed": "La génération de la structure n'a pas pu démarrer",
   "planned_hide_cues": "Masquer les consignes",
   "planned_hide_json": "Masquer le JSON brut",
   "planned_hide_steps": "Masquer les étapes",
@@ -558,5 +561,6 @@
   "tool_call_cancelled": "Annulé",
   "tool_call_response": "Réponse",
   "tool_call_cancelled_refine_full": "Action annulée pour ajustement.",
-  "tool_call_ticket_failed": "L'action sur le ticket a échoué."
+  "tool_call_ticket_failed": "L'action sur le ticket a échoué.",
+  "room_created": "Discussion créée"
 }

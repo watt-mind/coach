@@ -70,7 +70,7 @@
 
     <!-- Key Metrics Grid -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-default pt-4">
-      <div>
+      <div v-if="efficiencyPercentage !== null">
         <div class="text-xs font-medium text-muted mb-1">{{ t('sleep_efficiency') }}</div>
         <div class="text-xl font-semibold text-highlighted">
           {{ formatNumber(efficiencyPercentage) }}%
@@ -154,12 +154,13 @@
     }
 
     // Generic format (assuming props.sleep IS the normalized object from Wellness)
+    const asleepSecs = (s.lightSecs || 0) + (s.remSecs || 0) + (s.deepSecs || 0)
     return {
       awake: (s.awakeSecs || 0) * 1000,
       light: (s.lightSecs || 0) * 1000,
       rem: (s.remSecs || 0) * 1000,
       sws: (s.deepSecs || 0) * 1000,
-      totalInBed: (s.totalSecs || 0) * 1000
+      totalInBed: ((s.totalSecs || asleepSecs) + (s.awakeSecs || 0)) * 1000
     }
   })
 
@@ -189,11 +190,10 @@
     if (props.sleep?.score?.sleep_efficiency_percentage !== undefined) {
       return props.sleep.score.sleep_efficiency_percentage
     }
-    // Calculate from durations
-    if (durations.value.totalInBed > 0) {
-      return (totalSleepTime.value / durations.value.totalInBed) * 100
-    }
-    return 0
+    if (!props.sleep?.score?.stage_summary && props.sleep?.awakeSecs == null) return null
+    const { totalInBed, awake } = durations.value
+    if (!totalInBed || totalInBed <= awake) return null
+    return ((totalInBed - awake) / totalInBed) * 100
   })
 
   const consistencyPercentage = computed(

@@ -1,5 +1,5 @@
 import type { BillingInterval, PricingPlan, SupportedCurrency } from '~/utils/pricing'
-import { calculateAnnualSavings, computeSavingsPercent, getPrice } from '~/utils/pricing'
+import { computeSavingsPercent, getPrice } from '~/utils/pricing'
 
 type StripePriceInfo = {
   tier: 'supporter' | 'pro'
@@ -54,13 +54,10 @@ export function useLivePricing() {
    * against — never claim a discount that isn't in the prices.
    */
   function annualSavings(plan: PricingPlan, currency: SupportedCurrency): number | null {
-    const monthly = findPrice(plan, 'monthly', currency)
-    const annual = findPrice(plan, 'annual', currency)
-    if (monthly === null || annual === null) {
-      const fallback = calculateAnnualSavings(plan)
-      return fallback > 0 ? fallback : null
-    }
-    return computeSavingsPercent(monthly, annual)
+    return computeSavingsPercent(
+      priceFor(plan, 'monthly', currency),
+      priceFor(plan, 'annual', currency)
+    )
   }
 
   /** Best saving across paid plans — for the Monthly/Annual toggle badge. */

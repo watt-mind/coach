@@ -78,7 +78,7 @@ describe('targets without athlete thresholds', () => {
     expect(WorkoutConverter.toERG(watts)).not.toContain('FTP =')
     expect(WorkoutConverter.toERG(watts)).toContain('10.00\t200')
     expect(WorkoutConverter.toZWO(relative)).toContain('Power="0.8"')
-    expect(WorkoutConverter.toZWO(watts)).toContain('<FreeRide Duration="600"')
+    expect(() => WorkoutConverter.toZWO(watts)).toThrow('Set your FTP')
     expect(() => WorkoutConverter.toMRC(watts)).toThrow('Set your FTP')
     expect(WorkoutConverter.toFIT(relative).length).toBeGreaterThan(0)
   })

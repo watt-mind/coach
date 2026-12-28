@@ -2,6 +2,7 @@ import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { computePowerCurveWindows } from '../../../../utils/power-curve'
+import { findShownFtp } from '../../../../utils/workout-ftp'
 
 defineRouteMeta({
   openAPI: {
@@ -64,10 +65,15 @@ export default defineEventHandler(async (event) => {
 
   // Find the share token
   const shareToken = await prisma.shareToken.findUnique({
-    where: { token }
+    where: { token },
+    include: {
+      user: {
+        select: { deactivatedAt: true }
+      }
+    }
   })
 
-  if (!shareToken || shareToken.resourceType !== 'WORKOUT') {
+  if (!shareToken || shareToken.resourceType !== 'WORKOUT' || shareToken.user?.deactivatedAt) {
     throw createError({
       statusCode: 404,
       message: 'Workout not found or link is invalid'
@@ -143,7 +149,11 @@ export default defineEventHandler(async (event) => {
       peak5min,
       peak20min,
       estimatedFTP,
-      currentFTP: workout.ftp || (workout as any).user?.ftp || null
+      currentFTP: await findShownFtp(
+        workoutRecord.userId,
+        workoutRecord,
+        workout.ftp || (workout as any).user?.ftp
+      )
     }
   }
 })

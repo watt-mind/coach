@@ -4,11 +4,18 @@ import {
   decodeDashboardLayout,
   encodeDashboardLayout
 } from '../../../utils/analyticsDashboardLayout'
+import { DASHBOARD_CHANGED_CODE } from '../../../../shared/dashboard-revision'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1).max(100).optional(),
   layout: z.array(z.any()).optional(),
+  // The `updatedAt` of the dashboard that `layout` was made from. Without it, the layout is saved
+  // over whatever is stored.
+  updatedAt: z.string().datetime().optional(),
+  // Charts to put behind the stored ones
+  addWidgets: z.array(z.record(z.any())).optional(),
   order: z.number().int().min(0).optional(),
   scope: z
     .object({
@@ -33,53 +40,70 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   const result = saveDashboardSchema.safeParse(body)
-  if (!result.success) {
+  // An update can leave the name out, a new dashboard needs one
+  if (!result.success || !(result.data.id || result.data.name)) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Invalid dashboard data'
     })
   }
 
-  const { id, name, layout, order, scope, dateRange } = result.data
+  const { id, name, layout, updatedAt, addWidgets = [], order, scope, dateRange } = result.data
 
   try {
     if (id) {
-      const existingDashboard = await prisma.dashboard.findFirst({
-        where: {
-          id,
-          ownerId: user.id
-        },
-        select: { id: true, layout: true }
-      })
-
-      if (!existingDashboard) {
-        throw createError({
-          statusCode: 404,
-          statusMessage: 'Dashboard not found'
+      // Locked, because what the request leaves out is written back: a parallel save would be lost
+      return await prisma.$transaction(async (tx) => {
+        await lockUser(tx, user.id)
+        const existingDashboard = await tx.dashboard.findFirst({
+          where: {
+            id,
+            ownerId: user.id
+          },
+          select: { id: true, layout: true, updatedAt: true }
         })
-      }
 
-      // A rename sends only the name and a pin only the layout, so keep what they leave out
-      const stored = decodeDashboardLayout(existingDashboard.layout)
-
-      return await prisma.dashboard.update({
-        where: { id },
-        data: {
-          name,
-          layout: encodeDashboardLayout(
-            layout ?? stored.layout,
-            scope ?? stored.scope,
-            dateRange === undefined ? stored.dateRange : dateRange
-          ),
-          order: order !== undefined ? order : undefined
+        if (!existingDashboard) {
+          throw createError({
+            statusCode: 404,
+            statusMessage: 'Dashboard not found'
+          })
         }
-      })
+
+        if (
+          layout &&
+          updatedAt &&
+          new Date(updatedAt).getTime() !== existingDashboard.updatedAt.getTime()
+        ) {
+          throw createError({
+            statusCode: 409,
+            message: 'The dashboard was changed since it was loaded',
+            data: { code: DASHBOARD_CHANGED_CODE }
+          })
+        }
+
+        // A rename sends only the name and a pin only the layout, so keep what they leave out
+        const stored = decodeDashboardLayout(existingDashboard.layout)
+
+        return tx.dashboard.update({
+          where: { id },
+          data: {
+            name,
+            layout: encodeDashboardLayout(
+              [...(layout ?? stored.layout), ...addWidgets],
+              scope ?? stored.scope,
+              dateRange === undefined ? stored.dateRange : dateRange
+            ),
+            order: order !== undefined ? order : undefined
+          }
+        })
+      }, USER_LOCK_TRANSACTION)
     }
 
     return await prisma.dashboard.create({
       data: {
-        name,
-        layout: encodeDashboardLayout(layout ?? [], scope, dateRange),
+        name: name!,
+        layout: encodeDashboardLayout([...(layout ?? []), ...addWidgets], scope, dateRange),
         ownerId: user.id,
         order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
       }

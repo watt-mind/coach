@@ -83,7 +83,12 @@
           </UFormField>
 
           <UFormField :label="t('editor_duration_weeks')">
-            <UInputNumber v-model="block.durationWeeks" :min="1" :max="12" class="w-full" />
+            <UInputNumber
+              v-model="block.durationWeeks"
+              :min="1"
+              :max="maxWeeks(block.id)"
+              class="w-full"
+            />
           </UFormField>
         </div>
 
@@ -137,7 +142,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { addWeeks } from 'date-fns'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
   const { serverError } = useServerMessage()
@@ -157,7 +161,15 @@
   const localBlocks = ref<any[]>(
     JSON.parse(JSON.stringify(props.blocks)).sort((a: any, b: any) => a.order - b.order)
   )
+  // What the edit starts from, so that the server can refuse one of an older timeline.
+  const baseBlocks = props.blocks.every((block) => block.updatedAt)
+    ? props.blocks.map(({ id, updatedAt }) => ({ id, updatedAt }))
+    : undefined
   const saving = ref(false)
+
+  /** 12 weeks, or the length of a block that an older release made longer. */
+  const maxWeeks = (blockId: string) =>
+    Math.max(12, props.blocks.find(({ id }) => id === blockId)?.durationWeeks ?? 0)
 
   const typeOptions = computed(() =>
     TRAINING_BLOCK_TYPES.map((type) => ({
@@ -194,9 +206,9 @@
   }
 
   function calculateBlockStartDate(index: number) {
-    let start = new Date(props.startDate)
+    const start = new Date(props.startDate)
     for (let i = 0; i < index; i++) {
-      start = addWeeks(start, localBlocks.value[i].durationWeeks)
+      start.setUTCDate(start.getUTCDate() + localBlocks.value[i].durationWeeks * 7)
     }
     return start
   }
@@ -233,17 +245,24 @@
   async function saveChanges() {
     saving.value = true
     try {
-      await $fetch<any, string & {}>(`/api/plans/${props.planId}/replan-structure`, {
+      const answer = await $fetch<any, string & {}>(`/api/plans/${props.planId}/replan-structure`, {
         method: 'POST',
         body: {
           blocks: localBlocks.value.map((b: any, idx: number) => ({
             ...b,
             order: idx + 1
-          }))
+          })),
+          baseBlocks
         }
       })
 
-      toast.add({ title: t.value('editor_structure_updated'), color: 'success' })
+      toast.add({
+        title: t.value('editor_structure_updated'),
+        ...(answer?.workoutsNotMoved && {
+          description: t.value('editor_workouts_not_moved', { count: answer.workoutsNotMoved })
+        }),
+        color: 'success'
+      })
       emit('save')
     } catch (error: any) {
       toast.add({

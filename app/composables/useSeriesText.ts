@@ -1,4 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
+import { currentDateLocale } from '~/utils/date-locale'
 
 /**
  * Translation keys of the chart series and categories the analytics API names in English.
@@ -79,6 +80,7 @@ const SERIES_KEYS: Record<string, string> = {
   'Sleep Duration': 'series_sleep_duration',
   'Sleep Score': 'series_sleep_score',
   'Recovery Score': 'series_recovery_score',
+  Readiness: 'series_readiness',
   Weight: 'series_weight',
   'Fitness (CTL)': 'series_fitness_ctl',
   'Fatigue (ATL)': 'series_fatigue_atl',
@@ -103,6 +105,8 @@ const SERIES_KEYS: Record<string, string> = {
   'Starting Fluid Deficit': 'series_starting_fluid_deficit',
   'Ending Fluid Deficit': 'series_ending_fluid_deficit'
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** Names that carry a number. */
 const NUMBERED: Array<[RegExp, string]> = [
@@ -152,6 +156,18 @@ const FIELD_KEYS: Record<string, string> = {
 export function useSeriesText() {
   const { t } = useTranslate('analytics')
 
+  /** The API writes the day of a workout as `Mar 3`. */
+  const day = (text: string) => {
+    const [, name = '', dayOfMonth] = /^([A-Z][a-z]{2}) (\d{1,2})$/.exec(text) ?? []
+    const month = MONTHS.indexOf(name)
+    if (month < 0) return text
+    // A leap year, so that Feb 29 stays in February
+    return new Date(Date.UTC(2024, month, Number(dayOfMonth))).toLocaleDateString(
+      currentDateLocale().code,
+      { month: 'short', day: 'numeric', timeZone: 'UTC' }
+    )
+  }
+
   const translate = (key: string, fallback: string, params?: Record<string, string>) => {
     const translated = t.value(key, params)
     return translated && translated !== key ? translated : fallback
@@ -180,7 +196,11 @@ export function useSeriesText() {
       return translate('series_30s_avg_field', label, { field })
     }
     // `Watts · Mar 3 · workout · athlete`
-    if (parts.length >= 4) return [known(first), ...rest].join(' · ')
+    if (parts.length >= 4) {
+      return [known(first), day(rest[0]!), ...rest.slice(1)].join(' · ')
+    }
+    // `Mar 3 · workout · athlete`
+    if (parts.length === 3) return [day(first), ...rest].join(' · ')
     // `athlete · Average Power`
     if (parts.length === 2) return `${first} · ${known(rest[0]!)}`
     return label

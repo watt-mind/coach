@@ -26,6 +26,13 @@
       <USkeleton class="h-12 w-full" />
     </div>
 
+    <div v-else-if="!nutrition && loadFailed" class="space-y-2">
+      <p class="text-sm text-muted" role="alert">{{ tNutrition('detail_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="emit('refresh')">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+
     <div v-else-if="!nutrition" class="space-y-3">
       <p class="text-sm text-muted">{{ t('nutrition_fueling_empty_unlock') }}</p>
       <div class="flex gap-2">
@@ -47,7 +54,13 @@
 
     <!-- What to eat next, beside what the day has so far. -->
     <div v-else class="grid gap-5 sm:grid-cols-2 sm:gap-8">
-      <NutritionNextFueling :feed="feed" :loading="loadingFeed && !feed" compact @log="logFood">
+      <NutritionNextFueling
+        :feed="feed"
+        :loading="loadingFeed && !feed"
+        compact
+        @log="logFood"
+        @stale="handleStaleFeed"
+      >
         <template #actions>
           <UButton
             to="/nutrition"
@@ -119,8 +132,8 @@
 
     <NutritionFoodItemModal
       v-model:open="showItemModal"
-      :nutrition-id="nutrition?.id"
-      :date="nutritionDate"
+      :nutrition-id="itemJournal?.id"
+      :date="itemJournal?.date ?? nutritionDate"
       mode="add"
       :initial-data="itemModalData"
       @updated="emit('refresh')"
@@ -137,19 +150,25 @@
 
   const props = defineProps<{
     nutrition: any
+    nutritionDate: string
+    activeFeed?: any
+    loadingFeed?: boolean
     workouts?: any[]
     settings?: any
     weight?: number
     loading?: boolean
+    /** The journal of the day could not be read, which says nothing about whether there is one. */
+    loadFailed?: boolean
   }>()
 
   const emit = defineEmits<{
     refresh: []
+    staleFeed: []
   }>()
 
   const { t } = useTranslate('dashboard')
+  const { t: tNutrition } = useTranslate('nutrition')
   const userStore = useUserStore()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
   const { windowName } = useFuelingWindowName()
   const toast = useToast()
 
@@ -162,28 +181,36 @@
   const showExplainModal = ref(false)
   const showItemModal = ref(false)
   const itemModalData = ref<any>(null)
-
-  const nutritionDate = computed(() =>
-    formatDateUTC(props.nutrition?.date || getUserLocalDate(), 'yyyy-MM-dd')
-  )
+  const itemJournal = shallowRef<{ date: string; id?: string }>()
 
   // The same answer as on the nutrition page, asked again whenever the day changes.
-  const feed = ref<any>(null)
-  const loadingFeed = ref(true)
+  const localFeed = ref<any>(null)
+  const localLoadingFeed = ref(true)
+  const hasProvidedFeed = computed(() => props.activeFeed !== undefined)
+  const feed = computed(() => (hasProvidedFeed.value ? props.activeFeed : localFeed.value))
+  const loadingFeed = computed(() =>
+    hasProvidedFeed.value ? Boolean(props.loadingFeed) : localLoadingFeed.value
+  )
 
   async function loadFeed() {
-    loadingFeed.value = true
+    localLoadingFeed.value = true
     try {
-      feed.value = await ($fetch as any)('/api/nutrition/active-feed')
+      localFeed.value = await ($fetch as any)('/api/nutrition/active-feed')
     } catch (error) {
       console.error('Failed to load the next fueling window:', error)
-      feed.value = null
+      localFeed.value = null
     } finally {
-      loadingFeed.value = false
+      localLoadingFeed.value = false
     }
   }
 
+  function handleStaleFeed() {
+    if (hasProvidedFeed.value) emit('staleFeed')
+    else void loadFeed()
+  }
+
   onMounted(() => {
+    if (hasProvidedFeed.value) return
     watch(
       () => props.nutrition,
       (nutrition) => {
@@ -194,11 +221,13 @@
   })
 
   function logFood(window: any) {
+    itemJournal.value = { date: props.nutritionDate, id: props.nutrition?.id }
     itemModalData.value = {
       mealType: mealTypeForWindow({
         type: window?.type,
         meals: window?.slotName ? [window.slotName] : []
-      })
+      }),
+      mealChosen: Boolean(window?.slotName)
     }
     showItemModal.value = true
   }
@@ -208,7 +237,7 @@
       {
         label: t.value('nutrition_fueling_open_journal'),
         icon: 'i-ph-arrow-right-bold',
-        to: `/nutrition/${nutritionDate.value}`
+        to: `/nutrition/${props.nutritionDate}`
       },
       {
         label: t.value('nutrition_fueling_regenerate'),
@@ -231,7 +260,7 @@
   const coachTip = computed(() => {
     const nextWindow = feed.value?.nextWindow
     const portion = feed.value?.suggestedIntake
-    if (!nextWindow || !portion || props.nutrition.percentage >= 35) return undefined
+    if (!nextWindow || !portion || props.nutrition.state !== 3) return undefined
 
     const minutes = Math.round((new Date(nextWindow.startTime).getTime() - Date.now()) / 60000)
     const values = {

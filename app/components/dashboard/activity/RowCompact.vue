@@ -55,6 +55,7 @@
 <script setup lang="ts">
   import { computed } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { activityDetailValue } from '~/utils/activity-detail'
   import { getGarminCredit } from '#shared/garmin'
 
   const props = defineProps<{
@@ -113,20 +114,12 @@
     return WITHOUT_LABEL.includes(label) ? '' : label
   }
 
-  /** The API sends "7.9h" and "185W". Readers get "7,9 h" in German and "185 W". */
-  const detailValue = (label: string, value: string) => {
-    const [, number, unit = label === 'Calories' ? 'kcal' : ''] =
-      /^(\d+(?:\.\d+)?)\s?(h|g|W|bpm|ms)?$/.exec(value) ?? []
-    if (!number) return value
-    return `${formatNumber(number, number.split('.')[1]?.length ?? 0)} ${unit}`.trim()
-  }
-
   const compactDetails = computed(() => {
     if (!Array.isArray(props.item.details)) return []
     return props.item.details.slice(0, 3).map((detail: any) => ({
       ...detail,
       shortLabel: detailLabel(detail.label),
-      value: detailValue(detail.label, String(detail.value))
+      value: activityDetailValue(detail.label, String(detail.value))
     }))
   })
 </script>

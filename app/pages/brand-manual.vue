@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import { motion } from 'motion-v'
   import BrandSection from '~/components/brand/BrandSection.vue'
   import BrandColorCard from '~/components/brand/BrandColorCard.vue'
   import BrandLogoCard from '~/components/brand/BrandLogoCard.vue'
@@ -89,7 +88,6 @@
     { id: 'identity', label: 'Identity', icon: 'i-ph-identification-card-bold' },
     { id: 'colors', label: 'Colors', icon: 'i-ph-swatches-bold' },
     { id: 'typography', label: 'Typography', icon: 'i-ph-translate-bold' },
-    { id: 'assets', label: 'Assets', icon: 'i-ph-image-bold' },
     { id: 'naming', label: 'Naming', icon: 'i-ph-note-pencil-bold' },
     { id: 'specs', label: 'Specs', icon: 'i-ph-file-text-bold' }
   ]

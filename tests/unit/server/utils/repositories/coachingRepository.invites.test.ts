@@ -6,6 +6,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
+    coachingRelationship: { findFirst: vi.fn() },
     coachingInvite: {
       findUnique: vi.fn()
     },
@@ -154,4 +155,15 @@ describe('coachingRepository.connectAthleteWithCode', () => {
     )
     expect(upsert).not.toHaveBeenCalled()
   })
+})
+
+it.each([
+  ['coach@example.com', 400, 'You cannot invite your own email address'],
+  ['athlete@example.com', 409, 'This athlete is already connected to you']
+] as const)('reports why %s cannot be invited', async (email, statusCode, message) => {
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({ email: 'Coach@example.com' } as any)
+  vi.mocked(prisma.coachingRelationship.findFirst).mockResolvedValue({ id: 'relationship' } as any)
+  await expect(
+    coachingRepository.createAthleteInviteForCoach('coach', email)
+  ).rejects.toMatchObject({ statusCode, message })
 })

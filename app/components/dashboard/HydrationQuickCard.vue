@@ -220,6 +220,8 @@
   const optimisticWaterMl = ref<number | null>(null)
   const submitting = ref(false)
   const pendingVolume = ref<number | null>(null)
+  // Adding the same drink again after a lost answer must not count it twice
+  let unconfirmed: { id: string; date: string; volumeMl: number } | null = null
 
   function normalizeQuickAddVolumes(values: unknown) {
     const fallback = [250, 500, 750]
@@ -238,6 +240,14 @@
     return normalized
   }
 
+  // A tab left open past midnight still holds the date of the day before
+  const { currentDay } = useLocalDay()
+  let dayOfDate = currentDay()
+  watch(
+    () => props.date,
+    () => (dayOfDate = currentDay())
+  )
+
   const effectiveSettings = computed(() => props.settings ?? fetchedSettings.value)
   const quickAddOptions = computed(() =>
     normalizeQuickAddVolumes(effectiveSettings.value?.quickAddVolumes)
@@ -254,16 +264,23 @@
     }
   })
 
+  let submission = 0
+  watch(
+    () => props.date,
+    () => {
+      submission++
+      submitting.value = false
+      pendingVolume.value = null
+      optimisticWaterMl.value = null
+    }
+  )
   watch(
     () => props.nutrition?.waterMl,
-    (nextValue) => {
-      if (typeof nextValue === 'number') {
-        optimisticWaterMl.value = nextValue
-      } else if (!props.nutrition) {
-        optimisticWaterMl.value = null
-      }
-    },
-    { immediate: true }
+    () => {
+      // The total shows whether the drink was saved, so the next one is a new drink
+      unconfirmed = null
+      optimisticWaterMl.value = null
+    }
   )
 
   const effectiveWaterMl = computed(() => optimisticWaterMl.value ?? props.nutrition?.waterMl ?? 0)
@@ -303,20 +320,23 @@
   async function quickAdd(volumeMl: number) {
     if (submitting.value) return
 
+    const request = ++submission
     const previousWaterMl = effectiveWaterMl.value
     optimisticWaterMl.value = previousWaterMl + volumeMl
     submitting.value = true
     pendingVolume.value = volumeMl
+    const date = currentDay() === dayOfDate ? props.date : currentDay()
+    if (unconfirmed?.date !== date || unconfirmed.volumeMl !== volumeMl) {
+      unconfirmed = { id: safeRandomUUID(), date, volumeMl }
+    }
 
     try {
       const response = await ($fetch as any)('/api/nutrition/hydration-quick-add', {
         method: 'POST',
-        body: {
-          date: props.date,
-          volumeMl
-        }
+        body: unconfirmed
       })
-
+      if (request !== submission) return
+      unconfirmed = null
       if (typeof response?.totalWaterMl === 'number') {
         optimisticWaterMl.value = response.totalWaterMl
       }
@@ -328,15 +348,17 @@
       })
       emit('refresh')
     } catch (error: any) {
-      optimisticWaterMl.value = previousWaterMl
+      if (request === submission) optimisticWaterMl.value = previousWaterMl
       toast?.add({
         title: t.value('hydration_card_failed'),
         description: errorText(error) || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {
-      submitting.value = false
-      pendingVolume.value = null
+      if (request === submission) {
+        submitting.value = false
+        pendingVolume.value = null
+      }
     }
   }
 </script>

@@ -50,6 +50,12 @@ export function getReadableLibraryOwnerIds(
   return [context.effectiveUserId]
 }
 
+/** The coach whose own templates may be used too while they act as an athlete. */
+export function getActingCoachId(user: SessionUserLike | null | undefined): string | null {
+  const context = user ? getLibraryAccessContext(user) : null
+  return context?.isCoaching ? context.actorUserId : null
+}
+
 export function getWritableLibraryOwnerId(
   context: LibraryAccessContext,
   ownerScope?: LibraryScope | null

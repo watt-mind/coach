@@ -1,3 +1,5 @@
+import { getUserLocalDate, formatDateUTC } from '../date'
+import { dailyEmailProps, dailyRecommendationLocale } from '../daily-recommendation-i18n'
 import { prisma } from '../db'
 import { isUniqueConflict } from '../unique-conflict'
 import { getResend } from '../email'
@@ -9,9 +11,10 @@ import {
   getInternalApiToken,
   parseInternalAuthFailureReason
 } from '../internal-api-token'
+import { localizedEmailProps } from '../email-body-i18n'
 import { resolveEmailSubject } from '../email-i18n'
 import { EmailNotSendableError } from '../integration-errors'
-import type { EmailAudience, EmailDelivery, EmailDeliveryStatus } from '@prisma/client'
+import type { Prisma, EmailAudience, EmailDelivery, EmailDeliveryStatus } from '@prisma/client'
 
 /**
  * Statuses that mean Resend already accepted/processed the send. A delivery
@@ -132,6 +135,7 @@ async function getOptOutReason(delivery: EmailDelivery) {
     where: delivery.userId ? { id: delivery.userId } : { email: delivery.toEmail },
     include: { emailPreferences: true }
   })
+  if (user?.deactivatedAt) return 'Recipient account is deactivated'
   if (user && user.emailStatus !== 'VALID') return 'Recipient email status is not valid'
 
   const preference = user?.emailPreferences.find((p) => p.channel === 'EMAIL')
@@ -140,6 +144,15 @@ async function getOptOutReason(delivery: EmailDelivery) {
   const key = getEmailTemplateDefinition(delivery.templateKey)?.preferenceKey
   if (key && preference && !(preference as any)[key]) {
     return 'Recipient disabled this email preference'
+  }
+
+  if (delivery.templateKey === 'DailyRecommendation') {
+    const today = getUserLocalDate(user?.timezone || 'UTC')
+    const metadata = delivery.metadata as { localDay?: string } | null
+    if (metadata?.localDay !== formatDateUTC(today, 'yyyy-MM-dd'))
+      return 'Daily recommendation expired'
+    if (!preference?.dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase()))
+      return 'Daily coaching disabled for this weekday'
   }
 
   const suppression = await prisma.emailSuppression.findFirst({
@@ -382,6 +395,7 @@ export const EmailDeliveryService = {
     const recipientEmail = toEmail || user?.email
     if (!recipientEmail) return
 
+    if (user?.deactivatedAt && audience !== 'TRANSACTIONAL') return
     if (user && user.emailStatus !== 'VALID' && audience !== 'TRANSACTIONAL') return
 
     if (user) {
@@ -392,39 +406,6 @@ export const EmailDeliveryService = {
       if (template?.preferenceKey && audience !== 'TRANSACTIONAL') {
         const isEnabled = preference ? Boolean((preference as any)[template.preferenceKey]) : true
         if (!isEnabled) return
-      }
-
-      if (template?.cooldownHours && template.cooldownHours > 0) {
-        const throttleKeys = Object.values(EMAIL_TEMPLATE_REGISTRY)
-          .filter((entry) => entry.throttleGroup && entry.throttleGroup === template.throttleGroup)
-          .map((entry) => entry.templateKey)
-        const throttleTemplateKeys = throttleKeys.length > 0 ? throttleKeys : [templateKey]
-        const lookbackFrom = new Date(Date.now() - template.cooldownHours * 60 * 60 * 1000)
-        const activeStatuses: EmailDeliveryStatus[] = [
-          'QUEUED',
-          'SENDING',
-          'SENT',
-          'DELIVERED',
-          'OPENED',
-          'CLICKED'
-        ]
-
-        const recentDelivery = await prisma.emailDelivery.findFirst({
-          where: {
-            userId: user.id,
-            templateKey: { in: throttleTemplateKeys },
-            createdAt: { gte: lookbackFrom },
-            status: { in: activeStatuses },
-            // This attempt's own row (left by a failed earlier try) is not a recent email: the
-            // duplicate handling below resumes or skips it. `not` alone would drop null keys.
-            ...(dedupeKey && {
-              OR: [{ idempotencyKey: null }, { idempotencyKey: { not: dedupeKey } }]
-            })
-          },
-          orderBy: { createdAt: 'desc' }
-        })
-
-        if (recentDelivery) return
       }
     }
 
@@ -439,8 +420,15 @@ export const EmailDeliveryService = {
     const unsubscribeUrl = unsubToken
       ? `${baseUrl}/unsubscribe?token=${unsubToken}`
       : `${baseUrl}/profile/settings?tab=communication`
-    const userLang = user?.uiLanguage || 'en'
-    const finalSubject = resolveEmailSubject(templateKey, userLang, subject)
+    const userLang =
+      templateKey === 'DailyRecommendation'
+        ? dailyRecommendationLocale(user)
+        : user?.uiLanguage || 'en'
+    const localized = localizedEmailProps(templateKey, userLang, props, user?.timezone || 'UTC')
+    const finalSubject = resolveEmailSubject(templateKey, userLang, subject, {
+      ...props,
+      ...localized
+    })
 
     let utmQuery = ''
     if (template) {
@@ -457,6 +445,7 @@ export const EmailDeliveryService = {
       logoUrl: `${baseUrl}/icon.png`,
       lang: userLang,
       ...props,
+      ...(templateKey === 'DailyRecommendation' ? dailyEmailProps(userLang, props) : localized),
       unsubscribeUrl,
       utmQuery
     }
@@ -515,21 +504,62 @@ export const EmailDeliveryService = {
 
     let delivery
     try {
-      delivery = await prisma.emailDelivery.create({
-        data: {
-          userId: user?.id || null,
-          toEmail: recipientEmail,
-          templateKey,
-          eventKey,
-          audience,
-          subject: finalSubject,
-          htmlBody,
-          textBody,
-          status: 'QUEUED',
-          idempotencyKey: dedupeKey,
-          metadata: finalProps as any
+      const reserve = async (tx: Prisma.TransactionClient) => {
+        if (user && template?.cooldownHours && template.cooldownHours > 0) {
+          const lockKey = `email-cooldown:${user.id}:${template.throttleGroup || templateKey}`
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+          const throttleKeys = Object.values(EMAIL_TEMPLATE_REGISTRY)
+            .filter(
+              (entry) => entry.throttleGroup && entry.throttleGroup === template.throttleGroup
+            )
+            .map((entry) => entry.templateKey)
+          const throttleTemplateKeys = throttleKeys.length > 0 ? throttleKeys : [templateKey]
+          const lookbackFrom = new Date(Date.now() - template.cooldownHours * 60 * 60 * 1000)
+          const activeStatuses: EmailDeliveryStatus[] = [
+            'QUEUED',
+            'SENDING',
+            'SENT',
+            'DELIVERED',
+            'OPENED',
+            'CLICKED'
+          ]
+
+          const recentDelivery = await tx.emailDelivery.findFirst({
+            where: {
+              userId: user.id,
+              templateKey: { in: throttleTemplateKeys },
+              createdAt: { gte: lookbackFrom },
+              status: { in: activeStatuses },
+              // This attempt's own row (left by a failed earlier try) is not a recent email: the
+              // duplicate handling below resumes or skips it. `not` alone would drop null keys.
+              ...(dedupeKey && {
+                OR: [{ idempotencyKey: null }, { idempotencyKey: { not: dedupeKey } }]
+              })
+            },
+            orderBy: { createdAt: 'desc' }
+          })
+
+          if (recentDelivery) return
         }
-      })
+        return tx.emailDelivery.create({
+          data: {
+            userId: user?.id || null,
+            toEmail: recipientEmail,
+            templateKey,
+            eventKey,
+            audience,
+            subject: finalSubject,
+            htmlBody,
+            textBody,
+            status: 'QUEUED',
+            idempotencyKey: dedupeKey,
+            metadata: finalProps as any
+          }
+        })
+      }
+      delivery =
+        user && template?.cooldownHours ? await prisma.$transaction(reserve) : await reserve(prisma)
+      if (!delivery) return
     } catch (dbError: any) {
       if (isEmailDeliveryIdempotencyKeyConflict(dbError)) {
         const existing = dedupeKey

@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { analyzeWorkoutTask } from '../../../trigger/analyze-workout'
 import { checkQuota } from '../../../server/utils/quotas/engine'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const { prisma, updateStatus, updateAnalysis } = vi.hoisted(() => ({
   prisma: {
     workout: { findUnique: vi.fn(), updateMany: vi.fn() },
@@ -123,7 +128,7 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
     expect(status).toBe('NOT_STARTED')
   })
 
-  it.each(['PROCESSING', 'COMPLETED', 'FAILED'])(
+  it.each(['PROCESSING', 'COMPLETED', 'FAILED', 'QUOTA_EXCEEDED'])(
     'preserves a concurrent %s status',
     async (next) => {
       status = next

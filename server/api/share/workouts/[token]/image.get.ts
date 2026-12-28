@@ -61,10 +61,11 @@ export default defineEventHandler(async (event) => {
   const ratio = normalizeWorkoutImageRatio(typeof query.ratio === 'string' ? query.ratio : null)
 
   const shareToken = await prisma.shareToken.findUnique({
-    where: { token }
+    where: { token },
+    include: { user: { select: { deactivatedAt: true, distanceUnits: true } } }
   })
 
-  if (!shareToken || shareToken.resourceType !== 'WORKOUT') {
+  if (!shareToken || shareToken.resourceType !== 'WORKOUT' || shareToken.user?.deactivatedAt) {
     throw createError({ statusCode: 404, message: 'Workout share link not found' })
   }
 
@@ -79,7 +80,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const workout = {
+    ...(await attachStreamToWorkout(workoutRecord, { fields: [] })),
+    distanceUnits: shareToken.user.distanceUnits
+  }
 
   try {
     const cacheKey = buildWorkoutImageCacheKey({
@@ -97,16 +101,30 @@ export default defineEventHandler(async (event) => {
       return cachedPngBuffer
     }
 
-    const pngBuffer = await imageGenerator.generateWorkoutImage(workout as any, {
+    const needsSamples = workout.streams?.hasMapOrHeartRate
+    const renderWorkout = needsSamples
+      ? await attachStreamToWorkout(workout, { series: ['latlng', 'heartrate'] })
+      : workout
+    const pngBuffer = await imageGenerator.generateWorkoutImage(renderWorkout as any, {
       variant,
       style,
       ratio
     })
-    await setCachedWorkoutImage(cacheKey, pngBuffer)
+    const cacheable =
+      !needsSamples ||
+      renderWorkout.streams?.latlng?.length ||
+      renderWorkout.streams?.heartrate?.length
+    if (cacheable) {
+      await setCachedWorkoutImage(cacheKey, pngBuffer)
+    }
 
     // Computed after generation, which takes time off the link's remaining validity
     setResponseHeader(event, 'Content-Type', 'image/png')
-    setResponseHeader(event, 'Cache-Control', shareImageCacheControl(shareToken.expiresAt))
+    setResponseHeader(
+      event,
+      'Cache-Control',
+      cacheable ? shareImageCacheControl(shareToken.expiresAt) : 'no-store'
+    )
     setResponseHeader(event, 'X-Share-Image-Cache', 'miss')
 
     return pngBuffer

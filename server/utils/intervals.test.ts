@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  fetchIntervalsActivityStreams,
   createIntervalsPlannedWorkout,
   normalizeIntervalsPlannedWorkout,
   normalizeIntervalsSportType,
@@ -16,6 +17,29 @@ describe('Intervals.icu Data Normalization', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('keeps a route that starts with missing GPS samples without substituting a map', async () => {
+    const points = [null, [47, 19], null, [48, 20]]
+    const request = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json([
+          { type: 'time', data: [0, 1, 2, 3] },
+          { type: 'latlng', data: points }
+        ])
+      )
+      .mockResolvedValue(
+        Response.json({
+          latlngs: [
+            [47, 19],
+            [48, 20]
+          ]
+        })
+      )
+    const streams = await fetchIntervalsActivityStreams({ scope: 'activity' } as any, 'ride')
+    expect(streams.latlng?.data).toEqual(points)
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   describe('cleanIntervalsDescription', () => {
@@ -56,6 +80,21 @@ It has multiple lines.
 
       // Should be 2026-01-15T00:00:00.000Z
       expect(result.date.toISOString()).toBe('2026-01-15T00:00:00.000Z')
+    })
+
+    it.each([
+      [{ icu_training_load: 0 }, 0],
+      [{ tss: 41.26 }, 41.3],
+      [{}, null]
+    ])('keeps a planned load of 0 apart from a missing one: %o', (load, tss) => {
+      const input = {
+        id: 'event-0',
+        start_date_local: '2026-01-15T06:30:00',
+        type: 'Ride',
+        moving_time: 3600,
+        ...load
+      }
+      expect(normalizeIntervalsPlannedWorkout(input as any, USER_ID).tss).toBe(tss)
     })
 
     it('forces start_date_local to UTC Midnight even late in the day', () => {
@@ -180,6 +219,25 @@ It has multiple lines.
       expect(result.date.toISOString()).toBe('2026-01-15T14:30:00.000Z')
     })
 
+    it.each([
+      ['Asia/Tokyo', 'America/New_York'],
+      [undefined, 'Asia/Tokyo'],
+      ['Invalid/Zone', 'Asia/Tokyo']
+    ])(
+      'places a local evening run in the recording zone %s then athlete zone %s',
+      (timezone, athleteZone) => {
+        const activity = {
+          id: 'run',
+          type: 'Run',
+          start_date_local: '2026-03-08T22:15:00',
+          timezone
+        } as any
+        const start = new Date('2026-03-08T13:15:00Z')
+        expect(normalizeIntervalsWorkout(activity, USER_ID, athleteZone).date).toEqual(start)
+        expect(buildIntervalsWorkoutUpdate(activity, USER_ID, {}, athleteZone).date).toEqual(start)
+      }
+    )
+
     it('falls back to start_date_local if start_date is missing (legacy)', () => {
       const input = {
         id: 'activity-124',
@@ -237,10 +295,34 @@ It has multiple lines.
       const [, requestInit] = fetchMock.mock.calls[0]!
       const body = JSON.parse(String(requestInit?.body || '{}'))
 
-      expect(body.start_date_local).toBe('2026-03-16T06:00:00')
+      expect(body.start_date_local).toBe('2026-03-16T10:00:00')
       expect(body.duration).toBe(4200)
       expect(body.tss).toBe(52)
       expect(body.category).toBe('WORKOUT')
+    })
+  })
+
+  describe('planned load and distance of an event', () => {
+    it.each([
+      [0, 10000, { tss: 0, distance: 10000 }],
+      [null, undefined, {}]
+    ])('sends tss %s and distance %s as planned', async (tss, distanceMeters, sent) => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 1 }) })
+      vi.stubGlobal('fetch', fetchMock)
+
+      await createIntervalsPlannedWorkout(
+        { accessToken: 'token', scope: 'CALENDAR:WRITE', refreshToken: null } as any,
+        {
+          date: new Date('2026-03-16T00:00:00Z'),
+          title: 'Easy Run',
+          type: 'Run',
+          tss,
+          distanceMeters
+        }
+      )
+
+      const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body))
+      expect({ tss: body.tss, distance: body.distance }).toEqual(sent)
     })
   })
 
@@ -542,7 +624,11 @@ It has multiple lines.
       })
 
       it.each([
-        ['a chosen percentage', 9, 'STANDARD', [], 1, 10],
+        ['a chosen percentage and nothing before', 7, 'STANDARD', [], 7, 70],
+        ['a chosen percentage and percentages before', 9, 'STANDARD', [64, 71], 1, 10],
+        ['a chosen percentage but small values before', 7, 'STANDARD', [7, 8], 7, 70],
+        ['a chosen percentage and sources of both scales', 7, 'STANDARD', [64, 7, 71, 8], 7, 70],
+        ['a chosen percentage but a fraction', 7.6, 'STANDARD', [], 7.6, 76],
         ['a chosen percentage of zero', 0, 'STANDARD', [], 0, 0],
         ['no choice but percentages before', 9, undefined, [64, 71], 1, 10],
         ['no choice and small values before', 9, undefined, [7, 8], 9, 90],

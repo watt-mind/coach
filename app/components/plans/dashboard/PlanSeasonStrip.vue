@@ -49,18 +49,25 @@
       </span>
       <span v-if="countdown" class="min-w-0 truncate text-right">{{ countdown }}</span>
     </div>
+    <p v-if="endsBeforeGoal" class="mt-1 text-sm text-muted">
+      {{ t('dashboard_ends_before_goal') }}
+    </p>
   </section>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { chartColors } from '~/utils/chart-colors'
+  import { formatStoredDay } from '~/composables/useFormat'
+  import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '~~/shared/event-dates'
 
   const props = defineProps<{ plan: any; selectedId: string | null }>()
   const emit = defineEmits<{ select: [blockId: string] }>()
 
   const { t } = useTranslate('plans')
-  const { getUserLocalDate } = useFormat()
+  const { t: tEvents } = useTranslate('events')
+  const { timezone } = useFormat()
+  const { today } = useLocalDay()
 
   const DAY = 24 * 3600 * 1000
 
@@ -70,7 +77,7 @@
   )
   const planStart = computed(() => {
     const start = props.plan.startDate || blocks.value[0]?.startDate
-    return start ? new Date(start).getTime() : null
+    return start ? Date.parse(formatStoredDay(start, timezone.value, 'yyyy-MM-dd')) : null
   })
 
   /** Where a date lies on the strip, in percent, or null when it is outside the plan. */
@@ -80,12 +87,16 @@
     return share >= 0 && share <= 1 ? share * 100 : null
   }
 
-  const todayPosition = computed(() => positionOf(getUserLocalDate().getTime()))
-  const currentWeek = computed(() =>
-    todayPosition.value === null
-      ? null
-      : Math.min(totalWeeks.value, Math.floor((todayPosition.value / 100) * totalWeeks.value) + 1)
-  )
+  const todayPosition = computed(() => {
+    const position = positionOf(Date.parse(today.value))
+    return position === 100 ? null : position
+  })
+  // Counted in whole days: a share of the strip can round a week's first day into the week before.
+  const currentWeek = computed(() => {
+    if (todayPosition.value === null) return null
+    const days = Math.floor((Date.parse(today.value) - planStart.value!) / DAY)
+    return Math.min(totalWeeks.value, Math.floor(days / 7) + 1)
+  })
 
   const events = computed<any[]>(() => props.plan.goal?.events ?? [])
   const markers = computed(() =>
@@ -94,14 +105,28 @@
       .filter((event) => event.position !== null)
   )
 
+  const endsBeforeGoal = computed(() => {
+    const { targetDate } = props.plan
+    if (!targetDate || planStart.value === null || !totalWeeks.value) return false
+    const target = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
+    // A plan of a number of weeks has its target on the day after its last one.
+    const isEventDay = events.value.some((event) => eventLastDay(event) === target)
+    const days = (Date.parse(target) - planStart.value) / DAY
+    return days >= totalWeeks.value * 7 + (isEventDay ? 0 : 1)
+  })
+
   const countdown = computed(() => {
-    const today = getUserLocalDate().getTime()
     const upcoming = events.value
-      .filter((event) => new Date(event.date).getTime() >= today)
+      .filter((event) => eventLastDay(event) >= today.value)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0]
-    const date = upcoming?.date || props.plan.targetDate
+    if (upcoming && isMultiDayEventRunning(upcoming, today.value))
+      return `${upcoming.title} · ${tEvents.value('table_running')}`
+
+    const { targetDate } = props.plan
+    const date =
+      upcoming?.date || (targetDate && formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd'))
     if (!date) return null
-    const days = Math.round((new Date(date).getTime() - today) / DAY)
+    const days = calendarDaysBetween(today.value, date)
     if (days < 0) return null
     return t.value('dashboard_countdown', {
       name: upcoming?.title || t.value('dashboard_goal_date'),

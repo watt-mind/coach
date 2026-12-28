@@ -51,19 +51,19 @@
           <div class="bg-muted rounded-lg p-4 space-y-2">
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium">{{ t('bulk_delete_planned') }}</span>
-              <span class="text-sm font-semibold">{{ previewCounts?.plannedWorkouts || 0 }}</span>
+              <span class="text-sm font-semibold">{{ preview?.counts.plannedWorkouts || 0 }}</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium">{{ t('bulk_delete_events') }}</span>
-              <span class="text-sm font-semibold">{{ previewCounts?.events || 0 }}</span>
+              <span class="text-sm font-semibold">{{ preview?.counts.events || 0 }}</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium">{{ t('bulk_delete_notes') }}</span>
-              <span class="text-sm font-semibold">{{ previewCounts?.notes || 0 }}</span>
+              <span class="text-sm font-semibold">{{ preview?.counts.notes || 0 }}</span>
             </div>
             <div class="pt-2 border-t border-default flex justify-between items-center">
               <span class="font-semibold">{{ t('bulk_delete_total') }}</span>
-              <span class="font-semibold text-error">{{ previewCounts?.total || 0 }}</span>
+              <span class="font-semibold text-error">{{ preview?.counts.total || 0 }}</span>
             </div>
           </div>
         </div>
@@ -121,7 +121,7 @@
               }
             "
           >
-            {{ t('bulk_delete_delete_count', { count: previewCounts?.total || 0 }) }}
+            {{ t('bulk_delete_delete_count', { count: preview?.counts.total || 0 }) }}
           </UButton>
         </div>
       </div>
@@ -131,7 +131,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { format, addDays } from 'date-fns'
+  import { createLatestRequest } from '~/utils/latest-request'
 
   const { t } = useTranslate('workout')
 
@@ -150,23 +150,27 @@
   })
 
   const toast = useToast()
+  const { getUserLocalDate } = useFormat()
   const step = ref<'filter' | 'confirm'>('filter')
-  const loading = ref(false)
-  const previewCounts = ref<{
-    plannedWorkouts: number
-    events: number
-    notes: number
-    total: number
-  } | null>(null)
+  const previewing = ref(false)
+  const deleting = ref(false)
+  const loading = computed(() => previewing.value || deleting.value)
+  type Counts = { plannedWorkouts: number; events: number; notes: number; total: number }
+  /** What the athlete confirms: these items and no others, whatever the form or calendar says. */
+  const preview = ref<{ filters: typeof filters; counts: Counts; ids: unknown } | null>(null)
 
-  // Defaults: Tomorrow to Next Week
-  const today = new Date()
-  const tomorrow = addDays(today, 1)
-  const nextWeek = addDays(today, 7)
+  /** Tomorrow to next week, by the athlete's calendar. */
+  function defaultRange() {
+    const daysAhead = (days: number) => {
+      const day = getUserLocalDate()
+      day.setUTCDate(day.getUTCDate() + days)
+      return day.toISOString().slice(0, 10)
+    }
+    return { startDate: daysAhead(1), endDate: daysAhead(7) }
+  }
 
   const filters = reactive({
-    startDate: format(tomorrow, 'yyyy-MM-dd'),
-    endDate: format(nextWeek, 'yyyy-MM-dd'),
+    ...defaultRange(),
     source: 'all',
     keyword: ''
   })
@@ -177,57 +181,75 @@
     { label: t.value('bulk_delete_source_local'), value: 'coach-wattz' }
   ])
 
+  const previewRequests = createLatestRequest(() => JSON.stringify(filters))
+
+  function resetPreview() {
+    previewRequests.begin()
+    previewing.value = false
+    step.value = 'filter'
+    preview.value = null
+  }
+
+  watch(filters, resetPreview)
+  watch(isOpen, (open) => {
+    if (!open) return
+    Object.assign(filters, defaultRange())
+    resetPreview()
+  })
+
   function closeModal() {
     isOpen.value = false
-    // Reset after delay to avoid UI jumping
-    setTimeout(() => {
-      step.value = 'filter'
-      previewCounts.value = null
-    }, 300)
   }
 
   async function previewDeletion() {
-    loading.value = true
+    const isLatest = previewRequests.begin()
+    const submitted = { ...filters }
+    previewing.value = true
     try {
       const res = (await ($fetch as any)('/api/workouts/planned/bulk-delete', {
         method: 'POST',
         body: {
-          ...filters,
+          ...submitted,
           preview: true
         }
       })) as {
         success: boolean
         preview?: boolean
-        counts?: { plannedWorkouts: number; events: number; notes: number; total: number }
+        counts?: Counts
+        ids?: unknown
       }
+      if (!isLatest()) return
       if (res.counts) {
-        previewCounts.value = res.counts
+        preview.value = { filters: submitted, counts: res.counts, ids: res.ids }
         step.value = 'confirm'
       }
     } catch (err: any) {
+      if (!isLatest()) return
       toast.add({
         title: t.value('bulk_delete_preview_failed'),
         description: err.message || t.value('bulk_delete_preview_failed_desc'),
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (isLatest()) previewing.value = false
     }
   }
 
   async function executeDeletion() {
-    loading.value = true
+    if (!preview.value || deleting.value) return
+    deleting.value = true
     try {
       const res = (await ($fetch as any)('/api/workouts/planned/bulk-delete', {
         method: 'POST',
         body: {
-          ...filters,
+          ...preview.value.filters,
+          ids: preview.value.ids,
           preview: false
         }
       })) as {
         success: boolean
         preview?: boolean
-        deleted?: { plannedWorkouts: number; events: number; notes: number; total: number }
+        deleted?: Counts
       }
       if (res.deleted) {
         toast.add({
@@ -246,7 +268,7 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      deleting.value = false
     }
   }
 </script>

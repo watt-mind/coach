@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import DayIntake from '../../../../../app/components/nutrition/DayIntake.vue'
 import FuelingTimeline from '../../../../../app/components/nutrition/FuelingTimeline.vue'
 import NextFueling from '../../../../../app/components/nutrition/NextFueling.vue'
+import UpcomingFuelingFeed from '../../../../../app/components/nutrition/UpcomingFuelingFeed.vue'
+import WindowBlock from '../../../../../app/components/nutrition/WindowBlock.vue'
 import { mapNutritionToTimeline } from '../../../../../app/utils/nutrition-timeline'
 
 vi.mock('@tolgee/vue', async (importOriginal) => {
@@ -12,12 +14,16 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
     String(en[key] ?? key).replace(/\{(\w+)\}/g, (match, name) => String(params?.[name] ?? match))
   return {
     ...(await importOriginal<typeof import('@tolgee/vue')>()),
-    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) })
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
   }
 })
 mockNuxtImport('useFormat', () => () => ({
   timezone: { value: 'UTC' },
-  formatDate: (date: string | Date) => new Date(date).toISOString().slice(11, 16)
+  formatDate: (date: string | Date, format?: string) =>
+    format === 'yyyy-MM-dd'
+      ? new Date(date).toISOString().slice(0, 10)
+      : new Date(date).toISOString().slice(11, 16)
 }))
 
 const text = (wrapper: { text: () => string }) => wrapper.text().replace(/\s+/g, ' ')
@@ -80,6 +86,126 @@ describe('NextFueling', () => {
   })
 })
 
+describe('NextFueling with a planned meal', () => {
+  const lockedMeal = {
+    title: 'Rice bowl',
+    totals: { carbs: 60 },
+    ingredients: [{ item: 'rice', quantity: 100, unit: 'g' }]
+  }
+  const mount = (window: any, feed = {}) =>
+    mountSuspended(NextFueling, {
+      props: { feed: { dateKey: '2026-07-21', nextWindow: dinner(window), ...feed } }
+    })
+
+  it('shows and replaces only what is left of a meal eaten in part', async () => {
+    const wrapper = await mount({
+      lockedMeal,
+      plannedCarbs: 30,
+      targetProtein: 20,
+      targetKcal: 400
+    })
+    expect(text(wrapper)).toContain('30 g carbs')
+    expect(text(wrapper)).toContain('50g rice')
+
+    ;(wrapper.vm as any).openIdeas()
+    expect(wrapper.emitted('ideas')![0]![0]).toMatchObject({
+      date: '2026-07-21',
+      targetCarbs: 30,
+      targetProtein: 10,
+      targetKcal: 200
+    })
+  })
+
+  it('shows a meal planned with tomorrow although the goal of today is reached', async () => {
+    const wrapper = await mount(
+      { lockedMeal, plannedCarbs: 60, planDate: '2026-07-22' },
+      { dailyCarbStatus: { reached: true } }
+    )
+    expect(wrapper.find('[data-testid="next-fueling"]').attributes('data-state')).toBe('meal')
+
+    ;(wrapper.vm as any).openIdeas()
+    expect(wrapper.emitted('ideas')![0]![0]).toMatchObject({ date: '2026-07-22' })
+  })
+})
+
+describe('NextFueling with a recipe split over two meals (CW-1391)', () => {
+  it('shows this meal its own part of the ingredients', async () => {
+    const wrapper = await mountSuspended(NextFueling, {
+      props: {
+        feed: {
+          nextWindow: dinner({
+            lockedMeal: {
+              title: 'Porridge',
+              allocation: { ratio: 0.5 },
+              ingredients: [{ item: 'oats', quantity: 100, unit: 'g' }]
+            }
+          })
+        }
+      }
+    })
+    expect(text(wrapper)).toContain('50g oats')
+  })
+})
+
+describe('UpcomingFuelingFeed (CW-1391)', () => {
+  it("shows times and days in the athlete's timezone", async () => {
+    const browser = process.env.TZ
+    process.env.TZ = 'Asia/Tokyo'
+    try {
+      const wrapper = await mountSuspended(UpcomingFuelingFeed, {
+        props: {
+          windows: [{ ...dinner(), startTime: '2026-07-21T19:00:00Z', advice: 'Eat' }]
+        }
+      })
+      expect(text(wrapper)).toContain('19:00')
+      expect(text(wrapper)).toContain('Jul 21')
+    } finally {
+      process.env.TZ = browser
+    }
+  })
+})
+
+describe('WindowBlock during a session (CW-1391)', () => {
+  it('lists portions that add up to the target of the window', async () => {
+    const wrapper = await mountSuspended(WindowBlock, {
+      props: {
+        type: 'INTRA_WORKOUT',
+        title: 'Ride',
+        startTime: inMinutes(60),
+        endTime: inMinutes(300),
+        targetCarbs: 250,
+        targetProtein: 0,
+        targetFat: 0,
+        items: []
+      }
+    })
+    const labels = wrapper.findAll('[role="checkbox"]')
+    expect(labels).toHaveLength(9)
+    expect(text(wrapper)).toContain('10 g carbs')
+  })
+
+  it.each([
+    [10, true],
+    [0, false]
+  ])('names food only where there is some to eat (%s g)', async (targetCarbs, hasFood) => {
+    const wrapper = await mountSuspended(WindowBlock, {
+      props: {
+        type: 'INTRA_WORKOUT',
+        title: 'Ride',
+        startTime: inMinutes(60),
+        endTime: inMinutes(120),
+        targetCarbs,
+        targetProtein: 0,
+        targetFat: 0,
+        items: []
+      }
+    })
+    expect(text(wrapper).includes('(10 g carbs)')).toBe(hasFood)
+    expect(text(wrapper).includes('A little is enough')).toBe(hasFood)
+    expect(text(wrapper)).not.toContain('Water/electrolytes only')
+  })
+})
+
 describe('DayIntake', () => {
   it('does not show missing entries as zero', async () => {
     const wrapper = await mountSuspended(DayIntake, {
@@ -139,5 +265,29 @@ describe('FuelingTimeline', () => {
     expect(text(wrapper)).toContain('· Logged')
     expect(text(wrapper)).toContain('70 / 72 g')
     expect(text(wrapper)).toContain('Pasta')
+  })
+})
+
+describe('gels in the hourly script', () => {
+  it.each([
+    [{}, true],
+    [{ lifestyleExclusions: ['NO_REFINED_SUGAR'] }, false]
+  ])('with the settings %j names them: %s', async (dietaryConstraints, named) => {
+    const wrapper = await mountSuspended(WindowBlock, {
+      props: {
+        type: 'INTRA_WORKOUT',
+        title: 'Ride',
+        startTime: inMinutes(60),
+        endTime: inMinutes(120),
+        targetCarbs: 30,
+        targetProtein: 0,
+        targetFat: 0,
+        targetKcal: 120,
+        items: [],
+        dietaryConstraints
+      }
+    })
+
+    expect(/gel/i.test(text(wrapper))).toBe(named)
   })
 })

@@ -153,7 +153,7 @@ export function mapLibraryExerciseToWorkoutStep(
     videoUrl: exercise.videoUrl || '',
     prescriptionMode,
     loadMode,
-    defaultRest: exercise.defaultRest || exercise.rest || '',
+    defaultRest: libraryDefaultRest(exercise),
     showRestColumn: Array.isArray(exercise.setRows)
       ? exercise.setRows.some((row) => String(row?.restOverride || '').trim())
       : false,
@@ -163,4 +163,29 @@ export function mapLibraryExerciseToWorkoutStep(
       restOverride: ''
     })
   })
+}
+
+/** The step for a library exercise that is chosen in the place of `current`. */
+export function replaceStrengthStep(
+  current: StrengthBlockStep | null | undefined,
+  exercise: StrengthLibraryExercise
+): StrengthBlockStep {
+  const mapped = mapLibraryExerciseToWorkoutStep(exercise)
+
+  // Notes and video explain one exercise, so they only stay when the same one is chosen again.
+  const isSameExercise =
+    Boolean(mapped.libraryExerciseId) && current?.libraryExerciseId === mapped.libraryExerciseId
+
+  return {
+    ...mapped,
+    id: current?.id || mapped.id,
+    notes: (isSameExercise && current?.notes) || mapped.notes,
+    videoUrl: (isSameExercise && current?.videoUrl) || mapped.videoUrl,
+    // A hidden column would drop the rests of the sets at the next change of a parameter.
+    showRestColumn: mapped.showRestColumn || Boolean(current?.showRestColumn)
+  }
+}
+
+export function libraryDefaultRest(exercise: StrengthLibraryExercise) {
+  return exercise.defaultRest || (exercise.setRows?.length ? '' : exercise.rest || '')
 }

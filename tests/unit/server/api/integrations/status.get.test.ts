@@ -143,6 +143,28 @@ describe('GET /api/integrations/status', () => {
     expect(JSON.stringify(result)).not.toMatch(/access[_]?[Tt]oken|refresh[_]?[Tt]oken/)
   })
 
+  it('does not recreate a disconnected Intervals.icu integration when Account tokens were cleared', async () => {
+    const handler = await getHandler()
+    vi.mocked(prismaMock.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      integrations: [],
+      oauthConsents: [],
+      accounts: [
+        {
+          provider: 'intervals',
+          access_token: null,
+          providerAccountId: 'i-1',
+          scope: null
+        }
+      ]
+    } as any)
+
+    const result = await handler({} as any)
+
+    expect(prismaMock.integration.create).not.toHaveBeenCalled()
+    expect(result.integrations).toEqual([])
+  })
+
   it('propagates 403 when Bearer token is missing profile:read', async () => {
     const handler = await getHandler()
     const forbidden = Object.assign(

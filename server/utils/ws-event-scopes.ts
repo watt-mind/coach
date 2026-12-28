@@ -13,6 +13,7 @@ export function requiredScopesForWsEvent(data: any): string[] | null {
   switch (type) {
     // GET /api/notifications
     case 'notification_new':
+    case 'notification_read':
       return ['profile:read']
     case 'domain_event':
       return requiredScopesForDomainEvent(data.event?.entityType)

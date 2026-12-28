@@ -1,3 +1,4 @@
+import { coachingRequestNotice } from '../../../../../utils/coach-notices'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../../../utils/auth-guard'
 import { rejectWhileActingAsAthlete } from '../../../../../utils/acting-as-athlete'
@@ -14,7 +15,9 @@ const answerSchema = z.object({
 })
 
 const requestBodySchema = z.object({
-  answers: z.array(answerSchema).max(20).default([])
+  answers: z.array(answerSchema).max(20).default([]),
+  /** Set when the athlete knows that a request is waiting and wants to change it. */
+  replacePending: z.boolean().default(false)
 })
 
 export default defineEventHandler(async (event) => {
@@ -25,7 +28,11 @@ export default defineEventHandler(async (event) => {
 
   const athlete = await requireAuth(event)
   rejectWhileActingAsAthlete(event.context?.session)
-  const body = requestBodySchema.parse(await readBody(event))
+  const parsed = requestBodySchema.safeParse(await readBody(event))
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, message: 'Could not create coaching request.' })
+  }
+  const body = parsed.data
 
   const coachUser = await prisma.user.findFirst({
     where: {
@@ -38,6 +45,7 @@ export default defineEventHandler(async (event) => {
     select: {
       id: true,
       name: true,
+      uiLanguage: true,
       email: true,
       image: true,
       visibility: true,
@@ -103,6 +111,7 @@ export default defineEventHandler(async (event) => {
       coachId: coachUser.id,
       athleteId: athlete.id,
       answers,
+      replacePending: body.replacePending,
       athleteSnapshot: {
         name: athlete.name,
         email: athlete.email,
@@ -110,7 +119,10 @@ export default defineEventHandler(async (event) => {
       }
     })
   } catch (error: any) {
-    if (error?.message === 'You are already connected with this coach') {
+    if (
+      error?.message === 'You are already connected with this coach' ||
+      error?.message === 'You already have a pending request with this coach'
+    ) {
       throw createError({ statusCode: 409, message: error.message })
     }
     throw createError({
@@ -121,8 +133,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     await createUserNotification(coachUser.id, {
-      title: 'New coaching request',
-      message: `${athlete.name || 'An athlete'} wants to connect with you.`,
+      ...coachingRequestNotice(coachUser.uiLanguage, 'requested', athlete.name),
       icon: 'i-ph-user-plus-bold',
       link: '/coaching/athletes'
     })

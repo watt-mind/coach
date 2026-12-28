@@ -1,11 +1,18 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { publishActivityEvent } from '../../utils/activity-realtime'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { promoteBestDuplicate } from '../../utils/duplicate-promotion'
-import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import {
+  pbDetectionService,
+  type ClearedBackfillMarker
+} from '../../utils/services/pbDetectionService'
+import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
+import { dispatchTask } from '../../utils/task-dispatcher'
+import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -73,24 +80,49 @@ export default defineEventHandler(async (event) => {
     // IMPLICATION: If the activity exists on the external provider (Strava, etc.),
     // it WILL be re-ingested during the next full sync or webhook event.
     let pbTypes: string[] = []
+    let promotedId: string | undefined
+    let promotedDate: Date | undefined
+    let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
+        promotedId = promoted
+        promotedDate = shownOn
+      })
+
       // Delete associated FitFile if it exists to allow re-upload
       // Note: We use deleteMany to avoid errors if no FitFile is associated
       await tx.fitFile.deleteMany({
         where: { workoutId: id }
       })
 
-      recalculateFrom = await promoteBestDuplicate(tx, workout)
       pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
 
       const { plannedWorkoutId } = await tx.workout.delete({
         where: { id }
       })
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
-    })
+      if (pbTypes.length > 0 || promotedId) {
+        clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
+    }, USER_LOCK_TRANSACTION)
 
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
+    if (pbTypes.length > 0 || promotedId) {
+      await dispatchTask(
+        'rebuild-personal-bests',
+        {
+          userId,
+          mode: 'rebuild',
+          types: pbTypes,
+          ...(promotedId && { detectWorkoutId: promotedId }),
+          ...(clearedMarker && { clearedMarker })
+        },
+        { concurrencyKey: userId, tags: [`user:${userId}`] }
+      ).catch((err) => {
+        // The marker stays cleared, so the next visit of the records rebuilds them all.
+        console.error('[WorkoutDelete] Failed to enqueue personal best rebuild:', err)
+      })
+    }
 
     if (recalculateFrom) {
       try {
@@ -108,6 +140,17 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       console.error('[WorkoutDelete] Failed to trigger regeneration:', err)
     }
+    // The copy that shows again can be on another day.
+    if (promotedDate && promotedDate.getTime() !== workout.date.getTime()) {
+      await refreshCompletedDays(userId, [promotedDate], 'WorkoutDelete')
+    }
+
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'deleted'
+    })
 
     return { success: true }
   } catch (error) {

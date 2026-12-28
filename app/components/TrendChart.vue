@@ -53,7 +53,7 @@
   }>()
 
   const theme = useTheme()
-  const { formatDate: baseFormatDate } = useFormat()
+  const { formatDate: baseFormatDate, formatDateUTC } = useFormat()
 
   const chartSettings = computed(() => ({
     type: 'line',
@@ -127,10 +127,6 @@
     }
   })
 
-  const formatDate = (date: string) => {
-    return baseFormatDate(date, 'MMM d')
-  }
-
   const hasValues = computed(() =>
     (props.data || []).some((item) => metrics.value.some((metric) => item[metric.key]))
   )
@@ -148,7 +144,13 @@
     }
 
     const isBar = chartSettings.value.type === 'bar'
-    const labels = props.data.map((item) => formatDate(item.date))
+    // Nutrition days are calendar dates at UTC midnight; workouts happened at a time.
+    const formatDay = props.type === 'nutrition' ? formatDateUTC : baseFormatDate
+    const spansYears =
+      formatDay(props.data[0].date, 'yyyy') !== formatDay(props.data.at(-1).date, 'yyyy')
+    const labels = props.data.map((item) =>
+      formatDay(item.date, spansYears ? 'MMM d, yyyy' : 'MMM d')
+    )
 
     const datasets = metrics.value.map((metric) => ({
       type: (isBar ? 'bar' : 'line') as 'bar' | 'line',

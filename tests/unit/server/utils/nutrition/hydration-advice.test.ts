@@ -105,3 +105,26 @@ describe('getCurrentHydrationDebtMl', () => {
     expect(getCurrentHydrationDebtMl(wave, at('10:20'), at('08:00'))).toBe(400)
   })
 })
+
+describe('drink names written together with their amount or as one word', () => {
+  it.each([
+    ['水500ml', 500],
+    ['矿泉水500ml', 500],
+    ['コーヒー200ml', 200],
+    ['500 ml スポーツドリンク', 500],
+    ['500 ml sinaasappelsap', 500],
+    ['500 ml karnemelk', 500],
+    ['スイカ200g', 0]
+  ])('reads %s', (text, ml) => {
+    expect(extractFluidIntakeMl(text)).toBe(ml)
+  })
+})
+
+describe('text without spaces around an amount', () => {
+  it.each(['水500mlとコーヒー250ml', '水500mlと、コーヒー250mlを飲んだ'])(
+    'reads both of %s',
+    (text) => {
+      expect(extractFluidIntakeMl(text)).toBe(750)
+    }
+  )
+})

@@ -7,6 +7,10 @@ import { prisma } from '../../../../server/utils/db'
 import { isProviderActivelySyncing } from '../../../../server/utils/integration-sync-guard'
 import { nutritionRepository } from '../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
+import {
+  getActiveOnboardingRestart,
+  hasSetupDismissedSinceRestart
+} from '../../../../server/utils/onboarding-restart'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -26,7 +30,8 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../server/utils/date', () => ({
   getUserTimezone: async () => 'UTC',
-  getStartOfDaysAgoUTC: () => new Date('2026-11-25T00:00:00Z'),
+  getStartOfDaysAgoUTC: (_timezone: string, days: number) =>
+    new Date(Date.UTC(2026, 11, 25 - days)),
   getUserLocalDate: () => new Date('2026-12-25T00:00:00Z')
 }))
 vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
@@ -39,14 +44,16 @@ vi.mock('../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { count: vi.fn(async () => 0) }
 }))
 vi.mock('../../../../server/utils/integration-sync-guard', () => ({
+  PROVIDER_INGEST_TASKS: { liftosaur: 'ingest-liftosaur', strava: 'ingest-strava' },
   isProviderActivelySyncing: vi.fn(async () => true)
 }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
   isTaskRunningForUser: vi.fn(async () => false)
 }))
 vi.mock('../../../../server/utils/onboarding-restart', () => ({
-  getActiveOnboardingRestart: async () => null,
-  hasFirstValueViewedSinceRestart: async () => false
+  getActiveOnboardingRestart: vi.fn(async () => null),
+  hasFirstValueViewedSinceRestart: async () => false,
+  hasSetupDismissedSinceRestart: vi.fn(async () => false)
 }))
 
 describe('first coaching insight', () => {
@@ -72,6 +79,16 @@ describe('first coaching insight', () => {
   })
 })
 
+it('counts the workouts of the 30 days that the athlete profile describes', async () => {
+  const count = vi.mocked(workoutRepository.count)
+  count.mockClear()
+
+  await resolveOnboardingStatus('user-1')
+
+  expect(JSON.stringify(count.mock.calls)).toContain('2026-11-26T00:00:00.000Z')
+  expect(JSON.stringify(count.mock.calls)).not.toContain('2026-11-25T00:00:00.000Z')
+})
+
 describe('setup of a new athlete', () => {
   function withIntegration(integration: Record<string, unknown>) {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
@@ -92,6 +109,18 @@ describe('setup of a new athlete', () => {
     })
   })
 
+  it('follows the first provider while the worker is still queued', async () => {
+    withIntegration({ provider: 'liftosaur', syncStatus: 'SUCCESS' })
+    vi.mocked(isTaskRunningForUser).mockImplementation(async (task) => task === 'ingest-liftosaur')
+    try {
+      expect(await resolveOnboardingStatus('user-1')).toMatchObject({
+        isImporting: true,
+        importState: 'importing'
+      })
+    } finally {
+      vi.mocked(isTaskRunningForUser).mockResolvedValue(false)
+    }
+  })
   it('follows a running import, and reports one whose job was lost as failed', async () => {
     withIntegration({ provider: 'strava', syncStatus: 'SYNCING' })
     expect(await resolveOnboardingStatus('user-1')).toMatchObject({
@@ -161,5 +190,66 @@ describe('setup of a new athlete', () => {
 
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValueOnce({ id: 'plan-1' } as any)
     expect((await resolveOnboardingStatus('user-1')).showFullSetupHub).toBe(false)
+  })
+
+  it('names the services that failed also when others have delivered data', async () => {
+    withIntegration({ provider: 'oura', syncStatus: 'FAILED' })
+    vi.mocked(workoutRepository.count).mockResolvedValue(3)
+    vi.mocked(isProviderActivelySyncing).mockResolvedValueOnce(false)
+
+    expect(await resolveOnboardingStatus('user-1')).toMatchObject({
+      importState: 'ready',
+      failedProviders: ['oura']
+    })
+  })
+
+  it('leads to the weekly report when that is the only insight', async () => {
+    withIntegration({ provider: 'strava', syncStatus: 'SUCCESS' })
+    vi.mocked(prisma.report.count).mockResolvedValueOnce(1)
+    vi.mocked(prisma.report.findFirst)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'weekly' } as any)
+
+    expect((await resolveOnboardingStatus('user-1')).insightPath).toBe('/report/weekly')
+  })
+
+  it('shows the setup page after a full restart only until the athlete moves on', async () => {
+    withIntegration({ provider: 'strava', syncStatus: 'SUCCESS' })
+    vi.mocked(getActiveOnboardingRestart).mockResolvedValue({
+      createdAt: new Date(),
+      metadata: { mode: 'full', providers: ['strava'] }
+    } as any)
+    const hub = async (connectLater = false) =>
+      (await resolveOnboardingStatus('user-1', { connectLater })).showFullSetupHub
+
+    expect(await hub()).toBe(true)
+    expect(await hub(true)).toBe(false)
+
+    withIntegration({ provider: 'oura', syncStatus: 'SUCCESS' })
+    expect(await hub()).toBe(false)
+    vi.mocked(getActiveOnboardingRestart).mockResolvedValue(null)
+  })
+})
+
+it('puts a dismissed setup away without counting it as a seen insight', async () => {
+  vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(null)
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({
+    currentFitnessScore: null,
+    aiConsentGranted: true,
+    accounts: [],
+    integrations: []
+  } as any)
+  vi.mocked(hasSetupDismissedSinceRestart).mockResolvedValueOnce(true)
+  vi.mocked(workoutRepository.count).mockResolvedValue(1)
+  vi.mocked(isTaskRunningForUser).mockResolvedValue(false)
+
+  const result = await resolveOnboardingStatus('user-1')
+
+  expect(result).toMatchObject({
+    activationComplete: true,
+    showCompactSetupCard: false,
+    hasFirstInsight: false,
+    insightState: 'available'
   })
 })

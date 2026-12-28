@@ -13,7 +13,9 @@ import {
 
 const quickAddSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  volumeMl: z.number().int().positive().max(5000)
+  volumeMl: z.number().int().positive().max(5000),
+  /** Chosen by the client. The same id sent again adds nothing. */
+  id: z.string().uuid().optional()
 })
 
 defineRouteMeta({
@@ -31,7 +33,12 @@ defineRouteMeta({
             required: ['date', 'volumeMl'],
             properties: {
               date: { type: 'string', format: 'date' },
-              volumeMl: { type: 'integer', minimum: 1, maximum: 5000 }
+              volumeMl: { type: 'integer', minimum: 1, maximum: 5000 },
+              id: {
+                type: 'string',
+                format: 'uuid',
+                description: 'Optional id of the entry. Sending the same id again adds nothing.'
+              }
             }
           }
         }
@@ -63,9 +70,11 @@ export default defineEventHandler(async (event) => {
     event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'dashboard'
 
   const hydrationItem = normalizeFluidFields({
-    id: crypto.randomUUID(),
+    id: body.id ?? crypto.randomUUID(),
     name: 'Water',
     water_ml: body.volumeMl,
+    amount: body.volumeMl,
+    unit: 'ml',
     calories: 0,
     protein: 0,
     carbs: 0,
@@ -106,7 +115,20 @@ export default defineEventHandler(async (event) => {
     // single, version-checked write so a concurrent quick-add can never be
     // silently dropped by a lost-update race.
     const expectedUpdatedAt = nutrition.updatedAt
-    const currentSnacks = Array.isArray(nutrition.snacks) ? nutrition.snacks : []
+    const currentSnacks = Array.isArray(nutrition.snacks) ? (nutrition.snacks as any[]) : []
+    // The entry may have been moved to another meal since the first request
+    const isSaved = [currentSnacks, nutrition.breakfast, nutrition.lunch, nutrition.dinner].some(
+      (meal) => Array.isArray(meal) && (meal as any[]).some((item) => item?.id === body.id)
+    )
+    if (body.id && isSaved) {
+      return {
+        success: true,
+        date: body.date,
+        addedMl: body.volumeMl,
+        totalWaterMl: nutrition.waterMl || 0,
+        nutritionId: nutrition.id
+      }
+    }
     const snacks = [...currentSnacks, hydrationItem]
     const totals = recalculateTotalsAfterItemChange(nutrition, { snacks })
 

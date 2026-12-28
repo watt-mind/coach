@@ -1,39 +1,67 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
+import { CARB_LOADING_DAYS } from '../nutrition-domain/carb-loading'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { metabolicService } from '../services/metabolicService'
+import { nutritionPlanService } from '../services/nutritionPlanService'
 import { isNutritionTrackingEnabled } from './feature'
 
 /** How many days from today on have their plans rebuilt when the athlete's settings change. */
 export const FUELING_HORIZON_DAYS = 14
 
+/** How many days back a completed workout that was imported or changed refreshes its day. */
+const COMPLETED_REFRESH_DAYS = 30
+
+function addDays(day: Date, days: number): Date {
+  const result = new Date(day)
+  result.setUTCDate(day.getUTCDate() + days)
+  return result
+}
+
 /** The next days, starting `offset` days from the given calendar day. */
 export function upcomingFuelingDays(today: Date, offset = 0): Date[] {
-  return Array.from({ length: FUELING_HORIZON_DAYS - offset }, (_, index) => {
-    const day = new Date(today)
-    day.setUTCDate(today.getUTCDate() + offset + index)
-    return day
-  })
+  return Array.from({ length: FUELING_HORIZON_DAYS - offset }, (_, index) =>
+    addDays(today, offset + index)
+  )
 }
 
 /**
- * Recalculates the stored day targets of the given calendar days, from today on, after their
- * planned workouts changed. Only days that have a nutrition row hold targets that can go stale,
- * so no rows are created, and days locked by hand stay as they are. Never throws.
+ * Recalculates the stored day targets of the given calendar days after their workouts changed, and
+ * of the days before them that carry their carb loading. Only days that have a nutrition row hold
+ * targets that can go stale, and days locked by hand stay as they are. With `createMissing` the
+ * given days get a row: the mobile app reads the targets of a day from it.
+ *
+ * Days before today are left alone, unless `includePast` says that completed workouts changed:
+ * then the given days of the last month are refreshed too. Never throws.
  */
 export async function refreshStoredFuelingPlans(
   userId: string,
   dates: Array<Date | null | undefined>,
-  action: string
+  action: string,
+  {
+    includePast = false,
+    createMissing = false,
+    alreadyCalculated
+  }: { includePast?: boolean; createMissing?: boolean; alreadyCalculated?: Date } = {}
 ) {
   try {
     if (dates.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
 
-    const today = formatDateUTC(getUserLocalDate(await getUserTimezone(userId)))
-    const days = new Set(
-      dates.flatMap((date) => (date ? [formatDateUTC(date)] : [])).filter((day) => day >= today)
+    const todayDate = getUserLocalDate(await getUserTimezone(userId))
+    const today = formatDateUTC(todayDate)
+    const firstDay = includePast
+      ? formatDateUTC(addDays(todayDate, -COMPLETED_REFRESH_DAYS))
+      : today
+    const changedDays = dates.flatMap((date) => (date ? [date] : []))
+    const loadingDays = changedDays.flatMap((date) =>
+      Array.from({ length: CARB_LOADING_DAYS }, (_, index) => addDays(date, -index - 1))
     )
+    const days = new Set([
+      ...changedDays.map((day) => formatDateUTC(day)).filter((day) => day >= firstDay),
+      ...loadingDays.map((day) => formatDateUTC(day)).filter((day) => day >= today)
+    ])
+    if (alreadyCalculated) days.delete(formatDateUTC(alreadyCalculated))
     if (days.size === 0) return
 
     const sorted = [...days].sort()
@@ -42,17 +70,123 @@ export async function refreshStoredFuelingPlans(
       endDate: new Date(`${sorted[sorted.length - 1]}T00:00:00Z`)
     })
 
-    for (const row of rows) {
-      if (row.isManualLock || !days.has(formatDateUTC(row.date))) continue
+    const storedDays = new Set(rows.map((row) => formatDateUTC(row.date)))
+    if (createMissing) {
+      for (const day of changedDays.map((date) => formatDateUTC(date))) {
+        if (days.has(day)) storedDays.add(day)
+      }
+    }
+    const lockedDays = new Set(
+      rows.filter((row) => row.isManualLock).map((row) => formatDateUTC(row.date))
+    )
+
+    for (const day of sorted) {
+      if (!storedDays.has(day) || lockedDays.has(day)) continue
       try {
-        await metabolicService.calculateFuelingPlanForDate(userId, row.date, { persist: true })
+        await metabolicService.calculateFuelingPlanForDate(userId, new Date(`${day}T00:00:00Z`), {
+          persist: true
+        })
       } catch (err) {
         console.error(`[${action}] Failed to refresh the fueling plan:`, err)
       }
     }
+
+    // The weekly meal plan also covers days without stored targets
+    await nutritionPlanService.refreshPlannedDays(
+      userId,
+      sorted.filter((day) => !storedDays.has(day))
+    )
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }
+}
+
+/** The completed workouts of the last month with all that the targets of their day depend on. */
+async function readCompletedWorkouts(userId: string, action: string) {
+  try {
+    const rows = await prisma.workout.findMany({
+      where: {
+        userId,
+        isDuplicate: false,
+        date: { gte: addDays(new Date(), -COMPLETED_REFRESH_DAYS - 1) }
+      },
+      select: {
+        id: true,
+        date: true,
+        type: true,
+        durationSec: true,
+        intensity: true,
+        tss: true,
+        calories: true,
+        kilojoules: true,
+        avgTemp: true,
+        plannedWorkoutId: true
+      }
+    })
+    return new Map(rows.map((row) => [row.id, { date: row.date, key: JSON.stringify(row) }]))
+  } catch (err) {
+    console.error(`[${action}] Failed to read the completed workouts:`, err)
+    return null
+  }
+}
+
+/**
+ * Runs an import and then refreshes the stored targets of the days whose completed workouts it
+ * added, changed or removed. The refresh never fails the import. A caller that calculates a day
+ * itself afterwards passes it as `calculatedLater`.
+ */
+export async function refreshFuelingAfterImport<T>(
+  userId: string,
+  action: string,
+  runImport: () => Promise<T>,
+  { calculatedLater }: { calculatedLater?: Date } = {}
+): Promise<T> {
+  const enabled = await isNutritionTrackingEnabled(userId).catch((error) => {
+    console.error(`[${action}] Failed to check nutrition tracking:`, error)
+    return true
+  })
+  if (!enabled) return runImport()
+  const before = await readCompletedWorkouts(userId, action)
+  try {
+    return await runImport()
+  } finally {
+    // An import that failed halfway has already saved some workouts
+    const after = before && (await readCompletedWorkouts(userId, action))
+    if (before && after) {
+      const changed = [
+        ...[...before].filter(([id, row]) => after.get(id)?.key !== row.key),
+        ...[...after].filter(([id, row]) => before.get(id)?.key !== row.key)
+      ].map(([, row]) => row.date)
+      if (changed.length > 0) {
+        await refreshCompletedDays(userId, changed, action, calculatedLater)
+      }
+    }
+  }
+}
+
+/** `refreshStoredFuelingPlans` for the local days of completed workouts. Never throws. */
+export async function refreshCompletedDays(
+  userId: string,
+  instants: Date[],
+  action: string,
+  alreadyCalculated?: Date
+) {
+  try {
+    const timezone = await getUserTimezone(userId)
+    const days = instants.map((instant) => getUserLocalDate(timezone, instant))
+    await refreshStoredFuelingPlans(userId, days, action, { includePast: true, alreadyCalculated })
+  } catch (err) {
+    console.error(`[${action}] Failed to refresh the fueling plans:`, err)
+  }
+}
+
+/** `refreshFuelingAfterImport` for the run function of an import task. */
+export function withFuelingRefresh<P extends { userId: string }, A extends unknown[], R>(
+  action: string,
+  runImport: (payload: P, ...rest: A) => Promise<R>
+) {
+  return (payload: P, ...rest: A): Promise<R> =>
+    refreshFuelingAfterImport(payload.userId, action, () => runImport(payload, ...rest))
 }
 
 /** The days of the matching planned workouts, read before a delete. Never throws. */

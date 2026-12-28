@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
@@ -20,12 +20,15 @@ vi.mock('../../../../../server/utils/db', () => {
     $transaction: (run: any) => run(prisma),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
+    user: { findUnique: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     metricHistory: {
       create: vi.fn(),
       createMany: vi.fn(),
       deleteMany: vi.fn()
     },
     recommendation: {
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -79,6 +82,23 @@ function steadyEffortStream(options: {
   }
   return { time, values }
 }
+
+it('detects nothing in a hidden duplicate', async () => {
+  const time = Array.from({ length: 1500 }, (_, i) => i)
+  const ride = {
+    id: 'copy',
+    userId: 'user-1',
+    type: 'Ride',
+    durationSec: 3600,
+    user: { ftp: 250 },
+    streams: { time, watts: time.map(() => 300) }
+  }
+  const detect = (isDuplicate: boolean) =>
+    thresholdDetectionService.detectThresholdIncreases({ ...ride, isDuplicate }, { dryRun: true })
+
+  expect((await detect(false))?.ftp).toMatchObject({ new: 285, detected: true })
+  expect(await detect(true)).toBeNull()
+})
 
 /** A run whose best sustained 40 minutes average exactly `velocity` m/s. */
 function runWithSustained40mEffort(velocity: number) {
@@ -155,9 +175,19 @@ function loggedMetrics(): unknown[] {
 }
 
 describe('thresholdDetectionService', () => {
+  // Only recent activities send messages, so the clock stands before the dates of these.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2025-01-10T00:00:00Z') })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.recommendation.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ type: null } as any)
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([])
     vi.mocked(prisma.recommendation.create).mockResolvedValue({ id: 'rec-1' } as any)
     vi.mocked(prisma.metricHistory.create).mockResolvedValue({ id: 'mh-1' } as any)
     vi.mocked(prisma.metricHistory.createMany).mockResolvedValue({ count: 0 } as any)
@@ -180,6 +210,34 @@ describe('thresholdDetectionService', () => {
         (p) => p.duration === THRESHOLD_PACE_PEAK_DURATION_SEC
       )
     ).toBeUndefined()
+  })
+
+  it.each([
+    ['writes nothing when the athlete raised the FTP past it meanwhile', 285, null],
+    ['compares with the value the athlete has by now', 260, 260]
+  ])('%s', async (_name, stored, oldValue) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ ftp: stored } as any)
+
+    await thresholdDetectionService.createThresholdRecommendation(
+      'user-1',
+      'workout-1',
+      'FTP',
+      250,
+      266,
+      280,
+      null,
+      new Date('2026-03-01T10:00:00Z'),
+      undefined,
+      true
+    )
+
+    const written = vi.mocked(prisma.recommendation.create).mock.calls
+    if (oldValue === null) {
+      expect(written).toHaveLength(0)
+      expect(prisma.metricHistory.create).not.toHaveBeenCalled()
+    } else {
+      expect((written[0]![0] as any).data.history).toMatchObject({ oldValue, newValue: 266 })
+    }
   })
 
   it('logs FTP history on the triggering workout date and stores the sport profile', async () => {
@@ -236,6 +294,71 @@ describe('thresholdDetectionService', () => {
       })
     )
   })
+
+  it.each(['Triathlon', 'Duathlon', 'Multisport', 'Swimrun', 'Aquabike'])(
+    'does not nominate FTP from a whole %s even with its own profile',
+    async (type) => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        types: [type],
+        ftp: 200
+      } as any)
+      const time = Array.from({ length: 1500 }, (_, i) => i)
+      const result = await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'race',
+          userId: 'u',
+          type,
+          durationSec: 1500,
+          streams: { time, watts: time.map(() => 300) },
+          user: { ftp: 200 }
+        },
+        { dryRun: true }
+      )
+      expect(result?.ftp).toBeNull()
+    }
+  )
+
+  it('does not use a swimrun to set the default threshold pace', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      isDefault: true,
+      thresholdPace: 1000 / 300
+    } as any)
+    const result = await thresholdDetectionService.detectThresholdIncreases(
+      {
+        id: 'race',
+        userId: 'u',
+        type: 'Swimrun',
+        durationSec: 2700,
+        streams: runWithSustained40mEffort(4),
+        user: {}
+      },
+      { dryRun: true }
+    )
+    expect(result?.thresholdPace).toBeNull()
+  })
+
+  it.each([
+    ['Swimrun', true],
+    ['Aquabike', true],
+    ['Treadmill', false],
+    ['Cycling', false]
+  ] as const)(
+    'checks the heart rate duration of a 35-minute %s by sport family',
+    async (type, expected) => {
+      const result = await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'session',
+          userId: 'u',
+          type,
+          durationSec: 2100,
+          streams: sessionWith20mEffort({ warmupHr: 115, effortHr: 168 }),
+          user: { lthr: 165 }
+        },
+        { dryRun: true }
+      )
+      expect(result?.minDurationMet).toBe(expected)
+    }
+  )
 
   it('detects a threshold pace improvement from a real 40 minute effort', async () => {
     const workoutDate = new Date('2025-01-10T07:30:00Z')
@@ -460,6 +583,32 @@ describe('thresholdDetectionService', () => {
   // from the strongest 20 minutes of an easy session, and a first nomination has
   // nothing to beat. Each metric now needs corroboration on an axis it is not
   // itself derived from.
+  it.each([
+    ['nothing without a profile of its own', { isDefault: true, ftp: 200, lthr: 170 }, null],
+    ['nothing in a profile that rides share', { types: ['Ride', 'Run'], ftp: 200 }, null],
+    ['its own profile', { name: 'Running', ftp: 260, lthr: 170 }, { old: 260, new: 266 }],
+    ['its own profile without an FTP', { name: 'Running', lthr: 170 }, { old: 0, new: 266 }]
+  ])('compares the power of a run with %s (CW-1406)', async (_name, profile, expected) => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+    const results = await thresholdDetectionService.detectThresholdIncreases({
+      id: 'run-with-power',
+      userId: 'user-1',
+      type: 'Run',
+      title: 'Run',
+      durationSec: 3600,
+      date: new Date('2025-04-01T06:00:00Z'),
+      streams: sessionWith20mEffort({
+        warmupHr: 115,
+        effortHr: 168,
+        warmupWatts: 150,
+        effortWatts: 280
+      }),
+      user: { ftp: 200 }
+    })
+    if (expected) expect(results?.ftp).toMatchObject({ ...expected, detected: true })
+    else expect(results?.ftp).toBeNull()
+  })
+
   describe('first FTP nomination (athlete has none)', () => {
     it('nominates one from a 20 minute effort held in the threshold heart rate band', async () => {
       const workoutDate = new Date('2025-04-01T06:00:00Z')
@@ -1172,6 +1321,8 @@ describe('thresholdDetectionService', () => {
         lthr: 170
       } as any)
 
+      // Spread out, so that 20 minutes remain without the static: 185 * 0.95 is above the stored 170
+      const scattered = Object.fromEntries(Array.from({ length: 180 }, (_, n) => [n * 10, 250]))
       const results = await thresholdDetectionService.detectThresholdIncreases({
         id: 'workout-lthr-artifact',
         userId: 'user-1',
@@ -1179,7 +1330,7 @@ describe('thresholdDetectionService', () => {
         title: 'Noisy Strap',
         durationSec: 3600,
         date: new Date('2025-06-08T06:00:00Z'),
-        streams: flatHrSession({ sec: 1800, bpm: 172, artifacts: strapStatic }),
+        streams: flatHrSession({ sec: 1800, bpm: 185, artifacts: scattered }),
         user: {}
       })
 
@@ -1254,6 +1405,70 @@ describe('thresholdDetectionService', () => {
 
   describe('corroborateThresholdEffortWithHr', () => {
     const times = Array.from({ length: 601 }, (_, i) => i)
+
+    it.each([
+      { heartrate: times.map(() => 250) },
+      { heartrate: times.map((t) => (t % 2 ? 140 : 200)) }
+    ])('rejects corrupt threshold evidence', ({ heartrate }) => {
+      expect(
+        corroborateThresholdEffortWithHr({ times, heartrate, startSec: 0, endSec: 600, lthr: 170 })
+          .corroborated
+      ).toBe(false)
+    })
+
+    it('accepts a clean effort even when the strap failed outside the window', () => {
+      const heartrate = times.map((t) => (t >= 100 && t <= 500 ? 165 : 250))
+      expect(
+        corroborateThresholdEffortWithHr({
+          times,
+          heartrate,
+          startSec: 100,
+          endSec: 500,
+          lthr: 170
+        })
+      ).toMatchObject({ corroborated: true, avgHr: 165 })
+    })
+
+    it('rejects artifacts concentrated in the effort even when the whole stream looks clean', () => {
+      const heartrate = times.map((t) => (t >= 200 && t < 210 ? 250 : 165))
+      expect(
+        corroborateThresholdEffortWithHr({
+          times,
+          heartrate,
+          startSec: 100,
+          endSec: 500,
+          lthr: 170
+        })
+      ).toMatchObject({ corroborated: false, reason: 'hr_artifacts' })
+    })
+
+    it('accepts a sustained 20 minute effort recorded every 30 seconds', () => {
+      const times = Array.from({ length: 41 }, (_, i) => i * 30)
+      const heartrate = times.map((_, i) => (i % 2 ? 155 : 180))
+      expect(
+        corroborateThresholdEffortWithHr({ times, heartrate, startSec: 0, endSec: 1200, lthr: 170 })
+      ).toMatchObject({ corroborated: true })
+    })
+
+    it('still rejects artifacts in a sparse effort', () => {
+      const times = Array.from({ length: 41 }, (_, i) => i * 30)
+      const heartrate = times.map((_, i) => (i === 20 ? 250 : 165))
+      expect(
+        corroborateThresholdEffortWithHr({ times, heartrate, startSec: 0, endSec: 1200, lthr: 170 })
+      ).toMatchObject({ corroborated: false, reason: 'hr_artifacts' })
+    })
+
+    it('rejects isolated readings that do not cover the effort', () => {
+      expect(
+        corroborateThresholdEffortWithHr({
+          times: [0, 1200],
+          heartrate: [165, 165],
+          startSec: 0,
+          endSec: 1200,
+          lthr: 170
+        })
+      ).toMatchObject({ corroborated: false })
+    })
 
     it('rejects a window whose heart rate mostly dropped out', () => {
       // 160 bpm where it recorded — but only over a fifth of the window.
@@ -1432,12 +1647,67 @@ describe('thresholdDetectionService', () => {
 
       expect(create).toHaveBeenCalledWith(
         ...['user-1', 'workout-1', 'MAX_HR', 180, 185],
-        ...Array(7).fill(expect.toSatisfy(() => true))
+        ...Array(8).fill(expect.toSatisfy(() => true))
       )
       create.mockRestore()
       expect(createUserNotification).toHaveBeenCalledTimes(notifications)
     }
   )
+
+  it('reads no running pace from a wheelchair recording', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      id: 'default',
+      isDefault: true,
+      thresholdPace: 3
+    } as any)
+    const detect = (type: string) =>
+      thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w',
+          userId: 'user-1',
+          type,
+          durationSec: 2700,
+          user: {},
+          streams: runWithSustained40mEffort(4)
+        },
+        { dryRun: true }
+      )
+
+    expect((await detect('TrailRun'))?.thresholdPace).toMatchObject({ detected: true })
+    expect((await detect('WheelchairRun'))?.thresholdPace).toBeNull()
+  })
+
+  it('ignores a stronger open one whose activity has another sport by now', async () => {
+    const run = { id: 'run', name: 'Run', types: ['Run'] }
+    vi.mocked(prisma.recommendation.findMany).mockResolvedValue([
+      {
+        id: 'open',
+        history: { newValue: 200, oldValue: 300, workoutId: 'retagged', sportProfileId: 'run' }
+      }
+    ] as any)
+    vi.mocked(prisma.workout.findFirst).mockImplementation((async ({ where }: any) => ({
+      type: where.id === 'retagged' ? 'Wheelchair' : 'Run',
+      date: new Date('2026-03-10')
+    })) as any)
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([run] as any)
+
+    await expect(
+      thresholdDetectionService.createThresholdRecommendation(
+        'user-1',
+        'run-1',
+        'THRESHOLD_PACE',
+        300,
+        280,
+        280,
+        'Run',
+        new Date('2026-03-01'),
+        undefined,
+        true,
+        undefined,
+        'run'
+      )
+    ).resolves.toBe(true)
+  })
 
   describe('createThresholdRecommendation with one already open', () => {
     const profiles = [
@@ -1492,8 +1762,217 @@ describe('thresholdDetectionService', () => {
     })
   })
 
+  describe('repeated and outdated detections (CW-1482)', () => {
+    const profile = { id: 'ride', name: 'Ride', isDefault: true, types: ['Ride'], ftp: 200 }
+    const time = Array.from({ length: 1500 }, (_, i) => i)
+    const detect = (watts = 250) =>
+      thresholdDetectionService.detectThresholdIncreases({
+        id: 'ride-1',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2026-03-01T06:00:00Z'),
+        durationSec: 3600,
+        user: {},
+        streams: { time, watts: time.map(() => watts) }
+      })
+
+    beforeEach(() => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({ type: 'Ride' } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
+    })
+
+    it('keeps the version of an unchanged recommendation and sends nothing again', async () => {
+      await detect()
+      const { data } = vi.mocked(prisma.recommendation.create).mock.calls[0]![0]
+      const stored = { id: 'open', ...JSON.parse(JSON.stringify(data)) }
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([stored])
+      vi.mocked(createUserNotification).mockClear()
+      vi.mocked(queueThresholdUpdateEmail).mockClear()
+
+      await detect()
+      expect(prisma.recommendation.updateMany).not.toHaveBeenCalled()
+      expect(createUserNotification).not.toHaveBeenCalled()
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+
+      await detect(260)
+      expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(1)
+      expect(createUserNotification).toHaveBeenCalledTimes(1)
+    })
+
+    it('recommends a value of an older import without sending a message', async () => {
+      vi.setSystemTime(new Date('2026-03-08T06:00:00Z'))
+      try {
+        await detect()
+      } finally {
+        vi.setSystemTime(new Date('2025-01-10T00:00:00Z'))
+      }
+
+      expect(recommendedMetrics()).toEqual(['FTP'])
+      expect(createUserNotification).not.toHaveBeenCalled()
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['COMPLETED', 1, 1],
+      ['OUTDATED', 1, 1],
+      ['PROCESSING', 1, 0],
+      ['NOT_STARTED', 1, 0],
+      ['COMPLETED', 700, 0]
+    ])('checks a late recording: analysis %s, %i days old', async (status, days, checks) => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+        aiAnalysisStatus: status,
+        date: new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+      } as any)
+      const run = vi
+        .spyOn(thresholdDetectionService, 'detectThresholdIncreases')
+        .mockResolvedValue(null)
+
+      await thresholdDetectionService.detectFromLateStreams('ride-1')
+
+      expect(run).toHaveBeenCalledTimes(checks)
+      run.mockRestore()
+    })
+
+    it('drops a value when the workout got another sport after it was read', async () => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({ type: 'Run' } as any)
+
+      await detect()
+
+      expect(recommendedMetrics()).toEqual([])
+      expect(loggedMetrics()).toEqual([])
+      expect(createUserNotification).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each([
+    ['Ride', false],
+    ['Cycling', false],
+    ['indoor_cycling', false],
+    ['MTB', false],
+    ['Handcycle', true],
+    ['Rowing', true]
+  ])('finds an LTHR in 35 minutes of %s: %s (CW-1482)', async (type, detected) => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      id: 'default',
+      isDefault: true,
+      lthr: 150,
+      maxHr: 200
+    } as any)
+    const time = Array.from({ length: 2100 }, (_, second) => second)
+
+    const results = await thresholdDetectionService.detectThresholdIncreases(
+      {
+        id: 'w',
+        userId: 'user-1',
+        type,
+        durationSec: 2100,
+        user: {},
+        streams: { time, heartrate: time.map(() => 175) }
+      },
+      { dryRun: true }
+    )
+
+    expect(results?.lthr).toMatchObject({ new: 166, detected })
+  })
+
+  describe('analyzing an old workout again (CW-1455)', () => {
+    const profile = { id: 'ride', name: 'Ride', isDefault: true, types: ['Ride'] }
+
+    it.each([
+      ['keeps a newer and stronger FTP', 'FTP', 228, 209, '2026-03-10', false],
+      ['keeps a newer and faster threshold pace', 'THRESHOLD_PACE', 270, 290, '2026-03-10', false],
+      ['replaces a newer and weaker one', 'FTP', 205, 209, '2026-03-10', true],
+      ['replaces an older and stronger one', 'FTP', 228, 209, '2025-11-01', true]
+    ] as const)('%s', async (_case, metric, pending, detected, pendingDate, isRecommended) => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([
+        {
+          id: 'open',
+          history: { newValue: pending, oldValue: 200, workoutId: 'newer', sportProfileId: 'ride' }
+        }
+      ] as any)
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({ date: new Date(pendingDate) } as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
+
+      await expect(
+        thresholdDetectionService.createThresholdRecommendation(
+          'user-1',
+          'old',
+          metric,
+          200,
+          detected,
+          detected,
+          'Ride',
+          new Date('2025-12-10'),
+          undefined,
+          true,
+          undefined,
+          'ride'
+        )
+      ).resolves.toBe(isRecommended)
+      expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(isRecommended ? 1 : 0)
+    })
+  })
+
+  describe('recommendations of merged copies', () => {
+    const profile = { id: 'ride', name: 'Ride', isDefault: true, types: ['Ride'], ftp: 200 }
+    const time = Array.from({ length: 1500 }, (_, i) => i)
+
+    it.each([
+      ['replaces it with the effort of the visible copy', 300, 'copy', 1],
+      ['leaves it alone when the visible copy shows no improvement', 150, 'copy', 0],
+      ['ignores recommendations of other workouts', 300, 'other', 0]
+    ])('%s', async (_case, watts, workoutId, updates) => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([
+        {
+          id: 'open',
+          metric: 'FTP',
+          history: { newValue: 400, oldValue: 200, workoutId, sportProfileId: 'ride' }
+        }
+      ] as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue(
+        workoutId === 'copy' ? ([{ id: 'copy' }] as any) : []
+      )
+      // The hidden source is not found among visible workouts
+      vi.mocked(prisma.workout.findFirst).mockImplementation((async ({ where }: any) =>
+        where.id === 'visible' || !('isDuplicate' in where)
+          ? {
+              id: 'visible',
+              userId: 'user-1',
+              type: 'Ride',
+              date: new Date('2026-03-01'),
+              durationSec: 3600,
+              user: {},
+              streams: { time, watts: time.map(() => watts) }
+            }
+          : null) as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
+
+      await thresholdDetectionService.replaceHiddenRecommendations('user-1', 'visible')
+
+      expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(updates)
+      if (updates) {
+        expect(vi.mocked(prisma.recommendation.updateMany).mock.calls[0]![0]).toMatchObject({
+          where: { id: 'open' },
+          data: { history: { workoutId: 'visible', newValue: 285 } }
+        })
+      }
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+      expect(createUserNotification).not.toHaveBeenCalled()
+    })
+  })
+
   describe('createThresholdRecommendation copy', () => {
     const workoutDate = new Date('2025-03-01T06:00:00Z')
+
+    // The copy compares with the stored value: none here, so the passed one stands.
+    beforeEach(() => {
+      vi.mocked(sportSettingsRepository.getDefault).mockReset()
+    })
 
     /** Runs the recommendation and returns the `{ title, description }` written. */
     async function recommendationCopy(options: {

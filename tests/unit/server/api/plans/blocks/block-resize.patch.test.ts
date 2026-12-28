@@ -7,6 +7,7 @@ import {
   removeGeneratedPlannedWorkouts
 } from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
+import { trainingWeekRepository } from '../../../../../../server/utils/repositories/trainingWeekRepository'
 
 // The real shiftPlanDates runs here. The global client has no write methods, so any write
 // outside the transaction throws.
@@ -18,6 +19,7 @@ const { state, tx } = vi.hoisted(() => {
   }
   const tx = {
     $queryRaw: async () => [],
+    event: { findMany: async () => [] },
     $executeRaw: async (sql: TemplateStringsArray) =>
       write(sql.join().match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: { findMany: async () => [{ id: 'block-b' }], update: async () => write('meta') },
@@ -37,6 +39,9 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
@@ -44,6 +49,9 @@ vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi
 vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
 }))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
@@ -121,7 +129,12 @@ describe('PATCH block resize', () => {
       expect(state.committed).toContain('meta')
     })
     await resize()
-    expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(tx, 'user-a', ['week-2'])
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(
+      tx,
+      'user-a',
+      ['week-2'],
+      expect.any(Date)
+    )
     expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
   })
 
@@ -133,4 +146,27 @@ describe('PATCH block resize', () => {
       expect(state.committed).toEqual([])
     }
   )
+
+  it('adds weeks by the rhythm of the plan when the override is removed', async () => {
+    const create = vi.spyOn(trainingWeekRepository, 'create').mockResolvedValue({} as any)
+    vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
+      id: 'block-a',
+      trainingPlanId: 'plan-a',
+      plan: { userId: 'user-a', recoveryRhythm: 4, blocks: [] },
+      durationWeeks: 1,
+      recoveryWeekIndex: 2,
+      order: 1,
+      type: 'BASE',
+      weeks: [{ id: 'week-1', weekNumber: 1, isRecovery: false, endDate: new Date('2999-01-04') }]
+    } as any)
+    const { default: handler } =
+      await import('../../../../../../server/api/plans/[id]/blocks/[blockId].patch')
+
+    await (handler as any)({
+      params: { id: 'plan-a', blockId: 'block-a' },
+      body: { durationWeeks: 2, recoveryWeekIndex: null }
+    })
+
+    expect(create.mock.calls[0]![0]).toMatchObject({ weekNumber: 2, isRecovery: false })
+  })
 })

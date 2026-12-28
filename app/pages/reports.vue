@@ -12,7 +12,11 @@
     :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
   >
     <template #body>
-      <ReportConfigModal @generate="handleCustomReport" @close="showConfigModal = false" />
+      <ReportConfigModal
+        :submitting="startingCustomReport"
+        @generate="handleCustomReport"
+        @close="showConfigModal = false"
+      />
     </template>
   </UModal>
 
@@ -239,7 +243,7 @@
                       </div>
                     </td>
                     <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm text-toned">
-                      {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
+                      {{ formatDateRange(report) }}
                     </td>
                     <td class="px-3 py-4 lg:px-6 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
@@ -299,7 +303,7 @@
                       </NuxtLink>
                     </h2>
                     <p class="mt-0.5 text-sm text-muted">
-                      {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
+                      {{ formatDateRange(report) }}
                     </p>
                     <span
                       v-if="report.status !== 'COMPLETED'"
@@ -319,6 +323,15 @@
                 </div>
               </UCard>
             </div>
+            <div v-if="reportStore.hasMore" class="flex justify-center p-4">
+              <UButton
+                color="neutral"
+                variant="outline"
+                :loading="reportStore.loadingMore"
+                @click="reportStore.fetchReports(true)"
+                >{{ t('list_load_more') }}</UButton
+              >
+            </div>
           </div>
         </div>
       </div>
@@ -329,6 +342,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { createRepeatable } from '~/utils/repeatable-create'
 
   const { enumLabel } = useEnumLabel()
 
@@ -340,7 +354,7 @@
   const templates = ref<any[]>([])
   const loadingTemplates = ref(false)
   const toast = useToast()
-  const { formatDate: baseFormatDate, formatDateTime } = useFormat()
+  const { formatDate: baseFormatDate, formatDateUTC, formatDateTime } = useFormat()
 
   const reportStore = useReportStore()
 
@@ -423,6 +437,11 @@
       label: 'Daily Coaching Brief',
       icon: 'i-ph-lightbulb-bold'
     },
+    ATHLETE_PROFILE: {
+      labelKey: 'type_athlete_profile',
+      label: 'Athlete profile',
+      icon: 'i-ph-user-circle-bold'
+    },
     CUSTOM: {
       labelKey: 'type_custom',
       label: 'Custom Report',
@@ -448,14 +467,22 @@
     showSelectModal.value = false
   }
 
-  const handleCustomReport = async (config: any) => {
-    showConfigModal.value = false
+  const startingCustomReport = ref(false)
+  const sendCustomReport = createRepeatable()
 
+  const handleCustomReport = async (config: any) => {
+    if (startingCustomReport.value) return
+    startingCustomReport.value = true
     try {
-      const reportId = await reportStore.generateReport('CUSTOM', config)
+      const reportId = await sendCustomReport(JSON.stringify(config), (requestId) =>
+        reportStore.generateReport('CUSTOM', config, requestId)
+      )
+      showConfigModal.value = false
       navigateTo(`/report/${reportId}`)
     } catch (error) {
-      // Error handling is done in store
+      // Error handling is done in store. The dialog stays open with its settings.
+    } finally {
+      startingCustomReport.value = false
     }
   }
 
@@ -485,7 +512,7 @@
   const getStatusLabel = (status: string) => {
     if (status === 'COMPLETED') return t.value('lifecycle_completed')
     if (status === 'PROCESSING') return t.value('lifecycle_processing')
-    if (status === 'PENDING') return t.value('lifecycle_pending')
+    if (status === 'PENDING' || status === 'QUEUED') return t.value('lifecycle_pending')
     if (status === 'FAILED') return t.value('lifecycle_failed')
     return enumLabel(status)
   }
@@ -494,14 +521,17 @@
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
     if (status === 'COMPLETED') return `${baseClass} bg-success/10 text-success`
     if (status === 'PROCESSING') return `${baseClass} bg-info/10 text-info`
-    if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'PENDING' || status === 'QUEUED')
+      return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     return `${baseClass} bg-muted text-muted`
   }
 
-  const formatDateRange = (start: string, end: string) => {
-    const startDateStr = baseFormatDate(start, 'MMM d')
-    const endDateStr = baseFormatDate(end, 'MMM d, yyyy')
+  const formatDateRange = (report: any) => {
+    // Calendar days stay as they are; the stored instants are read in the athlete's zone
+    const format = report.coveredFrom ? formatDateUTC : baseFormatDate
+    const startDateStr = format(report.coveredFrom || report.dateRangeStart, 'MMM d')
+    const endDateStr = format(report.coveredTo || report.dateRangeEnd, 'MMM d, yyyy')
     return `${startDateStr} - ${endDateStr}`
   }
 </script>

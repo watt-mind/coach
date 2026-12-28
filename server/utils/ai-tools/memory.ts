@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { buildMemoryCandidate, userMemoryService } from '../services/userMemoryService'
@@ -22,15 +23,15 @@ const NO_ROOM_RESULT = {
 export const memoryTools = (userId: string, chatRoomId?: string) => ({
   list_memories: tool({
     description:
-      'List saved memories for the user. Use this to review, inspect, or confirm what is remembered across chats or in the current room.',
+      'List saved memories for the user: those for all chats and those of the current room. Use this to review, inspect, or confirm what is remembered.',
     inputSchema: z.object({
       scope: memoryScopeSchema.optional().describe('Filter to GLOBAL or ROOM memories.')
     }),
     execute: async ({ scope }) => {
       const memories = await userMemoryService.listMemories({
         userId,
-        ...(scope ? { scope } : {}),
-        ...(scope === 'ROOM' ? { roomId: chatRoomId || null } : {})
+        visibleInRoom: chatRoomId || null,
+        ...(scope ? { scope } : {})
       })
 
       return {
@@ -60,7 +61,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       pinned: z.boolean().optional()
     }),
     execute: async ({ content, scope, category, sensitive, pinned }) => {
-      if (scope === 'ROOM' && !chatRoomId) return NO_ROOM_RESULT
+      if (scope === 'ROOM' && !chatRoomId) return refuseWrite(NO_ROOM_RESULT)
 
       const result = await userMemoryService.saveMemory(
         userId,
@@ -115,10 +116,10 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       }
 
       if (!content?.trim()) {
-        return {
+        return refuseWrite({
           success: false,
           error: 'Either memoryId or content is required.'
-        }
+        })
       }
 
       const result = await userMemoryService.forgetByContent({
@@ -127,7 +128,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
         roomId: chatRoomId || null
       })
 
-      return {
+      const response = {
         success: result.status === 'archived',
         status: result.status,
         matches: result.matches.map((memory) => ({
@@ -136,6 +137,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
           scope: memory.scope
         }))
       }
+      return response.success ? response : refuseWrite(response)
     }
   }),
 
@@ -151,7 +153,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       pinned: z.boolean().optional()
     }),
     execute: async ({ memoryId, content, scope, category, sensitive, pinned }) => {
-      if (scope === 'ROOM' && !chatRoomId) return NO_ROOM_RESULT
+      if (scope === 'ROOM' && !chatRoomId) return refuseWrite(NO_ROOM_RESULT)
 
       const memory = await userMemoryService.updateMemory(userId, memoryId, {
         ...(content ? { content } : {}),

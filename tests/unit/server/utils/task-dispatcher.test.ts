@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runs } from '@trigger.dev/sdk/v3'
 import {
   cancelTaskRun,
+  wasTaskRunCanceled,
   dispatchTask,
   dispatchTaskAndWait,
+  findActiveRunTags,
   getTaskDriver,
   getTaskRun,
   getTaskStatus,
@@ -12,6 +14,8 @@ import {
   listRecentTaskRuns,
   listTaskRunsForUser,
   parseTaskRunId,
+  recordUserRedisRun,
+  touchUserRunIndex,
   USER_RUNS_INDEX_WARMUP_MS,
   USER_RUNS_SINCE_KEY,
   USER_RUNS_SINCE_TTL_SEC
@@ -142,6 +146,16 @@ describe('Task Dispatcher Framework', () => {
       expect(result).toEqual({ id: 'run_trigger_999' })
     })
 
+    it('uses a range-specific BullMQ key released on completion or failure', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      vi.mocked(mainTaskQueue.add).mockResolvedValue({ id: 'job' } as any)
+      for (const days of [7, 30, 30])
+        await dispatchTask('ingest-all', {}, { activeKey: 'sync-u-' + days })
+      const keys = vi.mocked(mainTaskQueue.add).mock.calls.map((call) => call[2]!.deduplication)
+      expect(keys[0]).toEqual({ id: expect.any(String) })
+      expect(keys[1]).not.toEqual(keys[0])
+      expect(keys[2]).toEqual(keys[1])
+    })
     it('postpones the pending run of a debounced task', async () => {
       const options = { debounce: { key: 'u1', delaySec: 120 } }
       process.env.TASK_QUEUE_DRIVER = 'redis'
@@ -339,6 +353,31 @@ describe('Task Dispatcher Framework', () => {
       await expect(isTaskRunningForUser('ingest-strava', 'u1', 'request-2')).resolves.toBe(false)
     })
 
+    it('counts waiting for a worker slot as queued and keeps postponed imports delayed', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const delayed = { getState: vi.fn().mockResolvedValue('delayed'), attemptsMade: 0 }
+      const jobs = [
+        redisJob({ ...delayed, id: 'slot', delay: 5000, processedOn: Date.now() }),
+        redisJob({ ...delayed, id: 'webhook', delay: 120000, processedOn: undefined }),
+        redisJob({
+          ...delayed,
+          id: 'retry-slot',
+          attemptsMade: 1,
+          delay: 10000,
+          data: { slotWaitAttempt: 1, options: { tags: ['user:u1'] } }
+        }),
+        redisJob({
+          ...delayed,
+          id: 'backoff',
+          attemptsMade: 2,
+          delay: 60000,
+          data: { slotWaitAttempt: 1, options: { tags: ['user:u1'] } }
+        })
+      ]
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue(jobs as any)
+      const active = await listActiveTaskRuns('ingest-strava', 'u1')
+      expect(active.map((run) => run.status)).toEqual(['QUEUED', 'DELAYED', 'QUEUED', 'DELAYED'])
+    })
     it('reads only unfinished Redis jobs, in one call, and only the state of matching ones', async () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       const other = [
@@ -463,9 +502,19 @@ describe('Task Dispatcher Framework', () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       const queuedJob = redisJob({ getState: vi.fn().mockResolvedValue('waiting') })
       vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(queuedJob as any)
+      const stored = new Map<string, string>()
+      vi.mocked(getRedisConnection).mockReturnValue({
+        set: async (key: string, value: string) => stored.set(key, value),
+        get: async (key: string) => stored.get(key) ?? null,
+        pipeline: () => ({ zrem: vi.fn(), exec: vi.fn() }),
+        zrem: vi.fn()
+      } as any)
 
       await expect(cancelTaskRun('redis:redis_job_888')).resolves.toEqual({ canceled: true })
       expect(queuedJob.remove).toHaveBeenCalledWith({ removeChildren: true })
+      // The job is gone, but its owner can still learn that it was cancelled.
+      await expect(wasTaskRunCanceled('redis:redis_job_888', 'u1')).resolves.toBe(true)
+      await expect(wasTaskRunCanceled('redis:redis_job_888', 'someone-else')).resolves.toBe(false)
 
       vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(redisJob() as any)
       await expect(cancelTaskRun('redis:redis_job_888')).resolves.toEqual({
@@ -473,6 +522,50 @@ describe('Task Dispatcher Framework', () => {
         reason: 'ALREADY_RUNNING'
       })
     })
+
+    it('forgets a cancellation when a new run takes the same ID', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const stored = new Map<string, string>()
+      vi.mocked(getRedisConnection).mockReturnValue({
+        set: async (key: string, value: string) => stored.set(key, value),
+        get: async (key: string) => stored.get(key) ?? null,
+        del: async (key: string) => stored.delete(key),
+        zrem: vi.fn(),
+        srem: vi.fn()
+      } as any)
+      vi.mocked(mainTaskQueue.add).mockImplementation(
+        async (_name: any, _data: any, options: any) => ({ id: options.jobId }) as any
+      )
+      const dispatch = () => dispatchTask('ingest-strava', {}, { idempotencyKey: 'block-1' })
+      const { id } = await dispatch()
+      vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(
+        redisJob({ getState: vi.fn().mockResolvedValue('waiting') }) as any
+      )
+      await cancelTaskRun(id)
+      expect(await wasTaskRunCanceled(id, 'u1')).toBe(true)
+
+      expect((await dispatch()).id).toBe(id)
+      expect(await wasTaskRunCanceled(id, 'u1')).toBe(false)
+    })
+  })
+
+  it('uses the remaining work for an awaited child retry', async () => {
+    process.env.TASK_QUEUE_DRIVER = 'inline'
+    vi.useFakeTimers()
+    try {
+      vi.mocked(executeRegisteredTask)
+        .mockImplementationOnce(async (_id, _data, context) => {
+          await context?.updateRetryPayload?.({ retryRanges: [2] })
+          throw new Error('partial failure')
+        })
+        .mockResolvedValueOnce('done')
+      const run = dispatchTaskAndWait('ingest-garmin', {}, { retry: { maxAttempts: 2 } })
+      await vi.runAllTimersAsync()
+      await expect(run).resolves.toEqual({ ok: true, output: 'done' })
+      expect(vi.mocked(executeRegisteredTask).mock.calls[1]![1]).toEqual({ retryRanges: [2] })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not retry an awaited child task once its parent is past the deadline', async () => {
@@ -503,6 +596,26 @@ describe('Aborted child tasks', () => {
       dispatchTaskAndWait('ingest-strava', {}, { retry: { maxAttempts: 3 } })
     ).resolves.toEqual({ ok: false, error })
     expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
+    vi.unstubAllEnvs()
+  })
+
+  it('gives an awaited child task its own time limit, without another attempt', async () => {
+    vi.resetAllMocks()
+    vi.useFakeTimers()
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'inline')
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    vi.mocked(executeRegisteredTask).mockImplementation(
+      (_id, _payload, context) =>
+        new Promise((_resolve, reject) =>
+          context!.signal!.addEventListener('abort', () => reject(context!.signal!.reason))
+        )
+    )
+
+    const result = dispatchTaskAndWait('ingest-withings', {}, { retry: { maxAttempts: 3 } })
+    await vi.advanceTimersByTimeAsync(2_800_000)
+    await expect(result).resolves.toMatchObject({ ok: false, error: { name: 'TimeoutError' } })
+    expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
     vi.unstubAllEnvs()
   })
 })
@@ -650,7 +763,8 @@ describe('Redis per-user run index (Finding 1)', () => {
     })
     vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => storedJobs.get(id) as any)
 
-    // First recorded run sets cw:user-runs-since with NX and 2 h TTL.
+    // The worker heartbeat sets cw:user-runs-since with NX and a short lifetime.
+    await touchUserRunIndex()
     await dispatchTask('ingest-strava', { userId: 'u1' }, { tags: ['user:u1'] })
     expect(fakeRedis.set).toHaveBeenCalledWith(
       USER_RUNS_SINCE_KEY,
@@ -660,20 +774,16 @@ describe('Redis per-user run index (Finding 1)', () => {
       'NX'
     )
 
-    // Subsequent runs renew the 2 h expiry without overwriting the original start time.
-    vi.advanceTimersByTime(60 * 60 * 1000)
-    await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
-    expect(fakeRedis.expire).toHaveBeenCalledWith(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
-
-    // Keep renewing through 24 h warmup (simulate activity at least every 2 h).
-    for (let h = 2; h <= 24; h++) {
-      vi.advanceTimersByTime(60 * 60 * 1000)
-      if (h === 24) {
-        await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
-      } else {
-        await fakeRedis.expire(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
+    // Later heartbeats renew the expiry without overwriting the original start time.
+    for (let minutes = 5; minutes <= 24 * 60; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await touchUserRunIndex()
+      if (minutes === 60) {
+        await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
       }
     }
+    expect(fakeRedis.expire).toHaveBeenCalledWith(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
+    await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
 
     vi.mocked(mainTaskQueue.getJobs).mockClear()
     const u1Runs = await listTaskRunsForUser('u1', 10)
@@ -684,6 +794,51 @@ describe('Redis per-user run index (Finding 1)', () => {
     const u2Runs = await listTaskRunsForUser('u2', 10)
     expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
     expect(u2Runs.map((r) => r.taskIdentifier)).toEqual(['ingest-whoop'])
+  })
+
+  it('lists a run that is still going on behind many finished ones', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+    await fakeRedis.set(USER_RUNS_SINCE_KEY, String(Date.now() - USER_RUNS_INDEX_WARMUP_MS - 1000))
+    const now = Date.now()
+    const jobs = new Map<string, any>()
+    const addRun = async (id: string, timestamp: number, state: string) => {
+      const data = { options: { tags: ['user:u1'] } }
+      const getState = vi.fn().mockResolvedValue(state)
+      jobs.set(id, redisJob({ id, timestamp, processedOn: timestamp, data, getState }))
+      await recordUserRedisRun('u1', id, 'ingest-strava', timestamp, {
+        markActive: state === 'active'
+      })
+    }
+    await addRun('long', now - 3 * 60 * 60 * 1000, 'active')
+    for (let i = 0; i < 60; i++) await addRun(`done-${i}`, now - i * 1000, 'completed')
+    vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => jobs.get(String(id)))
+
+    const listed = await listTaskRunsForUser('u1', 20)
+    expect(listed).toHaveLength(20)
+    expect(listed.at(-1)).toMatchObject({ id: 'redis:long', status: 'EXECUTING' })
+  })
+
+  it('finds the tag of a queued run behind 200 newer ones that are still going on', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+    await fakeRedis.set(USER_RUNS_SINCE_KEY, String(Date.now() - USER_RUNS_INDEX_WARMUP_MS - 1000))
+    const now = Date.now()
+    const jobs = new Map<string, any>()
+    const addRun = async (id: string, timestamp: number, tags: string[]) => {
+      const data = { options: { tags: ['user:u1', ...tags] } }
+      const getState = vi.fn().mockResolvedValue('waiting')
+      const name = 'generate-report'
+      jobs.set(id, redisJob({ id, name, timestamp, processedOn: undefined, data, getState }))
+      await recordUserRedisRun('u1', id, 'generate-report', timestamp)
+    }
+    await addRun('report', now - 2 * 60 * 60 * 1000, ['report:old'])
+    for (let i = 0; i < 201; i++) await addRun(`sync-${i}`, now - i * 1000, [])
+    vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => jobs.get(String(id)))
+
+    await expect(findActiveRunTags('u1', ['report:old', 'report:gone'])).resolves.toEqual(
+      new Set(['report:old'])
+    )
   })
 
   it('never leaks another user run even if a foreign job id is in the index', async () => {
@@ -699,6 +854,41 @@ describe('Redis per-user run index (Finding 1)', () => {
     const runsForU1 = await listTaskRunsForUser('u1')
     expect(runsForU1).toEqual([])
     expect(fakeRedis.zrem).toHaveBeenCalledWith('cw:user-runs:u1', 'foreign-job')
+  })
+
+  it('lets cw:user-runs-since expire without the heartbeat, also when jobs are queued', async () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+
+    await touchUserRunIndex()
+    for (let minutes = 0; minutes < 15; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await recordUserRedisRun('u1', `job-${minutes}`, 'ingest-strava')
+    }
+
+    expect(await fakeRedis.get(USER_RUNS_SINCE_KEY)).toBeNull()
+  })
+
+  it('keeps cw:user-runs-since warm across idle windows when refreshed by touchUserRunIndex', async () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+
+    await touchUserRunIndex()
+    const startedAt = await fakeRedis.get(USER_RUNS_SINCE_KEY)
+    expect(startedAt).toBe(String(Date.now()))
+
+    for (let minutes = 0; minutes < 25 * 60; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await touchUserRunIndex()
+    }
+
+    expect(await fakeRedis.get(USER_RUNS_SINCE_KEY)).toBe(startedAt)
+    vi.mocked(mainTaskQueue.getJobs).mockClear()
+    const runs = await listTaskRunsForUser('u1', 10)
+    expect(runs).toEqual([])
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
   })
 
   it.each(['list-then-active', 'active-then-list'] as const)(
@@ -818,5 +1008,88 @@ describe('Redis per-user run index (Finding 1)', () => {
     await expect(isTaskRunningForUser('ingest-strava', 'u1')).rejects.toThrow(
       /Unable to determine run status/
     )
+  })
+})
+
+it.each(['redis', 'inline'])(
+  'limits awaited Withings children inside %s parents without queueing behind them',
+  async (driver) => {
+    vi.resetAllMocks()
+    vi.stubEnv('TASK_QUEUE_DRIVER', driver)
+    const locks = new Set<string>()
+    vi.mocked(getRedisConnection).mockReturnValue({
+      set: async (key: string) => {
+        if (locks.has(key)) return null
+        locks.add(key)
+        return 'OK'
+      },
+      eval: async (_script: string, _n: number, key: string) => locks.delete(key)
+    } as any)
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    vi.mocked(getCurrentTaskExecution).mockReturnValue({ taskId: 'ingest-all' })
+    let active = 0,
+      peak = 0
+    vi.mocked(executeRegisteredTask).mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      active--
+      return 'done'
+    })
+    try {
+      const results = await Promise.all(
+        [1, 2, 3].map((userId) => dispatchTaskAndWait('ingest-withings', { userId }))
+      )
+      expect(peak).toBe(2)
+      expect(results.every((result) => result.ok)).toBe(true)
+      expect(locks.size).toBe(0)
+      expect(mainTaskQueue.add).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  }
+)
+
+describe('Withings child slot wait', () => {
+  let parent: AbortController
+  const set = vi.fn()
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    parent = new AbortController()
+    vi.useFakeTimers()
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'redis')
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    vi.mocked(getCurrentTaskExecution).mockReturnValue({
+      taskId: 'ingest-all',
+      signal: parent.signal
+    })
+    vi.mocked(getRedisConnection).mockReturnValue({ set, eval: async () => 1 } as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('starts the child deadline after waiting longer than 15 minutes for a slot', async () => {
+    set.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue('OK')
+    vi.mocked(executeRegisteredTask).mockImplementation(async (_id, _payload, context) => {
+      context!.signal!.throwIfAborted()
+      return 'done'
+    })
+    const result = dispatchTaskAndWait('ingest-withings', {})
+    await vi.advanceTimersByTimeAsync(901_000)
+    await expect(result).resolves.toEqual({ ok: true, output: 'done' })
+    expect(set).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops waiting when the parent aborts without another attempt', async () => {
+    set.mockResolvedValue(null)
+    const result = dispatchTaskAndWait('ingest-withings', {}, { retry: { maxAttempts: 3 } })
+    await vi.advanceTimersByTimeAsync(0)
+    parent.abort()
+    await expect(result).resolves.toMatchObject({ ok: false, error: { name: 'AbortError' } })
+    expect(set).toHaveBeenCalledTimes(2)
+    expect(executeRegisteredTask).not.toHaveBeenCalled()
   })
 })

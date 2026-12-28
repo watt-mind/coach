@@ -64,10 +64,10 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Figyelmeztetések és versenyterv",
+      "description": "Alaposabb elemzés, legmagasabb keretek",
       "feature_1": "Naponta legfeljebb 20 javaslat",
       "feature_2": "Minden, ami a Supporterben van",
-      "feature_3": "Jelez túlterhelésnél",
+      "feature_3": "Figyelmeztet túlterhelésnél",
       "feature_4": "Részletes edzéselemzés"
     },
     "supporter": {
@@ -105,5 +105,9 @@
     "generate_structured_workout": "Létrehozott edzések hetente",
     "weekly_plan_generation": "Létrehozott heti tervek hetente",
     "nutrition_analysis": "Étkezéselemzések hetente"
-  }
+  },
+  "coaching_mode_title": "A csomagok a saját fiókodhoz tartoznak",
+  "coaching_mode_desc": "Lépj ki az edzői módból az előfizetésed módosításához.",
+  "store_downgrade_title": "A csomagodat ott kezelheted, ahol előfizettél",
+  "store_downgrade_desc": "A lemondáshoz vagy az Ingyenes csomagra váltáshoz nyisd meg az Apple ID vagy a Google Play előfizetési beállításait, vagy lépj kapcsolatba az ügyfélszolgálattal, ha a számlázás nem a Stripe-on keresztül történik."
 }

@@ -17,7 +17,7 @@ export function useEnumLabel() {
     value ? translate('enum_', value, readableValue(value)) : ''
 
   const activityTypeLabel = (value: string | null | undefined) =>
-    value ? translate('sport_', value, formatActivityType(value)) : ''
+    value ? translate('sport_', value === 'Row' ? 'Rowing' : value, formatActivityType(value)) : ''
 
   return { enumLabel, activityTypeLabel }
 }

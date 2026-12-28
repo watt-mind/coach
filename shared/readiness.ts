@@ -24,7 +24,7 @@ function writesPercent(source: string) {
   return PERCENT_SOURCES.includes(source) || source.startsWith('oauth:')
 }
 
-function lastReadinessWriter(history: unknown): string | null {
+function lastReadinessWrite(history: unknown) {
   if (!Array.isArray(history)) return null
   const write = history.findLast(
     (entry) =>
@@ -32,16 +32,24 @@ function lastReadinessWriter(history: unknown): string | null {
       // A creation names its fields only when the athlete made it.
       (entry?.changes === 'created' && (entry.changedFields?.includes('readiness') ?? true))
   )
-  return write?.source ?? null
+  return write ?? null
+}
+
+export function readinessScaleForSource(source: string, scale?: string | null): ReadinessScale {
+  if (writesPercent(source)) return 100
+  if (TEN_POINT_SOURCES.includes(source)) return 10
+  return scale === 'HRV4TRAINING' ? 100 : 10
 }
 
 /** What a stored readiness is out of. */
 export function readinessOutOf(value: number, origin: ReadinessOrigin = {}): ReadinessScale {
   if (value > 10) return 100
   if (origin.readinessOutOf) return origin.readinessOutOf
-  const writer = lastReadinessWriter(origin.history)
-  if (writer && writesPercent(writer)) return 100
-  if (TEN_POINT_SOURCES.includes(writer ?? origin.lastSource ?? '')) return 10
+  const write = lastReadinessWrite(origin.history)
+  // Imports record the scale they used, which the current setting may no longer be.
+  if (write?.readinessOutOf) return write.readinessOutOf
+  if (write?.source) return readinessScaleForSource(write.source, origin.readinessScale)
+  if (TEN_POINT_SOURCES.includes(origin.lastSource ?? '')) return 10
   return origin.readinessScale === 'HRV4TRAINING' ? 100 : 10
 }
 
@@ -51,4 +59,30 @@ export function readinessPercent(value: number, origin: ReadinessOrigin = {}) {
 
 export function formatReadiness(value: number, origin: ReadinessOrigin = {}) {
   return readinessOutOf(value, origin) === 100 ? `${value}%` : `${value}/10`
+}
+
+export function getReadinessScore(
+  wellness:
+    (ReadinessOrigin & { readiness?: number | null; recoveryScore?: number | null }) | undefined,
+  readinessScale: string | null | undefined
+) {
+  const { readiness, recoveryScore } = wellness ?? {}
+  if (typeof readiness === 'number' && Number.isFinite(readiness)) {
+    const percent = readinessPercent(readiness, { ...wellness, readinessScale })
+    return Math.max(0, Math.min(100, percent))
+  }
+
+  if (typeof recoveryScore === 'number' && Number.isFinite(recoveryScore)) {
+    return Math.max(0, Math.min(100, recoveryScore))
+  }
+
+  return null
+}
+
+export function getReadinessStatus(score: number | null) {
+  if (score === null) return 'Unknown'
+  if (score >= 80) return 'High'
+  if (score >= 60) return 'Moderate'
+  if (score >= 40) return 'Strained'
+  return 'Low'
 }

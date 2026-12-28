@@ -9,6 +9,12 @@ defineRouteMeta({
       'Returns a combined list of completed and planned workouts, along with nutrition and wellness data.',
     inputSchema: [
       {
+        name: 'includeNutrition',
+        in: 'query',
+        schema: { type: 'boolean', default: true },
+        description: 'Include nutrition and estimated fueling plans.'
+      },
+      {
         name: 'startDate',
         in: 'query',
         required: true,
@@ -28,6 +34,8 @@ defineRouteMeta({
     }
   }
 })
+
+const MAX_CALENDAR_SPAN_DAYS = 366
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -50,9 +58,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const spanMs = endDate.getTime() - startDate.getTime()
+  if (spanMs < 0 || spanMs > MAX_CALENDAR_SPAN_DAYS * 86_400_000) {
+    throw createError({
+      statusCode: 400,
+      message: `Date range must be non-negative and at most ${MAX_CALENDAR_SPAN_DAYS} days`
+    })
+  }
+
   const userId = (session.user as any).id
   return await getCalendarDataForUser(userId, startDate, endDate, {
-    includeNutrition: true,
+    includeNutrition: query.includeNutrition !== 'false',
     includeGoals: true,
     includeThresholds: true,
     includePersonalBests: true

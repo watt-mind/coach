@@ -163,6 +163,28 @@ describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)',
     findByWorkoutId.mockResolvedValue(makeStream())
   })
 
+  it('does not share the serial numbers of the devices', async () => {
+    const extrasMeta = { deviceInfos: [{ productName: 'Edge', serialNumber: 12345 }] }
+    findByWorkoutId.mockResolvedValue(makeStream({ extrasMeta }))
+
+    expect(await callShareStreams()).not.toHaveProperty('extrasMeta')
+  })
+
+  it('judges by the thresholds of the profile too, as the page of the owner does', async () => {
+    const thresholds = { ftp: 250, lthr: 171, maxHr: 191 }
+    workoutFindUnique.mockImplementationOnce(async ({ include }: any) => ({
+      ...makeSharedWorkout(),
+      user: Object.fromEntries(
+        Object.entries(thresholds).filter(([field]) => include.user.select[field])
+      )
+    }))
+
+    const result = await callShareStreams()
+
+    expect(buildWorkoutAnalysisFactsV2.mock.lastCall![0].userProfile).toEqual(thresholds)
+    expect(JSON.stringify(result)).not.toMatch(/lthr|maxHr/)
+  })
+
   describe('the verdict', () => {
     it('withholds the split-strategy verdict for a shared intervalled session', async () => {
       buildWorkoutAnalysisFactsV2.mockReturnValue(factsWithSteadiness('intervalled'))
@@ -347,6 +369,19 @@ describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)',
           language: 'en'
         }
       })
+    })
+
+    it('omits empty Strava splits on both endpoints', async () => {
+      const workout = makeRawSplitsWorkout()
+      workout.rawJson.splits_metric.forEach((s) => (s.distance = 0))
+      workoutFindFirst.mockResolvedValue(workout)
+      workoutFindUnique.mockResolvedValue(workout)
+      findByWorkoutId.mockResolvedValue(null)
+      for (const call of [callShareStreams, callOwnerStreams]) {
+        const response: any = await call()
+        expect.soft(response.avgPacePerKm).toBeNull()
+        expect.soft(response.pacingStrategy.strategy).toBe('insufficient_data')
+      }
     })
 
     it('withholds the verdict on both endpoints for the same intervalled workout', async () => {

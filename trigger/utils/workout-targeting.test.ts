@@ -402,6 +402,15 @@ describe('applyTargetFormatPolicyToStep pace warmup normalization', () => {
     cadence: { mode: 'rpm' as const }
   }
 
+  it('keeps a widened single value recognisable, also when it is normalized twice', () => {
+    const step: any = { type: 'Active', power: { range: { start: 0.88, end: 0.92 }, units: '%' } }
+    for (let i = 0; i < 2; i++) {
+      applyTargetFormatPolicyToStep(step, targetFormatPolicy, refs)
+    }
+    expect(step.power.range).toEqual({ start: 0.88, end: 0.92 })
+    expect(step.power.ramp).toBeUndefined()
+  })
+
   it('converts mixed m/s and relative warmup pace values into a flat percent range', () => {
     const warmup: any = {
       type: 'Warmup',
@@ -729,6 +738,20 @@ describe('pace unit conversions in applyTargetFormatPolicyToStep', () => {
     expect(step.pace.value).toBeCloseTo(1000 / (0.95 * 4) / 60, 2)
   })
 
+  it('keeps the speed of a treadmill target expressed in mph', () => {
+    const step = { type: 'Active', primaryTarget: 'pace', pace: { value: 7.5, units: 'mph' } }
+    applyTargetFormatPolicyToStep(step, basePolicy('percentPace'), {
+      ftp: 0,
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 4,
+      hrZones: [],
+      powerZones: [],
+      paceZones: []
+    })
+    expect(step.pace.value).toBeCloseTo(0.8382, 4)
+  })
+
   it('converts /km, /mi, and /100m pace targets accurately in both percentPace and absolutePace modes', () => {
     // 5:00/km = 3.333 m/s; thresholdPace = 4.0 m/s => 0.8333
     const kmStep: any = {
@@ -812,7 +835,7 @@ describe('heart rate whole-percent normalization in applyTargetFormatPolicyToSte
       'HR range',
       { range: { start: 70, end: 80 }, units: 'HR' },
       'bpm',
-      { range: { start: 140, end: 160 }, ramp: false, units: 'bpm' }
+      { range: { start: 140, end: 160 }, units: 'bpm' }
     ],
     [
       'HR -> percentMaxHr normalizes 80 to 0.8',

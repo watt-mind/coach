@@ -44,7 +44,8 @@ describe('GET /api/nutrition/extended-wave daysAhead bounds (CW-73)', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(metabolicService.generateExtendedWave).mockResolvedValue({
       points: [],
-      journeyEvents: []
+      journeyEvents: [],
+      workouts: [{ id: 'ride' }]
     } as any)
   })
 
@@ -52,6 +53,7 @@ describe('GET /api/nutrition/extended-wave daysAhead bounds (CW-73)', () => {
     const result: any = await get({})
 
     expect(result.success).toBe(true)
+    expect(result.workouts).toEqual([{ id: 'ride' }])
     expect(daysAheadArg()).toBe(3)
   })
 

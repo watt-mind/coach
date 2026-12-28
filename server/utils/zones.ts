@@ -40,13 +40,14 @@ interface ZoneBound {
   color: string
 }
 
-function buildZones(bounds: ZoneBound[], step: 0 | 1): Zone[] {
+function buildZones(bounds: ZoneBound[], step: 0 | 1, ceiling = Infinity): Zone[] {
   let min = 0
-  return bounds.map(({ name, upper, color }) => {
+  return bounds.map(({ name, upper, color }, index) => {
     // A band never ends below where it starts: guards degenerate references
     // (e.g. a max HR that sits under the top LTHR band's floor) from producing
     // an inverted band that would swallow the boundary.
-    const max = Math.max(upper, min)
+    const remaining = bounds.length - index - 1
+    const max = Math.max(min, Math.min(upper, ceiling - remaining * step))
     const zone: Zone = { name, min, max, color }
     min = max + step
     return zone
@@ -81,6 +82,16 @@ export function calculatePowerZones(ftp: number, model: PowerZoneModel = 'coggan
  * Currently implements Friel LTHR as primary recommendation for serious training.
  */
 export function calculateHrZones(lthr: number | null, maxHr: number | null): Zone[] {
+  if (maxHr && maxHr < (lthr ? 6 : 4)) return []
+  return buildHrZones(lthr, maxHr, maxHr || 220)
+}
+
+/** Reproduce stored Friel zones for matching only. */
+export function legacyHrZones(lthr: number | null, maxHr: number | null): Zone[] {
+  return buildHrZones(lthr, maxHr, Infinity)
+}
+
+function buildHrZones(lthr: number | null, maxHr: number | null, ceiling: number): Zone[] {
   // Prefer LTHR if available (Friel for Cycling)
   if (lthr) {
     return buildZones(
@@ -96,7 +107,8 @@ export function calculateHrZones(lthr: number | null, maxHr: number | null): Zon
         { name: 'Z5b Aerobic Capacity', upper: Math.round(lthr * 1.06), color: 'red' },
         { name: 'Z5c Anaerobic', upper: maxHr || 220, color: 'purple' }
       ],
-      1
+      1,
+      ceiling
     )
   }
 
@@ -170,7 +182,7 @@ export function identifyZone(value: number, zones: Zone[]): Zone | undefined {
   if (!first || value < first.min) return undefined
   const match = zones.find((zone) => value <= zone.max)
   // Above the top band still counts as the top zone, matching how consumers
-  // bucket samples (`computeZoneTimesFromSamples` in workout-analysis-facts.ts
+  // bucket samples (`getZoneIndex` in shared/zone-times.ts
   // treats `value > lastZone.max` as the last zone).
   return match ?? zones[zones.length - 1]
 }

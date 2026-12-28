@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -17,15 +17,22 @@ const db = vi.hoisted(() => {
   const client = {
     trainingPlan: {
       findFirst: vi.fn(),
-      findMany: async () => {
+      findMany: async ({ where }: any) => {
         await tick()
-        return state.plans.filter((p) => p.status === 'ACTIVE').map((p) => ({ ...p }))
+        const statuses = where.status.in ?? [where.status]
+        return state.plans.filter((p) => statuses.includes(p.status)).map((p) => ({ ...p }))
       },
+      findUnique: async ({ where }: any) => state.plans.find((p) => p.id === where.id) ?? null,
       create: async ({ data }: any) => {
         await tick()
         if (state.failCreate) throw new Error('clone failed')
         state.created.push(data)
-        const plan = { id: `plan-${state.plans.length}`, status: data.status, isTemplate: false }
+        const plan = {
+          id: data.id ?? `plan-${state.plans.length}`,
+          userId: data.userId,
+          status: data.status,
+          isTemplate: false
+        }
         state.plans.push(plan)
         return plan
       },
@@ -37,8 +44,15 @@ const db = vi.hoisted(() => {
       }
     },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) },
+    event: { findMany: async () => [] },
     trainingWeek: { findMany: async () => [] },
-    plannedWorkout: { updateMany: vi.fn(), count: async () => 0 }
+    weeklyTrainingPlan: { findMany: async () => [], updateMany: vi.fn() },
+    trainingAvailability: { findMany: vi.fn(async (): Promise<any[]> => []) },
+    plannedWorkout: {
+      updateMany: vi.fn(),
+      count: async () => 0,
+      findMany: vi.fn(async (): Promise<any[]> => [])
+    }
   }
   const prisma = {
     ...client,
@@ -71,6 +85,11 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+const refreshFueling = vi.hoisted(() => vi.fn(async (..._args: any[]) => {}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<any>()),
+  refreshStoredFuelingPlans: refreshFueling
+}))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getUserTimezone: vi.fn(async () => 'UTC')
@@ -85,19 +104,27 @@ const structuredWorkout = {
   ]
 }
 
-function template(workouts: any[]) {
+function template(workouts: any[], week: object = {}, plan: object = {}) {
   db.prisma.trainingPlan.findFirst.mockResolvedValue({
     id: 'template',
     isTemplate: true,
     status: 'ACTIVE',
     name: 'Base',
-    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts }] }]
+    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts, ...week }] }],
+    ...plan
   })
 }
 
 const activePlans = () => db.state.plans.filter((p) => p.status === 'ACTIVE').map((p) => p.id)
 
 describe('activating a template', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ now: new Date('2026-01-02T12:00:00Z'), toFake: ['Date'] })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     Object.assign(db.state, {
       plans: [{ id: 'current', status: 'ACTIVE', isTemplate: false }],
@@ -128,6 +155,124 @@ describe('activating a template', () => {
     expect(activePlans()).toHaveLength(1)
   })
 
+  describe('a repeated request', () => {
+    const activationId = '3b241101-e2bb-4255-8caf-4136c566a962'
+    const withId = { body: { ...event.body, activationId } }
+
+    it('finds the plan of the first one, also when both run at once', async () => {
+      const results = await Promise.all([activate(withId), activate(withId)])
+      results.push(await activate(withId))
+      expect(results).toEqual(Array(3).fill({ success: true, planId: activationId }))
+      expect(db.state.created).toHaveLength(1)
+      expect(activePlans()).toEqual([activationId])
+    })
+
+    it('refreshes the days that the first one cleared', async () => {
+      const saturday = new Date('2026-01-10T00:00:00Z')
+      const findMany = vi.fn(async () => [{ date: saturday }])
+      Object.assign(db.prisma, { nutrition: { findMany } })
+      await activate(withId)
+      expect(refreshFueling.mock.lastCall![1]).not.toContainEqual(saturday)
+
+      await activate(withId)
+
+      expect(refreshFueling.mock.lastCall![1]).toContainEqual(saturday)
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user-1', date: { gte: new Date('2026-01-05T00:00:00Z') } }
+        })
+      )
+    })
+
+    it.each(['ARCHIVED', 'ABANDONED'])(
+      'reports no success for a plan that is %s by now',
+      async (status) => {
+        db.state.plans.push({ id: activationId, userId: 'user-1', status, isTemplate: false })
+        await expect(activate(withId)).rejects.toMatchObject({ statusCode: 409 })
+        expect(db.state.created).toEqual([])
+      }
+    )
+
+    it('starts the template again with another id', async () => {
+      await activate(withId)
+      const other = '9b2f1c1e-7c57-4a0c-9d0b-0f6f0f6a1d11'
+      expect(await activate({ body: { ...event.body, activationId: other } })).toMatchObject({
+        planId: other
+      })
+      expect(db.state.created).toHaveLength(2)
+    })
+
+    it('refuses an id of another athlete, and one that is no UUID', async () => {
+      db.state.plans.push({ id: activationId, userId: 'user-2', status: 'ACTIVE' })
+      await expect(activate(withId)).rejects.toMatchObject({ statusCode: 409 })
+      await expect(activate({ body: { activationId: 'x' } })).rejects.toMatchObject({
+        statusCode: 400
+      })
+      expect(db.state.created).toEqual([])
+    })
+  })
+
+  it.each([
+    ['chosen for the template', ['Run', 'Gym'], ['Run', 'Gym']],
+    ['of its sessions when it names none', null, ['Run']]
+  ])('gives the plan the sports %s', async (_name, activityTypes, expected) => {
+    template(
+      [
+        { dayIndex: 0, title: 'Run', type: 'Run' },
+        { dayIndex: 1, title: 'Holiday', type: 'Ride', category: 'Note' }
+      ],
+      {},
+      { activityTypes }
+    )
+    await activate(event)
+    expect(db.state.created[0].activityTypes).toEqual(expected)
+  })
+
+  it('keeps the fueling strategy of a session', async () => {
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', fuelingStrategy: 'TRAIN_LOW' }])
+    await activate(event)
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.fuelingStrategy).toBe('TRAIN_LOW')
+  })
+
+  describe('a template of the coach who acts as the athlete', () => {
+    const session = (user: object) => ({ ...event, context: { session: { user } } })
+    const acting = { id: 'user-1', originalUserId: 'coach', isCoaching: true }
+    const ownedByCoach = (extra: object = {}) => {
+      template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }])
+      const load = db.prisma.trainingPlan.findFirst.getMockImplementation()!
+      db.prisma.trainingPlan.findFirst.mockImplementation(async (args: any) =>
+        args.where.userId === 'coach'
+          ? {
+              ...(await load(args)),
+              goalId: 'goal-of-coach',
+              targetDate: new Date('2025-01-01'),
+              ...extra
+            }
+          : null
+      )
+    }
+
+    it('starts for the athlete, without the goal of the coach', async () => {
+      ownedByCoach()
+      await activate(session(acting))
+      expect(db.state.created).toHaveLength(1)
+      expect(db.state.created[0].userId).not.toBe('coach')
+      expect(db.state.created[0].goalId).toBeNull()
+      expect(db.state.created[0].targetDate).toBeNull()
+      const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+      expect(workout.syncStatus).toBe('LOCAL_ONLY')
+    })
+
+    it('stays closed to others, and so do the own plans of the coach', async () => {
+      ownedByCoach()
+      await expect(activate(session({ id: 'user-1' }))).rejects.toMatchObject({ statusCode: 404 })
+      ownedByCoach({ isTemplate: false, status: 'DRAFT' })
+      await expect(activate(session(acting))).rejects.toMatchObject({ statusCode: 404 })
+      expect(db.state.created).toEqual([])
+    })
+  })
+
   it('copies the load of each workout', async () => {
     const load = { durationSec: 3600, distanceMeters: 30000, tss: 85 }
     template([
@@ -143,6 +288,63 @@ describe('activating a template', () => {
     expect(structured).toMatchObject(load)
     expect(estimated.tss).toBeCloseTo(49, 0)
     expect(plain).toMatchObject({ ...load, workIntensity: 0.7 })
+  })
+
+  it('keeps a load of zero that was entered by hand', async () => {
+    const marked = { ...structuredWorkout, isLoadHandSet: true }
+    template([
+      { dayIndex: 0, title: 'Zero', type: 'Ride', tss: 0, structuredWorkout: marked },
+      { dayIndex: 1, title: 'No load', type: 'Ride', tss: 0, structuredWorkout }
+    ])
+
+    await activate(event)
+
+    const [zero, none] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(zero.tss).toBe(0)
+    expect(zero.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(none.structuredWorkout).not.toHaveProperty('isLoadHandSet')
+    expect(none.tss).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['their load', { durationSec: 5400, tss: 80 }, { volumeTargetMinutes: 90, tssTarget: 80 }],
+    ['the usual volume', {}, { volumeTargetMinutes: 450, tssTarget: 375 }]
+  ])(
+    'gives a week without targets %s when it has workouts, so it is no week off (CW-1381)',
+    async (_name, load, targets) => {
+      const empty = { volumeTargetMinutes: 0, tssTarget: 0 }
+      template([{ dayIndex: 0, title: 'Ride', type: 'Ride', ...load }], empty)
+      await activate(event)
+      expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(targets)
+    }
+  )
+
+  it('keeps a week off that has only rest days and notes (CW-1381)', async () => {
+    const off = { volumeTargetMinutes: 0, tssTarget: 0 }
+    template(
+      [
+        { dayIndex: 0, title: 'Rest', type: 'Rest' },
+        { dayIndex: 1, title: 'Holiday', type: 'Note' },
+        { dayIndex: 2, title: 'Travel', type: 'Ride', category: 'Note' }
+      ],
+      off
+    )
+    await activate(event)
+    expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(off)
+  })
+
+  it("starts workouts around the athlete's own ones (CW-1381)", async () => {
+    // 5 January 2026 is a Monday.
+    db.prisma.trainingAvailability.findMany.mockResolvedValueOnce([
+      { dayOfWeek: 1, slots: [{ startTime: '06:00', duration: 120 }] }
+    ])
+    db.prisma.plannedWorkout.findMany.mockResolvedValueOnce([
+      { date: new Date('2026-01-05T00:00:00Z'), startTime: '06:00', durationSec: 3600 }
+    ])
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', durationSec: 3600 }])
+    await activate(event)
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.startTime).toBe('07:00')
   })
 
   it("marks the workouts as the plan's own, so they leave the calendar with the plan", async () => {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
   /** What to eat next, how much and when. Reads the answer of `/api/nutrition/active-feed`. */
   import { useTranslate } from '@tolgee/vue'
+  import { useDocumentVisibility, useNow } from '@vueuse/core'
+  import { mealIngredientQuantity, mealShare } from '#shared/meal-share'
 
   const props = withDefaults(
     defineProps<{
@@ -12,28 +14,41 @@
     { loading: false, compact: false }
   )
 
-  const emit = defineEmits<{ log: [window: any]; ideas: [window: any] }>()
+  /** `stale`: the window shown may no longer be the next one. */
+  const emit = defineEmits<{ log: [window: any]; ideas: [window: any]; stale: [] }>()
 
   const { t } = useTranslate('nutrition')
   const { formatDate } = useFormat()
   const { windowName } = useFuelingWindowName()
 
   const nextWindow = computed(() => props.feed?.nextWindow ?? null)
-  const plannedMeal = computed(() => nextWindow.value?.lockedMeal ?? null)
+  /** What is still to be eaten of the planned meal, as a part of 1. */
+  const openShare = computed(() => {
+    const total = Number(nextWindow.value?.lockedMeal?.totals?.carbs) || 0
+    const open = nextWindow.value?.plannedCarbs
+    return total > 0 && open != null ? Math.min(1, open / total) : 1
+  })
+  const plannedMeal = computed(() =>
+    openShare.value > 0 ? (nextWindow.value?.lockedMeal ?? null) : null
+  )
   const dailyCarbs = computed(() => props.feed?.dailyCarbStatus)
+  /** The goal of today says nothing about a window that is planned with the day before or after. */
+  const isGoalReached = computed(() => dailyCarbs.value?.reached && !nextWindow.value?.planDate)
   const required = computed(() => Math.max(0, nextWindow.value?.requiredCarbs || 0))
   const covered = computed(() => Math.max(0, (nextWindow.value?.targetCarbs || 0) - required.value))
 
   const state = computed(() => {
     if (!nextWindow.value) return 'done'
-    if (dailyCarbs.value?.reached) return 'daily_reached'
+    if (isGoalReached.value) return 'daily_reached'
     if (plannedMeal.value) return 'meal'
     return required.value > 0 ? 'target' : 'covered'
   })
   const isOpen = computed(() => state.value === 'meal' || state.value === 'target')
 
   const grams = computed(() =>
-    Math.round(plannedMeal.value ? plannedMeal.value.totals?.carbs || 0 : required.value)
+    Math.round(
+      plannedMeal.value ? (plannedMeal.value.totals?.carbs || 0) * openShare.value : required.value
+    )
   )
 
   const headline = computed(() => {
@@ -45,9 +60,46 @@
     return t.value('next_carbs', { grams: grams.value })
   })
 
+  const now = useNow({ interval: 60_000 })
   const minutesToStart = computed(() =>
-    Math.round((new Date(nextWindow.value?.startTime).getTime() - Date.now()) / 60000)
+    Math.round((new Date(nextWindow.value?.startTime).getTime() - now.value.getTime()) / 60000)
   )
+
+  const RETRY_MS = 5 * 60_000
+  let endedWindow = ''
+  let askedAt = 0
+  let isAnswered = false
+  /** The ended window whose successor was asked for and has not arrived by the next check. */
+  const overdueWindow = ref('')
+  const isOverdue = computed(
+    () => Boolean(overdueWindow.value) && overdueWindow.value === nextWindow.value?.endTime
+  )
+  const visibility = useDocumentVisibility()
+  watch(
+    () => props.feed,
+    () => {
+      // An answer can still name the window that ended, when this clock is ahead of the server's
+      isAnswered = true
+      overdueWindow.value = ''
+    }
+  )
+  watch(now, (time) => {
+    // A tab that comes back asks anyway
+    if (visibility.value === 'hidden') return
+    const end = nextWindow.value?.endTime
+    if (!end || time.getTime() < new Date(end).getTime()) return
+    if (end === endedWindow) {
+      if (!isAnswered) overdueWindow.value = end
+      if (time.getTime() - askedAt < RETRY_MS) return
+    }
+    endedWindow = end
+    askedAt = time.getTime()
+    isAnswered = false
+    emit('stale')
+  })
+  watch(visibility, (state) => {
+    if (state === 'visible') emit('stale')
+  })
   const when = computed(() => {
     if (!isOpen.value) return t.value('next_title')
     if (minutesToStart.value <= 0) return t.value('next_title_now')
@@ -73,7 +125,7 @@
   /** The suggested amount is a first portion of the window's target, never a second target. */
   const suggestion = computed(() => {
     if (plannedMeal.value) return t.value('next_planned_meal', { meal: plannedMeal.value.title })
-    if (dailyCarbs.value?.reached) {
+    if (isGoalReached.value) {
       return t.value('daily_reached_detail', {
         actual: dailyCarbs.value.actual,
         target: dailyCarbs.value.target
@@ -97,14 +149,26 @@
     return `${first} ${kind}`
   })
 
-  const ingredients = computed(() =>
-    (plannedMeal.value?.ingredients ?? [])
-      .map((ingredient: any) => `${ingredient.quantity}${ingredient.unit} ${ingredient.item}`)
+  const ingredients = computed(() => {
+    const portion = { allocation: { ratio: mealShare(plannedMeal.value) * openShare.value } }
+    return (plannedMeal.value?.ingredients ?? [])
+      .map(
+        (ingredient: any) =>
+          `${mealIngredientQuantity(portion, ingredient)}${ingredient.unit} ${ingredient.item || ingredient.name}`
+      )
       .join(' · ')
-  )
+  })
 
   function openIdeas() {
-    emit('ideas', { ...nextWindow.value, date: props.feed.dateKey, targetCarbs: grams.value })
+    const { planDate, targetProtein, targetKcal } = nextWindow.value
+    const share = plannedMeal.value ? openShare.value : 1
+    emit('ideas', {
+      ...nextWindow.value,
+      date: planDate || props.feed.dateKey,
+      targetCarbs: grams.value,
+      targetProtein: Math.round((targetProtein || 0) * share),
+      targetKcal: Math.round((targetKcal || 0) * share)
+    })
   }
 </script>
 
@@ -115,7 +179,12 @@
     <USkeleton class="h-5 w-64 max-w-full" />
   </div>
 
-  <p v-else-if="!feed" class="text-sm text-muted">{{ t('load_error_feed') }}</p>
+  <div v-else-if="!feed || isOverdue" class="space-y-2">
+    <p class="text-sm text-muted">{{ t('load_error_feed') }}</p>
+    <UButton size="sm" color="neutral" variant="outline" @click="emit('stale')">
+      {{ $t({ key: 'retry', ns: 'common' }) }}
+    </UButton>
+  </div>
 
   <div v-else data-testid="next-fueling" :data-state="state">
     <h2 class="text-sm font-medium text-muted">{{ when }}</h2>

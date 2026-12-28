@@ -16,7 +16,7 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
 })
 
 const { signIn, navigateToMock } = vi.hoisted(() => ({ signIn: vi.fn(), navigateToMock: vi.fn() }))
-mockNuxtImport('useAuth', () => () => ({ signIn }))
+mockNuxtImport('useAuth', () => () => ({ signIn, data: { value: null } }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 mockNuxtImport('useAnalytics', () => () => ({ trackIntegrationConnectStart: vi.fn() }))
 
@@ -30,7 +30,6 @@ const BASE_PROPS = {
   withingsConnected: false,
   withingsIngestWorkouts: false,
   yazioConnected: false,
-  fitbitConnected: false,
   stravaConnected: false,
   stravaIngestWorkouts: false,
   rouvyConnected: false,
@@ -183,6 +182,21 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
   })
 })
 
+it('explains a partial Garmin sync on the connected app', async () => {
+  const wrapper = await mountSuspended(ConnectedApps, {
+    props: {
+      ...BASE_PROPS,
+      garminConnected: true,
+      garminErrorMessage: 'Garmin shared only some of the requested data.'
+    },
+    global: {
+      mocks: { $t: ({ key }: { key: string }) => key },
+      stubs: { ...STUBS, UAlert: { props: ['description'], template: '<p>{{ description }}</p>' } }
+    }
+  })
+  expect(wrapper.text()).toContain('garmin_partial_sync')
+})
+
 describe('ConnectedApps while acting as an athlete (CW-1250)', () => {
   afterEach(() => {
     useCoachingStore().actingAsUserId = null
@@ -205,7 +219,7 @@ describe('ConnectedApps while acting as an athlete (CW-1250)', () => {
     const wrapper = await mountApps()
 
     expect(wrapper.text()).toContain('apps_coaching_mode')
-    expect(connectButtons(wrapper)).toHaveLength(15)
+    expect(connectButtons(wrapper)).toHaveLength(14)
     const enabled = connectButtons(wrapper).filter((button) => !('disabled' in button.attributes()))
     expect(enabled.map((button) => button.html())).toEqual([])
     expect(disconnectItem(wrapper).disabled).toBe(true)
@@ -237,4 +251,33 @@ describe('ConnectedApps after a failed sync', () => {
     syncAgain.onSelect()
     expect(wrapper.emitted('sync')).toEqual([['hevy']])
   })
+})
+
+describe('ConnectedApps and Fitbit, which Google turned off (CW-1448)', () => {
+  const mountApps = (integrations: { provider: string; syncStatus: string }[]) =>
+    mountSuspended(ConnectedApps, {
+      props: { ...BASE_PROPS, integrations },
+      global: { stubs: STUBS }
+    })
+
+  it('does not offer it', async () => {
+    const wrapper = await mountApps([])
+    expect(wrapper.text()).not.toContain('Fitbit')
+  })
+
+  it.each(['SUCCESS', 'RATE_LIMITED', 'FAILED'])(
+    'explains why it stopped and only offers to disconnect (%s)',
+    async (syncStatus) => {
+      const wrapper = await mountApps([{ provider: 'fitbit', syncStatus }])
+      const card = wrapper.findAll('div').findLast((div) => {
+        const text = div.text()
+        return text.startsWith('Fitbit') && text.includes('apps_disconnect')
+      })!
+
+      expect(card.text()).toContain('apps_fitbit_ended')
+      expect(card.findAll('button').map((button) => button.text())).toEqual(['apps_disconnect'])
+      await card.get('button').trigger('click')
+      expect(wrapper.emitted('disconnect')).toEqual([['fitbit']])
+    }
+  )
 })

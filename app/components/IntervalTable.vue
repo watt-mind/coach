@@ -61,7 +61,7 @@
             <td
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
             >
-              {{ formatDuration(interval.duration) }}
+              {{ formatDuration(getIntervalSeconds(interval)) }}
             </td>
             <td
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
@@ -96,7 +96,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { formatPace as formatPaceShared, formatVelocity } from '~/utils/metrics'
+  import { formatActivityPace, formatVelocity } from '~/utils/metrics'
+  import { getIntervalSeconds } from '~/utils/workout-execution'
 
   const { t } = useTranslate('workout')
   const { enumLabel } = useEnumLabel()
@@ -106,6 +107,8 @@
     title: string
     /** Rides show speed; other sports show pace. */
     showSpeed?: boolean
+    /** Swims show their pace per 100 m. */
+    activityType?: string | null
   }>()
 
   defineEmits(['interval-hover', 'interval-leave'])
@@ -128,6 +131,6 @@
   function formatPace(mps: number) {
     if (!mps) return '-'
     if (props.showSpeed) return formatVelocity(mps, distanceUnits.value)
-    return formatPaceShared(1000 / mps, distanceUnits.value)
+    return formatActivityPace(1000 / mps, distanceUnits.value, props.activityType)
   }
 </script>

@@ -105,6 +105,7 @@
                     variant="ghost"
                     icon="i-ph-trash-bold"
                     size="xs"
+                    :disabled="sentFiles.includes(file)"
                     @click="
                       () => {
                         void removeFile(index)
@@ -198,15 +199,14 @@
                   {{ err }}
                 </div>
               </div>
-              <div
-                v-if="uploadResult.success"
-                class="mt-3 text-xs font-medium text-success leading-relaxed"
-              >
+              <div v-if="outcome" class="mt-3 text-xs font-medium text-success leading-relaxed">
                 {{
-                  t(
-                    'upload_success_hint',
-                    'Your files are being processed. Workouts will appear on your dashboard when the analysis is done.'
-                  )
+                  outcome === 'processing'
+                    ? t(
+                        'upload_success_hint',
+                        'Your files are being processed. Workouts will appear on your dashboard when the analysis is done.'
+                      )
+                    : t('upload_nothing_new_hint')
                 }}
               </div>
             </div>
@@ -219,6 +219,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { uploadOutcome } from '~/utils/upload-result'
+  import { trackStartedRun } from '~/composables/useUserRuns'
 
   const { serverError } = useServerMessage()
 
@@ -232,7 +234,24 @@
   const isDragging = ref(false)
   const selectedFiles = ref<File[]>([])
   const uploading = ref(false)
-  const uploadResult = ref<{ success: boolean; message: string; results?: any } | null>(null)
+  /** Files of the running upload that have left: taking one off the list would not stop it. */
+  const sentFiles = shallowRef<File[]>([])
+  const uploadResult = ref<{
+    success: boolean
+    message: string
+    results?: any
+    /** Runs that look for deleted sessions of files that are there already. */
+    restoringRunIds: string[]
+    queued: boolean
+  } | null>(null)
+  /** Runs that found nothing to restore */
+  const unchangedRunIds = ref<string[]>([])
+  const outcome = computed(() => {
+    const result = uploadResult.value
+    if (!result) return null
+    const isRestoring = result.restoringRunIds.some((id) => !unchangedRunIds.value.includes(id))
+    return uploadOutcome({ ...result.results, queued: result.queued || isRestoring })
+  })
 
   // Built in script rather than the template: the ICU plural default contains `}}`,
   // which Vue's template compiler would read as the end of the interpolation.
@@ -268,9 +287,13 @@
       })
     }
 
-    // Avoid duplicates by name + size (simple check)
+    // The same file picked twice. Devices reuse names, so the time of the file tells two apart;
+    // the server compares the contents.
     const newFiles = validFiles.filter(
-      (nf) => !selectedFiles.value.some((sf) => sf.name === nf.name && sf.size === nf.size)
+      (nf) =>
+        !selectedFiles.value.some(
+          (sf) => sf.name === nf.name && sf.size === nf.size && sf.lastModified === nf.lastModified
+        )
     )
 
     selectedFiles.value = [...selectedFiles.value, ...newFiles]
@@ -281,11 +304,15 @@
     selectedFiles.value.splice(index, 1)
   }
 
-  function clearFiles() {
+  function clearQueue() {
     selectedFiles.value = []
     if (fileInput.value) {
       fileInput.value.value = ''
     }
+  }
+
+  function clearFiles() {
+    clearQueue()
     uploadResult.value = null
   }
 
@@ -303,7 +330,12 @@
   // Listen for completion
   onTaskCompleted('ingest-fit-file', async (run) => {
     // A rejected file has its own notification with the reason.
-    if (run.output?.success === false) return
+    if (run.resultUnknown || run.output?.success === false) return
+    // Sent again, with nothing that was missing
+    if (run.output?.unchanged) {
+      unchangedRunIds.value.push(run.id)
+      return
+    }
 
     useToast().add({
       title: t.value('upload_complete_title', 'Processing Complete'),
@@ -316,41 +348,102 @@
     })
   })
 
+  // The server takes at most 100 files and 100 MB per request
+  const MAX_BATCH_FILES = 100
+  const MAX_BATCH_BYTES = 90 * 1024 * 1024
+  const MAX_FILE_BYTES = 25 * 1024 * 1024
+
+  function uploadBatches(files: File[]) {
+    const batches: File[][] = []
+    let current: File[] = []
+    let bytes = 0
+    for (const file of files) {
+      // Refused by the server, so it goes alone and doesn't take others with it.
+      if (file.size > MAX_FILE_BYTES) {
+        batches.push([file])
+        continue
+      }
+      if (current.length >= MAX_BATCH_FILES || bytes + file.size > MAX_BATCH_BYTES) {
+        batches.push(current)
+        current = []
+        bytes = 0
+      }
+      current.push(file)
+      bytes += file.size
+    }
+    if (current.length > 0) batches.push(current)
+    return batches
+  }
+
   async function uploadFiles() {
     if (selectedFiles.value.length === 0) return
 
     uploading.value = true
-    const formData = new FormData()
-    selectedFiles.value.forEach((file) => {
-      formData.append('file', file)
-    })
+    // Files can be added while these are on their way
+    const picked = [...selectedFiles.value]
+    const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
+    let queued = false
+    const restoringRunIds: string[] = []
 
     try {
-      const response = await ($fetch as any)('/api/workouts/upload-fit', {
-        method: 'POST',
-        body: formData
-      })
+      for (const planned of uploadBatches(picked)) {
+        const batch = planned.filter((file) => selectedFiles.value.includes(file))
+        if (batch.length === 0) continue
+        sentFiles.value = [...sentFiles.value, ...batch]
+        const formData = new FormData()
+        batch.forEach((file) => formData.append('file', file))
+        try {
+          const response = await ($fetch as any)('/api/workouts/upload-fit', {
+            method: 'POST',
+            body: formData
+          })
+          results.processed += response.results.processed
+          results.duplicates += response.results.duplicates
+          results.failed += response.results.failed
+          results.errors.push(...response.results.errors)
+          queued ||= Boolean(response.results.items?.some((item: any) => item.state === 'queued'))
+          for (const { state, jobId } of response.results.items ?? []) {
+            if (state !== 'stored' || !jobId) continue
+            restoringRunIds.push(jobId)
+            trackStartedRun(jobId, 'ingest-fit-file')
+          }
+        } catch (error: any) {
+          results.failed += batch.length
+          results.errors.push(
+            `${batch[0]!.name}${batch.length > 1 ? ` (+${batch.length - 1})` : ''}: ${
+              serverError(error) || t.value('upload_failed', 'Upload failed')
+            }`
+          )
+        }
+      }
 
+      const success = results.processed + results.duplicates > 0
       uploadResult.value = {
-        success: response.success,
-        message: response.message,
-        results: response.results
+        success,
+        message: t.value(
+          'upload_result_summary',
+          'Files accepted: {processed}. Already there: {duplicates}. Failed: {failed}.',
+          {
+            processed: results.processed,
+            duplicates: results.duplicates,
+            failed: results.failed
+          }
+        ),
+        results,
+        restoringRunIds,
+        queued
       }
       refreshRuns()
 
-      if (response.success) {
-        // Clear files after successful upload
-        setTimeout(() => {
-          clearFiles()
-        }, 2000)
-      }
-    } catch (error: any) {
-      uploadResult.value = {
-        success: false,
-        message: serverError(error) || t.value('upload_failed', 'Upload failed')
+      // The result stays until new files are picked; files that failed or came meanwhile stay in the list.
+      if (success && results.failed === 0) {
+        const added = selectedFiles.value.filter((file) => !sentFiles.value.includes(file))
+        clearQueue()
+        selectedFiles.value = added
       }
     } finally {
       uploading.value = false
+      sentFiles.value = []
     }
   }
 

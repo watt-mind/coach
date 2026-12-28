@@ -1,0 +1,200 @@
+import type { Event } from '@prisma/client'
+import {
+  DEFAULT_SWEAT_RATE_LPH,
+  MIN_EFFORT_M,
+  RACE_EFFORT_WINDOW_DAYS,
+  noPredictionReason,
+  predictRace,
+  longestRunMeters,
+  raceDistance,
+  raceFueling,
+  raceSections,
+  raceSport,
+  raceTarget,
+  raceWeek,
+  thresholdEffort,
+  type RaceEffort,
+  type RacePlan
+} from '../../shared/race-plan'
+import { adaptiveSport } from '../../shared/adaptive-sports'
+import { getEndOfDayUTC, getUserLocalDate, getUserTimezone } from './date'
+import { prisma } from './db'
+import { getUserNutritionSettings } from './nutrition/settings'
+import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { workoutStreamRepository } from './repositories/workoutStreamRepository'
+import { bodyMetricResolver } from './services/bodyMetricResolver'
+import { pbDetectionService, sportCategory } from './services/pbDetectionService'
+
+const EFFORT_DISTANCES_M: Record<string, number> = {
+  RUN_5K: 5000,
+  RUN_10K: 10000,
+  RUN_HM: 21097.5,
+  RUN_MARATHON: 42195
+}
+const MAX_RUNS = 120
+const STREAM_BATCH = 20
+const GPS_NOISE_M = 100
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The fastest stretches of the runs of the last weeks, and the longest of these runs. */
+async function recentRunEfforts(userId: string, now: Date, timezone: string) {
+  // A run entered without a time sits at noon of its day, also before noon.
+  const until = getEndOfDayUTC(timezone, now)
+  const workouts = await prisma.workout.findMany({
+    where: {
+      userId,
+      isDuplicate: false,
+      type: { contains: 'run', mode: 'insensitive' },
+      date: { gte: new Date(now.getTime() - RACE_EFFORT_WINDOW_DAYS * DAY_MS), lte: until },
+      distanceMeters: { gte: MIN_EFFORT_M }
+    },
+    orderBy: { date: 'desc' },
+    take: MAX_RUNS,
+    select: {
+      id: true,
+      title: true,
+      date: true,
+      type: true,
+      distanceMeters: true,
+      durationSec: true,
+      elapsedTimeSec: true
+    }
+  })
+  const runs = workouts.filter((workout) => sportCategory(workout.type) === 'RUN')
+
+  const efforts: RaceEffort[] = []
+  const lengths: { distanceM: number; durationSec: number }[] = []
+  for (let start = 0; start < runs.length; start += STREAM_BATCH) {
+    const batch = runs.slice(start, start + STREAM_BATCH)
+    const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+      batch.map((run) => run.id),
+      ['time', 'distance']
+    )
+    for (const run of batch) {
+      const workout = { id: run.id, title: run.title, date: run.date.toISOString() }
+      const { time, distance } = streams.get(run.id) ?? {}
+      const samples: number[] = Array.isArray(time) && Array.isArray(distance) ? distance : []
+      // By the clock and not by the stored duration, which can leave out rests between intervals.
+      const recorded = {
+        distanceM: pbDetectionService.recordedDistance(time as number[], samples),
+        durationSec: Number(time?.at(-1)) - Number(time?.[0])
+      }
+      // The stored distance often counts the jumps as well.
+      const readings = samples.filter((meters) => meters != null).map(Number)
+      const shownM = readings.reduce((max, m) => Math.max(max, m), 0) - (readings[0] ?? 0)
+      const hasJump = recorded.durationSec > 0 && shownM - recorded.distanceM > GPS_NOISE_M
+      const distanceM = hasJump
+        ? Math.min(run.distanceMeters!, recorded.distanceM)
+        : run.distanceMeters!
+      lengths.push({ distanceM, durationSec: run.durationSec || run.elapsedTimeSec || 0 })
+
+      if (!(recorded.distanceM >= MIN_EFFORT_M) || !(recorded.durationSec > 0)) {
+        const durationSec = run.elapsedTimeSec || run.durationSec
+        efforts.push({ distanceM, durationSec, workout })
+        continue
+      }
+      efforts.push({ ...recorded, workout })
+      const stretches = pbDetectionService.findFastestDistanceSegments(
+        time as number[],
+        distance as number[]
+      )
+      for (const { type, value } of stretches) {
+        const distanceM = EFFORT_DISTANCES_M[type]
+        if (distanceM) efforts.push({ distanceM, durationSec: value, workout })
+      }
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+
+  return { efforts, longestRunM: longestRunMeters(lengths) }
+}
+
+/** Null for events without a race plan: over, several days long, or not an endurance race. */
+export async function buildRacePlan(
+  user: {
+    id: string
+    timezone?: string | null
+    distanceUnits?: string | null
+    nutritionTrackingEnabled?: boolean | null
+  },
+  event: Event,
+  now = new Date()
+): Promise<RacePlan | null> {
+  const sport = raceSport(event)
+  const timezone = user.timezone || (await getUserTimezone(user.id))
+  const today = getUserLocalDate(timezone, now)
+  const isMultiDay = Boolean(event.endDate && event.endDate > event.date)
+  if (!sport || isMultiDay || event.date < today) return null
+
+  const race = {
+    type: event.type,
+    subType: event.subType,
+    distanceKm: event.distance,
+    elevationM: event.elevation,
+    terrain: event.terrain
+  }
+  const plan: RacePlan = {
+    prediction: null,
+    noPrediction: null,
+    target: null,
+    unlikelyDuration: null,
+    sections: [],
+    fueling: null,
+    hasNutrition: user.nutritionTrackingEnabled ?? true,
+    week: []
+  }
+
+  const distanceM = raceDistance(race)
+  // Running history says nothing about a wheelchair race, which still gets fueling and its week.
+  const isOnFoot = sport === 'RUN' && !adaptiveSport(`${event.type} ${event.subType}`)
+  if (isOnFoot) plan.noPrediction = noPredictionReason(race)
+  if (isOnFoot && !plan.noPrediction && distanceM) {
+    const [{ efforts, longestRunM }, settings] = await Promise.all([
+      recentRunEfforts(user.id, now, timezone),
+      sportSettingsRepository.getForActivityType(user.id, 'Run', undefined, {
+        createDefault: false
+      })
+    ])
+    plan.prediction = predictRace({
+      distanceM,
+      elevationM: event.elevation,
+      efforts,
+      threshold: thresholdEffort(settings?.thresholdPace),
+      longestRunM,
+      now
+    })
+    if (!plan.prediction) plan.noPrediction = 'no_runs'
+  }
+
+  const expectedSec = Math.round((event.expectedDuration ?? 0) * 3600)
+  const { prediction } = plan
+  if (prediction) {
+    Object.assign(plan, raceTarget(prediction, expectedSec, distanceM!))
+    const unitM = user.distanceUnits === 'Miles' ? 1609.344 : 1000
+    plan.sections = raceSections(distanceM!, plan.target!.seconds, unitM)
+  } else if (expectedSec > 0) {
+    plan.target = { seconds: expectedSec, source: 'event' }
+  }
+
+  if (plan.hasNutrition && plan.target) {
+    const [settings, weight] = await Promise.all([
+      getUserNutritionSettings(user.id),
+      bodyMetricResolver.resolveEffectiveWeight(user.id)
+    ])
+    plan.fueling = raceFueling({
+      seconds: plan.target.seconds,
+      weightKg: weight.value,
+      carbLimitPerHour: settings.currentCarbMax,
+      sweatRateLph: settings.sweatRate || DEFAULT_SWEAT_RATE_LPH,
+      sodiumMgPerLiter: settings.sodiumTarget
+    })
+  }
+
+  plan.week = raceWeek({
+    subType: event.subType,
+    priority: event.priority,
+    hasNutrition: plan.hasNutrition,
+    hasCarbLoading: plan.fueling?.hasCarbLoading ?? false
+  })
+  return plan
+}

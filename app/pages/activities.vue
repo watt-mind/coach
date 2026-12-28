@@ -49,7 +49,7 @@
             </UButton>
 
             <UButton
-              to="/chat"
+              to="/chat?new=1"
               icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
@@ -253,7 +253,8 @@
             >
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid min-h-full grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+                class="hidden lg:grid grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+                :class="showEnergy ? '' : 'min-h-full'"
               >
                 <!-- Header Row -->
                 <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
@@ -275,7 +276,7 @@
                   <CalendarWeekSummary
                     :week-number="week[0] ? getWeekNumber(week[0].date) : 0"
                     :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
-                    :is-past="Boolean(week[6] && isPastDate(week[6].date))"
+                    :is-past="isPastWeek(week)"
                     :summary="summary"
                     @open="openWeekZoneDetail(week)"
                   />
@@ -287,6 +288,7 @@
                     :date="day.date"
                     :activities="day.activities"
                     :is-other-month="day.isOtherMonth"
+                    :is-today="isTodayDate(day.date)"
                     :settings="calendarSettings"
                     @day-click="openDay"
                     @activity-click="openActivity"
@@ -296,18 +298,15 @@
                     @schedule-template="onScheduleTemplate"
                   />
 
-                  <!-- Metabolic Horizon Wave -->
-                  <div
-                    v-if="calendarSettings.showMetabolicWave"
-                    class="col-span-8 bg-muted border-t border-default"
-                  >
-                    <CalendarMetabolicWave
-                      :week="week"
-                      :week-index="weekIdx"
-                      :points="metabolicWavePoints"
-                      :loading="metabolicWaveStatus === 'pending'"
-                    />
-                  </div>
+                  <!-- Energy of the week -->
+                  <CalendarMetabolicWave
+                    v-if="showEnergy"
+                    :week="week"
+                    :points="metabolicWaveResponse?.points"
+                    :wave-days="metabolicWaveResponse?.days"
+                    :status="metabolicWaveStatus"
+                    @day-click="openDay"
+                  />
 
                   <!-- Week Spacer -->
                   <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
@@ -317,7 +316,7 @@
               <!-- Mobile List View for Calendar (simplified) -->
               <div class="lg:hidden space-y-4">
                 <div
-                  v-for="(week, weekIdx) in orderedCalendarWeeks"
+                  v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
                   :key="'mob-week-' + weekIdx"
                   class="space-y-2"
                 >
@@ -333,17 +332,28 @@
                       }}</span
                     >
                     <div class="flex items-center gap-3 text-xs text-muted">
+                      <span v-if="isWeekAhead(summary, isPastWeek(week))">{{
+                        $t({ key: 'status_planned', ns: 'a11y' })
+                      }}</span>
                       <span>{{
-                        formatDuration(
-                          getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
+                        weekTotalText(
+                          summary.duration,
+                          summary.targetDuration,
+                          isWeekAhead(summary, isPastWeek(week)),
+                          formatDuration
                         )
                       }}</span>
-                      <span v-if="getWeekSummary(week).distance">{{
-                        formatWeekDistance(getWeekSummary(week).distance)
+                      <span v-if="summary.distance">{{
+                        formatWeekDistance(summary.distance)
                       }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
+                          weekTotalText(
+                            summary.tss,
+                            summary.targetTss,
+                            isWeekAhead(summary, isPastWeek(week)),
+                            formatNumber
+                          )
                         }}
                         TSS</span
                       >
@@ -550,7 +560,7 @@
                 :columns="availableColumns"
                 :loading="status === 'pending'"
                 class="flex-1 w-full"
-                :empty="t('page_empty_month')"
+                :empty="t(tableSearch.trim() ? 'page_empty_search' : 'page_empty_month')"
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
@@ -652,8 +662,8 @@
                 </template>
 
                 <template #tss-cell="{ row }">
-                  <span v-if="getStressScore(row.original) || row.original.plannedTss">
-                    {{ Math.round(getStressScore(row.original) || row.original.plannedTss || 0) }}
+                  <span v-if="calendarText.loadText(row.original)">
+                    {{ calendarText.loadText(row.original).replace(/ TSS$/, '') }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -769,13 +779,17 @@
                     {{
                       row.original.source === 'completed'
                         ? t('page_source_completed')
-                        : t('page_source_planned')
+                        : row.original.status === 'note'
+                          ? t('page_source_note')
+                          : t('page_source_planned')
                     }}
                   </UBadge>
                 </template>
 
                 <template #status-cell="{ row }">
+                  <span v-if="row.original.status === 'note'" class="text-muted text-xs">-</span>
                   <UBadge
+                    v-else
                     :color="
                       row.original.status === 'completed' ||
                       row.original.status === 'completed_plan'
@@ -787,7 +801,7 @@
                     variant="subtle"
                     size="xs"
                   >
-                    {{ row.original.status }}
+                    {{ enumLabel(row.original.status) }}
                   </UBadge>
                 </template>
               </UTable>
@@ -805,10 +819,12 @@
     :has-previous="openedDayIndex > 0"
     :has-next="openedDayIndex < calendarDays.length - 1"
     :nutrition-enabled="nutritionEnabled"
+    :streams-error="streamsError"
     :streams="streamsMap"
     :zones-for="getActivityZones"
     :chart-preference-for="getActivityChartPreference"
     :saving-activity-id="savingToLibraryId"
+    @retry-streams="retryStreams"
     @step="stepDay"
     @activity-click="openActivity"
     @wellness-click="openWellnessModal"
@@ -816,6 +832,7 @@
     @merge-activity="onMergeActivity"
     @save-to-library="saveActivityToLibrary"
     @open-library="openLibraryFromDay"
+    @log-activity="openLogActivity"
   />
 
   <!-- Modals -->
@@ -837,6 +854,13 @@
     @updated="() => refresh()"
   />
 
+  <LogActivityModal
+    v-model:open="showLogActivityModal"
+    :date="logActivityDay"
+    :default-type="latestWorkoutType(activities.filter((a) => a.source === 'completed'))"
+    @created="() => refresh()"
+  />
+
   <DeduplicateModal v-model:open="showDeduplicateModal" @updated="() => refresh()" />
 
   <BulkDeleteModal v-model="showBulkDeleteModal" @deleted="refresh" />
@@ -845,15 +869,18 @@
     v-if="showWellnessModal"
     v-model:open="showWellnessModal"
     :date="selectedWellnessDate"
+    @saved="() => refresh()"
   />
 
   <WeeklyZoneDetailModal
     v-model="showWeekZoneModal"
     :week-data="selectedWeekData"
     :user-zones="userZones"
-    :all-sport-settings="allSportSettings"
+    :streams-error="streamsError"
     :streams="selectedWeekStreams"
+    :streams-loading="streamsLoading"
     :ftp="userStore.currentFtp"
+    @retry-streams="retryStreams"
   />
 
   <CalendarNoteModal v-model:open="showCalendarNoteModal" :note="selectedCalendarNote" />
@@ -953,6 +980,7 @@
         :completed-workouts="unlinkedCompletedWorkouts"
         :planned-workouts="unlinkedPlannedWorkouts"
         @matched="onWorkoutsMatched"
+        @stale="() => void refresh()"
         @cancel="showMatcherModal = false"
       />
     </template>
@@ -1019,6 +1047,7 @@
         </UButton>
         <UButton
           color="primary"
+          :loading="isSchedulingTemplate"
           :disabled="!calendarPickerTemplate || !calendarPickerDate"
           @click="
             () => {
@@ -1036,14 +1065,18 @@
 </template>
 
 <script setup lang="ts">
+  import { searchKey } from '~/utils/search-key'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
-  import { markRaw, nextTick } from 'vue'
+  import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
+  import { nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
-  import { getWeekSummary } from '~/composables/useWeekSummary'
+  import { isOutOfTraining } from '~~/shared/training-load'
+  import { getLinkedPlans, getWeekSummary, isWeekAhead } from '~/composables/useWeekSummary'
+  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
+  import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import DeduplicateModal from '~/components/activities/DeduplicateModal.vue'
@@ -1054,6 +1087,7 @@
   import CalendarSettingsModal from '~/components/activities/CalendarSettingsModal.vue'
   import MilestoneModal from '~/components/activities/MilestoneModal.vue'
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
+  import { useCalendarListDates } from '~/composables/useCalendarActivity'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import { resolveCalendarSettings } from '~/utils/calendar-settings'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
@@ -1074,10 +1108,12 @@
     getDistanceUnitLabel
   } from '~/utils/metrics'
 
-  const { activityTypeLabel } = useEnumLabel()
+  const { activityTypeLabel, enumLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { t: tWorkout } = useTranslate('workout')
+  const { t: tPlanned } = useTranslate('planned-workout')
   const { milestoneTitle } = useMilestoneText()
   const { distanceUnit } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
@@ -1090,8 +1126,6 @@
   const integrationStore = useIntegrationStore()
   const comparisonStore = useWorkoutComparisonStore()
   const userStore = useUserStore()
-  const route = useRoute()
-  const router = useRouter()
   const toast = useToast()
   const nutritionEnabled = computed(
     () =>
@@ -1104,15 +1138,9 @@
   )
 
   const showCalendarSettingsModal = ref(false)
-  const {
-    formatDate,
-    formatDateUTC,
-    formatDateTime,
-    formatTime,
-    getUserLocalDate,
-    getUserDateFromLocal,
-    timezone
-  } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
+  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates(timezone)
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -1161,8 +1189,8 @@
   const showWellnessModal = ref(false)
   const selectedWellnessDate = ref<Date | null>(null)
   const showWeekZoneModal = ref(false)
-  const selectedWeekData = ref<any>(null)
-  const selectedWeekStreams = ref<any[]>([])
+  const selectedWeekStart = ref<number>()
+
   const showMergeModal = ref(false)
   const mergeSource = ref<CalendarActivity | null>(null)
   const mergeTarget = ref<CalendarActivity | null>(null)
@@ -1212,6 +1240,12 @@
   const activityMenuItems = computed(() => {
     const isTReady = typeof t.value === 'function'
     const items = []
+
+    items.push({
+      label: tWorkout.value('log_title'),
+      icon: 'i-ph-plus-bold',
+      onSelect: () => openLogActivity()
+    })
 
     items.push({
       label: isTReady ? t.value('header_menu_deduplicate') : 'Deduplicate',
@@ -1276,18 +1310,7 @@
     return [items]
   })
 
-  function parseCalendarDate(dateParam: unknown) {
-    if (typeof dateParam !== 'string') return null
-
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateParam)
-    if (!match) return null
-
-    const [, year, month, day] = match
-    const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
-    return formatDateUTC(parsed, 'yyyy-MM-dd') === dateParam ? parsed : null
-  }
-
-  const currentDate = ref(parseCalendarDate(route.query.date) || getUserLocalDate())
+  const currentDate = useCalendarDate(localDay)
   const viewMode = ref<'calendar' | 'list'>('calendar')
   const mobileDraggingActivity = ref<{ id: string; source: string; date: string | Date } | null>(
     null
@@ -1331,29 +1354,59 @@
     }
   })
 
+  const showDayPanel = ref(false)
+  const nutritionMonth = ref<string>()
+  watch(
+    showDayPanel,
+    (open) => {
+      if (open) nutritionMonth.value = calendarRange.value.startDate
+    },
+    { flush: 'sync' }
+  )
+  const includeNutrition = computed(
+    () =>
+      nutritionEnabled.value &&
+      (calendarSettings.value.showNutrition ||
+        calendarSettings.value.showFuelState ||
+        nutritionMonth.value === calendarRange.value.startDate)
+  )
   // API Fetch
   const {
     data: calendarResponse,
     status,
     refresh
   } = (useFetch as any)('/api/calendar', {
-    query: calendarRange,
-    watch: [currentDate]
+    query: computed(() => ({ ...calendarRange.value, includeNutrition: includeNutrition.value }))
   }) as any
 
   const activities = computed(() => {
     if (!calendarResponse.value) return []
-    const { activities: rawActivities, nutritionByDate, wellnessByDate } = calendarResponse.value
+    const { activities: rawActivities } = calendarResponse.value
 
     return (Array.isArray(rawActivities) ? rawActivities : []).map((a: any) => {
       const dateKey = getCalendarActivityDateKey(a, timezone.value)
       return {
         ...a,
-        nutrition: nutritionByDate?.[dateKey] || null,
-        wellness: wellnessByDate?.[dateKey] || null
+        ...dayValues(dateKey)
       }
     })
   })
+
+  function dayValues(dateKey: string) {
+    const { nutritionByDate, wellnessByDate } = calendarResponse.value || {}
+    return {
+      nutrition: nutritionByDate?.[dateKey] || null,
+      wellness: wellnessByDate?.[dateKey] || null
+    }
+  }
+
+  /** Whether an entry falls on one of the days, given as yyyy-MM-dd. A note can last several. */
+  function isWithinDays(activity: CalendarActivity, first: string, last: string) {
+    const start = getCalendarActivityDateKey(activity, timezone.value)
+    const noteEnd = activity.source === 'note' && (activity.displayEndDate || activity.endDate)
+    const end = noteEnd ? formatDateUTC(noteEnd, 'yyyy-MM-dd') : start
+    return start <= last && end >= first
+  }
 
   async function safeRefresh() {
     try {
@@ -1367,6 +1420,13 @@
     onTaskCompleted(task, () => safeRefresh())
   })
 
+  const showEnergy = computed(
+    () => nutritionEnabled.value && calendarSettings.value.showMetabolicWave
+  )
+
+  // The server says what is planned and what is missed, so a new day needs a new answer.
+  watch(localDay, () => safeRefresh())
+
   // Metabolic Wave Fetch (Consolidated to fix N+1)
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
@@ -1377,17 +1437,18 @@
   } = useAsyncData(
     'metabolic-wave',
     async () => {
-      if (!nutritionEnabled.value || !calendarSettings.value.showMetabolicWave) return null
+      if (!showEnergy.value) return null
       return requestFetch('/api/nutrition/metabolic-wave', {
-        query: calendarRange.value
+        query: { ...calendarRange.value, compact: true }
       })
     },
-    { watch: [currentDate, nutritionEnabled, () => calendarSettings.value.showMetabolicWave] }
+    { watch: [currentDate, showEnergy] }
   )
 
   useActivityRealtime(async () => {
+    void refreshQuickView()
     await safeRefresh()
-    if (nutritionEnabled.value && calendarSettings.value.showMetabolicWave) {
+    if (showEnergy.value) {
       try {
         await refreshMetabolicWave()
       } catch (error) {
@@ -1395,61 +1456,6 @@
       }
     }
   })
-
-  const metabolicWavePoints = computed(() => metabolicWaveResponse.value?.points || [])
-
-  // Bulk fetch streams for visible activities
-  const streamsMap = shallowRef<Record<string, any>>({})
-  const streamsLoading = ref(false)
-  let latestStreamsRequest = 0
-
-  watch(
-    activities,
-    async (newActivities) => {
-      if (import.meta.server) return
-
-      const request = ++latestStreamsRequest
-      streamsLoading.value = false
-
-      if (!newActivities?.length) {
-        streamsMap.value = {}
-        return
-      }
-
-      // Only fetch streams for completed workouts that actually have streams
-      const ids = newActivities
-        .filter((a) => a.source === 'completed' && a.hasStreams)
-        .map((a) => a.id)
-
-      if (ids.length === 0) {
-        streamsMap.value = {}
-        return
-      }
-
-      streamsLoading.value = true
-      try {
-        const streams = (await ($fetch as any)('/api/workouts/streams', {
-          method: 'POST',
-          body: {
-            workoutIds: ids,
-            keys: ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'],
-            points: 150
-          }
-        })) as any[]
-        if (request !== latestStreamsRequest) return
-
-        // Create map (raw stream arrays do not need deep reactive proxies)
-        const map: Record<string, any> = {}
-        streams.forEach((s) => (map[s.workoutId] = markRaw(s)))
-        streamsMap.value = map
-      } catch (e) {
-        console.error('Error fetching bulk streams:', e)
-      } finally {
-        if (request === latestStreamsRequest) streamsLoading.value = false
-      }
-    },
-    { immediate: true }
-  )
 
   // Reuse sport settings already loaded into userStore by the default layout
   if (!userStore.profile) {
@@ -1589,22 +1595,10 @@
 
       const dayStr = formatDateUTC(day, 'yyyy-MM-dd')
       const currentActivities = Array.isArray(activities.value) ? activities.value : []
-      const dayActivities = currentActivities.filter((a) => {
-        if (a.source === 'note') {
-          const noteStart = formatDateUTC(a.date, 'yyyy-MM-dd')
-          const noteEnd = a.displayEndDate
-            ? formatDateUTC(a.displayEndDate, 'yyyy-MM-dd')
-            : a.endDate
-              ? formatDateUTC(a.endDate, 'yyyy-MM-dd')
-              : null
-
-          if (!noteEnd) return noteStart === dayStr
-          return dayStr >= noteStart && dayStr <= noteEnd
-        }
-
-        const dateStr = getCalendarActivityDateKey(a, timezone.value)
-        return dateStr === dayStr
-      })
+      const dayActivities = currentActivities
+        .filter((a) => isWithinDays(a, dayStr, dayStr))
+        // A note over several days shows each day's own values
+        .map((a) => (a.source === 'note' ? { ...a, ...dayValues(dayStr) } : a))
 
       // Sort activities by time within the day, newest first.
       dayActivities.sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
@@ -1634,15 +1628,8 @@
   const calendarWeeksWithSummary = computed(() => {
     return calendarWeeks.value.map((week) => ({
       week,
-      summary: getWeekSummary(week)
+      summary: getWeekSummary(week, activities.value)
     }))
-  })
-
-  const orderedCalendarWeeks = computed(() => {
-    if (calendarSettings.value.reverseWeekOrder) {
-      return [...calendarWeeks.value].reverse()
-    }
-    return calendarWeeks.value
   })
 
   const orderedCalendarWeeksWithSummary = computed(() => {
@@ -1671,7 +1658,7 @@
     formatLocalizedDate(currentDate.value, { month: 'short', year: 'numeric', timeZone: 'UTC' })
   )
 
-  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
+  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, localDay.value))
   const lastAutoScrolledMonthKey = ref<string | null>(null)
 
   // Navigation
@@ -1684,7 +1671,7 @@
   }
 
   function goToToday() {
-    currentDate.value = getUserLocalDate()
+    currentDate.value = localDay.value
   }
 
   async function scrollMobileTodayIntoView() {
@@ -1713,39 +1700,12 @@
     lastAutoScrolledMonthKey.value = monthKey
   }
 
-  watch(
-    () => route.query.date,
-    (dateParam) => {
-      const parsed = parseCalendarDate(dateParam)
-      if (!parsed) return
-
-      if (formatDateUTC(parsed, 'yyyy-MM-dd') === formatDateUTC(currentDate.value, 'yyyy-MM-dd')) {
-        return
-      }
-
-      currentDate.value = parsed
-    }
-  )
+  watch(currentDate, () => {
+    lastAutoScrolledMonthKey.value = null
+  })
 
   watch(
-    currentDate,
-    (date) => {
-      lastAutoScrolledMonthKey.value = null
-      const dateKey = formatDateUTC(date, 'yyyy-MM-dd')
-      if (route.query.date === dateKey) return
-
-      router.replace({
-        query: {
-          ...route.query,
-          date: dateKey
-        }
-      })
-    },
-    { immediate: true }
-  )
-
-  watch(
-    [status, orderedCalendarWeeks, isCurrentMonth],
+    [status, orderedCalendarWeeksWithSummary, isCurrentMonth],
     () => {
       void scrollMobileTodayIntoView()
     },
@@ -1753,7 +1713,7 @@
   )
 
   function isTodayDate(date: Date) {
-    return formatDateUTC(date, 'yyyy-MM-dd') === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    return date.getTime() === localDay.value.getTime()
   }
 
   // Helpers
@@ -1761,11 +1721,26 @@
     return getCalendarWeekNumber(date)
   }
 
-  function isPastDate(date: Date) {
-    return formatDateUTC(date, 'yyyy-MM-dd') < formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  function isPastWeek(week: { date: Date }[]) {
+    return Boolean(week[6] && isPastDate(week[6].date))
   }
 
-  const calendarText = useCalendarActivity()
+  /** Done against the plan, or the plan alone while nothing of the week is done yet. */
+  function weekTotalText(
+    done: number,
+    target: number,
+    isAhead: boolean,
+    format: (value: number) => string
+  ) {
+    if (isAhead) return format(target)
+    return target ? `${format(done)} / ${format(target)}` : format(done)
+  }
+
+  function isPastDate(date: Date) {
+    return date.getTime() < localDay.value.getTime()
+  }
+
+  const calendarText = useCalendarActivity(timezone)
 
   function mobileFacts(activity: CalendarActivity) {
     return [
@@ -1779,12 +1754,12 @@
   }
 
   function isCurrentWeek(date: Date) {
-    return isSameCalendarWeek(date, getUserLocalDate())
+    return isSameCalendarWeek(date, localDay.value)
   }
 
-  function getFormStatusText(tsb: number | null): string {
+  function getFormStatusText(tsb: number | null, isDetrained: boolean): string {
     if (tsb === null) return ''
-    if (tsb > 25) return t.value('page_form_no_fitness')
+    if (isDetrained || tsb > 25) return t.value('page_form_no_fitness')
     if (tsb > 5) return t.value('page_form_peak')
     if (tsb > -10) return t.value('page_form_maintenance')
     if (tsb > -25) return t.value('page_form_building')
@@ -1792,9 +1767,9 @@
     return t.value('page_form_overreaching')
   }
 
-  function getFormStatusTooltip(tsb: number | null): string {
+  function getFormStatusTooltip(tsb: number | null, isDetrained: boolean): string {
     if (tsb === null) return ''
-    if (tsb > 25) return t.value('page_form_no_fitness_tooltip')
+    if (isDetrained || tsb > 25) return t.value('page_form_no_fitness_tooltip')
     if (tsb > 5) return t.value('page_form_peak_tooltip')
     if (tsb > -10) return t.value('page_form_maintenance_tooltip')
     if (tsb > -25) return t.value('page_form_building_tooltip')
@@ -1871,7 +1846,7 @@
     if (!targetDate) return
 
     await onRescheduleActivity({
-      activity: { id: drag.id, source: drag.source },
+      activity: drag,
       date: targetDate
     })
   }
@@ -1891,6 +1866,9 @@
     } else if (activity.source === 'planned') {
       // Open planned workout modal
       await openPlannedWorkoutModal(activity.id)
+    } else if (activity.source === 'event') {
+      latestQuickView++
+      await navigateTo('/events/' + activity.id)
     } else if (activity.source === 'note') {
       // Open note modal
       await openCalendarNoteModal(activity.id)
@@ -1946,10 +1924,53 @@
     }
   }
 
+  let sentQuickViewRefreshes = 0
+  let shownQuickViewRefresh = 0
+  /** The open dialog holds its own copy, which has to follow changes made elsewhere. */
+  async function refreshQuickView() {
+    const sent = ++sentQuickViewRefreshes
+    const views = [
+      {
+        open: showPlannedWorkoutModal,
+        selected: selectedPlannedWorkout,
+        url: (id: string) => `/api/planned-workouts/${id}`
+      },
+      {
+        open: showWorkoutModal,
+        selected: selectedWorkout,
+        url: (id: string) => `/api/workouts/${id}?includeStreams=false`
+      },
+      {
+        open: showCalendarNoteModal,
+        selected: selectedCalendarNote,
+        url: (id: string) => `/api/calendar/notes/${id}`
+      }
+    ]
+    await Promise.all(
+      views.map(async ({ open, selected, url }) => {
+        const id = open.value ? selected.value?.id : null
+        if (!id) return
+        try {
+          const fresh = await $fetch<any, string & {}>(url(id))
+          // A slow answer can be older than what is already shown.
+          if (sent < shownQuickViewRefresh || !open.value || selected.value?.id !== id) return
+          shownQuickViewRefresh = sent
+          selected.value = fresh
+        } catch (error: any) {
+          if (error?.statusCode !== 404 || selected.value?.id !== id) return
+          open.value = false
+          selected.value = null
+        }
+      })
+    )
+  }
+
   async function openWorkoutModal(workoutId: string) {
     const request = ++latestQuickView
     try {
-      const workout = await $fetch<any, string & {}>(`/api/workouts/${workoutId}`)
+      const workout = await $fetch<any, string & {}>(`/api/workouts/${workoutId}`, {
+        query: { includeStreams: false }
+      })
       if (request !== latestQuickView) return
       selectedWorkout.value = workout
       showWorkoutModal.value = true
@@ -1990,13 +2011,42 @@
   }
 
   // The opened day is read from the month, so that it follows every change to it.
-  const showDayPanel = ref(false)
+
   const openedDayKey = ref('')
   const calendarDays = computed(() => calendarWeeks.value.flat())
   const openedDayIndex = computed(() =>
     calendarDays.value.findIndex((day) => getDateKey(day.date) === openedDayKey.value)
   )
   const openedDay = computed(() => calendarDays.value[openedDayIndex.value] || null)
+
+  const monthKey = computed(() => calendarRange.value.startDate)
+  watch(
+    monthKey,
+    () => {
+      showWeekZoneModal.value = false
+      showDayPanel.value = false
+    },
+    { flush: 'sync' }
+  )
+  const selectedWeekData = computed(() => {
+    const week = calendarWeeks.value.find(
+      (days) => days[0]?.date.getTime() === selectedWeekStart.value
+    )
+    return week ? buildWeekData(week) : null
+  })
+  const visibleRecordings = computed(() =>
+    [
+      ...(showDayPanel.value ? (openedDay.value?.activities ?? []) : []),
+      ...(showWeekZoneModal.value ? (selectedWeekData.value?.activities ?? []) : [])
+    ]
+      .filter((a) => a.source === 'completed' && a.hasStreams)
+      .map((a) => a.id as string)
+  )
+  const { streamsMap, streamsLoading, streamsError, retryStreams } = useCalendarRecordings(
+    monthKey,
+    visibleRecordings,
+    calendarResponse
+  )
 
   function openDay(date: Date) {
     openedDayKey.value = getDateKey(date)
@@ -2008,7 +2058,23 @@
     if (day) openedDayKey.value = getDateKey(day.date)
   }
 
+  const showLogActivityModal = ref(false)
+  const logActivityDay = ref<string | null>(null)
+
+  /** Without a day the dialog starts with today. */
+  function openLogActivity(date?: Date) {
+    logActivityDay.value = date ? getDateKey(date) : null
+    showLogActivityModal.value = true
+  }
+
+  /** The day that the library was opened from: its templates are for that day first. */
+  const libraryDay = ref<Date | null>(null)
+  watch([isWorkoutDrawerVisible, currentDate], ([visible], [_wasVisible, previousDate]) => {
+    if (!visible || currentDate.value !== previousDate) libraryDay.value = null
+  })
+
   function openLibraryFromDay() {
+    libraryDay.value = openedDay.value?.date ?? null
     showDayPanel.value = false
     isWorkoutDrawerVisible.value = true
     isWorkoutDrawerOpen.value = true
@@ -2056,7 +2122,7 @@
   }
 
   async function confirmLink() {
-    if (!linkPlanned.value || !linkCompleted.value) return
+    if (!linkPlanned.value || !linkCompleted.value || isLinking.value) return
 
     isLinking.value = true
     try {
@@ -2094,7 +2160,7 @@
   }
 
   async function confirmMerge() {
-    if (!mergeSource.value || !mergeTarget.value) return
+    if (!mergeSource.value || !mergeTarget.value || isMerging.value) return
 
     isMerging.value = true
     try {
@@ -2132,30 +2198,47 @@
     }
   }
 
+  const reschedulingIds = new Set<string>()
+
   async function onRescheduleActivity({
     activity,
     date
   }: {
-    activity: { id: string; source: string }
+    activity: { id: string; source: string; status?: string; date?: string | Date }
     date: Date
   }) {
     const toast = useToast()
+    if (reschedulingIds.has(activity.id)) return
+    reschedulingIds.add(activity.id)
 
     try {
-      await $fetch<any, string & {}>(`/api/planned-workouts/${activity.id}`, {
+      const response = await $fetch<any, string & {}>(`/api/planned-workouts/${activity.id}`, {
         method: 'PATCH',
         body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd')
+          date: formatDateUTC(date, 'yyyy-MM-dd'),
+          sourceDate: activity.date ? formatDateUTC(activity.date, 'yyyy-MM-dd') : undefined
         }
       })
+      const pendingKey = pendingSyncTextKey(response)
 
       // Refresh data
       await refresh()
 
+      // A calendar note is stored as a planned workout, but is not called one
+      const isNote = activity.status === 'note'
       toast.add({
-        title: t.value('page_toast_rescheduled_title'),
-        description: t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
-        color: 'success'
+        title: t.value(
+          isNote ? 'page_toast_note_rescheduled_title' : 'page_toast_rescheduled_title'
+        ),
+        description: pendingKey
+          ? tPlanned.value(pendingKey)
+          : t.value(
+              isNote
+                ? 'page_toast_note_rescheduled_description'
+                : 'page_toast_rescheduled_description',
+              { date: formatDayMonth(date) }
+            ),
+        color: pendingKey ? 'warning' : 'success'
       })
     } catch (error: any) {
       console.error('Reschedule failed:', error)
@@ -2164,6 +2247,11 @@
         description: serverError(error) || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
+      // It is on another day by now, or the move was saved before the request failed. Without any
+      // answer, the calendar is reloaded when the connection is back.
+      if (error?.statusCode === 409 || error?.statusCode >= 500) await safeRefresh()
+    } finally {
+      reschedulingIds.delete(activity.id)
     }
   }
 
@@ -2235,25 +2323,38 @@
     } as CalendarActivity)
   }
 
+  /** The templates being scheduled, with their days: a double click must not add one twice. */
+  const schedulingTemplates = ref(new Set<string>())
+  const createWorkout = createRepeatable()
+  watch(calendarResponse, (loaded) => createWorkout.forgetShown(loaded?.activities))
+  const isSchedulingTemplate = computed(() => schedulingTemplates.value.size > 0)
+
+  /** Tells whether the workout is on its day now. */
   async function onScheduleTemplate({ template, date }: { template: any; date: Date }) {
     const toast = useToast()
+    const key = `${template.id}:${getDateKey(date)}`
+    if (schedulingTemplates.value.has(key)) return false
+    schedulingTemplates.value.add(key)
 
     try {
-      await $fetch<any, string & {}>('/api/planned-workouts', {
-        method: 'POST',
-        body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd'),
-          title: template.title,
-          description: template.description,
-          type: template.type,
-          category: template.category,
-          durationSec: template.durationSec,
-          tss: template.tss,
-          workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout,
-          libraryTemplateId: template.id
-        }
-      })
+      await createWorkout(key, (creationId) =>
+        $fetch<any, string & {}>('/api/planned-workouts', {
+          method: 'POST',
+          body: {
+            creationId,
+            date: formatDateUTC(date, 'yyyy-MM-dd'),
+            title: template.title,
+            description: template.description,
+            type: template.type,
+            category: template.category,
+            durationSec: template.durationSec,
+            tss: template.tss,
+            workIntensity: template.workIntensity,
+            structuredWorkout: template.structuredWorkout,
+            libraryTemplateId: template.id
+          }
+        })
+      )
 
       await refresh()
 
@@ -2277,6 +2378,7 @@
         }),
         color: 'success'
       })
+      return true
     } catch (error: any) {
       console.error('Schedule template failed:', error)
       toast.add({
@@ -2284,6 +2386,9 @@
         description: serverError(error) || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
+      return false
+    } finally {
+      schedulingTemplates.value.delete(key)
     }
   }
 
@@ -2303,7 +2408,8 @@
   }
 
   function getQuickScheduleStartDate() {
-    const today = getUserLocalDate()
+    if (libraryDay.value) return libraryDay.value
+    const today = localDay.value
     return currentDate.value > today ? currentDate.value : today
   }
 
@@ -2320,13 +2426,16 @@
 
     const selectedDate = (calendarPickerDate.value as any).toDate(getLocalTimeZone())
 
-    await onScheduleTemplate({
-      template: calendarPickerTemplate.value,
+    // The picker may have been opened for another workout meanwhile
+    const template = calendarPickerTemplate.value
+    const isScheduled = await onScheduleTemplate({
+      template,
       date: new Date(
         Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
       )
     })
 
+    if (!isScheduled || calendarPickerTemplate.value !== template) return
     showTemplateCalendarPicker.value = false
     calendarPickerTemplate.value = null
   }
@@ -2569,38 +2678,26 @@
     }))
   })
 
-  /**
-   * When an entry takes place. The date of a planned workout, goal or note is a day and not a
-   * moment; a planned workout keeps its local time apart from it.
-   */
-  function getActivityTimestamp(activity: CalendarActivity) {
-    if (['planned', 'goal', 'note'].includes(activity.source)) {
-      const day = getCalendarActivityDateKey(activity, timezone.value)
-      const time = (activity.source === 'planned' && activity.startTime) || '00:00'
-      const local = getUserDateFromLocal(day, time)
-      if (!isNaN(local.getTime())) return local.getTime()
-    }
-
-    const date = new Date(activity.date)
-    return isNaN(date.getTime()) ? 0 : date.getTime()
-  }
-
   const sortedActivities = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
     if (list.length === 0) return []
 
+    // The response covers whole weeks, the list only the chosen month
+    const month = formatDateUTC(currentDate.value, 'yyyy-MM')
     // Filter out wellness dummy entries from the list view
-    let result = list.filter((a) => a.type !== 'wellness')
+    let result = list.filter(
+      (a) => a.type !== 'wellness' && isWithinDays(a, `${month}-01`, `${month}-31`)
+    )
 
     result = [...result].sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
-    if (tableSearch.value) {
-      const q = tableSearch.value.toLowerCase()
-      result = result.filter(
-        (a) =>
-          (a.title || '').toLowerCase().includes(q) ||
-          (a.type || '').toLowerCase().includes(q) ||
-          (a.status || '').toLowerCase().includes(q)
+    const q = searchKey(tableSearch.value.trim())
+    if (q) {
+      // The stored values and the labels that the list shows.
+      result = result.filter((a) =>
+        [a.title, a.type, activityTypeLabel(a.type), a.status, enumLabel(a.status)].some((text) =>
+          searchKey(text).includes(q)
+        )
       )
     }
 
@@ -2609,41 +2706,6 @@
 
   function formatDayMonth(date: string | Date) {
     return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-  }
-
-  function formatListDay(date: string | Date) {
-    return formatLocalizedDate(date, {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-      timeZone: 'UTC'
-    })
-  }
-
-  function formatDateForList(dateStr: string) {
-    return formatLocalizedDate(dateStr, {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: timezone.value
-    })
-  }
-
-  function formatActivityDateForList(activity: CalendarActivity) {
-    if (['goal', 'note'].includes(activity.source)) return formatListDay(activity.date)
-    if (activity.source === 'planned') {
-      const dateLabel = formatListDay(activity.date)
-      const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''
-      return timeLabel ? `${dateLabel} ${timeLabel}` : dateLabel
-    }
-
-    return formatDateForList(activity.date)
-  }
-
-  function formatDateSafe(dateStr: string) {
-    return formatDateTime(dateStr, 'EEE dd MMM yyyy h:mm a')
   }
 
   function formatDurationCompact(seconds: number): string {
@@ -2670,7 +2732,7 @@
   }
 
   function markerIcon(activity: { source?: string; type?: string | null }) {
-    if (activity.source === 'goal') return 'i-ph-flag-bold'
+    if (activity.source === 'goal' || activity.source === 'event') return 'i-ph-flag-bold'
     if (activity.source === 'threshold') return 'i-ph-trend-up-bold'
     if (activity.source === 'pb') return 'i-ph-trophy-bold'
     if (activity.source === 'note') return 'i-ph-file-text-bold'
@@ -2684,59 +2746,55 @@
     return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
   }
 
-  function getWeekWorkoutIds(week: any[]): string[] {
-    const ids: string[] = []
-    week.forEach((day) => {
-      day.activities.forEach((activity: CalendarActivity) => {
-        if (activity.source === 'completed') {
-          ids.push(activity.id)
-        }
-      })
-    })
-    return ids
-  }
-
-  function getWeekStreams(week: any[]): any[] {
-    const ids = getWeekWorkoutIds(week)
-    return ids.map((id) => streamsMap.value[id]).filter(Boolean)
-  }
+  const selectedWeekStreams = computed(() =>
+    (selectedWeekData.value?.workoutIds ?? [])
+      .map((id: string) => streamsMap.value[id])
+      .filter(Boolean)
+  )
 
   function openWeekZoneDetail(week: any[]) {
-    const summary = getWeekSummary(week)
+    selectedWeekStart.value = week[0]?.date.getTime()
+    showWeekZoneModal.value = true
+  }
+
+  function buildWeekData(week: any[]) {
+    const summary = getWeekSummary(week, activities.value)
     const completedActivities: CalendarActivity[] = []
     const allPlannedActivities: CalendarActivity[] = []
+
+    // A linked session is listed only as its activity, but its plan still counts.
+    const linkedPlans = getLinkedPlans(week, activities.value)
 
     week.forEach((day) => {
       day.activities.forEach((activity: CalendarActivity) => {
         if (activity.source === 'completed') {
           completedActivities.push(activity)
-        } else if (activity.source === 'planned') {
+        } else if (activity.source === 'planned' && !linkedPlans.has(activity.id)) {
           allPlannedActivities.push(activity)
         }
       })
     })
 
-    const weekStreams = getWeekStreams(week)
+    const isDetrained = isOutOfTraining(summary.ctl ?? 0, summary.atl ?? 0)
 
-    selectedWeekData.value = {
+    return {
       weekNumber: week[0] ? getWeekNumber(week[0].date) : 0,
-      completedWorkouts: completedActivities.length,
+      completedWorkouts: completedActivities.length + summary.markedDone.length,
+      markedDone: summary.markedDone,
       totalDuration: summary.duration,
       totalDistance: summary.distance,
       totalTSS: summary.tss,
-      plannedDuration: summary.plannedDuration,
-      plannedDistance: summary.plannedDistance,
-      plannedTss: summary.plannedTss,
+      plannedDuration: summary.targetDuration,
+      plannedDistance: summary.targetDistance,
+      plannedTss: summary.targetTss,
       fitness: summary.ctl,
       form: summary.tsb,
-      formStatus: getFormStatusText(summary.tsb),
-      formHint: getFormStatusTooltip(summary.tsb),
+      formStatus: getFormStatusText(summary.tsb, isDetrained),
+      formHint: getFormStatusTooltip(summary.tsb, isDetrained),
       workoutIds: completedActivities.map((a) => a.id),
-      activities: completedActivities,
-      plannedActivities: allPlannedActivities
+      activities: [...completedActivities, ...summary.markedDone],
+      plannedActivities: [...allPlannedActivities, ...linkedPlans.values()]
     }
-    selectedWeekStreams.value = weekStreams
-    showWeekZoneModal.value = true
   }
 
   function handleRefresh() {
@@ -2756,8 +2814,12 @@
 
   const unlinkedPlannedWorkouts = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
+    const today = getDateKey(localDay.value)
     return list.filter(
-      (a) => a.source === 'planned' && (a.status === 'missed' || a.status === 'skipped')
+      (a) =>
+        a.source === 'planned' &&
+        !['completed_plan', 'note'].includes(a.status) &&
+        getCalendarActivityDateKey(a, timezone.value) <= today
     )
   })
 </script>

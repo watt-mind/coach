@@ -77,6 +77,8 @@ export interface DayCarryOver {
   /** Meals not fully digested yet, with the time they were eaten */
   meals: MealContext[]
   workouts: WorkoutEvent[]
+  /** When food was logged late in the day, for a window of the next day that had begun by then */
+  lateLogs?: Date[]
   /** Released by meals but above what the gut could take up so far */
   gutCarbs: number
   gutKcal: number
@@ -92,6 +94,13 @@ export interface MetabolicContext {
 export interface FuelingProfile {
   weight: number // kg
   ftp: number // watts, 0 when unknown
+  sportSettings?: {
+    isDefault?: boolean
+    types?: string[] | null
+    ftp?: number | null
+    lthr?: number | null
+    indoorFtp?: number | null
+  }[]
   currentCarbMax: number // g/hr
   sodiumTarget?: number // mg/L
   sweatRate?: number // L/hr
@@ -116,6 +125,9 @@ export interface FuelingProfile {
   baseProteinPerKg?: number
   baseFatPerKg?: number
   dietaryConstraints?: string[]
+  /** The supplements the athlete uses. Without it, every fitting one is listed. Electrolytes are
+   *  always listed: an empty list is also the default of an athlete who never chose. */
+  enabledSupplements?: string[]
 }
 
 export interface CalorieBreakdown {
@@ -169,6 +181,10 @@ export interface SerializedFuelingWindow {
   targetCarbs: number // grams
   /** Set when the session's strategy limits this meal, so carbohydrate is never added above it. */
   maxCarbs?: number
+  /** The rescue strategy of the window, which also limits the recipes for it. */
+  fuelingStrategy?: string
+  /** Set where a chosen meal stands in for the target of the window. */
+  absorptionType?: string
   targetProtein: number // grams
   targetFat: number // grams
   targetFluid: number // ml
@@ -180,6 +196,8 @@ export interface SerializedFuelingWindow {
   label?: string
   slotName?: string
   status: 'PENDING' | 'HIT' | 'MISSED' | 'PARTIAL'
+  /** The completed sessions that this window's targets were already raised for. */
+  boostedWorkoutIds?: string[]
   supplements?: string[]
   plannedWorkoutId?: string
   /**
@@ -198,8 +216,14 @@ export interface SerializedFuelingPlan {
     carbs: number
     /** Carbohydrate the day calls for that its eating windows cannot hold, already left out of `carbs`. */
     unplacedCarbs?: number
+    /** The configured daily need, including `unplacedProtein`. */
     protein: number
+    /** Protein that no eating window of the day can hold. */
+    unplacedProtein?: number
+    /** The configured daily need, including `unplacedFat`. */
     fat: number
+    /** Fat that no eating window of the day can hold. */
+    unplacedFat?: number
     fluid: number
     sodium: number
     baseCalories: number
@@ -207,6 +231,8 @@ export interface SerializedFuelingPlan {
     activityCalories: number
     adjustmentCalories: number
     fuelState: number
+    /** What decided the fuel state. Plans stored by earlier releases do not have it. */
+    fuelStateRule?: FuelStateRule
     /**
      * Total planned training time for the day. Carried explicitly because intra-workout windows are
      * only emitted for sessions that need in-session fuel, so they cannot be summed to recover it.
@@ -220,3 +246,6 @@ export interface SerializedFuelingPlan {
   }
   notes: string[]
 }
+
+/** The day's intensity weighted by duration and sport, or else its hours of endurance training. */
+export type FuelStateRule = { basis: 'intensity' | 'volume'; value: number }

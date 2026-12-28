@@ -1,5 +1,6 @@
 import { defineStore, skipHydrate } from 'pinia'
 import { useStorage } from '@vueuse/core'
+import { MAX_COMPARED_WORKOUTS } from '../../shared/workout-comparison'
 
 export interface WorkoutComparisonSnapshot {
   id: string
@@ -12,6 +13,15 @@ export interface WorkoutComparisonSnapshot {
 function sameIds(left: string[], right: string[]) {
   if (left.length !== right.length) return false
   return left.every((value, index) => value === right[index])
+}
+
+function warnAboutLimit() {
+  const { t } = useAppTranslate('workout')
+  useToast().add({
+    title: t('compare_limit_title'),
+    description: t('compare_limit_desc', { count: MAX_COMPARED_WORKOUTS }),
+    color: 'warning'
+  })
 }
 
 export const useWorkoutComparisonStore = defineStore('workout-comparison', () => {
@@ -29,7 +39,7 @@ export const useWorkoutComparisonStore = defineStore('workout-comparison', () =>
 
     const restore = () => {
       snapshots.value = { ...storedSnapshots.value, ...snapshots.value }
-      if (selectedWorkoutIds.value.length === 0) selectedWorkoutIds.value = storedIds.value
+      if (selectedWorkoutIds.value.length === 0) setWorkoutIds(storedIds.value)
 
       watch(snapshots, (value) => (storedSnapshots.value = value), { immediate: true })
       watch(selectedWorkoutIds, (value) => (storedIds.value = value), { immediate: true })
@@ -55,8 +65,13 @@ export const useWorkoutComparisonStore = defineStore('workout-comparison', () =>
     return selectedWorkoutIds.value.includes(workoutId)
   }
 
+  /** Returns false when the basket is full and the workout stays out. */
   function addWorkout(workout: WorkoutComparisonSnapshot) {
-    if (!workout?.id) return
+    if (!workout?.id) return false
+    if (!isSelected(workout.id) && count.value >= MAX_COMPARED_WORKOUTS) {
+      warnAboutLimit()
+      return false
+    }
 
     snapshots.value = {
       ...snapshots.value,
@@ -66,19 +81,21 @@ export const useWorkoutComparisonStore = defineStore('workout-comparison', () =>
     if (!selectedWorkoutIds.value.includes(workout.id)) {
       selectedWorkoutIds.value = [...selectedWorkoutIds.value, workout.id]
     }
+    return true
   }
 
   function removeWorkout(workoutId: string) {
     selectedWorkoutIds.value = selectedWorkoutIds.value.filter((id) => id !== workoutId)
   }
 
+  /** Returns false when nothing changed because the basket is full. */
   function toggleWorkout(workout: WorkoutComparisonSnapshot) {
     if (isSelected(workout.id)) {
       removeWorkout(workout.id)
-      return
+      return true
     }
 
-    addWorkout(workout)
+    return addWorkout(workout)
   }
 
   function replaceWorkouts(workouts: WorkoutComparisonSnapshot[]) {
@@ -106,7 +123,9 @@ export const useWorkoutComparisonStore = defineStore('workout-comparison', () =>
   }
 
   function setWorkoutIds(workoutIds: string[]) {
-    const nextIds = Array.from(new Set(workoutIds.filter(Boolean)))
+    const uniqueIds = Array.from(new Set(workoutIds.filter(Boolean)))
+    const nextIds = uniqueIds.slice(0, MAX_COMPARED_WORKOUTS)
+    if (import.meta.client && nextIds.length < uniqueIds.length) warnAboutLimit()
     if (!sameIds(selectedWorkoutIds.value, nextIds)) {
       selectedWorkoutIds.value = nextIds
     }

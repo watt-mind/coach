@@ -9,6 +9,7 @@ import {
 } from '../server/utils/integration-sync-status'
 import { shouldIngestWellness } from '../server/utils/integration-settings'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
+import { formatDateUTC, getUserTimezone, toStoredDay } from '../server/utils/date'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import type { IngestionResult } from './types'
 
@@ -20,6 +21,8 @@ export const ingestUltrahumanTask = task({
     userId: string
     startDate: string
     endDate: string
+    /** Queued by the hourly poll, not asked for by the athlete. */
+    automatic?: boolean
   }): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
 
@@ -44,14 +47,21 @@ export const ingestUltrahumanTask = task({
       return integrationDisconnectedResult('Ultrahuman', { userId, startDate, endDate })
     }
 
+    // Turned off while the run was waiting.
+    const autoSync = (integration.settings as Record<string, any> | null)?.autoSync
+    if (payload.automatic && autoSync === false) {
+      return { success: true, counts: {}, userId, startDate, endDate }
+    }
+
     // Update sync status
     if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
       return integrationDisconnectedResult('Ultrahuman', { userId, startDate, endDate })
     }
 
     try {
-      const start = new Date(startDate)
-      const end = new Date(endDate)
+      const timezone = await getUserTimezone(userId)
+      const start = toStoredDay(new Date(startDate), timezone)
+      const end = toStoredDay(new Date(endDate), timezone)
       const settings = (integration.settings as Record<string, any> | null) || {}
       const wellnessEnabled = shouldIngestWellness(settings)
 
@@ -79,27 +89,24 @@ export const ingestUltrahumanTask = task({
       // Iterate through the date range
       const currentDate = new Date(start)
       while (currentDate <= end) {
-        const utcDate = new Date(
-          Date.UTC(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate())
-        )
+        const utcDate = new Date(currentDate.getTime())
+        const dateStr = formatDateUTC(utcDate)
 
-        logger.log(`[Ultrahuman Ingest] Fetching data for ${utcDate.toISOString().split('T')[0]}`)
+        logger.log(`[Ultrahuman Ingest] Fetching data for ${dateStr}`)
 
         const dailyData = await fetchUltrahumanDaily(integration, utcDate)
         logger.log(
-          `[Ultrahuman Ingest] Data received for ${utcDate.toISOString().split('T')[0]}: ${dailyData ? 'YES' : 'NULL'}`
+          `[Ultrahuman Ingest] Data received for ${dateStr}: ${dailyData ? 'YES' : 'NULL'}`
         )
 
         const wellness = normalizeUltrahumanWellness(dailyData, userId, utcDate)
 
         if (!wellness) {
-          logger.log(
-            `[Ultrahuman Ingest] Normalization returned NULL for ${utcDate.toISOString().split('T')[0]}`
-          )
+          logger.log(`[Ultrahuman Ingest] Normalization returned NULL for ${dateStr}`)
           wellnessSkippedCount++
         } else {
           logger.log(
-            `[Ultrahuman Ingest] Normalization success for ${utcDate.toISOString().split('T')[0]}. HRV: ${wellness.hrv != null}, SleepScore: ${wellness.sleepScore != null}`
+            `[Ultrahuman Ingest] Normalization success for ${dateStr}. HRV: ${wellness.hrv != null}, SleepScore: ${wellness.sleepScore != null}`
           )
           await wellnessRepository.upsert(
             userId,
@@ -112,7 +119,7 @@ export const ingestUltrahumanTask = task({
         }
 
         // Advance to next day
-        currentDate.setDate(currentDate.getDate() + 1)
+        currentDate.setUTCDate(currentDate.getUTCDate() + 1)
       }
 
       logger.log(

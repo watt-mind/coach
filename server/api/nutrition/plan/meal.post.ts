@@ -1,38 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { planMealSchema } from '../../../utils/nutrition/plan-meal-schema'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
-
-// mealJson flows untouched into grocery aggregation, dashboards, and reconciliation, so the
-// shape is validated here while unknown extra fields still pass through.
-const numberLike = z.union([z.number(), z.string()])
-
-const ingredientSchema = z
-  .object({
-    item: z.string().optional(),
-    name: z.string().optional(),
-    quantity: numberLike.nullish(),
-    unit: z.string().nullish(),
-    category: z.string().nullish()
-  })
-  .passthrough()
-
-const mealSchema = z
-  .object({
-    title: z.string().optional(),
-    name: z.string().optional(),
-    totals: z
-      .object({
-        carbs: numberLike.nullish(),
-        protein: numberLike.nullish(),
-        kcal: numberLike.nullish(),
-        calories: numberLike.nullish(),
-        fat: numberLike.nullish()
-      })
-      .passthrough()
-      .optional(),
-    ingredients: z.array(ingredientSchema).optional()
-  })
-  .passthrough()
 
 const windowAssignmentSchema = z
   .object({
@@ -40,19 +9,33 @@ const windowAssignmentSchema = z
     windowKey: z.string().optional(),
     slotName: z.string().optional(),
     label: z.string().optional(),
-    targetCarbs: z.number().optional(),
-    targetProtein: z.number().optional(),
-    targetKcal: z.number().optional()
+    targetCarbs: z.number().min(0).optional(),
+    targetProtein: z.number().min(0).optional(),
+    targetKcal: z.number().min(0).optional(),
+    plannedWorkoutIds: z.array(z.string()).optional()
   })
   .passthrough()
 
 const lockMealSchema = z.object({
   date: z.string().min(8),
   windowType: z.string().min(1),
-  meal: mealSchema,
+  meal: planMealSchema,
   slotName: z.string().optional(),
   windowKey: z.string().optional(),
-  windowAssignments: z.array(windowAssignmentSchema).optional()
+  windowAssignments: z.array(windowAssignmentSchema).optional(),
+  /** The sessions of the window the athlete saw. Its key can pass to another session. */
+  plannedWorkoutIds: z.array(z.string()).optional(),
+  /** The saved meals the athlete saw there, empty for none. Others are not written over. */
+  seenMeals: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string().nullish(),
+        status: z.string().nullish(),
+        savedAt: z.string().nullish()
+      })
+    )
+    .optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -90,7 +73,9 @@ export default defineEventHandler(async (event) => {
       body.slotName,
       {
         windowKey: body.windowKey,
-        windowAssignments: body.windowAssignments
+        windowAssignments: body.windowAssignments,
+        plannedWorkoutIds: body.plannedWorkoutIds,
+        seenMeals: body.seenMeals
       }
     )
     console.log('[nutrition/plan/meal.post] locked', {
@@ -106,6 +91,7 @@ export default defineEventHandler(async (event) => {
       planMeal: result
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('[nutrition/plan/meal.post] failed', {
       userId,
       date: body.date,

@@ -5,6 +5,7 @@ const prod = {
   $disconnect: vi.fn()
 }
 const Pool = vi.fn()
+const end = vi.fn()
 const regenerateSecret = vi.fn(async () => 'new-secret')
 
 vi.mock('@prisma/client', () => ({
@@ -17,6 +18,7 @@ vi.mock('pg', () => ({
   default: {
     Pool: vi.fn(function (options: unknown) {
       Pool(options)
+      return { end }
     })
   }
 }))
@@ -45,6 +47,8 @@ describe('oauth rotate-secret --prod (CW-1163)', () => {
 
     expect(Pool).toHaveBeenCalledWith({ connectionString: 'postgresql://prod' })
     expect(prod.oAuthApp.findUnique).toHaveBeenCalledWith({ where: { clientId: 'client-1' } })
+    expect(end).toHaveBeenCalledOnce()
+    expect(prod.$disconnect).toHaveBeenCalledOnce()
     expect(regenerateSecret).toHaveBeenCalledWith('app-1', 'o')
   })
 })

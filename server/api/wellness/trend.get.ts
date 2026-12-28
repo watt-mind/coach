@@ -1,15 +1,16 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
 import { readinessOutOf } from '../../../shared/readiness'
-import { getReadinessScale } from '../../utils/readiness-scale'
+import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
+import {
+  applyMeasurementCorrections,
+  getMeasurementsOnOtherDays
+} from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 const MAX_RANGE_DAYS = 3650
-
-const toSleepHours = (
-  sleepHours: number | null | undefined,
-  sleepSecs: number | null | undefined
-) => sleepHours ?? (sleepSecs != null ? Math.round((sleepSecs / 3600) * 10) / 10 : null)
 
 defineRouteMeta({
   openAPI: {
@@ -58,7 +59,12 @@ defineRouteMeta({
                   spO2: { type: 'number', nullable: true },
                   systolic: { type: 'integer', nullable: true },
                   stress: { type: 'integer', nullable: true },
-                  mood: { type: 'integer', nullable: true }
+                  mood: { type: 'integer', nullable: true },
+                  vo2max: { type: 'number', nullable: true },
+                  fatigue: { type: 'integer', nullable: true },
+                  bodyFat: { type: 'number', nullable: true },
+                  respiration: { type: 'number', nullable: true },
+                  skinTemp: { type: 'number', nullable: true }
                 }
               }
             }
@@ -95,24 +101,61 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
 
-  // Fetch wellness data for the date range
-  const wellness = await wellnessRepository.getForUser(userId, {
-    startDate,
-    endDate,
-    orderBy: { date: 'asc' }
-  })
-
-  // Fetch daily metrics for the date range
-  const dailyMetrics = await prisma.dailyMetric.findMany({
-    where: {
-      userId,
-      date: {
-        gte: startDate,
-        lte: endDate
+  const [storedWellness, storedMetrics] = await Promise.all([
+    wellnessRepository.getForUser(userId, {
+      startDate,
+      endDate,
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        date: true,
+        hrv: true,
+        restingHr: true,
+        sleepHours: true,
+        sleepSecs: true,
+        sleepScore: true,
+        recoveryScore: true,
+        readiness: true,
+        lastSource: true,
+        weight: true,
+        spO2: true,
+        systolic: true,
+        stress: true,
+        mood: true,
+        vo2max: true,
+        fatigue: true,
+        bodyFat: true,
+        respiration: true,
+        skinTemp: true
       }
-    },
-    orderBy: { date: 'asc' }
-  })
+    }),
+    prisma.dailyMetric.findMany({
+      where: {
+        userId,
+        date: {
+          gte: startDate,
+          lte: endDate
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: {
+        date: true,
+        hrv: true,
+        restingHr: true,
+        hoursSlept: true,
+        sleepScore: true,
+        recoveryScore: true,
+        spO2: true
+      }
+    })
+  ])
+
+  const dailyMetrics = await withoutClearedMetrics(userId, storedMetrics)
+
+  const [wellness, movedMeasurements] = await Promise.all([
+    applyMeasurementCorrections(userId, storedWellness),
+    getMeasurementsOnOtherDays([userId], { startDate, endDate })
+  ])
 
   // Merge data by date, preferring wellness over dailyMetrics
   const dataByDate = new Map()
@@ -124,7 +167,7 @@ export default defineEventHandler(async (event) => {
       date: dateKey,
       hrv: d.hrv,
       restingHr: d.restingHr,
-      hoursSlept: d.hoursSlept,
+      hoursSlept: toSleepHours(d.hoursSlept, null),
       sleepScore: d.sleepScore,
       recoveryScore: d.recoveryScore,
       spO2: d.spO2
@@ -132,30 +175,59 @@ export default defineEventHandler(async (event) => {
   }
 
   const isSmall = (readiness: number | null) => readiness != null && readiness <= 10
-  const readinessScale = wellness.some((w) => isSmall(w.readiness))
-    ? await getReadinessScale(userId)
-    : null
+  const hasSmallReadiness = wellness.some((w) => isSmall(w.readiness))
+  const rowsNeedingHistory = wellness.filter((w: any) => isSmall(w.readiness))
+  const [readinessScale, readinessHistories] = hasSmallReadiness
+    ? await Promise.all([
+        getReadinessScale(userId),
+        rowsNeedingHistory.length > 0
+          ? getReadinessHistories(rowsNeedingHistory)
+          : Promise.resolve(new Map<string, unknown>())
+      ])
+    : [null, new Map<string, unknown>()]
 
   // Override with wellness data where available
-  for (const w of wellness) {
+  for (const w of wellness as any[]) {
     const dateKey = w.date.toISOString().split('T')[0]
     const existing = dataByDate.get(dateKey) || { date: dateKey }
     dataByDate.set(dateKey, {
       date: dateKey,
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
+      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs, w.lastSource) ?? existing.hoursSlept,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: w.readiness ?? existing.readiness,
       ...(isSmall(w.readiness)
-        ? { readinessOutOf: readinessOutOf(w.readiness!, { ...w, readinessScale }) }
+        ? {
+            readinessOutOf: readinessOutOf(w.readiness!, {
+              ...w,
+              history: readinessHistories.get(w.id),
+              readinessScale
+            })
+          }
         : {}),
-      weight: w.weight,
+      // Older records hold 0 for "no weight".
+      weight: w.weight === 0 ? null : w.weight,
       spO2: w.spO2 ?? existing.spO2,
       systolic: w.systolic,
       stress: w.stress,
-      mood: w.mood
+      mood: w.mood,
+      vo2max: w.vo2max,
+      fatigue: w.fatigue,
+      bodyFat: w.bodyFat,
+      respiration: w.respiration,
+      skinTemp: w.skinTemp
+    })
+  }
+
+  for (const { date, weight, bodyFat } of movedMeasurements) {
+    const dateKey = date.toISOString().slice(0, 10)
+    dataByDate.set(dateKey, {
+      ...dataByDate.get(dateKey),
+      date: dateKey,
+      ...(weight !== null && { weight }),
+      ...(bodyFat !== null && { bodyFat })
     })
   }
 

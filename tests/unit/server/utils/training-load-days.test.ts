@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../server/utils/calculate-workout-stress'
-import { generateTrainingContext } from '../../../../server/utils/training-metrics'
+import {
+  formatTrainingContextForPrompt,
+  generateTrainingContext
+} from '../../../../server/utils/training-metrics'
 import {
   applySummaryDay,
   calculatePMCForDateRange,
@@ -119,6 +122,17 @@ describe('training load of the current day', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('carries fitness entered on a past day into the workouts after it', async () => {
+    workout('2026-12-22T12:00:00.000Z', 42, { ctl: 1, atl: 6 })
+    wellness('2026-12-21', 42, 42, [
+      { source: 'manual_edit', changedFields: ['ctl', 'atl'], changes: {} }
+    ])
+
+    await recalculateStressAfterDate('user-1', new Date('2026-12-21'))
+
+    expect(db.workouts[0]).toMatchObject({ ctl: 42, atl: 42 })
+  })
+
   it("corrects a workout by the athlete's day, not the UTC day", async () => {
     db.timezone = 'America/Los_Angeles'
     // The evening of December 20 and of December 22 in Los Angeles.
@@ -218,29 +232,34 @@ describe('training load of the current day', () => {
   })
 
   it.each([
-    ['the training load', { trainingLoad: 140, hrLoad: 105, trimp: 210 }, 140],
-    ['the heart rate load', { hrLoad: 105, trimp: 210 }, 105],
-    ['TRIMP', { hrLoad: 0, trimp: 210 }, 210]
-  ])('counts %s of a workout without TSS everywhere', async (_name, loads, expected) => {
-    workout('2026-12-22T10:00:00.000Z', 70, { ctl: 70, atl: 70 })
-    workout('2026-12-24T10:00:00.000Z', null, loads)
-    const atl = 60 + (expected - 60) / 7
+    ['the training load', { trainingLoad: 140, hrLoad: 105, trimp: 210 }, 140, 140],
+    ['the heart rate load', { hrLoad: 105, trimp: 210 }, 105, 105],
+    ['TRIMP', { hrLoad: 0, trimp: 210 }, 210, 0]
+  ])(
+    'counts %s of a workout without TSS in the loads, and TRIMP in no TSS',
+    async (_name, loads, expected, tss) => {
+      workout('2026-12-22T10:00:00.000Z', 70, { ctl: 70, atl: 70 })
+      workout('2026-12-24T10:00:00.000Z', null, loads)
+      const atl = 60 + (expected - 60) / 7
 
-    const before = await current(true)
-    expect(before.summary.atl).toBeCloseTo(atl, 6)
-    expect(before.chart.at(-1)!.tss).toBe(expected)
+      const before = await current(true)
+      expect(before.summary.atl).toBeCloseTo(atl, 6)
+      expect(before.chart.at(-1)!.tss).toBe(expected)
 
-    await recalculateStressAfterDate('user-1', new Date('2026-12-24T10:00:00.000Z'))
-    expect(db.workouts[1].atl).toBeCloseTo(atl, 6)
+      await recalculateStressAfterDate('user-1', new Date('2026-12-24T10:00:00.000Z'))
+      expect(db.workouts[1].atl).toBeCloseTo(atl, 6)
 
-    const { summary, activityBreakdown } = await generateTrainingContext(
-      'user-1',
-      new Date('2026-12-01'),
-      new Date()
-    )
-    expect(summary.totalTSS).toBe(70 + expected)
-    expect(activityBreakdown[0]!.totalTSS).toBe(70 + expected)
-  })
+      const context = await generateTrainingContext('user-1', new Date('2026-12-01'), new Date())
+      const { summary, activityBreakdown } = context
+      expect(before.chart.at(-1)!.tss - (before.chart.at(-1)!.trimpLoad ?? 0)).toBe(tss)
+      expect(summary).toMatchObject({ totalTSS: 70 + tss, totalTrimp: expected - tss })
+      expect(summary.avgTSS).toBe(tss ? (70 + tss) / 2 : 70)
+      expect(activityBreakdown[0]).toMatchObject({ totalTSS: 70 + tss, totalTrimp: expected - tss })
+      const text = formatTrainingContextForPrompt(context)
+      expect(text).toContain(`${70 + tss} TSS${tss ? '' : ', 210 TRIMP'}`)
+      expect(text.includes('Weekly TSS Average')).toBe(tss > 0)
+    }
+  )
 
   it('keeps the fitness from an earlier wellness history when it recalculates', async () => {
     wellness('2026-12-22', 60, 70)
@@ -601,5 +620,16 @@ describe('training load of the current day', () => {
     wellness('2026-12-23', 42, 70)
 
     expect((await getCurrentFitnessSummary('user-1')).atl).toBeCloseTo(60, 6)
+  })
+
+  it('leaves out wellness filled in ahead of today', async () => {
+    db.timezone = 'America/Los_Angeles'
+    wellness('2026-12-24', 50, 45)
+    wellness('2026-12-29', 60, 80)
+    workout('2026-12-28T18:00:00.000Z', 100, { ctl: 70, atl: 90 })
+
+    const summary = await getCurrentFitnessSummary('user-1')
+
+    expect(summary).toMatchObject({ ctl: 50, atl: 45, day: new Date('2026-12-24') })
   })
 })

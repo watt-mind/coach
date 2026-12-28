@@ -1,5 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { resolveGoalCurrentValue } from '../../../shared/goal-current-value'
+import { getUserTimezone } from '../../utils/date'
+import { loadGoalWeek } from '../../utils/goal-live-values'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -50,7 +52,13 @@ export default defineEventHandler(async (event) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userAuth.id },
-      include: {
+      select: {
+        id: true,
+        ftp: true,
+        weight: true,
+        weightUnits: true,
+        weightSourceMode: true,
+        dashboardSettings: true,
         goals: {
           orderBy: { createdAt: 'desc' },
           include: { events: { where: { userId: userAuth.id } } }
@@ -67,16 +75,19 @@ export default defineEventHandler(async (event) => {
 
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(user.id, {
       weight: user.weight,
-      weightSourceMode: (user as any).weightSourceMode,
+      weightSourceMode: user.weightSourceMode,
+      dashboardSettings: user.dashboardSettings,
       weightUnits: user.weightUnits
     })
 
     const liveValues = { weight: effectiveWeight.value, ftp: user.ftp }
 
-    // Dynamic update for Body Composition and FTP goals to ensure fresh UI
+    const week = await loadGoalWeek(user.id, user.goals, await getUserTimezone(user.id))
+
+    // Weight, FTP and weekly goals follow what they measure
     const goals = user.goals.map((goal) => ({
       ...goal,
-      currentValue: resolveGoalCurrentValue(goal, liveValues)
+      currentValue: resolveGoalCurrentValue(goal, { ...liveValues, week })
     }))
 
     return {
@@ -85,7 +96,8 @@ export default defineEventHandler(async (event) => {
       // For the goal form. An app allowed to read goals may not be allowed to read the weight.
       ...(event.context?.authType === 'session' ? { liveValues } : {})
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error fetching goals:', error)
     throw createError({
       statusCode: 500,

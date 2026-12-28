@@ -1,17 +1,21 @@
+import { parseIntervalsActivityDate } from './intervals-dates'
 import type { Integration } from '@prisma/client'
-import { formatUserDate } from './date'
-import { roundToTwoDecimals } from './number'
+import { calculateAge, formatUserDate } from './date'
+import { roundToTwoDecimals, roundOptionalInt } from './number'
 import { mergeWorkoutTags } from './workout-tags'
 
+import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { WorkoutConverter } from './workout-converter'
 import { WorkoutParser } from './workout-parser'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
-  paceToMps,
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
+import { getTargetMidpoint } from '../../shared/planned-step-distance'
+import { paceToMps } from '../../shared/pace-units'
+import { zoneTargetBounds } from '../../shared/step-zone-targets'
 import {
   getSwimStructureStats,
   normalizeSwimStructure,
@@ -417,7 +421,8 @@ export async function upsertIntervalsEvent(
     eventData.duration = durationSec
   }
 
-  if (data.tss) {
+  // A planned load of 0 is sent too; without one, Intervals.icu estimates its own.
+  if (typeof data.tss === 'number') {
     eventData.tss = data.tss
   }
 
@@ -495,11 +500,25 @@ export async function deleteIntervalsEvent(
   }
 }
 
+const RACE_CATEGORIES = ['RACE_A', 'RACE_B', 'RACE_C']
+
+/**
+ * Without a start time, the event gets the one that fueling assumes. An imported race stays a race;
+ * everything else is sent as a workout.
+ */
+function plannedWorkoutEvent(data: any) {
+  return {
+    ...data,
+    startTime: data.startTime || DEFAULT_WORKOUT_START_TIME,
+    category: RACE_CATEGORIES.includes(data.category) ? data.category : 'WORKOUT'
+  }
+}
+
 export async function createIntervalsPlannedWorkout(
   integration: Integration,
   data: any
 ): Promise<IntervalsPlannedWorkout> {
-  return upsertIntervalsEvent(integration, { ...data, category: 'WORKOUT' }, 'POST')
+  return upsertIntervalsEvent(integration, plannedWorkoutEvent(data), 'POST')
 }
 
 export async function updateIntervalsPlannedWorkout(
@@ -507,7 +526,7 @@ export async function updateIntervalsPlannedWorkout(
   eventId: string,
   data: any
 ): Promise<IntervalsPlannedWorkout> {
-  return upsertIntervalsEvent(integration, { ...data, id: eventId, category: 'WORKOUT' }, 'PUT')
+  return upsertIntervalsEvent(integration, { ...plannedWorkoutEvent(data), id: eventId }, 'PUT')
 }
 
 export async function deleteIntervalsPlannedWorkout(
@@ -581,6 +600,29 @@ export async function updateIntervalsEvent(
     },
     'PUT'
   )
+}
+
+/** One event of the calendar. Null only when Intervals.icu says that it does not exist. */
+export async function fetchIntervalsEvent(
+  integration: Integration,
+  eventId: string
+): Promise<IntervalsPlannedWorkout | null> {
+  const athleteId = getIntervalsAthleteId(integration)
+  const response = await fetchWithRetry(
+    `https://intervals.icu/api/v1/athlete/${athleteId}/events/${eventId}`,
+    { headers: getIntervalsHeaders(integration) }
+  )
+  if (response.status === 404) return null
+  if (!response.ok) {
+    throwIfIntervalsAuthFailure(response.status, integration.id)
+    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
+  }
+
+  const event = await response.json()
+  if (String(event?.id) !== eventId) {
+    throw new Error(`Intervals.icu returned no usable event for ${eventId}`)
+  }
+  return event
 }
 
 export async function fetchIntervalsPlannedWorkouts(
@@ -657,7 +699,12 @@ export async function fetchIntervalsActivity(
     console.error(
       `[Intervals Sync] ❌ Error fetching activity ${activityId}: ${excerptUpstreamBody(errorText)}`
     )
-    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
+    throw Object.assign(
+      new Error(`Intervals API error: ${response.status} ${response.statusText}`),
+      {
+        status: response.status
+      }
+    )
   }
 
   const activity = await response.json()
@@ -827,9 +874,13 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
       'power',
       currentFtp
     )
-    // Intervals profile pace-zone boundaries are speeds in metres/minute. Convert at
-    // this provider boundary; downstream code only receives canonical m/s values.
-    const currentPaceZones = convertIntervalsZones(s.pace_zones, s.pace_zone_names, 'pace')
+    // Intervals.icu pace_zones are percentages of threshold_pace (in m/s).
+    const currentPaceZones = convertIntervalsZones(
+      s.pace_zones,
+      s.pace_zone_names,
+      'pace',
+      currentThresholdPace
+    )
 
     // Extended Settings
     const warmupTime = s.warmup_time ? Math.round(s.warmup_time / 60) : null // convert seconds to minutes if needed, usually stored as seconds in Intervals? Docs say integer. Let's assume seconds if consistent with other duration fields, but user prompt said "Warmup / Cooldown time in minutes". Let's check typical usage. Intervals usually uses seconds for durations. If user sees "10" it might be minutes in UI but seconds in API? Let's check API docs or assume seconds and convert to minutes for our DB if our DB expects minutes.
@@ -908,19 +959,6 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
     }
   }
 
-  // Calculate age from date of birth
-  const calculateAge = (dob: string): number | null => {
-    if (!dob) return null
-    const birthDate = new Date(dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const monthDiff = today.getMonth() - birthDate.getMonth()
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
-    return age
-  }
-
   // Calculate recent HRV average
   const recentHrvValues = wellnessData.map((d) => d.hrv).filter((v) => v != null)
   const avgRecentHRV =
@@ -939,7 +977,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
           ? 'Female'
           : 'Other',
     dateOfBirth: athlete.icu_date_of_birth || null,
-    age: athlete.icu_date_of_birth ? calculateAge(athlete.icu_date_of_birth) : null,
+    age: calculateAge(athlete.icu_date_of_birth, athlete.timezone),
     location: {
       city: athlete.city || null,
       state: athlete.state || null,
@@ -1093,7 +1131,11 @@ export function computeElevationGainFromAltitudeStream(
   return Math.round(gain)
 }
 
-export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: string) {
+export function normalizeIntervalsWorkout(
+  activity: IntervalsActivity,
+  userId: string,
+  athleteTimezone?: string
+) {
   const moving_time = activity.moving_time || 0
   const elapsed_time = activity.elapsed_time || 0
   const duration = activity.duration || 0
@@ -1107,36 +1149,34 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     source: 'intervals',
     // Prefer start_date (UTC ISO string) which is absolute.
     // Do NOT force to midnight for completed activities - we want the exact time.
-    date: new Date(activity.start_date || activity.start_date_local),
+    date: parseIntervalsActivityDate(activity, athleteTimezone) ?? new Date(NaN),
     title: activity.name || 'Unnamed Activity',
     description: activity.description || null,
     type: activity.type,
-    durationSec,
+    durationSec: roundOptionalInt(durationSec) ?? 0,
     distanceMeters: activity.distance || null,
     // Guard against broken upstream altitude metadata (e.g. min/max altitude = -500 sentinel).
-    elevationGain:
-      !hasInvalidElevationMetadata && metadataElevationGain !== null
-        ? Math.round(metadataElevationGain)
-        : null,
+    elevationGain: !hasInvalidElevationMetadata ? roundOptionalInt(metadataElevationGain) : null,
 
     // Power metrics
-    averageWatts: activity.icu_average_watts || activity.average_watts || null,
-    maxWatts:
+    averageWatts: roundOptionalInt(activity.icu_average_watts || activity.average_watts || null),
+    maxWatts: roundOptionalInt(
       activity.max_watts ||
-      activity.icu_pm_p_max ||
-      activity.icu_rolling_p_max ||
-      activity.p_max ||
-      null,
-    normalizedPower: activity.normalized_power || null,
-    weightedAvgWatts: activity.icu_weighted_avg_watts || null,
+        activity.icu_pm_p_max ||
+        activity.icu_rolling_p_max ||
+        activity.p_max ||
+        null
+    ),
+    normalizedPower: roundOptionalInt(activity.normalized_power || null),
+    weightedAvgWatts: roundOptionalInt(activity.icu_weighted_avg_watts || null),
 
     // Heart rate
-    averageHr: activity.average_heartrate ? Math.round(activity.average_heartrate) : null,
-    maxHr: activity.max_heartrate ? Math.round(activity.max_heartrate) : null,
+    averageHr: roundOptionalInt(activity.average_heartrate || null),
+    maxHr: roundOptionalInt(activity.max_heartrate || null),
 
     // Cadence
-    averageCadence: activity.average_cadence ? Math.round(activity.average_cadence) : null,
-    maxCadence: activity.max_cadence ? Math.round(activity.max_cadence) : null,
+    averageCadence: roundOptionalInt(activity.average_cadence || null),
+    maxCadence: roundOptionalInt(activity.max_cadence || null),
 
     // Speed
     averageSpeed: activity.average_speed || null,
@@ -1155,11 +1195,11 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
       return val ? Math.round(val * 10000) / 10000 : null
     })(),
 
-    kilojoules: activity.icu_joules ? Math.round(activity.icu_joules / 1000) : null,
-    trimp: readIntervalsLoad(activity, 'trimp') || null,
+    kilojoules: activity.icu_joules ? roundOptionalInt(activity.icu_joules / 1000) : null,
+    trimp: roundOptionalInt(readIntervalsLoad(activity, 'trimp') || null),
 
     // Performance metrics
-    ftp: activity.icu_ftp || null,
+    ftp: roundOptionalInt(activity.icu_ftp || null),
     variabilityIndex: activity.icu_variability_index || null,
     powerHrRatio: activity.icu_power_hr || null,
     efficiencyFactor: activity.icu_efficiency_factor || null,
@@ -1171,10 +1211,10 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     atl: readIntervalsFitness(activity.icu_atl) || null,
 
     // Subjective metrics
-    rpe: activity.perceived_exertion || activity.icu_rpe || null,
-    sessionRpe: activity.session_rpe || null,
+    rpe: roundOptionalInt(activity.perceived_exertion || activity.icu_rpe || null),
+    sessionRpe: roundOptionalInt(activity.session_rpe || null),
     // Intervals uses 1 (Strong) to 5 (Weak). We standardize to 1 (Weak) to 5 (Strong).
-    feel: activity.feel ? 6 - activity.feel : null,
+    feel: activity.feel ? roundOptionalInt(6 - activity.feel) : null,
 
     // Environmental
     avgTemp: activity.average_temp || null,
@@ -1184,8 +1224,8 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     lrBalance: activity.avg_lr_balance || null,
 
     // Energy & Time
-    calories: activity.calories || null,
-    elapsedTimeSec: activity.elapsed_time || null,
+    calories: roundOptionalInt(activity.calories || null),
+    elapsedTimeSec: roundOptionalInt(activity.elapsed_time || null),
 
     // Device & Metadata
     deviceName: activity.device_name || activity.deviceName || null,
@@ -1249,11 +1289,12 @@ const SUBJECTIVE_WORKOUT_VALUES = new Set(['rpe', 'sessionRpe', 'feel'])
 export function buildIntervalsWorkoutUpdate(
   activity: IntervalsActivity,
   userId: string,
-  existing: { tags?: string[] | null; rawJson?: unknown }
+  existing: { tags?: string[] | null; rawJson?: unknown },
+  athleteTimezone?: string
 ) {
   // A partial update is read together with the stored fields, so that the better source wins.
   const rawJson = { ...((existing.rawJson as object | null) ?? {}), ...activity }
-  const normalized = normalizeIntervalsWorkout(rawJson, userId)
+  const normalized = normalizeIntervalsWorkout(rawJson, userId, athleteTimezone)
   const values = Object.entries(normalized).filter(([key]) =>
     WORKOUT_VALUE_SOURCES[key]?.some((field) =>
       SUBJECTIVE_WORKOUT_VALUES.has(key) ? activity[field] != null : activity[field] !== undefined
@@ -1265,6 +1306,12 @@ export function buildIntervalsWorkoutUpdate(
     tags: mergeWorkoutTags(existing.tags, { incomingIntervalsTags: activity.tags }),
     rawJson
   }
+}
+
+/** The heading and the notes of a block come right before its exercises; other quotes are the athlete's. */
+function isExerciseBlock(lines: string[], heading: number): boolean {
+  const next = lines.slice(heading).find((line) => line.trim() && !line.trim().startsWith('>'))
+  return /^-\s+\*\*(.+)\*\*$/.test(next?.trim() ?? '')
 }
 
 export function cleanIntervalsDescription(description: string): string {
@@ -1289,7 +1336,8 @@ export function cleanIntervalsDescription(description: string): string {
     if (
       /^(Warmup|Cooldown|Main Set)$/i.test(line) || // Section headers
       /^(\d+x|(- )?\d+(m|s|h)\s+\d+)/.test(line) || // Steps (Nx, 10m 50%, - Step 10m...)
-      /^-\s+\*\*(.+)\*\*$/.test(line) // Gym Exercises (- **Name**)
+      /^-\s+\*\*(.+)\*\*$/.test(line) || // Gym Exercises (- **Name**)
+      (/^> (Superset|Circuit|Block)(:|$)/.test(line) && isExerciseBlock(lines, i))
     ) {
       splitIndex = i
       break
@@ -1303,7 +1351,27 @@ export function cleanIntervalsDescription(description: string): string {
   return cleanDesc
 }
 
-function normalizeWorkoutSteps(steps: any[]): any[] {
+/** A pace target as a share of the threshold pace; null when that is not known. */
+function paceShareOfThreshold(pace: any, profile?: ZoneProfileSnapshot['pace']): number | null {
+  const units = String(pace?.units || '')
+    .trim()
+    .toLowerCase()
+  const value = getTargetMidpoint(pace)
+  if (value === null) return null
+  if (units === 'pace' || units.includes('%')) return value > 3 ? value / 100 : value
+  const bounds = units.includes('zone') ? zoneTargetBounds(pace, profile?.ranges) : null
+  const speed = bounds ? (bounds.low + bounds.high) / 2 : paceToMps(value, units)
+  return speed && profile?.thresholdMps ? speed / profile.thresholdMps : null
+}
+
+/** Whether a step with only a pace target is a rest: its text says so, or the pace is very slow. */
+function isPacedRest(step: any, profile?: ZoneProfileSnapshot['pace']): boolean {
+  if (/\b(rest|recover(y|ies)?)\b/i.test(`${step.name || ''} ${step.intensity || ''}`)) return true
+  const share = paceShareOfThreshold(step.pace, profile)
+  return share !== null && share < 0.6
+}
+
+function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['pace']): any[] {
   if (!Array.isArray(steps)) return []
 
   return steps.map((step: any) => {
@@ -1395,7 +1463,7 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
 
     // 1. Recurse for nested steps (repeats)
     if (step.steps && Array.isArray(step.steps)) {
-      step.steps = normalizeWorkoutSteps(step.steps)
+      step.steps = normalizeWorkoutSteps(step.steps, paceProfile)
     }
 
     // Map legacy/short field names
@@ -1410,6 +1478,11 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
     }
     if (step.durationSeconds !== undefined && step.duration === undefined) {
       step.duration = step.durationSeconds
+    }
+
+    // Intervals.icu gives a distance only to the steps planned by it, next to their estimated time.
+    if (Number(step.distance) > 0 && Number(step.duration) > 0 && !step.steps?.length) {
+      step.prescribedBy = 'distance'
     }
 
     // Normalize common Intervals target formats (arrays, numbers, start/end objects)
@@ -1516,7 +1589,7 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         step.type = 'Cooldown'
       } else {
         // Heuristic: Low intensity (< 60%) is likely Rest/Recovery
-        // Check power first, then HR
+        // Check power first, then HR, then pace
         let intensity = 0
 
         if (step.power?.value) intensity = step.power.value
@@ -1528,6 +1601,8 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         // If we have nested steps, assume it's Active (container) unless explicitly Rest
         if (step.steps && step.steps.length > 0) {
           step.type = 'Active'
+        } else if (!intensity && Number(getTargetMidpoint(step.pace)) > 0) {
+          step.type = isPacedRest(step, paceProfile) ? 'Rest' : 'Active'
         } else {
           step.type = intensity < 0.6 ? 'Rest' : 'Active'
         }
@@ -1563,7 +1638,10 @@ export function normalizeIntervalsPlannedWorkout(
 
   // Normalize steps recursively
   if (structuredWorkout && Array.isArray(structuredWorkout.steps)) {
-    structuredWorkout.steps = normalizeWorkoutSteps(structuredWorkout.steps)
+    structuredWorkout.steps = normalizeWorkoutSteps(
+      structuredWorkout.steps,
+      zoneProfileSnapshot?.pace
+    )
   }
   if (event.type === 'Swim' && structuredWorkout) {
     normalizeSwimStructure(structuredWorkout)
@@ -1669,7 +1747,8 @@ export function normalizeIntervalsPlannedWorkout(
     })(),
     durationSec: durationSec ? Math.round(durationSec) : null,
     distanceMeters: distance ? Math.round(distance) : null,
-    tss: tss ? Math.round(tss * 10) / 10 : null,
+    // A 0 is a planned load too; without one, forecasts estimate it.
+    tss: tss !== null ? Math.round(tss * 10) / 10 : null,
     workIntensity: workIntensity ? Math.round(workIntensity * 100) / 100 : null,
     structuredWorkout: canonicalStructure,
     completed: false,
@@ -1743,9 +1822,10 @@ function mapIntervalsMotivation(val: number | undefined | null): number | null {
 }
 
 /**
- * Whether a readiness of an athlete who chose no scale is a percentage. Sources out of 10, such as
- * HRV4Training with 7.6, arrive the same way, also next to a source of percentages. So a small
- * value is only one if it is whole and most others are percentages.
+ * Whether a readiness is a percentage. Sources out of 10, such as HRV4Training with 7.6, arrive the
+ * same way, also next to a source of percentages. So a small value is only one if it is whole and
+ * most others are percentages. Choosing percentages doesn't change that: athletes who did may still
+ * have a source out of 10.
  */
 function isPercentReadiness(value: number, history: number[]) {
   if (value > 10) return true
@@ -1806,9 +1886,7 @@ export function normalizeIntervalsWellness(
       if (readiness !== null) readiness = Math.max(1, Math.min(100, readiness))
     } else {
       // STANDARD (0-100)
-      const isPercent =
-        readinessScale === 'STANDARD' ||
-        isPercentReadiness(readiness, options?.historicalRawReadiness || [])
+      const isPercent = isPercentReadiness(readiness, options?.historicalRawReadiness || [])
       if (isPercent) readiness = Math.round(readiness / 10)
       readiness = Math.max(0, Math.min(10, readiness))
     }
@@ -1907,9 +1985,22 @@ export function normalizeIntervalsWellness(
   }
 }
 
+function hasGpsPoints(data: unknown) {
+  return (
+    Array.isArray(data) &&
+    data.some((point) => Array.isArray(point) && point[0] != null && point[1] != null)
+  )
+}
+
+function pairGpsSamples(lat: number[], lon: number[]) {
+  return lat.map((value, i): [number, number] | null =>
+    value != null && lon[i] != null ? [value, lon[i]!] : null
+  )
+}
+
 interface IntervalsStream {
   type: string
-  data: number[] | [number, number][] | boolean[]
+  data: number[] | Array<[number, number] | null> | boolean[]
 }
 
 /**
@@ -1946,14 +2037,7 @@ export async function fetchIntervalsActivityStreams(
       if (item.type && item.data) {
         // Special handling for latlng
         if (item.type === 'latlng') {
-          // Validate structure: must be array of arrays [[lat, lng], ...]
-          // Intervals sometimes returns a flat array of latitudes labeled as 'latlng' (bug?)
-          if (Array.isArray(item.data) && item.data.length > 0) {
-            const firstPoint = item.data[0]
-            if (Array.isArray(firstPoint) && firstPoint.length >= 2) {
-              streams.latlng = { type: 'latlng', data: item.data }
-            }
-          }
+          if (hasGpsPoints(item.data)) streams.latlng = { type: 'latlng', data: item.data }
         } else {
           streams[item.type] = { type: item.type, data: item.data }
         }
@@ -1964,14 +2048,7 @@ export async function fetchIntervalsActivityStreams(
     if (!streams.latlng && streams.lat && streams.lon) {
       const lat = streams.lat.data as number[]
       const lon = streams.lon.data as number[]
-      const latlng: [number, number][] = []
-      for (let i = 0; i < lat.length; i++) {
-        const la = lat[i]
-        const lo = lon[i]
-        if (la !== undefined && lo !== undefined) {
-          latlng.push([la, lo])
-        }
-      }
+      const latlng = pairGpsSamples(lat, lon)
       streams.latlng = { type: 'latlng', data: latlng }
     }
 
@@ -1998,11 +2075,10 @@ export async function fetchIntervalsActivityStreams(
     if (data.watts) streams.watts = { type: 'watts', data: data.watts }
     if (data.altitude || data.alt)
       streams.altitude = { type: 'altitude', data: data.altitude || data.alt }
-    if (data.lat && data.lon) {
-      const latlng: [number, number][] = []
-      for (let i = 0; i < data.lat.length; i++) {
-        latlng.push([data.lat[i], data.lon[i]])
-      }
+    if (hasGpsPoints(data.latlng)) {
+      streams.latlng = { type: 'latlng', data: data.latlng }
+    } else if (data.lat && data.lon) {
+      const latlng = pairGpsSamples(data.lat, data.lon)
       streams.latlng = { type: 'latlng', data: latlng }
     }
     if (data.grade) streams.grade = { type: 'grade', data: data.grade }
@@ -2011,13 +2087,7 @@ export async function fetchIntervalsActivityStreams(
 
   // Fallback: If latlng is missing or invalid (scalars), try the /map endpoint
   // Intervals.icu sometimes separates high-res map data or provides it only via /map for certain activity types
-  const hasValidMap =
-    streams.latlng &&
-    Array.isArray(streams.latlng.data) &&
-    streams.latlng.data.length > 0 &&
-    Array.isArray((streams.latlng.data as any[])[0])
-
-  if (!hasValidMap) {
+  if (!hasGpsPoints(streams.latlng?.data)) {
     try {
       const mapUrl = `https://intervals.icu/api/v1/activity/${activityId}/map`
       // console.log(`[Intervals Sync] Fetching map fallback: ${mapUrl}`)
@@ -2042,7 +2112,7 @@ function convertIntervalsZones(
   zones: number[] | null,
   names: string[] | null,
   type: 'hr' | 'power' | 'pace',
-  ftp?: number | null
+  threshold?: number | null
 ): Array<{ min: number; max: number; name: string }> | null {
   if (!zones || zones.length === 0) return null
 
@@ -2058,22 +2128,20 @@ function convertIntervalsZones(
 
     // Handle Power Percentages
     if (type === 'power') {
-      if (!ftp) return null // Cannot calculate power zones without FTP
+      if (!threshold) return null // Cannot calculate power zones without FTP
 
       // Calculate absolute watts from percentage
       // Intervals uses integer percentages (e.g. 55 for 55%)
-      max = Math.round((rawValue / 100) * ftp)
+      max = Math.round((rawValue / 100) * threshold)
 
       // If it's the last zone (often 999 or similar high number for "Max")
       // The calculation above will result in a very high watt number (e.g. 2000W+), which is fine.
     }
 
     if (type === 'pace') {
-      // Intervals.icu profile boundaries are metres/minute. Do not infer by magnitude:
-      // the provider contract is declared here and the returned value is canonical m/s.
-      const canonical = paceToMps(rawValue, 'm/min')
-      if (canonical === null) continue
-      max = canonical
+      if (!threshold || threshold <= 0) return null
+      // Intervals.icu pace_zones are percentages of threshold_pace (m/s).
+      max = Math.round((rawValue / 100) * threshold * 1000) / 1000
     }
 
     const name: string = (names && names[i]) || `Zone ${i + 1}`

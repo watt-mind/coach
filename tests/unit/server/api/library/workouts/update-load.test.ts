@@ -14,7 +14,9 @@ vi.mock('../../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
 vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: async () => ({ ftp: 250 }) }
+  sportSettingsRepository: {
+    getForActivityType: async (_id: string, type: string) => ({ ftp: type === 'Run' ? 200 : 250 })
+  }
 }))
 
 const handler = (await import('../../../../../../server/api/library/workouts/[id].patch'))
@@ -49,6 +51,50 @@ describe('the load of a library session after an edit', () => {
     expect(written).toMatchObject({ tss: 32, workIntensity: 0.8, durationSec: 1800 })
   })
 
+  it('is filled in for a template that has none, also when only its title changes', async () => {
+    const written = await save(null, { title: 'Renamed', structuredWorkout: ride(3600) })
+    expect(written.tss).toBe(64)
+  })
+
+  it('uses the new sport thresholds on a type-only edit without rewriting the steps', async () => {
+    h.findFirst.mockResolvedValue({
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: {
+        steps: [
+          {
+            type: 'Active',
+            name: 'Steady',
+            durationSeconds: 3600,
+            power: { value: 200, units: 'w' }
+          }
+        ]
+      }
+    })
+    await handler({ body: { type: 'Run' } })
+    expect(h.update.mock.calls[0]![0].data).toMatchObject({
+      tss: 100,
+      workIntensity: 1,
+      structuredWorkout: undefined
+    })
+  })
+
+  it('keeps the intervals of a ride that still carries exercises of a gym session', async () => {
+    const written = await save(64, {
+      structuredWorkout: {
+        ...ride(1800),
+        blocks: [{ title: 'Main', steps: [{ name: 'Squat', setRows: [{ value: '5' }] }] }],
+        exercises: [{ name: 'Squat' }]
+      }
+    })
+    expect(written.structuredWorkout.steps).toHaveLength(1)
+    expect(written.structuredWorkout.blocks).toBeUndefined()
+    expect(written.structuredWorkout.exercises).toBeUndefined()
+  })
+
   it('stays when it was entered by hand', async () => {
     const written = await save(90, { structuredWorkout: ride(1800), tss: 90 })
     expect(written.tss).toBe(90)
@@ -76,6 +122,12 @@ describe('the load of a library session after an edit', () => {
     expect(written).toMatchObject({ tss: 32, workIntensity: 0.8 })
   })
 
+  it('goes by the session length for a strength routine without exercises yet', async () => {
+    const routine = { exercises: [] }
+    const written = await save(null, { structuredWorkout: routine, durationSec: 3600, type: 'Gym' })
+    expect(written.tss).toBeGreaterThan(0)
+  })
+
   it('is calculated from the exercises again when it was emptied', async () => {
     const exercises = [{ name: 'Squat', sets: 3, reps: 10 }]
     const kept = await save(90, { structuredWorkout: { exercises } })
@@ -84,6 +136,24 @@ describe('the load of a library session after an edit', () => {
     const emptied = await save(90, { structuredWorkout: { exercises }, tss: null })
     expect(emptied.tss).toBeGreaterThan(0)
     expect(emptied.tss).not.toBe(90)
+  })
+
+  it('does not count a distance as repetitions', async () => {
+    const blocks = [
+      {
+        type: 'single_exercise',
+        title: 'Carry',
+        steps: [
+          {
+            name: 'Carry',
+            prescriptionMode: 'distance_meters',
+            setRows: [{ index: 1, value: '400' }]
+          }
+        ]
+      }
+    ]
+    const emptied = await save(90, { structuredWorkout: { blocks }, tss: null })
+    expect(emptied).toMatchObject({ tss: 4, durationSec: 357 })
   })
 
   it('stays next to the new intensity when other steps come to the same load', async () => {
@@ -122,8 +192,52 @@ describe('the load of a library session after an edit', () => {
     expect(await edit({ structuredWorkout: ride(1800) })).toBe(32)
   })
 
+  it('follows the length of a strength session', async () => {
+    const strength = { exercises: [{ name: 'Squat', sets: 2, reps: 10 }] }
+    const saveStrength = async (tss: number, body: object) => {
+      h.update.mockClear()
+      h.findFirst.mockResolvedValue({
+        id: 'template-1',
+        userId: 'user-1',
+        type: 'WeightTraining',
+        tss,
+        workIntensity: 0.63,
+        durationSec: 2700,
+        structuredWorkout: strength
+      })
+      await handler({ body })
+      return h.update.mock.calls[0]![0].data
+    }
+    expect((await saveStrength(30, { durationSec: 3600 })).tss).toBe(40)
+    expect(
+      (await saveStrength(30, { durationSec: 3600, tss: 30, structuredWorkout: strength })).tss
+    ).toBe(40)
+    expect((await saveStrength(55, { durationSec: 3600 })).tss).toBe(55)
+  })
+
   it('is left alone when the steps come to the same load', async () => {
     const written = await save(64, { title: 'Renamed', structuredWorkout: ride(3600) })
     expect(written.tss).toBeUndefined()
+  })
+})
+
+describe('a load of zero', () => {
+  const blocks = [
+    { type: 'single_exercise', steps: [{ name: 'Squat', setRows: [{ value: '5' }] }] }
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.update.mockResolvedValue({ id: 'template-1', userId: 'user-1' })
+  })
+
+  it.each([40, 0])('stays zero when it was entered (stored %i)', async (stored) => {
+    const written = await save(stored, {
+      structuredWorkout: { blocks, exercises: [] },
+      durationSec: 3600,
+      tss: 0
+    })
+    expect(written.tss).toBe(0)
+    expect(written.structuredWorkout.isLoadHandSet).toBe(true)
   })
 })

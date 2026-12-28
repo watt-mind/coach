@@ -3,6 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { fetchHevyWorkouts } from '../../utils/hevy'
 import { prisma } from '../../utils/db'
+import { recordConnection } from '../../utils/activity-source-status'
 
 defineRouteMeta({
   openAPI: {
@@ -94,7 +95,8 @@ export default defineEventHandler(async (event) => {
         where: { id: existing.id },
         data: {
           accessToken: apiKey,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {
@@ -110,6 +112,7 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
+    await recordConnection(user.id, 'hevy')
 
     return {
       success: true

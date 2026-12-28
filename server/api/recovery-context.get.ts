@@ -31,7 +31,8 @@ export default defineEventHandler(async (event) => {
     startDate.setUTCMonth(0, 1)
   } else {
     const days = parseInt(String(query.days || 30)) || 30
-    startDate.setUTCDate(startDate.getUTCDate() - days)
+    // Today is one of the days
+    startDate.setUTCDate(startDate.getUTCDate() - days + 1)
     startDate.setUTCHours(0, 0, 0, 0)
   }
 

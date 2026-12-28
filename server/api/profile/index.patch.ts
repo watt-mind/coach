@@ -3,7 +3,12 @@ import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
 import { LBS_TO_KG } from '../../utils/number'
-import { profileUpdateService } from '../../utils/services/profileUpdateService'
+import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
+import {
+  assertPossibleSportSettings,
+  ProfileInputError,
+  profileUpdateService
+} from '../../utils/services/profileUpdateService'
 
 defineRouteMeta({
   openAPI: {
@@ -71,14 +76,15 @@ export default defineEventHandler(async (event) => {
 
   // Checked before anything is saved: a profile that was deleted can't be created again from an edit.
   const editedIds = (data.sportSettings ?? []).flatMap(({ id }) => id ?? [])
+  const stored = data.sportSettings?.length ? await sportSettingsRepository.getByUserId(userId) : []
   if (editedIds.length > 0) {
-    const stored = await sportSettingsRepository.getByUserId(userId)
     if (!editedIds.every((id) => stored.some((setting: any) => setting.id === id))) {
       throw createError({ statusCode: 404, message: 'Sport settings not found' })
     }
   }
 
   try {
+    assertPossibleSportSettings(data.sportSettings ?? [], stored)
     const { sportSettings, deletedSportSettingIds, hrZones, powerZones, ...profile } = data
 
     // Database is standardized to Kilograms, and so is a weight sent without a unit
@@ -89,13 +95,12 @@ export default defineEventHandler(async (event) => {
 
     // Update Sport Settings (if explicitly provided)
     let updatedSettings: any[] = []
-    if (sportSettings) {
-      updatedSettings = await profileUpdateService.updateSportSettings(userId, sportSettings)
-    }
-
-    // After the upsert, so that a deletion wins over a stale entry in the list
-    if (deletedSportSettingIds?.length) {
-      await sportSettingsRepository.deleteSettings(userId, deletedSportSettingIds)
+    if (sportSettings || deletedSportSettingIds?.length) {
+      updatedSettings = await profileUpdateService.updateSportSettings(
+        userId,
+        sportSettings ?? [],
+        deletedSportSettingIds
+      )
     }
 
     if (!sportSettings) {
@@ -116,6 +121,7 @@ export default defineEventHandler(async (event) => {
         lthr: true,
         weight: true,
         weightUnits: true,
+        dashboardSettings: true,
         weightSourceMode: true,
         dob: true,
         language: true,
@@ -150,6 +156,11 @@ export default defineEventHandler(async (event) => {
       }
     })
 
+    const { dashboardSettings, ...savedProfile } = finalUser!
+    const effective = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+      ...savedProfile,
+      dashboardSettings
+    })
     // Helper to format date as YYYY-MM-DD
     const formatDate = (date: Date | null) => {
       if (!date) return null
@@ -159,7 +170,9 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       profile: {
-        ...finalUser,
+        ...savedProfile,
+        effectiveWeight: effective.value,
+        effectiveWeightSource: effective.source,
         dob: formatDate(finalUser?.dob || null),
         // Return updated sport settings
         sportSettings: updatedSettings
@@ -168,6 +181,9 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     // Deleted since the check above
     if (error?.statusCode === 404) throw error
+    if (error instanceof ProfileInputError) {
+      throw createError({ statusCode: 400, message: error.message })
+    }
     console.error('[PATCH /api/profile] Update failed:', {
       userId: user.id,
       error

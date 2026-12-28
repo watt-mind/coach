@@ -28,5 +28,12 @@ export default defineEventHandler(async (event) => {
     Expires: '0'
   })
 
-  return sendStream(event, Readable.from(createExportJsonStream(user.id)))
+  const stream = Readable.from(createExportJsonStream(user.id))
+  // The status is already sent, so only a broken connection tells the client that the file is
+  // incomplete. Without it the download would wait forever.
+  stream.once('error', (error) => {
+    console.error('[Profile Export] Failed to read the data', error)
+    if (event.node.res.headersSent) event.node.res.destroy(error)
+  })
+  return sendStream(event, stream)
 })

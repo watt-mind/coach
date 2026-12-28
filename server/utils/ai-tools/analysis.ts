@@ -1,6 +1,12 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  getStressScoreFields,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
@@ -12,9 +18,18 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../../utils/date'
-import { calculateProjectedPMC, getInitialPMCValues } from '../../utils/training-stress'
+import {
+  addOpenLoad,
+  calculatePMCForDateRange,
+  calculateProjectedPMC,
+  getCurrentFitnessSummary,
+  getInitialPMCValues
+} from '../../utils/training-stress'
+import { PLANNED_LOAD_WHERE } from '../planned-sessions'
+import { plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
+import { createReportWithinAllowance } from '../quotas/report-allowance'
 
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
 
@@ -22,41 +37,6 @@ const roundToOne = (value: number) => Math.round(value * 10) / 10
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 const addUtcDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
-
-const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | null) => {
-  const normalizedType = (type || '').toLowerCase()
-  const hourlyTss =
-    normalizedType.includes('recovery') || normalizedType.includes('easy')
-      ? 30
-      : normalizedType.includes('vo2') || normalizedType.includes('anaerobic')
-        ? 85
-        : normalizedType.includes('threshold') || normalizedType.includes('tempo')
-          ? 70
-          : 50
-  return roundToOne((durationMinutes / 60) * hourlyTss)
-}
-
-const resolveWorkoutTss = (workout: {
-  tss?: number | null
-  trainingLoad?: number | null
-  hrLoad?: number | null
-  trimp?: number | null
-  durationSec?: number | null
-  type?: string | null
-}) => {
-  if (typeof workout.tss === 'number' && Number.isFinite(workout.tss)) {
-    return workout.tss
-  }
-
-  const load = getStressScore(workout)
-  if (load > 0) return load
-
-  if (typeof workout.durationSec === 'number' && workout.durationSec > 0) {
-    return estimateTssFromWorkoutType(workout.durationSec / 60, workout.type)
-  }
-
-  return 0
-}
 
 const buildForecastSummary = ({
   endDate,
@@ -93,14 +73,23 @@ const buildForecastSummary = ({
 export const analysisTools = (userId: string, timezone: string, settings: AiSettings) => ({
   analyze_training_load: tool({
     description:
-      'Analyze training load (ATL, CTL, TSB) and progression over a time range. Use this to assess fatigue, fitness, and form.',
+      'Analyze training load (ATL, CTL, TSB) and progression over a time range up to today. Use this to assess fatigue, fitness, and form. Workouts that only have a TRIMP load are totalled apart from TSS.',
     inputSchema: z.object({
-      start_date: z.string().describe('Start date (YYYY-MM-DD)'),
-      end_date: z.string().optional().describe('End date (YYYY-MM-DD)')
+      start_date: isoDateSchema.describe('Start date (YYYY-MM-DD)'),
+      end_date: isoDateSchema.optional().describe('End date (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
+      if (end_date && start_date > end_date) {
+        return { error: 'start_date must be on or before end_date' }
+      }
+      const firstDay = new Date(`${start_date}T00:00:00Z`)
+      const today = getUserLocalDate(timezone)
+      if (firstDay > today) return { error: 'No data yet for future dates' }
+      const requestedEnd = end_date ? new Date(`${end_date}T00:00:00Z`) : today
+      const lastDay = requestedEnd < today ? requestedEnd : today
       const start = getStartOfLocalDateUTC(timezone, start_date)
-      const end = end_date ? getEndOfLocalDateUTC(timezone, end_date) : new Date()
+      // Include workouts entered without a time, which are stored at noon.
+      const end = getEndOfLocalDateUTC(timezone, formatDateUTC(lastDay))
 
       const workouts = await workoutRepository.getForUser(userId, {
         startDate: start,
@@ -113,17 +102,48 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         } as any // Cast because repo types might be slightly strict on select vs include
       })
 
-      // Simple aggregation (in reality would fetch pre-calculated metrics)
-      const totalTSS = workouts.reduce((sum: number, w: any) => sum + getStressScore(w), 0)
-      const avgTSS = totalTSS / (workouts.length || 1)
+      const trimpWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TRIMP')
+      const tssWorkouts = workouts.filter((w) => getStressScoreFields(w).tss != null)
+      const sumLoad = (list: typeof workouts) => list.reduce((sum, w) => sum + getStressScore(w), 0)
+      const totalTSS = sumLoad(tssWorkouts)
+
+      let days: Awaited<ReturnType<typeof calculatePMCForDateRange>> = []
+      if (firstDay <= lastDay) {
+        const initial = await getInitialPMCValues(userId, firstDay)
+        days = await calculatePMCForDateRange(firstDay, lastDay, userId, initial.ctl, initial.atl)
+      }
+      if (days.length && lastDay.getTime() === today.getTime()) {
+        const current = await getCurrentFitnessSummary(userId, undefined, {
+          adjustForTodayUncompletedPlannedTSS: true,
+          timezone
+        })
+        if (current.day) {
+          const { ctl, atl, tsb } = current
+          Object.assign(days.at(-1)!, { ctl, atl, tsb })
+        } else {
+          days = []
+        }
+      }
+      const formOn = (day: (typeof days)[number] | undefined) =>
+        day
+          ? {
+              date: formatDateUTC(day.date),
+              ctl: roundToOne(day.ctl),
+              atl: roundToOne(day.atl),
+              tsb: roundToOne(day.tsb)
+            }
+          : null
 
       return {
-        period: { start: start_date, end: end_date || 'now' },
+        period: { start: start_date, end: end_date ? formatDateUTC(lastDay) : 'now' },
         total_workouts: workouts.length,
         total_tss: Math.round(totalTSS),
-        avg_tss: Math.round(avgTSS),
-        // TODO: Implement actual ATL/CTL/TSB calculation or fetch from DB
-        metrics: 'Detailed ATL/CTL/TSB requires historical processing.'
+        avg_tss: Math.round(totalTSS / (tssWorkouts.length || 1)),
+        ...(trimpWorkouts.length > 0 && {
+          trimp_workouts: trimpWorkouts.length,
+          total_trimp: Math.round(sumLoad(trimpWorkouts))
+        }),
+        metrics: { start: formOn(days[0]), end: formOn(days.at(-1)) }
       }
     }
   }),
@@ -151,7 +171,9 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           })
         )
         .optional()
-        .describe('Optional hypothetical workouts to simulate instead of current planned workouts'),
+        .describe(
+          'Optional hypothetical workouts to simulate instead of current planned workouts. An empty list simulates rest.'
+        ),
       focus_metric: z
         .enum(['FTP', 'PeakPower', 'CTL', 'TSB'])
         .optional()
@@ -186,10 +208,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           },
           select: {
             date: true,
-            tss: true,
-            trainingLoad: true,
-            hrLoad: true,
-            trimp: true,
+            ...WORKOUT_LOAD_SELECT,
             durationSec: true,
             type: true
           },
@@ -197,22 +216,19 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         })
       ).map((workout) => ({
         date: getUserLocalDate(timezone, workout.date),
-        tss: resolveWorkoutTss(workout)
+        tss: getStressScore(workout)
       }))
 
       const givenWorkloads = (planned_workouts || [])
         .map((workout) => ({
           date: new Date(`${workout.date}T00:00:00Z`),
-          tss:
-            workout.tss ??
-            (workout.duration_minutes
-              ? estimateTssFromWorkoutType(workout.duration_minutes, workout.type)
-              : 0)
+          tss: plannedTss({ ...workout, durationSec: (workout.duration_minutes ?? 0) * 60 })
         }))
         .filter((workout) => workout.date >= todayDate && workout.date <= endDate)
 
       // Given workouts replace the calendar from the requested start, or from their own first day.
-      const calendarEnd = planned_workouts?.length
+      // An empty list is a schedule too: rest.
+      const calendarEnd = planned_workouts
         ? addUtcDays(
             givenWorkloads.reduce(
               (first, workout) => (workout.date < first ? workout.date : first),
@@ -231,6 +247,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
                   userId,
                   date: { gte: todayDate, lte: calendarEnd },
                   ...NOT_COMPLETED,
+                  ...PLANNED_LOAD_WHERE,
                   completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] }
                 },
                 select: {
@@ -243,15 +260,42 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
               })
             ).map((workout) => ({
               date: workout.date,
-              tss: resolveWorkoutTss(workout)
+              tss: plannedTss(workout)
             }))
           : []
 
-      const projected = calculateProjectedPMC(simulationStart, endDate, initial.ctl, initial.atl, [
-        ...completedWorkloads,
-        ...calendarWorkloads,
-        ...givenWorkloads
-      ]).filter((day) => day.date >= startDate)
+      const workloads = [...completedWorkloads, ...calendarWorkloads, ...givenWorkloads]
+      let simulated = calculateProjectedPMC(
+        simulationStart,
+        endDate,
+        initial.ctl,
+        initial.atl,
+        workloads
+      )
+
+      // Today and what follows start from the loads recorded for today, as on the dashboard.
+      const current =
+        endDate >= todayDate
+          ? await getCurrentFitnessSummary(userId, undefined, {
+              adjustForTodayUncompletedPlannedTSS: true,
+              timezone
+            })
+          : null
+      if (current?.day) {
+        const openToday = [...calendarWorkloads, ...givenWorkloads].filter(
+          (workout) => workout.date.getTime() === todayDate.getTime()
+        )
+        const { ctl, atl } = addOpenLoad(current, openToday)
+        const tomorrow = addUtcDays(todayDate, 1)
+        simulated = [
+          ...simulated.filter((day) => day.date < todayDate),
+          { date: todayDate, ctl, atl, tsb: ctl - atl, tss: 0, workoutCount: 0 },
+          ...(endDate >= tomorrow
+            ? calculateProjectedPMC(tomorrow, endDate, ctl, atl, workloads)
+            : [])
+        ]
+      }
+      const projected = simulated.filter((day) => day.date >= startDate)
 
       if (projected.length === 0) {
         return {
@@ -386,10 +430,10 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
     execute: async ({ type }) => {
       // Final check in case the model hallucinates a disabled option
       if (type.includes('NUTRITION') && !settings.nutritionTrackingEnabled) {
-        return {
+        return refuseWrite({
           error:
             'Nutrition tracking is currently disabled. Please enable it in your settings to generate nutrition reports.'
-        }
+        })
       }
 
       const TEMPLATE_MAP: Record<string, string> = {
@@ -400,24 +444,25 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       }
 
       const templateId = TEMPLATE_MAP[type]
-      if (!templateId) return { error: `Invalid report type: ${type}` }
+      if (!templateId) return refuseWrite({ error: `Invalid report type: ${type}` })
 
       // Create report record
-      const report = await prisma.report.create({
-        data: {
+      const report = await createReportWithinAllowance(
+        {
           userId,
           type: type.includes('NUTRITION') ? 'NUTRITION_ANALYSIS' : 'TRAINING_ANALYSIS',
           status: 'PENDING',
           dateRangeStart: getStartOfDaysAgoUTC(timezone, type.includes('WEEKLY') ? 6 : 30),
           dateRangeEnd: new Date(),
           templateId
-        }
-      })
+        },
+        'unified_report_generation'
+      )
 
       try {
         await dispatchTask(
           'generate-report',
-          { userId, reportId: report.id, templateId },
+          { userId, reportId: report.id, templateId, timezone },
           {
             tags: [`user:${userId}`, `report:${report.id}`],
             concurrencyKey: userId

@@ -107,5 +107,8 @@
   "webhook_url": "Webhook URL",
   "webhook_url_help": "データ送信用の専用エンドポイントです。",
   "client_id_label": "クライアントID",
-  "client_secret_label": "クライアントシークレット"
+  "client_secret_label": "クライアントシークレット",
+  "redirect_invalid": "https://example.com/callback のような完全なURLを1行に1つ入力してください",
+  "redirect_count": "リダイレクト先は1～10件入力してください",
+  "homepage_invalid": "ホームページのURLは http、https、mailto のいずれかで始めてください"
 }

@@ -2,6 +2,7 @@ import type { Integration } from '@prisma/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  fetchPolarSleep,
   listPolarExercises,
   normalizePolarExercise,
   normalizePolarNightlyRecharge,
@@ -38,6 +39,17 @@ describe('normalizePolarExercise', () => {
 })
 
 describe('normalizePolarSleep', () => {
+  it.each([
+    [1, 2],
+    [3, 6],
+    [5, 10],
+    [6, null]
+  ])('maps a Polar rating of %s to %s', (rating, quality) => {
+    expect(
+      normalizePolarSleep({ date: '2026-01-02', sleep_rating: rating } as PolarSleep, 'u')
+        .sleepQuality
+    ).toBe(quality)
+  })
   it('counts the time asleep and its stages', () => {
     const sleep = {
       date: '2026-01-02',
@@ -86,5 +98,19 @@ describe('Polar list requests', () => {
     await expect(list(204)).resolves.toEqual([])
     await expect(list(401)).rejects.toBeInstanceOf(IntegrationAuthError)
     await expect(list(429)).rejects.toBeInstanceOf(IntegrationProviderError)
+  })
+
+  it('classifies fetchPolarSleep failures identically to list requests', async () => {
+    const integration = { id: 'integration-1', accessToken: 'tok' } as Integration
+    const url = 'https://www.polaraccesslink.com/v3/users/sleep/2026-01-02'
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+    await expect(fetchPolarSleep(integration, url)).resolves.toBeNull()
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 401 }))
+    await expect(fetchPolarSleep(integration, url)).rejects.toBeInstanceOf(IntegrationAuthError)
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+    await expect(fetchPolarSleep(integration, url)).rejects.toBeInstanceOf(IntegrationProviderError)
   })
 })

@@ -12,32 +12,26 @@ export default defineEventHandler(async (event) => {
   const thirtyDaysAgo = new Date()
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
 
-  const [
-    statusStats,
-    priorityStats,
-    dailyTrendsRaw,
-    totalTickets,
-    resolvedLast30Days,
-    avgResolutionTimeRaw
-  ] = await Promise.all([
-    // 1. Status Breakdown
-    prisma.bugReport.groupBy({
-      by: ['status'],
-      _count: {
-        _all: true
-      }
-    }),
+  const [statusStats, priorityStats, dailyTrendsRaw, totalTickets, avgResolutionTimeRaw] =
+    await Promise.all([
+      // 1. Status Breakdown
+      prisma.bugReport.groupBy({
+        by: ['status'],
+        _count: {
+          _all: true
+        }
+      }),
 
-    // 2. Priority Breakdown
-    prisma.bugReport.groupBy({
-      by: ['priority'],
-      _count: {
-        _all: true
-      }
-    }),
+      // 2. Priority Breakdown
+      prisma.bugReport.groupBy({
+        by: ['priority'],
+        _count: {
+          _all: true
+        }
+      }),
 
-    // 3. Daily Volume trends (Created)
-    prisma.$queryRaw<{ date: string; count: bigint }[]>`
+      // 3. Daily Volume trends (Created)
+      prisma.$queryRaw<{ date: string; count: bigint }[]>`
       SELECT DATE_TRUNC('day', "createdAt") as date, COUNT(*) as count
       FROM "BugReport"
       WHERE "createdAt" >= ${thirtyDaysAgo}
@@ -45,24 +39,15 @@ export default defineEventHandler(async (event) => {
       ORDER BY date ASC
     `,
 
-    // 4. Total Tickets
-    prisma.bugReport.count(),
+      // 4. Total Tickets
+      prisma.bugReport.count(),
 
-    // 5. Resolved in last 30 days
-    prisma.bugReport.count({
-      where: {
-        status: 'RESOLVED',
-        updatedAt: { gte: thirtyDaysAgo }
-      }
-    }),
-
-    // 6. Avg Resolution Time (Difference between createdAt and updatedAt for RESOLVED tickets)
-    prisma.$queryRaw<{ avg_days: number }[]>`
-      SELECT AVG(EXTRACT(EPOCH FROM ("updatedAt" - "createdAt")) / 86400) as avg_days
+      prisma.$queryRaw<{ resolved: bigint; avg_days: number }[]>`
+      SELECT COUNT(*) AS resolved, AVG(EXTRACT(EPOCH FROM (COALESCE("resolvedAt", "updatedAt") - "createdAt")) / 86400) AS avg_days
       FROM "BugReport"
-      WHERE status = 'RESOLVED' AND "updatedAt" >= ${thirtyDaysAgo}
+      WHERE status = 'RESOLVED' AND COALESCE("resolvedAt", "updatedAt") >= ${thirtyDaysAgo}
     `
-  ])
+    ])
 
   const totals = statusStats.reduce(
     (acc, curr) => {
@@ -75,7 +60,7 @@ export default defineEventHandler(async (event) => {
   const priorities = priorityStats.reduce(
     (acc, curr) => {
       const p = curr.priority || 'MEDIUM'
-      acc[p] = Number(curr._count._all)
+      acc[p] = (acc[p] || 0) + Number(curr._count._all)
       return acc
     },
     {} as Record<string, number>
@@ -92,7 +77,7 @@ export default defineEventHandler(async (event) => {
     dailyTrends,
     summary: {
       total: totalTickets,
-      resolved30d: resolvedLast30Days,
+      resolved30d: Number(avgResolutionTimeRaw[0]?.resolved ?? 0),
       avgResolutionDays: Number(avgResolutionTimeRaw[0]?.avg_days || 0).toFixed(1)
     }
   }

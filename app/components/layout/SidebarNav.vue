@@ -56,6 +56,7 @@
           :content="{ side: 'right', align: 'start', sideOffset: 10 }"
         >
           <NuxtLink
+            prefetch-on="interaction"
             :to="navPageLocation(section.pages[0]!)"
             :aria-label="label(section.labelKey, section.label)"
             :aria-current="isActiveSection(section) ? 'true' : undefined"
@@ -81,6 +82,7 @@
               <ul v-if="section.pages.length > 1">
                 <li v-for="page in section.pages" :key="page.labelKey">
                   <NuxtLink
+                    prefetch-on="interaction"
                     :to="navPageLocation(page)"
                     :aria-current="isActivePage(page) ? 'page' : undefined"
                     class="flex h-8 items-center rounded-md px-2.5 text-sm transition-colors"
@@ -112,6 +114,7 @@
           "
         >
           <NuxtLink
+            prefetch-on="interaction"
             :to="navPageLocation(section.pages[0]!)"
             :aria-current="
               section.pages.length === 1 && isActiveSection(section) ? 'page' : undefined
@@ -152,6 +155,7 @@
         >
           <li v-for="page in section.pages" :key="page.labelKey">
             <NuxtLink
+              prefetch-on="interaction"
               :to="navPageLocation(page)"
               :aria-current="isActivePage(page) ? 'page' : undefined"
               class="flex items-center rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary max-lg:min-h-11 lg:h-8"

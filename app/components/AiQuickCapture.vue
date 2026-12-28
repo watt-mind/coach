@@ -98,6 +98,26 @@
               <UIcon name="i-ph-dots-three-bold" class="w-4 h-4 animate-pulse" />
               {{ t('quick_capture_thinking') }}
             </div>
+
+            <div
+              v-if="needsApproval"
+              class="flex flex-col items-start gap-2 rounded-lg border border-default bg-muted p-3 text-sm"
+            >
+              <p>{{ t('quick_capture_needs_approval') }}</p>
+              <UButton
+                :to="`/chat?room=${currentRoomId}`"
+                :label="t('quick_capture_review_approval')"
+                icon="i-ph-shield-check-bold"
+                color="primary"
+                variant="solid"
+                size="xs"
+                @click="
+                  () => {
+                    void closeChat()
+                  }
+                "
+              />
+            </div>
           </template>
         </div>
       </div>
@@ -220,13 +240,19 @@
   const { refresh: refreshRuns } = useUserRuns()
 
   // Sticky Hover Logic
-  let hoverTimeout: any = null
+  let hoverTimeout: ReturnType<typeof setTimeout> | null = null
+  let closeTimer: ReturnType<typeof setTimeout> | null = null
   function onMouseEnter() {
-    if (hoverTimeout) clearTimeout(hoverTimeout)
+    if (hoverTimeout) {
+      clearTimeout(hoverTimeout)
+      hoverTimeout = null
+    }
     isHovered.value = true
   }
   function onMouseLeave() {
+    if (hoverTimeout) clearTimeout(hoverTimeout)
     hoverTimeout = setTimeout(() => {
+      hoverTimeout = null
       isHovered.value = false
     }, 3000) // Keep it expanded for 3s after mouse leaves
   }
@@ -235,6 +261,7 @@
     roomId: currentRoomId,
     messages: chatMessages,
     isAnswering,
+    needsApproval,
     send: sendQuestion,
     reset: resetChat
   } = useQuickChat()
@@ -288,26 +315,53 @@
 
   // Auto-scroll logic
   watch(
-    () => chatMessages.value,
+    () => {
+      const msgs = chatMessages.value
+      const last = msgs.at(-1)
+      const parts = last?.parts || []
+      const lastPart = parts.at(-1) as any
+      return `${msgs.length}:${parts.length}:${typeof lastPart?.text === 'string' ? lastPart.text.length : 0}`
+    },
     () => {
       nextTick(() => {
         if (scrollContainer.value) {
           scrollContainer.value.scrollTop = scrollContainer.value.scrollHeight
         }
       })
-    },
-    { deep: true }
+    }
   )
 
   async function closeChat() {
     isExpanded.value = false
+    if (closeTimer) clearTimeout(closeTimer)
     // Reset state so the next interaction starts a fresh room
-    setTimeout(() => {
+    closeTimer = setTimeout(() => {
+      closeTimer = null
       resetChat()
     }, 500) // Wait for transition to finish
   }
 
+  /** Ends a close that still waits for its transition, so it can't discard what comes next. */
+  function finishClosing() {
+    if (!closeTimer) return
+    clearTimeout(closeTimer)
+    closeTimer = null
+    resetChat()
+  }
+
+  onBeforeUnmount(() => {
+    if (hoverTimeout) {
+      clearTimeout(hoverTimeout)
+      hoverTimeout = null
+    }
+    if (closeTimer) {
+      clearTimeout(closeTimer)
+      closeTimer = null
+    }
+  })
+
   function toggleExpand() {
+    finishClosing()
     if (chatMessages.value.length > 0) {
       isExpanded.value = !isExpanded.value
     }
@@ -315,7 +369,9 @@
 
   async function handleSubmit() {
     const text = input.value.trim()
-    if (!text || isAnswering.value) return
+    if (!text) return
+    finishClosing()
+    if (isAnswering.value) return
 
     input.value = ''
     isExpanded.value = true

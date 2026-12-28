@@ -1,4 +1,5 @@
 import { findBestWindows } from './interval-detection'
+import { powerForBestEfforts } from './stream-plausibility'
 
 export interface PowerCurveWindow {
   duration: number
@@ -34,10 +35,7 @@ export function computePowerCurveWindows(
 ): PowerCurveWindow[] {
   if (!Array.isArray(wattsInput) || wattsInput.length === 0) return []
 
-  const watts = wattsInput.map((value) => {
-    const parsed = toFiniteNumber(value)
-    return parsed !== null && parsed > 0 ? parsed : 0
-  })
+  const watts = powerForBestEfforts(wattsInput.map((value) => toFiniteNumber(value) ?? 0))
 
   if (watts.length < 2) return []
 

@@ -41,7 +41,7 @@
       <WorkoutRunChart
         v-model:steps-tab="activeTab"
         :workout="workout"
-        :user-ftp="userFtp"
+        :user-ftp="sportUserFtp"
         :sport-settings="sportSettings"
         :preference="chartPreference"
         :allow-edit="allowEdit"
@@ -67,6 +67,7 @@
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
   import {
     getWorkoutChartPreference,
+    chartUserFtp,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
@@ -141,6 +142,7 @@
     return getWorkoutChartPreference(props.workout, props.sportSettings, availability)
   })
 
+  const sportUserFtp = computed(() => chartUserFtp(props.workout, props.userFtp))
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
   )
@@ -155,18 +157,6 @@
     ) {
       return (target.range.start + target.range.end) / 2
     }
-    return null
-  }
-
-  function parsePaceToMps(value: number, units?: string): number | null {
-    if (!Number.isFinite(value) || value <= 0) return null
-    const normalizedUnits = String(units || '')
-      .trim()
-      .toLowerCase()
-
-    const absolute = paceToMps(value, normalizedUnits)
-    if (absolute !== null) return absolute
-
     return null
   }
 
@@ -245,12 +235,8 @@
       .toLowerCase()
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
 
-    if (normalizedUnits.includes('/km')) {
-      const secondsPerKm = value * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-
-    if (normalizedUnits === 'm/s') return value
+    const absolute = paceToMps(value, normalizedUnits)
+    if (absolute !== null) return absolute
 
     // `pace_zone` values are zone indexes, not speeds. They must be resolved
     // before reaching this function; never let a zone number become m/s.
@@ -307,7 +293,7 @@
     if (getTargetMidpoint(target) === null) return null
     const settings = effectiveSportSettings.value
     const references = {
-      ftp: Number(settings?.ftp || props.userFtp || 0),
+      ftp: Number(settings?.ftp || sportUserFtp.value || 0),
       lthr: Number(settings?.lthr || 0),
       maxHr: Number(settings?.maxHr || 0),
       thresholdPace: Number(settings?.thresholdPace || 0)

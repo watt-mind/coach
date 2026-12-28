@@ -1,7 +1,13 @@
 import type { BodyMeasurementEntry, Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import {
+  isImpossibleMeasurement,
+  isOutOfRange,
+  MEASUREMENT_RANGE_FIELDS
+} from '../../../shared/body-ranges'
+import { BODY_RANGE_ERRORS } from '../body-range-errors'
 import { LBS_TO_KG, roundToTwoDecimals } from '../number'
-import { clearedBodyMetrics } from '../wellness-edits'
+import { clearedBodyMetrics, isAthleteWrite } from '../wellness-edits'
 
 type BodyMeasurementInput = {
   userId: string
@@ -72,6 +78,164 @@ function isLockedByUserEdit(
   return !Array.isArray(previous) || previous.includes(value)
 }
 
+const CORRECTABLE_FIELDS = { weight: 'weight', bodyFat: 'body_fat_pct' } as const
+
+/**
+ * The wellness days as the athlete left them in Measurements: a corrected measurement replaces the
+ * value it corrected, a deleted one takes it away, and a moved one shows on its new day.
+ */
+export async function applyMeasurementCorrections<
+  T extends { id: string; date: Date; weight?: number | null; bodyFat?: number | null }
+>(userId: string, rows: T[], client: Prisma.TransactionClient = prisma): Promise<T[]> {
+  if (!rows.some((row) => 'weight' in row || 'bodyFat' in row)) return rows
+
+  const corrected = await client.bodyMeasurementEntry.findMany({
+    where: {
+      userId,
+      sourceRefType: 'wellness',
+      metricKey: { in: Object.values(CORRECTABLE_FIELDS) },
+      OR: [{ isDeleted: true }, { customMetrics: { path: [USER_EDITED_KEY], equals: true } }]
+    },
+    orderBy: { updatedAt: 'desc' }
+  })
+  if (corrected.length === 0) return rows
+  // Several sources can have recorded the same day.
+  const others = await client.bodyMeasurementEntry.findMany({
+    where: {
+      userId,
+      sourceRefType: 'wellness',
+      sourceRefId: { in: [...new Set(corrected.flatMap((entry) => entry.sourceRefId ?? []))] },
+      metricKey: { in: Object.values(CORRECTABLE_FIELDS) },
+      isDeleted: false,
+      id: { notIn: corrected.map((entry) => entry.id) }
+    }
+  })
+
+  const isOnDay = (entry: BodyMeasurementEntry, date: Date) =>
+    Math.floor(entry.recordedAt.getTime() / 86_400_000) === Math.floor(date.getTime() / 86_400_000)
+
+  const resolve = (row: T, field: keyof typeof CORRECTABLE_FIELDS) => {
+    const stored = row[field]
+    const metricKey = CORRECTABLE_FIELDS[field]
+    const movedHere = () =>
+      corrected.find(
+        (entry) =>
+          entry.metricKey === metricKey &&
+          !entry.isDeleted &&
+          entry.sourceRefId !== row.id &&
+          isOnDay(entry, row.date)
+      )?.value
+    if (stored == null) return movedHere() ?? stored
+    // Older records hold 0 for "no weight".
+    if (field === 'weight' && stored === 0) {
+      const moved = movedHere()
+      if (moved !== undefined) return moved
+    }
+
+    const value = roundToTwoDecimals(stored)
+    const same = others.filter(
+      (entry) =>
+        entry.sourceRefId === row.id && entry.metricKey === metricKey && entry.value === value
+    )
+    // The athlete entered this value on the day itself, which is no part of the correction.
+    if (same.some((entry) => isAthleteWrite(entry.source))) return stored
+
+    const entry = corrected.find((candidate) => {
+      if (candidate.sourceRefId !== row.id || candidate.metricKey !== metricKey) return false
+      if (candidate.value === value) return true
+      const previous = (candidate.customMetrics as Record<string, unknown> | null)?.[
+        PREVIOUS_VALUES_KEY
+      ]
+      return Array.isArray(previous) && previous.includes(value)
+    })
+    if (!entry) return stored
+    if (entry.isDeleted || !isOnDay(entry, row.date)) {
+      // The stored reading left this day, so one that was moved here takes its place.
+      return same.length > 0 ? stored : (movedHere() ?? null)
+    }
+    return entry.value === value ? stored : entry.value
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    ...('weight' in row ? { weight: resolve(row, 'weight') } : {}),
+    ...('bodyFat' in row ? { bodyFat: resolve(row, 'bodyFat') } : {})
+  }))
+}
+
+/**
+ * What the athlete moved in Measurements to days without a wellness record, one entry per day.
+ * `applyMeasurementCorrections` covers the days that have one.
+ */
+export async function getMeasurementsOnOtherDays(
+  userIds: string[],
+  range: { startDate: Date; endDate: Date }
+) {
+  const dayOf = (date: Date) => new Date(Math.floor(date.getTime() / 86_400_000) * 86_400_000)
+  const moved = await prisma.bodyMeasurementEntry.findMany({
+    where: {
+      userId: { in: userIds },
+      sourceRefType: 'wellness',
+      metricKey: { in: Object.values(CORRECTABLE_FIELDS) },
+      isDeleted: false,
+      value: { gt: 0 },
+      recordedAt: {
+        gte: dayOf(range.startDate),
+        lt: new Date(dayOf(range.endDate).getTime() + 86_400_000)
+      },
+      customMetrics: { path: [USER_EDITED_KEY], equals: true }
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: { userId: true, recordedAt: true, metricKey: true, value: true }
+  })
+  if (moved.length === 0) return []
+
+  const recorded = await prisma.wellness.findMany({
+    where: {
+      userId: { in: userIds },
+      date: { in: moved.map((entry) => dayOf(entry.recordedAt)) }
+    },
+    select: { userId: true, date: true }
+  })
+  const keyOf = (userId: string, date: Date) => `${userId}:${dayOf(date).getTime()}`
+  const recordedDays = new Set(recorded.map((row) => keyOf(row.userId, row.date)))
+
+  const days = new Map<
+    string,
+    { userId: string; date: Date; weight: number | null; bodyFat: number | null }
+  >()
+  for (const entry of moved) {
+    const key = keyOf(entry.userId, entry.recordedAt)
+    if (recordedDays.has(key)) continue
+    const day = days.get(key) ?? {
+      userId: entry.userId,
+      date: dayOf(entry.recordedAt),
+      weight: null,
+      bodyFat: null
+    }
+    const field = entry.metricKey === CORRECTABLE_FIELDS.weight ? 'weight' : 'bodyFat'
+    day[field] ??= entry.value
+    days.set(key, day)
+  }
+  return [...days.values()]
+}
+
+/** The wellness measurement that the athlete corrected or moved, of the newest day up to `day`. */
+export function getLatestEditedMeasurement(userId: string, metricKey: string, day: Date) {
+  return prisma.bodyMeasurementEntry.findFirst({
+    where: {
+      userId,
+      sourceRefType: 'wellness',
+      metricKey,
+      isDeleted: false,
+      recordedAt: { lt: new Date(day.getTime() + 86_400_000) },
+      customMetrics: { path: [USER_EDITED_KEY], equals: true }
+    },
+    orderBy: { recordedAt: 'desc' },
+    select: { recordedAt: true, value: true }
+  })
+}
+
 function normalizeUnit(unit: string) {
   return unit.trim().toLowerCase()
 }
@@ -91,6 +255,15 @@ function normalizeMetricUnit(value: number, unit: string, metricKey?: string) {
   }
 
   return normalized
+}
+
+/** For values the athlete types in; imports keep what the device sent. */
+function assertPossibleValue(metricKey: string, value: number) {
+  const field = MEASUREMENT_RANGE_FIELDS[metricKey]
+  if (field && isOutOfRange(field, value)) throw new MeasurementUnitError(BODY_RANGE_ERRORS[field])
+  if (!field && isImpossibleMeasurement(metricKey, value)) {
+    throw new MeasurementUnitError(BODY_RANGE_ERRORS.measurement)
+  }
 }
 
 function convertUnit(value: number, unit: string) {
@@ -182,7 +355,8 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
       [{ parent: 'withings', keys: ['fatRatio'] }]
     )
 
-  if (bodyFat != null) {
+  // The raw payload still holds a reading that the entry itself had to leave out.
+  if (bodyFat != null && !isOutOfRange('bodyFat', bodyFat)) {
     measurements.push({
       metricKey: 'body_fat_pct',
       value: bodyFat,
@@ -223,6 +397,7 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
 
 export const bodyMeasurementService = {
   normalizeMetricUnit,
+  assertPossibleValue,
 
   async recordEntry(
     input: BodyMeasurementInput,
@@ -332,13 +507,24 @@ export const bodyMeasurementService = {
   ) {
     // PATCH clears retire the linked metric across its original and manual-edit sources.
     if (clearedMetricKeys.length > 0) {
+      const linked = {
+        userId,
+        sourceRefType: 'wellness',
+        metricKey: { in: clearedMetricKeys },
+        isDeleted: false
+      }
+      await client.bodyMeasurementEntry.updateMany({
+        where: { ...linked, sourceRefId: wellness.id },
+        data: { isDeleted: true }
+      })
+      // Also what was moved here in Measurements from another day, and shows on this one
+      const dayStart = new Date(wellness.date)
+      dayStart.setUTCHours(0, 0, 0, 0)
       await client.bodyMeasurementEntry.updateMany({
         where: {
-          userId,
-          sourceRefType: 'wellness',
-          sourceRefId: wellness.id,
-          metricKey: { in: clearedMetricKeys },
-          isDeleted: false
+          ...linked,
+          recordedAt: { gte: dayStart, lt: new Date(dayStart.getTime() + 86_400_000) },
+          customMetrics: { path: [USER_EDITED_KEY], equals: true }
         },
         data: { isDeleted: true }
       })

@@ -14,6 +14,9 @@ import {
   isMaxHeartRateUnit,
   withPlausibleHeartRateUnit
 } from '../../shared/heart-rate-units'
+import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
+import { matchesSplit, splitPaceTarget } from '../../shared/planned-step-distance'
+import { isRampRange } from '../../shared/planned-step-reading'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
@@ -185,15 +188,6 @@ function normalizeIntent(value: unknown): StepIntent | null {
   return STEP_INTENTS.includes(raw as StepIntent) ? (raw as StepIntent) : null
 }
 
-function shouldTreatRangeAsRamp(step: any, target: any): boolean {
-  if (!target?.range) return false
-  if (target.ramp === true) return true
-  const stepType = String(step?.type || '')
-    .trim()
-    .toLowerCase()
-  return stepType === 'warmup' || stepType === 'cooldown'
-}
-
 function defaultIntentForStepType(stepType: string | undefined): StepIntent {
   if (stepType === 'Warmup') return 'warmup'
   if (stepType === 'Cooldown') return 'cooldown'
@@ -308,26 +302,13 @@ function targetFactor(
 function mpsToPaceUnit(mps: number, units: string, originalValue: number): number | null {
   if (!Number.isFinite(mps) || mps <= 0) return null
   const normalized = units.trim().toLowerCase()
-  const isSecondsUnit = normalized.startsWith('s/') || normalized.startsWith('sec')
-
   if (normalized === 'm/s') return Number(mps.toFixed(3))
-  if (normalized.includes('/100m')) {
-    const secs = 100 / mps
-    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  if (normalized.includes('/500m')) {
-    const secs = 500 / mps
-    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  if (normalized.includes('/mi')) {
-    const secs = 1609.344 / mps
-    return isSecondsUnit || originalValue > 30 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  if (normalized.includes('/km')) {
-    const secs = 1000 / mps
-    return isSecondsUnit || originalValue > 20 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  return null
+  const original = paceToMps(originalValue, normalized)
+  if (original === null) return null
+  if (isSpeedUnit(normalized)) return Number(((originalValue * mps) / original).toFixed(2))
+  // A time per distance gets shorter as the speed goes up, in minutes or seconds as it was.
+  const time = (originalValue * original) / mps
+  return time > 45 ? Math.round(time) : Number(time.toFixed(2))
 }
 
 function clampTargetInOwnUnits(
@@ -354,7 +335,7 @@ function clampTargetInOwnUnits(
     const high = Math.max(0, roundFn(clampedMid + halfWidth))
     return {
       range: descending ? { start: high, end: low } : { start: low, end: high },
-      ramp: shouldTreatRangeAsRamp(step, target),
+      ramp: isRampRange(step, target),
       units: units || undefined
     }
   }
@@ -432,7 +413,7 @@ function clampTargetInOwnUnits(
   }
 
   // metric === 'pace'
-  const isAbsolutePaceUnit = normalized === 'm/s' || normalized.includes('/')
+  const isAbsolutePaceUnit = isSpeedUnit(normalized) || normalized.includes('/')
   if (isAbsolutePaceUnit) {
     if (!(refs.thresholdPace > 0)) return null
     const clampedMps = nextFactor * refs.thresholdPace
@@ -450,7 +431,7 @@ function clampTargetInOwnUnits(
       if (nextStart === null || nextEnd === null) return null
       return {
         range: { start: nextStart, end: nextEnd },
-        ramp: shouldTreatRangeAsRamp(step, target),
+        ramp: isRampRange(step, target),
         units
       }
     }
@@ -507,6 +488,7 @@ export function applyStepIntentGuard(
 
   const shouldClampInferredTarget =
     !options.keepTarget &&
+    !(selectedMetric === 'pace' && matchesSplit(step)) &&
     !explicitIntent &&
     ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
 
@@ -653,14 +635,16 @@ function toTargetObject(target: any): any {
           start: Number(target.range.start ?? target.range[0]) || 0,
           end: Number(target.range.end ?? target.range[1]) || 0
         },
-        ramp: target.ramp === true,
+        // A range that never said so stays recognisable as a widened single value
+        ...(target.ramp === undefined ? {} : { ramp: target.ramp === true }),
         units: target.units
       }
     }
     if (target.start !== undefined && target.end !== undefined) {
       return {
         range: { start: Number(target.start) || 0, end: Number(target.end) || 0 },
-        ramp: target.ramp === true,
+        // A range that never said so stays recognisable as a widened single value
+        ...(target.ramp === undefined ? {} : { ramp: target.ramp === true }),
         units: target.units
       }
     }
@@ -701,27 +685,8 @@ function paceValueToMps(
   const normalizedUnits = String(units || '')
     .trim()
     .toLowerCase()
-  const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
-
-  if (normalizedUnits.includes('/100m')) {
-    const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
-    return secondsPer100m > 0 ? 100 / secondsPer100m : null
-  }
-
-  if (normalizedUnits.includes('/500m')) {
-    const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
-    return secondsPer500m > 0 ? 500 / secondsPer500m : null
-  }
-
-  if (normalizedUnits.includes('/mi')) {
-    const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
-    return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
-  }
-
-  if (normalizedUnits.includes('/km')) {
-    const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
-    return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-  }
+  if (normalizedUnits.includes('/') || isSpeedUnit(normalizedUnits))
+    return paceToMps(value, normalizedUnits)
 
   if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
     if (value > 150) return 1000 / value
@@ -732,10 +697,8 @@ function paceValueToMps(
     return null
   }
 
-  if (normalizedUnits === 'm/s') return value
-
   // Some model outputs carry absolute running speed while still labeling units as "Pace".
-  if (looksLikeAbsolutePaceMps(value, thresholdPace)) return value
+  if (isSpeedLabelledPace(value)) return value
 
   if (thresholdPace > 0) {
     if (value > 3) return (value / 100) * thresholdPace
@@ -745,28 +708,30 @@ function paceValueToMps(
   return null
 }
 
-function looksLikeAbsolutePaceMps(value: number, thresholdPace: number, paceZones: any[] = []) {
-  if (!Number.isFinite(value) || value <= 0) return false
-  if (value > 1.5 && value < 8) return true
+/**
+ * "Pace" is a share of the threshold pace. Only values that no share reaches, such as the 2.4 or 4
+ * of some generated and stored runs, are speeds in m/s. Smaller ones are shares: a swim at 0.9 m/s
+ * and one at 90% have the same number, so size says nothing there.
+ */
+function isSpeedLabelledPace(value: number) {
+  return value > 1.5 && value < 8
+}
 
-  if (Array.isArray(paceZones) && paceZones.length > 0) {
-    const zoneValues = paceZones.flatMap((zone: any) => [Number(zone?.min), Number(zone?.max)])
-    const finiteZoneValues = zoneValues.filter(
-      (zoneValue) => Number.isFinite(zoneValue) && zoneValue > 0
-    )
-    if (finiteZoneValues.length > 0) {
-      const zoneMin = Math.min(...finiteZoneValues)
-      const zoneMax = Math.max(...finiteZoneValues)
-      if (value >= zoneMin * 0.95 && value <= zoneMax * 1.05) return true
-    }
-  }
+/** No swimmer has a threshold this fast, and hardly a runner or walker a slower one. */
+const SLOWEST_RUN_THRESHOLD_MPS = 1.8
 
-  if (thresholdPace > 0 && value > 0.95 && value <= 1.5) {
-    const relativeFromMps = value / thresholdPace
-    if (relativeFromMps >= 0.4 && relativeFromMps <= 0.95) return true
-  }
-
-  return false
+/**
+ * A generated warmup or cooldown of a run that goes from a speed to a share, such as 1.25 to 0.78:
+ * nobody warms up beyond the threshold pace, so what is above it is a speed.
+ */
+function isSpeedInMixedRange(step: any, value: number, thresholdPace: number) {
+  return (
+    ['Warmup', 'Cooldown'].includes(step?.type) &&
+    Boolean(step.pace?.range) &&
+    thresholdPace >= SLOWEST_RUN_THRESHOLD_MPS &&
+    value > 1.1 &&
+    value <= 1.5
+  )
 }
 
 function zoneBounds(target: any, zones: any[]) {
@@ -975,6 +940,8 @@ function normalizePaceTarget(
 ) {
   const original = toTargetObject(step.pace)
   if (!original) return
+  // A written split is a pace per 100 m or yards, which the swimmer reads as it is.
+  if (matchesSplit(step)) return
   const target = { ...original }
   const thresholdPace = refs.thresholdPace > 0 ? refs.thresholdPace : 0
   const mode = targetFormatPolicy.pace.mode
@@ -994,7 +961,8 @@ function normalizePaceTarget(
     if (mode === 'zone') return
   }
   // Without a threshold pace a speed cannot be made relative, so it stays a speed
-  if (!thresholdPace && String(target.units || '').toLowerCase() === 'm/s') return
+  const units = String(target.units || '')
+  if (!thresholdPace && (units.includes('/') || isSpeedUnit(units))) return
 
   if (mode === 'absolutePace' && thresholdPace > 0) {
     const toMinPerKm = (value: number) => {
@@ -1051,9 +1019,9 @@ function normalizePaceTarget(
       normalizedUnits.includes('/') ||
       normalizedUnits === '%pace' ||
       normalizedUnits === 'percentpace' ||
-      normalizedUnits === 'm/s'
+      isSpeedUnit(normalizedUnits)
     const toRelative = (value: number) => {
-      if (!hasExplicitPaceUnit && looksLikeAbsolutePaceMps(value, thresholdPace, refs.paceZones)) {
+      if (!hasExplicitPaceUnit && isSpeedInMixedRange(step, value, thresholdPace)) {
         return value / thresholdPace
       }
       const metersPerSecond = paceValueToMps(value, target.units, thresholdPace)
@@ -1106,7 +1074,12 @@ export function applyTargetPolicyToStep(
 ) {
   // A metric missing from the policy (swim) is forbidden, even if the model returned it.
   if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
-  if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
+  // A written split needs no threshold pace.
+  if (!targetPolicy.fallbackOrder.includes('pace') && !matchesSplit(step)) {
+    delete step.pace
+    const split = splitPaceTarget(step)
+    if (split) step.pace = split
+  }
 
   const candidateMetrics: TargetStepMetric[] = targetPolicy.fallbackOrder
     .filter((metric) => ['power', 'heartRate', 'pace', 'rpe'].includes(metric))
@@ -1144,13 +1117,21 @@ export function applyTargetPolicyToStep(
     // Kept without a value too: the save then reports it instead of putting another one back.
     (hasMetricTarget(step, chosen) || Boolean(step[chosen]?.unresolved))
 
+  // The written split of a swim is a target, so the step needs no default one.
+  const keepsSplit =
+    targetPolicy.strictPrimary &&
+    Boolean(matchesSplit(step)) &&
+    !hasMetricTarget(step, policyPrimary)
+
   // 2. Find the first metric that actually has data. In strict mode the configured
   // primary remains authoritative even when generation returned only fallback data.
   let selectedMetric = keepsChosen
     ? chosen
-    : targetPolicy.strictPrimary
-      ? policyPrimary
-      : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
+    : keepsSplit
+      ? 'pace'
+      : targetPolicy.strictPrimary
+        ? policyPrimary
+        : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
 
   if (keepsChosen && step[chosen]?.unresolved) {
     // No default value: it would stand for what the athlete typed.
@@ -1176,7 +1157,7 @@ export const applyRunTargetPolicyToStep = applyTargetPolicyToStep
 
 export function applyTargetFormatPolicyToStep(
   step: any,
-  targetFormatPolicy: TargetFormatPolicy,
+  formatPolicy: TargetFormatPolicy,
   refs: {
     ftp: number
     lthr: number
@@ -1185,8 +1166,19 @@ export function applyTargetFormatPolicyToStep(
     hrZones: any[]
     powerZones: any[]
     paceZones: any[]
-  }
+  },
+  /** What somebody typed stays a single value. Device exports put a range around it themselves. */
+  { keepSingleValues = false } = {}
 ) {
+  const { heartRate, power, pace } = formatPolicy
+  const targetFormatPolicy = keepSingleValues
+    ? {
+        ...formatPolicy,
+        heartRate: { ...heartRate, preferRange: false },
+        power: { ...power, preferRange: false },
+        pace: { ...pace, preferRange: false }
+      }
+    : formatPolicy
   normalizeHeartRateTarget(step, targetFormatPolicy, {
     lthr: refs.lthr,
     maxHr: refs.maxHr,
@@ -1197,7 +1189,7 @@ export function applyTargetFormatPolicyToStep(
     thresholdPace: refs.thresholdPace,
     paceZones: refs.paceZones
   })
-  flattenWarmupCooldownPaceWhenPreferRange(step, targetFormatPolicy)
+  flattenWarmupCooldownPaceWhenPreferRange(step, formatPolicy)
   normalizeCadenceTarget(step, targetFormatPolicy)
 }
 

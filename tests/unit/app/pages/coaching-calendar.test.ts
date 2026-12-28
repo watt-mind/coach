@@ -1,0 +1,132 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { ref } from 'vue'
+import { afterEach, expect, it, vi } from 'vitest'
+import Calendar from '../../../../app/pages/coaching/calendar.vue'
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => {
+    const t = (key: string) => key
+    t.value = t
+    return { t }
+  },
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))
+mockNuxtImport('useLibrarySource', () => () => ({ source: ref('athlete') }))
+mockNuxtImport('useFormat', () => () => ({
+  formatDateUTC: (date: Date) => date.toISOString().slice(0, 10),
+  getUserLocalDate: () => new Date('2026-03-01')
+}))
+const fetchMock = vi.fn()
+let unmount: () => void
+afterEach(() => {
+  unmount?.()
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
+})
+async function mountCalendar() {
+  fetchMock.mockResolvedValue([])
+  vi.stubGlobal('$fetch', fetchMock)
+  const wrapper = await mountSuspended(Calendar, { shallow: true })
+  unmount = () => wrapper.unmount()
+  await flushPromises()
+  return (wrapper.vm as any).$.setupState
+}
+const template = { id: 'w', title: 'Swim' }
+const date = '2026-03-01'
+it.each(['picker', 'quick', 'copy'])(
+  'only creates one workout on repeated %s submissions',
+  async (action) => {
+    const state = await mountCalendar()
+    const pending = Promise.withResolvers<unknown>()
+    fetchMock.mockImplementation(async (url: string, options: any) =>
+      options?.method === 'POST' ? pending.promise : template
+    )
+    state.openTemplateCalendarPicker({ template })
+    state.calendarPickerAthleteId = 'a'
+    function submit() {
+      if (action === 'picker') return state.confirmTemplateCalendarPicker()
+      if (action === 'quick')
+        return state.onQuickScheduleTemplate({ template, date, athleteId: 'a' })
+      return state.onDuplicatePlannedWorkout({
+        sourceAthleteId: 'b',
+        targetAthleteId: 'a',
+        workoutId: 'w',
+        date: new Date(date)
+      })
+    }
+    const first = submit()
+    const second = submit()
+    await flushPromises()
+    const writes = () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')
+    expect(writes()).toHaveLength(1)
+    if (action === 'picker') expect(state.scheduling).toBe(true)
+    pending.resolve(undefined)
+    await Promise.all([first, second])
+    if (action === 'picker') expect(state.scheduling).toBe(false)
+    await submit()
+    expect(writes()).toHaveLength(2)
+  }
+)
+
+it('reloads shared plans and favorites when the plan tab changes', async () => {
+  const state = await mountCalendar()
+  for (const type of ['favorites', 'team', 'public', 'my']) {
+    fetchMock.mockClear()
+    state.planTab = type === 'my' ? 'all' : type
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/library/plans', {
+      query: { scope: 'athlete', type }
+    })
+  }
+})
+
+it('repeats a failed creation with its id and starts the next one with another (CW-1508)', async () => {
+  const state = await mountCalendar()
+  const answers = [Promise.reject(new Error('offline')), Promise.resolve({}), Promise.resolve({})]
+  answers[0]!.catch(() => {})
+  fetchMock.mockImplementation((_url: string, options: any) =>
+    options?.method === 'POST' ? answers.shift() : Promise.resolve(template)
+  )
+  for (let i = 0; i < 3; i++) {
+    await state.onDuplicatePlannedWorkout({
+      sourceAthleteId: 'b',
+      targetAthleteId: 'a',
+      workoutId: 'w',
+      date: new Date(date)
+    })
+  }
+  const ids = fetchMock.mock.calls
+    .filter(([, options]) => options?.method === 'POST')
+    .map(([, options]) => options.body.creationId)
+  expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[2]).not.toBe(ids[0])
+})
+
+it('adds another workout once the panel shows the first one (CW-1508)', async () => {
+  const state = await mountCalendar()
+  const ids: string[] = []
+  fetchMock.mockImplementation(async (url: string, options: any) => {
+    if (options?.method === 'POST') {
+      ids.push(options.body.creationId)
+      throw new Error('offline')
+    }
+    return url.endsWith('/calendar') ? { activities: [{ id: ids[0] }] } : template
+  })
+  const drop = { athleteId: 'a', template, date: new Date(date) }
+  await state.onScheduleTemplate(drop)
+  await state.onScheduleTemplate(drop)
+  expect(ids[1]).toBe(ids[0])
+  state.primaryAthleteId = 'a'
+  await state.fetchPanel('primary')
+  await state.onScheduleTemplate(drop)
+  expect(ids[2]).not.toBe(ids[0])
+})
+
+it('identifies both years of a week spanning New Year in the toolbar', async () => {
+  const state = await mountCalendar()
+  state.setPanelDate('primary', new Date('2027-01-01'))
+  expect(state.toolbarLabel).toMatch(/2026.*2027/)
+})

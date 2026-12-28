@@ -1,7 +1,10 @@
+import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { withLapPaceUnits } from '../../utils/pacing'
+import { lapSplitsForAthlete } from '../../utils/pacing'
+import { currentZoneTimes } from '../../utils/training-metrics'
+import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import {
   workoutStreamRepository,
   type WorkoutStreamOptionalField
@@ -41,6 +44,10 @@ defineRouteMeta({
                 description:
                   'Target number of points for downsampling (default 2000, at most 10000)'
               },
+              zonesOnly: {
+                type: 'boolean',
+                description: 'Select only zone totals and their fallback series, overriding keys.'
+              },
               keys: {
                 type: 'array',
                 items: { type: 'string' },
@@ -68,7 +75,16 @@ defineRouteMeta({
                   heartrate: { type: 'array' },
                   cadence: { type: 'array' },
                   hrZoneTimes: { type: 'array' },
-                  powerZoneTimes: { type: 'array' }
+                  powerZoneTimes: { type: 'array' },
+                  displayHrZoneTimes: {
+                    type: 'array',
+                    description: 'With zonesOnly: times in the zones of the Default sport profile.'
+                  },
+                  displayPowerZoneTimes: {
+                    type: 'array',
+                    description: 'With zonesOnly: times in the zones of the Default sport profile.'
+                  },
+                  sampleSeconds: { type: 'array', items: { type: 'number' } }
                 }
               }
             }
@@ -113,12 +129,14 @@ export default defineEventHandler(async (event) => {
     },
     select: {
       id: true,
+      type: true,
       user: { select: { distanceUnits: true } }
     }
   })
 
   const verifiedIds = workouts.map((w) => w.id)
   const distanceUnits = workouts[0]?.user?.distanceUnits
+  const types = new Map(workouts.map((w) => [w.id, w.type]))
 
   if (verifiedIds.length === 0) {
     return []
@@ -146,20 +164,74 @@ export default defineEventHandler(async (event) => {
   // Default keys if none specified (optimized for bulk fetching)
   const defaultKeys = ['time', 'watts', 'heartrate', 'cadence', 'hrZoneTimes', 'powerZoneTimes']
 
-  const requestedKeys =
-    keys && Array.isArray(keys) ? keys.filter((k) => allowedKeys.includes(k)) : defaultKeys
+  const zoneKeys = ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'] as const
+  const requestedKeys: string[] =
+    body.zonesOnly === true
+      ? [...zoneKeys]
+      : keys && Array.isArray(keys)
+        ? keys.filter((k) => allowedKeys.includes(k))
+        : defaultKeys
 
-  const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
-  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(
-    verifiedIds,
-    // An empty `fields` list would only test for presence.
-    optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
+  const optionalFields = OPTIONAL_STREAM_FIELDS.filter(
+    (field) =>
+      requestedKeys.includes(field) ||
+      // Splits per mile are cut from the distance
+      (field === 'distance' && distanceUnits === 'Miles' && requestedKeys.includes('lapSplits'))
   )
-  const streams = Array.from(streamMap.values()).map((stream) => {
+  // Tells where the power meter was off
+  if (requestedKeys.includes('powerZoneTimes')) optionalFields.push('extrasMeta')
+  const streamMap =
+    body.zonesOnly === true
+      ? await workoutStreamRepository.findSeriesByWorkoutIds(
+          verifiedIds,
+          [...zoneKeys, 'extrasMeta'],
+          {
+            numericJson: true
+          }
+        )
+      : await workoutStreamRepository.findManyByWorkoutIds(
+          verifiedIds,
+          // An empty `fields` list would only test for presence.
+          optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
+        )
+  const wantsZoneTimes = ['hrZoneTimes', 'powerZoneTimes'].some((key) =>
+    requestedKeys.includes(key)
+  )
+  const sportSettings = wantsZoneTimes
+    ? await sportSettingsRepository.getByUserId((session.user as any).id)
+    : []
+  const defaultSettings = sportSettings.find((settings: any) => settings.isDefault)
+  const typeById = new Map(workouts.map((w) => [w.id, w.type]))
+
+  const streams = Array.from(streamMap.values()).map((storedStream) => {
+    // Counted here, on every sample: the samples sent below are too few for exact times.
+    const stream = wantsZoneTimes
+      ? {
+          ...storedStream,
+          ...currentZoneTimes(
+            storedStream,
+            sportSettingsRepository.forActivityType(
+              sportSettings,
+              typeById.get(storedStream.workoutId) || ''
+            )
+          )
+        }
+      : storedStream
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {
       filtered[k] =
-        k === 'lapSplits' ? withLapPaceUnits(stream.lapSplits, distanceUnits) : (stream as any)[k]
+        k === 'lapSplits'
+          ? lapSplitsForAthlete(stream, distanceUnits, types.get(stream.workoutId))
+          : (stream as any)[k]
+    }
+    if (body.zonesOnly === true && defaultSettings) {
+      // Sports have zones of their own. A total over several sports needs the same ones for all.
+      const shown = currentZoneTimes(
+        { ...storedStream, hrZoneTimes: null, powerZoneTimes: null },
+        defaultSettings
+      )
+      filtered.displayHrZoneTimes = shown.hrZoneTimes
+      filtered.displayPowerZoneTimes = shown.powerZoneTimes
     }
     return filtered
   })
@@ -192,6 +264,15 @@ export default defineEventHandler(async (event) => {
     // The last point is the last sample, so the finish is never cut off
     const step = (stream.time.length - 1) / Math.max(1, TARGET_POINTS - 1)
 
+    if (body.zonesOnly === true) {
+      // Weight each displayed point by its original samples, excluding pauses.
+      const seconds = new Array(TARGET_POINTS).fill(0)
+      sampleCoverageSeconds(stream.time).forEach((duration, index) => {
+        const bucket = TARGET_POINTS === 1 ? 0 : Math.round(index / step)
+        seconds[bucket] += duration
+      })
+      processedStream.sampleSeconds = seconds
+    }
     keysToSample.forEach((key) => {
       // Only sample if key was requested
       if (!requestedKeys.includes(key)) return

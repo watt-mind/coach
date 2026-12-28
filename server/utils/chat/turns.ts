@@ -70,12 +70,25 @@ export const CHAT_TURN_TIMEOUT_REASON = {
 export type ChatTurnTimeoutReason =
   (typeof CHAT_TURN_TIMEOUT_REASON)[keyof typeof CHAT_TURN_TIMEOUT_REASON]
 
+export type ChatToolRefusal = { success: false; error: string }
+
 export type ChatToolExecutionContext = {
   turnId: string
   lineageId: string
   roomId: string
   userId: string
   actorUserId?: string
+  /** The athlete approved this action when it was prepared, which can be on an earlier day. */
+  isApproved?: boolean
+  /** Returns the result of a refusal when an approved action may not run any more. */
+  refuseBeforeRun?: () => Promise<ChatToolRefusal | null>
+  /**
+   * The same check on the record that a tool has just read and is about to change: the day of the
+   * food log, or the weekly plan with the meals of the day.
+   */
+  refuseIfChanged?: (record: unknown) => ChatToolRefusal | null
+  /** The sessions of the meal window that an approved meal was prepared for. */
+  plannedWorkoutIds?: string[]
 }
 
 export function isActiveChatTurnStatus(status?: string | null): status is ChatTurnStatus {
@@ -114,16 +127,57 @@ export function buildToolIdempotencyKey(lineageId: string, toolName: string, arg
   return `${lineageId}:${toolName}:${argsHash}`
 }
 
+/** Tools that save given values over the stored ones, so that running one again adds nothing. */
+export function isOverwritingChatTool(toolName: string, args: any) {
+  if (toolName === 'log_hydration_intake') return args?.mode === 'SET'
+  // Appends unless told otherwise
+  if (toolName === 'update_workout_notes') return args?.mode === 'REPLACE'
+  // Without an ID every run creates another profile
+  if (toolName === 'update_sport_settings') return !!args?.id
+  return (
+    toolName === 'lock_meal_to_plan' ||
+    toolName === 'patch_nutrition_items' ||
+    toolName === 'reschedule_planned_workout' ||
+    toolName === 'set_planned_workout_structure' ||
+    toolName.startsWith('update_')
+  )
+}
+
+/** Whether two calls can change the same record: they name the same day and the same ids. */
+export function haveSameTarget(
+  a: { toolName: string; args: any },
+  b: { toolName: string; args: any }
+) {
+  const shared = Object.keys(a.args || {}).filter(
+    (key) => (key === 'date' || key.endsWith('_id')) && b.args?.[key] !== undefined
+  )
+  return (
+    (shared.length > 0 || a.toolName === b.toolName) &&
+    shared.every((key) => a.args[key] === b.args[key])
+  )
+}
+
 export function isMutatingChatTool(toolName: string) {
+  // A chart is part of the answer. Nothing is saved, so it can be drawn again.
+  if (toolName === 'create_chart') return false
+
   return (
     toolName === 'log_nutrition_meal' ||
     toolName === 'log_hydration_intake' ||
     toolName === 'lock_meal_to_plan' ||
+    toolName === 'complete_planned_meal' ||
+    toolName === 'swap_planned_meal' ||
+    toolName === 'remember_memory' ||
+    toolName === 'forget_memory' ||
+    toolName === 'dismiss_recommendation' ||
     toolName === 'generate_planned_workout_structure' ||
     toolName === 'adjust_planned_workout' ||
     toolName === 'set_planned_workout_structure' ||
     toolName === 'modify_training_plan_structure' ||
     toolName === 'save_to_workout_library' ||
+    toolName === 'generate_athlete_profile' ||
+    toolName === 'generate_report' ||
+    toolName.startsWith('accept_') ||
     toolName.startsWith('create_') ||
     toolName.startsWith('record_') ||
     toolName.startsWith('update_') ||

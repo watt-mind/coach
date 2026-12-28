@@ -1,16 +1,32 @@
+import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { buildUserRunTags } from '../../utils/trigger-run-tags'
+import { isAnalysisInProgress } from '../../../shared/analysis-status'
 
 const MAX_MANUAL_NUTRITION_ANALYSES = 10
+
+/** Without a body, the whole history counts. */
+const bodySchema = z.object({ nutritionIds: z.array(z.string()).optional() }).nullish()
 
 defineRouteMeta({
   openAPI: {
     tags: ['Nutrition'],
     summary: 'Analyze all nutrition',
-    description: 'Triggers AI analysis for up to 10 pending nutrition records per request.',
+    description:
+      'Triggers AI analysis for up to 10 pending nutrition records per request. With `nutritionIds`, only those are considered.',
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: { nutritionIds: { type: 'array', items: { type: 'string' } } }
+          }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -38,14 +54,26 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
 
   const userId = user.id
+  const body = await readValidatedBody(event, (value) => bodySchema.parse(value))
+  const chosen = body?.nutritionIds && new Set(body.nutritionIds)
 
   try {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
 
     // Find all nutrition records that need analysis
-    let nutritionToAnalyze = await nutritionRepository.getPendingAnalysis(userId, today)
+    let nutritionToAnalyze = (await nutritionRepository.getPendingAnalysis(userId, today)).filter(
+      (n) => !isAnalysisInProgress(n.aiAnalysisStatus, n.updatedAt) && (!chosen || chosen.has(n.id))
+    )
     const totalPending = nutritionToAnalyze.length
+
+    // Days whose analysis failed go last, the longest untried first, so that the same ones don't
+    // fill every batch. The others stay newest first.
+    const failedAt = (n: (typeof nutritionToAnalyze)[number]) =>
+      n.aiAnalysisStatus === 'FAILED' || n.aiAnalysisStatus === 'QUOTA_EXCEEDED'
+        ? n.updatedAt.getTime()
+        : 0
+    nutritionToAnalyze.sort((a, b) => failedAt(a) - failedAt(b))
 
     // Manual bulk analysis is intentionally batched for every tier to avoid excessive token usage.
     nutritionToAnalyze = nutritionToAnalyze.slice(0, MAX_MANUAL_NUTRITION_ANALYSES)
@@ -59,19 +87,12 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Update all to PENDING status
-    await nutritionRepository.updateMany(
-      {
-        id: { in: nutritionToAnalyze.map((n) => n.id) }
-      },
-      {
-        aiAnalysisStatus: 'PENDING'
-      }
-    )
-
     // Trigger analysis jobs for each nutrition record with per-user concurrency
     const triggerPromises = nutritionToAnalyze.map(async (nutrition) => {
       try {
+        if (!(await nutritionRepository.claimAnalysis(nutrition))) {
+          return { success: true, queued: false, nutritionId: nutrition.id }
+        }
         const handle = await dispatchTask(
           'analyze-nutrition',
           {
@@ -79,16 +100,17 @@ export default defineEventHandler(async (event) => {
           },
           {
             concurrencyKey: userId,
-            tags: buildUserRunTags(userId)
+            tags: buildUserRunTags(userId, [`nutrition:${nutrition.id}`])
           }
         )
-        return { success: true, nutritionId: nutrition.id, jobId: handle.id }
+        return { success: true, queued: true, nutritionId: nutrition.id, jobId: handle.id }
       } catch (error) {
         console.error(`Failed to trigger analysis for nutrition ${nutrition.id}:`, error)
         // Mark as failed if trigger fails
         await nutritionRepository.updateStatus(nutrition.id, 'FAILED')
         return {
           success: false,
+          queued: false,
           nutritionId: nutrition.id,
           error: error instanceof Error ? error.message : 'Unknown error'
         }
@@ -96,9 +118,9 @@ export default defineEventHandler(async (event) => {
     })
 
     const results = await Promise.all(triggerPromises)
-    const successful = results.filter((r) => r.success).length
+    const successful = results.filter((r) => r.queued).length
     const failed = results.filter((r) => !r.success).length
-    const attempted = successful + failed
+    const attempted = results.length
     const limitedByBatch = totalPending > attempted
 
     return {

@@ -4,6 +4,7 @@ import {
   nutritionRepository
 } from '../repositories/nutritionRepository'
 import { applyCanonicalNutritionTargets } from './canonical-targets'
+import { appliedUploads, withAppliedUploads } from './synced-day'
 
 const MAX_ATTEMPTS = 3
 
@@ -38,6 +39,9 @@ export async function saveImportedNutritionDay(
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, date)
     const { userId: _userId, date: _date, sourcePrecedence, ...merged } = merge(existing)
+    if (merged.rawJson) {
+      merged.rawJson = withAppliedUploads(merged.rawJson, appliedUploads(existing?.rawJson))
+    }
 
     const saved = await nutritionRepository.saveWithVersionCheck(
       userId,

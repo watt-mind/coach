@@ -110,6 +110,78 @@ export const MCP_SCOPE_LABELS: Record<
     description: 'Send messages to Coach and manage chat turns.',
     icon: 'i-ph-paper-plane-tilt-bold'
   },
+  'availability:read': {
+    id: 'availability:read',
+    title: 'Read Availability',
+    description: 'View your weekly training availability.',
+    icon: 'i-ph-calendar-check-bold'
+  },
+  'availability:write': {
+    id: 'availability:write',
+    title: 'Manage Availability',
+    description: 'Update your weekly training availability.',
+    icon: 'i-ph-calendar-plus-bold'
+  },
+  'plan:read': {
+    id: 'plan:read',
+    title: 'Read Training Plans',
+    description: 'View your training plans and scheduled sessions.',
+    icon: 'i-ph-calendar-dots-bold'
+  },
+  'plan:write': {
+    id: 'plan:write',
+    title: 'Manage Training Plans',
+    description: 'Create and update training plans and sessions.',
+    icon: 'i-ph-calendar-blank-bold'
+  },
+  'coaching:read': {
+    id: 'coaching:read',
+    title: 'Read Coaching Relationships',
+    description: 'View your coach and athlete connections.',
+    icon: 'i-ph-users-bold'
+  },
+  'coaching:write': {
+    id: 'coaching:write',
+    title: 'Manage Coaching Relationships',
+    description: 'Manage coach and athlete invitations and connections.',
+    icon: 'i-ph-user-plus-bold'
+  },
+  'goal:read': {
+    id: 'goal:read',
+    title: 'Read Goals',
+    description: 'View your training goals and target events.',
+    icon: 'i-ph-target-bold'
+  },
+  'goal:write': {
+    id: 'goal:write',
+    title: 'Manage Goals',
+    description: 'Create, update, and remove training goals.',
+    icon: 'i-ph-flag-bold'
+  },
+  'performance:read': {
+    id: 'performance:read',
+    title: 'Read Performance Metrics',
+    description: 'View fitness trends, power curves, and performance summaries.',
+    icon: 'i-ph-chart-line-up-bold'
+  },
+  'recommendation:read': {
+    id: 'recommendation:read',
+    title: 'Read Recommendations',
+    description: 'View training recommendations.',
+    icon: 'i-ph-lightbulb-bold'
+  },
+  'issue:read': {
+    id: 'issue:read',
+    title: 'Read Support Issues',
+    description: 'View your reported issues and support comments.',
+    icon: 'i-ph-bug-bold'
+  },
+  'issue:write': {
+    id: 'issue:write',
+    title: 'Manage Support Issues',
+    description: 'Submit and update support issues and comments.',
+    icon: 'i-ph-note-pencil-bold'
+  },
   offline_access: {
     id: 'offline_access',
     title: 'Offline Access',

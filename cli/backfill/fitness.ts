@@ -15,7 +15,13 @@ import {
 type Value = number | null
 /** Workout, fitness and fatigue before, and after. */
 type Row = [id: string, ctl: Value, atl: Value, newCtl: number, newAtl: number]
-export type FitnessStep = { userId: string; savedAt: string; rows: Row[] }
+export type FitnessStep = {
+  userId: string
+  savedAt: string
+  /** How many workouts the run saw. Older undo files don't have it. */
+  workoutCount?: number
+  rows: Row[]
+}
 
 /** More than the best professionals reach in the hardest weeks, so the stored loads are wrong. */
 const MAX_FITNESS = 200
@@ -41,7 +47,12 @@ export async function recalculateFitness(
         if (isHeld) return false
         if (undo && changed.length > 0) {
           const rows = changed.map(({ id, ctl, atl, old }): Row => [id, old.ctl, old.atl, ctl, atl])
-          undo.save({ userId, savedAt: new Date().toISOString(), rows })
+          undo.save({
+            userId,
+            savedAt: new Date().toISOString(),
+            workoutCount: changed.length + unchanged.length,
+            rows
+          })
         }
         return true
       }
@@ -82,12 +93,17 @@ export async function restoreFitness(
  */
 export async function hasOldFitness(
   prisma: PrismaClient,
-  { userId, savedAt, rows }: FitnessStep
+  { userId, savedAt, workoutCount, rows }: FitnessStep
 ): Promise<boolean> {
   const added = await prisma.workout.count({
     where: { userId, isDuplicate: false, createdAt: { gt: new Date(savedAt) } }
   })
   if (added > 0) return false
+  // The clocks of this computer and of the one that stored the workout can differ
+  if (workoutCount !== undefined) {
+    const count = await prisma.workout.count({ where: { userId, isDuplicate: false } })
+    if (count > workoutCount) return false
+  }
 
   const values = JSON.stringify(rows.map(([id, ctl, atl]) => ({ id, ctl, atl })))
   const other = await prisma.$queryRaw<unknown[]>`

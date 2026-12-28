@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client'
 import { requireAuth } from '../../../utils/auth-guard'
+import { prisma } from '../../../utils/db'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import {
   CONCURRENT_UPDATE_CONFLICT,
@@ -10,51 +12,41 @@ import {
   getEntryTimeOnDay,
   getUserTimezone,
   buildZonedDateTimeFromUtcDate,
-  formatUserDate
+  parseCalendarDate
 } from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
-import {
-  estimateDrinkMl,
-  extractFluidIntakeMl,
-  getIntraWorkoutFluidTargetByNowMl,
-  MEAL_LINKED_WATER_ML
-} from '../../../utils/nutrition/hydration'
+import { estimateDrinkMl, extractFluidIntakeMl } from '../../../utils/nutrition/hydration'
+import { getIntraWorkoutFluidStatus } from '../../../utils/nutrition/intra-fluid'
 import {
   normalizeFluidFields,
   recalculateNutritionTotals,
-  recalculateTotalsAfterItemChange
+  recalculateTotalsAfterItemChange,
+  holdsNutrients
 } from '../../../utils/nutrition/totals'
-import { pickMealScheduledTime } from '../../../utils/nutrition/meal-pattern'
+import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 
-/** How far from its scheduled time a meal logged now still counts as eaten now. */
-const EATEN_NOW_WINDOW_MINUTES = 120
-
-const minutesOfDay = (time: string) => {
-  const [hours = 0, minutes = 0] = time.split(':').map(Number)
-  return hours * 60 + minutes
-}
+/** How far apart a drink and a meal of one entry can be, when both times are stated. */
+const DRUNK_WITH_MEAL_MS = 60 * 60 * 1000
 
 /**
- * The time of an entry that states none. A snack, or a meal logged around its usual time today, was
- * eaten about now. Anything else, such as breakfast logged in the evening, keeps the schedule.
+ * Marks the drinks of an entry with the meal of that entry they were drunk with. They take the
+ * place of the water assumed with that meal, while a drink logged on its own is added to it.
  */
-function pickUnstatedMealTime(params: {
-  mealType: 'breakfast' | 'lunch' | 'dinner' | 'snacks'
-  mealPattern: unknown
-  dateStr: string
-  timezone: string
-}) {
-  const scheduled = pickMealScheduledTime(params.mealType, params.mealPattern)
-  const now = new Date()
-  if (formatUserDate(now, params.timezone) !== params.dateStr) return scheduled
+function markDrinksWithMeals(items: any[], untimedDrinks: Set<any>, defaultMeal = 'snacks') {
+  const food = items.filter((item) => item.entryType !== 'HYDRATION')
+  const at = (item: any) => new Date(item.logged_at).getTime()
 
-  const localTime = formatUserDate(now, params.timezone, 'HH:mm')
-  const distance = Math.abs(minutesOfDay(localTime) - minutesOfDay(scheduled))
-  return params.mealType === 'snacks' || distance <= EATEN_NOW_WINDOW_MINUTES
-    ? localTime
-    : scheduled
+  for (const drink of items) {
+    if (drink.entryType !== 'HYDRATION') continue
+    const distance = (item: any) => Math.abs(at(item) - at(drink)) || 0
+    const [closest] = [...food].sort((a, b) => distance(a) - distance(b))
+    if (!closest) continue
+    if (untimedDrinks.has(drink) || distance(closest) <= DRUNK_WITH_MEAL_MS) {
+      drink.withMeal = closest.mealType || defaultMeal
+    }
+  }
 }
 
 /** Enough for a whole day of meals in one entry. */
@@ -62,8 +54,20 @@ const MAX_QUERY_LENGTH = 2000
 
 const LogSchema = z.object({
   query: z.string(),
-  mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional()
+  mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional(),
+  /** The athlete picked `mealType`. Without this it is only the default for a meal not recognized. */
+  mealChosen: z.boolean().optional(),
+  /** Chosen by the client for this entry. The same id sent again adds nothing. */
+  entryId: z.string().uuid().optional()
 })
+
+/** The items of a day that an entry with this id has already added. */
+function itemsOfEntry(nutrition: any, entryId?: string): any[] {
+  if (!nutrition || !entryId) return []
+  return ['breakfast', 'lunch', 'dinner', 'snacks']
+    .flatMap((meal) => (Array.isArray(nutrition[meal]) ? nutrition[meal] : []))
+    .filter((item) => typeof item?.id === 'string' && item.id.startsWith(`${entryId}-`))
+}
 
 const FoodItemSchema = z.object({
   items: z.array(
@@ -99,6 +103,12 @@ const FoodItemSchema = z.object({
         .enum(['breakfast', 'lunch', 'dinner', 'snacks'])
         .optional()
         .describe('The meal category'),
+      mealStated: z
+        .boolean()
+        .optional()
+        .describe(
+          "True only when the user's own words name the meal of this item, in any language. A time of day alone does not."
+        ),
       logged_at: z
         .string()
         .optional()
@@ -120,12 +130,15 @@ export default defineEventHandler(async (event) => {
       message: `Food entry is too long. Please keep it under ${MAX_QUERY_LENGTH} characters.`
     })
   }
-  const { query, mealType } = LogSchema.parse(body)
+  const { query, mealType, mealChosen, entryId } = LogSchema.parse(body)
 
   let nutrition: any
   let dateStr: string | undefined = /^\d{4}-\d{2}-\d{2}$/.test(id!) ? id! : undefined
   if (dateStr) {
-    const dateObj = new Date(`${id}T00:00:00Z`)
+    const dateObj = parseCalendarDate(id!)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+    }
     nutrition = await nutritionRepository.getByDate(userId, dateObj)
   } else {
     nutrition = await nutritionRepository.getById(id!, userId)
@@ -141,6 +154,25 @@ export default defineEventHandler(async (event) => {
   if (!dateStr) {
     throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
   }
+
+  // Safe to repeat: a retry does it again, in case the first request stopped after saving
+  const refreshPlan = async (date: Date) => {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+      await nutritionPlanService.reconcileLoggedMealsForDate(userId, date, timezone)
+    } catch (err) {
+      console.error('[NutritionLog] Failed to trigger regeneration:', err)
+    }
+  }
+
+  const savedItems = itemsOfEntry(nutrition, entryId)
+  if (savedItems.length > 0) {
+    await refreshPlan(new Date(`${dateStr}T00:00:00Z`))
+    return { success: true, itemsAdded: savedItems, hydration: [] }
+  }
+
+  let itemNumber = 0
+  const newItemId = () => (entryId ? `${entryId}-${++itemNumber}` : crypto.randomUUID())
 
   await assertQuotaAllowed(
     userId,
@@ -164,6 +196,7 @@ export default defineEventHandler(async (event) => {
        Use the 'quantity' field for descriptions without a clear number, like "a handful".
     4. If the user mentions a specific time (e.g. "at 9:30", "around 10am"), extract it into 'logged_at' in HH:mm format (24h).
     5. If the user doesn't specify a meal type (breakfast, lunch, dinner, snacks), try to infer it from the query context (e.g. "morning" implies breakfast) or the time mentioned.
+       Set 'mealStated' to true only when the query names the meal of the item.
     6. Assign an 'absorptionType': 
        - 'RAPID' for pure sugar/liquids (gels, juice, honey, sports drink).
        - 'FAST' for simple carbs (white bread, ripe fruit, banana, candy).
@@ -199,13 +232,23 @@ export default defineEventHandler(async (event) => {
     }
   > = {}
 
-  parsedItems.forEach((item: any) => {
+  const untimedDrinks = new Set<any>()
+
+  parsedItems.forEach(({ mealStated, ...item }: any) => {
+    // The athlete's choice of meal wins over the model's guess; a meal named in the text over both
+    const isStated = Boolean(mealStated && item.mealType)
+    if (mealChosen && mealType && !isStated) item.mealType = mealType
+    // Keeps the food in that meal, also when it was eaten around a session
+    if (isStated || (mealChosen && mealType)) item.mealChosen = true
+
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at
 
     // No time is provided, or one that no clock shows.
     const clock = /^(\d{2}):(\d{2})/.exec(normalizedLoggedAt || '')
-    if (!normalizedLoggedAt || (clock && !/^(([01]\d|2[0-3]):[0-5]\d|24:00)/.test(clock[0]))) {
+    const isUntimed =
+      !normalizedLoggedAt || (clock && !/^(([01]\d|2[0-3]):[0-5]\d|24:00)/.test(clock[0]))
+    if (isUntimed) {
       const effectiveMealType = (item.mealType || mealType || 'snacks') as
         'breakfast' | 'lunch' | 'dinner' | 'snacks'
       normalizedLoggedAt = pickUnstatedMealTime({
@@ -249,9 +292,11 @@ export default defineEventHandler(async (event) => {
           normalizeFluidFields({ ...item, water_ml: undefined }).fluidMl ||
           estimateDrinkMl(item)
       )
+      // A drink that is also food stays in the meal that the athlete named for it
+      const drinkMeal = isStated && holdsNutrients(item) ? item.mealType : undefined
       const hydrationItem = normalizeFluidFields({
         ...item,
-        mealType: undefined,
+        mealType: drinkMeal,
         id: crypto.randomUUID(),
         name: item.name || 'Water',
         water_ml: fluidMl,
@@ -259,13 +304,15 @@ export default defineEventHandler(async (event) => {
         logged_at: typeof normalizedLoggedAt === 'string' ? normalizedLoggedAt : undefined,
         source: 'ai'
       })
+      if (isUntimed) untimedDrinks.add(hydrationItem)
       itemsByDate[targetDateStr]!.items.push(hydrationItem)
-      itemsByDate[targetDateStr]!.mealTypes.add('snacks')
+      itemsByDate[targetDateStr]!.mealTypes.add(drinkMeal || 'snacks')
       if (fluidMl > 0) {
         itemsByDate[targetDateStr]!.hydrationMl += fluidMl
-        if (!itemsByDate[targetDateStr]!.hydrationLoggedAt && normalizedLoggedAt) {
-          itemsByDate[targetDateStr]!.hydrationLoggedAt =
-            typeof normalizedLoggedAt === 'string' ? normalizedLoggedAt : null
+        // Progress is worked out up to the last drink of the entry
+        const latest = itemsByDate[targetDateStr]!.hydrationLoggedAt
+        if (!latest || new Date(normalizedLoggedAt) > new Date(latest)) {
+          itemsByDate[targetDateStr]!.hydrationLoggedAt = normalizedLoggedAt
         }
       }
       return
@@ -318,137 +365,153 @@ export default defineEventHandler(async (event) => {
     itemsByDate[dateStr]!.hydrationLoggedAt = loggedAt
   }
 
-  // Process each date group
-  for (const [targetDateStr, grouped] of Object.entries(itemsByDate)) {
-    const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
-    const items = grouped.items
+  const alreadySavedDates: Date[] = []
 
-    // Get or create record for this date
-    let targetNutrition = await nutritionRepository.getByDate(userId, targetDate)
+  // Save all dates of the entry or none: a retry can't tell which part of it is missing
+  const saveDays = async (tx?: Prisma.TransactionClient) => {
+    const inTransaction: [Prisma.TransactionClient?] = tx ? [tx] : []
+    const saved: Array<{
+      targetDateStr: string
+      grouped: any
+      stored: any[]
+      targetNutrition: any
+    }> = []
+    // Process each date group. In a fixed order, or two entries can wait for each other's days.
+    for (const targetDateStr of Object.keys(itemsByDate).sort()) {
+      const grouped = itemsByDate[targetDateStr]!
+      const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
+      const items = grouped.items
+      markDrinksWithMeals(items, untimedDrinks, mealType)
 
-    if (!targetNutrition) {
-      const meals: any = { breakfast: [], lunch: [], dinner: [], snacks: [] }
-      items.forEach((item: any) => {
-        const targetMeal = item.mealType || mealType || 'snacks'
-        meals[targetMeal].push({
-          ...item,
-          id: crypto.randomUUID(),
-          source: 'ai'
-        })
-      })
-
-      // Compute totals from the in-memory meal state up front so the new row
-      // is created with correct totals in a single write (no separate
-      // follow-up totals write that a concurrent request could race with).
-      const totals = recalculateNutritionTotals(meals)
-
-      try {
-        targetNutrition = await nutritionRepository.create({
-          userId,
-          date: targetDate,
-          ...meals,
-          calories: totals.calories,
-          protein: totals.protein,
-          carbs: totals.carbs,
-          fat: totals.fat,
-          fiber: totals.fiber,
-          sugar: totals.sugar,
-          waterMl: totals.waterMl
-        })
-      } catch (err: any) {
-        // Another request created the row for this date between our read and
-        // this create (unique userId+date constraint violation).
-        if (err?.code === 'P2002') {
-          throw createError({
-            statusCode: 409,
-            message: `Nutrition entry for ${targetDateStr} was created elsewhere. Please retry.`
-          })
-        }
-        throw err
-      }
-    } else {
-      // Update existing. Merge the meal-array changes and the recalculated
-      // totals into a single payload so the whole mutation lands in one
-      // atomic, version-checked write instead of a separate meal write
-      // followed by a separate totals write.
-      const expectedUpdatedAt = targetNutrition.updatedAt
-      const updates: any = {}
-      items.forEach((item: any) => {
-        const targetMeal = item.mealType || mealType || 'snacks'
-        if (!updates[targetMeal]) {
-          updates[targetMeal] = [
-            ...((targetNutrition![targetMeal as keyof typeof targetNutrition] as any[]) || [])
-          ]
-        }
-        updates[targetMeal].push({
-          ...item,
-          id: crypto.randomUUID(),
-          source: 'ai'
-        })
-      })
-
-      const totals = recalculateTotalsAfterItemChange(targetNutrition, updates)
-
-      const result = await nutritionRepository.updateWithVersionCheck(
-        targetNutrition.id,
-        expectedUpdatedAt,
-        {
-          ...updates,
-          calories: totals.calories,
-          protein: totals.protein,
-          carbs: totals.carbs,
-          fat: totals.fat,
-          fiber: totals.fiber,
-          sugar: totals.sugar,
-          waterMl: totals.waterMl
-        }
+      // Get or create record for this date
+      let targetNutrition = await nutritionRepository.getByDate(
+        userId,
+        targetDate,
+        ...inTransaction
       )
 
-      if (result === CONCURRENT_UPDATE_CONFLICT) {
-        throw createError({
-          statusCode: 409,
-          message: `Nutrition entry for ${targetDateStr} was updated elsewhere. Please retry.`
-        })
+      // The same entry, sent twice, was saved while this one was being read
+      const alreadySaved = itemsOfEntry(targetNutrition, entryId)
+      if (alreadySaved.length > 0) {
+        addedItems.push(...alreadySaved)
+        alreadySavedDates.push(targetDate)
+        continue
+      }
+      const stored: any[] = []
+      const toStored = (item: any) => {
+        const saving = { ...item, id: newItemId(), source: 'ai' }
+        stored.push(saving)
+        return saving
       }
 
-      targetNutrition = result
-    }
+      if (!targetNutrition) {
+        const meals: any = { breakfast: [], lunch: [], dinner: [], snacks: [] }
+        items.forEach((item: any) => {
+          const targetMeal = item.mealType || mealType || 'snacks'
+          meals[targetMeal].push(toStored(item))
+        })
 
+        // Compute totals from the in-memory meal state up front so the new row
+        // is created with correct totals in a single write (no separate
+        // follow-up totals write that a concurrent request could race with).
+        const totals = recalculateNutritionTotals(meals)
+
+        try {
+          targetNutrition = await nutritionRepository.create(
+            {
+              userId,
+              date: targetDate,
+              ...meals,
+              calories: totals.calories,
+              protein: totals.protein,
+              carbs: totals.carbs,
+              fat: totals.fat,
+              fiber: totals.fiber,
+              sugar: totals.sugar,
+              waterMl: totals.waterMl
+            },
+            ...inTransaction
+          )
+        } catch (err: any) {
+          // Another request created the row for this date between our read and
+          // this create (unique userId+date constraint violation).
+          if (err?.code === 'P2002') {
+            throw createError({
+              statusCode: 409,
+              message: `Nutrition entry for ${targetDateStr} was created elsewhere. Please retry.`
+            })
+          }
+          throw err
+        }
+      } else {
+        // Update existing. Merge the meal-array changes and the recalculated
+        // totals into a single payload so the whole mutation lands in one
+        // atomic, version-checked write instead of a separate meal write
+        // followed by a separate totals write.
+        const expectedUpdatedAt = targetNutrition.updatedAt
+        const updates: any = {}
+        items.forEach((item: any) => {
+          const targetMeal = item.mealType || mealType || 'snacks'
+          if (!updates[targetMeal]) {
+            updates[targetMeal] = [
+              ...((targetNutrition![targetMeal as keyof typeof targetNutrition] as any[]) || [])
+            ]
+          }
+          updates[targetMeal].push(toStored(item))
+        })
+
+        const totals = recalculateTotalsAfterItemChange(targetNutrition, updates)
+
+        const result = await nutritionRepository.updateWithVersionCheck(
+          targetNutrition.id,
+          expectedUpdatedAt,
+          {
+            ...updates,
+            calories: totals.calories,
+            protein: totals.protein,
+            carbs: totals.carbs,
+            fat: totals.fat,
+            fiber: totals.fiber,
+            sugar: totals.sugar,
+            waterMl: totals.waterMl
+          },
+          ...inTransaction
+        )
+
+        if (result === CONCURRENT_UPDATE_CONFLICT) {
+          throw createError({
+            statusCode: 409,
+            message: `Nutrition entry for ${targetDateStr} was updated elsewhere. Please retry.`
+          })
+        }
+
+        targetNutrition = result
+      }
+
+      saved.push({ targetDateStr, grouped, stored, targetNutrition })
+    }
+    return saved
+  }
+  const savedDays =
+    Object.keys(itemsByDate).length > 1
+      ? await prisma.$transaction((tx) => saveDays(tx))
+      : await saveDays()
+
+  for (const { targetDateStr, grouped, stored, targetNutrition } of savedDays) {
+    const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
     const addedFluidMl = Math.max(0, Math.round(grouped.hydrationMl))
     if (addedFluidMl > 0) {
       let intraWorkout: any = null
       const loggedAt = grouped.hydrationLoggedAt ? new Date(grouped.hydrationLoggedAt) : new Date()
       // The drink is saved by now. An error here would make the athlete log it again.
       try {
-        const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-          persist: false
-        })
-        const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
-          if (window.type !== 'INTRA_WORKOUT') return false
-          const start = new Date(window.startTime)
-          const end = new Date(window.endTime)
-          return loggedAt >= start && loggedAt <= end
-        })
-
-        if (intraWindow) {
-          const start = new Date(intraWindow.startTime)
-          const end = new Date(intraWindow.endTime)
-          const elapsedHours = Math.max(
-            0,
-            Math.min(
-              (loggedAt.getTime() - start.getTime()) / 3600000,
-              (end.getTime() - start.getTime()) / 3600000
-            )
-          )
-          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-          intraWorkout = {
-            type: 'INTRA_WORKOUT',
-            targetByNowMl,
-            loggedMl: addedFluidMl,
-            completionPercent:
-              targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
-          }
-        }
+        intraWorkout = await getIntraWorkoutFluidStatus(
+          userId,
+          { date: targetDate, nutrition: targetNutrition },
+          loggedAt,
+          timezone
+        )
+        if (intraWorkout) intraWorkout.type = 'INTRA_WORKOUT'
       } catch (err) {
         console.error('[NutritionLog] Failed to compare the drink with the fueling plan:', err)
       }
@@ -462,15 +525,11 @@ export default defineEventHandler(async (event) => {
     }
 
     // REACTIVE: Trigger fueling plan update for the log date
-    try {
-      await metabolicService.calculateFuelingPlanForDate(userId, targetDate, { persist: true })
-      await nutritionPlanService.reconcileLoggedMealsForDate(userId, targetDate, timezone)
-    } catch (err) {
-      console.error('[NutritionLog] Failed to trigger regeneration:', err)
-    }
+    await refreshPlan(targetDate)
 
-    addedItems.push(...items)
+    addedItems.push(...stored)
   }
+  for (const date of alreadySavedDates) await refreshPlan(date)
 
   return { success: true, itemsAdded: addedItems, hydration: hydrationUpdates }
 })

@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../utils/plan-leg'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { sanitizeSharedWorkout } from '../../../utils/share-response'
 
@@ -84,7 +85,11 @@ export default defineEventHandler(async (event) => {
       user: {
         select: {
           name: true,
-          image: true
+          image: true,
+          distanceUnits: true,
+          temperatureUnits: true,
+          timezone: true,
+          deactivatedAt: true
         }
       },
       planAdherence: true,
@@ -92,7 +97,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!workoutRecord) {
+  if (!workoutRecord || workoutRecord.user?.deactivatedAt) {
     throw createError({
       statusCode: 404,
       message: 'Workout not found or link is invalid'
@@ -104,7 +109,6 @@ export default defineEventHandler(async (event) => {
   const current =
     planAdherence && planAdherence.plannedWorkoutId === plannedWorkoutId ? planAdherence : null
 
-  return sanitizeSharedWorkout(
-    await attachStreamToWorkout({ ...workoutRecord, planAdherence: current })
-  )
+  const { workout } = await withPlanOfLeg({ ...workoutRecord, planAdherence: current })
+  return sanitizeSharedWorkout(await attachStreamToWorkout(workout, { fields: [] }))
 })

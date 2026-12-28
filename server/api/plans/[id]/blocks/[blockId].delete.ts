@@ -1,7 +1,13 @@
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftPlanDates,
+  trackPlanFueling
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
   processQueuedRemovals,
@@ -9,6 +15,7 @@ import {
   removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
@@ -34,7 +41,10 @@ export default defineEventHandler(async (event) => {
 
   let movedPublishedIds: string[] = []
   let queuedRemovals = 0
+  const leftOut: string[] = []
+  const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Lock the plan first, as insert and resize do, so overlapping edits are counted and can't deadlock
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -47,15 +57,18 @@ export default defineEventHandler(async (event) => {
 
     const deltaDays = -block.durationWeeks * 7
 
-    // 1. Delete AI workouts in this block; completed and USER ones are only unlinked
+    const linkedIds = await findPlanWorkoutIds(tx, planId!)
+
+    // 1. Delete AI workouts in this block; past, completed and USER ones are only unlinked
     queuedRemovals = await removeGeneratedPlannedWorkouts(
       tx,
       user.id,
-      block.weeks.map((w) => w.id)
+      block.weeks.map((w) => w.id),
+      today
     )
 
     // 2. Shift subsequent blocks backward
-    const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx)
+    const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx, leftOut)
     movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
       id: { in: movedIds }
     })
@@ -74,9 +87,13 @@ export default defineEventHandler(async (event) => {
 
     // 4. Delete the block
     await trainingBlockRepository.delete(blockId!, tx)
+    await relinkPlanWorkouts(tx, planId!, linkedIds)
+    queuedRemovals += await clearDaysTakenOver(tx, user.id, planId!, today)
 
-    return { success: true }
-  })
+    return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }
+  }, USER_LOCK_TRANSACTION)
+
+  await refreshFueling()
 
   await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)

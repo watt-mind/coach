@@ -37,7 +37,7 @@ const mountPanel = () =>
         USelectMenu: { template: '<div />' },
         UBadge: { template: '<div><slot /></div>' },
         USkeleton: { template: '<div />' },
-        UAlert: { template: '<div />' },
+        UAlert: { props: ['description'], template: '<div>{{ description }}</div>' },
         CoachCalendarDayCard: true
       }
     }
@@ -132,7 +132,7 @@ describe('CoachCalendarPanel timezone-aware bucketing', () => {
           USelectMenu: { template: '<div />' },
           UBadge: { template: '<div><slot /></div>' },
           USkeleton: { template: '<div />' },
-          UAlert: { template: '<div />' },
+          UAlert: { props: ['description'], template: '<div>{{ description }}</div>' },
           CoachCalendarDayCard: true
         }
       }
@@ -147,4 +147,31 @@ describe('CoachCalendarPanel timezone-aware bucketing', () => {
 
     wrapper.unmount()
   })
+})
+
+it('uses a fallback instead of the calendar request line', async () => {
+  const wrapper = mountPanel()
+  await wrapper.setProps({ error: new Error('[GET] "/api/coaching/calendar": 500') })
+  expect(wrapper.text()).toContain('calendar_lane_failed_desc')
+  expect(wrapper.text()).not.toContain('[GET]')
+  wrapper.unmount()
+})
+
+it('uses the same readiness as the coach list when recovery differs', async () => {
+  const panel = mountPanel()
+  await panel.setProps({
+    data: {
+      activities: [],
+      daySummaries: { '2026-07-27': { readinessScore: 8 } },
+      wellnessByDate: { '2026-07-27': { recoveryScore: 81 } }
+    }
+  })
+  expect(panel.findComponent(CoachCalendarDayCard).props('readinessScore')).toBe(8)
+})
+
+it('identifies both years of a week spanning New Year', async () => {
+  const panel = mountPanel()
+  await panel.setProps({ currentDate: new Date('2026-12-28'), showDateLabel: true })
+  expect(panel.text()).toMatch(/2026.*2027/)
+  panel.unmount()
 })

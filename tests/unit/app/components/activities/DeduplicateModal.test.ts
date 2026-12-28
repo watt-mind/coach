@@ -18,10 +18,11 @@ vi.mock('@tolgee/vue', async () => {
 
 const mocks = vi.hoisted(() => ({ runs: null as any }))
 vi.mock('../../../../../app/composables/useFormat', () => ({
-  useFormat: () => ({ formatDateUTC: () => 'Jan 1' })
+  useFormat: () => ({ formatDateUTC: () => 'Jan 1', timezone: ref('Pacific/Auckland') })
 }))
 vi.mock('../../../../../app/composables/useUserRuns', () => ({
-  useUserRuns: () => ({ runs: mocks.runs })
+  useUserRuns: () => ({ runs: mocks.runs }),
+  trackStartedRun: vi.fn()
 }))
 let wrapper: ReturnType<typeof mount>
 let fetchMock: ReturnType<typeof vi.fn>
@@ -30,7 +31,10 @@ beforeEach(() => {
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('computed', computed)
   vi.stubGlobal('watch', watch)
-  vi.stubGlobal('useFormat', () => ({ formatDateUTC: () => 'Jan 1' }))
+  vi.stubGlobal('useFormat', () => ({
+    formatDateUTC: () => 'Jan 1',
+    timezone: ref('Pacific/Auckland')
+  }))
   fetchMock = vi
     .fn()
     .mockResolvedValueOnce({ success: true, taskId: 'scan' })
@@ -109,4 +113,53 @@ it.each([
   expect(wrapper.text()).toContain('Scanning for duplicates...')
   await complete('fresh', { duplicateGroups: [group('new'), group('new2')] })
   expect(wrapper.text()).toContain('Merge 2 groups')
+})
+
+it("dates a group by the athlete's day, not the UTC one", async () => {
+  await click('Scan for duplicates')
+  const late = group('late')
+  late.workouts[0]!.date = '2026-01-01T20:00:00Z'
+  await complete('scan', { duplicateGroups: [late] })
+
+  expect(wrapper.text()).toContain('Jan 2, 2026')
+})
+
+it('confirms the members of each group that were on the screen (CW-1441)', async () => {
+  await click('Scan for duplicates')
+  const reviewed = group('kept')
+  reviewed.workouts.push({ ...reviewed.workouts[0]!, id: 'copy' })
+  await complete('scan', { duplicateGroups: [reviewed] })
+  await click('Merge 1 groups')
+
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
+    method: 'POST',
+    body: {
+      dryRun: false,
+      targetBestWorkoutIds: ['kept'],
+      reviewedGroups: [{ bestWorkoutId: 'kept', workoutIds: ['kept', 'copy'] }]
+    }
+  })
+})
+
+it('leaves uncertain manual matches unchecked when confirming the scan', async () => {
+  await click('Scan for duplicates')
+  await complete('scan', {
+    duplicateGroups: [{ ...group('manual'), uncertain: true }, group('recorded')]
+  })
+  expect(wrapper.text()).toContain('Check before merging')
+  await click('Merge 1 groups')
+  expect(fetchMock.mock.lastCall![1].body.targetBestWorkoutIds).toEqual(['recorded'])
+})
+
+it('shows a scan that ended before the request that started it answered', async () => {
+  let answer!: (value: unknown) => void
+  fetchMock.mockReset()
+  fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await click('Scan for duplicates')
+  await complete('scan', { duplicateGroups: [group('quick')] })
+
+  answer({ success: true, taskId: 'scan' })
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('Merge 1 groups')
 })

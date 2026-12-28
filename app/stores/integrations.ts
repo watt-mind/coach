@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+import { trackStartedRun } from '~/composables/useUserRuns'
+import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
 interface IntegrationStatus {
   provider: string
@@ -36,23 +38,20 @@ export const useIntegrationStore = defineStore('integration', () => {
     await fetchStatus()
   })
 
-  onTaskFailed('ingest-all', async (run) => {
-    syncingData.value = false
-    await fetchStatus()
-    toast.add({
-      title: t('task_graph_toast_sync_failed_title'),
-      description: run.error?.message || t('store_sync_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
   onTaskFailed(
     'ingest-all',
-    () => {
+    async (run) => {
       syncingData.value = false
+      if (run.status === 'CANCELED') return
+      await fetchStatus()
+      toast.add({
+        title: t('task_graph_toast_sync_failed_title'),
+        description: run.error?.message || t('store_sync_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
     },
-    { statuses: ['CANCELED'] }
+    { statuses: GENERATION_FAILURE_STATUSES }
   )
 
   const intervalsConnected = computed(
@@ -61,10 +60,6 @@ export const useIntegrationStore = defineStore('integration', () => {
 
   const whoopConnected = computed(
     () => integrationStatus.value?.integrations?.some((i) => i.provider === 'whoop') ?? false
-  )
-
-  const fitbitConnected = computed(
-    () => integrationStatus.value?.integrations?.some((i) => i.provider === 'fitbit') ?? false
   )
 
   const oauthAppCount = computed(
@@ -101,10 +96,11 @@ export const useIntegrationStore = defineStore('integration', () => {
     syncingData.value = true
 
     try {
-      await ($fetch as any)('/api/integrations/sync', {
+      const started = await ($fetch as any)('/api/integrations/sync', {
         method: 'POST',
         body: { provider: 'all' }
       })
+      trackStartedRun(started?.jobId, 'ingest-all')
 
       showDashboardProgressToast(
         toast,
@@ -167,7 +163,6 @@ export const useIntegrationStore = defineStore('integration', () => {
     syncingData,
     intervalsConnected,
     whoopConnected,
-    fitbitConnected,
     oauthAppCount,
     lastSyncTime,
     fetchStatus,

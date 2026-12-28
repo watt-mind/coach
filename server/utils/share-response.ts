@@ -1,4 +1,12 @@
+import { hasEditedTss } from '../../shared/training-load'
+import { isAnalysisOutdated } from '../../shared/analysis-status'
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { readTarget } from '../../shared/planned-step-reading'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { pickWorkoutZones } from '../../shared/workout-zones'
+import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
+import { withoutRecordFigures } from './report-records'
 
 function pickFields<T extends Record<string, unknown>>(
   source: T,
@@ -45,6 +53,7 @@ const SHARED_WORKOUT_FIELDS = [
   'source',
   'deviceName',
   'durationSec',
+  'distanceMeters',
   'averageSpeed',
   'averageWatts',
   'maxWatts',
@@ -81,21 +90,32 @@ const SHARED_WORKOUT_FIELDS = [
 ] as const
 
 const SHARED_WORKOUT_RELATION_FIELDS = {
-  user: ['name', 'image'],
+  user: ['name', 'image', 'distanceUnits', 'temperatureUnits', 'timezone'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
-  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],
-  streams: ['time', 'heartrate', 'watts', 'hrZoneTimes', 'powerZoneTimes']
+  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt']
 } as const
 
 /** Allowlisted WORKOUT payload for public share links. */
-export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
-  const shared = pickFields(workout, SHARED_WORKOUT_FIELDS)
+export function sanitizeSharedWorkout(record: Record<string, unknown>) {
+  const workout: Record<string, any> = {
+    ...record,
+    ...(record.planAdherence
+      ? { planAdherence: readPlanAdherence(record.planAdherence).result }
+      : {})
+  }
+  const shared: Record<string, any> = pickFields(workout, SHARED_WORKOUT_FIELDS)
+  if (workout.tss === 0) shared.tssEdited = hasEditedTss(workout)
+  shared.hasStreams = Boolean(workout.streams)
+  // The page offers the pacing chart by this; the readings come from the streams endpoint
+  shared.hasVelocity = workout.streams?.hasVelocity === true
   for (const [relation, fields] of Object.entries(SHARED_WORKOUT_RELATION_FIELDS)) {
     if (!(relation in workout)) continue
     const value = workout[relation] as Record<string, unknown> | null
     shared[relation] = value ? pickFields(value, fields) : null
   }
+  // The page says that the assessment describes an earlier version of the workout
+  if (isAnalysisOutdated(record)) shared.analysisOutdated = true
   return shared
 }
 
@@ -174,7 +194,8 @@ const SHARED_REPORT_FIELDS = [
 
 /** Allowlisted REPORT / ATHLETE_PROFILE payload for public share links. */
 export function sanitizeSharedReport(report: Record<string, unknown>) {
-  return pickFields(report, SHARED_REPORT_FIELDS)
+  const shared = pickFields(report, SHARED_REPORT_FIELDS)
+  return { ...shared, analysisJson: withoutRecordFigures(report.analysisJson) }
 }
 
 const SHARED_PLAN_WORKOUT_FIELDS = [
@@ -201,7 +222,86 @@ const SHARED_PLAN_WORKOUT_FIELDS = [
 ] as const
 
 export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
-  return pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
+  const shared = pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
+  const structure = shared.structuredWorkout
+  if (structure && typeof structure === 'object') {
+    const { zoneProfileSnapshot: _zoneProfileSnapshot, ...rest } = structure as any
+    shared.structuredWorkout = rest
+  }
+  return shared
+}
+
+/**
+ * The author's thresholds and zones that the targets of these steps are drawn against, as sport
+ * settings for the chart. Only what the chart needs for these steps leaves the captured settings.
+ */
+function chartThresholds(workout: Record<string, any>) {
+  const captured =
+    workout.lastGenerationSettingsSnapshot ||
+    workout.generationSettingsSnapshot ||
+    workout.createdFromSettingsSnapshot
+  const profile = workout.structuredWorkout?.zoneProfileSnapshot
+  const used = new Set<string>()
+  const targeted = new Set<'power' | 'heartRate' | 'pace'>()
+  const isSwim = normalizeWorkoutSport(workout.type) === 'swim'
+  // A target that is a share of the threshold is drawn without knowing it.
+  const unitsOf = (target: any, metric: 'power' | 'heartRate', stepType: unknown) =>
+    String(readTarget(target, metric, stepType)?.units || '').toLowerCase()
+  const collect = (steps: any) => {
+    for (const step of Array.isArray(steps) ? steps : []) {
+      const powerUnits = unitsOf(step?.power, 'power', step?.type)
+      const heartRateUnits = unitsOf(step?.heartRate || step?.hr, 'heartRate', step?.type)
+      const isMaxHr = isMaxHeartRateUnit(heartRateUnits)
+      if (/^w(atts)?$|zone/.test(powerUnits)) used.add('ftp')
+      if (/^bpm$|zone/.test(heartRateUnits) || isMaxHr) used.add('lthr')
+      if (isMaxHr) used.add('maxHr')
+      if (step?.power) targeted.add('power')
+      if (step?.heartRate || step?.hr) targeted.add('heartRate')
+      if (step?.pace) targeted.add('pace')
+      if (step?.pace || (isSwim && step?.distance)) used.add('thresholdPace')
+      collect(step?.steps)
+    }
+  }
+  collect(workout.structuredWorkout?.steps)
+
+  const known: Record<string, unknown> = {
+    ftp: profile?.power?.thresholdWatts,
+    lthr: profile?.heartRate?.thresholdBpm
+  }
+  const valueOf = (key: string) => {
+    const value = Number(captured?.thresholds?.[key] || captured?.[key] || known[key])
+    return used.has(key) && value > 0 ? value : 0
+  }
+
+  const settings: Record<string, unknown> = {}
+  if (used.has('maxHr') && valueOf('maxHr')) settings.maxHr = valueOf('maxHr')
+  for (const [metric, key, zonesKey] of [
+    ['power', 'ftp', 'powerZones'],
+    ['heartRate', 'lthr', 'hrZones']
+  ] as const) {
+    if (!targeted.has(metric)) continue
+    // The same choice the chart makes: a completed workout keeps the threshold it was done with.
+    const picked = pickWorkoutZones(metric, { workout, zoneProfile: profile })
+    const threshold = picked.threshold || valueOf(key)
+    if (threshold > 0) settings[key] = threshold
+    if (picked.zones.length && (threshold > 0 || used.has(key))) settings[zonesKey] = picked.zones
+  }
+  if (used.has('thresholdPace')) {
+    // Pace targets are speeds, which refer to the threshold stored with them.
+    const thresholdPace = Number(profile?.pace?.thresholdMps) || valueOf('thresholdPace')
+    if (thresholdPace > 0) settings.thresholdPace = thresholdPace
+  }
+  if (targeted.has('pace') && profile?.pace?.ranges?.length) {
+    settings.paceZones = profile.pace.ranges
+  }
+  return Object.keys(settings).length ? settings : null
+}
+
+/** A plan workout on a public page, where the chart has no settings of the author. */
+export function sanitizePublicPlanWorkout(workout: Record<string, unknown>) {
+  const shared = sanitizeSharedPlanWorkout(workout)
+  const thresholds = chartThresholds(workout)
+  return thresholds ? { ...shared, chartThresholds: thresholds } : shared
 }
 
 function sanitizeSharedPlanGoal(goal: unknown) {
@@ -230,7 +330,7 @@ export function sanitizeSharedPlannedWorkout(
   workout: Record<string, unknown>,
   accessMode?: string | null
 ) {
-  const shared = sanitizeSharedPlanWorkout(workout)
+  const shared = sanitizePublicPlanWorkout(workout)
   if ('trainingWeek' in workout) {
     shared.trainingWeek = sanitizeSharedWorkoutContext(workout.trainingWeek)
   }
@@ -243,6 +343,7 @@ export function sanitizeSharedPlannedWorkout(
     structuredWorkout: _structuredWorkout,
     description: _description,
     shareToken: _shareToken,
+    chartThresholds: _chartThresholds,
     ...preview
   } = shared
 
@@ -308,7 +409,7 @@ export function sanitizeSharedTrainingPlan(plan: Record<string, unknown>) {
               const workouts = Array.isArray(weekRecord.workouts)
                 ? weekRecord.workouts.map((workout) =>
                     workout && typeof workout === 'object'
-                      ? sanitizeSharedPlanWorkout(workout as Record<string, unknown>)
+                      ? sanitizePublicPlanWorkout(workout as Record<string, unknown>)
                       : workout
                   )
                 : weekRecord.workouts

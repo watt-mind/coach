@@ -37,6 +37,14 @@
           </p>
         </div>
       </div>
+      <p v-if="option.portions > 1" class="text-xs text-muted">
+        {{
+          t('hourly_portions', {
+            count: option.portions,
+            grams: formatNumber(option.portionCarbs)
+          })
+        }}
+      </p>
 
       <!-- Macros -->
       <div class="grid grid-cols-3 gap-2 py-2 border-y border-default">

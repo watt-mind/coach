@@ -170,3 +170,54 @@ describe('applyItemEdit with another food in place of a drink', () => {
     expect(banana.fluidMl || 0).toBe(0)
   })
 })
+
+describe('applyItemEdit with an amount and a quantity text but no unit', () => {
+  const oats = { id: 'o', name: 'Oats', quantity: '80 g', calories: 300, carbs: 50 }
+
+  it.each(['40 g', '40 grams'])('takes the unit from "%s" and scales', (quantity) => {
+    expect(applyItemEdit(oats, { quantity, amount: 40 })).toMatchObject({
+      amount: 40,
+      unit: 'g',
+      calories: 150,
+      carbs: 25
+    })
+  })
+
+  it('does not count an amount in grams in the stored cups', () => {
+    const milk = { id: 'm', name: 'Muesli', amount: 1, unit: 'cup', calories: 300 }
+
+    expect(applyItemEdit(milk, { quantity: '200 g', amount: 200 })).toMatchObject({
+      unit: 'g',
+      calories: 300
+    })
+  })
+
+  it.each([
+    [{ amount: 2 }, '3 eggs'],
+    [{ amount: 2, unit: 'slice' }, '3 slices of bread']
+  ])('scales %o to "%s"', (portion, quantity) => {
+    const food: Record<string, any> = { id: 'e', name: 'Food', ...portion, calories: 140 }
+
+    const edited = applyItemEdit(food, { quantity, amount: 3 })
+
+    expect(edited).toMatchObject({ amount: 3, calories: 210 })
+    expect(edited.unit).toBe(food.unit)
+  })
+
+  it('does not scale pieces without a unit to grams', () => {
+    const eggs = { id: 'e', name: 'Eggs', amount: 2, calories: 140 }
+
+    expect(applyItemEdit(eggs, { quantity: '200 g', amount: 200 })).toMatchObject({
+      unit: 'g',
+      calories: 140
+    })
+  })
+})
+
+describe('a corrected quantity with the unit spelled out', () => {
+  it.each(['200 g', '200 grams', '200 gr'])('scales 100 g to %s', (quantity) => {
+    const stored = { name: 'Rice', amount: 100, unit: 'g', calories: 150, carbs: 30 }
+
+    expect(applyItemEdit(stored, { quantity })).toMatchObject({ calories: 300, carbs: 60 })
+  })
+})

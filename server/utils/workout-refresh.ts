@@ -4,6 +4,8 @@
  * summary values included. Health platforms leave out what the athlete no longer shares.
  */
 
+import { measuredAltitude } from '../../shared/altitude-gaps'
+
 type Series = Record<string, unknown>
 
 /** They count up or hold between two samples; every other stream is a reading of its moment. */
@@ -46,7 +48,8 @@ const SUMMARY_FIELDS = {
   cadence: ['averageCadence', 'maxCadence'],
   velocity: ['averageSpeed'],
   distance: ['distanceMeters'],
-  altitude: ['elevationGain']
+  altitude: ['elevationGain'],
+  temp: ['avgTemp']
 } as const
 
 const hasSamples = (series: unknown): series is unknown[] =>
@@ -124,7 +127,12 @@ export function mergeRefreshedStreams<T extends Series & { time: number[] }>(
   const merged: Series = { ...next, time: times.map((time) => time + startShiftSec) }
   for (const name of SERIES) {
     const isKept = kept.includes(name)
-    const values = isKept ? stored[name] : next[name]
+    // Stored again as null, so that a missing altitude stays missing
+    const values = !isKept
+      ? next[name]
+      : name === 'altitude'
+        ? measuredAltitude(stored[name])
+        : stored[name]
     if (!hasSamples(values)) continue
     merged[name] = resample(name, values, isKept ? storedTimes : next.time, times)
   }
@@ -141,6 +149,23 @@ export function powerReadingsAfterRefresh(
   return isKept
     ? ((stored!.extrasMeta as { powerReadings?: unknown } | null)?.powerReadings ?? null)
     : nextMeta.powerReadings
+}
+
+/**
+ * The update of a workout whose recording is replaced as a whole: a value of either recording that
+ * the new one does not state is emptied, instead of staying from the old one.
+ */
+export function clearReplacedSummary<T extends object>(
+  update: T,
+  nextStreams: Series,
+  storedStreams: Series | null
+): T {
+  const cleared = { ...update } as Record<string, unknown>
+  for (const [stream, fields] of Object.entries(SUMMARY_FIELDS)) {
+    if (!hasSamples(nextStreams[stream]) && !hasSamples(storedStreams?.[stream])) continue
+    for (const field of fields) cleared[field] ??= null
+  }
+  return cleared as T
 }
 
 /** The update of the stored workout, without the values that belong to a stream which stays. */

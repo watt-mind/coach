@@ -19,6 +19,12 @@ const baseWorkout = {
 }
 
 describe('workout image template selection', () => {
+  it('uses corrected distance for image pace', () => {
+    expect(
+      imageGenerator.prepareImageData({ ...baseWorkout, type: 'Run', distanceMeters: 10000 })
+        .stat1Value
+    ).toBe('6:00')
+  })
   it('uses the map template when route coordinates exist', () => {
     const template = selectWorkoutImageTemplate({
       ...baseWorkout,
@@ -95,5 +101,17 @@ describe('workout image template selection', () => {
 
     expect(Number(square.titleFontSizeMap)).toBeLessThan(Number(story.titleFontSizeMap))
     expect(Number(square.heroFontSizeModern)).toBeLessThan(Number(story.heroFontSizeModern))
+  })
+})
+
+describe('workout image statistics', () => {
+  it('shows the pace of the distance and duration, as the workout pages do', () => {
+    const run = { ...baseWorkout, type: 'Run', distanceMeters: 5000, durationSec: 1800 }
+    expect(imageGenerator.prepareImageData({ ...run, averageSpeed: 4 }).stat1Value).toBe('6:00')
+  })
+
+  it('shows no number for an unknown distance', () => {
+    const data = imageGenerator.prepareImageData({ ...baseWorkout, distanceMeters: null })
+    expect(data.heroValue).toBe('--')
   })
 })

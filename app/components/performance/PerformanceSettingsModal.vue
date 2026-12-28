@@ -55,48 +55,53 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
 
-  const defaultSettings = {
+  const defaultSettings = computed(() => ({
     highlights: { visible: true },
     athleteProfile: { visible: true },
     records: { visible: true },
     pmc: { visible: true },
-    powerCurve: { visible: true },
+    powerCurve: { visible: userStore.usesPower },
     efficiency: { visible: true },
-    ftp: { visible: true },
+    ftp: { visible: userStore.usesPower },
     distribution: { visible: true },
     workoutScores: { visible: true },
     nutritionScores: { visible: true }
-  }
+  }))
 
   const settings = ref(
-    Object.keys(defaultSettings).reduce((acc, key) => {
+    Object.keys(defaultSettings.value).reduce((acc, key) => {
       acc[key] = {
-        ...defaultSettings[key as keyof typeof defaultSettings],
+        ...defaultSettings.value[key as keyof typeof defaultSettings.value],
         ...(userStore.user?.dashboardSettings?.performanceSections?.[key] || {})
       }
       return acc
     }, {} as any)
   )
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   watch(
     () => isOpen.value,
     (open) => {
       if (open) {
-        settings.value = Object.keys(defaultSettings).reduce((acc, key) => {
+        settings.value = Object.keys(defaultSettings.value).reduce((acc, key) => {
           acc[key] = {
-            ...defaultSettings[key as keyof typeof defaultSettings],
+            ...defaultSettings.value[key as keyof typeof defaultSettings.value],
             ...(userStore.user?.dashboardSettings?.performanceSections?.[key] || {})
           }
           return acc
         }, {} as any)
+        saved = JSON.stringify(settings.value)
       }
     }
   )
 
   const saveSettings = useDebounceFn(async () => {
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       performanceSections: settings.value
     })
   }, 500)
@@ -123,6 +128,6 @@
   ])
 
   function resetDefaults() {
-    settings.value = JSON.parse(JSON.stringify(defaultSettings))
+    settings.value = JSON.parse(JSON.stringify(defaultSettings.value))
   }
 </script>

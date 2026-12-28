@@ -162,6 +162,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
+  import { getReadinessStatus } from '#shared/readiness'
   import type { CalendarActivity } from '~/types/calendar'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -200,9 +201,7 @@
   const readinessLabel = computed(() => {
     const score = props.readinessScore
     if (score == null) return '--'
-    if (score >= 80) return t.value('status_readiness_high')
-    if (score >= 60) return t.value('status_readiness_moderate')
-    return t.value('status_readiness_low')
+    return t.value(`status_readiness_${getReadinessStatus(score).toLowerCase()}`)
   })
 
   function copyItems(activity: CalendarActivity) {
@@ -223,6 +222,7 @@
   }
 
   function activityClass(activity: CalendarActivity) {
+    if (activity.status === 'note') return 'border-default bg-muted'
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
@@ -242,6 +242,7 @@
   }
 
   function activityStatusText(activity: CalendarActivity) {
+    if (activity.status === 'note') return t.value('calendar_day_note')
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
@@ -258,6 +259,7 @@
   }
 
   function activityDotClass(activity: CalendarActivity) {
+    if (activity.status === 'note') return 'bg-accented'
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
@@ -281,7 +283,9 @@
       JSON.stringify({
         type: 'planned-workout',
         athleteId: props.athleteId,
-        workoutId: activity.id
+        isNote: activity.status === 'note',
+        workoutId: activity.id,
+        date: activity.date
       })
     )
   }

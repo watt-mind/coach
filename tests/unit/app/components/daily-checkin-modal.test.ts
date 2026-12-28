@@ -49,6 +49,20 @@ describe('DailyCheckinModal notes', () => {
     userNotes: 'Saved note'
   }
 
+  it('sends only changed answers from a previously answered check-in', async () => {
+    const { vm, sentBody } = await openWith(
+      {
+        ...checkin,
+        status: 'COMPLETED',
+        questions: [...checkin.questions, { id: 'b', answer: 'YES' }]
+      },
+      null,
+      2
+    )
+    vm.answers.b = 'NO'
+    expect((await sentBody()).answers).toEqual({ b: 'NO' })
+  })
+
   it('shows the saved note while regenerating and does not send it back unedited', async () => {
     const { vm, sentBody } = await openWith(checkin)
 
@@ -115,10 +129,27 @@ describe('DailyCheckinModal notes', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/checkin/c1', {
       method: 'PATCH',
-      body: { questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }] }
+      body: {
+        expectedQuestions: questions,
+        questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }]
+      }
     })
   })
 
+  it('shows the saved questions and preserves the note after a removal conflict', async () => {
+    const { vm, fetchMock } = await openWith({ ...checkin, status: 'COMPLETED' })
+    vm.removeQuestion('q')
+    vm.userNotes = 'Draft'
+    const questions = [{ id: 'q', text: 'Rested?', answer: 'NO' }]
+    fetchMock.mockRejectedValueOnce({
+      statusCode: 409,
+      data: { data: { questions, status: 'COMPLETED' } }
+    })
+    await vm.submit()
+    expect(vm.localQuestions).toEqual(questions)
+    expect(vm.answers.q).toBe('NO')
+    expect(vm.userNotes).toBe('Draft')
+  })
   it('does not carry answers from a history entry over to today', async () => {
     const today = { ...checkin, status: 'COMPLETED', questions: [{ id: 'q', text: 'Rested?' }] }
     const { vm, sentBody } = await openWith(today)
@@ -128,4 +159,80 @@ describe('DailyCheckinModal notes', () => {
 
     expect(await sentBody()).toMatchObject({ checkinId: 'c1', answers: {} })
   })
+})
+
+it('keeps replaced questions hidden while the job is queued and running', async () => {
+  const old = {
+    id: 'c1',
+    updatedAt: '2026-03-15T10:00Z',
+    status: 'COMPLETED',
+    questions: [{ id: 'q', text: 'Old?', answer: 'YES' }]
+  }
+  let today = old
+  const { vm, fetchMock } = await openWith(old, () => today)
+  fetchMock.mockResolvedValueOnce({ ...old, status: 'PENDING' })
+  await vm.generate(true)
+  await vm.fetchToday(true)
+  expect(vm.localQuestions).toEqual([])
+  expect(vm.isPending).toBe(true)
+  today = { ...old, status: 'PROCESSING' }
+  await vm.fetchToday(true)
+  expect(vm.localQuestions).toEqual([])
+  // After a minute the read endpoint recovers a slow run to its previous questions.
+  today = { ...old, updatedAt: '2026-03-15T10:01Z' }
+  await vm.fetchToday(true)
+  expect(vm.localQuestions).toEqual([])
+  today = {
+    ...old,
+    updatedAt: '2026-03-15T10:02Z',
+    questions: [{ id: 'q', text: 'New?', answer: '' }]
+  }
+  await vm.fetchToday(true)
+  expect(vm.localQuestions[0].text).toBe('New?')
+  expect(vm.answers.q).toBeUndefined()
+})
+
+it('accepts repeated questions after the job confirms completion', async () => {
+  const old = {
+    id: 'c1',
+    status: 'COMPLETED',
+    updatedAt: '2026-03-15T10:00Z',
+    questions: [{ id: 'q', text: 'Rested?' }]
+  }
+  let today = old
+  const { vm, fetchMock } = await openWith(old, () => today)
+  fetchMock.mockResolvedValueOnce({ ...old, status: 'PENDING' })
+  await vm.generate(true)
+  today = { ...old, updatedAt: '2026-03-15T10:01Z' }
+  await taskHandlers.completed!({})
+  expect(vm.isPending).toBe(false)
+  expect(vm.localQuestions).toEqual(today.questions)
+})
+
+it('refreshes questions after a conflict without sending old answers or losing the note', async () => {
+  const { vm, fetchMock, sentBody } = await openWith({
+    id: 'c1',
+    status: 'COMPLETED',
+    questions: [{ id: 'q1', text: 'Rested?' }]
+  })
+  vm.userNotes = 'Keep this draft'
+  vm.answers.q1 = 'YES'
+  const questions = [{ id: 'q1', text: 'Sore?' }]
+  fetchMock.mockRejectedValueOnce({ statusCode: 409, data: { data: { questions } } })
+  expect(await sentBody()).toMatchObject({ questionTexts: { q1: 'Rested?' } })
+  expect(vm.localQuestions).toEqual(questions)
+  expect(vm.answers).toEqual({})
+  expect(vm.userNotes).toBe('Keep this draft')
+  await vm.submit()
+  expect(
+    fetchMock.mock.calls.filter(([url]: [string]) => url.includes('answer')).at(-1)[1].body
+  ).toMatchObject({ questionTexts: { q1: 'Sore?' }, answers: {}, userNotes: 'Keep this draft' })
+})
+it('discards an unsaved answer when a refresh reuses an id for different text', async () => {
+  const old = { id: 'c1', status: 'COMPLETED', questions: [{ id: 'q1', text: 'Rested?' }] }
+  const { vm, fetchMock } = await openWith(old)
+  vm.answers.q1 = 'YES'
+  fetchMock.mockResolvedValueOnce({ ...old, questions: [{ id: 'q1', text: 'Sore?' }] })
+  await vm.fetchToday(true)
+  expect(vm.answers).toEqual({})
 })

@@ -35,7 +35,7 @@
             </UButton>
 
             <UButton
-              to="/chat"
+              to="/chat?new=1"
               icon="i-ph-chat-circle-dots-bold"
               color="neutral"
               variant="outline"
@@ -68,12 +68,12 @@
           <template #strategy>
             <div class="space-y-4 pt-4">
               <UAlert
-                v-if="loadErrors.length > 0"
+                v-if="warnings.length > 0"
                 color="warning"
                 variant="soft"
                 icon="i-ph-warning-bold"
                 :title="t('load_partial_title')"
-                :description="loadErrors.join(' ')"
+                :description="warnings.join(' ')"
                 :actions="[
                   {
                     label: t('nav_refresh'),
@@ -93,6 +93,7 @@
                         :loading="loadingActiveFeed && !activeFeed"
                         @log="logFood"
                         @ideas="openAiHelper"
+                        @stale="refreshActiveFeed"
                       />
                       <template #fallback>
                         <USkeleton class="h-40 w-full" />
@@ -135,13 +136,16 @@
                         v-if="timeline.length"
                         :windows="timeline"
                         :is-locked="dayNutrition.isManualLock"
+                        :fuel-state="fuelState"
                         :settings="chartSettings.timeline"
                         compact
                         @add="logFood"
                         @edit="editItem"
                       />
                       <USkeleton v-else-if="dayLoading" class="h-64 w-full" />
-                      <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
+                      <p v-else-if="!isPartial" class="text-sm text-muted">
+                        {{ t('timeline_empty') }}
+                      </p>
                     </ClientOnly>
                   </section>
 
@@ -166,6 +170,7 @@
                   >
                     <NutritionUpcomingFuelingFeed
                       :windows="upcomingPlan.windows"
+                      :day-totals="upcomingPlan.days"
                       @suggest="openAiHelperForWindow"
                       @export-grocery="showGroceryList = true"
                     />
@@ -309,6 +314,7 @@
                   @generate-draft="generatePlan"
                   @open-grocery="showGroceryList = true"
                   @suggest-window="openAiHelperForWindow"
+                  @plan-changed="refresh"
                   @prev-week="prevWeek"
                   @next-week="nextWeek"
                 />
@@ -349,6 +355,11 @@
           :window-type="recommendationContext.windowType"
           :window-key="recommendationContext.windowKey"
           :slot-name="recommendationContext.slotName"
+          :plan-meal-id="recommendationContext.planMealId"
+          :plan-meal-title="recommendationContext.planMealTitle"
+          :plan-meal-status="recommendationContext.planMealStatus"
+          :plan-meal-saved-at="recommendationContext.planMealSavedAt"
+          :planned-workout-ids="recommendationContext.plannedWorkoutIds"
           :window-assignments="recommendationContext.windowAssignments"
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
@@ -374,9 +385,9 @@
   import { chartAlpha } from '~/utils/chart-colors'
   import { format, parseISO, addDays, startOfWeek, subDays } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
-  import { useDocumentVisibility } from '@vueuse/core'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
+  import { createLatestRequest } from '~/utils/latest-request'
   import {
     getPlannedWorkoutsWithMissingStartTime,
     mealTypeForWindow
@@ -414,20 +425,43 @@
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
   const currentDateKey = () => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
   const today = ref(currentDateKey())
+  let sharedWaveCalendarPromise: Promise<any> | null = null
+  let sharedWaveCalendarRangeKey = ''
+
+  function getSharedWaveCalendar(): Promise<any> {
+    const { startDate, endDate } = getWaveDateRange()
+    const rangeKey = `${startDate}|${endDate}`
+    if (!sharedWaveCalendarPromise || sharedWaveCalendarRangeKey !== rangeKey) {
+      sharedWaveCalendarRangeKey = rangeKey
+      sharedWaveCalendarPromise = ($fetch as any)('/api/calendar', {
+        query: { startDate, endDate }
+      })
+    }
+    return sharedWaveCalendarPromise!
+  }
+
   const {
     nutrition: dayNutrition,
     settings: nutritionSettings,
     loading: dayLoading,
     error: dayError,
+    isPartial,
     timeline,
     fuelState,
     load: loadDay
-  } = useNutritionDay(() => today.value)
+  } = useNutritionDay(() => today.value, {
+    fetchCalendar: () => getSharedWaveCalendar()
+  })
 
   const loadingWave = ref(true)
   const loadingStrategy = ref(true)
   const loadingActiveFeed = ref(true)
   const loadErrors = ref<string[]>([])
+  const warnings = computed(() =>
+    isPartial.value && !dayLoading.value && !dayError.value
+      ? [...loadErrors.value, t.value('detail_partial_warning')]
+      : loadErrors.value
+  )
   const userStore = useUserStore()
   const generatingPlan = ref(false)
   const planDashboard = ref<any>(null)
@@ -499,21 +533,25 @@
     refresh()
   }
 
-  watch(useDocumentVisibility(), (visibility) => {
-    if (visibility === 'visible') syncToday()
-  })
+  useLocalDay(syncToday)
 
   function logFood(window: any) {
     syncToday()
     itemModalMode.value = 'add'
     const meals = window?.meals ?? (window?.slotName ? [window.slotName] : [])
-    itemModalData.value = { mealType: mealTypeForWindow({ type: window?.type, meals }) }
+    itemModalData.value = {
+      mealType: mealTypeForWindow({ type: window?.type, meals }),
+      mealChosen: meals.length > 0
+    }
     showItemModal.value = true
   }
 
   function logWithAi(window: any) {
     syncToday()
-    aiHelperContext.value = { mealType: mealTypeForWindow(window) }
+    aiHelperContext.value = {
+      mealType: mealTypeForWindow(window),
+      mealChosen: Boolean(window?.meals?.length)
+    }
     showAiHelper.value = true
   }
 
@@ -532,9 +570,14 @@
     windowType: '',
     windowKey: '',
     slotName: '',
+    planMealId: null as string | null,
+    planMealTitle: '',
+    planMealStatus: '',
+    planMealSavedAt: undefined as string | null | undefined,
+    plannedWorkoutIds: [] as string[],
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
-    dayPlannedCarbs: 0,
+    dayPlannedCarbs: 0 as number | undefined,
     currentAssignedCarbs: 0
   })
   const baseDate = ref(parseISO(today.value))
@@ -579,13 +622,14 @@
     ]
   ])
 
+  const journeyEventName = useJourneyEventName()
   const nutritionRecoveryItems = computed<RecoveryContextItem[]>(() =>
     journeyEvents.value.map((event: any) => ({
       id: `recovery:journey:${event.id}`,
       sourceRecordId: event.id,
       kind: 'journey_event',
       sourceType: 'manual_event',
-      label: `${String(event.category || t.value('event_fallback')).replace(/_/g, ' ')} ${event.severity}/10`,
+      label: `${journeyEventName(event) ?? t.value('event_fallback')} ${event.severity}/10`,
       description: event.description || t.value('logged_manually'),
       severity: event.severity || null,
       startAt: new Date(event.timestamp).toISOString(),
@@ -638,10 +682,7 @@
 
   async function refreshMissingStartTimeWarning() {
     try {
-      const { startDate, endDate } = getWaveDateRange()
-      const calendarData = await ($fetch as any)('/api/calendar', {
-        query: { startDate, endDate }
-      })
+      const calendarData = await getSharedWaveCalendar()
       missingPlannedStartActivities.value = getPlannedWorkoutsWithMissingStartTime(
         getCalendarActivities(calendarData)
       )
@@ -651,6 +692,13 @@
     }
   }
 
+  // An earlier request for the same part can answer after a later one.
+  const requests: Record<string, ReturnType<typeof createLatestRequest<string>>> = {}
+  function beginRequest(url: string) {
+    requests[url] ??= createLatestRequest(() => url)
+    return requests[url].begin()
+  }
+
   /** Every part shows as soon as it is there; a failed part leaves the others in place. */
   async function loadPart(
     url: string,
@@ -658,19 +706,39 @@
     isLoading: Ref<boolean> | null,
     apply: (result: any) => void
   ) {
+    const isLatest = beginRequest(url)
     if (isLoading) isLoading.value = true
     try {
-      apply(await $fetch<any, string & {}>(url))
+      const result = await $fetch<any, string & {}>(url)
+      if (isLatest()) apply(result)
     } catch (error) {
       console.error(`Failed to load ${url}:`, error)
+      if (!isLatest()) return
       apply(null)
       loadErrors.value.push(t.value(errorKey))
     } finally {
-      if (isLoading) isLoading.value = false
+      if (isLoading && isLatest()) isLoading.value = false
+    }
+  }
+
+  /** The window on screen ran out. What is shown stays when the new one can't be loaded. */
+  async function refreshActiveFeed() {
+    // The load that is under way brings the current window
+    if (loadingActiveFeed.value) return
+    const isLatest = beginRequest('/api/nutrition/active-feed')
+    try {
+      const feed = await $fetch<any, string & {}>('/api/nutrition/active-feed')
+      if (!isLatest()) return
+      activeFeed.value = feed
+      const failure = t.value('load_error_feed')
+      loadErrors.value = loadErrors.value.filter((message) => message !== failure)
+    } catch (error) {
+      console.error('Failed to refresh the next fueling window:', error)
     }
   }
 
   async function refresh() {
+    sharedWaveCalendarPromise = null
     loadErrors.value = []
     await Promise.all([
       loadPart('/api/nutrition/active-feed', 'load_error_feed', loadingActiveFeed, (feed) => {
@@ -715,6 +783,7 @@
       if (planDashboard.value) {
         planDashboard.value.refresh()
       }
+      void refresh()
 
       toast.add({
         title: t.value('plan_generate_success_title'),
@@ -742,6 +811,24 @@
     trackTabFilterChange('nutrition', 'tab', tab === '0' ? 'strategy' : 'plan')
   })
 
+  /** The next fueling window comes without the figures of its day. */
+  function dayImpact(context: any, date: string) {
+    const day = upcomingPlan.value?.days?.find((candidate: any) => candidate.dateKey === date)
+    const feedTarget =
+      activeFeed.value?.dateKey === date ? activeFeed.value?.dailyCarbStatus?.target : 0
+    return {
+      dayTargetCarbs: context.dayTargetCarbs ?? day?.totalCarbs ?? feedTarget ?? 0,
+      // Unknown, not zero, while the upcoming plan is missing
+      dayPlannedCarbs:
+        context.dayPlannedCarbs ?? day?.plannedCarbs ?? (upcomingPlan.value ? 0 : undefined),
+      currentAssignedCarbs: context.currentAssignedCarbs ?? context.lockedMeal?.totals?.carbs ?? 0
+    }
+  }
+
+  /** Null for a meal without the mark, undefined when the window does not show its meal. */
+  const savedAtOfMeal = (window: any): string | null | undefined =>
+    window.lockedMeal ? (window.lockedMeal.savedAt ?? null) : window.mealSavedAt
+
   function openAiHelper(context: any) {
     syncToday()
     // If we have targetCarbs and windowType, it's a recommendation request
@@ -758,12 +845,16 @@
           context.basedOnWindowType ||
           context.type,
         slotName: context.slotName || context.label || '',
+        planMealId: context.planMealId || null,
+        planMealTitle: context.mealTitle || context.lockedMeal?.title || '',
+        planMealStatus: context.planMealStatus || '',
+        planMealSavedAt: savedAtOfMeal(context),
+        plannedWorkoutIds: context.plannedWorkoutIds || [],
         windowAssignments: Array.isArray(context.windowAssignments)
           ? context.windowAssignments
           : [],
-        dayTargetCarbs: context.dayTargetCarbs || 0,
-        dayPlannedCarbs: context.dayPlannedCarbs || 0,
-        currentAssignedCarbs: context.currentAssignedCarbs || 0
+        // A window planned with the day after counts on the day it is eaten
+        ...dayImpact(context, context.planDate ? today.value : context.date || today.value)
       }
       showRecommendations.value = true
       return
@@ -796,6 +887,11 @@
       windowType: window.type,
       windowKey: window.windowKey || window.type,
       slotName: window.slotName || window.label || '',
+      planMealId: window.planMealId || null,
+      planMealTitle: window.mealTitle || window.lockedMeal?.title || '',
+      planMealStatus: window.planMealStatus || '',
+      planMealSavedAt: savedAtOfMeal(window),
+      plannedWorkoutIds: window.plannedWorkoutIds || [],
       windowAssignments: Array.isArray(window.windowAssignments) ? window.windowAssignments : [],
       dayTargetCarbs: window.dayTargetCarbs || 0,
       dayPlannedCarbs: window.dayPlannedCarbs || 0,

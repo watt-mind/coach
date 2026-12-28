@@ -3,8 +3,7 @@
 
   definePageMeta({
     layout: 'public',
-    auth: false,
-    startInPage: true
+    auth: false
   })
 
   const { t } = useTranslate('works-with')
@@ -50,8 +49,7 @@
     {
       id: 'nutrition',
       connections: [
-        { name: 'Yazio', logo: '/images/logos/yazio_square.webp', descKey: 'yazio_desc' },
-        { name: 'Fitbit', logo: '/images/logos/fitbit_square.png', descKey: 'fitbit_desc' }
+        { name: 'Yazio', logo: '/images/logos/yazio_square.webp', descKey: 'yazio_desc' }
       ]
     },
     {

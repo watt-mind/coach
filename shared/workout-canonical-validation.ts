@@ -1,9 +1,9 @@
 import type { WorkoutContractIssue } from './structured-workout-contract'
 import { plannedStepReps } from './planned-step-traversal'
+import { normalizeWorkoutSport } from './workout-support-matrix'
 
 /** Bounds for canonical pace, distance, and duration semantics. */
 export const CANONICAL_SEMANTIC_BOUNDS = {
-  minPaceMps: 0.8,
   maxPaceMps: 12,
   minStepDistanceMeters: 1,
   maxStepDistanceMeters: 100_000,
@@ -12,6 +12,14 @@ export const CANONICAL_SEMANTIC_BOUNDS = {
   maxWorkoutDistanceMeters: 500_000,
   maxWorkoutDurationSeconds: 24 * 60 * 60
 } as const
+
+/** Slowest plausible pace: 5:33/100 m in the pool, 20:50/km on a run and 41:40/km on foot. */
+function minPaceMps(workoutType?: string | null): number {
+  const sport = normalizeWorkoutSport(workoutType)
+  if (sport === 'swim') return 0.3
+  if (/walk|hik|snowshoe/i.test(String(workoutType || ''))) return 0.4
+  return 0.8
+}
 
 function finitePositive(value: unknown): number | null {
   const parsed = Number(value)
@@ -36,9 +44,11 @@ function paceMidMps(pace: any): number | null {
 /** Stronger semantic validation beyond structural limits. */
 export function validateCanonicalSemantics(
   structure: any,
+  workoutType?: string | null,
   bounds = CANONICAL_SEMANTIC_BOUNDS
 ): WorkoutContractIssue[] {
   const issues: WorkoutContractIssue[] = []
+  const minPace = minPaceMps(workoutType)
   let totalDuration = 0
   let totalDistance = 0
 
@@ -79,11 +89,11 @@ export function validateCanonicalSemantics(
       }
 
       const paceMps = paceMidMps(step?.pace)
-      if (paceMps !== null && (paceMps < bounds.minPaceMps || paceMps > bounds.maxPaceMps)) {
+      if (paceMps !== null && (paceMps < minPace || paceMps > bounds.maxPaceMps)) {
         issues.push({
           code: 'invalid_pace_value',
           path: `${stepPath}.pace`,
-          message: 'Pace value is outside realistic running/cycling bounds.'
+          message: 'Pace value is outside realistic bounds for this sport.'
         })
       }
     }

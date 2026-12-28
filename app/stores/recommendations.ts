@@ -1,3 +1,4 @@
+import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 import { defineStore } from 'pinia'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 
@@ -17,58 +18,99 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
+  function setTodayWorkouts(data: any[]) {
+    todayWorkouts.value = data.slice().sort((a: any, b: any) => {
+      const getTime = (workout: any) => {
+        if (workout.startTime) return workout.startTime
+        // For completed workouts, extract time from date
+        const date = new Date(workout.date)
+        const h = date.getUTCHours().toString().padStart(2, '0')
+        const m = date.getUTCMinutes().toString().padStart(2, '0')
+        return `${h}:${m}`
+      }
+      return getTime(a).localeCompare(getTime(b))
+    })
+    workoutsFailed.value = false
+    workoutsLoaded.value = true
+  }
+
+  const todayDay = ref<string | null>(null)
+  const todayAthlete = ref<string | null>(null)
+
+  function startDay(day: string, athleteId?: string | null) {
+    const isNewDay =
+      todayDay.value !== null &&
+      (todayDay.value !== day || (todayAthlete.value !== null && todayAthlete.value !== athleteId))
+    todayAthlete.value = athleteId ?? null
+    todayDay.value = day
+    if (!isNewDay) return false
+    workoutRequest++
+    recommendationRequest++
+    loadingWorkout.value = false
+    loading.value = false
+    todayWorkouts.value = []
+    todayRecommendation.value = null
+    workoutsLoaded.value = false
+    workoutsFailed.value = false
+    return true
+  }
+
+  let workoutRequest = 0
   async function fetchTodayWorkout() {
+    const request = ++workoutRequest
     loadingWorkout.value = true
     try {
       const data = (await ($fetch as any)('/api/workouts/planned/today')) as any[]
-      todayWorkouts.value = (data || []).sort((a: any, b: any) => {
-        const getTime = (workout: any) => {
-          if (workout.startTime) return workout.startTime
-          // For completed workouts, extract time from date
-          const date = new Date(workout.date)
-          const h = date.getUTCHours().toString().padStart(2, '0')
-          const m = date.getUTCMinutes().toString().padStart(2, '0')
-          return `${h}:${m}`
-        }
-        return getTime(a).localeCompare(getTime(b))
-      })
-      workoutsFailed.value = false
+      if (request === workoutRequest) setTodayWorkouts(data || [])
     } catch (error) {
+      if (request !== workoutRequest) return
       // What was loaded before stays; a failure must not read as "nothing planned"
       console.error('Failed to fetch today workouts:', error)
       workoutsFailed.value = true
     } finally {
-      loadingWorkout.value = false
-      workoutsLoaded.value = true
+      if (request === workoutRequest) {
+        loadingWorkout.value = false
+        workoutsLoaded.value = true
+      }
     }
   }
 
-  async function fetchTodayRecommendation() {
-    loading.value = true
+  let recommendationRequest = 0
+  async function fetchTodayRecommendation({ background = false } = {}) {
+    const request = ++recommendationRequest
+    loading.value = !background
     try {
       const data = await ($fetch as any)('/api/recommendations/today')
-      todayRecommendation.value = data ?? null
+      if (request === recommendationRequest) todayRecommendation.value = data ?? null
     } catch (error: any) {
+      if (request !== recommendationRequest) return
       if (error?.statusCode === 404) {
         todayRecommendation.value = null
       } else {
         console.error('Error fetching recommendation:', error)
       }
     } finally {
-      loading.value = false
+      if (request === recommendationRequest) loading.value = false
     }
   }
 
-  async function generateTodayRecommendation(userFeedback?: string) {
+  /** `followUpOf` is the run that led to this request; the server takes one request per run. */
+  async function generateTodayRecommendation(userFeedback?: string, followUpOf?: string) {
     if (generating.value) return
 
     generating.value = true
     try {
-      await ($fetch as any)('/api/recommendations/today', {
+      const response = await ($fetch as any)('/api/recommendations/today', {
         method: 'POST',
-        body: { userFeedback }
+        body: { userFeedback, followUpOf }
       })
       refreshRuns()
+      if (response?.duplicate) {
+        // Another tab asked first; its run reports here as well.
+        generating.value = false
+        await fetchTodayRecommendation({ background: true })
+        return
+      }
 
       showDashboardProgressToast(
         toast,
@@ -143,11 +185,20 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   }
 
   // Listeners
-  onTaskCompleted('recommend-today-activity', async (run) => {
-    // Assuming the task output contains the recommendation or we fetch it
-    await fetchTodayRecommendation()
+  async function finishRecommendation(outcome: ReturnType<typeof generationOutcome>) {
     generating.value = false
     currentRecommendationId.value = null
+    await fetchTodayRecommendation()
+    if (outcome === 'skipped') return
+    if (outcome === 'failed') {
+      toast.add({
+        title: t('daily_checkin_generation_failed'),
+        description: t('store_rec_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+      return
+    }
     showDashboardProgressToast(
       toast,
       {
@@ -159,39 +210,36 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       },
       'recommendation.analysis.complete'
     )
-  })
+  }
 
-  onTaskFailed(
-    'recommend-today-activity',
-    async () => {
-      generating.value = false
-      currentRecommendationId.value = null
-      await fetchTodayRecommendation()
+  async function finishWorkout(outcome: ReturnType<typeof generationOutcome>, runId?: string) {
+    generatingAdHoc.value = false
+    if (outcome === 'skipped') return
+    if (outcome === 'failed') {
       toast.add({
-        title: t('daily_checkin_generation_failed'),
-        description: t('store_rec_failed_desc'),
-        color: 'error',
-        icon: 'i-ph-warning-circle-bold'
+        title: t('store_workout_failed'),
+        description: t('store_workout_failed_desc'),
+        color: 'error'
       })
-    },
-    { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED', 'CRASHED', 'SYSTEM_FAILURE'] }
-  )
-
-  onTaskCompleted('generate-ad-hoc-workout', async (run) => {
+      return
+    }
     await fetchTodayWorkout()
-    generatingAdHoc.value = false
+    if (!runId) return
     toast.add({ title: t('store_workout_ready'), color: 'success' })
-    // Auto-generate recommendation for the new workout
-    await generateTodayRecommendation()
+    await generateTodayRecommendation(undefined, runId)
+  }
+  onTaskCompleted('recommend-today-activity', (run) =>
+    finishRecommendation(run.resultUnknown ? 'skipped' : generationOutcome(run.output))
+  )
+  onTaskFailed('recommend-today-activity', () => finishRecommendation('failed'), {
+    statuses: GENERATION_FAILURE_STATUSES
   })
-
-  onTaskFailed('generate-ad-hoc-workout', async (run) => {
-    generatingAdHoc.value = false
-    toast.add({
-      title: t('store_workout_failed'),
-      description: run.error?.message || t('store_workout_failed_desc'),
-      color: 'error'
-    })
+  onTaskCompleted('generate-ad-hoc-workout', (run) =>
+    // Without a stored result it ended long ago, and advice must not be asked for again.
+    finishWorkout(generationOutcome(run.output), run.output === null ? undefined : run.id)
+  )
+  onTaskFailed('generate-ad-hoc-workout', () => finishWorkout('failed'), {
+    statuses: GENERATION_FAILURE_STATUSES
   })
 
   async function acceptRecommendation(id: string) {
@@ -217,6 +265,8 @@ export const useRecommendationStore = defineStore('recommendation', () => {
 
       return true
     } catch (error: any) {
+      if ((error.statusCode ?? error.status) === 409)
+        await Promise.all([fetchTodayRecommendation(), fetchTodayWorkout()])
       toast.add({
         title: t('store_update_failed'),
         description: serverError(error) || t('store_accept_failed_desc'),
@@ -230,6 +280,9 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   return {
     todayRecommendation,
     todayWorkouts,
+    todayDay,
+    todayAthlete,
+    startDay,
     loading,
     loadingWorkout,
     workoutsLoaded,
@@ -237,6 +290,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     generating,
     generatingAdHoc,
     fetchTodayRecommendation,
+    setTodayWorkouts,
     fetchTodayWorkout,
     generateTodayRecommendation,
     generateAdHocWorkout,

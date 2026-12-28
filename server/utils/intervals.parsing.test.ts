@@ -317,4 +317,71 @@ describe('Intervals.icu Parsing Logic', () => {
       expect(result.structuredWorkout!.steps[0].type).toBe('Active')
     })
   })
+
+  it('keeps an imported distance step by distance when its estimated time is a round one', () => {
+    const event = createEvent([{ distance: 2000, duration: 600 }, { duration: 600 }], 'Run')
+    const { steps } = normalizeIntervalsPlannedWorkout(event as any, 'user-1').structuredWorkout!
+    expect(steps.map((step: any) => step.prescribedBy)).toEqual(['distance', undefined])
+  })
+})
+
+describe.each(['typed', 'imported'])('%s swim distances', (source) => {
+  it.each([
+    ['Set 2 400m', 400],
+    ['Set 2 400m', 400],
+    ['Zone 2 400m', 400],
+    ['Zone 2 400m', 400],
+    ['RPE 7 200m', 200],
+    ['RPE 7 200m', 200],
+    ['Descend 1-4 100m', 100],
+    ['Descend 1-4 100m', 100],
+    ['Descend 1–4 100m', 100],
+    ['Échauffement 1 000m', 1000],
+    ['Z2 1 000m', 1000],
+    ['4 100m', 100],
+    ['4 100m', 100],
+    ['4 100m', 100],
+    ['10m 1 000m', 1000],
+    ['10m 1000m', 1000],
+    ['10m 1 000m', 1000],
+    ['10m 1 500m', 1500],
+    ['Drill 2 100m', 100],
+    ['Part 2 100m', 100],
+    ['Teil 2 100m', 100],
+    ['Bloque 2 100m', 100],
+    ['Bloc 2 100m', 100],
+    ['Gyakorlat 2 100m', 100],
+    ['Parte 2 100m', 100],
+    ['セット 2 100m', 100],
+    ['Blok 2 100m', 100],
+    ['Часть 2 100m', 100],
+    ['第 2 100m', 100],
+    ['25 200m', 200],
+    ['Lane 1 100yd', 91.44],
+    ['Série 1 200m', 200],
+    ['RPE 7 200m', 200],
+    ['Descend 1-4 100m', 100],
+    ['Round 2 400m', 400],
+    ['Satz 2 400m', 400],
+    ['Série 2 400m', 400],
+    ['Step 2 800m 90% Pace', 800],
+    ['Lane 4 100yd', 91.44],
+    ['Steady 1 500m', 1500],
+    ['Steady 1 500m', 1500],
+    ['1 500m', 1500],
+    ['2 x 1 500m', 1500]
+  ] as const)('reads %s', (row, distance) => {
+    const description = '- ' + row
+    const steps =
+      source === 'typed'
+        ? WorkoutParser.parseIntervalsICU(description, { workoutType: 'Swim' })
+        : normalizeIntervalsPlannedWorkout(
+            createEvent([], 'Swim', { description }) as any,
+            'athlete'
+          ).structuredWorkout!.steps
+    const step = steps[0]?.steps?.[0] ?? steps[0]
+    if (row.startsWith('10m ')) expect(step?.durationSeconds).toBe(600)
+    expect(step?.distance).toBeCloseTo(distance, 2)
+    if (row.startsWith('RPE')) expect(step.rpe).toBe(7)
+  })
 })

@@ -3,12 +3,17 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
+vi.stubGlobal('readBody', async (event: any) => event.body)
 
 const id = 'retry-once'
 
 vi.mock('../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'retry-once' })
 }))
+vi.mock('../../server/utils/session', () => ({
+  getServerSession: async () => ({ user: { id: 'retry-once' } })
+}))
+vi.mock('../../server/utils/quotas/engine', () => ({ checkQuota: async () => {} }))
 vi.mock('../../server/utils/quotas/http', () => ({ assertQuotaAllowed: async () => {} }))
 vi.mock('../../server/utils/services/chatService', () => ({
   chatService: { validateRoomAccess: async () => {} }
@@ -17,6 +22,7 @@ vi.mock('../../server/utils/services/chatService', () => ({
 const { prisma } = await import('../../server/utils/db')
 const retry = (await import('../../server/api/chat/turns/[id]/retry.post')).default as any
 const resume = (await import('../../server/api/chat/turns/[id]/resume.post')).default as any
+const editMessage = (await import('../../server/api/chat/messages/[id].patch')).default as any
 const click = (turnId = id) => retry({ params: { id: turnId } })
 
 const retries = () =>
@@ -87,3 +93,42 @@ it.each(['Retry first', 'both at once'])(
     expect(answers.map(({ turnId }) => turnId)).toEqual([active[0]!.id, active[0]!.id])
   }
 )
+
+it('hands over what the attempts of a retried message saved when it is edited (CW-1423)', async () => {
+  const log = (turnId: string, toolName: string) =>
+    prisma.chatTurnToolExecution.create({
+      data: {
+        turnId,
+        lineageId: id,
+        toolCallId: toolName,
+        toolName,
+        argsHash: toolName,
+        idempotencyKey: toolName,
+        status: 'COMPLETED',
+        result: { success: true },
+        metadata: { args: {} }
+      }
+    })
+  await prisma.chatParticipant.create({ data: { userId: id, roomId: id } })
+  await log(id, 'log_hydration_intake')
+  const { turnId } = await click()
+  await log(turnId, 'log_nutrition_meal')
+  const { userMessageId } = await prisma.chatTurn.findUniqueOrThrow({ where: { id: turnId } })
+  const edit = () =>
+    editMessage({
+      context: { params: { id: userMessageId } },
+      params: { id: userMessageId },
+      body: { content: 'Edited', regenerateFromEdit: true }
+    })
+
+  await expect(edit()).rejects.toMatchObject({ statusCode: 409 })
+  await prisma.chatTurn.update({ where: { id: turnId }, data: { status: 'COMPLETED' } })
+  await edit()
+
+  expect(await prisma.chatTurn.findUnique({ where: { id: turnId } })).toBeNull()
+  const { metadata } = await prisma.chatMessage.findUniqueOrThrow({ where: { id: userMessageId } })
+  expect((metadata as any).keptChanges.map(({ toolName }: any) => toolName)).toEqual([
+    'log_hydration_intake',
+    'log_nutrition_meal'
+  ])
+})

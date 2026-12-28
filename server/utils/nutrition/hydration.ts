@@ -1,3 +1,12 @@
+import en from '../../../app/i18n/en/nutrition.json' with { type: 'json' }
+import {
+  AMOUNT_PATTERN,
+  AMOUNT_START,
+  findVolumes,
+  parseAmount,
+  volumeOfUnit
+} from '../../../shared/food-portion'
+
 export const PASSIVE_REHYDRATION_START_HOUR = 7
 export const PASSIVE_REHYDRATION_END_HOUR = 21
 export const PASSIVE_REHYDRATION_ML_PER_HOUR = 200
@@ -72,43 +81,365 @@ export function getHydrationAdviceLevel(debtMl: number): HydrationAdviceLevel {
 }
 
 /** Server-side strategy summary fragment for hydration debt. */
-export function getHydrationAdviceSummary(debtMl: number): string | null {
+export function getHydrationAdviceSummary(
+  debtMl: number,
+  text: Record<
+    'strategy_hydration_severe' | 'strategy_hydration_high' | 'strategy_hydration_moderate',
+    string
+  > = en
+): string | null {
   const level = getHydrationAdviceLevel(debtMl)
+  const amount = String(Math.round(debtMl))
   if (level === 'severe') {
-    return ` WARNING: You are carrying a significant fluid debt of ${Math.round(debtMl)}ml. Prioritize rehydration today.`
+    return ` ${text.strategy_hydration_severe.replace('{amount}', amount)}`
   }
   if (level === 'high') {
-    return ' High fluid debt detected. Add 500ml of water to your next two meals to normalize.'
+    return ` ${text.strategy_hydration_high}`
   }
   if (debtMl > 1000) {
-    return ` Moderate fluid debt of ${Math.round(debtMl)}ml. Increase intake today.`
+    return ` ${text.strategy_hydration_moderate.replace('{amount}', amount)}`
   }
   return null
 }
 
-const FLUID_KEYWORDS = [
-  'water',
+/** Matches any of the words (or their plurals) as whole words. */
+export function wordPattern(words: string[]): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})s?(?![\\p{L}\\p{N}])`, 'u')
+}
+
+// The common drinks in the other languages of the app. German joins its words, as in
+// "Mineralwasser"; "Schwein" keeps the wines from being matched that way.
+const COFFEE_TEA = [
   'coffee',
   'espresso',
   'tea',
-  'matcha',
-  'latte',
   'cappuccino',
-  'americano',
-  'juice',
-  'milk',
-  'smoothie',
-  'electrolyte',
-  'sports drink',
-  'drink',
-  'bottle',
-  'flask',
-  'cup',
-  'glass',
-  'sip'
+  'latte',
+  'kaffee',
+  'café',
+  'caffè',
+  // Not the adjectives: "kávés", "kakaós", and "bors" is pepper
+  'kávé(?!s)',
+  'koffie',
+  'кофе',
+  'コーヒー',
+  'アイスコーヒー',
+  '咖啡',
+  'tee',
+  'eistee',
+  'té',
+  'thé',
+  'tè',
+  'thee',
+  'чай',
+  'お茶',
+  '緑茶',
+  '麦茶',
+  '紅茶',
+  '茶',
+  '绿茶',
+  '红茶'
 ]
 
-const OUNCE_TO_ML = 29.5735
+const ALCOHOL = [
+  'beer',
+  'wine',
+  'vodka',
+  'whisky',
+  'whiskey',
+  'gin',
+  'rum',
+  '\\p{L}*bier',
+  'bière',
+  'cerveza',
+  'birra',
+  'sör',
+  'пиво',
+  'ビール',
+  '啤酒',
+  'wein',
+  'rotwein',
+  'weißwein',
+  'weisswein',
+  'glühwein',
+  'vin',
+  'vino',
+  'wijn',
+  'bor(?!s)',
+  'вино',
+  'ワイン',
+  '红酒',
+  '葡萄酒'
+]
+
+const OTHER_LANGUAGE_DRINKS = [
+  // Water
+  '\\p{L}*wasser',
+  'agua',
+  'água',
+  'eau',
+  'víz',
+  'ásványvíz',
+  'acqua',
+  '水',
+  'お水',
+  '矿泉水',
+  '白开水',
+  'вода',
+  // Milk, juice, soft drinks
+  '\\p{L}*milch',
+  'leche',
+  'lait',
+  'tej',
+  'melk',
+  'молоко',
+  '牛乳',
+  '牛奶',
+  '豆浆',
+  '\\p{L}*saft',
+  '\\p{L}*sap',
+  '\\p{L}*melk',
+  // Japanese and Chinese have no spaces between the words of a name
+  '\\p{L}*ジュース',
+  '\\p{L}*ドリンク',
+  '\\p{L}*コーヒー',
+  '\\p{L}*牛乳',
+  '\\p{L}*果汁',
+  '豆乳',
+  '\\p{L}*schorle',
+  'zumo',
+  'jugo',
+  'jus',
+  'narancslé',
+  'almalé',
+  'gyümölcslé',
+  'succo',
+  'сок',
+  'ジュース',
+  '果汁',
+  '橙汁',
+  'limonade',
+  'limonada',
+  'limonata',
+  'limonádé',
+  'лимонад',
+  'refresco',
+  'üdítő',
+  'frisdrank',
+  'kakao',
+  'kakaó(?!s)',
+  'cacao',
+  'какао',
+  // A drink as such
+  'getränk',
+  'bebida',
+  'boisson',
+  'ital',
+  'bevanda',
+  'drank',
+  'напиток',
+  '飲料',
+  '饮料'
+]
+
+export const COFFEE_TEA_WORDS = wordPattern(COFFEE_TEA)
+export const ALCOHOL_WORDS = wordPattern(ALCOHOL)
+
+const BEVERAGE_WORDS = wordPattern([
+  ...COFFEE_TEA,
+  ...ALCOHOL,
+  ...OTHER_LANGUAGE_DRINKS,
+  'water',
+  'americano',
+  'mocha',
+  'macchiato',
+  'frappuccino',
+  'frappe',
+  'cold brew',
+  'chai',
+  'matcha',
+  'rooibos',
+  'kombucha',
+  'kefir',
+  'milk',
+  'milkshake',
+  'shake',
+  'smoothie',
+  'juice',
+  'oj',
+  'lemonade',
+  'horchata',
+  'soda',
+  'cola',
+  'coke',
+  'pepsi',
+  'sprite',
+  'fanta',
+  'ale',
+  'tonic',
+  'seltzer',
+  'drink',
+  'beverage',
+  'electrolyte',
+  'isotonic',
+  'gatorade',
+  'powerade',
+  'liquid iv',
+  'nuun',
+  'red bull',
+  'cocoa',
+  'hot chocolate',
+  'broth',
+  'soup',
+  'lager',
+  'ipa',
+  'stout',
+  'prosecco',
+  'champagne',
+  'cider',
+  'cocktail',
+  'margarita'
+])
+
+// Foods whose name mentions a drink without being one
+const SOLID_FOOD_WORDS = wordPattern([
+  'bar',
+  'cake',
+  'cookie',
+  'biscuit',
+  'candy',
+  'cheese',
+  'chestnut',
+  'bean',
+  'powder',
+  'milk chocolate',
+  'steak',
+  'sauce',
+  'vinegar',
+  'braised',
+  'marinated',
+  'rubbed',
+  'battered',
+  'in water',
+  'in broth',
+  'ice cream',
+  'bread',
+  'dumpling',
+  'cracker',
+  'pudding',
+  'mochi',
+  'nib',
+  'rib',
+  'brat',
+  'chew',
+  'tablet',
+  // The same in the other languages, where the drink is part of a food's name
+  'al agua',
+  'en agua',
+  'au vin',
+  'arroz con leche',
+  'chocolat au lait',
+  'cioccolato al latte',
+  'in wasser',
+  'in rotwein',
+  'im eigenen saft',
+  'chocolat lait',
+  'schokolade',
+  'essig',
+  'reis',
+  'kuchen',
+  'pfannkuchen',
+  'brötchen',
+  'schnitte',
+  '(?<=-)eis',
+  'pulver',
+  'en polvo',
+  'en poudre',
+  'in polvere',
+  'порошок',
+  'ゼリー',
+  '\\d+ ?% (?:cacao|kakao|cocoa)',
+  '(?:cacao|kakao|cocoa) \\d+ ?%'
+])
+
+// "Pan de leche", "Müsli mit Milch": what follows names an ingredient, or what a container holds.
+const INGREDIENT_PATTERN =
+  / (?:(de la |del |della |dello |dell['’]|des |du |de |di |d['’])|(?:mit|met|con|avec|с|al|alla|allo|au|aux|à la|a la) |(?:all|à l)['’])/
+
+const HOLDS_DRINK = wordPattern([
+  'vas(?:o|ito)',
+  'copa',
+  'taza',
+  'botella',
+  'bid[oó]n(?:es)?',
+  'lata',
+  'jarra',
+  'sorbo',
+  'trago',
+  'litr[eoi]',
+  'poco',
+  'verre',
+  'tasse',
+  'bouteille',
+  'canette',
+  'carafe',
+  'gorgée',
+  'bol',
+  'peu',
+  'bicchier[ei]',
+  'tazz(?:a|e|ina|ine)',
+  'bottigli(?:a|e|etta)',
+  'borracc(?:ia|e)',
+  'calic[ei]',
+  'lattin[ae]',
+  'sors[oi]',
+  "po['’]"
+])
+
+// Drinks that are only known as such where their ingredients follow, as in "cafe con leche"
+const MIXED_DRINKS = wordPattern([
+  'cafe',
+  'caffe',
+  'batido',
+  'licuado',
+  'granizado',
+  'infusi[oó]n',
+  'infuso',
+  'tisane',
+  'sirop'
+])
+
+/** "水500mlと": Japanese and Chinese write no space around an amount. */
+const spaceAmounts = (text: string) =>
+  text
+    .replace(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])(?=\d)/gu, '$1 ')
+    .replace(
+      /(?<=\d\s?(?:ml|cl|dl|l|oz))(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/giu,
+      ' '
+    )
+
+/** Whether the name of an item, or a phrase, is about a drink. */
+export function namesDrink(text: string): boolean {
+  // What a drink is made with does not make it solid: "tea with milk powder"
+  const name = spaceAmounts(text)
+    .normalize('NFC')
+    .toLowerCase()
+    .split(/ with /)[0]!
+  return isDrinkName(name)
+}
+
+function isDrinkName(name: string): boolean {
+  const ingredient = INGREDIENT_PATTERN.exec(name)
+  if (ingredient) {
+    const head = name.slice(0, ingredient.index)
+    const isPortion =
+      ingredient[1] && (HOLDS_DRINK.test(head) || isBareAmount(head) || findVolumes(head).length)
+    if (isPortion) return isDrinkName(name.slice(ingredient.index + ingredient[0].length))
+    if (MIXED_DRINKS.test(head)) return true
+    name = head
+  }
+  return !SOLID_FOOD_WORDS.test(name) && BEVERAGE_WORDS.test(name)
+}
 
 const WORD_NUMBERS: Record<string, number> = {
   one: 1,
@@ -124,13 +455,14 @@ function parseCount(raw?: string): number {
   if (!raw) return 1
   const word = WORD_NUMBERS[raw]
   if (word) return word
-  const digits = Number(raw)
-  if (!Number.isFinite(digits) || digits < 1) return 1
+  const digits = parseAmount(raw) ?? 0
+  if (!(digits > 0)) return 1
   // Guard against a stray year or quantity in grams being read as a drink count.
-  return Math.min(12, Math.floor(digits))
+  return Math.min(12, digits)
 }
 
-function inferContainerMl(container: string): number {
+/** The usual volume of a container such as a cup; 0 for any other word. */
+export function inferContainerMl(container: string): number {
   const normalized = container.toLowerCase()
   if (normalized.includes('large')) return 500
   if (normalized.includes('medium')) return 350
@@ -154,10 +486,10 @@ export function estimateDrinkMl(item: {
   const [, count = '', unit = ''] = text
     .trim()
     .toLowerCase()
-    .match(/^([\d.,]*)\s*(.*)$/)!
+    .match(new RegExp(`^(${AMOUNT_PATTERN})?\\s*(.*)$`, 'u'))!
   const metric = /^(dl|cl)\b/.exec(unit)
   if (metric && count) {
-    return Math.round(Number(count.replace(',', '.')) * (metric[1] === 'dl' ? 100 : 10)) || 250
+    return Math.round((parseAmount(count) ?? 0) * (metric[1] === 'dl' ? 100 : 10)) || 250
   }
   // The amount of any other unit, such as grams of powder, is no number of servings.
   const containerMl = inferContainerMl(unit)
@@ -165,56 +497,73 @@ export function estimateDrinkMl(item: {
   return (containerMl || 250) * parseCount(count || String(item.amount ?? ''))
 }
 
-const EXPLICIT_VOLUME_PATTERN =
-  /(\d+(?:\.\d+)?)\s*(ml|milliliters?|millilitres?|l|liters?|litres?|oz|fl\s?oz)\b/gi
-
 // A leading count is common ("2 bottles", "three glasses") and was previously dropped, so a
 // round of drinks logged as one phrase counted as a single container.
-const CONTAINER_PATTERN =
-  /\b(\d+|one|two|three|four|five|six)?\s*(large|medium|small)?\s*(bottles?|glass(?:es)?|cups?|flasks?)\b/gi
+const CONTAINER_PATTERN = new RegExp(
+  String.raw`${AMOUNT_START}(${AMOUNT_PATTERN}|one|two|three|four|five|six)?\s*(large|medium|small)?\s*(bottles?|glass(?:es)?|cups?|flasks?)\b`,
+  'giu'
+)
+
+const CONTAINER_WORDS = wordPattern(['bottle', 'flask', 'cup', 'glass', 'glasses', 'sip'])
+
+// Words that can stand beside an amount without naming what it is an amount of
+const AMOUNT_WORDS = new Set(
+  (
+    'a an the of my i had drank just another about x large medium small ' +
+    'one two three four five six bottle bottles glass glasses cup cups flask flasks sip sips ' +
+    'fl'
+  ).split(' ')
+)
+
+const isBareAmount = (text: string) =>
+  (text.match(/\p{L}+/gu) ?? []).every(
+    (word) => AMOUNT_WORDS.has(word) || volumeOfUnit(word) !== null
+  )
 
 // Separators that mark genuinely distinct drink entries rather than one drink described
 // twice, e.g. "500ml + a glass of water" is two separate drinks. Explicit-volume vs.
 // container-estimate double counting ("a 500ml bottle of water") is only a risk *within*
 // one of these segments/clauses, so double-count suppression is scoped per segment instead
-// of across the whole message.
-const DRINK_SEPARATOR_PATTERN = /\s*(?:\+|,|;|\n|\band\b|\bthen\b)\s*/
+// of across the whole message. A comma between two digits is a decimal comma.
+const DRINK_SEPARATOR_PATTERN = /\s*(?:\+|(?<!\d),|,(?!\d)|;|\n|\band\b|\bthen\b)\s*/
 
 export function extractFluidIntakeMl(text: string): number {
   if (!text || typeof text !== 'string') return 0
-  const lower = text.toLowerCase()
-  const hasFluidKeyword = FLUID_KEYWORDS.some((keyword) => lower.includes(keyword))
-  if (!hasFluidKeyword) return 0
+  const lower = spaceAmounts(text).toLowerCase()
+  const segments = lower.split(DRINK_SEPARATOR_PATTERN).filter(Boolean)
+  if (
+    !segments.flatMap((segment) => segment.split(' with ')).some(namesDrink) &&
+    !CONTAINER_WORDS.test(lower)
+  )
+    return 0
+
+  // "1 cup" and "8 oz" are also how food is measured
+  const onlyDrinks = segments.every((segment) => namesDrink(segment) || isBareAmount(segment))
 
   let totalMl = 0
-  for (const segment of lower.split(DRINK_SEPARATOR_PATTERN)) {
-    if (!segment) continue
-
-    let segmentMl = 0
-    let hasExplicitVolume = false
-    for (const match of Array.from(segment.matchAll(EXPLICIT_VOLUME_PATTERN))) {
-      const value = Number(match[1] || 0)
-      const unit = (match[2] || '').toLowerCase()
-      if (!value) continue
-      hasExplicitVolume = true
-      if (unit === 'ml' || unit.startsWith('millil')) segmentMl += value
-      else if (unit === 'l' || unit.startsWith('liter') || unit.startsWith('litre'))
-        segmentMl += value * 1000
-      else segmentMl += value * OUNCE_TO_ML
-    }
+  for (const entry of segments) {
+    // Food can come with a drink: "steak with a glass of wine"
+    const [food, ...sides] = entry.split(' with ')
+    const isFoodFirst =
+      !namesDrink(food!) &&
+      !isBareAmount(food!) &&
+      findVolumes(food!).every((volume) => volume.onlyForDrinks)
+    const segment = isFoodFirst && sides.length ? sides.join(' with ') : entry
+    const isDrink = namesDrink(segment) || (onlyDrinks && isBareAmount(segment))
+    const volumes = findVolumes(segment)
 
     // If this segment already gave an explicit volume ("500ml bottle"), don't also add a
     // container estimate for the same drink (which would double count).
-    if (!hasExplicitVolume) {
+    if (volumes.length) {
+      for (const volume of volumes) {
+        if (isDrink || !volume.onlyForDrinks) totalMl += volume.ml
+      }
+    } else if (isDrink) {
       for (const match of Array.from(segment.matchAll(CONTAINER_PATTERN))) {
         const descriptor = `${match[2] || ''} ${match[3] || ''}`.trim()
-        const perContainerMl = inferContainerMl(descriptor)
-        if (!perContainerMl) continue
-        segmentMl += perContainerMl * parseCount(match[1])
+        totalMl += inferContainerMl(descriptor) * parseCount(match[1])
       }
     }
-
-    totalMl += segmentMl
   }
 
   return Math.round(totalMl)

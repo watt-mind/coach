@@ -65,6 +65,20 @@ export function coachDefaultText<T extends string | null | undefined>(
   return text && isDefault(key, text) ? translate(key) : text
 }
 
+const ACCOUNT_STEP_IDS = new Set(['coach-start-step-account', 'coach-join-step-account'])
+
+/**
+ * The untouched default step that asks to create an account, which is left out for a signed-in
+ * visitor. A step the coach rewrote is their own text and stays.
+ */
+export function isDefaultAccountStep(step: { id: string; title: string; description?: string }) {
+  return (
+    ACCOUNT_STEP_IDS.has(step.id) &&
+    isDefault(toKey(step.id, 'title'), step.title) &&
+    isDefault(toKey(step.id, 'description'), step.description || '')
+  )
+}
+
 /** Bullets have no id, so a default one is recognised wherever it stands in the list. */
 export function coachDefaultBullet(translate: (key: string) => string, text: string) {
   const index = startPage.noCommitmentBullets.findIndex((_, position) =>

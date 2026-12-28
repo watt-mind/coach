@@ -9,6 +9,7 @@
         <WorkoutTemplatePreview
           :template="template"
           :user-ftp="userFtp"
+          :sport-settings="sportSettings"
           :loading="loading"
           :generating="generating"
           @view="$emit('view')"
@@ -76,10 +77,14 @@
 
   const template = ref<any>(null)
   const userFtp = ref<number | undefined>(undefined)
+  const sportSettings = ref<any>(null)
   const loading = ref(false)
   const generating = ref(false)
 
+  let request = 0
   async function fetchTemplate(id: string) {
+    const current = ++request
+    template.value = null
     loading.value = true
     try {
       const data: any = await $fetch<any, string & {}>(`/api/library/workouts/${id}`, {
@@ -87,12 +92,14 @@
           scope: props.templateOwnerScope
         }
       })
+      if (current !== request) return
       template.value = data.template
       userFtp.value = data.userFtp
+      sportSettings.value = data.sportSettings
     } catch (error) {
       console.error('Failed to fetch template', error)
     } finally {
-      loading.value = false
+      if (current === request) loading.value = false
     }
   }
 
@@ -102,6 +109,8 @@
       if (newId) {
         fetchTemplate(newId)
       } else {
+        request++
+        loading.value = false
         template.value = null
       }
     }

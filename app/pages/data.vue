@@ -199,12 +199,34 @@
           </div>
 
           <div v-else-if="fitnessData.length === 0" class="p-8 text-center text-toned">
-            {{
-              tr(
-                'data_fitness_empty',
-                'No fitness data found. Connect WHOOP and sync data to get started.'
-              )
-            }}
+            <template v-if="hasWellnessSource">
+              <p>
+                {{
+                  tr(
+                    'data_fitness_empty_connected',
+                    'No fitness data yet. Your connected apps have not delivered any so far.'
+                  )
+                }}
+              </p>
+              <UButton
+                class="mt-3"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :loading="integrationStore.syncingData"
+                @click="() => integrationStore.syncAllData()"
+              >
+                {{ tr('header_sync_data', 'Sync data') }}
+              </UButton>
+            </template>
+            <template v-else>
+              {{
+                tr(
+                  'data_fitness_empty',
+                  'No fitness data found. Connect WHOOP and sync data to get started.'
+                )
+              }}
+            </template>
           </div>
 
           <div
@@ -255,7 +277,7 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
-                      v-if="data.recoveryScore"
+                      v-if="data.recoveryScore != null"
                       :class="getRecoveryScoreClass(data.recoveryScore)"
                     >
                       {{ data.recoveryScore }}%
@@ -387,7 +409,7 @@
                     {{ workout.durationSec ? formatDuration(workout.durationSec) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.tss ? Math.round(workout.tss) : '-' }}
+                    {{ workout.tss != null ? Math.round(workout.tss) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -400,7 +422,9 @@
                       {{
                         workout.completed
                           ? tr('data_status_completed', 'Completed')
-                          : tr('data_status_planned', 'Planned')
+                          : workout.completionStatus === 'SKIPPED'
+                            ? tr('today_skipped', 'Skipped')
+                            : tr('data_status_planned', 'Planned')
                       }}
                     </span>
                   </td>
@@ -508,7 +532,11 @@
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
-                    {{ event.elevation ? formatNumber(event.elevation) + ' m' : '-' }}
+                    {{
+                      event.elevation
+                        ? formatElevation(event.elevation, userStore.profile?.distanceUnits)
+                        : '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ event.terrain ? terrainLabel(event.terrain) : '-' }}
@@ -557,7 +585,7 @@
                 "
               >
                 <span v-if="analyzingWorkouts">{{ tr('data_analyzing', 'Analyzing...') }}</span>
-                <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
+                <span v-else>{{ tr('data_analyze_last', 'Analyze next 10') }}</span>
               </UButton>
             </div>
           </div>
@@ -630,7 +658,7 @@
                   "
                 >
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
-                    {{ formatDate(workout.date) }}
+                    {{ formatDate(workout.date, timezone) }}
                   </td>
                   <td class="min-w-44 px-4 py-3 text-sm text-highlighted">
                     <button
@@ -699,7 +727,7 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(workout.source)">
-                      {{ getWorkoutCredit(workout) }}
+                      {{ getWorkoutCredit(workout, tWorkout) }}
                     </span>
                   </td>
                 </tr>
@@ -756,7 +784,7 @@
                 "
               >
                 <span v-if="analyzingNutrition">{{ tr('data_analyzing', 'Analyzing...') }}</span>
-                <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
+                <span v-else>{{ tr('data_analyze_last', 'Analyze next 10') }}</span>
               </UButton>
             </div>
           </div>
@@ -766,12 +794,34 @@
           </div>
 
           <div v-else-if="nutritionData.length === 0" class="p-8 text-center text-toned">
-            {{
-              tr(
-                'data_nutrition_empty',
-                'No nutrition data found. Connect Yazio and sync data to get started.'
-              )
-            }}
+            <template v-if="hasNutritionSource">
+              <p>
+                {{
+                  tr(
+                    'data_nutrition_empty_connected',
+                    'No nutrition data yet. Your connected apps have not delivered any so far.'
+                  )
+                }}
+              </p>
+              <UButton
+                class="mt-3"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :loading="integrationStore.syncingData"
+                @click="() => integrationStore.syncAllData()"
+              >
+                {{ tr('header_sync_data', 'Sync data') }}
+              </UButton>
+            </template>
+            <template v-else>
+              {{
+                tr(
+                  'data_nutrition_empty',
+                  'No nutrition data found. Connect Yazio and sync data to get started.'
+                )
+              }}
+            </template>
           </div>
 
           <div
@@ -929,14 +979,17 @@
 
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import { eventTypeLabel } from '~/utils/event-labels'
 
   const { activityTypeLabel } = useEnumLabel()
 
   const { errorText } = useServerMessage()
+  const { timezone } = useFormat()
 
   const { t } = useTranslate('dashboard')
   const { t: te } = useTranslate('events')
+  const { t: tWorkout } = useTranslate('workout')
   const tolgee = useTolgee()
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback
@@ -964,9 +1017,27 @@
 
   const toast = useToast()
   const userStore = useUserStore()
+  const integrationStore = useIntegrationStore()
+
+  // A connected source changes what an empty table should say.
+  function hasSource(providers: string[], scope: string) {
+    return Boolean(
+      integrationStore.integrationStatus?.integrations?.some((integration) =>
+        integration.isOAuthApp
+          ? integration.scopes?.includes(scope)
+          : providers.includes(integration.provider)
+      )
+    )
+  }
+  const hasWellnessSource = computed(() =>
+    hasSource(
+      ['intervals', 'whoop', 'garmin', 'oura', 'fitbit', 'polar', 'withings', 'ultrahuman'],
+      'health:write'
+    )
+  )
+  const hasNutritionSource = computed(() => hasSource(['yazio', 'fitbit'], 'nutrition:write'))
+
   const loading = ref(true)
-  const analyzingWorkouts = ref(false)
-  const analyzingNutrition = ref(false)
 
   const dataSummary = ref({
     workouts: 0,
@@ -1020,6 +1091,42 @@
     return getWorkoutSourceLabel({ source })
   }
 
+  /** Has a value in one of the columns of the fitness table. */
+  function hasFitnessData(day: any) {
+    return [
+      day.hrv,
+      day.restingHr,
+      day.recoveryScore,
+      day.sleepScore,
+      day.sleepHours,
+      day.spO2
+    ].some((value) => value != null)
+  }
+
+  /** The page itself, or the last one when the list became shorter meanwhile. */
+  function existingPage(page: number, total: number, itemsPerPage: number) {
+    return Math.min(page, Math.max(1, Math.ceil(total / itemsPerPage)))
+  }
+
+  // GET /api/wellness refuses more than 3660 days.
+  const MAX_WELLNESS_RANGE_MS = 3650 * 24 * 60 * 60 * 1000
+
+  // The summary and the fitness table share one request for the whole history, in the reduced form:
+  // years of complete days are megabytes.
+  let wellnessRequest: Promise<any> | null = null
+  function fetchAllWellness() {
+    wellnessRequest ??= $fetch<any, string & {}>('/api/wellness', {
+      query: { allTime: true, compact: true }
+    })
+      // Without an id: a weight that was moved to a day without a record
+      .then((days: any[]) => days.filter((day) => day.id && hasFitnessData(day)))
+      .catch((error: unknown) => {
+        wellnessRequest = null
+        throw error
+      })
+    return wellnessRequest
+  }
+
   // Fetch data summary
   async function fetchDataSummary() {
     try {
@@ -1028,7 +1135,7 @@
           console.error('Workouts error:', e)
           return { count: 0 }
         }),
-        $fetch<any, string & {}>('/api/wellness').catch((e: unknown) => {
+        fetchAllWellness().catch((e: unknown) => {
           console.error('Wellness error:', e)
           return []
         }),
@@ -1036,16 +1143,18 @@
           console.error('Planned workouts error:', e)
           return []
         }),
-        $fetch<any, string & {}>('/api/nutrition').catch((e: unknown) => {
+        $fetch<any, string & {}>('/api/nutrition', {
+          query: { limit: 1, includeTotal: true }
+        }).catch((e: unknown) => {
           console.error('Nutrition error:', e)
-          return { count: 0, nutrition: [] }
+          return { total: 0, nutrition: [] }
         })
       ])
 
       dataSummary.value.workouts = workouts?.count || 0
       dataSummary.value.wellness = Array.isArray(wellness) ? wellness.length : 0
       dataSummary.value.plannedWorkouts = Array.isArray(planned) ? planned.length : 0
-      dataSummary.value.nutrition = (nutrition as any)?.count || 0
+      dataSummary.value.nutrition = (nutrition as any)?.total || 0
     } catch (error) {
       console.error('Error fetching data summary:', error)
     }
@@ -1058,6 +1167,7 @@
       // Fetch total count
       const { count } = await $fetch<any, string & {}>('/api/workouts/count')
       workoutsTotalItems.value = count
+      workoutsPage.value = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
 
       // Fetch current page
       const offset = (workoutsPage.value - 1) * workoutsItemsPerPage
@@ -1080,6 +1190,11 @@
     try {
       const planned = await $fetch<any, string & {}>('/api/planned-workouts')
       plannedWorkoutsTotalItems.value = planned.length
+      plannedWorkoutsPage.value = existingPage(
+        plannedWorkoutsPage.value,
+        planned.length,
+        plannedWorkoutsItemsPerPage
+      )
       const start = (plannedWorkoutsPage.value - 1) * plannedWorkoutsItemsPerPage
       const end = start + plannedWorkoutsItemsPerPage
       plannedWorkouts.value = planned.slice(start, end)
@@ -1097,32 +1212,42 @@
     }
   }
 
+  /** The complete days of the shown ones, newest first, in ranges that the API accepts. */
+  async function fetchCompleteWellness(shown: any[]) {
+    const ranges: Array<{ startDate: string; endDate: string }> = []
+    for (const { date } of shown) {
+      const range = ranges.at(-1)
+      if (range && Date.parse(range.endDate) - Date.parse(date) <= MAX_WELLNESS_RANGE_MS) {
+        range.startDate = date
+      } else {
+        ranges.push({ startDate: date, endDate: date })
+      }
+    }
+    const days = await Promise.all(
+      ranges.map((query) => $fetch<any, string & {}>('/api/wellness', { query }))
+    )
+    return days.flat()
+  }
+
   // Fetch fitness data
   async function fetchFitnessData() {
+    const page = fitnessPage.value
     try {
-      const wellness = await $fetch<any, string & {}>('/api/wellness', {
-        query: { limit: 90 }
-      })
-
-      // Filter records that have at least some data (not all nulls)
-      const withData = wellness.filter(
-        (w: any) =>
-          w.hrv !== null ||
-          w.restingHr !== null ||
-          w.recoveryScore !== null ||
-          w.sleepScore !== null ||
-          w.sleepHours !== null
-      )
+      const wellness = await fetchAllWellness()
 
       // Sort by date descending
-      const sorted = withData.sort(
+      const sorted = [...wellness].sort(
         (a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()
       )
 
       fitnessTotalItems.value = sorted.length
-      const start = (fitnessPage.value - 1) * fitnessItemsPerPage
-      const end = start + fitnessItemsPerPage
-      fitnessData.value = sorted.slice(start, end)
+      const start = (page - 1) * fitnessItemsPerPage
+      const shown = sorted.slice(start, start + fitnessItemsPerPage)
+      const complete = await fetchCompleteWellness(shown)
+      // Another page was chosen meanwhile
+      if (page !== fitnessPage.value) return
+      const completeById = new Map(complete.map((day: any) => [day.id, day]))
+      fitnessData.value = shown.map((day: any) => completeById.get(day.id) ?? day)
     } catch (error) {
       console.error('Error fetching fitness data:', error)
     }
@@ -1130,27 +1255,39 @@
 
   // Fetch nutrition data
   async function fetchNutritionData() {
+    const page = nutritionPage.value
     try {
-      const response: any = await $fetch<any, string & {}>('/api/nutrition')
-      const allNutrition = response.nutrition || []
-      nutritionTotalItems.value = allNutrition.length
-      const start = (nutritionPage.value - 1) * nutritionItemsPerPage
-      const end = start + nutritionItemsPerPage
-      nutritionData.value = allNutrition.slice(start, end)
+      const response: any = await $fetch<any, string & {}>('/api/nutrition', {
+        query: {
+          limit: nutritionItemsPerPage,
+          offset: (page - 1) * nutritionItemsPerPage,
+          includeTotal: true
+        }
+      })
+      if (page !== nutritionPage.value) return
+      nutritionTotalItems.value = response.total || 0
+      const lastPage = existingPage(page, nutritionTotalItems.value, nutritionItemsPerPage)
+      if (lastPage < page) {
+        nutritionPage.value = lastPage
+        return fetchNutritionData()
+      }
+      nutritionData.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition data:', error)
+      if (page !== nutritionPage.value) return
       nutritionData.value = []
     }
   }
 
   // Utility functions
-  function formatDate(date: string | Date) {
+  /** Days are stored as UTC midnight; a completed workout is a moment and needs the athlete's zone. */
+  function formatDate(date: string | Date, timeZone = 'UTC') {
     const locale = tolgee.value.getLanguage() || 'en'
     return new Date(date).toLocaleDateString(locale, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-      timeZone: 'UTC'
+      timeZone
     })
   }
 
@@ -1230,13 +1367,36 @@
     return `${baseClass} bg-error/10 text-error`
   }
 
+  function announceAnalyses({ failure }: { failure?: { error?: any } }) {
+    if (!failure) return
+    toast.add({
+      title: tr('data_analysis_failed_title', 'Analysis Failed'),
+      description: failure.error?.message,
+      color: 'error',
+      icon: 'i-ph-warning-circle-bold'
+    })
+  }
+
+  const { isRunning: analyzingWorkouts, start: startWorkoutsAnalyses } = useAnalysisBatch(
+    'analyze-workout',
+    { refresh: fetchRecentWorkouts, announce: announceAnalyses }
+  )
+  const { isRunning: analyzingNutrition, start: startNutritionAnalyses } = useAnalysisBatch(
+    'analyze-nutrition',
+    { refresh: fetchNutritionData, announce: announceAnalyses }
+  )
+
   // Analyze all workouts
   async function analyzeAllWorkouts() {
-    analyzingWorkouts.value = true
     try {
-      const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
-        method: 'POST'
-      })
+      const response = await startWorkoutsAnalyses(() =>
+        $fetch<any, string & {}>('/api/workouts/analyze-all', { method: 'POST' })
+      )
+      if (!response.triggered) {
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: tWorkout.value(key), color, icon })
+        return
+      }
 
       toast.add({
         title: tr('data_analysis_started', 'Analysis Started'),
@@ -1245,10 +1405,7 @@
         icon: 'i-ph-check-circle-bold'
       })
 
-      // Refresh the workouts list after a short delay
-      setTimeout(async () => {
-        await fetchRecentWorkouts()
-      }, 2000)
+      await fetchRecentWorkouts()
     } catch (error: any) {
       toast.add({
         title: tr('data_analysis_failed_title', 'Analysis Failed'),
@@ -1257,18 +1414,20 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
-    } finally {
-      analyzingWorkouts.value = false
     }
   }
 
   // Analyze all nutrition records
   async function analyzeAllNutrition() {
-    analyzingNutrition.value = true
     try {
-      const response: any = await $fetch<any, string & {}>('/api/nutrition/analyze-all', {
-        method: 'POST'
-      })
+      const response = await startNutritionAnalyses(() =>
+        $fetch<any, string & {}>('/api/nutrition/analyze-all', { method: 'POST' })
+      )
+      if (!response.triggered) {
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: tWorkout.value(key), color, icon })
+        return
+      }
 
       toast.add({
         title: tr('data_analysis_started', 'Analysis Started'),
@@ -1277,10 +1436,7 @@
         icon: 'i-ph-check-circle-bold'
       })
 
-      // Refresh the nutrition list after a short delay
-      setTimeout(async () => {
-        await fetchNutritionData()
-      }, 2000)
+      await fetchNutritionData()
     } catch (error: any) {
       toast.add({
         title: tr('data_analysis_failed_title', 'Analysis Failed'),
@@ -1289,8 +1445,6 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
-    } finally {
-      analyzingNutrition.value = false
     }
   }
 
@@ -1323,8 +1477,15 @@
     }
   }
 
+  const { onTaskCompleted } = useUserRunsState()
+  onTaskCompleted('ingest-all', async () => {
+    wellnessRequest = null
+    await Promise.all([fetchDataSummary(), fetchFitnessData(), fetchNutritionData()])
+  })
+
   // Load data on mount
   onMounted(async () => {
+    void integrationStore.fetchStatus()
     await fetchDataSummary()
     await fetchRecentWorkouts()
     await fetchFitnessData()

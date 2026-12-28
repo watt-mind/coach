@@ -1,10 +1,74 @@
+import { DEFAULT_TIMEZONE, getStartOfDayUTC, getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
+import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
+import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
+import {
+  areImpossibleZones,
+  impossibleSportSettings,
+  isLthrAboveMaxHr
+} from '../../../shared/sport-setting-ranges'
+import { isImpossibleThresholdPace } from '../../../shared/threshold-pace-plausibility'
+import {
+  BODY_RANGE_ERRORS,
+  LTHR_ABOVE_MAX_HR_ERROR,
+  SPORT_SETTING_ERRORS,
+  THRESHOLD_PACE_ERROR,
+  ZONE_BOUNDS_ERROR
+} from '../body-range-errors'
+import { sameZones } from '../sport-zone-update'
+
+/** A value that must not be saved; the message is for the athlete. */
+export class ProfileInputError extends Error {}
+
+function assertInRange(entry: Record<string, any>, stored: any) {
+  const [field] = impossibleSportSettings(entry, stored)
+  if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+}
+
+/** Zones sent back with their stored limits are left alone, like the other old values. */
+function assertPossibleZones(entry: Record<string, any>, stored: any) {
+  for (const key of ['powerZones', 'hrZones', 'paceZones']) {
+    const zones = entry[key]
+    if (zones && !sameZones(zones, stored?.[key]) && areImpossibleZones(zones)) {
+      throw new ProfileInputError(ZONE_BOUNDS_ERROR)
+    }
+  }
+}
+
+function assertLthrBelowMaxHr(entry: Record<string, any>, stored: any) {
+  if (isLthrAboveMaxHr(entry, stored)) throw new ProfileInputError(LTHR_ABOVE_MAX_HR_ERROR)
+}
+
+/** Refuses thresholds that cannot be right; `stored` are the athlete's sport profiles. */
+export function assertPossibleSportSettings(settings: any[], stored: any[]) {
+  for (const setting of settings) {
+    const before = stored.find((other) =>
+      setting.id
+        ? other.id === setting.id
+        : setting.externalId &&
+          other.externalId === setting.externalId &&
+          other.source === setting.source
+    )
+    assertInRange(setting, before)
+    assertLthrBelowMaxHr(setting, before)
+    assertPossibleZones(setting, before)
+
+    // Forms send the stored pace back, sometimes rounded
+    const { thresholdPace } = setting
+    const isSamePace = Math.abs(thresholdPace - (before?.thresholdPace ?? 0)) < 0.001
+    const types = setting.types ?? before?.types
+    const profile = { isDefault: before?.isDefault, types, thresholdPace }
+    if (!isSamePace && isImpossibleThresholdPace(profile)) {
+      throw new ProfileInputError(THRESHOLD_PACE_ERROR)
+    }
+  }
+}
 
 type ProfileUpdate = {
   /** Kilograms, whatever unit the athlete prefers. */
@@ -24,29 +88,76 @@ export const profileUpdateService = {
    * Saves profile values the athlete entered, in Settings or through a chat tool, with everything
    * that depends on them: history, the Default sport profile, zones, goals, fueling, measurements.
    */
-  async updateProfile(userId: string, update: ProfileUpdate) {
+  async updateProfile(
+    userId: string,
+    update: ProfileUpdate,
+    /** The athlete names the weight they have today, so it counts also when it is the stored one. */
+    { isWeighIn = false }: { isWeighIn?: boolean } = {}
+  ) {
     const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
     // Stored as whole centimetres. The database would cut off the fraction of converted inches.
     if (fields.height != null) fields.height = Math.round(fields.height)
-    const currentUser = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        weight: true,
-        height: true
-      }
-    })
+    const entered = { ftp, maxHr, lthr, restingHr }
+    const hasThresholds = Object.values(entered).some((value) => value != null)
+    const [currentUser, defaultProfile] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          weight: true,
+          height: true,
+          dob: true,
+          ftp: true,
+          maxHr: true,
+          lthr: true,
+          restingHr: true,
+          language: true,
+          timezone: true,
+          weightSourceMode: true
+        }
+      }),
+      hasThresholds ? sportSettingsRepository.getDefault(userId) : null
+    ])
 
-    // A weight sent back unchanged is no new measurement
+    if (fields.name !== undefined && !fields.name) {
+      if (currentUser?.name?.trim()) throw new ProfileInputError('Enter your name.')
+      // An account that never had a name can save the rest
+      delete fields.name
+    }
+
+    // A weight sent back unchanged by a form is no new measurement
     const weightChanged =
       weight !== undefined &&
-      (weight === null ? null : roundToTwoDecimals(weight)) !== currentUser?.weight
+      ((isWeighIn && weight !== null) ||
+        (weight === null ? null : roundToTwoDecimals(weight)) !== currentUser?.weight)
+    const heightChanged = fields.height !== undefined && fields.height !== currentUser?.height
 
-    // This also handles goal syncing and zone recalculation
-    await athleteMetricsService.updateMetrics(
-      userId,
-      { ftp, weight: weightChanged ? weight : undefined, maxHr, lthr, restingHr },
-      { weightUpdateSource: 'manual' }
+    // Checked before anything is saved
+    if (weightChanged && isOutOfRange('weight', weight)) {
+      throw new ProfileInputError(BODY_RANGE_ERRORS.weight)
+    }
+    if (heightChanged && isOutOfRange('height', fields.height)) {
+      throw new ProfileInputError(BODY_RANGE_ERRORS.height)
+    }
+
+    // Clients show the values of the Default sport profile where it has them, and send them back
+    const shown: Record<string, any> = Object.fromEntries(
+      (Object.keys(entered) as (keyof typeof entered)[]).map((field) => [
+        field,
+        defaultProfile?.[field] || currentUser?.[field]
+      ])
     )
+    const changed = Object.entries(entered).filter(([field, value]) => value !== shown[field])
+    assertInRange(Object.fromEntries(changed), currentUser)
+    assertLthrBelowMaxHr(entered, shown)
+
+    if (typeof fields.dob === 'string' && fields.dob) {
+      const birthDate = fields.dob.slice(0, 10)
+      const isChanged = birthDate !== currentUser?.dob?.toISOString().slice(0, 10)
+      if (isChanged && !isPossibleBirthDate(birthDate, new Date().toISOString().slice(0, 10))) {
+        throw new ProfileInputError(BODY_RANGE_ERRORS.dob)
+      }
+    }
 
     if (Object.keys(fields).length > 0) {
       const data: Record<string, any> = { ...fields }
@@ -59,25 +170,84 @@ export const profileUpdateService = {
           : null
       }
 
-      await userRepository.update(userId, data)
+      const save = () => userRepository.update(userId, data)
+      // Locking or unlocking the profile weight can change the weight in use
+      if (
+        data.weightSourceMode !== undefined &&
+        data.weightSourceMode !== currentUser?.weightSourceMode
+      ) {
+        await athleteMetricsService.withFuelingFollowingWeight(userId, save)
+      } else {
+        await save()
+      }
+
+      // Cached explanations are written in one language and are not stored by it
+      if (data.language !== undefined && data.language !== currentUser?.language) {
+        await scoreTrendExplanationRepository.expireAll(userId)
+      }
     }
 
     const measurementWrites: Promise<unknown>[] = []
-    if (weightChanged) {
+    // Saying the same weight twice on one day is one weigh-in, unless another came in between
+    const lastToday =
+      isWeighIn &&
+      weight != null &&
+      (await prisma.bodyMeasurementEntry.findFirst({
+        where: {
+          userId,
+          metricKey: 'weight',
+          isDeleted: false,
+          recordedAt: { gte: getStartOfDayUTC(currentUser?.timezone || DEFAULT_TIMEZONE) }
+        },
+        orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }],
+        select: { value: true }
+      }))
+    const isRecordedToday = lastToday && lastToday.value === roundToTwoDecimals(weight!)
+    if (weightChanged && !isRecordedToday) {
       measurementWrites.push(bodyMeasurementService.recordProfileMetrics(userId, { weight }))
     }
-    if (fields.height !== undefined && fields.height !== currentUser?.height) {
+    if (heightChanged) {
       measurementWrites.push(
         bodyMeasurementService.recordProfileMetrics(userId, { height: fields.height })
       )
     }
     await Promise.all(measurementWrites)
+
+    // Last, because the fueling plans it recalculates read the measurements and fields above.
+    // This also handles goal syncing and zone recalculation.
+    await athleteMetricsService.updateMetrics(
+      userId,
+      {
+        ftp,
+        ...(weightChanged && typeof fields.timezone === 'string'
+          ? { date: getUserLocalDate(fields.timezone) }
+          : {}),
+        weight: weightChanged ? weight : undefined,
+        maxHr,
+        lthr,
+        restingHr
+      },
+      { weightUpdateSource: 'manual' }
+    )
+
+    // Stored meal windows are instants, placed in the zone the athlete had then
+    const timezoneChanged =
+      fields.timezone !== undefined &&
+      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
+    // A changed weight or FTP had updateMetrics recalculate the same days, in the new zone
+    const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
+    if (timezoneChanged && !isRecalculated) {
+      await athleteMetricsService.updateFuelingPlans(userId, true)
+    }
   },
 
-  /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */
-  async updateSportSettings(userId: string, settings: any[]) {
+  /** Saves sport profiles the athlete edited or deleted, and follows up on changed thresholds. */
+  async updateSportSettings(userId: string, settings: any[], deletedIds: string[] = []) {
     const stored = await sportSettingsRepository.getByUserId(userId)
+    assertPossibleSportSettings(settings, stored)
     const updated = await sportSettingsRepository.upsertSettings(userId, settings)
+    // After the upsert, so that a deletion wins over a stale entry in the list
+    if (deletedIds.length > 0) await sportSettingsRepository.deleteSettings(userId, deletedIds)
     await athleteMetricsService.applySportThresholdChanges(userId, stored, settings)
     return updated
   }

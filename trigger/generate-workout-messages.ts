@@ -12,7 +12,11 @@ import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { publishActivityEvent } from '../server/utils/activity-realtime'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
+import { requeuePendingPublication } from '../server/utils/planned-workout-manual-structure-edit'
+import { isPlannedWorkoutSyncEnabled } from '../server/utils/planned-workout-service'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { withIndoorFtp } from '../shared/indoor-ftp'
+import { computeStructuredWorkoutDurationSec } from '../server/utils/structured-workout-persistence'
 import { resolveWorkoutTargeting } from './utils/workout-targeting'
 
 const messageGenerationSchema = {
@@ -36,6 +40,18 @@ const messageGenerationSchema = {
     }
   },
   required: ['messages']
+}
+
+/** The messages that can be shown: with a text, at a time within the workout. */
+function usableMessages(messages: unknown, workoutSec: number) {
+  if (!Array.isArray(messages)) return []
+  return messages.filter(
+    (message) =>
+      typeof message?.text === 'string' &&
+      message.text.trim() !== '' &&
+      message.timestamp >= 0 &&
+      (!workoutSec || message.timestamp <= workoutSec)
+  )
 }
 
 export const generateWorkoutMessagesTask = task({
@@ -63,7 +79,7 @@ export const generateWorkoutMessagesTask = task({
       entityId: plannedWorkoutId,
       operation: 'generate_workout_messages',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.ctx?.attempt?.number
+      attempt: context
     })
     try {
       if (!isQuotaCounted) await checkQuota(workout.userId, 'generate_workout_messages')
@@ -119,15 +135,21 @@ export const generateWorkoutMessagesTask = task({
       }
     )
 
-    // Merge messages into existing structure
-    const updatedStructure = {
-      ...structure,
-      messages: result.messages
-    }
+    const messages = usableMessages(
+      result.messages,
+      Math.max(
+        workout.durationSec || 0,
+        computeStructuredWorkoutDurationSec(structure, workout.type || undefined)
+      )
+    )
+    if (messages.length === 0) throw new Error('The AI returned no usable workout messages')
 
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    // Merge messages into existing structure
+    const updatedStructure = { ...structure, messages }
+
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type
     )
     const { targetPolicy } = resolveWorkoutTargeting(sportSettings)
     const write = await writeCanonicalPlannedWorkoutStructure({
@@ -136,21 +158,28 @@ export const generateWorkoutMessagesTask = task({
       source: 'MANUAL_EDIT',
       structure: updatedStructure,
       zoneProfileSnapshot: structure.zoneProfileSnapshot,
-      syncStatus: workout.syncStatus,
       allowDiagnostics: true,
+      // The athlete may have changed the numbers of the session while the model was working.
+      messagesOnly: true,
       refs: {
         ftp: Number(sportSettings?.ftp || 0),
         lthr: Number(sportSettings?.lthr || 0),
         maxHr: Number(sportSettings?.maxHr || 0),
         thresholdPace: Number(sportSettings?.thresholdPace || 0)
       },
-      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-      preservePlannedDuration: workout.durationSec,
-      // Messages change no load, and the athlete may have set it by hand.
-      ...(workout.tss != null ? { extra: { tss: workout.tss } } : {})
+      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
     })
     // A new attempt writes messages for the changed steps.
     if (write.stale) throw new Error('The workout changed while its messages were generated')
+
+    // The queue drops a publication of an older revision, such as a move that still waits there.
+    if (
+      write.workout &&
+      !['LOCAL_ONLY', 'SYNCED'].includes(write.previousSyncStatus ?? '') &&
+      (await isPlannedWorkoutSyncEnabled(workout.userId))
+    ) {
+      await requeuePendingPublication(workout.userId, plannedWorkoutId, write.workout)
+    }
 
     const updatedWorkout = await prisma.plannedWorkout.findUnique({
       where: { id: plannedWorkoutId }
@@ -164,6 +193,6 @@ export const generateWorkoutMessagesTask = task({
       reason: 'updated'
     })
 
-    return { success: true, count: result.messages.length }
+    return { success: true, count: messages.length }
   }
 })

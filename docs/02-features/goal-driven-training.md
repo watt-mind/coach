@@ -73,11 +73,10 @@ The system utilizes Google Gemini (in background tasks) for two-stage generation
 
 ## 4. Dynamic Adaptation
 
-The system is designed to handle the "Chaos of Life" via the **Adaptation Wizard**:
+- **Recalculate week** (`RECALCULATE_WEEK` in `trigger/adapt-training-plan.ts`), started by the athlete.
+- **Plan proposals** (`PlanProposal`): every morning `trigger/plan-proposals.ts` checks for a missed key session, a logged illness or injury, and a week far below the plan. The rules in `server/utils/plan-proposal-rules.ts` are fixed and use no AI. The proposal is a card on Today; nothing changes until the athlete accepts it, and they can undo it for 24 hours (`server/utils/plan-proposals.ts`).
 
-- **Push Forward**: Shifting the remaining schedule if a week is missed.
-- **Recalculate**: Adjusting the intensity of the remaining block based on recent performance or fatigue.
-- **Mark Sick**: Inserting rest periods and adjusting the ramp rate for the return to training.
+Pushing the whole schedule forward is not built.
 
 ## 5. External Integrations
 

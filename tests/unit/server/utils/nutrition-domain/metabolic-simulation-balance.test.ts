@@ -244,6 +244,43 @@ describe('one simulated day (CW-1290)', () => {
     expect(Math.abs(drained(first) + drained(second) - drained(whole))).toBeLessThanOrEqual(2)
   })
 
+  it('gives a planned recovery meal after midnight up for the logged one', () => {
+    const at = '2026-07-23T02:00:00Z'
+    const recovery = { type: 'POST_WORKOUT', windowKey: 'POST_WORKOUT#1', startTime: at }
+    const first = run('2026-07-22', {
+      fuelingPlan: { windows: [{ ...recovery, endTime: '2026-07-23T03:00:00Z', targetCarbs: 80 }] }
+    })
+    const recoveries = (record: object) =>
+      run('2026-07-23', record, [], { carryOver: first.carryOver })
+        .points.filter((p) => p.time === '02:00')
+        .map((p) => p.event)
+    const logged = (extra: object) => ({ snacks: [{ name: 'Shake', logged_at: at, ...extra }] })
+
+    expect(first.carryOver.meals).toHaveLength(1)
+    expect(recoveries({})).toEqual(['Assumed POST_WORKOUT'])
+    expect(recoveries(logged({ carbs: 80, calories: 400 }))).toEqual(['Shake'])
+    expect(recoveries(logged({ carbs: 0, fluidMl: 300 }))[0]).toContain('Assumed POST_WORKOUT')
+  })
+
+  it('counts the hours of a ride after midnight as exercise for the fluid debt', () => {
+    const night = {
+      type: 'Ride',
+      date: '2026-07-22T21:00:00Z',
+      durationSec: 5 * 3600,
+      intensity: 0.75
+    }
+    const first = run('2026-07-22', {}, [night])
+    const { points } = run('2026-07-23', {}, [], {
+      carryOver: first.carryOver,
+      startingFluidDeficit: 2000
+    })
+    const debt = (time: string) => points.find((p) => p.time === time)!.fluidDeficit
+    const sweat = first.carryOver.workouts[0]!.drainFluidPerInterval * 8
+
+    expect(Math.abs(debt('02:00') - 2000 - sweat)).toBeLessThan(10)
+    expect(debt('03:00')).toBeLessThan(debt('02:00') - 90)
+  })
+
   it('digests a late meal on into the next day, without losing or repeating any of it', () => {
     const late = run('2026-07-22', {
       dinner: [{ name: 'Pasta', carbs: 120, calories: 480, logged_at: '2026-07-22T23:30:00Z' }]
@@ -364,5 +401,110 @@ describe('a day total next to logged items (CW-1331)', () => {
 
   it('takes a total without items as the whole day, however small', () => {
     expect(carbsOf({ calories: 200, carbs: 45 })).toBe(45)
+  })
+})
+
+describe('planned meals (CW-1391)', () => {
+  const planned = (type: string, hour: string, macros: object) => ({
+    type,
+    slotName: type,
+    windowKey: `${type}#${hour}`,
+    startTime: `${DATE}T${hour}:00:00Z`,
+    endTime: `${DATE}T${hour}:30:00Z`,
+    ...macros
+  })
+  const day = (windows: object[], now = `${DATE}T00:00:00Z`) =>
+    simulateEnergyDay(
+      { date: DATE, carbsGoal: 200, proteinGoal: 100, fatGoal: 60, fuelingPlan: { windows } },
+      [],
+      settings,
+      TIMEZONE,
+      undefined,
+      { startingGlycogenPercentage: 50, startingFluidDeficit: 5000, now: new Date(now) }
+    ).points
+  const last = (points: ReturnType<typeof day>) => points.at(-1)!
+  const lunch = { targetCarbs: 60, targetProtein: 40, targetFat: 20 }
+
+  it('credits the energy of all macros', () => {
+    const carbsOnly = day([planned('DAILY_BASE', '12', { targetCarbs: 60 })])
+    const whole = day([planned('DAILY_BASE', '12', lunch)])
+
+    // 40 g protein and 20 g fat
+    expect(Math.abs(last(whole).kcalBalance - last(carbsOnly).kcalBalance - 340)).toBeLessThan(3)
+    expect(last(whole).carbBalance).toBe(last(carbsOnly).carbBalance)
+  })
+
+  it('counts a meal without carbohydrate and invents no others beside it', () => {
+    const points = day([planned('DAILY_BASE', '12', { ...lunch, targetCarbs: 0 })])
+    const none = day([planned('DAILY_BASE', '12', { targetCarbs: 0 })])
+
+    expect(points.filter((p) => p.eventType === 'meal')).toHaveLength(1)
+    expect(none.filter((p) => p.eventType === 'meal')).toHaveLength(0)
+    expect(Math.abs(last(points).kcalBalance - last(none).kcalBalance - 340)).toBeLessThan(3)
+  })
+
+  it('hydrates with coffee as much as the log says', () => {
+    const debt = (name: string) =>
+      timeline(
+        {
+          snacks: [{ name, amount: 500, unit: 'ml', calories: 5, logged_at: `${DATE}T02:00:00Z` }]
+        },
+        [],
+        { startingFluidDeficit: 5000 }
+      ).find((p) => p.time === '03:00')!.fluidDeficit
+
+    expect(debt('Coffee') - debt('Water')).toBe(50)
+  })
+
+  it('spreads an imported total over the meals, not over a window without carbohydrate', () => {
+    const { points } = simulateEnergyDay(
+      {
+        date: DATE,
+        carbsGoal: 200,
+        carbs: 250,
+        calories: 2000,
+        breakfast: [{ name: 'Oats', carbs: 50, calories: 300, logged_at: `${DATE}T08:00:00Z` }],
+        fuelingPlan: {
+          windows: [
+            { ...planned('DAILY_BASE', '08', { targetCarbs: 60 }), slotName: 'Breakfast' },
+            planned('INTRA_WORKOUT', '15', { targetCarbs: 0, targetFluid: 700 })
+          ]
+        }
+      },
+      [],
+      settings,
+      TIMEZONE,
+      undefined,
+      { startingGlycogenPercentage: 50, now: new Date(`${DATE}T23:59:00Z`) }
+    )
+    const total = points.filter((p) => String(p.event).includes('Logged total'))
+    expect(total.map((p) => p.time)).toEqual(['08:00'])
+  })
+})
+
+describe('a fueling window that asks for fluid alone (CW-1423)', () => {
+  const window = {
+    type: 'INTRA_WORKOUT',
+    windowKey: 'INTRA_WORKOUT#1.1',
+    startTime: `${DATE}T10:00:00Z`,
+    endTime: `${DATE}T11:00:00Z`,
+    targetCarbs: 0,
+    targetFluid: 500
+  }
+  const drunk = (ml?: number) =>
+    timeline({
+      fuelingPlan: { windows: [window] },
+      ...(ml && {
+        snacks: [
+          { name: 'Water', entryType: 'HYDRATION', water_ml: ml, logged_at: `${DATE}T10:30:00Z` }
+        ]
+      })
+    }).reduce((sum, point) => sum + (point.eventFluid || 0), 0)
+
+  it('assumes only the fluid that was not logged', () => {
+    const planned = drunk()
+    expect(planned).toBeGreaterThan(50)
+    expect(drunk(50)).toBe(planned)
+    expect(drunk(500)).toBe(500)
   })
 })

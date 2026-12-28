@@ -1,6 +1,11 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { formatUserDate, buildZonedDateTimeFromUtcDate, getUserLocalDate } from '../date'
+import {
+  formatDateUTC,
+  formatUserDate,
+  buildZonedDateTimeFromUtcDate,
+  getUserLocalDate
+} from '../date'
 import { prisma } from '../db'
 
 export const timeTools = (userId: string, timezone: string) => ({
@@ -22,11 +27,14 @@ export const timeTools = (userId: string, timezone: string) => ({
 
       // Check for current planned workout
       const todayDate = getUserLocalDate(timezone, now)
+      // A session is at most a day long, so one that runs over midnight began yesterday.
+      const yesterdayDate = new Date(todayDate.getTime() - 24 * 60 * 60 * 1000)
       const plannedWorkouts = await prisma.plannedWorkout.findMany({
         where: {
           userId,
-          date: todayDate,
-          completed: false
+          date: { gte: yesterdayDate, lte: todayDate },
+          completed: false,
+          completionStatus: { not: 'SKIPPED' }
         },
         select: {
           id: true,
@@ -35,18 +43,19 @@ export const timeTools = (userId: string, timezone: string) => ({
           startTime: true,
           durationSec: true,
           type: true
-        }
+        },
+        orderBy: [{ date: 'desc' }, { startTime: 'desc' }]
       })
 
       let activeWorkout = null
       for (const workout of plannedWorkouts) {
-        if (!workout.startTime) continue
+        if (!workout.startTime || workout.type === 'Rest') continue
 
         const start = buildZonedDateTimeFromUtcDate(workout.date, workout.startTime, timezone)
-        const durationMs = (workout.durationSec || 3600) * 1000
+        const durationMs = (workout.durationSec ?? 3600) * 1000
         const end = new Date(start.getTime() + durationMs)
 
-        if (now >= start && now <= end) {
+        if (now >= start && now < end) {
           activeWorkout = {
             id: workout.id,
             title: workout.title,

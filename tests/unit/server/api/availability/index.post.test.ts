@@ -9,7 +9,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/repositories/availabilityRepository', () => ({
-  availabilityRepository: { updateSchedule: vi.fn() }
+  availabilityRepository: { updateSchedule: vi.fn(), getFullSchedule: vi.fn(async () => []) }
 }))
 
 let handler: any
@@ -31,6 +31,11 @@ describe('POST /api/availability', () => {
     ['a weekday out of range', [{ dayOfWeek: 7 }]],
     ['a missing weekday', [{ morning: true }]],
     ['a non-boolean flag', [{ dayOfWeek: 1, morning: 'yes' }]],
+    [
+      'a session without a duration',
+      [{ dayOfWeek: 1, slots: [{ startTime: '07:00', duration: 0 }] }]
+    ],
+    ['a session without a time', [{ dayOfWeek: 1, slots: [{ startTime: '', duration: 60 }] }]],
     ['a non-array', { dayOfWeek: 1 }]
   ])('rejects %s without touching the saved schedule', async (_name, availability) => {
     await expect(save(availability)).rejects.toMatchObject({ statusCode: 400 })
@@ -56,6 +61,18 @@ describe('POST /api/availability', () => {
     expect(userId).toBe('user-1')
     expect(days[0]).toMatchObject({ dayOfWeek: 1, slots, notes: null })
     expect(days[0]).not.toHaveProperty('userId')
+  })
+
+  it('takes back a session that was saved before it needed a duration', async () => {
+    const old = { name: 'Ride', startTime: '07:00', duration: 0, activityTypes: [] as string[] }
+    vi.mocked(availabilityRepository.getFullSchedule).mockResolvedValue([
+      { dayOfWeek: 1, slots: [old] }
+    ] as any)
+
+    // The mobile app sends every day it keeps, with the chosen sports added
+    const kept = { dayOfWeek: 1, slots: [{ ...old, activityTypes: ['Ride'] }] }
+    await expect(save([kept])).resolves.toEqual({ success: true, count: 1 })
+    await expect(save([{ ...kept, dayOfWeek: 2 }])).rejects.toMatchObject({ statusCode: 400 })
   })
 
   it('clears the schedule when the list is empty', async () => {

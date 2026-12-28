@@ -1,3 +1,4 @@
+import { refuseWrite } from './ai-tools/write-refusal'
 import { prisma } from './db'
 import {
   createIntervalsPlannedWorkout,
@@ -6,10 +7,7 @@ import {
   isIntervalsEventId,
   normalizeIntervalsSportType
 } from './intervals'
-import {
-  removeReplacedPlannedWorkoutsFromIntervals,
-  intervalsPublishTarget
-} from './intervals-sync'
+import { linkCreatedEvent, removeReplacedPlannedWorkoutsFromIntervals } from './intervals-sync'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -20,6 +18,7 @@ import {
   buildStructurePublishFields
 } from './planned-workout-structure-sync'
 import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
+import { importedCategory } from './planned-workout-sync-payload'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import {
   appendPublishStalenessWarning,
@@ -74,7 +73,10 @@ function buildIntervalsPayload(
     title: string
     description?: string | null
     type?: string | null
+    externalId?: string | null
+    category?: string | null
     durationSec?: number | null
+    distanceMeters?: number | null
     tss?: number | null
     managedBy?: string | null
   },
@@ -87,8 +89,10 @@ function buildIntervalsPayload(
     title: workout.title,
     description: cleanIntervalsDescription(workout.description || ''),
     type: intervalsType,
+    category: importedCategory(workout),
     // Only a missing duration gets the default: an explicit zero stays zero
     durationSec: workout.durationSec ?? 3600,
+    distanceMeters: workout.distanceMeters ?? undefined,
     tss: workout.tss ?? undefined,
     workout_doc: workoutDoc,
     managedBy: workout.managedBy
@@ -121,10 +125,7 @@ async function markIntervalsPublishSuccess(
 
   // A new event and the record that Coach Watts created it are saved in one write.
   if (created) {
-    await prisma.plannedWorkout.update({
-      where: { id: workoutId, userId },
-      data: { externalId, publishTargets: intervalsPublishTarget(workoutId, externalId) }
-    })
+    await linkCreatedEvent({ id: workoutId, userId }, externalId)
   }
 
   let isLatest = true
@@ -193,7 +194,11 @@ export async function publishPlannedWorkoutToIntervals(
     )
   } catch (error) {
     if (!(error instanceof PublishLockBusyError)) throw error
-    return { success: false, code: 'publish_in_progress', error: error.message }
+    return refuseWrite<PublishPlannedWorkoutToIntervalsFailure>({
+      success: false,
+      code: 'publish_in_progress',
+      error: error.message
+    })
   }
 }
 
@@ -202,16 +207,19 @@ async function publishSavedWorkout(
   workoutId: string,
   attempt = 1
 ): Promise<PublishPlannedWorkoutToIntervalsResult> {
+  // A later attempt can fail these checks after an earlier revision was published.
+  const blocked = (result: PublishPlannedWorkoutToIntervalsFailure) =>
+    attempt === 1 ? refuseWrite(result) : result
   const precondition = await loadPlannedWorkoutPublishContext(userId, workoutId)
   if (!precondition.ok) {
-    return {
+    return blocked({
       success: false,
       code: precondition.code,
       error: precondition.error,
       ...(precondition.settings_staleness
         ? { settings_staleness: precondition.settings_staleness }
         : {})
-    }
+    })
   }
 
   const { workout, sportSettings, settingsStaleness } = precondition.context
@@ -220,11 +228,11 @@ async function publishSavedWorkout(
     where: { userId, provider: 'intervals' }
   })
   if (!integration) {
-    return {
+    return blocked({
       success: false,
       code: 'no_integration',
       error: 'Intervals.icu integration not found'
-    }
+    })
   }
 
   const provider = 'intervals'
@@ -249,13 +257,13 @@ async function publishSavedWorkout(
       })
     }
   } catch (error: any) {
-    return {
+    return blocked({
       success: false,
       code: 'export_blocked',
       error: error?.message || 'Workout cannot be exported to Intervals.icu.',
       diagnostics: error?.data?.issues || error?.data?.diagnostics,
       settings_staleness: settingsStaleness.stale ? settingsStaleness : undefined
-    }
+    })
   }
 
   const payload = buildIntervalsPayload(workout, workoutDoc)

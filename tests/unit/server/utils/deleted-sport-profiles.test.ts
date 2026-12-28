@@ -6,12 +6,20 @@ import {
   withoutDeletedSportProfiles
 } from '../../../../server/utils/deleted-sport-profiles'
 
-vi.mock('../../../../server/utils/db', () => ({
-  prisma: {
-    sportSettings: { findMany: vi.fn(), deleteMany: vi.fn() },
-    integration: { findUnique: vi.fn(), update: vi.fn() }
+vi.mock('../../../../server/utils/db', () => {
+  const integration = { findUnique: vi.fn(), update: vi.fn() }
+  // The locked row holds what `findUnique` is set to return
+  const $queryRaw = async () => [await integration.findUnique()].filter(Boolean)
+  return {
+    prisma: {
+      sportSettings: { findMany: vi.fn(), deleteMany: vi.fn() },
+      user: { update: vi.fn() },
+      integration,
+      $transaction: async (run: any) =>
+        Array.isArray(run) ? Promise.all(run) : run({ $queryRaw, integration })
+    }
   }
-}))
+})
 
 describe('deleted Intervals.icu sport profiles', () => {
   beforeEach(() => vi.resetAllMocks())

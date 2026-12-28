@@ -31,10 +31,12 @@ vi.mock('../../../../../../server/utils/task-dispatcher', () => ({
 }))
 vi.mock('../../../../../../server/utils/db', () => {
   const prisma = {
+    $queryRaw: async () => [],
     $transaction: async (run: any) => run(prisma),
     syncQueue: { createMany: mocks.queueMany },
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },
     trainingWeek: { findMany: mocks.findWeeks },
+    event: { findMany: async () => [{ externalId: '900' }] },
     integration: { findUnique: mocks.findIntegration, findFirst: mocks.findIntegration },
     plannedWorkout: {
       findMany: mocks.findMany,
@@ -60,6 +62,9 @@ const future = async () =>
   (await import('../../../../../../server/api/plans/workouts/future.delete')).default
 const orphaned = async () =>
   (await import('../../../../../../server/api/plans/workouts/orphaned.delete')).default
+
+/** The races that ending a plan leaves on the calendar. */
+const isNoRace = expect.objectContaining({ externalId: { notIn: ['900'] } })
 
 describe('clear schedule endpoints', () => {
   beforeEach(() => {
@@ -269,14 +274,34 @@ describe('clear schedule endpoints', () => {
         id: { in: ['old', 'local'] },
         managedBy: 'COACH_WATTS',
         OR: [
-          { trainingWeekId: null },
+          { trainingWeekId: null, date: { not: expect.any(Date) } },
           { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
         ],
-        AND: [NOT_COMPLETED]
+        AND: [NOT_COMPLETED, isNoRace]
       }
     })
     expect(result).toMatchObject({ localCount: 2, pendingCount: 1 })
     expect(mocks.dispatch).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it("keeps today's recommendation when the day turns during the scan of orphans", async () => {
+    vi.setSystemTime(new Date('2026-03-10T23:59:00Z'))
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany.mockResolvedValue([])
+    mocks.fetchRemote.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2026-03-11T00:01:00Z'))
+      return []
+    })
+
+    await (
+      await orphaned()
+    )({} as any)
+
+    const { where } = mocks.findMany.mock.calls.at(-1)![0]
+    expect(where.OR[0]).toEqual({
+      trainingWeekId: null,
+      date: { not: new Date('2026-03-11T00:00:00Z') }
+    })
   })
 
   it("keeps the athlete's own and completed workouts that the scan of orphans finds", async () => {
@@ -321,9 +346,30 @@ describe('clear schedule endpoints', () => {
 
     expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual([222])
     expect(mocks.deleteMany.mock.calls.map((call) => call[0].where)).toEqual([
-      expect.objectContaining({ managedBy: 'COACH_WATTS', ...NOT_COMPLETED }),
       expect.objectContaining({ managedBy: 'COACH_WATTS', ...NOT_COMPLETED })
     ])
+  })
+
+  it('leaves a workout moved to today whose event still has the old date', async () => {
+    mocks.deleteRemote.mockReset().mockResolvedValue(undefined)
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany
+      .mockResolvedValueOnce([]) // after today
+      .mockResolvedValueOnce([
+        published('moved', '111'),
+        published('target', 'ai_gen_1', { publishTargets: [{ externalId: '222' }] })
+      ])
+    mocks.fetchRemote.mockResolvedValue(
+      [111, 222, 333].map((id) => ({ id, description: '[CoachWatts]' }))
+    )
+
+    await (
+      await future()
+    )({} as any)
+
+    expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual([333])
+    // Only the one for workouts after today.
+    expect(mocks.deleteMany).toHaveBeenCalledTimes(1)
   })
 
   it('never selects the workouts of saved plan templates', async () => {
@@ -343,6 +389,15 @@ describe('clear schedule endpoints', () => {
     )({} as any)
     const planOrphans = mocks.findMany.mock.calls[0]![0].where.OR[1]
     expect(planOrphans.trainingWeek).toEqual(notTemplate)
+  })
+
+  it('keeps the races that an ended plan left behind (CW-1479)', async () => {
+    mocks.findMany.mockClear()
+    await (
+      await orphaned()
+    )({} as any)
+    const orphanReads = mocks.findMany.mock.calls.slice(0, 2).map(([query]) => query.where.AND)
+    expect(orphanReads).toEqual(Array(2).fill([NOT_COMPLETED, isNoRace]))
   })
 
   it("uses the athlete's local day for orphans without a plan", async () => {

@@ -463,3 +463,29 @@ describe('transformHistoryToCoreMessages', () => {
     expect((toolMessage!.content as any[])[0].toolName).toBe('log_meal')
   })
 })
+
+describe('a tool result with a type of its own', () => {
+  it('stays a JSON value', async () => {
+    const workout = { type: 'Run', title: 'Easy run' }
+    const result = await transformHistoryToCoreMessages([
+      {
+        id: '1',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-get_planned_workout_details',
+            toolCallId: 'call-1',
+            state: 'output-available',
+            input: {},
+            output: workout
+          }
+        ]
+      }
+    ])
+
+    expect(result.find((message) => message.role === 'tool')!.content[0].output).toEqual({
+      type: 'json',
+      value: workout
+    })
+  })
+})

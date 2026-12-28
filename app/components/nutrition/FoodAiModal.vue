@@ -1,13 +1,5 @@
 <template>
-  <UModal
-    v-model:open="isOpen"
-    :title="t('ai_logger_title')"
-    :ui="{
-      content: 'z-[9999]',
-      overlay: 'z-[9998]'
-    }"
-    :description="t('ai_logger_desc')"
-  >
+  <UModal v-model:open="isOpen" :title="t('ai_logger_title')" :description="t('ai_logger_desc')">
     <template #body>
       <div class="space-y-4">
         <UTextarea
@@ -29,6 +21,7 @@
             size="xs"
             color="neutral"
             variant="soft"
+            @update:model-value="mealChosen = true"
           />
         </div>
 
@@ -83,6 +76,8 @@
       windowType?: string
       item?: string | null
       mealType?: string
+      /** Opened from a meal, so `mealType` is the athlete's choice and not a default */
+      mealChosen?: boolean
     } | null
   }>()
 
@@ -93,10 +88,19 @@
   const query = ref('')
   const error = ref<string | null>(null)
   const mealType = ref('breakfast')
+  const mealChosen = ref(false)
+  // Sending the same entry again after a lost answer must not log it twice
+  let entryId = ''
+  // Counts the openings, so that a late answer leaves the dialog opened after it alone
+  let session = 0
+  const toast = useToast()
 
   watch(isOpen, (newValue) => {
     if (newValue) {
+      session++
+      loading.value = false
       error.value = null
+      mealChosen.value = props.initialContext?.mealChosen ?? false
       if (props.initialContext) {
         mealType.value = props.initialContext.mealType || 'breakfast'
         if (props.initialContext.targetCarbs) {
@@ -115,6 +119,14 @@
     }
   })
 
+  watch(
+    [isOpen, query, mealType, mealChosen],
+    () => {
+      entryId = crypto.randomUUID()
+    },
+    { flush: 'sync' }
+  )
+
   const mealTypes = computed(() => [
     { label: t.value('meal_breakfast'), value: 'breakfast' },
     { label: t.value('meal_lunch'), value: 'lunch' },
@@ -126,30 +138,38 @@
     if (!query.value.trim()) return
     loading.value = true
     error.value = null
+    const submitted = session
+    const isSameDialog = () => session === submitted
+    const fail = (message: string) => {
+      if (isSameDialog() && isOpen.value) error.value = message
+      else toast.add({ title: t.value('save_failed'), description: message, color: 'error' })
+    }
 
     try {
       const res = await ($fetch as any)(`/api/nutrition/${props.nutritionId || props.date}/log`, {
         method: 'POST',
         body: {
           query: query.value,
-          mealType: mealType.value
+          mealType: mealType.value,
+          mealChosen: mealChosen.value,
+          entryId
         }
       })
 
       if (res.success) {
-        isOpen.value = false
+        if (isSameDialog()) isOpen.value = false
         emit('updated')
       } else {
-        error.value = res.message || t.value('ai_parse_error')
+        fail(res.message || t.value('ai_parse_error'))
       }
     } catch (e: any) {
       if ((e?.statusCode ?? e?.status) === 429) {
         await showQuotaPaywall({ operation: 'nutrition_log', reason: 'quota_exceeded' })
         return
       }
-      error.value = serverError(e) || t.value('ai_coach_error')
+      fail(serverError(e) || t.value('ai_coach_error'))
     } finally {
-      loading.value = false
+      if (isSameDialog()) loading.value = false
     }
   }
 </script>

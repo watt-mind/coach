@@ -17,6 +17,8 @@
   const props = withDefaults(
     defineProps<{
       modelValue: string
+      /** Attachments stay with the room they were added in. */
+      roomId?: string
       error?: any
       disabled?: boolean
       queuedCount?: number
@@ -24,6 +26,7 @@
       mobileEnterBehavior?: 'newline' | 'send'
     }>(),
     {
+      roomId: '',
       error: undefined,
       disabled: false,
       queuedCount: 0,
@@ -34,6 +37,8 @@
 
   const emit = defineEmits<{
     (e: 'update:modelValue', value: string): void
+    /** Dictated text of a room that is no longer open. */
+    (e: 'dictated', roomId: string, text: string): void
     (e: 'submit', payload: { text: string; attachments: ChatAttachment[] }, event?: Event): void
   }>()
 
@@ -43,8 +48,17 @@
   const videoInputRef = ref<HTMLInputElement | null>(null)
   const webcamVideoRef = ref<HTMLVideoElement | null>(null)
   const audioChunks = ref<Blob[]>([])
-  const attachments = ref<ChatAttachment[]>([])
-  const uploadingCount = ref(0)
+  const attachmentsByRoom = ref<Record<string, ChatAttachment[]>>({})
+  const attachments = computed({
+    get: () => attachmentsByRoom.value[props.roomId] ?? [],
+    set: (value) => {
+      attachmentsByRoom.value[props.roomId] = value
+    }
+  })
+  const MAX_ATTACHMENTS = 4
+  const uploadsByRoom = ref<Record<string, number>>({})
+  const uploadingCount = computed(() => uploadsByRoom.value[props.roomId] ?? 0)
+  let recordingRoomId = ''
   const isRecording = ref(false)
   const isTranscribing = ref(false)
   const recordingElapsedMs = ref(0)
@@ -70,10 +84,44 @@
   let webcamRecordingInterval: ReturnType<typeof setInterval> | null = null
   let webcamRecordingStopTimeout: ReturnType<typeof setTimeout> | null = null
 
+  /** The first files that still fit into the message, with a notice about the rest. */
+  const limitAttachments = <T,>(files: T[], taken = 0) => {
+    const free = Math.max(0, MAX_ATTACHMENTS - taken)
+    if (files.length > free) {
+      toast.add({
+        title: t.value('input_error_too_many_files'),
+        description: t.value('input_error_too_many_files_desc', { max: MAX_ATTACHMENTS }),
+        color: 'warning'
+      })
+    }
+    return files.slice(0, free)
+  }
+
+  let firstRoomId = ''
+  // What was added before the first room was open belongs to that room.
+  watch(
+    () => props.roomId,
+    (next, previous) => {
+      if (previous || !next) return
+      attachmentsByRoom.value[next] = limitAttachments([
+        ...(attachmentsByRoom.value[next] ?? []),
+        ...(attachmentsByRoom.value[''] ?? [])
+      ])
+      uploadsByRoom.value[next] = (uploadsByRoom.value[next] ?? 0) + (uploadsByRoom.value[''] ?? 0)
+      attachmentsByRoom.value[''] = []
+      uploadsByRoom.value[''] = 0
+      firstRoomId = next
+    },
+    { flush: 'sync' }
+  )
+  const roomOf = (startedIn: string) => startedIn || firstRoomId
+
   const composerDisabled = computed(
     () =>
       props.disabled || uploadingCount.value > 0 || isTranscribing.value || isOpeningWebcam.value
   )
+  // Without a room nobody takes the message, but it can be written already.
+  const sendDisabled = computed(() => composerDisabled.value || !props.roomId)
   const hasTextContent = computed(() => !!props.modelValue.trim())
   const hasAttachmentOnlyMessage = computed(
     () => !hasTextContent.value && attachments.value.length > 0
@@ -289,8 +337,20 @@
       })
     }
 
-    for (const file of supportedFiles.slice(0, 4)) {
-      uploadingCount.value += 1
+    const startedIn = props.roomId
+    const countUpload = (change: number) => {
+      const room = roomOf(startedIn)
+      uploadsByRoom.value[room] = Math.max(0, (uploadsByRoom.value[room] ?? 0) + change)
+    }
+
+    const room = roomOf(startedIn)
+    const accepted = limitAttachments(
+      supportedFiles,
+      (attachmentsByRoom.value[room]?.length ?? 0) + (uploadsByRoom.value[room] ?? 0)
+    )
+    // All at once, so that files added meanwhile see the places as taken.
+    countUpload(accepted.length)
+    for (const file of accepted) {
       try {
         const normalizedFile = file.type.startsWith('image/')
           ? await normalizeImageForUpload(file)
@@ -304,13 +364,17 @@
           body: formData
         })
 
-        attachments.value.push({
-          id: crypto.randomUUID(),
-          url: response.url,
-          mediaType: normalizedFile.type || file.type,
-          filename: normalizedFile.name || file.name,
-          size: normalizedFile.size || file.size
-        })
+        const room = roomOf(startedIn)
+        attachmentsByRoom.value[room] = [
+          ...(attachmentsByRoom.value[room] ?? []),
+          {
+            id: crypto.randomUUID(),
+            url: response.url,
+            mediaType: normalizedFile.type || file.type,
+            filename: normalizedFile.name || file.name,
+            size: normalizedFile.size || file.size
+          }
+        ]
       } catch (error: any) {
         toast.add({
           title: t.value('input_upload_failed'),
@@ -319,7 +383,7 @@
           color: 'error'
         })
       } finally {
-        uploadingCount.value = Math.max(0, uploadingCount.value - 1)
+        countUpload(-1)
       }
     }
   }
@@ -562,6 +626,11 @@
   }
 
   const appendTranscript = (text: string) => {
+    const room = roomOf(recordingRoomId)
+    if (room !== props.roomId) {
+      emit('dictated', room, text)
+      return
+    }
     const current = props.modelValue.trim()
     const next = current ? `${current} ${text}` : text
     emit('update:modelValue', next)
@@ -586,6 +655,7 @@
       return
     }
 
+    recordingRoomId = props.roomId
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       // The page may have been left while the microphone prompt was open
@@ -706,7 +776,7 @@
 
     const text = props.modelValue
     if (!text.trim() && attachments.value.length === 0) return
-    if (composerDisabled.value) return
+    if (sendDisabled.value) return
 
     emit(
       'submit',
@@ -749,12 +819,13 @@
 
   defineExpose({
     restoreAttachments: (restored: Array<Omit<ChatAttachment, 'id'>>) => {
-      attachments.value.unshift(
-        ...restored.map((attachment) => ({ ...attachment, id: crypto.randomUUID() }))
-      )
+      attachments.value = limitAttachments([
+        ...restored.map((attachment) => ({ ...attachment, id: crypto.randomUUID() })),
+        ...attachments.value
+      ])
     },
     clearAttachments: () => {
-      attachments.value = []
+      attachmentsByRoom.value = {}
     },
     focus: () => {
       if (promptRef.value?.textarea) {
@@ -901,10 +972,10 @@
         <UChatPromptSubmit
           v-if="hasAttachmentOnlyMessage"
           class="ml-1"
-          :disabled="composerDisabled"
+          :disabled="sendDisabled"
           :on-click="handleSubmit"
         />
-        <UChatPromptSubmit v-else-if="!showInlineMic" class="ml-1" :disabled="composerDisabled" />
+        <UChatPromptSubmit v-else-if="!showInlineMic" class="ml-1" :disabled="sendDisabled" />
       </UChatPrompt>
     </UContainer>
   </div>

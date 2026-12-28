@@ -1,4 +1,5 @@
-import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { storedSportTypes } from '../../../app/utils/activity-types'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { parseTagQueryParam } from '../../utils/workout-tags'
@@ -61,6 +62,12 @@ defineRouteMeta({
     description: 'Returns a list of workouts for the authenticated user or an athlete they coach.',
     security: [{ bearerAuth: [] }],
     inputSchema: [
+      {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Return the reduced fields used by the web view.'
+      },
       {
         name: 'limit',
         in: 'query',
@@ -147,6 +154,7 @@ export default defineEventHandler(async (event) => {
   const sportType = query.type === 'all' ? undefined : (query.type as string)
   const tags = parseTagQueryParam(query.tags)
 
+  const compact = query.compact === 'true'
   const workouts = await workoutRepository.getForUser(userId, {
     startDate,
     endDate,
@@ -154,72 +162,86 @@ export default defineEventHandler(async (event) => {
     limit,
     offset,
     includeDuplicates,
-    where: sportType ? { type: sportType } : undefined,
+    where: sportType ? { type: { in: storedSportTypes([sportType]) } } : undefined,
     // Use select to optimize payload size (COACH-WATTS-7)
     // We explicitly exclude rawJson, aiAnalysis, and other large text fields
-    select: {
-      id: true,
-      userId: true,
-      externalId: true,
-      source: true,
-      date: true,
-      title: true,
-      tags: true,
-      type: true,
-      durationSec: true,
-      distanceMeters: true,
-      elevationGain: true,
-      averageWatts: true,
-      maxWatts: true,
-      averageHr: true,
-      maxHr: true,
-      averageCadence: true,
-      ...WORKOUT_LOAD_SELECT,
-      intensity: true,
-      overallScore: true,
-      deviceName: true,
-      oauthApp: {
-        select: {
-          name: true,
-          sourceName: true
+    select: compact
+      ? {
+          id: true,
+          date: true,
+          type: true,
+          title: true,
+          deviceName: true,
+          durationSec: true,
+          overallScore: true,
+          aiAnalysisStatus: true,
+          ...WORKOUT_LOAD_SELECT,
+          oauthApp: { select: { name: true, sourceName: true } }
         }
-      },
-      aiAnalysisStatus: true,
-      isDuplicate: true,
-      plannedWorkoutId: true,
-      autoLinkDisabledAt: true,
-      summaryPolyline: true
-    }
+      : {
+          id: true,
+          userId: true,
+          externalId: true,
+          date: true,
+          title: true,
+          tags: true,
+          type: true,
+          durationSec: true,
+          distanceMeters: true,
+          elevationGain: true,
+          averageWatts: true,
+          maxWatts: true,
+          averageHr: true,
+          maxHr: true,
+          averageCadence: true,
+          maxCadence: true,
+          ...WORKOUT_LOAD_SELECT,
+          intensity: true,
+          overallScore: true,
+          deviceName: true,
+          oauthApp: {
+            select: {
+              name: true,
+              sourceName: true
+            }
+          },
+          aiAnalysisStatus: true,
+          isDuplicate: true,
+          plannedWorkoutId: true,
+          autoLinkDisabledAt: true,
+          summaryPolyline: true
+        }
   })
+
+  if (compact)
+    return workouts.map((workout) => ({ ...withTssOrigin(workout), source: workout.source }))
 
   // Fetch LLM usage for these workouts
   const workoutIds = workouts.map((w) => w.id)
 
-  // CW-379: this used to be `streams: { select: { id: true } }` in the query
-  // above, which only ever saw the legacy V1 table -- so the "Detailed Streams"
-  // badge in the workout list never appeared for athletes whose series live in
-  // WorkoutStreamV2. The repository's presence probe answers "does this workout
-  // have usable stream data?" across both tables in SQL: Postgres still reads
-  // the series to evaluate the predicate, but only a boolean crosses the wire.
-  // The response keeps its `{ id } | null` shape.
-  const streamPresence = await workoutStreamRepository.findManyByWorkoutIds(workoutIds, {
-    fields: []
-  })
-
-  const llmUsages = await prisma.llmUsage.findMany({
-    where: {
-      entityId: { in: workoutIds },
-      entityType: 'Workout'
-    },
-    // The map below keeps the last row of an entry, so the newest one.
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      entityId: true,
-      feedback: true,
-      feedbackText: true
-    }
-  })
+  const [streamPresence, llmUsages] =
+    workoutIds.length > 0
+      ? await Promise.all([
+          workoutStreamRepository.findManyByWorkoutIds(workoutIds, {
+            fields: []
+          }),
+          prisma.llmUsage.findMany({
+            where: {
+              entityId: { in: workoutIds },
+              entityType: 'Workout',
+              success: true
+            },
+            // The map below keeps the last row of an entry, so the newest one.
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              entityId: true,
+              feedback: true,
+              feedbackText: true
+            }
+          })
+        ])
+      : [new Map(), []]
 
   // Create a map for faster lookup
   const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
@@ -229,7 +251,8 @@ export default defineEventHandler(async (event) => {
     const usage = usageMap.get(workout.id)
     const stream = streamPresence.get(workout.id)
     return {
-      ...workout,
+      ...withTssOrigin(workout),
+      source: workout.source,
       plannedMatchDisabled: Boolean(autoLinkDisabledAt),
       streams: stream ? { id: stream.id } : null,
       llmUsageId: usage?.id,

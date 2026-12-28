@@ -7,6 +7,7 @@
  * ignored the athlete's chosen volume and always reset new weeks to the 450min
  * default. This module is the single source of truth for all of them. (CW-318)
  */
+import { isRestWeek } from '../../../shared/rest-week'
 
 export const DEFAULT_WEEKLY_VOLUME_MINUTES = 450
 export const LOW_WEEKLY_VOLUME_MINUTES = 240
@@ -62,11 +63,19 @@ export function applyRampCap(
  * like `recalculateUpcomingWeeks` does.
  */
 export function countLoadingWeeks(
-  weeks: Array<{ isRecovery?: boolean | null; startDate: Date; endDate: Date }>,
+  weeks: Array<{
+    isRecovery?: boolean | null
+    volumeTargetMinutes?: number | null
+    tssTarget?: number | null
+    startDate: Date
+    endDate: Date
+  }>,
   today: Date,
   before: Date
 ): number {
-  return weeks.filter((w) => !w.isRecovery && w.endDate >= today && w.startDate < before).length
+  return weeks.filter(
+    (w) => !w.isRecovery && !isRestWeek(w) && w.endDate >= today && w.startDate < before
+  ).length
 }
 
 export interface WeekTargetOptions {
@@ -95,22 +104,29 @@ export function baseWeeklyVolumeMinutes(
 
 /**
  * Recovers the plan's loading-week volume from already-persisted weeks, since
- * TrainingPlan does not store the wizard's volumeHours. The max non-recovery
+ * older plans do not store the wizard's volumeHours. The max non-recovery
  * target is the loading volume (recovery/taper weeks are reduced from it).
- * A volume chosen later (TrainingPlan.weeklyVolumeMinutes) only lowers it: the
+ * The chosen volume (TrainingPlan.weeklyVolumeMinutes) only lowers it: the
  * coming weeks may still be building up to that volume, and weeks that are over
- * keep targets from before the choice.
+ * keep targets from before the choice. With `blockType`, the weeks of a taper don't count next to
+ * a chosen volume.
  */
 export function deriveBaseVolumeMinutesFromWeeks(
   weeks: Array<{
     volumeTargetMinutes?: number | null
     isRecovery?: boolean | null
     endDate?: Date
+    blockType?: string
   }>,
   chosen?: { volumeMinutes: number | null; today: Date }
 ): number | null {
   const chosenVolumeMinutes = chosen?.volumeMinutes
-  const loadingWeeks = weeks.filter((w) => !w.isRecovery && (w.volumeTargetMinutes || 0) > 0)
+  const loadingWeeks = weeks.filter(
+    (w) =>
+      !w.isRecovery &&
+      (w.volumeTargetMinutes || 0) > 0 &&
+      !(chosenVolumeMinutes && w.blockType === 'PEAK')
+  )
   const comingWeeks = chosenVolumeMinutes
     ? loadingWeeks.filter((w) => w.endDate && w.endDate >= chosen.today)
     : []
@@ -121,14 +137,203 @@ export function deriveBaseVolumeMinutesFromWeeks(
   return Math.min(Math.max(...loadingTargets), chosenVolumeMinutes ?? Infinity)
 }
 
-/** Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. */
+const RECOVERY_RHYTHMS: Record<number, string> = {
+  2: '1:1 (Return to Play)',
+  3: '2:1 (Masters/High-Stress)',
+  4: '3:1 (Standard)',
+  5: '4:1 (Professional)'
+}
+
+/** The loading and recovery weeks of a plan, for AI prompts. A rhythm of 4 is 3:1. */
+export function describeRecoveryRhythm(recoveryRhythm: number | null | undefined): string {
+  return RECOVERY_RHYTHMS[recoveryRhythm ?? 4] ?? RECOVERY_RHYTHMS[4]!
+}
+
+const isTaperBlock = (blockType: string) => blockType === 'PEAK' || blockType === 'RACE'
+
+/**
+ * The weeks of the loading blocks right before the block with this `order`. The recovery rhythm runs
+ * on across them, and starts again after a PEAK or RACE block.
+ */
+export function rhythmWeeksBefore(
+  blocks: Array<{ type: string; order: number; durationWeeks: number }>,
+  order: number
+): number {
+  let weeks = 0
+  const before = blocks.filter((b) => b.order < order).sort((a, b) => b.order - a.order)
+  for (const block of before) {
+    if (isTaperBlock(block.type)) break
+    weeks += block.durationWeeks
+  }
+  return weeks
+}
+
+/**
+ * Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. `weekNumber` counts
+ * from the start of the rhythm, see `rhythmWeeksBefore`.
+ */
 export function isRecoveryWeek(
   weekNumber: number,
   recoveryRhythm: number,
   blockType: string
 ): boolean {
-  if (blockType === 'PEAK' || blockType === 'RACE') return false
+  if (isTaperBlock(blockType)) return false
   return recoveryRhythm > 0 && weekNumber % recoveryRhythm === 0
+}
+
+type RhythmWeek = { isRecovery?: boolean | null; blockType: string }
+
+/** The weeks at the end of this list that came after its last recovery week or taper. */
+function weeksSinceRecovery(weeks: RhythmWeek[]): number {
+  const last = weeks.findLastIndex((week) => week.isRecovery || isTaperBlock(week.blockType))
+  return weeks.length - 1 - last
+}
+
+/** The weeks of these blocks in the order of the plan. */
+export function rhythmWeeks(
+  blocks: Array<{
+    type: string
+    order: number
+    weeks: Array<{ isRecovery: boolean; weekNumber: number }>
+  }>
+): RhythmWeek[] {
+  return [...blocks]
+    .sort((a, b) => a.order - b.order)
+    .flatMap((block) =>
+      [...block.weeks]
+        .sort((a, b) => a.weekNumber - b.weekNumber)
+        .map((week) => ({ isRecovery: week.isRecovery, blockType: block.type }))
+    )
+}
+
+/**
+ * Whether a week that is added to an existing plan is a recovery week. The stored weeks decide, not
+ * their numbers: blocks are resized and moved, and the athlete can mark a week as recovery.
+ */
+export function isAddedWeekRecovery(options: {
+  before: RhythmWeek[]
+  /** The stored week right after the added ones, when this is the last of them. */
+  next?: RhythmWeek
+  recoveryRhythm: number
+  blockType: string
+}): boolean {
+  const { before, next, recoveryRhythm, blockType } = options
+  if (isTaperBlock(blockType) || recoveryRhythm <= 0 || next?.isRecovery) return false
+  return weeksSinceRecovery(before) + 1 >= recoveryRhythm
+}
+
+/** The part of the loading volume that `calculateWeekTargets` plans for this week. */
+function loadingVolumeFactor(
+  options: Pick<WeekTargetOptions, 'blockType' | 'weekNumber' | 'blockDurationWeeks' | 'isRecovery'>
+): number {
+  const taper =
+    options.blockType === 'PEAK' ? 1 - (options.weekNumber / options.blockDurationWeeks) * 0.5 : 1
+  return (options.isRecovery ? RECOVERY_WEEK_FACTOR : 1) * taper
+}
+
+export interface TargetBlock {
+  id: string
+  type: string
+  durationWeeks: number
+  weeks: Array<{
+    id: string
+    weekNumber: number
+    isRecovery: boolean
+    volumeTargetMinutes: number
+    tssTarget: number
+  }>
+}
+
+/** Recovery and taper targets are rounded, so the volume they came from is known to a few minutes. */
+const isSameVolume = (a: number, b: number) => Math.abs(a - b) <= 3
+
+/**
+ * The loading volume behind the targets of each week, by week id, for the weeks whose targets the
+ * plan calculated. Nothing stored marks a target that the athlete typed, so a week is left out
+ * unless it has the calculated TSS and either the volume of the plan or a step of its ramp.
+ */
+function calculatedLoadingVolumes(
+  blocks: TargetBlock[],
+  chosenVolumeMinutes?: number | null
+): Map<string, number> {
+  const weeks = blocks.flatMap((block) =>
+    block.weeks.flatMap((week) => {
+      const { volumeTargetMinutes: minutes, tssTarget } = week
+      if (!minutes || Math.abs(tssTarget - (minutes / 60) * TSS_PER_HOUR) > 1) return []
+      const factor = loadingVolumeFactor({
+        ...week,
+        blockType: block.type,
+        blockDurationWeeks: block.durationWeeks
+      })
+      return [{ id: week.id, volume: Math.round(minutes / factor) }]
+    })
+  )
+  const countOf = (volume: number) => weeks.filter((w) => isSameVolume(w.volume, volume)).length
+  const planVolume =
+    chosenVolumeMinutes ??
+    [...weeks].sort((a, b) => countOf(b.volume) - countOf(a.volume) || b.volume - a.volume)[0]
+      ?.volume
+  if (!planVolume) return new Map()
+
+  const isNextStep = (from: number, to: number) =>
+    isSameVolume(from * RAMP_GROWTH_PER_LOADING_WEEK, to)
+  return new Map(
+    weeks
+      .filter(
+        ({ volume }) =>
+          isSameVolume(volume, planVolume) ||
+          (volume < planVolume &&
+            weeks.some((w) => isNextStep(volume, w.volume) || isNextStep(w.volume, volume)))
+      )
+      // The exact volume of the plan, so that a change and its undoing give the same targets
+      .map(({ id, volume }) => [id, isSameVolume(volume, planVolume) ? planVolume : volume])
+  )
+}
+
+/**
+ * The new targets of the weeks of a block after a change of its type or length, or of the recovery
+ * state of one week. Only weeks whose share of the loading volume changes are returned, and none
+ * with targets that the athlete typed.
+ */
+export function retargetWeeks(options: {
+  /** All blocks of the plan, as they were before the change. */
+  blocks: TargetBlock[]
+  chosenVolumeMinutes?: number | null
+  blockId: string
+  change: { type?: string; durationWeeks?: number; recovery?: { weekId: string; is: boolean } }
+}): Array<{ id: string; weekNumber: number; volumeTargetMinutes: number; tssTarget: number }> {
+  const { blocks, chosenVolumeMinutes, blockId, change } = options
+  const block = blocks.find(({ id }) => id === blockId)
+  if (!block) return []
+  const volumes = calculatedLoadingVolumes(blocks, chosenVolumeMinutes)
+
+  return block.weeks.flatMap((week) => {
+    const baseVolumeMinutes = volumes.get(week.id)
+    const before = {
+      blockType: block.type,
+      blockDurationWeeks: block.durationWeeks,
+      weekNumber: week.weekNumber,
+      isRecovery: week.isRecovery
+    }
+    const after = {
+      ...before,
+      blockType: change.type ?? block.type,
+      blockDurationWeeks: change.durationWeeks ?? block.durationWeeks,
+      isRecovery: change.recovery?.weekId === week.id ? change.recovery.is : week.isRecovery
+    }
+    if (
+      !baseVolumeMinutes ||
+      week.weekNumber > after.blockDurationWeeks ||
+      loadingVolumeFactor(before) === loadingVolumeFactor(after)
+    ) {
+      return []
+    }
+    return {
+      id: week.id,
+      weekNumber: week.weekNumber,
+      ...calculateWeekTargets({ ...after, baseVolumeMinutes })
+    }
+  })
 }
 
 export function calculateWeekTargets(options: WeekTargetOptions): {
@@ -169,6 +374,7 @@ export interface UpcomingWeeksOptions {
       endDate: Date
       isRecovery: boolean
       volumeTargetMinutes: number
+      tssTarget?: number
     }>
   }>
   /** The athlete's calendar day at UTC midnight. */
@@ -189,16 +395,23 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
       [...block.weeks].sort((a, b) => a.weekNumber - b.weekNumber).map((week) => ({ block, week }))
     )
 
-  let loadingWeekOrdinal = 0
-  return weeks.flatMap(({ block, week }, index) => {
-    if (week.endDate < today) return []
+  const isLoadingWeek = ({ week }: (typeof weeks)[number]) => !week.isRecovery && !isRestWeek(week)
 
+  let loadingWeekOrdinal = 0
+  const before: RhythmWeek[] = []
+  return weeks.flatMap(({ block, week }, index) => {
     let isRecovery = week.isRecovery
     if (recoveryRhythm && week.startDate > today) {
-      const previous = weeks[index - 1]?.week
-      const followsKeptRecovery = !!previous?.isRecovery && previous.startDate <= today
-      isRecovery =
-        !followsKeptRecovery && isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
+      isRecovery = isAddedWeekRecovery({ before, recoveryRhythm, blockType: block.type })
+    }
+    before.push({ isRecovery, blockType: block.type })
+    if (week.endDate < today) return []
+
+    // A week set to 0 hours stays off, whatever the plan's volume.
+    if (isRestWeek(week)) {
+      return isRecovery === week.isRecovery
+        ? []
+        : [{ id: week.id, isRecovery, volumeTargetMinutes: 0, tssTarget: 0 }]
     }
     if (!isRecovery) loadingWeekOrdinal++
 
@@ -225,10 +438,8 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
     // Only the rhythm changed: stay at the level the plan has built up to around this week.
     const loadingWeek = isRecovery
       ? week
-      : (
-          weeks.slice(0, index).findLast((entry) => !entry.week.isRecovery) ??
-          weeks.slice(index).find((entry) => !entry.week.isRecovery)
-        )?.week
+      : (weeks.slice(0, index).findLast(isLoadingWeek) ?? weeks.slice(index).find(isLoadingWeek))
+          ?.week
     return {
       id: week.id,
       isRecovery,

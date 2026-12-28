@@ -1,5 +1,23 @@
 /** Fewer readings than this say nothing about what is usual. */
-export const MIN_BASELINE_READINGS = 7
+export const minimumBaselineReadings = (days: number) => Math.min(7, Math.ceil(days * 0.7))
+
+/** The first of the `days` calendar days that end with `day`, that day included. */
+export function baselineStart(day: number, days: number): number {
+  return day - (days - 1) * 86_400_000
+}
+
+/**
+ * The records that say what is usual: those of the last `days` calendar days, however many of them
+ * have a reading.
+ */
+export function inBaselineWindow<T extends { date: string | Date }>(
+  records: T[],
+  today: Date,
+  days: number
+): T[] {
+  const from = baselineStart(today.getTime(), days)
+  return records.filter(({ date }) => new Date(date).getTime() >= from)
+}
 
 export interface UsualRange {
   mean: number

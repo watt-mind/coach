@@ -72,4 +72,44 @@ describe('repairMissingRecovery', () => {
     expect(repairMissingRecovery(steps, { plannedDurationSec: 100 })).toBe(0)
     expect(steps).toEqual(before)
   })
+
+  it.each([
+    ['pace', { pace: { value: 3, units: 'm/s' } }, { pace: { value: 3.5, units: 'm/s' } }],
+    ['heart rate', { heartRate: { value: 0.7 } }, { heartRate: { value: 0.8 } }],
+    ['RPE', { rpe: 5 }, { rpe: 7 }]
+  ])('keeps a progression by %s continuous', (_name, first, second) => {
+    const run = (target: object) => ({ type: 'Active', durationSeconds: 600, ...target })
+    const steps: any[] = [{ ...warmup }, run(first), run(second), { ...cooldown }]
+    const before = structuredClone(steps)
+
+    expect(hasValidRepeatBlockRecovery(steps)).toEqual({ valid: true, reason: null })
+    expect(repairMissingRecovery(steps, { plannedDurationSec: 2400, workoutType: 'Run' })).toBe(0)
+    expect(steps).toEqual(before)
+    expect(hasValidRepeatBlockRecovery([run(first), run(first)]).valid).toBe(false)
+  })
+
+  it.each([
+    ['send-off', { sendoffSeconds: 120 }],
+    ['send-off and split', { sendoffSeconds: 120, targetSplit: '1:40/100m' }],
+    ['wall rest', { restSeconds: 20 }]
+  ])('accepts a swim set with a %s, written as a set or out in full', (_name, rest) => {
+    const swim = { type: 'Active', distance: 100, ...rest }
+    const { sendoffSeconds: _sendoff, ...inner } = swim as any
+    for (const steps of [
+      [{ ...swim, reps: 10 }],
+      [{ reps: 10, steps: [swim] }],
+      [swim, swim, swim],
+      ...('sendoffSeconds' in rest ? [[{ reps: 10, ...rest, steps: [inner] }]] : [])
+    ]) {
+      expect(hasValidRepeatBlockRecovery(steps)).toEqual({ valid: true, reason: null })
+      const before = structuredClone(steps)
+      repairMissingRecovery(steps, { plannedDurationSec: 0, workoutType: 'Swim' })
+      expect(steps).toEqual(before)
+    }
+  })
+
+  it('refuses a send-off that leaves no time to rest', () => {
+    const swim = { type: 'Active', distance: 100, reps: 10, targetSplit: '2:00/100m' }
+    expect(hasValidRepeatBlockRecovery([{ ...swim, sendoffSeconds: 110 }]).valid).toBe(false)
+  })
 })

@@ -5,9 +5,10 @@
       <div v-if="loading" class="space-y-4 p-4">
         <USkeleton v-for="i in 6" :key="i" class="h-12 w-full" />
       </div>
-      <p v-else-if="workouts.length === 0" class="p-8 text-center text-toned">
-        {{ t('table_empty') }}
-      </p>
+      <div v-else-if="workouts.length === 0" class="space-y-3 p-8 text-center text-toned">
+        <p>{{ t('table_empty') }}</p>
+        <slot name="empty-action" />
+      </div>
       <ul v-else class="divide-y divide-default">
         <li v-for="workout in workouts" :key="workout.id">
           <NuxtLink
@@ -88,8 +89,9 @@
         </tbody>
         <tbody v-else-if="workouts.length === 0" class="bg-default">
           <tr>
-            <td colspan="8" class="p-8 text-center text-toned">
-              {{ t('table_empty') }}
+            <td colspan="9" class="space-y-3 p-8 text-center text-toned">
+              <p>{{ t('table_empty') }}</p>
+              <slot name="empty-action" />
             </td>
           </tr>
         </tbody>
@@ -147,7 +149,7 @@
             </td>
             <td class="hidden lg:table-cell px-4 py-4 whitespace-nowrap text-sm">
               <span :class="getSourceBadgeClass()">
-                {{ getWorkoutCredit(workout) }}
+                {{ getWorkoutCredit(workout, t) }}
               </span>
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap text-right text-sm">
@@ -305,7 +307,9 @@
     if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
-    if (status === 'OUTDATED') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'OUTDATED' || status === 'QUOTA_EXCEEDED') {
+      return `${baseClass} bg-warning/10 text-warning`
+    }
     return `${baseClass} bg-muted text-muted`
   }
 
@@ -316,6 +320,7 @@
     if (status === 'FAILED') return t.value('table_status_failed')
     if (status === 'SKIPPED_EMPTY') return t.value('table_status_empty')
     if (status === 'OUTDATED') return t.value('table_status_outdated')
+    if (status === 'QUOTA_EXCEEDED') return t.value('table_status_quota')
     return t.value('table_status_not_started')
   }
 

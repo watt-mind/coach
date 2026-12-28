@@ -2,13 +2,16 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
 import { toRecommendationResponse } from '../../utils/recommendation-response'
-import { completeProfileRecommendation } from '../../utils/recommendation-actions'
+import {
+  completeProfileRecommendation,
+  RECOMMENDATION_UPDATED_MESSAGE
+} from '../../utils/recommendation-actions'
 import { z } from 'zod/v3'
 
 const updateSchema = z.object({
   status: z.enum(['ACTIVE', 'COMPLETED', 'DISMISSED']).optional(),
   isPinned: z.boolean().optional(),
-  /** The version the athlete saw, for completing it. Clients may leave it out. */
+  /** The version the athlete saw, for a change of the status. Clients may leave it out. */
   generatedAt: z.string().datetime().optional()
 })
 
@@ -49,6 +52,14 @@ export default defineEventHandler(async (event) => {
         message: completion.error
       })
     }
+  } else if (result.data.status && result.data.generatedAt) {
+    const isChanged = await recommendationRepository.updateVersion(
+      recommendation.id,
+      user.id,
+      new Date(result.data.generatedAt),
+      { status: result.data.status }
+    )
+    if (!isChanged) throw createError({ statusCode: 409, message: RECOMMENDATION_UPDATED_MESSAGE })
   } else if (result.data.status) {
     data.status = result.data.status
   }

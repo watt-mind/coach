@@ -1,3 +1,7 @@
+import { expandSportTypes } from '../../shared/sport-family'
+import { adaptiveSport } from '../../shared/adaptive-sports'
+import { recordedActivityTypes } from '../../shared/ski-types'
+
 export const WORKOUT_ICONS: Record<string, string> = {
   Ride: 'i-material-symbols-directions-bike-rounded',
   VirtualRide: 'i-material-symbols-directions-bike-rounded',
@@ -47,6 +51,12 @@ export const WORKOUT_ICONS: Record<string, string> = {
   IceSkate: 'i-material-symbols-ice-skating-rounded',
   InlineSkate: 'i-material-symbols-roller-skating-rounded',
   Skateboarding: 'i-material-symbols-skateboarding-rounded',
+  Sailing: 'i-material-symbols-sailing-rounded',
+  Kitesurf: 'i-material-symbols-kitesurfing-rounded',
+  Cricket: 'i-material-symbols-sports-cricket-rounded',
+  Rugby: 'i-material-symbols-sports-rugby-rounded',
+  Hockey: 'i-material-symbols-sports-hockey-rounded',
+  Multisport: 'i-material-symbols-exercise-rounded',
   Commute: 'i-material-symbols-commute',
   Gardening: 'i-material-symbols-potted-plant-rounded',
   Sauna: 'i-material-symbols-sauna-rounded',
@@ -54,7 +64,9 @@ export const WORKOUT_ICONS: Record<string, string> = {
   Massage: 'i-material-symbols-spa-rounded',
   Recovery: 'i-material-symbols-ecg-heart-rounded',
   Meditation: 'i-material-symbols-self-improvement-rounded',
-  Pilates: 'i-material-symbols-sports-gymnastics-rounded'
+  Pilates: 'i-material-symbols-sports-gymnastics-rounded',
+  Wheelchair: 'i-material-symbols-accessible-forward-rounded',
+  Handcycle: 'i-material-symbols-accessible-rounded'
 }
 
 const FALLBACK_ICON = 'i-material-symbols-exercise-rounded'
@@ -62,9 +74,18 @@ const FALLBACK_ICON = 'i-material-symbols-exercise-rounded'
 export type WorkoutTone = 'ride' | 'run' | 'water' | 'strength' | 'outdoor' | 'mind' | 'neutral'
 
 const WORKOUT_TONES: Record<Exclude<WorkoutTone, 'neutral'>, string[]> = {
-  ride: ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'],
-  run: ['Run', 'VirtualRun', 'TrailRun', 'HIIT'],
-  water: ['Swim', 'Rowing', 'StandUpPaddling', 'Kayaking', 'Surfing', 'IceBath'],
+  ride: expandSportTypes(['Ride']),
+  run: expandSportTypes(['Run', 'HIIT']),
+  water: [
+    'Swim',
+    'Rowing',
+    'StandUpPaddling',
+    'Kayaking',
+    'Surfing',
+    'Sailing',
+    'Kitesurf',
+    'IceBath'
+  ],
   strength: [
     'Gym',
     'WeightTraining',
@@ -89,7 +110,9 @@ const WORKOUT_TONES: Record<Exclude<WorkoutTone, 'neutral'>, string[]> = {
     'RockClimbing',
     'IceSkate',
     'InlineSkate',
-    'Skateboarding'
+    'Skateboarding',
+    'Wheelchair',
+    'Handcycle'
   ],
   mind: ['Yoga', 'Pilates', 'Meditation', 'Massage', 'Recovery', 'Sauna']
 }
@@ -103,6 +126,8 @@ const TONE_BY_TYPE: Record<string, WorkoutTone> = Object.fromEntries(
 /** Words in a type we don't know by name, such as a plan's sport or a provider's own label. */
 const TYPE_KEYWORDS: [RegExp, string][] = [
   [/note|holiday/, 'Note'],
+  // No cycling, whatever the rest of the name says
+  [/motor|horse|water ?ski/, ''],
   [/swim/, 'Swim'],
   [/trail/, 'TrailRun'],
   [/run|marathon/, 'Run'],
@@ -124,6 +149,8 @@ const TYPE_KEYWORDS: [RegExp, string][] = [
 function knownWorkoutType(type?: string | null): string {
   const canonical = getCanonicalActivityType(type || '')
   if (WORKOUT_ICONS[canonical]) return canonical
+  const adaptive = adaptiveSport(canonical)
+  if (adaptive) return adaptive === 'wheelchair' ? 'Wheelchair' : 'Handcycle'
   const words = canonical
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
@@ -172,6 +199,10 @@ const ACTIVITY_TYPE_ALIASES: Record<string, string> = {
   treadmillrunning: 'Run',
   trailrunning: 'TrailRun',
   walking: 'Walk',
+  indoorwalking: 'Walk',
+  casualwalking: 'Walk',
+  speedwalking: 'Walk',
+  nordicwalking: 'Walk',
   hiking: 'Hike',
   swimming: 'Swim',
   lapswimming: 'Swim',
@@ -179,7 +210,17 @@ const ACTIVITY_TYPE_ALIASES: Record<string, string> = {
   gym: 'WeightTraining',
   strength: 'WeightTraining',
   strengthtraining: 'WeightTraining',
-  weights: 'WeightTraining'
+  weights: 'WeightTraining',
+  row: 'Rowing',
+  indoorrowing: 'Rowing',
+  americanfootball: 'Football',
+  handcycling: 'Handcycle',
+  handbike: 'Handcycle',
+  wheelchairpushing: 'Wheelchair',
+  wheelchairpushrun: 'Wheelchair',
+  wheelchairpushwalk: 'Wheelchair',
+  wheelchairrun: 'Wheelchair',
+  wheelchairwalk: 'Wheelchair'
 }
 
 const activityTypeKey = (type: string) => type.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
@@ -187,6 +228,29 @@ const activityTypeKey = (type: string) => type.toLowerCase().replace(/[^\p{L}\p{
 const KNOWN_ACTIVITY_TYPES: Record<string, string> = Object.fromEntries(
   Object.keys(WORKOUT_ICONS).map((type) => [activityTypeKey(type), type])
 )
+
+/** The types to look for among stored workouts of a sport, such as `Running` of a FIT file for `Run`. */
+export function storedActivityTypes(type: string): string[] {
+  const names = recordedActivityTypes(type)
+  const aliases = Object.keys(ACTIVITY_TYPE_ALIASES)
+    .filter((alias) => names.includes(ACTIVITY_TYPE_ALIASES[alias]!))
+    // Stored with a capital first letter
+    .map((alias) => alias.charAt(0).toUpperCase() + alias.slice(1))
+  // The FIT sport `e_biking` keeps its separator
+  if (names.includes('EBikeRide')) aliases.push('E_biking')
+  return [...new Set([...names, ...aliases])]
+}
+
+/** All that count for the given sports, a plain `Ride` or `Run` with its variants, in every stored spelling. */
+export function storedSportTypes(types: string[]): string[] {
+  return [...new Set(expandSportTypes(types).flatMap(storedActivityTypes))]
+}
+
+/** The stored types that a type chosen for a report covers: other runs have no choice of their own. */
+export function reportActivityTypes(type: string): string[] {
+  const types = type === 'Run' ? ['Run', 'TrailRun', 'VirtualRun'] : [type]
+  return types.flatMap(storedActivityTypes)
+}
 
 /** One name for each activity type, whatever spelling it was imported with. */
 export function getCanonicalActivityType(type: string): string {

@@ -7,7 +7,8 @@ const { calls, tx } = vi.hoisted(() => {
   const calls: string[] = []
   const tx = {
     $queryRaw: async (sql: TemplateStringsArray) => {
-      calls.push(sql.join('?').includes('FOR UPDATE') ? 'lock' : 'query')
+      const text = sql.join('?')
+      calls.push(text.includes('"User"') ? 'user' : text.includes('FOR UPDATE') ? 'lock' : 'query')
       return []
     },
     trainingBlock: {
@@ -35,6 +36,9 @@ vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi
 vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
 }))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
@@ -65,7 +69,7 @@ const remove = async () => {
 const block = (durationWeeks: number) => ({
   id: 'block-a',
   trainingPlanId: 'plan-a',
-  plan: { userId: 'user-a' },
+  plan: { userId: 'user-a', blocks: [] as any[] },
   durationWeeks,
   order: 1,
   type: 'BASE',
@@ -99,7 +103,7 @@ describe('overlapping block edits', () => {
   it('does not repeat a resize that another request already made', async () => {
     blockChangesWhileWaiting(block(2), block(4))
     await resize(4)
-    expect(calls).toEqual(['lock', 'read', 'meta'])
+    expect(calls).toEqual(['user', 'lock', 'read', 'meta'])
     expect(shiftPlanDates).not.toHaveBeenCalled()
   })
 
@@ -118,11 +122,37 @@ describe('overlapping block edits', () => {
     expect(tx.trainingWeek.create.mock.calls[0]![0].data.volumeTargetMinutes).toBe(264)
   })
 
+  it('counts the recovery week of an extended block from the stored ones', async () => {
+    const stored = (id: string, order: number, recovery: number, count: number) => ({
+      ...block(count),
+      order,
+      weeks: block(count).weeks.map((w) => ({ ...w, isRecovery: w.weekNumber === recovery }))
+    })
+    const extended = stored('block-a', 2, 4, 4)
+    extended.plan.blocks = [stored('base', 1, 0, 3), extended, stored('peak', 3, 0, 1)] as any
+    blockChangesWhileWaiting(extended, extended)
+    tx.trainingWeek.findMany.mockResolvedValue([])
+    tx.trainingWeek.create.mockClear()
+
+    await resize(8)
+
+    const created = tx.trainingWeek.create.mock.calls.map(([{ data }]) => data.isRecovery)
+    // Week 8 of the plan follows a recovery week
+    expect(created).toEqual([false, false, false, true])
+  })
+
   it('shifts by the locked duration when the block is deleted', async () => {
     blockChangesWhileWaiting(block(2), block(4))
     await remove()
-    expect(calls.slice(0, 2)).toEqual(['lock', 'read'])
-    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -28, expect.any(Date), tx)
+    expect(calls.slice(0, 3)).toEqual(['user', 'lock', 'read'])
+    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+      'plan-a',
+      1,
+      -28,
+      expect.any(Date),
+      tx,
+      []
+    )
   })
 
   it.each([
@@ -131,7 +161,7 @@ describe('overlapping block edits', () => {
   ])('returns 404 when the block is gone before the %s gets the lock', async (_name, run) => {
     blockChangesWhileWaiting(block(2), null)
     await expect(run()).rejects.toMatchObject({ statusCode: 404 })
-    expect(calls).toEqual(['lock', 'read'])
+    expect(calls).toEqual(['user', 'lock', 'read'])
     expect(shiftPlanDates).not.toHaveBeenCalled()
   })
 })
@@ -149,7 +179,7 @@ function planDatabase() {
     try {
       return await fn({
         $queryRaw: async (sql: TemplateStringsArray) => {
-          if (!sql.join('?').includes('"TrainingPlan"')) return []
+          if (!sql.join('?').includes('FOR UPDATE')) return []
           const previous = held
           held = new Promise<void>((resolve) => (release = resolve))
           await previous
@@ -159,6 +189,9 @@ function planDatabase() {
           findFirst: async () => ({ id: 'plan-a', blocks: blocks.map((b) => ({ ...b })) })
         },
         trainingBlock: {
+          updateMany: async ({ where }: any) => {
+            for (const b of blocks) if (b.order >= where.order.gte) b.order++
+          },
           create: async ({ data }: any) => {
             const created = { id: `block-${blocks.length + 1}`, ...data, weeks: [] }
             blocks.push(created)
@@ -184,6 +217,29 @@ const insert = async (order?: number) => {
 }
 
 describe('block inserts', () => {
+  it.each([true, false])('looks at the week after a new block (recovery: %s)', async (follows) => {
+    const { blocks, createWeek } = planDatabase()
+    const weeks = (...recovery: boolean[]) =>
+      recovery.map((isRecovery, i) => ({
+        isRecovery,
+        weekNumber: i + 1,
+        startDate: new Date('2027-01-04'),
+        endDate: new Date('2027-01-10')
+      }))
+    Object.assign(blocks[0], { type: 'BASE', durationWeeks: 3, weeks: weeks(false, false, false) })
+    blocks.push({
+      ...blocks[0],
+      id: 'block-b',
+      order: 2,
+      durationWeeks: 1,
+      weeks: weeks(follows),
+      startDate: new Date('2027-01-25')
+    })
+
+    await insert(2)
+    expect(createWeek.mock.calls[0]![0].data.isRecovery).toBe(!follows)
+  })
+
   it('gives overlapping inserts consecutive orders and start dates', async () => {
     const { blocks } = planDatabase()
 

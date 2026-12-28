@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { dispatchTask } from '../../../server/utils/task-dispatcher'
+import { wellnessRepository } from '../../../server/utils/repositories/wellnessRepository'
+import { generateTrainingContext } from '../../../server/utils/training-metrics'
 import { dailyCoachTask } from '../../../trigger/daily-coach'
 import { recommendTodayActivityTask } from '../../../trigger/recommend-today-activity'
 
@@ -27,6 +29,7 @@ vi.mock('../../../server/utils/db', () => ({
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
+    userNutritionSettings: { findUnique: vi.fn() },
     activityRecommendation: { update: vi.fn() }
   }
 }))
@@ -212,6 +215,37 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
     expect((await emailAt(timezone, now))?.props.date).toBe(date)
   })
 
+  it.each([
+    [9, 'no'],
+    [7, 'yes'],
+    [93, 'no'],
+    [73, 'yes']
+  ] as const)(
+    'reports Fitbit quality %i consistently in the recovery prompt',
+    async (sleepQuality, flag) => {
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
+        lastSource: 'fitbit',
+        sleepQuality,
+        sleepHours: 8,
+        date: new Date('2026-11-09')
+      } as any)
+      await emailAt('UTC', '2026-11-09T07:00:00Z')
+      vi.mocked(wellnessRepository.getByDate).mockResolvedValue(null)
+      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${flag}`)
+    }
+  )
+
+  it('includes seconds-only sleep in the daily briefing', async () => {
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
+      date: new Date('2026-11-09'),
+      sleepSecs: 27000
+    } as any)
+    await emailAt('UTC', '2026-11-09T07:00:00Z')
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue(null)
+    expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('Sleep: 7.5 hours')
+  })
   it('tells the AI the name of the athlete (CW-764)', async () => {
     await emailAt('UTC', '2026-11-09T07:00:00Z')
 
@@ -223,6 +257,42 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
 
     expect(await emailAt(timezone, sunday)).toBeUndefined()
   })
+
+  if (_name === 'daily-coach') {
+    it("adds up all of yesterday's sessions", async () => {
+      const { workoutRepository } =
+        await import('../../../server/utils/repositories/workoutRepository')
+      vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+        { title: 'Morning ride', tss: 120, durationSec: 7200 },
+        { title: 'Recovery spin', tss: 10, durationSec: 1800 },
+        { title: 'Gym', tss: null, durationSec: 1800 }
+      ] as any)
+
+      await emailAt('UTC', '2026-11-09T07:00:00Z')
+
+      const prompt = generateStructuredAnalysis.mock.calls[0]![0]
+      expect(prompt).toContain('Morning ride - 120 TSS')
+      expect(prompt).toContain('Recovery spin - 10 TSS')
+      expect(prompt).toContain(
+        "Yesterday's training load was 130 TSS plus an unknown load from 1 session(s)"
+      )
+      expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.limit).toBeUndefined()
+    })
+
+    it("compares with the 14 days before today and describes 30, by the athlete's day", async () => {
+      // Monday 9 November, 07:00 in Auckland
+      await emailAt('Pacific/Auckland', '2026-11-08T18:00:00Z')
+
+      expect(vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+        startDate: new Date('2026-10-26T00:00:00Z'),
+        endDate: new Date('2026-11-09T00:00:00Z')
+      })
+      // Tuesday 11 October, 00:00 in Auckland, with today as the 30th day
+      expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
+        new Date('2026-10-10T11:00:00Z')
+      )
+    })
+  }
 })
 
 describe('a recommendation that was started for the daily email', () => {

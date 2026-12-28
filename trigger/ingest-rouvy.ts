@@ -2,6 +2,10 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchRouvyActivities, normalizeRouvyActivity } from '../server/utils/rouvy'
+import {
+  findWorkoutOverlaps,
+  overlapWindow
+} from '../server/utils/repositories/workoutOverlapRepository'
 import { prisma } from '../server/utils/db'
 import { MEASURED_FIELDS } from '../server/utils/outdated-adherence'
 import {
@@ -10,6 +14,7 @@ import {
 } from '../server/utils/integration-sync-status'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
@@ -79,15 +84,17 @@ export async function fetchAllRouvyActivities(
   return [...activities.values()]
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate: string
+}
+
 export const ingestRouvyTask = task({
   id: 'ingest-rouvy',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-  }): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestRouvy', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
 
     logger.log('Starting ROUVY ingestion', { userId, startDate, endDate })
@@ -129,30 +136,19 @@ export const ingestRouvyTask = task({
       let workoutsSkipped = 0
 
       for (const activity of activities) {
-        // Check if this activity already exists from other high-priority sources (e.g. FIT file upload)
-        const activityDate = new Date(activity.startDateUTC)
-        const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
-        const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
-
-        const similarHighPriority = await prisma.workout.findMany({
-          where: {
-            userId,
-            source: { in: ['fit_file', 'intervals'] },
-            date: {
-              gte: fiveMinutesBefore,
-              lte: fiveMinutesAfter
-            },
-            durationSec: {
-              gte: activity.movingTimeSeconds - 60,
-              lte: activity.movingTimeSeconds + 60
-            }
-          }
-        })
-        const existingHighPriority = similarHighPriority.find(
+        const date = new Date(activity.startDateUTC)
+        const durationSec = activity.movingTimeSeconds
+        const overlaps = await findWorkoutOverlaps(
+          userId,
+          { in: ['fit_file', 'intervals'] },
+          overlapWindow(date, durationSec, 60)
+        )
+        const existingHighPriority = overlaps.find(
           (existing) =>
             !areConsecutiveSports(existing, {
-              date: activityDate,
-              durationSec: activity.movingTimeSeconds,
+              date,
+              durationSec,
+              distanceMeters: activity.distanceMeters,
               type: 'VirtualRide'
             })
         )
@@ -176,7 +172,13 @@ export const ingestRouvyTask = task({
           select: { id: true }
         })
         const update: Partial<typeof workout> = { ...workout }
-        if (storedFile) MEASURED_FIELDS.forEach((field) => Reflect.deleteProperty(update, field))
+        if (storedFile) {
+          MEASURED_FIELDS.forEach((field) => Reflect.deleteProperty(update, field))
+          if ((workout.trainingLoad ?? 0) <= 0) {
+            delete update.tss
+            delete update.trainingLoad
+          }
+        }
 
         const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
           userId,
@@ -247,5 +249,5 @@ export const ingestRouvyTask = task({
 
       throw error
     }
-  }
+  })
 })

@@ -6,7 +6,14 @@
     :ui="{ content: 'sm:max-w-2xl', footer: 'flex-wrap' }"
   >
     <template #body>
-      <UForm :id="formId" :schema="schema" :state="state" class="space-y-8" @submit="onSubmit">
+      <UForm
+        :id="formId"
+        :schema="schema"
+        :validate="validateValues"
+        :state="state"
+        class="space-y-8"
+        @submit="onSubmit"
+      >
         <!-- Section: Basic Info -->
         <section class="space-y-4">
           <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
@@ -136,7 +143,7 @@
 
             <UFormField :label="t('editor_distance')" name="distanceKm">
               <UInput
-                v-model.number="state.distanceKm"
+                v-model.number.nullable="state.distanceKm"
                 type="number"
                 step="0.01"
                 placeholder="0.00"
@@ -151,7 +158,7 @@
 
             <UFormField :label="t('editor_elevation')" name="elevationGain">
               <UInput
-                v-model.number="state.elevationGain"
+                v-model.number.nullable="state.elevationGain"
                 type="number"
                 placeholder="0"
                 size="lg"
@@ -180,7 +187,7 @@
               :description="t('editor_training_load_help')"
             >
               <UInput
-                v-model.number="state.trainingLoad"
+                v-model.number.nullable="state.trainingLoad"
                 type="number"
                 step="1"
                 placeholder="0"
@@ -211,7 +218,7 @@
               :description="t('editor_calories_help')"
             >
               <UInput
-                v-model.number="state.calories"
+                v-model.number.nullable="state.calories"
                 type="number"
                 placeholder="0"
                 size="lg"
@@ -331,8 +338,17 @@
 </template>
 
 <script setup lang="ts">
+  import { localTimeInstant } from '~/utils/local-time'
+  import { getEffectiveTss } from '#shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
+  import {
+    isPossibleSpeed,
+    isWithinWorkoutLimit,
+    WORKOUT_LIMITS,
+    type LimitedWorkoutField
+  } from '#shared/workout-limits'
+  import { useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
   import { convertDistance } from '~/utils/metrics'
   import {
     distanceInputToKm,
@@ -356,26 +372,96 @@
   const toast = useToast()
   const { formatUserDate, timezone, getUserDateFromLocal } = useFormat()
   const { units, distanceUnit, elevationUnit } = useDistanceUnits()
+  const workoutTypeOptions = useWorkoutTypeOptions()
 
   function storedDistanceInput(meters: number | null | undefined) {
-    return meters ? Number(convertDistance(meters, units.value).toFixed(2)) : null
+    return meters == null ? null : Number(convertDistance(meters, units.value).toFixed(2))
   }
 
-  const schema = computed(() =>
-    z.object({
+  // An emptied number input holds an empty text.
+  const optionalNumber = z.preprocess(
+    (value) => (value === '' ? null : value),
+    z.number().nullable().optional()
+  )
+
+  const schema = computed(() => {
+    return z.object({
       title: z.string().min(1, t.value('editor_error_title_required')),
       type: z.string().min(1, t.value('editor_error_type_required')),
       date: z.string().min(1, t.value('editor_error_date_required')),
       startTime: z.string().optional(),
       description: z.string().optional().nullable(),
-      distanceKm: z.number().nullable().optional(),
-      trainingLoad: z.number().nullable().optional(),
-      calories: z.number().int().nullable().optional(),
-      elevationGain: z.number().int().nullable().optional()
+      distanceKm: optionalNumber,
+      trainingLoad: optionalNumber,
+      calories: optionalNumber,
+      elevationGain: optionalNumber
     })
-  )
+  })
 
-  type Schema = z.output<typeof schema.value>
+  /** Impossible values, except the ones the workout had already: those must not block other edits. */
+  function validateValues() {
+    const errors: { name: string; message: string }[] = []
+    const parts = [durationHours.value, durationMinutes.value, durationSeconds.value].map(Number)
+    if (
+      enteredSeconds() !== loaded.seconds &&
+      (parts.some((part) => part < 0) || !isWithinWorkoutLimit('durationSec', enteredSeconds()))
+    ) {
+      errors.push({ name: 'duration', message: t.value('editor_error_duration') })
+    }
+
+    const check = (
+      name: 'distanceKm' | 'trainingLoad' | 'calories' | 'elevationGain',
+      stored: number | null | undefined,
+      field: LimitedWorkoutField,
+      shown: (value: number) => number = (value) => value,
+      // Set where the entered value is compared in stored units, not with the rounded limits.
+      toStored?: (value: number) => number
+    ) => {
+      const value: unknown = state[name]
+      if (value === null || value === undefined || value === '' || value === stored) return
+      const { min, max } = WORKOUT_LIMITS[field]
+      const isWithin = toStored
+        ? isWithinWorkoutLimit(field, toStored(Number(value)))
+        : Number(value) >= shown(min) && Number(value) <= shown(max)
+      if (isWithin) return
+      errors.push({
+        name,
+        message: t.value('editor_error_number_range', {
+          min: formatNumber(shown(min)),
+          max: formatNumber(shown(max))
+        })
+      })
+    }
+    const { workout } = props
+    check(
+      'distanceKm',
+      loaded.distance,
+      'distanceMeters',
+      (meters) => Math.floor(convertDistance(meters, units.value)),
+      (value) => distanceInputToKm(value, units.value)! * 1000
+    )
+    const isDistanceKept = state.distanceKm === loaded.distance
+    // An untouched field shows a rounded value of what stays stored.
+    const meters = isDistanceKept
+      ? workout?.distanceMeters
+      : (distanceInputToKm(state.distanceKm, units.value) ?? 0) * 1000
+    if (
+      !errors.length &&
+      !(isDistanceKept && enteredSeconds() === loaded.seconds) &&
+      !isPossibleSpeed(state.type, meters, enteredSeconds())
+    ) {
+      errors.push({ name: 'distanceKm', message: t.value('editor_error_speed') })
+    }
+    check('trainingLoad', loaded.load as number | null, 'tss')
+    check('calories', loaded.calories as number | null, 'calories')
+    check(
+      'elevationGain',
+      loaded.elevation,
+      'elevationGain',
+      (meters) => elevationInputValue(meters, units.value) ?? 0
+    )
+    return errors
+  }
 
   interface State {
     title: string
@@ -411,32 +497,7 @@
   const activityOptions = computed(() => [
     // Only offered for a workout that an older import stored as `Ski`.
     ...(props.workout?.type === 'Ski' ? [{ label: t.value('editor_type_ski'), value: 'Ski' }] : []),
-    { label: t.value('editor_type_ride'), value: 'Ride' },
-    { label: t.value('editor_type_virtual_ride'), value: 'VirtualRide' },
-    { label: t.value('editor_type_mtb'), value: 'MountainBikeRide' },
-    { label: t.value('editor_type_gravel'), value: 'GravelRide' },
-    { label: t.value('editor_type_ebike'), value: 'EBikeRide' },
-    { label: t.value('editor_type_run'), value: 'Run' },
-    { label: t.value('editor_type_virtual_run'), value: 'VirtualRun' },
-    { label: t.value('editor_type_trail_run'), value: 'TrailRun' },
-    { label: t.value('editor_type_walk'), value: 'Walk' },
-    { label: t.value('editor_type_hike'), value: 'Hike' },
-    { label: t.value('editor_type_swim'), value: 'Swim' },
-    { label: t.value('editor_type_nordic_ski'), value: 'NordicSki' },
-    { label: t.value('editor_type_alpine_ski'), value: 'AlpineSki' },
-    { label: t.value('editor_type_backcountry_ski'), value: 'BackcountrySki' },
-    { label: t.value('editor_type_roller_ski'), value: 'RollerSki' },
-    { label: t.value('editor_type_virtual_ski'), value: 'VirtualSki' },
-    { label: t.value('editor_type_snowboard'), value: 'Snowboard' },
-    { label: t.value('editor_type_hyrox'), value: 'Hyrox' },
-    { label: t.value('editor_type_strength'), value: 'WeightTraining' },
-    { label: t.value('editor_type_yoga'), value: 'Yoga' },
-    { label: t.value('editor_type_pilates'), value: 'Pilates' },
-    { label: t.value('editor_type_rowing'), value: 'Rowing' },
-    { label: t.value('editor_type_stair'), value: 'StairStepper' },
-    { label: t.value('editor_type_elliptical'), value: 'Elliptical' },
-    { label: t.value('editor_type_generic'), value: 'Workout' },
-    { label: t.value('editor_type_other'), value: 'Other' }
+    ...workoutTypeOptions.value
   ])
 
   const splitWorkoutTags = (tags: unknown) => {
@@ -461,38 +522,52 @@
     )
   )
 
-  // What the form was filled with: an untouched field must not rewrite the recorded value.
-  let loadedStart = ''
-  let loadedLoad: unknown = null
+  const formValues = () => ({
+    title: state.title,
+    type: state.type,
+    start: `${state.date} ${state.startTime}`,
+    description: state.description,
+    tags: [...normalizedLocalTags.value].sort().join('\n'),
+    seconds: enteredSeconds(),
+    distance: state.distanceKm,
+    load: state.trainingLoad,
+    calories: state.calories,
+    elevation: state.elevationGain,
+    customMetrics: { ...customMetrics.value }
+  })
+  // What the form was filled with. Only changed fields are sent: an import can have brought newer
+  // values since, which an untouched field must not replace.
+  let loaded = formValues()
 
   // Initialize state from props
   // The profile can arrive after the workout: show its values in the unit of the label.
   watch(units, () => {
     if (!props.workout) return
     state.distanceKm = storedDistanceInput(props.workout.distanceMeters)
-    state.elevationGain =
-      elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
+    state.elevationGain = elevationInputValue(props.workout.elevationGain, units.value) ?? null
+    loaded.distance = state.distanceKm
+    loaded.elevation = state.elevationGain
   })
 
+  // Also on each opening: the dialog stays mounted, and cancelled entries must not come back.
   watch(
-    () => props.workout,
-    (newWorkout) => {
-      if (newWorkout) {
+    [() => props.workout, isOpen],
+    ([newWorkout, open], [oldWorkout, wasOpen]) => {
+      // The page reloads the workout when its analysis ends: an open form keeps what was typed.
+      if (open && wasOpen && newWorkout?.id === oldWorkout?.id) return
+      if (newWorkout && (open || newWorkout !== oldWorkout)) {
         state.title = newWorkout.title || ''
         state.type = newWorkout.type || 'Ride'
         state.description = newWorkout.description || ''
         state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
-        state.trainingLoad = newWorkout.tss ?? newWorkout.trainingLoad ?? null
-        loadedLoad = state.trainingLoad
+        state.trainingLoad = getEffectiveTss(newWorkout)
         state.calories = newWorkout.calories ?? null
-        state.elevationGain =
-          elevationInputValue(newWorkout.elevationGain || null, units.value) ?? null
+        state.elevationGain = elevationInputValue(newWorkout.elevationGain, units.value) ?? null
 
         if (newWorkout.date) {
           // Use useFormat helper to get local date and time strings
           state.date = formatUserDate(newWorkout.date, timezone.value, 'yyyy-MM-dd')
           state.startTime = formatUserDate(newWorkout.date, timezone.value, 'HH:mm')
-          loadedStart = `${state.date} ${state.startTime}`
         }
 
         // Set duration
@@ -508,6 +583,7 @@
 
         localTags.value = [...splitWorkoutTags(newWorkout.tags).local]
         customMetrics.value = newWorkout.customMetrics ? { ...newWorkout.customMetrics } : {}
+        loaded = formValues()
 
         // Fetch Custom Field Definitions
         fetchCustomFields()
@@ -523,6 +599,14 @@
     } catch (e) {
       console.error('Failed to fetch custom fields:', e)
     }
+  }
+
+  function enteredSeconds() {
+    return (
+      Number(durationHours.value) * 3600 +
+      Number(durationMinutes.value) * 60 +
+      Number(durationSeconds.value)
+    )
   }
 
   function estimateTSS() {
@@ -576,19 +660,8 @@
   async function onSubmit() {
     if (!props.workout?.id) return
 
-    const normalizedType = state.type
-
-    const totalSeconds =
-      Number(durationHours.value) * 3600 +
-      Number(durationMinutes.value) * 60 +
-      Number(durationSeconds.value)
-    // An untouched field keeps the recorded value instead of its rounded display.
-    const storedMeters = props.workout.distanceMeters
-    const distanceMeters = !state.distanceKm
-      ? null
-      : storedMeters && state.distanceKm === storedDistanceInput(storedMeters)
-        ? storedMeters
-        : Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
+    const kilometers = distanceInputToKm(state.distanceKm, units.value)
+    const distanceMeters = kilometers === null ? null : Math.round(kilometers * 1000)
 
     // Reconstruct UTC date from local date and time strings
     // getUserDateFromLocal expects (dateStr: YYYY-MM-DD, timeStr: HH:mm:ss)
@@ -603,31 +676,53 @@
       return
     }
 
-    const startChanged = `${state.date} ${state.startTime}` !== loadedStart
+    const entered = formValues()
+    const isChanged = (field: Exclude<keyof typeof loaded, 'customMetrics'>) =>
+      entered[field] !== loaded[field]
+
+    const start = localTimeInstant(state.date, `${state.startTime || '00:00'}:00`, timezone.value)
+    if (isChanged('start') && !start) {
+      toast.add({
+        title: t.value('editor_invalid_date'),
+        description: t.value('log_skipped_time'),
+        color: 'error'
+      })
+      return
+    }
+    const changedMetrics = Object.fromEntries(
+      Object.entries(entered.customMetrics).filter(
+        ([key, value]) => value !== loaded.customMetrics[key]
+      )
+    )
     const enteredLoad = String(state.trainingLoad ?? '') ? Number(state.trainingLoad) : null
+
+    const enteredElevation = elevationInputToMeters(
+      state.elevationGain,
+      units.value,
+      props.workout.elevationGain
+    )
 
     saving.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
         method: 'PATCH',
         body: {
-          title: state.title,
-          type: normalizedType,
-          ...(startChanged ? { date: utcDate.toISOString() } : {}),
-          description: state.description,
-          setLocalTags: normalizedLocalTags.value,
-          durationSec: totalSeconds,
-          distanceMeters: distanceMeters,
-          ...(state.trainingLoad === loadedLoad
-            ? {}
-            : { trainingLoad: enteredLoad, tss: enteredLoad }), // Sync both for compatibility
-          calories: state.calories,
-          elevationGain: elevationInputToMeters(
-            state.elevationGain,
-            units.value,
-            props.workout.elevationGain
-          ),
-          customMetrics: customMetrics.value
+          ...(isChanged('title') && { title: state.title }),
+          ...(isChanged('type') && { type: state.type }),
+          ...(isChanged('start') && { date: start!.toISOString() }),
+          ...(isChanged('description') && { description: state.description }),
+          ...(isChanged('tags') && { setLocalTags: normalizedLocalTags.value }),
+          ...(isChanged('seconds') && { durationSec: entered.seconds }),
+          ...(isChanged('distance') && { distanceMeters }),
+          // Sync both for compatibility
+          ...(isChanged('load') && { trainingLoad: enteredLoad, tss: enteredLoad }),
+          ...(isChanged('calories') && {
+            calories: String(state.calories ?? '') ? Math.round(Number(state.calories)) : null
+          }),
+          ...(isChanged('elevation') && {
+            elevationGain: enteredElevation === null ? null : Math.round(enteredElevation)
+          }),
+          ...(Object.keys(changedMetrics).length > 0 && { customMetrics: changedMetrics })
         }
       })
 

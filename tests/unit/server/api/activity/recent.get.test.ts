@@ -54,6 +54,64 @@ describe('GET /api/activity/recent', () => {
     vi.mocked(wellnessRepositoryMock.getForUser).mockResolvedValue([] as any)
   })
 
+  it('starts workouts and wellness on the same local day across the spring clock change', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-12T19:00:00Z'), toFake: ['Date'] })
+    try {
+      vi.mocked(requireAuth).mockResolvedValue({
+        id: 'athlete',
+        timezone: 'America/Los_Angeles'
+      } as any)
+      await (
+        await getHandler()
+      )({} as any)
+      const firstDay =
+        wellnessRepositoryMock.getForUser.mock.calls[0]![1].startDate.toISOString().slice(0, 10)
+      expect(workoutRepositoryMock.getForUser.mock.calls[0]![1].startDate).toEqual(
+        new Date(firstDay + 'T08:00:00Z')
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows an entered zero in the recent workout details', async () => {
+    workoutRepositoryMock.getForUser.mockResolvedValue([
+      { id: 'ride', durationSec: 60, date: new Date(), tss: 0, manuallyEditedFields: ['tss'] }
+    ])
+    const { items } = await (await getHandler())({} as any)
+    expect(items[0].description).toContain('0 TSS')
+  })
+  it('hides sleep withdrawn by a provider', async () => {
+    wellnessRepositoryMock.getForUser.mockResolvedValue([
+      { id: 'night', date: new Date(), sleepHours: 0, sleepSecs: 0, hrv: 55 }
+    ])
+    const { items } = await (await getHandler())({} as any)
+    expect(items[0].details.map((d: any) => d.label)).not.toContain('Sleep')
+  })
+
+  it('shows sleep recorded in seconds even without other readings', async () => {
+    wellnessRepositoryMock.getForUser.mockResolvedValue([
+      { id: 'night', date: new Date('2026-03-12'), sleepSecs: 27000 }
+    ])
+    const { items } = await (await getHandler())({} as any)
+    expect(items).toMatchObject([{ details: [{ label: 'Sleep', value: '7.5h' }] }])
+  })
+
+  it('includes a noon entry before noon and ends the workout query at local midnight', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-12T02:00:00Z'), toFake: ['Date'] })
+    try {
+      vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', timezone: 'Asia/Kathmandu' } as any)
+      await (
+        await getHandler()
+      )({} as any)
+      expect(workoutRepositoryMock.getForUser).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ endDate: new Date('2026-03-12T18:14:59.999Z') })
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it("ends the date-only queries on the athlete's local today", async () => {
     vi.mocked(prismaMock.user.findUnique).mockResolvedValue({ timezone: 'UTC' } as any)
 

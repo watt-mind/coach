@@ -57,8 +57,8 @@ describe('resolveWorkoutIntensity', () => {
     expect(resolveWorkoutIntensity({ intensity: 0.72 })).toBe(0.72)
   })
 
-  it('defaults to 0.7 when nothing is set', () => {
-    expect(resolveWorkoutIntensity({})).toBe(0.7)
+  it('defaults to an easy session when nothing is set, as the fueling plan does', () => {
+    expect(resolveWorkoutIntensity({})).toBe(0.6)
   })
 })
 

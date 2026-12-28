@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import deleteHandler from '../../../../../server/api/workouts/[id].delete'
+import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
+import { prisma } from '../../../../../server/utils/db'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 // Hoisted so the globals exist when the handler module is evaluated.
 const db = vi.hoisted(() => {
@@ -14,12 +19,14 @@ const db = vi.hoisted(() => {
     workouts: [] as any[],
     planned: {} as any,
     failPlanUpdate: false,
+    user: {} as any,
     bests: [] as any[],
     streams: {} as Record<string, any>,
     history: [] as any[]
   }
 })
 
+vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
@@ -30,7 +37,14 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshCompletedDays: vi.fn()
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
+}))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  attachStreamsToWorkouts: vi.fn(async (records: any[]) => records),
   workoutStreamRepository: {
     findSeriesByWorkoutIds: vi.fn(
       async (ids: string[]) =>
@@ -42,9 +56,16 @@ vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
     Object.entries(where).every(([key, value]) => row[key] === value)
   const client: any = {
-    $queryRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
     $executeRaw: vi.fn(),
+    user: {
+      findUnique: vi.fn(async () => ({ ...db.user })),
+      update: vi.fn(async ({ data }) => Object.assign(db.user, data, { updatedAt: new Date() }))
+    },
     fitFile: { deleteMany: vi.fn() },
+    workoutStream: { findMany: vi.fn(async () => []) },
+    workoutStreamV2: { findMany: vi.fn(async () => []) },
+    workoutExercise: { findMany: vi.fn(async () => []) },
     personalBest: {
       findMany: vi.fn(async ({ where }) => db.bests.filter((b) => matches(b, where))),
       findUnique: vi.fn(
@@ -59,6 +80,13 @@ vi.mock('../../../../../server/utils/db', () => {
     workout: {
       findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
+      update: vi.fn(async ({ where, data }) =>
+        Object.assign(
+          db.workouts.find((w) => matches(w, where)),
+          data
+        )
+      ),
+      updateMany: vi.fn(),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
       delete: vi.fn(async ({ where }) => {
         const row = db.workouts.find((w) => matches(w, where))
@@ -104,6 +132,7 @@ describe('DELETE /api/workouts/:id', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     db.failPlanUpdate = false
+    db.user = { personalBestsBackfilledAt: null }
     db.planned = { ...completed }
     db.workouts = [workout('a', 'plan-1'), workout('copy', 'plan-1', true)]
   })
@@ -113,6 +142,11 @@ describe('DELETE /api/workouts/:id', () => {
 
     expect(db.planned).toEqual(pending)
     expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalled()
+    // Other open pages reload
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      expect.objectContaining({ entityType: 'workout', entityId: 'a', reason: 'deleted' })
+    )
   })
 
   it('keeps the plan completed while another activity is linked', async () => {
@@ -131,6 +165,34 @@ describe('DELETE /api/workouts/:id', () => {
     expect(db.planned).toEqual(completed)
   })
 
+  it('does not bring back a plan of a copy after the athlete unlinked the activity', async () => {
+    db.planned = { ...pending }
+    db.workouts = [
+      workout('a', null),
+      { ...workout('copy', 'plan-1', true), duplicateOf: 'a', autoLinkDisabledAt: new Date() }
+    ]
+
+    await remove('a')
+
+    expect(db.workouts).toMatchObject([{ id: 'copy', isDuplicate: false, plannedWorkoutId: null }])
+  })
+
+  it('refreshes the day of the copy that shows again on another day', async () => {
+    const shownOn = new Date('2026-03-11T08:00:00.000Z')
+    db.workouts = [
+      workout('a', null),
+      { ...workout('copy', null, true), duplicateOf: 'a', date: shownOn }
+    ]
+
+    await remove('a')
+
+    expect(refreshCompletedDays).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      [shownOn],
+      'WorkoutDelete'
+    )
+  })
+
   it("does not delete another user's activity", async () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-2' } as any)
 
@@ -143,6 +205,7 @@ describe('DELETE /api/workouts/:id', () => {
 
     await expect(remove('a')).rejects.toMatchObject({ statusCode: 500 })
     expect(db.workouts).toHaveLength(2)
+    expect(publishActivityEvent).not.toHaveBeenCalled()
     expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
   })
 
@@ -172,12 +235,39 @@ describe('DELETE /api/workouts/:id', () => {
       db.history = []
     })
 
-    it('restores the best of the remaining workouts', async () => {
+    it('removes the deleted workout record immediately and restores the next best in the background job', async () => {
       await remove('spike')
+
+      expect(power()).toBeUndefined()
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+        'rebuild-personal-bests',
+        { userId: 'user-1', mode: 'rebuild', types: ['POWER_5S'] },
+        { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+      )
+
+      const [, payload] = vi.mocked(dispatchTask).mock.calls[0]!
+      await pbDetectionService.rebuildPBs(payload.userId, payload.types)
 
       expect(power()).toMatchObject({ value: 400, workoutId: 'good' })
       expect(db.bests).toHaveLength(4)
       expect(db.history).toEqual([])
+    })
+
+    it('has the next profile read rebuild the records when the job never starts', async () => {
+      const backfilledAt = new Date('2026-01-01')
+      db.user = { personalBestsBackfilledAt: backfilledAt }
+      let duringDispatch: unknown
+      vi.mocked(dispatchTask).mockImplementationOnce(async () => {
+        duringDispatch = db.user.personalBestsBackfilledAt
+        return { id: 'run-1' } as any
+      })
+
+      await remove('spike')
+
+      expect(duringDispatch).toBeNull()
+      expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({
+        clearedMarker: { backfilledAt, clearedAt: db.user.updatedAt }
+      })
     })
 
     it('clears the record when no remaining workout supports it', async () => {
@@ -186,15 +276,40 @@ describe('DELETE /api/workouts/:id', () => {
       await remove('spike')
 
       expect(power()).toBeUndefined()
+      const [, payload] = vi.mocked(dispatchTask).mock.calls[0]!
+      await pbDetectionService.rebuildPBs(payload.userId, payload.types)
+
+      expect(power()).toBeUndefined()
       expect(db.bests).toHaveLength(3)
     })
 
-    it('leaves records alone when the deleted workout set none', async () => {
+    it('has the copy that takes its place checked for records of its own', async () => {
+      Object.assign(
+        db.workouts.find((w) => w.id === 'copy')!,
+        {
+          duplicateOf: 'easy',
+          exercises: []
+        }
+      )
+
+      await remove('easy')
+
+      expect(db.workouts.find((w) => w.id === 'copy')).toMatchObject({ isDuplicate: false })
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+        'rebuild-personal-bests',
+        { userId: 'user-1', mode: 'rebuild', types: [], detectWorkoutId: 'copy' },
+        { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+      )
+    })
+
+    it('leaves records alone and skips the job when the deleted workout set none', async () => {
       const before = [...db.bests]
 
       await remove('easy')
 
       expect(db.bests).toEqual(before)
+      expect(dispatchTask).not.toHaveBeenCalled()
+      expect(prisma.user.update).not.toHaveBeenCalled()
     })
   })
 })

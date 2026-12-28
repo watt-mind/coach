@@ -55,6 +55,12 @@ describe('Training Metrics Utils', () => {
   })
 
   describe('calculateTSS', () => {
+    it('resolves an unedited provider zero before falling back to the plan', () => {
+      const ride = { source: 'garmin', tss: 0, hrLoad: 48, trimp: 60, plannedTss: 55 }
+      expect(calculateTSS({ ...ride, manuallyEditedFields: [] })).toBe(48)
+      expect(calculateTSS({ ...ride, manuallyEditedFields: ['tss'] })).toBe(0)
+    })
+
     it('should calculate TSS from fields in priority order', () => {
       expect(calculateTSS({ tss: 100, trimp: 50, plannedTss: 20 })).toBe(100)
       expect(calculateTSS({ hrLoad: 70, trimp: 50, plannedTss: 20 })).toBe(70)
@@ -165,36 +171,71 @@ describe('Training Metrics Utils', () => {
       expect(result.power!.zones[1].percentage).toBe(50)
     })
 
-    it('should fall back to default zones for mixed activity selections', async () => {
-      const defaultZones = [
-        { name: 'Default Z1', min: 0, max: 100 },
-        { name: 'Default Z2', min: 101, max: 200 }
+    it('reads each workout of a mixed selection against the zones of its sport', async () => {
+      const zonesUpTo = (limit: number) => [
+        { name: 'Z1', min: 0, max: limit },
+        { name: 'Z2', min: limit + 1, max: 250 }
       ]
-
       vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
-        hrZones: defaultZones,
-        powerZones: defaultZones
+        hrZones: [],
+        powerZones: []
       } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation((async (
+        _userId: string,
+        type: string
+      ) => ({ hrZones: type === 'Run' ? zonesUpTo(100) : zonesUpTo(180) })) as any)
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
         { id: 'w1', type: 'Run' },
         { id: 'w2', type: 'Ride' }
       ] as any)
-
       vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
-        {
-          workoutId: 'w1',
-          heartrate: [90, 150],
-          watts: [90, 150],
-          hrZoneTimes: null,
-          powerZoneTimes: null
-        }
+        { workoutId: 'w1', heartrate: [140, 140] },
+        { workoutId: 'w2', heartrate: [140, 140] }
       ] as any)
 
       const result = await calculateZoneDistribution(['w1', 'w2'], userId)
 
-      expect(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
-      expect(result.hr?.zones[0].name).toBe('Default Z1')
-      expect(result.power?.zones[0].name).toBe('Default Z1')
+      expect(result.hr?.zones.map((zone) => zone.percentage)).toEqual([50, 50])
+    })
+
+    it('keeps sports with another number of zones apart', async () => {
+      const five = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5 Anaerobic']
+      const seven = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a SuperThreshold', 'Z5b', 'Z5c']
+      const zones = (names: string[]) =>
+        names.map((name, i) => ({ name, min: i * 30 + (i && 1), max: (i + 1) * 30 }))
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({} as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation((async (
+        _userId: string,
+        type: string
+      ) => ({ hrZones: zones(type === 'Run' ? five : seven) })) as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { id: 'w1', type: 'Run' },
+        { id: 'w2', type: 'Ride' }
+      ] as any)
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+        { workoutId: 'w1', heartrate: [140, 140] },
+        { workoutId: 'w2', heartrate: [140, 140] }
+      ] as any)
+
+      const { hr } = await calculateZoneDistribution(['w1', 'w2'], userId)
+
+      expect(hr?.zones.filter((z) => z.percentage > 0).map((z) => [z.name, z.percentage])).toEqual([
+        ['Z5 Anaerobic (of 5 zones)', 50],
+        ['Z5a SuperThreshold (of 7 zones)', 50]
+      ])
+    })
+
+    it('gives no distribution without any zones or thresholds of the athlete', async () => {
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({ hrZones: [] } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        hrZones: []
+      } as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([{ id: 'w1', type: 'Run' }] as any)
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+        { workoutId: 'w1', heartrate: [140, 140], watts: [200, 200] }
+      ] as any)
+
+      expect(await calculateZoneDistribution(['w1'], userId)).toEqual({})
     })
   })
 
@@ -290,6 +331,38 @@ describe('Training Metrics Utils', () => {
   describe('generateTrainingContext', () => {
     afterEach(() => vi.useRealTimers())
 
+    it('counts all rides but only averages known TSS, including an entered zero', async () => {
+      const ride = {
+        source: 'garmin',
+        tss: 0,
+        manuallyEditedFields: [],
+        type: 'Ride',
+        durationSec: 1800,
+        date: new Date('2023-01-02')
+      }
+      const rides = [
+        { ...ride, id: 'fallback', hrLoad: 48 },
+        { ...ride, id: 'entered', manuallyEditedFields: ['tss'] },
+        { ...ride, id: 'missing' },
+        { ...ride, id: 'trimp', trimp: 60 }
+      ]
+      vi.mocked(prisma.workout.findMany).mockResolvedValueOnce(rides as any)
+      const context = await generateTrainingContext(
+        'user1',
+        new Date('2023-01-01'),
+        new Date('2023-01-07')
+      )
+      expect(context.summary).toMatchObject({
+        totalWorkouts: 4,
+        totalTSS: 48,
+        avgTSS: 24,
+        totalTrimp: 60
+      })
+      expect(context.activityBreakdown).toMatchObject([
+        { count: 4, totalTSS: 48, avgTSS: 24, totalTrimp: 60 }
+      ])
+    })
+
     it('should generate comprehensive context', async () => {
       const userId = 'user1'
       const startDate = new Date('2023-01-01')
@@ -336,6 +409,43 @@ describe('Training Metrics Utils', () => {
       expect(context.summary.totalTSS).toBe(200)
       expect(context.loadTrend.currentCTL).toBe(50)
       expect(context.loadTrend.trend).toBe('increasing')
+    })
+
+    it('counts activities that have no duration', async () => {
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+
+      await generateTrainingContext('user1', new Date('2023-01-01'), new Date('2023-01-07'))
+
+      for (const [args] of vi.mocked(prisma.workout.findMany).mock.calls) {
+        expect(args?.where).not.toHaveProperty('durationSec')
+      }
+    })
+
+    it('averages the TSS over the workouts that have one', async () => {
+      const run = { date: new Date('2023-01-05'), durationSec: 3600, type: 'Run' }
+      const textFor = async (workouts: object[]) => {
+        vi.mocked(prisma.workout.findMany).mockResolvedValue(workouts as any)
+        const [start, end] = [new Date('2023-01-01'), new Date('2023-01-08')]
+        const context = await generateTrainingContext('user1', start, end)
+        return { context, text: formatTrainingContextForPrompt(context) }
+      }
+
+      const mixed = await textFor([{ ...run, tss: 80 }, run])
+      expect(mixed.context.summary.avgTSS).toBe(80)
+      expect(mixed.context.activityBreakdown[0]!.avgTSS).toBe(80)
+      expect(mixed.text).toContain('Total TSS: 80 (1 workout has no load on record)')
+      expect(mixed.text).toContain('Average TSS per workout with a known load: 80')
+
+      const { text } = await textFor([run])
+      expect(text).toContain('Total TSS: unknown')
+      expect(text).toContain('Average TSS per workout: N/A')
+      expect(text).toContain('Weekly TSS Average: unknown')
+
+      const { context } = await textFor([
+        { ...run, tss: 80 },
+        { ...run, trimp: 100 }
+      ])
+      expect(context.loadTrend).toMatchObject({ weeklyTSSAvg: 180, weeklyTrimpAvg: 100 })
     })
 
     it('should detect increasing trend', async () => {
@@ -458,6 +568,39 @@ describe('Training Metrics Utils', () => {
     })
   })
 
+  describe('a workout logged by hand with no more than its duration and effort', () => {
+    it('counts as unknown intensity, not as recovery, and keeps the reported effort', async () => {
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        {
+          id: 'w1',
+          date: new Date('2023-01-02'),
+          type: 'Run',
+          durationSec: 3600,
+          distanceMeters: 365.76,
+          tss: 36,
+          tssEstimate: 36,
+          averageHr: null,
+          intensity: null,
+          rpe: 10
+        }
+      ] as any)
+
+      const context = await generateTrainingContext(
+        'user1',
+        new Date('2023-01-01'),
+        new Date('2023-01-08')
+      )
+      const text = formatTrainingContextForPrompt(context)
+
+      expect(context.intensityDistribution.recovery).toBe(0)
+      expect(text).not.toContain('Recovery (<70% IF)')
+      expect(text).toContain('Intensity unknown, not in any percentage: 1.0 hours.')
+      expect(text).toContain('(RPE out of 10): 10.')
+      expect(text).toContain('Total Distance: 0.37 km')
+      expect(formatTrainingContextForPrompt(context, 'Miles')).toContain('Total Distance: 0.23 mi')
+    })
+  })
+
   describe('formatTrainingContextForPrompt', () => {
     it('should format context into string', () => {
       const context = {
@@ -539,6 +682,51 @@ describe('generateTrainingContext workout query reuse (Finding 16)', () => {
     vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
 
+  it('uses the same sport zones without reloading workout types', async () => {
+    const workouts = Array.from({ length: 30 }, (_, i) => ({
+      id: String(i),
+      type: 'Run',
+      date: new Date('2026-04-02'),
+      durationSec: 60,
+      tss: 5,
+      ctl: null,
+      atl: null
+    }))
+    vi.mocked(prisma.workout.findMany).mockResolvedValue(workouts as any)
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue(
+      workouts.map((w) => ({
+        workoutId: w.id,
+        time: [0, 1],
+        heartrate: [90, 150],
+        watts: [90, 150]
+      })) as any
+    )
+    const zones = [
+      { name: 'low', min: 0, max: 100 },
+      { name: 'high', min: 101, max: 200 }
+    ]
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      hrZones: zones,
+      powerZones: zones
+    } as any)
+    const reference = await calculateZoneDistribution(
+      workouts.map((w) => w.id),
+      'user-1'
+    )
+    vi.clearAllMocks()
+    const ctx = await generateTrainingContext(
+      'user-1',
+      new Date('2026-04-01'),
+      new Date('2026-04-03'),
+      { includeZones: true }
+    )
+    expect(ctx.hrZoneDistribution).toEqual(reference.hr)
+    expect(ctx.powerZoneDistribution).toEqual(reference.power)
+    expect(ctx.hrZoneDistribution?.totalTime).toBe(60)
+    expect(prisma.workout.findMany).toHaveBeenCalledTimes(1)
+    expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledTimes(1)
+  })
+
   it('fetches workouts once and reuses them for activity breakdown and intensity distribution', async () => {
     vi.mocked(prisma.workout.findMany).mockResolvedValue([
       {
@@ -567,5 +755,24 @@ describe('generateTrainingContext workout query reuse (Finding 16)', () => {
     expect(ctx.activityBreakdown).toHaveLength(1)
     expect(ctx.activityBreakdown[0]).toMatchObject({ type: 'Ride', count: 1, totalTSS: 70 })
     expect(ctx.intensityDistribution.endurance).toBe(100)
+  })
+
+  it('sorts a fractional reading between two bands into the upper one', () => {
+    const zones = [
+      { name: 'Z1', min: 0, max: 110 },
+      { name: 'Z2', min: 111, max: 150 }
+    ]
+    expect(getZoneIndex(110.5, zones)).toBe(1)
+    expect(calculateZoneSeconds(undefined, [110.5, 110.5], zones)).toEqual([0, 2])
+  })
+
+  it('does not read a computed intensity above 2 as a percentage', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { intensity: null, tss: 8, durationSec: 60 }
+    ] as any)
+
+    const distribution = await calculateIntensityDistribution('user-1', new Date(), new Date())
+
+    expect(distribution.vo2max).toBe(100)
   })
 })

@@ -3,6 +3,8 @@
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteLocationNormalizedGeneric } from 'vue-router'
+import authMiddleware from '~/middleware/auth'
+import guestMiddleware from '~/middleware/guest'
 import onboardingMiddleware from '~/middleware/onboarding.global'
 
 type MockUser = {
@@ -64,6 +66,31 @@ describe('onboarding.global middleware', () => {
 
   afterEach(() => {
     authMockRef.current = null
+  })
+
+  it.each([authMiddleware, guestMiddleware])(
+    'shares a refresh only within one navigation',
+    async (guard) => {
+      const auth = buildAuthMock({ user: { termsAcceptedAt: '2026-01-01' } })
+      authMockRef.current = auth
+      const to = makeRoute('/dashboard')
+      await onboardingMiddleware(to, to)
+      await guard(to, to)
+      expect(auth.getSession).toHaveBeenCalledTimes(1)
+      await guard(makeRoute('/dashboard'), to)
+      expect(auth.getSession).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it('allows the auth guard to retry a failed refresh before redirecting', async () => {
+    const auth = buildAuthMock({ status: 'unauthenticated' })
+    auth.getSession.mockRejectedValueOnce(new Error('offline'))
+    authMockRef.current = auth
+    const to = makeRoute('/dashboard')
+    await onboardingMiddleware(to, to)
+    await authMiddleware(to, to)
+    expect(auth.getSession).toHaveBeenCalledTimes(2)
+    expect(navigateToMock).toHaveBeenCalledWith('/login?callbackUrl=%2Fdashboard')
   })
 
   it('refreshes the session unconditionally -- not only when status is "loading" -- before making any onboarding decision', async () => {

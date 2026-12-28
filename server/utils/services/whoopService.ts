@@ -9,22 +9,24 @@ import {
 } from '../wellness-edits'
 import {
   fetchWhoopWorkout,
-  fetchWhoopRecoveryBySleepId,
-  fetchWhoopSleep,
+  fetchWhoopRecoveryWithSleep,
   normalizeWhoopWorkout,
   normalizeWhoopRecovery,
   resolveWhoopRecoveryDay
 } from '../whoop'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
+import { deduplicateAfterSync } from '../trigger-workout-deduplication'
 import { normalizeTSS } from '../normalize-tss'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { getUserTimezone, getStartOfDayUTC } from '../date'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { pbDetectionService } from './pbDetectionService'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 
 /** The wellness fields that normalizeWhoopRecovery fills, and the sleep details it can clear. */
 const WHOOP_WELLNESS_FIELDS = [
@@ -99,26 +101,36 @@ export const WhoopService = {
     } catch (error) {
       console.error(`[WhoopService] Failed to update the load of workout ${record.id}`, error)
     }
+    await deduplicateAfterSync(userId)
   },
 
   /**
    * Delete a specific workout
    */
   async deleteWorkout(userId: string, workoutId: string) {
-    const where = { userId, source: 'whoop', externalId: workoutId }
-    const workout = await prisma.workout.findFirst({
-      where,
-      select: { id: true, date: true, userId: true, isDuplicate: true, plannedWorkoutId: true }
-    })
     let recalculateFrom: Date | null = null
+    let promotedId: string | undefined
+    let clearedMarker: ClearedBackfillMarker | undefined
     const pbTypes = await prisma.$transaction(async (tx) => {
-      if (workout) recalculateFrom = await promoteBestDuplicate(tx, workout)
-      const types = workout ? await pbDetectionService.removeForWorkout(userId, workout.id, tx) : []
-      await tx.workout.deleteMany({ where })
-      await resetPlanWithoutActivities(tx, workout?.plannedWorkoutId)
-      return types
-    })
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
+      await lockUser(tx, userId)
+      const workout = await tx.workout.findFirst({
+        where: { userId, source: 'whoop', externalId: workoutId },
+        select: { id: true, userId: true }
+      })
+      if (!workout) return []
+
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        promotedId = promoted
+      })
+      const pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
+      const { plannedWorkoutId } = await tx.workout.delete({ where: { id: workout.id } })
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
+      if (pbTypes.length > 0 || promotedId) {
+        clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
+      return pbTypes
+    }, USER_LOCK_TRANSACTION)
+    await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
     console.log(`[WhoopService] Deleted workout ${workoutId}`)
 
     if (recalculateFrom) {
@@ -153,22 +165,16 @@ export const WhoopService = {
       return
     }
 
-    // 1. Fetch Recovery (using Sleep ID to find it)
-    const recovery = await fetchWhoopRecoveryBySleepId(integration, sleepId)
-    if (!recovery) {
+    // 1. Fetch Recovery and its Sleep in one flow
+    const recoveryWithSleep = await fetchWhoopRecoveryWithSleep(integration, sleepId)
+    if (!recoveryWithSleep) {
       console.warn(`[WhoopService] No recovery found for sleep ${sleepId}`)
-      // It might be a nap or unprocessed sleep.
-      // If it is just a sleep update without recovery, we might strictly speak
-      // be interested in sleep metrics, but our Wellness model is keyed by Date
-      // and usually implies recovery. If we just have sleep, we could partly update
-      // but normalizeWhoopRecovery expects a recovery object.
       return
     }
 
-    // 2. Fetch Sleep (to get full sleep details)
-    const sleep = await fetchWhoopSleep(integration, sleepId)
+    const { recovery, sleep } = recoveryWithSleep
 
-    // 3. Normalize
+    // 2. Normalize
     const timezone = await getUserTimezone(userId)
     const normalizedWellness = normalizeWhoopRecovery(recovery, userId, sleep, timezone)
     if (!normalizedWellness) {
@@ -293,11 +299,15 @@ export const WhoopService = {
 
     switch (type) {
       case 'workout.updated':
-        await WhoopService.syncWorkout(userId, resourceId)
+        await refreshFuelingAfterImport(userId, 'WhoopWebhook', () =>
+          WhoopService.syncWorkout(userId, resourceId)
+        )
         break
 
       case 'workout.deleted':
-        await WhoopService.deleteWorkout(userId, resourceId)
+        await refreshFuelingAfterImport(userId, 'WhoopWebhook', () =>
+          WhoopService.deleteWorkout(userId, resourceId)
+        )
         break
 
       case 'recovery.updated':

@@ -39,6 +39,34 @@ describe('workout email stream insights', () => {
     expect(result.nextWorkoutSuggestion).toBeTruthy()
   })
 
+  it('does not call a session without power stable when its decoupling is high', () => {
+    const time = Array.from({ length: 1200 }, (_, i) => i)
+    const streams = { time, heartrate: time.map(() => 140) }
+
+    const high = buildWorkoutStreamInsights({ decouplingPct: 15, streams })
+    const low = buildWorkoutStreamInsights({ decouplingPct: 3, streams })
+
+    expect(high.bullets.join(' ')).toContain('strong drift signal')
+    expect(high.whatItMeans).not.toBe(low.whatItMeans)
+    expect(low.bullets.join(' ')).toContain('stable aerobic signal')
+  })
+
+  it('splits the session in halves of time, not of samples', () => {
+    // Every second in the first 10 minutes, then every 5 s: 100 W, and 200 W from half time
+    const time = [
+      ...Array.from({ length: 600 }, (_, i) => i),
+      ...Array.from({ length: 600 }, (_, i) => 600 + i * 5)
+    ]
+    const { bullets } = buildWorkoutStreamInsights({
+      streams: {
+        time,
+        watts: time.map((t) => (t < 1800 ? 100 : 200)),
+        heartrate: time.map((t) => (t < 1800 ? 120 : 150))
+      }
+    })
+    expect(bullets.join(' ')).toContain('second-half power +100% and HR +25%')
+  })
+
   it('returns no insights when streams are missing', () => {
     const result = buildWorkoutStreamInsights({
       durationSec: 3600,

@@ -10,6 +10,7 @@ vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context?.para
 
 const findFirst = vi.fn()
 const findMany = vi.fn()
+const findPendingRequest = vi.fn()
 
 vi.mock('#auth', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'athlete-1' } }))
@@ -34,6 +35,9 @@ describe('public coach start endpoint', () => {
     ;(prismaModule.prisma as any).coachingRelationship = {
       findMany
     }
+    ;(prismaModule.prisma as any).coachingRequest = { findFirst: findPendingRequest }
+    const sentAt = new Date('2026-12-20T10:00:00Z')
+    findPendingRequest.mockResolvedValue({ updatedAt: sentAt, answers: [{ fieldId: 'goal' }] })
 
     findFirst.mockResolvedValue({
       id: 'coach-1',
@@ -87,6 +91,12 @@ describe('public coach start endpoint', () => {
 
     expect(result.viewer.isAuthenticated).toBe(true)
     expect(result.viewer.hasActiveCoach).toBe(true)
+    expect(result.viewer.pendingRequest).toEqual({ sentAt, answers: [{ fieldId: 'goal' }] })
+    expect(findPendingRequest.mock.calls[0]![0].where).toEqual({
+      coachId: 'coach-1',
+      athleteId: 'athlete-1',
+      status: 'PENDING'
+    })
     expect(result.start.startPage.settings.headline).toBe('Start with Coach Jane')
     expect(result.start.proof.specialties).toEqual(['Marathon'])
   })

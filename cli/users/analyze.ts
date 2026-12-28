@@ -1,3 +1,4 @@
+import { resolveEffectiveTier } from '../../shared/effective-tier'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import { PrismaClient } from '@prisma/client'
@@ -7,7 +8,7 @@ import pg from 'pg'
 const analyzeCommand = new Command('analyze')
   .description('List and manage users with auto-analyze features enabled')
   .option('--prod', 'Use production database')
-  .option('--fix', 'Disable auto-analyze for users without active paid subscription')
+  .option('--fix', 'Disable auto-analyze for users without effective access')
   .action(async (options) => {
     const isProd = options.prod
     const fix = options.fix
@@ -35,6 +36,7 @@ const analyzeCommand = new Command('analyze')
 
     try {
       // Find users with any auto-analyze feature enabled
+      const now = new Date()
       const users = await prisma.user.findMany({
         where: {
           OR: [
@@ -52,6 +54,13 @@ const analyzeCommand = new Command('analyze')
           subscriptionTier: true,
           subscriptionStatus: true,
           subscriptionPeriodEnd: true,
+          trialEndsAt: true,
+          partnerCampaignRedemptions: {
+            where: { endsAt: { gt: now } },
+            orderBy: [{ grantedTier: 'desc' }, { endsAt: 'desc' }],
+            take: 1,
+            select: { grantedTier: true }
+          },
           aiAutoAnalyzeWorkouts: true,
           aiAutoAnalyzeNutrition: true,
           aiAutoAnalyzeReadiness: true,
@@ -72,19 +81,12 @@ const analyzeCommand = new Command('analyze')
       // Table output
       console.table(
         users.map((u) => {
-          const isPaid = u.subscriptionTier === 'PRO' || u.subscriptionTier === 'SUPPORTER'
-
-          let isActive = u.subscriptionStatus === 'ACTIVE' || u.subscriptionStatus === 'CONTRIBUTOR'
-
-          // Allow CANCELED if they are still within the period
-          if (u.subscriptionStatus === 'CANCELED' && u.subscriptionPeriodEnd) {
-            if (new Date(u.subscriptionPeriodEnd) > new Date()) {
-              isActive = true
-            }
-          }
-
-          // Check if they should have it enabled.
-          const valid = isPaid && isActive
+          const tier = resolveEffectiveTier({
+            ...u,
+            now,
+            promotionalGrantTier: u.partnerCampaignRedemptions[0]?.grantedTier
+          })
+          const valid = tier !== 'FREE'
 
           if (!valid) {
             usersToFix.push(u)
@@ -92,7 +94,7 @@ const analyzeCommand = new Command('analyze')
 
           return {
             email: u.email,
-            tier: u.subscriptionTier,
+            tier,
             status: u.subscriptionStatus,
             end: u.subscriptionPeriodEnd
               ? u.subscriptionPeriodEnd.toISOString().split('T')[0]
@@ -115,7 +117,7 @@ const analyzeCommand = new Command('analyze')
         } else {
           console.log(
             chalk.yellow(
-              `Disabling auto-analyze for ${usersToFix.length} users without active subscription...`
+              `Disabling auto-analyze for ${usersToFix.length} users without effective access...`
             )
           )
 
@@ -137,7 +139,7 @@ const analyzeCommand = new Command('analyze')
       } else if (usersToFix.length > 0) {
         console.log(
           chalk.yellow(`
-${usersToFix.length} users have auto-analyze enabled without an active paid subscription.`)
+${usersToFix.length} users have auto-analyze enabled without effective access.`)
         )
         console.log(chalk.yellow('Run with --fix to disable these settings.'))
       }

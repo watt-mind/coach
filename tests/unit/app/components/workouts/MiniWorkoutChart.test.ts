@@ -41,3 +41,80 @@ describe('MiniWorkoutChart cadence', () => {
     expect((wrapper.vm as any).tooltipText(step)).toContain(expected)
   })
 })
+
+vi.mock('~/utils/strengthWorkout', { spy: true })
+it('renders ordinary intervals without constructing strength blocks', async () => {
+  const { normalizeStrengthBlocks } = await import('~/utils/strengthWorkout')
+  vi.mocked(normalizeStrengthBlocks).mockClear()
+  await mountSuspended(MiniWorkoutChart, {
+    props: {
+      workout: {
+        type: 'Ride',
+        structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 120 }] }
+      }
+    },
+    shallow: true
+  })
+  expect(normalizeStrengthBlocks).not.toHaveBeenCalled()
+})
+
+it('gives a carry and a hold of the same length the same share of a strength chart', async () => {
+  const block = (prescriptionMode: string, value: string) => ({
+    type: 'single_exercise',
+    steps: [{ name: 'Lift', prescriptionMode, defaultRest: '0s', setRows: [{ value }] }]
+  })
+  const wrapper = await mountSuspended(MiniWorkoutChart, {
+    props: {
+      workout: {
+        type: 'WeightTraining',
+        structuredWorkout: {
+          blocks: [block('distance_meters', '150'), block('duration', '100')]
+        }
+      }
+    },
+    shallow: true
+  })
+
+  expect((wrapper.vm as any).strengthSegments.map((s: any) => s.widthPct)).toEqual([50, 50])
+})
+
+describe('MiniWorkoutChart distance steps', () => {
+  it('gives a swim repeat planned by distance its width, not only its rest', async () => {
+    const workout = {
+      type: 'Swim',
+      structuredWorkout: {
+        steps: [{ reps: 6, steps: [{ type: 'Active', distance: 91.44, restSeconds: 20 }] }]
+      }
+    }
+    const wrapper = await mountSuspended(MiniWorkoutChart, {
+      props: { workout } as any,
+      shallow: true
+    })
+    const steps = (wrapper.vm as any).chartSteps
+    const swims = steps.filter((step: any) => step.type === 'Active')
+
+    expect(swims).toHaveLength(6)
+    expect(swims[0].durationSeconds).toBeGreaterThan(60)
+  })
+})
+
+it('shows the target of a set on each of its steps', async () => {
+  const wrapper = await mountSuspended(MiniWorkoutChart, {
+    props: {
+      workout: {
+        type: 'Ride',
+        structuredWorkout: {
+          steps: [
+            {
+              reps: 2,
+              power: { value: 0.9, units: '%' },
+              steps: [{ type: 'Active', durationSeconds: 60 }]
+            }
+          ]
+        }
+      }
+    } as any,
+    shallow: true
+  })
+  expect((wrapper.vm as any).chartSteps.map((s: any) => s.power?.value)).toEqual([0.9, 0.9])
+})

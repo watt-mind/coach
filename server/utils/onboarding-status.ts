@@ -16,10 +16,14 @@ import { workoutRepository } from './repositories/workoutRepository'
 import { getStartOfDaysAgoUTC, getUserLocalDate, getUserTimezone } from './date'
 import { allowsAutomaticAi } from './ai-consent'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../shared/garmin'
-import { isProviderActivelySyncing } from './integration-sync-guard'
+import { isProviderActivelySyncing, PROVIDER_INGEST_TASKS } from './integration-sync-guard'
 import { isTaskRunningForUser } from './task-dispatcher'
 import { sortGoalsByPriority } from './goal-priority'
-import { getActiveOnboardingRestart, hasFirstValueViewedSinceRestart } from './onboarding-restart'
+import {
+  getActiveOnboardingRestart,
+  hasFirstValueViewedSinceRestart,
+  hasSetupDismissedSinceRestart
+} from './onboarding-restart'
 
 const DATA_PROVIDERS = new Set([
   'intervals',
@@ -28,7 +32,6 @@ const DATA_PROVIDERS = new Set([
   'garmin',
   'wahoo',
   'polar',
-  'fitbit',
   'oura',
   'withings',
   'yazio',
@@ -171,7 +174,7 @@ export async function resolveOnboardingStatus(
       }
     }),
     // The window that the athlete profile describes
-    workoutRepository.count(userId, { startDate: getStartOfDaysAgoUTC(timezone, 30) }),
+    workoutRepository.count(userId, { startDate: getStartOfDaysAgoUTC(timezone, 29) }),
     prisma.report.findFirst({
       where: { userId, type: 'ATHLETE_PROFILE' },
       orderBy: { createdAt: 'desc' },
@@ -202,7 +205,12 @@ export async function resolveOnboardingStatus(
     })
   ])
 
-  const activationComplete = await hasFirstValueViewedSinceRestart(userId, restartLog?.createdAt)
+  const [firstValueViewed, setupDismissed] = await Promise.all([
+    hasFirstValueViewedSinceRestart(userId, restartLog?.createdAt),
+    hasSetupDismissedSinceRestart(userId, restartLog?.createdAt)
+  ])
+  // Either one puts the setup away. Only a viewed insight counts as one.
+  const activationComplete = firstValueViewed || setupDismissed
 
   const accountProviders = user.accounts.map((account) => account.provider)
   const signupMethod = deriveSignupMethod(accountProviders)
@@ -218,7 +226,7 @@ export async function resolveOnboardingStatus(
     completedRecommendation ||
     reportCount > 0 ||
     (user.currentFitnessScore !== null && user.currentFitnessScore !== undefined) ||
-    activationComplete
+    firstValueViewed
   )
 
   const hasConsent = Boolean(user.termsAcceptedAt && user.healthConsentAcceptedAt)
@@ -236,27 +244,35 @@ export async function resolveOnboardingStatus(
       DATA_PROVIDERS.has(provider) && pendingStatuses.includes(syncStatus ?? '')
   )
   // A job that was lost leaves its status behind, and setup would wait for it forever.
-  const [isJobRunning, otherImportRunning] = activationComplete
-    ? [syncing.map(() => true), false]
+  const queuedCandidates = user.integrations.filter(
+    (i) => i.syncStatus === 'SUCCESS' && PROVIDER_INGEST_TASKS[i.provider]
+  )
+  const [isJobRunning, otherImportRunning, queued] = activationComplete
+    ? ([syncing.map(() => true), false, []] as const)
     : await Promise.all([
+        Promise.all(syncing.map(({ provider }) => isProviderActivelySyncing(userId, provider))),
+        isOtherImportRunning(userId),
         Promise.all(
-          syncing.map(({ provider }) => isProviderActivelySyncing(userId, provider, 'SYNCING'))
-        ),
-        isOtherImportRunning(userId)
+          queuedCandidates.map((i) =>
+            isTaskRunningForUser(PROVIDER_INGEST_TASKS[i.provider]!, userId).catch(() => false)
+          )
+        )
       ])
   const lost = syncing.filter((_, index) => !isJobRunning[index])
 
   const failedProviders = user.integrations
     .filter(
       (integration) =>
-        lost.includes(integration) ||
-        (integration.syncStatus === 'FAILED' && !syncing.includes(integration))
+        DATA_PROVIDERS.has(integration.provider) &&
+        (lost.includes(integration) ||
+          (integration.syncStatus === 'FAILED' && !syncing.includes(integration)))
     )
     .map((integration) => integration.provider)
 
   const importingProviders = user.integrations
     .filter(
       (integration) =>
+        queued[queuedCandidates.indexOf(integration)] ||
         (syncing.includes(integration) && !lost.includes(integration)) ||
         (!activationComplete && isWaitingForGarmin(integration, workoutCount > 0))
     )
@@ -274,7 +290,7 @@ export async function resolveOnboardingStatus(
     hasIntegration,
     hasUsableData,
     hasFirstInsight,
-    activationComplete,
+    activationComplete: firstValueViewed,
     importState
   })
 
@@ -289,6 +305,17 @@ export async function resolveOnboardingStatus(
   })
   const primaryProvider = derivePrimaryProvider(signupMethod, connectedProviders)
 
+  // A weekly report alone is an insight too, and then it is the one to open.
+  let insightPath: string | null = completedProfile ? '/profile/athlete' : null
+  if (!insightPath && !completedRecommendation && reportCount > 0) {
+    const report = await prisma.report.findFirst({
+      where: { userId, status: 'COMPLETED' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true }
+    })
+    if (report) insightPath = `/report/${report.id}`
+  }
+
   let presentation = resolveOnboardingPresentation({
     activationComplete,
     hasIntegration,
@@ -298,8 +325,13 @@ export async function resolveOnboardingStatus(
   })
 
   if (restartLog && !activationComplete) {
-    const restartMode = (restartLog.metadata as { mode?: string } | null)?.mode
-    if (restartMode === 'full') {
+    const restart = restartLog.metadata as { mode?: string; providers?: string[] } | null
+    // A full restart shows the setup page until the athlete moves on from it.
+    const { providers } = restart ?? {}
+    const hasMovedOn =
+      options.connectLater ||
+      (providers && connectedProviders.some((provider) => !providers.includes(provider)))
+    if (restart?.mode === 'full' && !hasMovedOn) {
       presentation = {
         activationComplete: false,
         showFullSetupHub: true,
@@ -313,7 +345,7 @@ export async function resolveOnboardingStatus(
     hasPrimaryGoal,
     hasActivePlan,
     hasFirstInsight,
-    activationComplete,
+    activationComplete: firstValueViewed,
     hasUsableData,
     hasIntegration,
     connectLater: options.connectLater ?? false
@@ -331,6 +363,8 @@ export async function resolveOnboardingStatus(
     hasFirstInsight,
     insightState,
     hasAthleteProfile: Boolean(completedProfile),
+    insightPath,
+    failedProviders,
     isImporting,
     activationComplete: presentation.activationComplete,
     showFullSetupHub: presentation.showFullSetupHub,

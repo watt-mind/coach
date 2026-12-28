@@ -1,8 +1,12 @@
+import { isPlannedNote } from '../../shared/planned-note'
+import { NOT_NOTE_WHERE } from './planned-sessions'
+
 type WorkoutPromptSnapshot = {
   id?: string | null
   date?: Date | string | null
   title?: string | null
   type?: string | null
+  category?: string | null
   description?: string | null
   durationSec?: number | null
   tss?: number | null
@@ -82,7 +86,10 @@ export function buildRecommendationTargetSnapshot(
  * Whether the session changed after the advice was made for it. An import also moves `updatedAt`
  * when it finds nothing new, so another time alone does not tell that.
  */
-function isTargetChanged(current: WorkoutPromptSnapshot, target: RecommendationTargetSnapshot) {
+export function isTargetChanged(
+  current: WorkoutPromptSnapshot,
+  target: RecommendationTargetSnapshot
+) {
   const updatedAt = normalizeDate(current.updatedAt)
   if (!target.updatedAt || !updatedAt || target.updatedAt === updatedAt) return false
 
@@ -101,6 +108,7 @@ function isTargetChanged(current: WorkoutPromptSnapshot, target: RecommendationT
 
 /** Planned workouts still open on their day: not done, not skipped, no visible activity linked. */
 export const OPEN_PLANNED_WORKOUT_WHERE = {
+  ...NOT_NOTE_WHERE,
   completed: { not: true },
   completionStatus: { not: 'SKIPPED' },
   completedWorkouts: { none: { isDuplicate: false } }
@@ -267,7 +275,7 @@ export function validateRecommendationAcceptanceTarget({
     }
   }
 
-  if (isTargetChanged(currentWorkout, targetSnapshot)) {
+  if (isPlannedNote(currentWorkout) || isTargetChanged(currentWorkout, targetSnapshot)) {
     return {
       ok: false as const,
       message: TARGET_WORKOUT_CHANGED_MESSAGE

@@ -7,7 +7,8 @@ vi.stubGlobal('getQuery', (event: any) => event.query)
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC'),
   getUserLocalDate: vi.fn(() => new Date('2026-03-11T00:00:00Z')),
   getStartOfYearUTC: vi.fn(() => new Date('2026-01-01T00:00:00Z'))
@@ -35,5 +36,25 @@ describe('GET /api/wellness/events days', () => {
     ['YTD', '2026-01-01']
   ])('days=%s starts on %s', async (days, expected) => {
     expect(await startOf(days)).toBe(expected)
+  })
+})
+
+it('keeps the last 3650 days back from the requested end for long historical ranges', async () => {
+  const { default: handler } = await import('../../../../../server/api/wellness/events.get')
+  await (handler as any)({
+    query: { startDate: '2000-01-01', endDate: '2025-03-11T23:59:59.999Z' }
+  })
+  expect(overlays.mock.lastCall![1]).toEqual({
+    startDate: new Date('2015-03-14T00:00:00Z'),
+    endDate: new Date('2025-03-11T23:59:59.999Z')
+  })
+})
+it.each([
+  ['2026-03-10', '2026-03-09'],
+  ['2026-02-30', '2026-03-11']
+])('rejects invalid boundaries %s to %s', async (startDate, endDate) => {
+  const { default: handler } = await import('../../../../../server/api/wellness/events.get')
+  await expect((handler as any)({ query: { startDate, endDate } })).rejects.toMatchObject({
+    statusCode: 400
   })
 })

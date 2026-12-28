@@ -4,8 +4,9 @@
   import draggable from 'vuedraggable'
   import { announce } from '~/utils/announce'
   import { moveItem } from '~/utils/reorder'
-  import { useDebounceFn } from '@vueuse/core'
+  import { useDebounceFn, useEventListener } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+  import { toLibraryWidget, withSavedDefinition } from '~/utils/saved-charts'
 
   const { serverError } = useServerMessage()
 
@@ -13,6 +14,7 @@
   const { t: tc } = useTranslate('common')
   const { t: tp } = useTranslate('performance')
   const { formatDateUTC } = useFormat()
+  const { localDay } = useAthleteDay()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -28,7 +30,6 @@
 
   const router = useRouter()
   const route = useRoute()
-  const activeTab = ref(0)
   const isWidgetLibraryOpen = ref(false)
   const isFieldManagerOpen = ref(false)
   const widgetSearch = ref('')
@@ -60,14 +61,8 @@
   const filteredCustomWidgets = computed(() => {
     const search = widgetSearch.value.trim().toLowerCase()
     const base = ((customWidgets.value as any[]) || []).map((widget) => ({
-      ...widget.config,
-      id: widget.id,
-      name: widget.name,
-      description: widget.description || 'Custom visualization',
-      isCustom: true,
-      category: 'custom' as const,
-      audience: 'both',
-      visualType: widget.config.visualType || widget.config.type || 'line'
+      ...toLibraryWidget(widget),
+      config: widget.config || {}
     }))
 
     return base.filter((widget) => {
@@ -188,49 +183,17 @@
 
   async function onTabReorder() {
     try {
-      // Find the currently active tab ID before reordering
-      const currentActiveId = activeDashboardId.value
-
       await $fetch<any, string & {}>('/api/analytics/dashboards/reorder', {
         method: 'POST',
         body: { ids: localTabs.value.map((t) => t.id) }
       })
 
       await refreshDashboards()
-
-      // Restore activeTab index based on the new order of the ID
-      if (currentActiveId) {
-        const newIndex = localTabs.value.findIndex((t) => t.id === currentActiveId)
-        if (newIndex !== -1) {
-          activeTab.value = newIndex
-        }
-      }
     } catch (e) {
+      localTabs.value = [...tabs.value]
       toast.add({ title: t.value('hub_toast_tab_order_failed'), color: 'error' })
     }
   }
-
-  // Keep activeTab in sync with activeDashboardId
-  watch(activeTab, (newIndex) => {
-    const tab = localTabs.value[newIndex]
-    if (tab && tab.id) {
-      activeDashboardId.value = tab.id
-    }
-  })
-
-  // Keep activeTab index in sync if activeDashboardId changes externally
-  watch(
-    activeDashboardId,
-    (newId) => {
-      if (newId) {
-        const index = tabs.value.findIndex((t) => t.id === newId)
-        if (index !== -1 && index !== activeTab.value) {
-          activeTab.value = index
-        }
-      }
-    },
-    { immediate: true }
-  )
 
   watch(
     dashboards,
@@ -242,11 +205,31 @@
     { immediate: true }
   )
 
+  /** Browsers refuse a request that outlives its page above 64 KB. */
+  const fitsKeepalive = (body: unknown) => new Blob([JSON.stringify(body)]).size < 60_000
+
   const saving = ref(false)
   const saveQueue = createDashboardSaveQueue({
-    save: (draft) =>
-      $fetch<any, string & {}>('/api/analytics/dashboards', { method: 'POST', body: draft }),
+    save: ({ base, ...draft }) => {
+      const body = { ...draft, updatedAt: draft.layout ? base?.updatedAt : undefined }
+      return $fetch<any, string & {}>('/api/analytics/dashboards', {
+        method: 'POST',
+        body,
+        // Lets the request finish when the page is closed
+        keepalive: fitsKeepalive(body)
+      })
+    },
     refresh: refreshDashboards,
+    getStored: (id) => (dashboards.value as any[] | undefined)?.find((entry) => entry.id === id),
+    onChangedElsewhere: (id, refused) => {
+      if (id === activeDashboard.value?.id) showLayout()
+      if (!refused) return
+      toast.add({
+        title: t.value('hub_toast_changed_elsewhere'),
+        description: t.value('hub_toast_changed_elsewhere_description'),
+        color: 'warning'
+      })
+    },
     onError: (error) => {
       console.error('Failed to save dashboard:', error)
       toast.add({
@@ -273,7 +256,7 @@
     () => [activeDashboard.value?.id, (activeDashboard.value as any)?.dateRange],
     ([dashboardId, savedDateRange]) => {
       const draft = saveQueue.get(dashboardId)
-      const dateRange = draft ? draft.dateRange : savedDateRange
+      const dateRange = draft?.dateRange !== undefined ? draft.dateRange : savedDateRange
       beginHydration('dateRange')
       analyticsLog('activeDashboard.dateRange changed', dateRange)
       activeDateRange.value = (dateRange as any) || null
@@ -310,27 +293,25 @@
     return entry && entry._meta?.type !== 'dashboard-scope'
   }
 
-  watch(
-    () => activeDashboard.value?.layout,
-    (savedLayout) => {
-      const layout = saveQueue.get(activeDashboard.value?.id)?.layout ?? savedLayout
-      beginHydration('layout')
-      analyticsLog('activeDashboard.layout changed', {
-        dashboardId: activeDashboard.value?.id,
-        items: Array.isArray(layout) ? layout.length : 0
-      })
-      if (activeDashboard.value?.id && Array.isArray(layout)) {
-        dashboardWidgets.value = layout.filter(isRenderableWidget).map((widget) => ({
-          ...widget,
-          instanceId: widget.instanceId || crypto.randomUUID()
-        }))
-      } else if (activeDashboard.value?.id) {
-        dashboardWidgets.value = []
-      }
-      endHydration()
-    },
-    { immediate: true, deep: true }
-  )
+  function showLayout() {
+    const dashboard = activeDashboard.value
+    const layout = saveQueue.get(dashboard?.id)?.layout ?? dashboard?.layout
+    beginHydration('layout')
+    analyticsLog('activeDashboard.layout changed', {
+      dashboardId: dashboard?.id,
+      items: Array.isArray(layout) ? layout.length : 0
+    })
+    if (dashboard?.id && Array.isArray(layout)) {
+      dashboardWidgets.value = layout.filter(isRenderableWidget).map((widget) => ({
+        ...widget,
+        instanceId: widget.instanceId || crypto.randomUUID()
+      }))
+    } else if (dashboard?.id) {
+      dashboardWidgets.value = []
+    }
+    endHydration()
+  }
+  watch(() => activeDashboard.value?.layout, showLayout, { immediate: true, deep: true })
 
   async function saveDashboard() {
     saving.value = true
@@ -341,16 +322,24 @@
     }
   }
 
-  function queueSave() {
+  /** Saves only the part that was edited, so that another window's changes to the rest stay. */
+  function queueSave(part: 'layout' | 'scope' | 'dateRange') {
     const dashboard = activeDashboard.value
     if (!dashboard) return
 
+    const parts = {
+      layout: () => dashboardWidgets.value.map((widget) => ({ ...widget })),
+      scope: () => normalizeScope(activeScope.value),
+      dateRange: () => normalizeDateRange(activeDateRange.value)
+    }
+    const draft = saveQueue.get(dashboard.id)
     saveQueue.add({
+      ...draft,
       id: dashboard.id,
-      name: saveQueue.get(dashboard.id)?.name || dashboard.name,
-      layout: dashboardWidgets.value.map((widget) => ({ ...widget })),
-      scope: normalizeScope(activeScope.value),
-      dateRange: normalizeDateRange(activeDateRange.value)
+      [part]: parts[part](),
+      ...(part === 'layout' && !draft?.layout
+        ? { base: { updatedAt: dashboard.updatedAt, layout: dashboard.layout } }
+        : {})
     })
     debouncedSave()
   }
@@ -383,6 +372,24 @@
 
   const debouncedSave = useDebounceFn(saveDashboard, 1000)
 
+  /** For an edit that is complete with one click: the watcher queues it, and it is sent at once. */
+  function saveSoon() {
+    void nextTick(saveDashboard)
+  }
+
+  // Closing or reloading the page must not lose what still waits for the delay.
+  if (import.meta.client) {
+    useEventListener(window, 'pagehide', () => void saveDashboard())
+    useEventListener(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void saveDashboard()
+    })
+    useEventListener(window, 'beforeunload', (event) => {
+      void saveDashboard()
+      // An edit behind a running save, or one too large to outlive the page, needs a moment more
+      if (saveQueue.needsOpenPage(fitsKeepalive)) event.preventDefault()
+    })
+  }
+
   // Auto-save layout changes
   watch(
     dashboardWidgets,
@@ -398,7 +405,7 @@
           widgetCount: newVal.length,
           previousCount: oldVal.length
         })
-        queueSave()
+        queueSave('layout')
       }
     },
     { deep: true }
@@ -414,7 +421,7 @@
 
       if (activeDashboardId.value) {
         analyticsLog('activeScope watcher triggered save', normalizeScope(activeScope.value))
-        queueSave()
+        queueSave('scope')
       }
     },
     { deep: true }
@@ -433,7 +440,7 @@
           'activeDateRange watcher triggered save',
           normalizeDateRange(activeDateRange.value)
         )
-        queueSave()
+        queueSave('dateRange')
       }
     },
     { deep: true }
@@ -451,11 +458,13 @@
     }
     dashboardWidgets.value.push(newWidget)
     isWidgetLibraryOpen.value = false
+    saveSoon()
     toast.add({ title: t.value('hub_toast_widget_added'), color: 'success' })
   }
 
   function removeWidget(instanceId: string) {
     dashboardWidgets.value = dashboardWidgets.value.filter((w) => w.instanceId !== instanceId)
+    saveSoon()
     toast.add({ title: t.value('hub_toast_widget_removed'), color: 'neutral' })
   }
 
@@ -615,12 +624,31 @@
     return key ? tp.value(key) : value.toUpperCase()
   }
 
+  const validCustomRange = computed(
+    () =>
+      !!customStartDate.value &&
+      !!customEndDate.value &&
+      customStartDate.value <= customEndDate.value
+  )
+  watch(datePickerOpen, (open) => {
+    if (!open && activeDateRange.value?.type !== 'fixed') {
+      selectedRangeKey.value =
+        activeDateRange.value?.type === 'ytd' ? 'ytd' : activeDateRange.value?.value || '90d'
+      customStartDate.value = ''
+      customEndDate.value = ''
+    }
+    if (!open && activeDateRange.value?.type === 'fixed') {
+      customStartDate.value = activeDateRange.value.startDate.slice(0, 10)
+      customEndDate.value = activeDateRange.value.endDate.slice(0, 10)
+    }
+  })
   const dateRangeLabel = computed(() => {
-    if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${formatDateUTC(customStartDate.value, 'MMM d, yyyy')} – ${formatDateUTC(customEndDate.value, 'MMM d, yyyy')}`
+    const range = activeDateRange.value
+    if (range?.type === 'fixed') {
+      return `${formatDateUTC(range.startDate, 'MMM d, yyyy')} – ${formatDateUTC(range.endDate, 'MMM d, yyyy')}`
     }
 
-    return rangeText(selectedRangeKey.value)
+    return rangeText(range?.type === 'ytd' ? 'ytd' : range?.value || '90d')
   })
 
   const expandedWidget = computed(
@@ -787,13 +815,12 @@
   }
 
   function activateCustomRange() {
-    const now = new Date()
-    const start = new Date()
-    start.setDate(now.getDate() - 89)
+    const now = localDay.value
+    const start = new Date(now)
+    start.setUTCDate(now.getUTCDate() - 89)
     customStartDate.value ||= start.toISOString().slice(0, 10)
     customEndDate.value ||= now.toISOString().slice(0, 10)
     selectedRangeKey.value = 'custom'
-    activeDateRange.value = resolveActiveDateRange()
     analyticsLog('activateCustomRange', {
       customStartDate: customStartDate.value,
       customEndDate: customEndDate.value,
@@ -802,6 +829,7 @@
   }
 
   function applyCustomRange() {
+    if (!validCustomRange.value) return
     activeDateRange.value = resolveActiveDateRange()
     datePickerOpen.value = false
     analyticsLog('applyCustomRange', {
@@ -824,6 +852,7 @@
 
   onBeforeRouteLeave(() => {
     closeOverlaysForNavigation()
+    void saveDashboard()
   })
 
   onBeforeUnmount(() => {
@@ -924,6 +953,7 @@
                       size="xs"
                       color="neutral"
                       variant="outline"
+                      :disabled="!validCustomRange"
                       @click="
                         () => {
                           void applyCustomRange()
@@ -961,18 +991,22 @@
               class="flex items-center gap-1"
               @change="onTabReorder"
             >
-              <template #item="{ element, index }">
+              <template #item="{ element }">
                 <div class="group flex items-center gap-1">
                   <UButton
-                    :color="activeTab === index ? 'primary' : 'neutral'"
-                    :variant="activeTab === index ? 'soft' : 'ghost'"
-                    :aria-pressed="activeTab === index"
+                    :color="activeDashboardId === element.id ? 'primary' : 'neutral'"
+                    :variant="activeDashboardId === element.id ? 'soft' : 'ghost'"
+                    :aria-pressed="activeDashboardId === element.id"
                     size="sm"
                     class="shrink-0 transition-all duration-200"
-                    :class="activeTab === index ? 'px-4' : 'px-3 text-muted hover:text-default'"
+                    :class="
+                      activeDashboardId === element.id
+                        ? 'px-4'
+                        : 'px-3 text-muted hover:text-default'
+                    "
                     @click="
                       () => {
-                        activeTab = index
+                        activeDashboardId = element.id
                       }
                     "
                   >
@@ -1053,7 +1087,7 @@
           </div>
         </div>
 
-        <div v-if="tabs[activeTab]?.slot === 'dashboard'">
+        <div v-if="activeDashboard">
           <!-- Dashboard Grid -->
           <div v-if="loadingDashboards" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-6">
             <USkeleton v-for="i in 2" :key="i" class="h-[400px] rounded-xl" />
@@ -1120,7 +1154,7 @@
                   <div class="h-[300px]">
                     <AnalyticsBaseWidget
                       :config="{
-                        ...element,
+                        ...withSavedDefinition(element, customWidgets as any[]),
                         scope: resolveWidgetScope(element),
                         timeRange: resolveWidgetTimeRange(element)
                       }"
@@ -1442,7 +1476,7 @@
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {
-                    void addWidget({ ...widget.config, name: widget.name, id: widget.id })
+                    void addWidget(widget)
                   }
                 "
               >
@@ -1456,8 +1490,8 @@
                     {{ presetText(widget.name) }}
                   </p>
                   <p class="text-xs text-muted font-medium">
-                    {{ t(widget.config.source || 'workouts') }} ·
-                    {{ t(widget.config.grouping || 'weekly') }}
+                    {{ t(widget.source || 'workouts') }} ·
+                    {{ t(widget.grouping || 'weekly') }}
                   </p>
                 </div>
                 <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
@@ -1544,7 +1578,7 @@
       <div v-if="expandedWidget" class="h-[70vh] min-h-[520px]">
         <AnalyticsBaseWidget
           :config="{
-            ...expandedWidget,
+            ...withSavedDefinition(expandedWidget, customWidgets as any[]),
             scope: resolveWidgetScope(expandedWidget),
             timeRange: resolveWidgetTimeRange(expandedWidget)
           }"

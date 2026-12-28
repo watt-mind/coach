@@ -6,6 +6,7 @@
 
   const props = defineProps<{
     workoutId: string
+    recording?: Record<string, unknown> | null
     activityType?: string | null
     metric: ChartMetric
     plannedBlocks: PlannedBlock[]
@@ -61,6 +62,7 @@
   <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
     <h2 class="mb-3 text-lg font-semibold text-highlighted">{{ t('execution_title') }}</h2>
     <WorkoutTimeline
+      :recording="recording"
       :workout-id="workoutId"
       :activity-type="activityType"
       :execution-metric="metric"

@@ -1,18 +1,24 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { keepCurrentTrends } from '../server/utils/score-trends'
+import { ANALYSIS_STATE_SELECT } from '../shared/analysis-status'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { Prisma } from '@prisma/client'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
-import { describeEventDates } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import {
   formatStoredDay,
+  formatUserDate,
   getUserLocalDate,
   getUserTimezone,
-  getStartOfDaysAgoUTC
+  getStartOfDaysAgoUTC,
+  getEndOfDayUTC
 } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
+import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
@@ -22,7 +28,7 @@ import { filterGoalsForContext } from '../server/utils/goal-context'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
 
 const PLAN_TEXT_MAX_CHARS = 600
@@ -63,13 +69,16 @@ function formatLinkedPlans(
       type: string | null
       structuredWorkout: unknown
     } | null
-  }>
+  }>,
+  timezone: string
 ): string {
   return (
     workouts
       .flatMap(({ date, title, plannedWorkout: plan }) => {
         if (!plan) return []
-        const lines = [`- ${date.toISOString().split('T')[0]} "${title}" followed "${plan.title}"`]
+        const lines = [
+          `- ${formatUserDate(date, timezone, 'yyyy-MM-dd')} "${title}" followed "${plan.title}"`
+        ]
         if (plan.description) lines.push(`  Description: ${shorten(plan.description)}`)
         const structure = formatStructuredPlanForPrompt(plan.structuredWorkout, {
           workoutType: plan.type
@@ -140,10 +149,12 @@ function trendSummary(analysisData: unknown): string {
 
 export async function runGenerateRecommendations(
   payload: GenerateRecommendationsPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
-  // ... (previous setup code remains the same) ...
   const { userId, isFollowUp = false, requestedAt } = payload
+  const batch = context?.runId ? { userId, runId: context.runId, requestedAt } : null
+  const alreadySaved = { success: true, skipped: true, reason: 'ALREADY_SAVED' }
+  if (batch && (await auditLogRepository.hasRecommendationBatch(batch))) return alreadySaved
 
   logger.log('='.repeat(60))
   logger.log('🚀 GENERATING RECOMMENDATIONS')
@@ -175,7 +186,7 @@ export async function runGenerateRecommendations(
       entityId: context.runId,
       operation: 'generate_recommendations',
       requestedAt,
-      attemptNumber: context.attemptNumber
+      attempt: context
     }))
   const takesUnit = !isFollowUp && !isQuotaCounted
 
@@ -204,6 +215,7 @@ export async function runGenerateRecommendations(
       name: true,
       language: true,
       distanceUnits: true,
+      temperatureUnits: true,
       currentFitnessExplanationJson: true,
       recoveryCapacityExplanationJson: true,
       nutritionComplianceExplanationJson: true,
@@ -217,18 +229,8 @@ export async function runGenerateRecommendations(
           targetValue: true,
           metric: true,
           targetDate: true,
-          events: {
-            where: { userId },
-            select: {
-              title: true,
-              date: true,
-              endDate: true,
-              distance: true,
-              elevation: true,
-              priority: true,
-              type: true
-            }
-          }
+          eventDate: true,
+          events: goalRaces(userId)
         }
       }
     }
@@ -249,15 +251,18 @@ export async function runGenerateRecommendations(
       analysisData: true
     }
   })
+  const currentTrends = await keepCurrentTrends(userId, timezone, trends)
 
   // 3. Fetch Recent Daily Analyses
-  const startDate = getStartOfDaysAgoUTC(timezone, 7)
+  // Today is the last of the 7 days.
+  const startDate = getStartOfDaysAgoUTC(timezone, 6)
 
   const recentWorkoutRecords = await prisma.workout.findMany({
     where: {
       userId,
-      date: { gte: startDate },
-      aiAnalysis: { not: null }
+      date: { gte: startDate, lte: getEndOfDayUTC(timezone) },
+      aiAnalysis: { not: null },
+      isDuplicate: false
     },
     select: {
       id: true,
@@ -274,7 +279,7 @@ export async function runGenerateRecommendations(
       description: true,
       aiAnalysis: true,
       aiAnalysisJson: true,
-      overallScore: true,
+      ...ANALYSIS_STATE_SELECT,
       plannedWorkout: {
         select: { title: true, description: true, type: true, structuredWorkout: true }
       }
@@ -285,7 +290,7 @@ export async function runGenerateRecommendations(
   const recentWorkouts = await attachZoneTimesToWorkouts(recentWorkoutRecords)
 
   const recentNutrition = await nutritionRepository.getForUser(userId, {
-    startDate,
+    startDate: getUserLocalDate(timezone, startDate),
     where: {
       aiAnalysis: { not: null }
     },
@@ -329,16 +334,9 @@ export async function runGenerateRecommendations(
         if (g.description) details += `\n  Context: ${g.description}`
         if (g.targetValue && g.metric) details += `\n  Target: ${g.targetValue} ${g.metric}`
         if (g.targetDate) details += `\n  Target Date: ${formatStoredDay(g.targetDate, timezone)}`
+        if (g.eventDate) details += `\n  Event Date: ${formatStoredDay(g.eventDate, timezone)}`
 
-        if (g.events && g.events.length > 0) {
-          details += `\n  LINKED EVENTS:`
-          g.events.forEach((e) => {
-            details += `\n    * ${e.title} (${describeEventDates(e)}) [Priority: ${e.priority || 'C'}]`
-            if (e.distance) details += `, Dist: ${e.distance}km`
-            if (e.elevation) details += `, Elev: ${e.elevation}m`
-            if (e.type) details += `, Type: ${e.type}`
-          })
-        }
+        details += describeGoalRaces(g, '\n  ', timezone)
         return details
       })
       .join('\n') || 'General Fitness / Maintenance (No specific goals active)'
@@ -359,7 +357,7 @@ export async function runGenerateRecommendations(
     ['Nutrition', user?.nutritionComplianceExplanationJson],
     ['Training consistency', user?.trainingConsistencyExplanationJson]
   ])
-  const linkedPlansContext = formatLinkedPlans(recentWorkouts)
+  const linkedPlansContext = formatLinkedPlans(recentWorkouts, timezone)
 
   // 5. Construct Prompt
   const prompt = `You are a **${aiSettings.aiPersona}** expert endurance sports coach. Synthesize the following data to generate or refine high-impact, actionable recommendations for the athlete.
@@ -382,16 +380,16 @@ EXISTING CATEGORIES (Reuse if fitting, otherwise create new):
 ${existingCategories.length > 0 ? existingCategories.join(', ') : 'None yet (e.g. Cycling, Running, Recovery, Nutrition, Sleep, Strength)'}
 
 RECENT TRENDS (Score Explanations):
-${trends
+${currentTrends
   .map(
     (t) =>
-      `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1)}/10. Summary: ${trendSummary(t.analysisData)}`
+      `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1) ?? 'N/A'}/10. Summary: ${trendSummary(t.analysisData)}`
   )
   .join('\n')}
 
 RECENT DAILY INSIGHTS (Last 7 Days):
 Workouts:
-${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 PLANS BEHIND THESE WORKOUTS (what the athlete was asked to do):
 ${linkedPlansContext}
@@ -519,114 +517,137 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
     dismissed_recommendation_ids
   } = response
 
-  // 6. Process New Recommendations
-  if (new_recommendations && new_recommendations.length > 0) {
-    const recsWithIds = new_recommendations.map((rec) => ({
-      id: uuidv4(),
-      userId,
-      sourceType: rec.sourceType,
-      category: rec.category,
-      metric: rec.metric,
-      period: rec.period,
-      title: rec.title,
-      description: rec.description,
-      priority: rec.priority,
-      generatedAt: new Date(),
-      llmUsageId: usageId,
-      status: 'ACTIVE'
-    }))
+  const saved = await prisma.$transaction(async (tx) => {
+    if (batch && !(await auditLogRepository.claimRecommendationBatch(tx, batch))) return null
+    const writer = recommendationRepository.generationWriter(activeRecommendations, tx)
+    // 6. Process New Recommendations
+    if (new_recommendations && new_recommendations.length > 0) {
+      const recsWithIds = new_recommendations.map((rec) => ({
+        id: uuidv4(),
+        userId,
+        sourceType: rec.sourceType,
+        category: rec.category,
+        metric: rec.metric,
+        period: rec.period,
+        title: rec.title,
+        description: rec.description,
+        priority: rec.priority,
+        generatedAt: new Date(),
+        llmUsageId: usageId,
+        status: 'ACTIVE'
+      }))
 
-    await recommendationRepository.createMany(recsWithIds)
-    logger.log(`✅ Created ${recsWithIds.length} new recommendations`)
-  }
+      await writer.createMany(recsWithIds)
+      logger.log(`✅ Created ${recsWithIds.length} new recommendations`)
+    }
 
-  // 7. Process Updated Recommendations
-  if (updated_recommendations && updated_recommendations.length > 0) {
-    for (const update of updated_recommendations) {
-      const existing = activeRecommendations.find((r) => r.id === update.id)
-      if (!existing) continue
+    // 7. Process Updated Recommendations
+    if (updated_recommendations && updated_recommendations.length > 0) {
+      for (const update of updated_recommendations) {
+        const existing = activeRecommendations.find((r) => r.id === update.id)
+        if (!existing) continue
 
-      // Create history entry
-      const historyItem: RecommendationHistoryItem = {
-        date: new Date().toISOString(),
-        title: existing.title,
-        description: existing.description,
-        reason: update.reason_for_update
-      }
+        // Create history entry
+        const historyItem: RecommendationHistoryItem = {
+          date: new Date().toISOString(),
+          title: existing.title,
+          description: existing.description,
+          reason: update.reason_for_update
+        }
 
-      // `history` is a Json column carrying TWO different schemas, which is the
-      // whole hazard here:
-      //
-      //  - this path writes an append-only array of RecommendationHistoryItem
-      //  - `thresholdDetectionService` writes a single OBJECT
-      //    ({ oldValue, newValue, workoutId, sportName, workoutDate }) for
-      //    ACTIVE `sourceType: 'workout'` recommendations
-      //
-      // `recommendationRepository.getActive()` applies no sourceType/metric
-      // filter, so those threshold rows reach `existingRecsContext` and the LLM
-      // can name their id in `updated_recommendations` — which is exactly how
-      // the "not iterable" crash was reached.
-      //
-      // So a non-array value is NOT corruption to be discarded. Overwriting it
-      // with our array would make `athleteMetricsService` read
-      // `Number(history?.newValue)` as NaN, `applyThresholdRecommendation`
-      // return false, and the athlete's detected FTP/LTHR/MAX_HR/THRESHOLD_PACE
-      // never reach their profile — while the recommendation is still marked
-      // COMPLETED. That trades a loud crash for silent, irreversible data loss
-      // on the very rows that triggered it.
-      //
-      // Read defensively, and only WRITE `history` when the stored value is
-      // something we can legitimately append to.
-      const storedHistory = existing.history
-      const historyIsAppendable = storedHistory == null || Array.isArray(storedHistory)
-      const currentHistory: RecommendationHistoryItem[] = Array.isArray(storedHistory)
-        ? (storedHistory as unknown as RecommendationHistoryItem[])
-        : []
+        // `history` is a Json column carrying TWO different schemas, which is the
+        // whole hazard here:
+        //
+        //  - this path writes an append-only array of RecommendationHistoryItem
+        //  - `thresholdDetectionService` writes a single OBJECT
+        //    ({ oldValue, newValue, workoutId, sportName, workoutDate }) for
+        //    ACTIVE `sourceType: 'workout'` recommendations
+        //
+        // `recommendationRepository.getActive()` applies no sourceType/metric
+        // filter, so those threshold rows reach `existingRecsContext` and the LLM
+        // can name their id in `updated_recommendations` — which is exactly how
+        // the "not iterable" crash was reached.
+        //
+        // So a non-array value is NOT corruption to be discarded. Overwriting it
+        // with our array would make `athleteMetricsService` read
+        // `Number(history?.newValue)` as NaN, `applyThresholdRecommendation`
+        // return false, and the athlete's detected FTP/LTHR/MAX_HR/THRESHOLD_PACE
+        // never reach their profile — while the recommendation is still marked
+        // COMPLETED. That trades a loud crash for silent, irreversible data loss
+        // on the very rows that triggered it.
+        //
+        // Read defensively, and only WRITE `history` when the stored value is
+        // something we can legitimately append to.
+        const storedHistory = existing.history
+        const historyIsAppendable = storedHistory == null || Array.isArray(storedHistory)
+        const currentHistory: RecommendationHistoryItem[] = Array.isArray(storedHistory)
+          ? (storedHistory as unknown as RecommendationHistoryItem[])
+          : []
 
-      if (!historyIsAppendable) {
-        logger.warn('Skipping history append: stored history is not an array', {
-          recommendationId: update.id,
-          storedHistoryType: typeof storedHistory
+        if (!historyIsAppendable) {
+          logger.warn('Skipping history append: stored history is not an array', {
+            recommendationId: update.id,
+            storedHistoryType: typeof storedHistory
+          })
+        }
+
+        await writer.update(update.id, userId, {
+          ...(existing.title !== update.new_title ||
+          existing.description !== update.new_description ||
+          existing.priority !== update.new_priority
+            ? { implementationGuide: Prisma.DbNull }
+            : {}),
+          title: update.new_title,
+          description: update.new_description,
+          priority: update.new_priority,
+          ...(historyIsAppendable ? { history: [...currentHistory, historyItem] as any } : {}),
+          generatedAt: new Date(),
+          llmUsageId: usageId
         })
       }
-
-      await recommendationRepository.update(update.id, userId, {
-        title: update.new_title,
-        description: update.new_description,
-        priority: update.new_priority,
-        ...(historyIsAppendable ? { history: [...currentHistory, historyItem] as any } : {}),
-        generatedAt: new Date(),
-        llmUsageId: usageId
-      })
+      logger.log(`🔄 Updated ${updated_recommendations.length} existing recommendations`)
     }
-    logger.log(`🔄 Updated ${updated_recommendations.length} existing recommendations`)
-  }
 
-  // 8. Process Completed & Dismissed
-  const completedIds = completed_recommendation_ids || []
-  if (completedIds.length > 0) {
-    await recommendationRepository.updateMany(userId, completedIds, {
-      status: 'COMPLETED',
-      completedAt: new Date()
+    // 8. Process Completed & Dismissed
+    const completedIds = (completed_recommendation_ids || []).filter((id) => {
+      const row = activeRecommendations.find((rec) => rec.id === id)
+      const history = row?.history
+      return (
+        row &&
+        !(
+          row.sourceType === 'workout' &&
+          history &&
+          typeof history === 'object' &&
+          'newValue' in history
+        )
+      )
     })
-    logger.log(`✅ Marked ${completedIds.length} as COMPLETED`)
-  }
+    if (completedIds.length > 0) {
+      await writer.updateMany(userId, completedIds, {
+        status: 'COMPLETED',
+        completedAt: new Date()
+      })
+      logger.log(`✅ Marked ${completedIds.length} as COMPLETED`)
+    }
 
-  const dismissedIds = dismissed_recommendation_ids || []
-  if (dismissedIds.length > 0) {
-    await recommendationRepository.updateMany(userId, dismissedIds, {
-      status: 'DISMISSED',
-      completedAt: new Date()
-    })
-    logger.log(`🚫 Marked ${dismissedIds.length} as DISMISSED`)
-  }
+    const dismissedIds = dismissed_recommendation_ids || []
+    if (dismissedIds.length > 0) {
+      await writer.updateMany(userId, dismissedIds, {
+        status: 'DISMISSED',
+        completedAt: new Date()
+      })
+      logger.log(`🚫 Marked ${dismissedIds.length} as DISMISSED`)
+    }
+
+    return { completed: completedIds.length, dismissed: dismissedIds.length }
+  })
+  if (!saved) return alreadySaved
 
   // 9. DEDUPLICATION STEP
   logger.log('🕵️ Running Deduplication Check')
 
   // Fetch fresh active recommendations (including newly created ones)
-  // From here on a failure must not fail the run: everything is saved, and a retry would add another
-  // batch of recommendations.
+  // The recommendations are already saved. Deduplication is best effort.
   const freshActiveRecs = await recommendationRepository.getActive(userId).catch((error) => {
     logger.warn('Could not load recommendations for deduplication', { userId, error })
     return []
@@ -679,10 +700,12 @@ JSON object with 'ids_to_dismiss' array (string IDs). If no duplicates or only p
       ids_to_dismiss = ids_to_dismiss.filter((id) => !pinnedIds.has(id))
 
       if (ids_to_dismiss && ids_to_dismiss.length > 0) {
-        await recommendationRepository.updateMany(userId, ids_to_dismiss, {
-          status: 'DISMISSED',
-          completedAt: new Date()
-        })
+        await recommendationRepository
+          .generationWriter(freshActiveRecs)
+          .updateMany(userId, ids_to_dismiss, {
+            status: 'DISMISSED',
+            completedAt: new Date()
+          })
         logger.log(`Sweep completed: Dismissed ${ids_to_dismiss.length} redundant recommendations`)
       } else {
         logger.log('✨ No redundant items found (or all kept due to focus)')
@@ -698,8 +721,7 @@ JSON object with 'ids_to_dismiss' array (string IDs). If no duplicates or only p
     success: true,
     new: new_recommendations?.length || 0,
     updated: updated_recommendations?.length || 0,
-    completed: completedIds.length,
-    dismissed: dismissedIds.length,
+    ...saved,
     userId
   }
 }
@@ -713,5 +735,5 @@ export const generateRecommendationsTask = task({
   maxDuration: 600,
   queue: userReportsQueue,
   run: (payload: GenerateRecommendationsPayload, { ctx }) =>
-    runGenerateRecommendations(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runGenerateRecommendations(payload, { runId: ctx.run.id, ctx })
 })

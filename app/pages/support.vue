@@ -104,6 +104,8 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('support')
+  const { serverError } = useServerMessage()
+  const SUPPORT_EMAIL = 'support@coachwatts.com'
   function translate(key: string, fallback?: string): string {
     if (typeof t.value !== 'function') return fallback || key
     const translated = t.value(key)
@@ -129,7 +131,7 @@
     },
     {
       id: 'email',
-      to: 'mailto:support@coachwatts.com',
+      to: `mailto:${SUPPORT_EMAIL}`,
       external: false,
       icon: 'i-ph-envelope-simple-bold'
     }
@@ -166,9 +168,13 @@
         form.email = ''
       }
     } catch (error: any) {
+      // The limit says when to try again; every other failure gets the address to write to.
+      const status = error?.statusCode || error?.response?.status
       toast.add({
         title: translate('toast.error'),
-        description: error.message || translate('toast.unknown_error', 'Unknown error'),
+        description:
+          (status === 429 && serverError(error)) ||
+          t.value('toast.send_failed', { address: SUPPORT_EMAIL }),
         color: 'error'
       })
     } finally {

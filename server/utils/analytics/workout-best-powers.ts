@@ -6,7 +6,7 @@ import { calculateBestPowers } from './best-power'
 export const POWER_CURVE_DURATIONS = [5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600]
 
 // Raise the number when calculateBestPowers gives other values for the same stream
-const CACHE_VERSION = `v1:${POWER_CURVE_DURATIONS.join('-')}`
+const CACHE_VERSION = `v3:${POWER_CURVE_DURATIONS.join('-')}`
 const CACHE_TTL_SECONDS = 30 * 24 * 60 * 60
 // A batch is decoded in one go, which blocks the process: about 60 ms for ten long rides
 const STREAM_BATCH_SIZE = 10
@@ -41,19 +41,23 @@ async function readBestPowers(userId: string, workoutIds: string[]) {
   const key = `power-bests:${CACHE_VERSION}:${userId}`
   // Read before the streams: a stream written in between is then worked out again next time
   const versions = await workoutStreamRepository.findPowerVersionsByWorkoutIds(workoutIds)
-  const stored = (await useCache((redis) => redis.hgetall(key))) ?? {}
+  if (!versions.size) return new Map<string, number[]>()
+  const ids = [...versions.keys()]
+  const stored = await useCache((redis) => redis.hmget(key, ...ids))
 
   const result = new Map<string, number[]>()
   const missing: string[] = []
-  for (const [workoutId, version] of versions) {
-    const [storedVersion, watts] = stored[workoutId]?.split('|') ?? []
-    if (watts && storedVersion === version) result.set(workoutId, watts.split(',').map(Number))
+  for (const [index, workoutId] of ids.entries()) {
+    const [storedVersion, watts] = stored?.[index]?.split('|') ?? []
+    if (watts && storedVersion === versions.get(workoutId))
+      result.set(workoutId, watts.split(',').map(Number))
     else missing.push(workoutId)
   }
 
   for (let start = 0; start < missing.length; start += STREAM_BATCH_SIZE) {
     const streams = await workoutStreamRepository.findWattsByWorkoutIds(
-      missing.slice(start, start + STREAM_BATCH_SIZE)
+      missing.slice(start, start + STREAM_BATCH_SIZE),
+      { numericJson: true }
     )
     const entries: Record<string, string> = {}
     for (const [workoutId, { watts, time, version }] of streams) {

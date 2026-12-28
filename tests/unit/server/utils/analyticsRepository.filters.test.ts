@@ -12,6 +12,7 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: queryRaw,
     customFieldDefinition: { findMany: findCustomFields },
+    bodyMeasurementEntry: { findMany: async () => [] },
     user: { findMany: async () => [{ id: 'user-1', timezone: 'UTC' }] }
   }
 }))
@@ -58,8 +59,10 @@ describe('analytics query filters', () => {
     ])
 
     expect(where()).toContain(
-      '"isDuplicate" = false AND ("tss")::double precision > ?::double precision' +
-        ' AND ("averageHr")::double precision < ?::double precision' +
+      '"isDuplicate" = false AND (COALESCE(CASE WHEN "tss" <> 0 OR \'tss\' = ANY("manuallyEditedFields") OR ("source" = \'manual\' AND "tss" IS DISTINCT FROM "tssEstimate") THEN "tss" END, CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END,' +
+        ' CASE WHEN "hrLoad" > 0 THEN "hrLoad" END))' +
+        '::double precision > ?::double precision' +
+        ' AND (NULLIF("averageHr", 0))::double precision < ?::double precision' +
         ' AND ("durationSec")::double precision = ?::double precision' +
         ' AND ("calories")::double precision IN (?::double precision,?::double precision)' +
         ' GROUP BY'
@@ -78,8 +81,11 @@ describe('analytics query filters', () => {
   it('filters an owned custom field through a bound key', async () => {
     await run([{ field: 'custom.mood', operator: 'gt', value: 3 }])
 
-    expect(where()).toContain(`(NULLIF("customMetrics"->>?, '')::double precision)`)
-    expect(sql().values.slice(-2)).toEqual(['mood', 3])
+    expect(where()).toContain(
+      `CASE WHEN ("customMetrics"->>?) ~ ? THEN ("customMetrics"->>?)::double precision END`
+    )
+    const values = sql().values.slice(-4)
+    expect([values[0], ...values.slice(2)]).toEqual(['mood', 'mood', 3])
     expect(findCustomFields.mock.calls[0]![0].where).toMatchObject({ ownerId: 'user-1' })
   })
 
@@ -111,5 +117,15 @@ describe('analytics query filters', () => {
         filters: [{ field: 'tss', operator: 'gt', value: 1 }]
       } as unknown as AnalyticsQueryOptions)
     ).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('compares the load that is displayed, keeping an explicit zero (CW-1423)', () => {
+    const tss = (workout: any) => analyticsRepository.readWorkoutMetricValue(workout, 'tss')
+
+    expect(tss({ tss: null, trainingLoad: 80 })).toBe(80)
+    expect(tss({ tss: 0, trainingLoad: 80 })).toBe(0)
+    expect(tss({ tss: null })).toBeNull()
+    // TRIMP is a metric of its own
+    expect(tss({ tss: null, trimp: 60 })).toBeNull()
   })
 })

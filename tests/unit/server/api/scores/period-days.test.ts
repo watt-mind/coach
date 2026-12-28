@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { nutrition, workouts, queryRaw } = vi.hoisted(() => ({
-  nutrition: vi.fn(async () => []),
+  nutrition: vi.fn(async (): Promise<unknown[]> => []),
   workouts: vi.fn(async (): Promise<unknown[]> => []),
   queryRaw: vi.fn(async (_query: { values: unknown[] }) => [])
 }))
@@ -35,6 +35,15 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: workouts, count: vi.fn(async () => 0) }
 }))
 
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
+vi.mock('../../../../../server/utils/ai-user-settings', () => ({
+  getUserAiSettings: vi.fn(async () => ({}))
+}))
+vi.mock('../../../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis: vi.fn(async () => ({}))
+}))
+vi.stubGlobal('readBody', async () => ({ days: 7, summary: { total: 1 } }))
+
 describe('a seven-day period', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -55,6 +64,38 @@ describe('a seven-day period', () => {
         endDate: new Date('2026-12-25T00:00:00Z')
       })
     )
+  })
+
+  it('explains nutrition trends from logged days up to today', async () => {
+    const handler = (
+      await import('../../../../../server/api/scores/nutrition-trends-explanation.post')
+    ).default as any
+    await handler({})
+
+    expect(nutrition).toHaveBeenLastCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-12-19T00:00:00Z'),
+        endDate: new Date('2026-12-25T00:00:00Z'),
+        where: { OR: expect.arrayContaining([{ carbs: { gt: 0 } }]) }
+      })
+    )
+  })
+
+  it('has no average of nutrition scores that no day has (CW-1428)', async () => {
+    const handler = (await import('../../../../../server/api/scores/nutrition-trends.get'))
+      .default as any
+    nutrition.mockResolvedValueOnce([
+      { overallScore: 8, qualityScore: 6, hydrationScore: null },
+      { overallScore: 6, qualityScore: null, hydrationScore: null }
+    ])
+    expect((await handler({})).summary).toMatchObject({
+      total: 2,
+      avgOverall: 7,
+      avgQuality: 6,
+      avgHydration: null
+    })
+    expect((await handler({})).summary).toMatchObject({ total: 0, avgOverall: null })
   })
 
   const firstMoment = new Date('2026-12-19T10:00:00Z')

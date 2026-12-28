@@ -90,4 +90,17 @@ describe('useQuickChat (CW-1270)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(calls)
     expect(chat.messages.value).toEqual([])
   })
+
+  it('tells when the answer waits for an approval (CW-1411)', async () => {
+    const parts = [{ type: 'tool-update_workout', toolCallId: 'c', state: 'approval-requested' }]
+    answers = [
+      [{ id: 'a1', role: 'assistant', content: '', parts, metadata: { turnStatus: 'COMPLETED' } }]
+    ]
+    const chat = start()
+    const sent = chat.send('Rename my ride')
+    expect(chat.needsApproval.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    await sent
+    expect(chat.needsApproval.value).toBe(true)
+  })
 })

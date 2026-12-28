@@ -29,11 +29,11 @@
                 v-if="getAttributionRule(workout.source)"
                 :provider="workout.source"
                 :device-name="workout.deviceName"
-                :fallback-label="getWorkoutSourceLabel(workout)"
+                :fallback-label="getWorkoutSourceLabel(workout, te)"
                 mode="minimal"
               />
-              <span v-else-if="getWorkoutSourceLabel(workout)">
-                {{ getWorkoutSourceLabel(workout) }}
+              <span v-else-if="getWorkoutSourceLabel(workout, te)">
+                {{ getWorkoutSourceLabel(workout, te) }}
               </span>
               <!-- Garmin data that came through another service is credited to Garmin as well. -->
               <UiDataAttribution
@@ -51,13 +51,14 @@
               <UTooltip
                 v-for="stat in keyStats"
                 :key="stat.key"
+                :disabled="!stat.hint"
                 :content="{ side: 'top' }"
                 :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                 arrow
               >
                 <UiStatCard
                   flat
-                  class="cursor-help"
+                  :class="{ 'cursor-help': stat.hint }"
                   :label="stat.label"
                   :value="stat.value"
                   :unit="stat.unit"
@@ -69,7 +70,7 @@
             </div>
 
             <p v-if="workout.description" class="whitespace-pre-wrap text-sm text-toned">
-              {{ workout.description }}
+              {{ workoutDescriptionText(workout.description, te) }}
             </p>
           </div>
 
@@ -145,6 +146,9 @@
               <UIcon name="i-ph-sparkle-bold" class="size-5 text-primary" />
               {{ t('workout_ai_analysis') }}
             </h2>
+            <p v-if="workout.analysisOutdated" class="mt-2 text-sm text-warning">
+              {{ t('workout_analysis_outdated') }}
+            </p>
             <p class="mt-3 max-w-3xl whitespace-pre-wrap text-lg leading-relaxed text-highlighted">
               {{ workout.aiAnalysisJson.executive_summary }}
             </p>
@@ -216,17 +220,20 @@
           <UiFold v-if="shouldShowPowerCurve(workout)" :title="t('workout_power_curve')" open>
             <PowerCurveChart :workout-id="workout.id" :public-token="token" />
           </UiFold>
-          <template v-if="workout.streams">
+          <template v-if="workout.hasStreams">
             <UiFold :title="t('workout_timeline')" open="desktop">
               <WorkoutTimeline
+                :owner-units="units"
+                :owner-temperature-units="workout.user?.temperatureUnits"
                 :workout-id="workout.id"
                 :public-token="token"
                 :activity-type="workout.type"
                 class="border-0! p-0!"
               />
             </UiFold>
-            <UiFold v-if="workout.streams.time?.length" :title="t('workout_intervals')">
+            <UiFold :title="t('workout_intervals')">
               <IntervalsAnalysis
+                :owner-units="units"
                 :workout-id="workout.id"
                 :public-token="token"
                 class="border-0! p-0!"
@@ -235,14 +242,19 @@
             <UiFold :title="t('workout_advanced_analytics')">
               <AdvancedWorkoutMetrics
                 :workout-id="workout.id"
+                :activity-type="workout.type"
                 :public-token="token"
                 class="border-0! p-0!"
               />
             </UiFold>
             <UiFold v-if="hasSpeed" :title="t('workout_pacing')">
               <PacingAnalysis
+                :owner-units="units"
                 :workout-id="workout.id"
+                :activity-type="workout.type"
                 :public-token="token"
+                :moving-time-sec="workout.durationSec"
+                :distance-meters="workout.distanceMeters"
                 class="border-0! p-0!"
               />
             </UiFold>
@@ -303,17 +315,22 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    formatCadenceWithUnit,
-    isRunningCadenceFamily,
-    toCanonicalCadence
-  } from '#shared/cadence'
-  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { formatCadenceWithUnit, workoutCadence } from '#shared/cadence'
+  import { getEffectiveTss, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
+  import { hasPowerStream, hasPowerSummary } from '#shared/power-use'
+  import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { getAttributionRule } from '~/utils/attribution-rules'
+  import {
+    formatActivityPace,
+    formatDistance,
+    formatTemperature,
+    formatVelocity
+  } from '~/utils/metrics'
   import { serializeJsonLd } from '~/utils/publicRichText'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 
@@ -325,7 +342,6 @@
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
 
-  const { timezone } = useFormat()
   const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   // Public share page - accessible to everyone (authenticated or not)
@@ -368,7 +384,9 @@
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
-      timeZone: timezone.value
+      // The athlete's time, named, so that it reads the same to everyone
+      timeZone: workout.value?.user?.timezone || 'UTC',
+      timeZoneName: 'short'
     })
   }
 
@@ -448,7 +466,7 @@
   function shouldShowPowerCurve(w: any) {
     if (!w) return false
     // Show power curve if workout has stream data and power metrics
-    return w.streams && (w.averageWatts || w.maxWatts)
+    return w.hasStreams && (w.averageWatts || w.maxWatts)
   }
 
   function hasEfficiencyMetrics(w: any) {
@@ -481,7 +499,7 @@
   }
 
   const hasSpeed = computed(() =>
-    Boolean(workout.value?.averageSpeed || workout.value?.streams?.velocity)
+    Boolean(workout.value?.averageSpeed || workout.value?.hasVelocity)
   )
 
   const scoreRows = computed(() => {
@@ -496,14 +514,42 @@
     ].filter((row) => row.value)
   })
 
+  /** The page shows the workout as its owner sees it, whoever opens the link. */
+  const units = computed(() => workout.value?.user?.distanceUnits || 'Kilometers')
+
+  const speedStat = computed(() => {
+    const { type, distanceMeters, durationSec } = workout.value ?? {}
+    if (!distanceMeters || !durationSec) return null
+    const isPace = /run|walk|hike|swim/i.test(type ?? '')
+    return {
+      key: 'speed',
+      label: te.value(isPace ? 'pacing_avg_pace' : 'pacing_avg_speed'),
+      value: isPace
+        ? formatActivityPace((durationSec / distanceMeters) * 1000, units.value, type)
+        : formatVelocity(distanceMeters / durationSec, units.value)
+    }
+  })
+
   const keyStats = computed(() => {
     const w = workout.value
     if (!w) return []
-    return [
+    const stats: {
+      key: string
+      label: string
+      value: string | number
+      unit?: string
+      hint?: string
+    }[] = [
+      {
+        key: 'distance',
+        label: te.value('metrics_distance'),
+        value: w.distanceMeters ? formatDistance(w.distanceMeters, units.value) : ''
+      },
+      ...(speedStat.value ? [speedStat.value] : []),
       {
         key: 'load',
         label: t.value('workout_training_load'),
-        value: getStressScore(w) && formatNumber(getStressScore(w)),
+        value: getEffectiveTss(w) != null ? formatNumber(getStressScore(w)) : '',
         unit: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : undefined,
         hint: tt.value('training_load')
       },
@@ -528,7 +574,8 @@
         unit: 'W',
         hint: tt.value('norm_power')
       }
-    ].filter((stat) => stat.value)
+    ]
+    return stats.filter((stat) => stat.value)
   })
 
   const trainingImpact = computed(() => {
@@ -546,14 +593,14 @@
       {
         key: 'ctl',
         label: t.value('workout_fitness_ctl'),
-        value: w.ctl ? Math.round(w.ctl) : '-',
+        value: w.ctl != null ? Math.round(w.ctl) : '-',
         hint: tt.value('fitness_ctl'),
         tone: 'text-highlighted'
       },
       {
         key: 'atl',
         label: t.value('workout_fatigue_atl'),
-        value: w.atl ? Math.round(w.atl) : '-',
+        value: w.atl != null ? Math.round(w.atl) : '-',
         hint: tt.value('fatigue_atl'),
         tone: 'text-highlighted'
       },
@@ -587,10 +634,13 @@
     if (w.maxHr) metrics.push({ key: 'maxHr', label: 'Max HR', value: `${w.maxHr} bpm` })
 
     // Cadence metrics
-    const cadence = (value: number) =>
-      formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+    const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
     if (w.averageCadence)
-      metrics.push({ key: 'avgCad', label: 'Average Cadence', value: cadence(w.averageCadence) })
+      metrics.push({
+        key: 'avgCad',
+        label: 'Average Cadence',
+        value: cadence(w.averageCadence)
+      })
     if (w.maxCadence)
       metrics.push({ key: 'maxCad', label: 'Max Cadence', value: cadence(w.maxCadence) })
 
@@ -623,7 +673,8 @@
     // Training status
     if (w.ctl) metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: formatNumber(w.ctl, 1) })
     if (w.atl) metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: formatNumber(w.atl, 1) })
-    if (w.ftp) metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
+    if (w.ftp && hasPowerSummary(w) && hasFtpOfItsSport(w))
+      metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
 
     // Subjective metrics
     if (w.rpe) metrics.push({ key: 'rpe', label: 'RPE', value: `${w.rpe}/10` })
@@ -636,7 +687,7 @@
       metrics.push({
         key: 'temp',
         label: 'Avg Temperature',
-        value: `${formatNumber(w.avgTemp, 1)}°C`
+        value: formatTemperature(w.avgTemp, w.user?.temperatureUnits || 'Celsius')
       })
     if (w.trainer !== null && w.trainer !== undefined)
       metrics.push({

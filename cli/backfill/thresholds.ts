@@ -1,8 +1,7 @@
+import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { Prisma, PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 
 const backfillThresholdsCommand = new Command('thresholds')
@@ -15,7 +14,7 @@ backfillThresholdsCommand
   .option('--limit <number>', 'Max workouts to process', '1000')
   .option('--days <number>', 'Look back this many days', '365')
   .option('--batch-size <number>', 'Database fetch batch size', '200')
-  .option('--concurrency <number>', 'Parallel processing limit', '5')
+  .option('--concurrency <number>', 'Athletes processed in parallel', '5')
   .option('--dry-run', 'Run without saving changes', false)
   .action(async (options) => {
     const isProd = Boolean(options.prod)
@@ -27,20 +26,8 @@ backfillThresholdsCommand
     const userEmail = options.user ? String(options.user).trim().toLowerCase() : null
     const userId = options.userId ? String(options.userId).trim() : null
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-    if (!connectionString) {
-      console.error(chalk.red('Database connection string not found.'))
-      process.exit(1)
-    }
-
-    console.log(
-      chalk.yellow(isProd ? '⚠️  Using PRODUCTION database.' : 'Using DEVELOPMENT database.')
-    )
-    if (dryRun) console.log(chalk.cyan('🔍 DRY RUN mode enabled. No changes will be saved.'))
-
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
+    if (dryRun) console.log(chalk.cyan('DRY RUN mode enabled. No changes will be saved.'))
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
@@ -48,7 +35,7 @@ backfillThresholdsCommand
       const filters: any = {
         date: { gte: since },
         isDuplicate: false,
-        streams: { isNot: null }
+        OR: [{ streamsV2: { isNot: null } }, { streams: { isNot: null } }]
       }
 
       if (userEmail) filters.user = { email: userEmail }
@@ -75,11 +62,10 @@ backfillThresholdsCommand
         // Fetch batch of workouts with streams and user data
         const workouts = await prisma.workout.findMany({
           where: filters,
-          orderBy: { date: 'asc' }, // Process chronologically so thresholds evolve correctly
+          orderBy: [{ date: 'asc' }, { id: 'asc' }], // Process chronologically so thresholds evolve correctly
           skip: skip,
           take: take,
           include: {
-            streams: true,
             user: {
               select: {
                 id: true,
@@ -98,9 +84,15 @@ backfillThresholdsCommand
 
         if (workouts.length === 0) break
 
-        // Process batch with simple concurrency pool
-        const batchResults = await processPool(
-          workouts,
+        // Which recommendation stays depends on the order, so each athlete's workouts run one by one.
+        const byAthlete = new Map<string, any[]>()
+        for (const workout of await attachStreamsToWorkouts(workouts, { baselineOnly: true })) {
+          const own = byAthlete.get(workout.userId)
+          if (own) own.push(workout)
+          else byAthlete.set(workout.userId, [workout])
+        }
+        await processPool(
+          [...byAthlete.values()],
           async (workout) => {
             try {
               const results = await thresholdDetectionService.detectThresholdIncreases(workout, {
@@ -119,6 +111,7 @@ backfillThresholdsCommand
 
               return count
             } catch (err) {
+              process.exitCode = 1
               console.error(chalk.red(`\n[Error] Workout ${workout.id}:`), err)
               return 0
             }
@@ -147,52 +140,29 @@ backfillThresholdsCommand
       console.log(`Workouts Processed:  ${processedCount}`)
       console.log(`Thresholds Detected: ${thresholdsDetectedCount}`)
     } catch (error: any) {
+      process.exitCode = 1
       console.error(chalk.red('\nFatal Error:'), error)
     } finally {
-      await prisma.$disconnect()
-      await pool.end()
+      await close()
     }
   })
 
 /**
- * Simple concurrency pool
+ * Simple concurrency pool: the groups run in parallel, the items of one group in order
  */
 async function processPool<T, R>(
-  items: T[],
+  groups: T[][],
   task: (item: T) => Promise<R>,
   concurrency: number,
   onItemDone: (result: R) => void
-): Promise<R[]> {
-  const results: R[] = []
-  const queue = [...items]
-  let active = 0
-
-  return new Promise((resolve) => {
-    async function next() {
-      if (queue.length === 0 && active === 0) {
-        return resolve(results)
-      }
-
-      while (active < concurrency && queue.length > 0) {
-        active++
-        const item = queue.shift()!
-
-        task(item)
-          .then((res) => {
-            results.push(res)
-            active--
-            onItemDone(res)
-            next()
-          })
-          .catch((err) => {
-            active--
-            // Error already logged in task wrapper
-            next()
-          })
-      }
+): Promise<void> {
+  const queue = [...groups]
+  const work = async () => {
+    for (let group = queue.shift(); group; group = queue.shift()) {
+      for (const item of group) onItemDone(await task(item))
     }
-    next()
-  })
+  }
+  await Promise.all(Array.from({ length: concurrency }, work))
 }
 
 export default backfillThresholdsCommand

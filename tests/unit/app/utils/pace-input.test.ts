@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePaceText } from '../../../../app/utils/pace-input'
+import { openPaceZoneEnd, paceRangeText, parsePaceText } from '../../../../app/utils/pace-input'
 
 describe('parsePaceText', () => {
   it.each([
@@ -18,4 +18,32 @@ describe('parsePaceText', () => {
       expect(parsePaceText(text, 'PER_KM')).toBeNull()
     }
   )
+})
+
+describe('paceRangeText', () => {
+  it.each(['PER_KM', 'PER_MILE', 'PER_500M', 'PER_250M'] as const)(
+    'gives ends in %s that are themselves accepted',
+    (unit) => {
+      const { fastest, slowest } = paceRangeText(0.3, 7, unit)
+      expect(parsePaceText(fastest, unit)).toBeLessThanOrEqual(7)
+      expect(parsePaceText(slowest, unit)).toBeGreaterThanOrEqual(0.3)
+    }
+  )
+
+  it('writes them as min:sec', () => {
+    expect(paceRangeText(0.3, 7, 'PER_KM')).toEqual({ fastest: '2:23', slowest: '55:33' })
+  })
+})
+
+describe('openPaceZoneEnd', () => {
+  it('names the open end of the slowest and the fastest zone', () => {
+    expect(openPaceZoneEnd({ min: 0, max: 3.2 })).toEqual({ side: 'slower', mps: 3.2 })
+    expect(openPaceZoneEnd({ min: 4.6, max: 20 })).toEqual({ side: 'faster', mps: 4.6 })
+  })
+
+  it('leaves a closed or empty zone alone', () => {
+    expect(openPaceZoneEnd({ min: 3.2, max: 3.6 })).toBeNull()
+    expect(openPaceZoneEnd({ min: 0, max: 0 })).toBeNull()
+    expect(openPaceZoneEnd(undefined)).toBeNull()
+  })
 })

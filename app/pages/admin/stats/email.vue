@@ -116,7 +116,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d as string).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d as string).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: statuses.map((status) => ({
         label: status,

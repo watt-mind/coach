@@ -118,6 +118,7 @@
             v-model="state.expectedDuration"
             placeholder="6.5"
             :step="0.1"
+            :step-snapping="false"
             class="w-full"
           />
         </UFormField>
@@ -170,6 +171,7 @@
     elevationInputValue
   } from '~/utils/display-units'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { safeRandomUUID } from '~/utils/uuid'
   import { eventDayCount, eventLastDay } from '#shared/event-dates'
 
   const { serverError } = useServerMessage()
@@ -213,65 +215,87 @@
 
   const isEditing = computed(() => !!props.initialData)
 
+  // Stays the same when the athlete sends the form again, so that no second event is created.
+  let newEventId = safeRandomUUID()
+
+  /** The stored event that the fields were filled from. */
+  let filledFrom: any = null
+
+  function formValues(event: any): typeof state {
+    return {
+      title: event?.title || '',
+      description: event?.description || '',
+      // Event dates are calendar days at UTC midnight.
+      date: event?.date
+        ? new Date(event.date).toISOString().slice(0, 10)
+        : getUserLocalDate().toISOString().split('T')[0],
+      endDate: event && eventDayCount(event) > 1 ? eventLastDay(event) : '',
+      startTime: event?.startTime || '',
+      type: event?.type || 'Run',
+      subType: event?.subType || '',
+      priority: event ? event.priority || NO_PRIORITY : 'B',
+      city: event?.city || '',
+      country: event?.country || '',
+      location: event?.location || '',
+      websiteUrl: event?.websiteUrl || '',
+      distance: distanceInputValue(event?.distance, units.value),
+      elevation: elevationInputValue(event?.elevation, units.value),
+      expectedDuration: event?.expectedDuration ?? undefined,
+      terrain: event?.terrain || 'Rolling',
+      isVirtual: event?.isVirtual || false,
+      isPublic: event?.isPublic || false,
+      // Handle goals if they come as objects
+      goalIds: event?.goals ? event.goals.map((g: any) => g.id || g) : []
+    }
+  }
+
   // Populate state when initialData changes
   watch(
     () => props.initialData,
     (newData) => {
-      if (newData) {
-        state.title = newData.title || ''
-        state.description = newData.description || ''
-        // Event dates are calendar days at UTC midnight.
-        state.date = newData.date
-          ? new Date(newData.date).toISOString().slice(0, 10)
-          : getUserLocalDate().toISOString().split('T')[0]
-        state.endDate = eventDayCount(newData) > 1 ? eventLastDay(newData) : ''
-        state.startTime = newData.startTime || ''
-        state.type = newData.type || 'Run'
-        state.subType = newData.subType || ''
-        state.priority = newData.priority || NO_PRIORITY
-        state.city = newData.city || ''
-        state.country = newData.country || ''
-        state.location = newData.location || ''
-        state.websiteUrl = newData.websiteUrl || ''
-        state.distance = distanceInputValue(newData.distance, units.value)
-        state.elevation = elevationInputValue(newData.elevation, units.value)
-        state.expectedDuration = newData.expectedDuration
-        state.terrain = newData.terrain || 'Rolling'
-        state.isVirtual = newData.isVirtual || false
-        state.isPublic = newData.isPublic || false
-        // Handle goals if they come as objects
-        state.goalIds = newData.goals ? newData.goals.map((g: any) => g.id || g) : []
-      } else {
-        // Reset to defaults
-        state.title = ''
-        state.description = ''
-        state.date = getUserLocalDate().toISOString().split('T')[0]
-        state.endDate = ''
-        state.startTime = ''
-        state.type = 'Run'
-        state.subType = ''
-        state.priority = 'B'
-        state.city = ''
-        state.country = ''
-        state.location = ''
-        state.websiteUrl = ''
-        state.distance = undefined
-        state.elevation = undefined
-        state.expectedDuration = undefined
-        state.terrain = 'Rolling'
-        state.isVirtual = false
-        state.isPublic = false
-        state.goalIds = []
-      }
+      filledFrom = newData
+      Object.assign(state, formValues(newData))
     },
     { immediate: true }
   )
 
+  /**
+   * After a refused save: takes over what changed elsewhere, but keeps every field the athlete
+   * edited. Tells whether the stored event still differs from the form.
+   */
+  async function takeOverStoredEvent() {
+    const stored = await $fetch<any, string & {}>(`/api/events/${filledFrom.id}`)
+    const plain = (value: unknown) =>
+      JSON.stringify(Array.isArray(value) ? [...value].sort() : (value ?? null))
+    const isSame = (a: unknown, b: unknown) => plain(a) === plain(b)
+    const before = formValues(filledFrom)
+    const now = formValues(stored)
+    const fields = Object.keys(now) as (keyof typeof state)[]
+    const untouched = fields.filter((field) => isSame(state[field], before[field]))
+    const merged = {
+      ...state,
+      ...Object.fromEntries(untouched.map((field) => [field, now[field]]))
+    }
+
+    filledFrom = stored
+    Object.assign(state, merged)
+    // The watcher on the type may have replaced the race type.
+    await nextTick()
+    state.subType = merged.subType
+    return fields.some((field) => !isSame(state[field], now[field]))
+  }
+
   // The profile may arrive after the form was filled.
-  watch(units, () => {
-    if (!props.initialData) return
-    state.distance = distanceInputValue(props.initialData.distance, units.value)
-    state.elevation = elevationInputValue(props.initialData.elevation, units.value)
+  watch(units, (next, previous) => {
+    // Convert what the fields hold now: the athlete may already have typed.
+    state.distance = distanceInputValue(
+      distanceInputToKm(state.distance, previous, filledFrom?.distance),
+      next
+    )
+    state.elevation = elevationInputValue(
+      elevationInputToMeters(state.elevation, previous, filledFrom?.elevation),
+      next
+    )
   })
 
   const schema = computed(() =>
@@ -389,27 +413,36 @@
         date: eventDate,
         endDate: state.endDate || null,
         priority: state.priority === NO_PRIORITY ? null : state.priority,
-        distance: distanceInputToKm(state.distance, units.value, props.initialData?.distance),
-        elevation: elevationInputToMeters(
-          state.elevation,
-          units.value,
-          props.initialData?.elevation
-        )
+        distance: distanceInputToKm(state.distance, units.value, filledFrom?.distance),
+        elevation: elevationInputToMeters(state.elevation, units.value, filledFrom?.elevation)
       }
 
       if (isEditing.value && props.initialData?.id) {
         await $fetch<any, string & {}>(`/api/events/${props.initialData.id}`, {
           method: 'PUT',
-          body: payload
+          body: { ...payload, updatedAt: filledFrom.updatedAt }
         })
       } else {
         await $fetch<any, string & {}>('/api/events', {
           method: 'POST',
-          body: payload
+          body: { ...payload, id: newEventId }
         })
+        newEventId = safeRandomUUID()
       }
       emit('success')
     } catch (error: any) {
+      if (isEditing.value && (error?.statusCode ?? error?.status) === 409) {
+        const differs = await takeOverStoredEvent().catch(() => null)
+        // Nothing differs when the change is this form's own, saved with an answer that got lost.
+        if (differs === false) {
+          emit('success')
+          return
+        }
+        if (differs) {
+          toast.add({ title: t.value('form_changed_elsewhere'), color: 'warning' })
+          return
+        }
+      }
       console.error('Error saving event:', error)
       toast.add({
         title: t.value('form_error'),

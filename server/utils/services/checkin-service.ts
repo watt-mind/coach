@@ -1,5 +1,7 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
+import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
-import { formatStressScore } from '../../../shared/training-load'
+import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
@@ -8,18 +10,23 @@ import {
   formatDateUTC,
   formatStoredDay,
   getUserLocalDate,
+  getStartOfDaysAgoUTC,
+  getEndOfLocalDateUTC,
   getUserTimezone,
   calculateAge
 } from '../date'
 import { auditLogRepository } from '../repositories/auditLogRepository'
-import { generateStructuredAnalysis, buildWorkoutSummary } from '../gemini'
+import { generateStructuredAnalysis } from '../gemini'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
+import { bodyMetricResolver } from './bodyMetricResolver'
 import { formatPromptWeight, formatPromptHeight, formatPromptDistance } from '../ai-prompt-format'
 import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
+import { plannedTss } from '../planned-tss'
 import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
+import { releaseRunUsage } from '../quotas/run-usage'
 import { filterGoalsForContext } from '../goal-context'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import {
@@ -56,6 +63,9 @@ const checkinSchema = {
     openingRemark: { type: 'string' },
     questions: {
       type: 'array',
+      description: '3 to 5 questions, never empty',
+      minItems: 3,
+      maxItems: 5,
       items: {
         type: 'object',
         properties: {
@@ -85,6 +95,9 @@ export type GenerateDailyCheckinPayload = {
   userId: string
   date?: Date | string
   checkinId?: string
+  expectedQuestions?: Prisma.JsonValue
+  /** Compatibility with regeneration jobs queued before question snapshots. */
+  expectedUpdatedAt?: string
   source?: DailyCheckinSource
   force?: boolean
 }
@@ -198,6 +211,13 @@ export async function runGenerateDailyCheckin(
 
   let previousQuestions: Prisma.JsonValue = []
 
+  // An attempt that ends without a saved check-in takes nothing from the allowance.
+  let usageId: string | undefined
+  const releaseUsage = async () => {
+    if (usageId) await releaseRunUsage({ userId, operation: 'daily_checkin', usageId })
+    usageId = undefined
+  }
+
   try {
     // Redis/BullMQ JSON payloads revive Dates as ISO strings.
     const parsedDate = date ? new Date(date) : null
@@ -241,9 +261,17 @@ export async function runGenerateDailyCheckin(
       ) {
         return SUPERSEDED_RUN_RESULT
       }
+      const expected =
+        payload.expectedQuestions ??
+        (payload.expectedUpdatedAt ? new Date(payload.expectedUpdatedAt) : null)
       const claimed = isRetryAttempt(context)
         ? await dailyCheckinRepository.findById(checkinId)
-        : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+        : expected
+          ? await dailyCheckinRepository.claimRegeneration(checkinId, expected)
+          : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+      if ((isRetryAttempt(context) || expected) && claimed?.status !== 'PROCESSING') {
+        return SUPERSEDED_RUN_RESULT
+      }
       previousQuestions = claimed?.questions ?? []
     } else {
       const newCheckin = await dailyCheckinRepository.create({
@@ -261,9 +289,14 @@ export async function runGenerateDailyCheckin(
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           if (checkinId) {
-            await dailyCheckinRepository.update(checkinId, {
-              status: 'FAILED'
-            })
+            await dailyCheckinRepository.updateIfStatus(
+              checkinId,
+              ANALYSIS_RESULT_STATUSES,
+              {
+                status: 'FAILED'
+              },
+              previousQuestions
+            )
           }
           return { success: false, reason: 'QUOTA_EXCEEDED' }
         }
@@ -273,15 +306,15 @@ export async function runGenerateDailyCheckin(
 
     const aiSettings = await getUserAiSettings(userId)
     const userTimezone = await getUserTimezone(userId)
+    const endOfCheckinDay = getEndOfLocalDateUTC(userTimezone, formatDateUTC(today))
 
     const [
-      plannedWorkout,
+      markedDone,
       todayMetric,
       recentWorkouts,
       user,
       athleteProfile,
       rawActiveGoals,
-      currentFitness,
       pastCheckins,
       futureWorkouts,
       currentPlan,
@@ -291,16 +324,19 @@ export async function runGenerateDailyCheckin(
       completedFitness,
       openWorkouts
     ] = await Promise.all([
-      prisma.plannedWorkout.findFirst({
-        where: { userId, date: today },
-        orderBy: { createdAt: 'desc' }
+      prisma.plannedWorkout.findMany({
+        where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE, completed: true },
+        select: { title: true }
       }),
 
       wellnessRepository.getByDate(userId, today),
 
       workoutRepository.getForUser(userId, {
-        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+        startDate: getStartOfDaysAgoUTC(userTimezone, 13, endOfCheckinDay),
+        endDate: endOfCheckinDay,
         orderBy: { date: 'desc' },
+        limit: 5,
+        select: { date: true, title: true, type: true, ...WORKOUT_LOAD_SELECT },
         includeDuplicates: false
       }),
 
@@ -308,7 +344,6 @@ export async function runGenerateDailyCheckin(
         where: { id: userId },
         select: {
           ftp: true,
-          weight: true,
           weightUnits: true,
           height: true,
           heightUnits: true,
@@ -339,11 +374,10 @@ export async function runGenerateDailyCheckin(
           type: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: { where: { userId }, select: { date: true, endDate: true } }
         }
       }),
-
-      getCurrentFitnessSummary(userId),
 
       // Check-ins are stored by calendar day, so the bounds are days, not instants.
       getCheckinHistoryContext(
@@ -359,8 +393,11 @@ export async function runGenerateDailyCheckin(
           date: {
             gt: today,
             lte: new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
-          }
+          },
+          // A session already done or skipped adds no load any more.
+          ...OPEN_PLANNED_WORKOUT_WHERE
         },
+        select: { date: true, tss: true, type: true, durationSec: true },
         orderBy: { date: 'asc' }
       }),
 
@@ -428,12 +465,14 @@ export async function runGenerateDailyCheckin(
       }),
 
       getCurrentFitnessSummary(userId, undefined, {
+        timezone: userTimezone,
         adjustForTodayUncompletedPlannedTSS: true
       }),
 
       prisma.plannedWorkout.findMany({
         where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE },
-        select: { tss: true }
+        orderBy: [{ startTime: 'asc' }, { createdAt: 'asc' }],
+        select: { title: true, description: true, tss: true, durationSec: true, type: true }
       })
     ])
 
@@ -445,14 +484,21 @@ export async function runGenerateDailyCheckin(
     })
 
     // The projection starts after today, so it counts today's completed and open workouts.
-    const endOfToday = addOpenLoad(completedFitness, openWorkouts)
-    const projectedMetrics = calculateProjectedPMC(
-      new Date(today.getTime() + 24 * 60 * 60 * 1000),
-      new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
-      endOfToday.ctl,
-      endOfToday.atl,
-      futureWorkouts.map((w) => ({ date: w.date, tss: w.tss }))
+    const endOfToday = addOpenLoad(
+      completedFitness,
+      openWorkouts.map((w) => ({ tss: plannedTss(w) }))
     )
+    // Without any history the zeros are placeholders, not a fitness to project from.
+    const projectedMetrics =
+      completedFitness.day === null
+        ? []
+        : calculateProjectedPMC(
+            new Date(today.getTime() + 24 * 60 * 60 * 1000),
+            new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
+            endOfToday.ctl,
+            endOfToday.atl,
+            futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+          )
 
     let prompt = `You are Coach Watts generating a Daily Check-in for an athlete.
 
@@ -463,9 +509,10 @@ ${formatAthleteIdentity(aiSettings)}
 - User Timezone: ${userTimezone}
 `
 
-    if (user?.dob) prompt += `- Age: ${calculateAge(user.dob)}\n`
+    if (user?.dob) prompt += `- Age: ${calculateAge(user.dob, userTimezone)}\n`
     if (user?.sex) prompt += `- Sex: ${user.sex}\n`
-    if (user?.weight) prompt += `- Weight: ${formatPromptWeight(user.weight, user.weightUnits)}\n`
+    const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+    if (weight) prompt += `- Weight: ${formatPromptWeight(weight, user?.weightUnits)}\n`
     if (user?.height) prompt += `- Height: ${formatPromptHeight(user.height, user.heightUnits)}\n`
     if (user?.ftp) prompt += `- FTP: ${user.ftp} W\n`
 
@@ -506,7 +553,7 @@ ${formatAthleteIdentity(aiSettings)}
       prompt += `\nRECENT JOURNEY EVENTS & INJURY/ILLNESS LOGS:\n`
       journeyEvents.forEach((e) => {
         const dateStr = formatUserDate(e.timestamp, userTimezone, 'yyyy-MM-dd')
-        prompt += `- [${dateStr}] [${e.category}] ${e.eventType} (Severity: ${e.severity}/10): ${e.description || 'No details'}\n`
+        prompt += `- [${dateStr}] [${journeyEventKind(e)}] ${e.eventType} (Severity: ${e.severity}/10): ${e.description || 'No details'}\n`
       })
     }
 
@@ -514,7 +561,8 @@ ${formatAthleteIdentity(aiSettings)}
 `
     if (todayMetric) {
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
-      if (todayMetric.sleepHours) prompt += `- Sleep Duration: ${todayMetric.sleepHours} hours\n`
+      const hours = toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)
+      if (hours != null) prompt += `- Sleep Duration: ${hours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
       if (todayMetric.readiness != null) {
         const origin = {
@@ -533,7 +581,10 @@ ${formatAthleteIdentity(aiSettings)}
       prompt += `- No wellness metrics logged yet today.\n`
     }
 
-    if (plannedWorkout) {
+    for (const { title } of markedDone) {
+      prompt += `\nCOMPLETED TODAY (marked done without a recording): ${title}\n`
+    }
+    for (const plannedWorkout of openWorkouts) {
       prompt += `\nPLANNED WORKOUT FOR TODAY:\n`
       prompt += `- Title: ${plannedWorkout.title}\n`
       prompt += `- Type: ${plannedWorkout.type}\n`
@@ -560,7 +611,7 @@ ${formatAthleteIdentity(aiSettings)}
 
     if (recentWorkouts.length > 0) {
       prompt += `\nRECENT COMPLETED WORKOUTS:\n`
-      recentWorkouts.slice(0, 5).forEach((w: any) => {
+      recentWorkouts.forEach((w) => {
         prompt += `- ${formatUserDate(w.date, userTimezone, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
       })
     }
@@ -573,7 +624,7 @@ ${formatAthleteIdentity(aiSettings)}
     prompt += `
 ${ATHLETE_AUTONOMY_PROMPT_BLOCK}
 
-${buildCalendarSourceOfTruthPrompt(plannedWorkout ? [plannedWorkout] : [])}
+${buildCalendarSourceOfTruthPrompt(openWorkouts)}
 
 Generate 3 to 5 YES/NO questions to assess athlete readiness.`
 
@@ -586,15 +637,22 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
         operation: 'daily_checkin',
         entityType: 'DailyCheckin',
         entityId: checkinId,
-        counted: source !== 'auto'
+        counted: source !== 'auto',
+        onUsageLogged: (id) => {
+          if (source !== 'auto') usageId = id
+        }
       }
     )
+
+    // A check-in without questions can't be answered. Failed, it can be asked for again.
+    const questions = analysis.questions?.filter((question) => question?.text?.trim()) ?? []
+    if (!questions.length) throw new Error('The check-in came back without questions')
 
     const saved = await dailyCheckinRepository.updateIfStatus(
       checkinId,
       ANALYSIS_RESULT_STATUSES,
       {
-        questions: analysis.questions,
+        questions,
         openingRemark: analysis.openingRemark,
         status: 'COMPLETED',
         modelVersion: aiSettings.aiModelPreference
@@ -604,14 +662,17 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
 
     // Deleted, or completed and possibly answered since this run started.
     if (!saved) {
+      await releaseUsage()
       return { success: true, skipped: true }
     }
+    usageId = undefined
 
     return {
       success: true,
-      questions: analysis.questions
+      questions
     }
   } catch (error: any) {
+    await releaseUsage()
     if (checkinId) {
       // Reading today's check-in can meanwhile have marked this run as failed, or shown the
       // previous questions again.

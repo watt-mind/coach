@@ -18,5 +18,7 @@ export function normalizeWorkoutMetricValue(field: string, value: unknown) {
   if (Number.isNaN(numeric)) return null
   // averageSpeed is persisted in m/s; the explorer charts it in km/h.
   if (field === 'averageSpeed') return Number(metresPerSecondToKmh(numeric).toFixed(1))
+  // Stored in joules, shown in kJ.
+  if (field === 'workAboveFtp') return numeric / 1000
   return numeric
 }

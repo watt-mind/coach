@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { buildWorkoutSummary, generateStructuredAnalysis } from '../../../server/utils/gemini'
+import { sportSettingsRepository } from '../../../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
@@ -26,8 +27,10 @@ vi.mock('../../../server/utils/gemini', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    calendarNote: { findMany: vi.fn(async () => []) },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
+    trainingAvailability: { findFirst: vi.fn() },
     plannedWorkout: { create: h.create, findUnique: h.find },
     workoutStructureGenerationRun: { findFirst: h.dispatched }
   }
@@ -39,9 +42,10 @@ vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { getByDate: vi.fn() }
 }))
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
-vi.mock('../../../server/utils/date', () => ({
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: vi.fn(),
   formatUserDate: () => '2027-01-04',
@@ -67,12 +71,58 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
   })
 
+  it('creates an easier workout on a day that a note marks as injured', async () => {
+    const rule = 'The calendar marks the athlete as sick or injured today'
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValueOnce([
+      { category: 'INJURED', title: 'Knee', startDate: new Date('2027-01-04') }
+    ] as never)
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(h.create).toHaveBeenCalledOnce()
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+    expect(prompt).toContain('- INJURED, 2027-01-04: Knee')
+    expect(prompt).toContain(rule)
+
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).not.toContain(rule)
+  })
+
   it("saves the workout at the athlete's default start time", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       defaultWorkoutStartTime: '06:15'
     } as any)
     await run()
     expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
+  })
+
+  it('plans with the threshold of the sport (CW-1423)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ ftp: 200 } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce({
+      ftp: 300
+    } as any)
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).toContain('FTP 300W')
+  })
+
+  it('names the kind, number and unit of a goal (CW-1428)', async () => {
+    vi.mocked(prisma.goal.findMany).mockResolvedValueOnce([
+      { title: 'Routine', type: 'CONSISTENCY', metric: 'Hours', targetValue: 6 }
+    ] as any)
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).toContain(
+      '- Routine (CONSISTENCY) | Weekly commitment: 6 hours of training.'
+    )
+  })
+
+  it('marks withdrawn sleep unknown in the workout request', async () => {
+    const { wellnessRepository } =
+      await import('../../../server/utils/repositories/wellnessRepository')
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
+      sleepHours: 0,
+      sleepSecs: 0
+    } as any)
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('Sleep: Unknown.')
   })
 
   it('refreshes the stored day targets of the new workout (CW-1277)', async () => {
@@ -122,7 +172,11 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
 describe('ad-hoc workout retries (CW-849)', () => {
   const rows = new Map<string, any>()
   const payload = { userId: 'user-1', date: '2027-01-04T08:00:00Z' }
-  const attempt = (runId: string) => runGenerateAdHocWorkout(payload, { runId })
+  const attempt = async (runId: string) => {
+    const result = await runGenerateAdHocWorkout(payload, { runId })
+    if (!('plannedWorkoutId' in result)) throw new Error('No workout was saved')
+    return result
+  }
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -173,4 +227,90 @@ describe('ad-hoc workout retries (CW-849)', () => {
     await attempt('run-b')
     expect(rows.size).toBe(2)
   })
+})
+
+describe('the sport of an ad-hoc workout', () => {
+  const request = (type: string) =>
+    runGenerateAdHocWorkout({ userId: 'user-1', date: new Date(), preferences: { type } })
+  const answer = (type: string) => ({ type, durationMinutes: 45 }) as any
+  const prompt = () => vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.create.mockResolvedValue({ id: 'pw-1' })
+    h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+    vi.mocked(generateStructuredAnalysis).mockReset()
+    vi.mocked(sportSettingsRepository.getForActivityType).mockReset()
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ftp: 250 } as any)
+  })
+
+  it.each(['Swim', 'WeightTraining'])('asks for and saves %s', async (type) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(answer(type))
+
+    await request(type)
+
+    const schema = vi.mocked(generateStructuredAnalysis).mock.calls[0]![1] as any
+    expect(schema.properties.type.enum).toEqual([type])
+    expect(h.create.mock.calls[0]![0].data.type).toBe(type)
+  })
+
+  it('asks again when the answer is for another sport', async () => {
+    vi.mocked(generateStructuredAnalysis)
+      .mockResolvedValueOnce(answer('Ride'))
+      .mockResolvedValueOnce(answer('Swim'))
+
+    await request('Swim')
+
+    expect(h.create.mock.calls[0]![0].data.type).toBe('Swim')
+  })
+
+  it('saves nothing when the sport stays wrong', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(answer('Ride'))
+
+    await expect(request('Swim')).rejects.toThrow('Swim')
+
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(2)
+    expect(h.create).not.toHaveBeenCalled()
+  })
+
+  it('plans a run by its own thresholds, not by the cycling FTP', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(answer('Run'))
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      isDefault: false,
+      types: ['Run'],
+      lthr: 168,
+      thresholdPace: 4,
+      paceZones: [{ name: 'Z2', min: 2.5, max: 3.125 }],
+      powerZones: [{ name: 'Z2', min: 140, max: 190 }]
+    } as any)
+
+    await request('Run')
+
+    expect(prompt()).toContain('no threshold power for Run')
+    expect(prompt()).not.toMatch(/250\s*W|140-190/)
+    expect(prompt()).toContain('**Reference Threshold Pace:** 4:10/km')
+    expect(prompt()).toContain('- Z2: 6:40/km to 5:20/km')
+    expect(prompt()).toContain('**Reference LTHR:** 168 bpm')
+  })
+})
+
+it("writes the headings of the description in the athlete's language", async () => {
+  vi.clearAllMocks()
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ language: 'Japanese' } as never)
+  vi.mocked(generateStructuredAnalysis).mockResolvedValueOnce({
+    type: 'Ride',
+    durationMinutes: 60,
+    objective: 'o',
+    executionCues: ['c'],
+    reasoningText: 'r'
+  })
+  h.create.mockResolvedValue({ id: 'pw-1' })
+  h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+
+  await run()
+
+  expect(h.create.mock.calls[0]![0].data.description).toContain(
+    '目的: o\n実行のポイント: c\n\n理由: r'
+  )
+  expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('in Japanese')
 })

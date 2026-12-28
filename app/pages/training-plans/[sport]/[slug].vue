@@ -9,13 +9,12 @@
   import { getPublicSportBySegment, getPublicSubtypeLabel } from '#shared/public-plans'
 
   const route = useRoute()
-  const sportSegment = route.params.sport as string
-  const slug = route.params.slug as string
+  const slug = computed(() => route.params.slug as string)
 
-  const sportMeta = getPublicSportBySegment(sportSegment)
   const isSubtype = computed(() => {
+    const sportMeta = getPublicSportBySegment(route.params.sport as string)
     if (!sportMeta) return false
-    return !!getPublicSubtypeLabel(sportMeta.value, slug)
+    return !!getPublicSubtypeLabel(sportMeta.value, slug.value)
   })
 
   definePageMeta({

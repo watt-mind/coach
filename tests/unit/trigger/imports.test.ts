@@ -467,7 +467,7 @@ describe('trigger/ module guard', () => {
       modules.find((m) => m.rel === 'trigger/process-sync-queue.ts')?.namedBindings
     ).toContainEqual({
       specifier: '../server/utils/intervals-sync',
-      names: ['processSyncQueueItem']
+      names: expect.arrayContaining(['processSyncQueueItem'])
     })
 
     const declaredTaskIdCount = modules.reduce(

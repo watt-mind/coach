@@ -1,8 +1,14 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
+import { promotedPlan } from '../../../utils/duplicate-promotion'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import { queueUnsupportedRecords } from '../../../utils/merged-records'
+import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
+import { thresholdDetectionService } from '../../../utils/services/thresholdDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
 defineRouteMeta({
@@ -47,82 +53,95 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Workout ID is required' })
   }
 
-  // Fetch the workout to be promoted
   const userId = (session.user as any).id
-  const workoutToPromote = await prisma.workout.findFirst({
-    where: {
-      id,
-      userId
-    }
-  })
-
-  if (!workoutToPromote) {
-    throw createError({ statusCode: 404, message: 'Workout not found' })
-  }
-
-  if (!workoutToPromote.isDuplicate || !workoutToPromote.duplicateOf) {
-    throw createError({
-      statusCode: 400,
-      message: 'This workout is not a duplicate and cannot be promoted'
-    })
-  }
-
-  const oldPrimaryId = workoutToPromote.duplicateOf
-
-  // Fetch the current primary workout, which older merges can have left further up the links
-  let oldPrimaryWorkout = await prisma.workout.findFirst({
-    where: {
-      id: oldPrimaryId,
-      userId
-    }
-  })
-  const seen = new Set([id, oldPrimaryId])
-  while (oldPrimaryWorkout?.isDuplicate && oldPrimaryWorkout.duplicateOf) {
-    if (seen.has(oldPrimaryWorkout.duplicateOf)) break
-    seen.add(oldPrimaryWorkout.duplicateOf)
-    oldPrimaryWorkout = await prisma.workout.findFirst({
-      where: { id: oldPrimaryWorkout.duplicateOf, userId }
-    })
-  }
-
-  if (!oldPrimaryWorkout) {
-    throw createError({
-      statusCode: 404,
-      message: 'Primary workout not found'
-    })
-  }
-
   try {
-    await prisma.$transaction(async (tx) => {
+    const promoted = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+
+      // Fetch the workout to be promoted
+      const workoutToPromote = await tx.workout.findFirst({
+        where: {
+          id,
+          userId
+        }
+      })
+
+      if (!workoutToPromote) {
+        throw createError({ statusCode: 404, message: 'Workout not found' })
+      }
+
+      if (!workoutToPromote.isDuplicate || !workoutToPromote.duplicateOf) {
+        throw createError({
+          statusCode: 400,
+          message: 'This workout is not a duplicate and cannot be promoted'
+        })
+      }
+
+      const oldPrimaryId = workoutToPromote.duplicateOf
+
+      // Fetch the current primary workout, which older merges can have left further up the links
+      let oldPrimaryWorkout = await tx.workout.findFirst({
+        where: {
+          id: oldPrimaryId,
+          userId
+        }
+      })
+      const seen = new Set([id, oldPrimaryId])
+      while (oldPrimaryWorkout?.isDuplicate && oldPrimaryWorkout.duplicateOf) {
+        if (seen.has(oldPrimaryWorkout.duplicateOf)) break
+        seen.add(oldPrimaryWorkout.duplicateOf)
+        oldPrimaryWorkout = await tx.workout.findFirst({
+          where: { id: oldPrimaryWorkout.duplicateOf, userId }
+        })
+      }
+
+      if (!oldPrimaryWorkout) {
+        throw createError({
+          statusCode: 404,
+          message: 'Primary workout not found'
+        })
+      }
+
       // 1. Update the new primary (the one being promoted)
-      // If it doesn't have a planned workout link but the old one did, take it
-      const plannedWorkoutId =
-        workoutToPromote.plannedWorkoutId || oldPrimaryWorkout.plannedWorkoutId
+      const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
 
       await tx.workout.update({
         where: { id },
         data: {
           isDuplicate: false,
           duplicateOf: null,
-          plannedWorkoutId
+          ...link
         }
       })
-      await completeLinkedPlan(tx, plannedWorkoutId)
+      await completeLinkedPlan(tx, link.plannedWorkoutId)
 
       // 2. Hide the whole group behind it: the old primary, its other copies and anything
       // they are linked to
       const group = await findDuplicateGroup(tx, userId, [id, oldPrimaryId])
-      await hideBehind(
+      const clearedMarker = await hideBehind(
         tx,
         userId,
         id,
         group.map((workout) => workout.id)
       )
-    })
+      return {
+        workoutToPromote,
+        oldPrimaryWorkout,
+        groupDates: group.map((workout) => workout.date),
+        clearedMarker
+      }
+    }, USER_LOCK_TRANSACTION)
+    const { workoutToPromote, oldPrimaryWorkout, groupDates, clearedMarker } = promoted
 
+    await refreshCompletedDays(userId, groupDates, 'WorkoutPromote')
+
+    let isChecked = true
     await pbDetectionService.detectPBs(id).catch((error) => {
+      isChecked = false
       console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
+    await queueUnsupportedRecords(userId, id, isChecked ? clearedMarker : undefined)
+    await thresholdDetectionService.replaceHiddenRecommendations(userId, id)
 
     try {
       const earliestDate =
@@ -134,8 +153,16 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutPromote] Failed to recalculate training load:', err)
     }
 
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'updated'
+    })
+
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error promoting workout:', error)
     throw createError({
       statusCode: 500,

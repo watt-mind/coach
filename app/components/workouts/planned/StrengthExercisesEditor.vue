@@ -17,7 +17,7 @@
           min="0"
           step="1"
           class="w-full"
-          :placeholder="t('editor_auto')"
+          :placeholder="`${t('editor_auto')} (${calculatedTss})`"
         />
       </UFormField>
       <p class="py-1.5 text-sm text-muted">
@@ -879,6 +879,7 @@
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
+  import { strengthSessionTss } from '#shared/strength-load'
   import {
     DEFAULT_LOAD_MODE,
     DEFAULT_PRESCRIPTION_MODE,
@@ -887,6 +888,8 @@
     flattenStrengthBlocksToExercises,
     normalizeStrengthBlocks,
     normalizeStrengthSetRows,
+    changeStrengthLoad,
+    canOfferStrengthParameter,
     summarizeStrengthBlocks,
     type StrengthBlock,
     type StrengthBlockStep,
@@ -897,7 +900,7 @@
   } from '~/utils/strengthWorkout'
   import {
     getYouTubeEmbedUrl,
-    mapLibraryExerciseToWorkoutStep,
+    replaceStrengthStep,
     normalizeYouTubeUrl,
     type StrengthLibraryExercise,
     type StrengthLibraryExercisePayload
@@ -1007,6 +1010,7 @@
     stepIndex: null
   })
   const activeTarget = ref<{ blockIndex: number; stepIndex: number } | null>(null)
+  let libraryRequest = 0
   let libraryQueryTimer: ReturnType<typeof setTimeout> | null = null
 
   const customExerciseForm = reactive<{
@@ -1044,10 +1048,23 @@
   const summary = computed(() => summarizeStrengthBlocks(localBlocks.value))
   const manualDurationMinutes = ref<number>(0)
   const manualTssInput = ref<string>('')
+  const calculatedTss = computed(() =>
+    strengthSessionTss(Number(manualDurationMinutes.value || 0) * 60)
+  )
 
   const draftText = () =>
     JSON.stringify([localBlocks.value, manualDurationMinutes.value, manualTssInput.value])
   let initialDraft = ''
+  let initialTssInput = ''
+
+  // Only a load somebody chose fills the field: a calculated one there would stay as it is.
+  const toTssInput = (value?: number | null) => {
+    const tss = Math.round(Number(value ?? NaN))
+    const isChosen =
+      Number.isFinite(tss) && tss !== strengthSessionTss(manualDurationMinutes.value * 60)
+    return isChosen ? String(tss) : ''
+  }
+  const isTssEdited = () => String(manualTssInput.value ?? '').trim() !== initialTssInput
 
   function resetFromProps() {
     localBlocks.value = normalizeStrengthBlocks({
@@ -1067,10 +1084,8 @@
         ? Number((initialDurationSec / 60).toFixed(2))
         : Math.round(summarizeStrengthBlocks(localBlocks.value).durationSec / 60) || 1
     )
-    manualTssInput.value =
-      props.initialTss != null && Number.isFinite(Number(props.initialTss))
-        ? String(Math.round(Number(props.initialTss)))
-        : ''
+    initialTssInput = toTssInput(props.initialTss)
+    manualTssInput.value = initialTssInput
     initialDraft = draftText()
   }
 
@@ -1078,6 +1093,18 @@
     immediate: true,
     deep: true
   })
+
+  // The load can also be changed in the page header while the exercises are being edited.
+  watch(
+    () => props.initialTss,
+    (tss) => {
+      if (isTssEdited()) return
+      initialTssInput = toTssInput(tss)
+      manualTssInput.value = initialTssInput
+      const [blocks, minutes] = JSON.parse(initialDraft)
+      initialDraft = JSON.stringify([blocks, minutes, initialTssInput])
+    }
+  )
 
   watch(
     [localBlocks, manualDurationMinutes, manualTssInput],
@@ -1106,6 +1133,7 @@
     libraryQuery,
     () => {
       if (!isLibraryModalOpen.value) return
+      libraryRequest++
       if (libraryQueryTimer) clearTimeout(libraryQueryTimer)
       libraryQueryTimer = setTimeout(fetchLibraryExercises, 200)
     },
@@ -1117,6 +1145,9 @@
       fetchLibraryExercises()
       return
     }
+    libraryRequest++
+    if (libraryQueryTimer) clearTimeout(libraryQueryTimer)
+    libraryLoading.value = false
     libraryQuery.value = ''
   })
 
@@ -1251,13 +1282,7 @@
   }
 
   function updateLoadMode(step: StrengthBlockStep, value: unknown) {
-    step.loadMode = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
-    if (step.loadMode === 'none') {
-      step.setRows = normalizeStrengthSetRows(
-        step.setRows.map((row) => ({ ...row, loadValue: '' })),
-        step.setRows.length
-      )
-    }
+    changeStrengthLoad(step, String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode)
   }
 
   function availableSecondaryParameterOptions(
@@ -1274,7 +1299,9 @@
       { label: t.value('editor_rest_override'), value: 'rest' as ParameterToken }
     ]
 
-    return options.filter((option) => option.value === current || !selected.includes(option.value))
+    return options.filter(
+      (option) => option.value === current || canOfferStrengthParameter(selected, option.value)
+    )
   }
 
   function canAddParameter(target: {
@@ -1416,22 +1443,26 @@
   }
 
   async function fetchLibraryExercises() {
+    const request = ++libraryRequest
     libraryLoading.value = true
     try {
-      libraryItems.value = await ($fetch as any)('/api/library/strength-exercises', {
+      const items = await ($fetch as any)('/api/library/strength-exercises', {
         query: {
           scope: props.ownerScope,
-          q: libraryQuery.value || undefined
+          q: libraryQuery.value || undefined,
+          all: true
         }
       })
+      if (request === libraryRequest) libraryItems.value = items
     } catch (error: any) {
+      if (request !== libraryRequest) return
       toast.add({
         title: t.value('editor_load_failed'),
         description: serverError(error) || t.value('editor_load_failed_desc'),
         color: 'error'
       })
     } finally {
-      libraryLoading.value = false
+      if (request === libraryRequest) libraryLoading.value = false
     }
   }
 
@@ -1440,15 +1471,7 @@
     if (!block) return
 
     const currentStep = pickerTarget.stepIndex !== null ? block.steps[pickerTarget.stepIndex] : null
-    const mapped = mapLibraryExerciseToWorkoutStep(source)
-
-    const nextStep = {
-      ...mapped,
-      id: currentStep?.id || mapped.id,
-      notes: currentStep?.notes || mapped.notes,
-      videoUrl: currentStep?.videoUrl || mapped.videoUrl,
-      showRestColumn: currentStep?.showRestColumn ?? mapped.showRestColumn
-    }
+    const nextStep = replaceStrengthStep(currentStep, source)
 
     if (pickerTarget.stepIndex !== null && block.steps[pickerTarget.stepIndex]) {
       block.steps.splice(pickerTarget.stepIndex, 1, nextStep)
@@ -1711,7 +1734,28 @@
     return cleaned
   }
 
-  function cleanBlock(block: StrengthBlock) {
+  /** Anything somebody entered for an exercise, apart from its name. */
+  function hasStepContent(step: StrengthBlockStep) {
+    const rows = step.setRows || []
+    return [
+      step.libraryExerciseId,
+      step.notes,
+      step.videoUrl,
+      step.movementPattern,
+      step.intent,
+      step.defaultRest,
+      ...rows.flatMap((row) => [row.value, row.loadValue, row.restOverride])
+    ].some((value) => String(value || '').trim())
+  }
+
+  function cleanBlock(block: StrengthBlock, blockIndex: number) {
+    // A nameless exercise is dropped, which must not lose what was entered for it
+    if (block.steps.some((step) => !String(step.name || '').trim() && hasStepContent(step))) {
+      const title = String(block.title || '').trim() || defaultBlockTitle(block.type)
+      throw new Error(
+        t.value('editor_block_name_required', { number: blockIndex + 1, block: title })
+      )
+    }
     const cleanedSteps = block.steps.map(cleanStep).filter(Boolean) as any[]
     return {
       id: block.id,
@@ -1733,14 +1777,15 @@
     )
     const exercises = flattenStrengthBlocksToExercises(blocks as any)
     const durationSec = Math.max(60, Math.round(Number(manualDurationMinutes.value || 0) * 60))
-    const parsedTss = String(manualTssInput.value || '').trim()
+    const parsedTss = String(manualTssInput.value ?? '').trim()
     const tss = parsedTss ? Number(parsedTss) : undefined
 
     return {
       blocks,
       exercises,
       durationSec,
-      tss: Number.isFinite(tss) && tss !== undefined ? tss : undefined
+      tss: Number.isFinite(tss) && tss !== undefined ? tss : undefined,
+      tssEdited: isTssEdited()
     }
   }
 

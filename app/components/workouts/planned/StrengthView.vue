@@ -3,6 +3,7 @@
     <div class="mb-4 flex items-center justify-between gap-2">
       <h2 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h2>
       <WorkoutStructureActions
+        v-if="!readOnly"
         :editing="activeTab === 'edit'"
         :can-edit="allowEdit"
         :generating="generating"
@@ -30,7 +31,7 @@
     <div v-if="activeTab === 'edit' && allowEdit" class="space-y-4">
       <StrengthExercisesEditor
         :structured-workout="workout.structuredWorkout"
-        :exercises="workout.structuredWorkout?.exercises || []"
+        :exercises="workout.structuredWorkout?.exercises || noExercises"
         :owner-scope="workout.ownerScope"
         :initial-duration-sec="workout.durationSec"
         :initial-tss="workout.tss"
@@ -337,6 +338,8 @@
     generating?: boolean
     saving?: boolean
     allowEdit?: boolean
+    /** Only shows the exercises, without the menu of actions. */
+    readOnly?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean
   }>()
@@ -352,6 +355,8 @@
     normalizeStrengthBlocks(props.workout.structuredWorkout || {})
   )
   const summary = computed(() => summarizeStrengthBlocks(blocks.value))
+  // A new list on each render would reset the editor and lose what was added.
+  const noExercises: any[] = []
   const isStepDetailsOpen = ref(false)
   const selectedStep = ref<StrengthBlockStep | null>(null)
 

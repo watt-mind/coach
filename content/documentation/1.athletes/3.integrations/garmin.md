@@ -20,6 +20,20 @@ description: Sync high-fidelity training and wellness data (HRV, Sleep, Stress) 
 Tip: For the best AI recommendations, wear your Garmin watch while sleeping to capture nightly recovery metrics.
 ::
 
+## Send Planned Workouts to Your Garmin
+
+1. Open a planned workout that has steps and choose **Publish**.
+2. Choose **Garmin**. The workout goes to your Garmin Connect calendar on its planned day.
+3. Sync your watch or bike computer. On the day, the device offers the workout with its steps and targets.
+
+Coach Watts keeps a workout you sent up to date: if you or the coach change it, move it or delete it, Garmin follows within about 15 minutes. Sync the device again before you start.
+
+- A single target such as 200 W arrives as a small range around it, because Garmin devices work with ranges.
+- Strength workouts can't be sent to Garmin yet.
+- If Intervals.icu already sends your planned workouts to Garmin, use only one of the two, or you will see each workout twice.
+
+If Coach Watts says that Garmin does not allow adding workouts, allow it for Coach Watts in Garmin Connect, or connect Garmin again under **Settings → Apps**.
+
 ## Troubleshooting
 
 ### Wellness data missing but activities sync

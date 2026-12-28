@@ -36,6 +36,14 @@
 
     <template #body>
       <ClientOnly>
+        <template #fallback>
+          <div class="space-y-4 sm:space-y-6">
+            <USkeleton class="h-10 w-48" />
+            <USkeleton class="h-32 w-full rounded-xl" />
+            <USkeleton class="h-72 w-full rounded-xl" />
+            <USkeleton class="h-64 w-full rounded-xl" />
+          </div>
+        </template>
         <div class="relative space-y-4 sm:space-y-6">
           <FitnessSettingsModal v-model:open="isSettingsModalOpen" />
           <FitnessHrvRhrSettingsModal v-model:open="isHrvRhrSettingsModalOpen" />
@@ -65,7 +73,18 @@
             <UiGarminCredit />
           </div>
 
+          <div
+            v-if="isPeriodIncomplete || isPeriodOutdated"
+            class="space-y-2 rounded-xl border border-default bg-default p-4 sm:p-5"
+          >
+            <p class="text-sm text-muted" role="alert">{{ t('status_error_load_failed') }}</p>
+            <UButton size="sm" color="neutral" variant="outline" @click="fetchWellness">
+              {{ $t({ key: 'retry', ns: 'common' }) }}
+            </UButton>
+          </div>
+
           <FitnessToday
+            v-if="!isPeriodIncomplete || allWellness.length"
             :wellness="allWellness"
             :loading="loading"
             :baseline-days="hrvSettings.baselineDays || 30"
@@ -74,25 +93,29 @@
           />
 
           <FitnessHrvRhrDualChart
-            v-if="loading || (periodWellness.length > 0 && hrvSettings.visible !== false)"
+            v-if="
+              !isPeriodIncomplete &&
+              (loading || (periodWellness.length > 0 && hrvSettings.visible !== false))
+            "
+            :history="allWellness"
             :wellness-data="periodWellness"
             :wellness-events="wellnessEvents"
             :loading="loading"
             :note="hrvNote"
-            :plugins="[ChartDataLabels]"
+            :plugins="chartPlugins"
             @settings="isHrvRhrSettingsModalOpen = true"
           />
 
           <FitnessTrendChart
-            v-if="showSleepChart"
+            v-if="showSleepChart && !isPeriodIncomplete"
             metric-key="sleep"
             :title="t('chart_label_sleep')"
             :summary="sleepSummary"
             :loading="loading"
             :data="sleepTrendData"
-            :options="getChartOptions('sleep')"
+            :options="chartOptionsByKey.sleep"
             :settings="chartSettings.sleep"
-            :plugins="[ChartDataLabels]"
+            :plugins="chartPlugins"
             @settings="openChartSettings('sleep', t('chart_label_sleep'))"
           />
 
@@ -104,6 +127,8 @@
             :ctl-change="ctlChange"
             :current-week-tss="currentWeekTss"
             :avg-weekly-tss="avgWeeklyTss"
+            :load-failed="Boolean(ftpError || pmcError) && !loadingFTP && !loadingPMC"
+            @retry="retryTraining"
           />
 
           <RecoveryContextStrip :items="activeRecoveryItems" @select="openRecoveryItem">
@@ -122,7 +147,7 @@
 
           <div class="space-y-3">
             <FitnessTrendChart
-              v-for="chart in foldedCharts"
+              v-for="chart in isPeriodIncomplete ? [] : foldedCharts"
               :key="chart.key"
               fold
               :metric-key="chart.key"
@@ -130,9 +155,9 @@
               :summary="chart.summary"
               :loading="loading"
               :data="chartDataByKey[chart.key]"
-              :options="getChartOptions(chart.key)"
+              :options="chartOptionsByKey[chart.key]"
               :settings="chartSettings[chart.key]"
-              :plugins="[ChartDataLabels]"
+              :plugins="chartPlugins"
               @settings="openChartSettings(chart.key, chart.settingsTitle)"
             />
 
@@ -150,7 +175,7 @@
             </UiFold>
 
             <UiFold
-              v-if="loading || allWellness.length"
+              v-if="!isPeriodIncomplete && (loading || allWellness.length)"
               :title="t('records_title')"
               :summary="t('records_count', { count: tableWellness.length })"
               open="desktop"
@@ -198,7 +223,6 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
-  import { Line, Bar } from 'vue-chartjs'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
   import FitnessSettingsModal from '~/components/fitness/FitnessSettingsModal.vue'
   import FitnessHrvRhrSettingsModal from '~/components/fitness/FitnessHrvRhrSettingsModal.vue'
@@ -212,9 +236,15 @@
   import RecoveryContextTimeline from '~/components/recovery/RecoveryContextTimeline.vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { LBS_TO_KG } from '~/utils/metrics'
+  import { inWeightUnit } from '~/utils/weight-chart-units'
+  import { minimumBaselineReadings } from '~/utils/recovery-baseline'
+  import { trailingDayWindows } from '~/utils/wellness'
+  import { calendarDaysBetween } from '#shared/event-dates'
+  import { findWeightGoal } from '#shared/goal-current-value'
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
+    withEventDays,
     type WellnessOverlayEvent
   } from '~/utils/wellness-events'
   import type { RecoveryContextItem } from '~/types/recovery-context'
@@ -362,6 +392,7 @@
         merged[key].showTarget = true
       }
     }
+    merged.weight = inWeightUnit(merged.weight, userStore.profile?.weightUnits)
     return merged
   })
 
@@ -377,6 +408,7 @@
     activeMetricSettings.value = { key, title }
   }
 
+  const ALL_TIME = 3650
   const selectedPeriod = ref<string | number>(30)
   const periodOptions = computed(() => [
     { label: t.value('period_7_days'), value: 7 },
@@ -384,7 +416,7 @@
     { label: t.value('period_30_days'), value: 30 },
     { label: t.value('period_90_days'), value: 90 },
     { label: t.value('period_year_to_date'), value: 'YTD' },
-    { label: t.value('period_all_time'), value: 3650 }
+    { label: t.value('period_all_time'), value: ALL_TIME }
   ])
 
   const {
@@ -392,26 +424,25 @@
     activeToday: activeRecoveryItems,
     refresh: refreshRecoveryContext
   } = useRecoveryContext(selectedPeriod)
+  const { localDay, dayKey } = useAthleteDay()
   const trainingLoadDisplayMode = computed(
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
 
   // Period-aware fetching for additional metrics (run in parallel)
   const [
-    { data: ftpData, pending: loadingFTP },
+    { data: ftpData, pending: loadingFTP, error: ftpError, refresh: refreshFtp },
     { data: goalsData },
-    { data: pmcData, pending: loadingPMC }
+    { data: pmcData, pending: loadingPMC, error: pmcError, refresh: refreshPmc }
   ] = (await Promise.all([
     (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
-        months:
-          selectedPeriod.value === 'YTD'
-            ? 'YTD'
-            : Math.ceil(
-                (typeof selectedPeriod.value === 'string'
-                  ? parseInt(selectedPeriod.value)
-                  : selectedPeriod.value) / 30
-              )
+        includeEstimates: false,
+        ...(selectedPeriod.value === 'YTD'
+          ? { months: 'YTD' }
+          : selectedPeriod.value === ALL_TIME
+            ? { months: 'ALL' }
+            : { days: selectedPeriod.value })
       }))
     }),
     (useFetch as any)('/api/goals'),
@@ -432,15 +463,12 @@
     return current - start
   })
 
-  const currentWeekTss = computed(() => {
-    if (!pmcData.value?.data?.length) return 0
-    // Sum TSS from last 7 days
-    const data = pmcData.value.data
-    return data.slice(-7).reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
-  })
+  // The last seven days, also when the chosen period is shorter
+  const currentWeekTss = computed<number | null>(() => pmcData.value?.summary?.weeklyTSS ?? null)
 
   const avgWeeklyTss = computed(() => {
-    if (!pmcData.value?.data?.length) return 0
+    if (!pmcData.value) return null
+    if (!pmcData.value.data?.length) return 0
     const data = pmcData.value.data
     const totalTss = data.reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
     const numWeeks = data.length / 7
@@ -448,12 +476,14 @@
   })
 
   const hrvTrend = computed(() => {
-    const recent = periodWellness.value.filter((w) => w.hrv)
+    const recent = periodWellness.value
+      .filter((w) => w.hrv)
+      .toSorted((a, b) => +new Date(a.date) - +new Date(b.date))
     if (recent.length < 2) return 0
 
     const avgRecent = recent.reduce((sum, w) => sum + w.hrv, 0) / recent.length
-    // Use first 7 days as baseline if available, else first point
-    const baselineDays = recent.slice(0, 7)
+    // The readings of the first 7 days are the baseline
+    const baselineDays = recent.filter((w) => calendarDaysBetween(recent[0].date, w.date) < 7)
     const avgBaseline = baselineDays.reduce((sum, w) => sum + w.hrv, 0) / baselineDays.length
 
     if (avgBaseline === 0) return 0
@@ -481,13 +511,15 @@
     { label: t.value('overview_poor_sleep'), value: 'poor' }
   ])
 
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
 
   function getSelectedPeriodRange() {
-    const endDate = getUserLocalDate()
+    const endDate = new Date(localDay.value)
     let startDate: Date
 
-    if (selectedPeriod.value === 'YTD') {
+    if (selectedPeriod.value === ALL_TIME) {
+      startDate = new Date(0)
+    } else if (selectedPeriod.value === 'YTD') {
       startDate = new Date(Date.UTC(endDate.getUTCFullYear(), 0, 1))
     } else {
       const days =
@@ -495,31 +527,63 @@
           ? parseInt(selectedPeriod.value)
           : selectedPeriod.value
       startDate = new Date(endDate)
-      startDate.setUTCDate(endDate.getUTCDate() - (days || 30))
+      startDate.setUTCDate(endDate.getUTCDate() - (days || 30) + 1)
     }
 
     return { startDate, endDate }
   }
 
+  const wellnessFailed = ref(false)
+  /** The first day of what is loaded, and null before anything is. */
+  const loadedFrom = ref<number | null>(null)
+  /** The day up to which it is loaded. */
+  const loadedTo = ref<number | null>(null)
+  /** Loaded before the day changed, and the new day could not be loaded. */
+  const isPeriodOutdated = computed(
+    () =>
+      wellnessFailed.value &&
+      loadedTo.value !== null &&
+      loadedTo.value < +getSelectedPeriodRange().endDate
+  )
+  /** A longer period than the loaded one would be calculated from a part of its days. */
+  const isPeriodIncomplete = computed(
+    () =>
+      wellnessFailed.value &&
+      (loadedFrom.value === null || loadedFrom.value > +getSelectedPeriodRange().startDate)
+  )
+
   // Fetch wellness for the selected period (API accepts startDate/endDate)
+  let latestRequest = 0
   async function fetchWellness() {
+    const request = ++latestRequest
     loading.value = true
+    wellnessFailed.value = false
     // The signed-in cookie is not forwarded here on the server, so load in the browser.
     if (import.meta.server) return
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
-      // The usual range needs its whole window, also when a shorter period is shown.
-      const baselineStart = new Date(endDate)
-      baselineStart.setUTCDate(endDate.getUTCDate() - (hrvSettings.value.baselineDays || 30))
+      // The usual range and the averages need their whole window, also when a shorter period is shown.
+      // A 30-day average of readiness reads estimates that each have 30 days of their own.
+      const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 60)
+      const baselineStart = new Date(startDate)
+      baselineStart.setUTCDate(startDate.getUTCDate() - windowDays)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
-          startDate: (startDate < baselineStart ? startDate : baselineStart).toISOString(),
+          compact: true,
+          ...(selectedPeriod.value === ALL_TIME
+            ? { allTime: true }
+            : { startDate: baselineStart.toISOString() }),
           endDate: endDate.toISOString()
         }
       })
 
+      if (request !== latestRequest) return
       allWellness.value = wellness
+      loadedFrom.value = selectedPeriod.value === ALL_TIME ? 0 : +baselineStart
+      loadedTo.value = +endDate
     } catch (error) {
+      if (request !== latestRequest) return
+      wellnessFailed.value = true
       console.error('Error fetching wellness:', error)
       toast.add({
         title: t.value('status_error_title'),
@@ -527,7 +591,7 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
@@ -542,11 +606,12 @@
 
   // The filters narrow the table; the charts show the whole period.
   const tableWellness = computed(() => {
-    let wellness = [...periodWellness.value]
+    // Without an ID it is only a weight that was moved to a day without a record.
+    let wellness = periodWellness.value.filter((w) => w.id !== null)
 
     if (filterRecovery.value) {
       wellness = wellness.filter((w) => {
-        if (!w.recoveryScore) return false
+        if (w.recoveryScore == null) return false
         const score = w.recoveryScore
         if (filterRecovery.value === 'excellent') return score > 80
         if (filterRecovery.value === 'good') return score >= 60 && score <= 80
@@ -558,7 +623,7 @@
 
     if (filterSleep.value) {
       wellness = wellness.filter((w) => {
-        if (!w.sleepHours) return false
+        if (w.sleepHours == null) return false
         const hours = w.sleepHours
         if (filterSleep.value === 'excellent') return hours > 8
         if (filterSleep.value === 'good') return hours >= 7 && hours <= 8
@@ -577,13 +642,7 @@
     return withHRV.reduce((sum, w) => sum + w.hrv, 0) / withHRV.length
   })
 
-  const weightGoal = computed(() => {
-    if (!goalsData.value?.goals) return null
-    return goalsData.value.goals.find(
-      (g: any) =>
-        g.status === 'ACTIVE' && (g.metric === 'weight_kg' || g.type === 'BODY_COMPOSITION')
-    )
-  })
+  const weightGoal = computed<any>(() => findWeightGoal(goalsData.value?.goals))
 
   const toDisplayWeight = (weightKg: number) => {
     if (userStore.profile?.weightUnits === 'Pounds') {
@@ -598,7 +657,9 @@
     return tableWellness.value.slice(start, end)
   })
 
-  const wellnessEvents = computed<WellnessOverlayEvent[]>(() => recoveryContextItems.value || [])
+  const wellnessEvents = computed<WellnessOverlayEvent[]>(() =>
+    withEventDays(recoveryContextItems.value || [], (item) => recoveryItemDay(item, timezone.value))
+  )
   const selectedRecoveryItem = ref<RecoveryContextItem | null>(null)
   const isRecoveryContextOpen = ref(false)
   const isRecoveryCreateMode = ref(false)
@@ -622,15 +683,39 @@
     await refreshRecoveryContext()
   }
 
-  // Chart data computations
-  const recoveryTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.recoveryScore)
+  // Chart data computations. Averages also read the days before the period, so that they do not
+  // depend on it; `shownFrom` is where the period itself starts.
+  const chartWellness = computed(() => {
+    const { endDate } = getSelectedPeriodRange()
+    return allWellness.value
+      .filter((w) => new Date(w.date) <= endDate)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  })
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  function shownFrom(dates: string[]) {
+    const { startDate } = getSelectedPeriodRange()
+    const index = dates.findIndex((date) => new Date(date) >= startDate)
+    return index === -1 ? dates.length : index
+  }
+
+  function wellnessLabels(rows: { date: string }[]) {
+    const year = rows[0]?.date.slice(0, 4) !== rows.at(-1)?.date.slice(0, 4)
+    return rows.map(({ date }) =>
+      formatLocalizedDate(date, {
+        month: 'short',
+        day: 'numeric',
+        year: year ? 'numeric' : undefined,
+        timeZone: 'UTC'
+      })
     )
+  }
+
+  const recoveryTrendData = computed(() => {
+    const history = chartWellness.value.filter((w) => w.recoveryScore != null)
+    const from = shownFrom(history.map((w) => w.date))
+    const recentWellness = history.slice(from)
+
+    const labels = wellnessLabels(recentWellness)
 
     const settings = chartSettings.value.recovery || defaultChartSettings.recovery
 
@@ -655,14 +740,16 @@
       }
     ]
 
+    const historyDates = history.map((w) => w.date)
+
     // 7d Rolling Average
     if (settings.show7dAvg) {
-      const avgData = recentWellness.map((_, index) => {
-        const start = Math.max(0, index - 6)
-        const window = recentWellness.slice(start, index + 1)
-        const sum = window.reduce((acc, curr) => acc + curr.recoveryScore, 0)
-        return sum / window.length
-      })
+      const avgData = trailingDayWindows(history, historyDates, 7)
+        .slice(from)
+        .map((window) => {
+          const sum = window.reduce((acc, curr) => acc + curr.recoveryScore, 0)
+          return sum / window.length
+        })
 
       datasets.push({
         type: 'line',
@@ -681,9 +768,8 @@
 
     // 30d Rolling Average (Baseline)
     if (settings.show30dAvg || settings.showStdDev) {
-      const avgData = recentWellness.map((_, index) => {
-        const start = Math.max(0, index - 29)
-        const window = recentWellness.slice(start, index + 1)
+      const windows = trailingDayWindows(history, historyDates, 30).slice(from)
+      const avgData = windows.map((window) => {
         const sum = window.reduce((acc, curr) => acc + curr.recoveryScore, 0)
         return sum / window.length
       })
@@ -706,9 +792,7 @@
 
       // 1 Standard Deviation Band
       if (settings.showStdDev) {
-        const stdDevData = recentWellness.map((_, index) => {
-          const start = Math.max(0, index - 29)
-          const window = recentWellness.slice(start, index + 1)
+        const stdDevData = windows.map((window) => {
           const mean = window.reduce((a, b) => a + b.recoveryScore, 0) / window.length
           const variance =
             window.reduce((a, b) => a + Math.pow(b.recoveryScore - mean, 2), 0) / window.length
@@ -767,17 +851,19 @@
   })
 
   const readinessEstimateTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.hrv && w.restingHr)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const history = chartWellness.value.filter((w) => w.hrv && w.restingHr)
+    const from = shownFrom(history.map((w) => w.date))
+    const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
-    const estimates = recentWellness.map((entry, index) => {
-      const start = Math.max(0, index - 29)
-      const window = recentWellness.slice(start, index + 1)
+    const dates = history.map((w) => w.date)
+    const windows = trailingDayWindows(history, dates, 30)
+    const estimates = history.map((entry, index) => {
+      const window = windows[index]!
+      // Against too few readings, mostly its own, every day would look average.
+      if (window.length < minimumBaselineReadings(30)) return null
+
       const hrvWindow = window.map((w) => w.hrv).filter((v) => typeof v === 'number' && v > 0)
       const rhrWindow = window.map((w) => w.restingHr).filter((v) => typeof v === 'number' && v > 0)
 
@@ -800,6 +886,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'readinessEstimate',
+        dates,
         estimates,
         'green',
         t.value('chart_label_readiness')
@@ -807,16 +894,24 @@
     }
   })
 
-  // Helper to build datasets based on per-chart settings
-  function getChartDataset(key: string, data: any[], tone: ChartColor, label: string) {
+  // Helper to build datasets based on per-chart settings, from all readings up to today
+  function getChartDataset(
+    key: string,
+    dates: string[],
+    data: any[],
+    tone: ChartColor,
+    label: string
+  ) {
     const settings = chartSettings.value[key] || defaultChartSettings[key] || {}
     const color = chartColors[tone]
+    const from = shownFrom(dates)
+    const shown = data.slice(from)
     const isBar = settings.type === 'bar'
     const datasets: any[] = [
       {
         type: settings.type || 'line',
         label,
-        data,
+        data: shown,
         borderColor: color,
         backgroundColor: isBar ? color : chartAlpha(tone, settings.opacity ?? 0.08),
         tension: settings.smooth ? 0.4 : 0,
@@ -832,12 +927,13 @@
 
     // 7d Rolling Average
     if (settings.show7dAvg) {
-      const avgData = data.map((_, index) => {
-        const start = Math.max(0, index - 6)
-        const window = data.slice(start, index + 1)
-        const sum = window.reduce((acc, curr) => acc + curr, 0)
-        return sum / window.length
-      })
+      const avgData = trailingDayWindows(data, dates, 7)
+        .slice(from)
+        .map((window) => {
+          const values = window.filter((value) => value != null)
+          if (!values.length) return null
+          return values.reduce((acc, curr) => acc + curr, 0) / values.length
+        })
 
       datasets.push({
         type: 'line',
@@ -856,12 +952,11 @@
 
     // 30d Rolling Average (Baseline)
     if (settings.show30dAvg || settings.showStdDev) {
-      const avgData = data.map((_, index) => {
-        const start = Math.max(0, index - 29)
-        const window = data.slice(start, index + 1)
-        const sum = window.reduce((acc, curr) => acc + curr, 0)
-        return sum / window.length
-      })
+      const windows = trailingDayWindows(data, dates, 30).slice(from)
+      const readings = windows.map((window) => window.filter((value) => value != null))
+      const avgData = readings.map((values) =>
+        values.length ? values.reduce((acc, curr) => acc + curr, 0) / values.length : null
+      )
 
       if (settings.show30dAvg) {
         datasets.push({
@@ -881,16 +976,18 @@
 
       // 1 Standard Deviation Band
       if (settings.showStdDev) {
-        const stdDevData = data.map((_, index) => {
-          const start = Math.max(0, index - 29)
-          const window = data.slice(start, index + 1)
-          const mean = window.reduce((a, b) => a + b, 0) / window.length
-          const variance = window.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / window.length
+        const stdDevData = readings.map((values, i) => {
+          const mean = avgData[i] ?? 0
+          const variance = values.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / values.length
           return Math.sqrt(variance)
         })
 
-        const upperBand = avgData.map((avg, i) => avg + (stdDevData[i] || 0))
-        const lowerBand = avgData.map((avg, i) => Math.max(0, avg - (stdDevData[i] || 0)))
+        const upperBand = avgData.map((avg, i) =>
+          avg === null ? null : avg + (stdDevData[i] || 0)
+        )
+        const lowerBand = avgData.map((avg, i) =>
+          avg === null ? null : Math.max(0, avg - (stdDevData[i] || 0))
+        )
 
         datasets.push({
           type: 'line',
@@ -932,7 +1029,7 @@
       datasets.push({
         type: 'line',
         label: t.value('overview_target'),
-        data: new Array(data.length).fill(targetValue),
+        data: new Array(shown.length).fill(targetValue),
         borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
@@ -946,20 +1043,19 @@
   }
 
   const sleepTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.sleepHours)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const history = chartWellness.value.filter((w) => w.sleepHours != null)
+    const from = shownFrom(history.map((w) => w.date))
+    const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     return {
       labels,
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'sleep',
-        recentWellness.map((w) => w.sleepHours),
+        history.map((w) => w.date),
+        history.map((w) => w.sleepHours),
         'blue',
         t.value('overview_hours')
       )
@@ -967,20 +1063,19 @@
   })
 
   const hrvTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.hrv)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const history = chartWellness.value.filter((w) => w.hrv)
+    const from = shownFrom(history.map((w) => w.date))
+    const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     return {
       labels,
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'hrv',
-        recentWellness.map((w) => w.hrv),
+        history.map((w) => w.date),
+        history.map((w) => w.hrv),
         'purple',
         'HRV (rMSSD)'
       )
@@ -988,20 +1083,19 @@
   })
 
   const restingHrTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.restingHr)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const history = chartWellness.value.filter((w) => w.restingHr)
+    const from = shownFrom(history.map((w) => w.date))
+    const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     return {
       labels,
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'restingHr',
-        recentWellness.map((w) => w.restingHr),
+        history.map((w) => w.date),
+        history.map((w) => w.restingHr),
         'red',
         t.value('overview_rhr_bpm')
       )
@@ -1009,15 +1103,13 @@
   })
 
   const weightTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.weight)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const history = chartWellness.value.filter((w) => w.weight)
+    const from = shownFrom(history.map((w) => w.date))
+    const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
-    const weights = recentWellness.map((w) => {
+    const weights = history.map((w) => {
       if (userStore.profile?.weightUnits === 'Pounds' && w.weight) {
         return w.weight / LBS_TO_KG
       }
@@ -1029,6 +1121,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'weight',
+        history.map((w) => w.date),
         weights,
         'orange',
         t.value('weight_trend_label', { unit: userStore.weightUnitLabel })
@@ -1041,9 +1134,7 @@
       .filter((w) => w.systolic || w.diastolic)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     const datasets: any[] = []
     const settings = chartSettings.value.bp || defaultChartSettings.bp || {}
@@ -1109,7 +1200,9 @@
 
   const hasRecoveryChartData = computed(() => (recoveryTrendData.value?.labels?.length || 0) > 0)
   const hasReadinessEstimateChartData = computed(
-    () => (readinessEstimateTrendData.value?.labels?.length || 0) > 0
+    () =>
+      readinessEstimateTrendData.value?.datasets[0]?.data.some((value: unknown) => value != null) ??
+      false
   )
   const hasSleepChartData = computed(() => (sleepTrendData.value?.labels?.length || 0) > 0)
   const hasHrvChartData = computed(() => (hrvTrendData.value?.labels?.length || 0) > 0)
@@ -1147,6 +1240,8 @@
   )
 
   // Chart options
+  const chartPlugins = [ChartDataLabels]
+
   const baseChartOptions = computed(() => ({
     responsive: true,
     maintainAspectRatio: false,
@@ -1347,9 +1442,29 @@
     return opts
   }
 
+  const CHART_OPTION_KEYS = [
+    'recovery',
+    'readinessEstimate',
+    'sleep',
+    'hrv',
+    'restingHr',
+    'weight',
+    'bp'
+  ] as const
+
+  const chartOptionsByKey = computed<Record<(typeof CHART_OPTION_KEYS)[number], any>>(() => {
+    const map = {} as Record<(typeof CHART_OPTION_KEYS)[number], any>
+    for (const key of CHART_OPTION_KEYS) {
+      map[key] = getChartOptions(key)
+    }
+    return map
+  })
+
   watch([filterRecovery, filterSleep], () => {
     currentPage.value = 1
   })
+
+  useClampedPage(currentPage, () => tableWellness.value.length, itemsPerPage)
 
   watch(
     selectedPeriod,
@@ -1359,6 +1474,19 @@
     },
     { immediate: true }
   )
+
+  function retryTraining() {
+    if (ftpError.value) void refreshFtp()
+    if (pmcError.value) void refreshPmc()
+  }
+
+  // A page left open overnight
+  watch(dayKey, () => {
+    void fetchWellness()
+    void refreshFtp()
+    void refreshPmc()
+    void refreshRecoveryContext()
+  })
 
   function changePage(page: number) {
     currentPage.value = page
@@ -1374,7 +1502,7 @@
   })
 
   const sleepSummary = computed(() => {
-    const values = periodWellness.value.flatMap((w) => (w.sleepHours ? [w.sleepHours] : []))
+    const values = periodWellness.value.flatMap((w) => (w.sleepHours != null ? [w.sleepHours] : []))
     if (!values.length) return ''
     const average = values.reduce((sum, value) => sum + value, 0) / values.length
     return t.value('sleep_average', { value: formatNumber(average, 1) })

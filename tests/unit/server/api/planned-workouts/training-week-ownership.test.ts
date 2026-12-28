@@ -7,23 +7,30 @@ const h = vi.hoisted(() => ({
   sync: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    $queryRaw: async () => [],
+    $transaction: async (run: any) => run(prisma),
     trainingWeek: {
       findFirst: async ({ where }: any) =>
         h.weekOwners[where.id] && h.weekOwners[where.id] === where.block?.plan?.userId
-          ? { id: where.id }
+          ? { id: where.id, startDate: new Date('2027-01-04'), endDate: new Date('2027-01-10') }
           : null
     },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: null }) },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {
-      findUnique: async () => ({ id: 'workout-1', userId: 'user-1' }),
+      findUnique: async () => ({
+        id: 'workout-1',
+        userId: 'user-1',
+        date: new Date('2027-01-04')
+      }),
       create: h.createWorkout,
       update: h.updateWorkout
     }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))

@@ -1,4 +1,5 @@
 // @vitest-environment nuxt
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -52,6 +53,20 @@ describe('confirmations of the workout quick view (CW-1343)', () => {
     expect(modal.showDeleteConfirm).toBe(false)
     expect(modal.showUnlinkConfirm).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('closes and reloads when the activity is linked to another plan by now (CW-1430)', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockRejectedValue(Object.assign(new Error('Linked'), { statusCode: 409 }))
+    )
+    const { wrapper, modal } = await open()
+    modal.unlinkWorkout()
+    await modal.executeUnlink()
+
+    expect(wrapper.emitted('updated')).toEqual([['a']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
   })
 
   it('leaves the next workout open when a slow delete finishes', async () => {
@@ -143,4 +158,42 @@ describe('confirmations of the planned workout modal (CW-1343)', () => {
     expect(modal.showMarkCompleteConfirm).toBe(true)
     expect(modal.showTimeModal).toBe(true)
   })
+})
+
+describe('duration in the workout quick view', () => {
+  it('rounds to minutes as the lists do', async () => {
+    const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+      shallow: true,
+      props: { modelValue: true, workout: { id: 'a', durationSec: 3599 } }
+    })
+
+    const stats = (wrapper.vm as any).stats
+    expect(stats.find((stat: any) => stat.label === 'quick_duration').value).toBe('1h')
+  })
+})
+
+it('omits empty provider stats from quick view', async () => {
+  const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+    shallow: true,
+    props: {
+      modelValue: true,
+      workout: {
+        ...athleteWeek.ride,
+        averageHr: 0,
+        averageWatts: 0,
+        normalizedPower: 0,
+        kilojoules: 0
+      }
+    }
+  })
+  expect((wrapper.vm as any).stats.filter((s: any) => s.value === 0)).toEqual([
+    { label: 'TSS', value: 0 }
+  ])
+})
+it('keeps entered zero TSS in the quick stats', async () => {
+  const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+    shallow: true,
+    props: { modelValue: true, workout: athleteWeek.ride }
+  })
+  expect((wrapper.vm as any).stats).toContainEqual({ label: 'TSS', value: 0 })
 })

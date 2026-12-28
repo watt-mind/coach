@@ -25,7 +25,7 @@ export function buildCoachWattsOAuthMetadata(
     grant_types_supported: ['authorization_code', 'refresh_token'],
     token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
     code_challenge_methods_supported: ['S256'],
-    service_documentation: new URL('/docs/developer/scopes', siteUrl).href
+    service_documentation: new URL('/documentation/developers/scopes', siteUrl).href
   }
 
   if (options.includeRegistrationEndpoint) {
@@ -44,7 +44,7 @@ export function buildCoachWattsProtectedResourceMetadata(
     oauthMetadata: buildCoachWattsOAuthMetadata(siteUrl, options),
     resourceServerUrl,
     resourceName: 'Coach Watts MCP',
-    serviceDocumentationUrl: new URL('/docs/developer/scopes', siteUrl),
+    serviceDocumentationUrl: new URL('/documentation/developers/scopes', siteUrl),
     scopesSupported: [...MCP_OAUTH_SCOPES]
   })
 }

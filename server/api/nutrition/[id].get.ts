@@ -1,9 +1,14 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { loadMealMarker } from '../../utils/nutrition/excluded-meals'
+import { parseCalendarDate } from '../../utils/date'
 import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
-import { applyCanonicalNutritionTargets } from '../../utils/nutrition/canonical-targets'
+import {
+  applyCanonicalNutritionTargets,
+  withLockedTargets
+} from '../../utils/nutrition/canonical-targets'
 import { metabolicService } from '../../utils/services/metabolicService'
+import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:read'])
@@ -25,10 +30,11 @@ export default defineEventHandler(async (event) => {
 
   // Check if ID is a date string (YYYY-MM-DD)
   if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
-    dateObj = new Date(`${id}T00:00:00Z`)
-    if (!isNaN(dateObj.getTime())) {
-      nutrition = await nutritionRepository.getByDate(userId, dateObj)
+    dateObj = parseCalendarDate(id)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
     }
+    nutrition = await nutritionRepository.getByDate(userId, dateObj)
   }
 
   // Fallback to searching by UUID if not found by date or if not a date string
@@ -46,31 +52,45 @@ export default defineEventHandler(async (event) => {
   let chainCalibration: any = null
 
   if (dateObj) {
+    const preloadedWindow = await metabolicService.preloadMetabolicStateWindow(
+      userId,
+      dateObj,
+      undefined,
+      currentTime
+    )
+
     const lookbackStart = new Date(dateObj)
     lookbackStart.setUTCDate(dateObj.getUTCDate() - 6)
 
     const [state, recentChain] = await Promise.all([
-      metabolicService.getMetabolicStateForDate(userId, dateObj),
-      prisma.nutrition.findMany({
-        where: {
-          userId,
-          date: {
-            gte: lookbackStart,
-            lte: dateObj
-          }
-        },
-        select: {
-          date: true,
-          calories: true,
-          carbs: true,
-          breakfast: true,
-          lunch: true,
-          dinner: true,
-          snacks: true,
-          startingGlycogenPercentage: true,
-          endingGlycogenPercentage: true
-        }
-      })
+      metabolicService.getMetabolicStateForDate(userId, dateObj, 0, preloadedWindow),
+      preloadedWindow
+        ? Promise.resolve(
+            Array.from(preloadedWindow.nutritionByDate.values()).filter((d: any) => {
+              const dt = new Date(d.date)
+              return dt >= lookbackStart && dt <= dateObj!
+            })
+          )
+        : prisma.nutrition.findMany({
+            where: {
+              userId,
+              date: {
+                gte: lookbackStart,
+                lte: dateObj
+              }
+            },
+            select: {
+              date: true,
+              calories: true,
+              carbs: true,
+              breakfast: true,
+              lunch: true,
+              dinner: true,
+              snacks: true,
+              startingGlycogenPercentage: true,
+              endingGlycogenPercentage: true
+            }
+          })
     ])
     startingGlycogen = state.startingGlycogen
     startingFluid = state.startingFluid
@@ -81,7 +101,8 @@ export default defineEventHandler(async (event) => {
       dateObj,
       startingGlycogen,
       startingFluid,
-      currentTime
+      currentTime,
+      preloadedWindow
     )
     energyPoints = timelineResult.points
     glycogenState = timelineResult.liveStatus
@@ -107,12 +128,19 @@ export default defineEventHandler(async (event) => {
     }
 
     // Use unified service for fueling plan if missing or needs refresh
-    if (!nutrition || !nutrition.fuelingPlan) {
+    if (!nutrition || !(nutrition.fuelingPlan as any)?.windows?.length) {
       const shouldPersist = !nutrition
       const planResult = await metabolicService.calculateFuelingPlanForDate(userId, dateObj, {
         persist: shouldPersist
       })
       const estimate = planResult.plan as any
+      if (!shouldPersist && estimate?.windows?.length) {
+        const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateObj)
+        estimate.windows = nutritionPlanService.markSavedMeals(
+          estimate.windows,
+          mealPlan?.meals ?? []
+        )
+      }
 
       if (shouldPersist) {
         nutrition = await nutritionRepository.getByDate(userId, dateObj)
@@ -134,16 +162,21 @@ export default defineEventHandler(async (event) => {
           isEstimate: true
         }
       } else {
-        nutrition.fuelingPlan = nutrition.fuelingPlan || estimate
-        nutrition.caloriesGoal = estimate.dailyTotals.calories
-        nutrition.proteinGoal = estimate.dailyTotals.protein
-        nutrition.carbsGoal = estimate.dailyTotals.carbs
-        nutrition.fatGoal = estimate.dailyTotals.fat
+        // Targets set by hand stay, also next to estimated windows
+        nutrition.fuelingPlan = withLockedTargets(estimate, nutrition)
+        const { dailyTotals } = nutrition.fuelingPlan
+        nutrition.caloriesGoal = dailyTotals.calories
+        nutrition.proteinGoal = dailyTotals.protein
+        nutrition.carbsGoal = dailyTotals.carbs
+        nutrition.fatGoal = dailyTotals.fat
       }
     }
 
     if (nutrition) {
-      nutrition = applyCanonicalNutritionTargets(nutrition)
+      nutrition = applyCanonicalNutritionTargets({
+        ...nutrition,
+        fuelingPlan: withLockedTargets(nutrition.fuelingPlan, nutrition)
+      })
     }
   }
 
@@ -184,7 +217,8 @@ export default defineEventHandler(async (event) => {
     ? await prisma.llmUsage.findFirst({
         where: {
           entityId: nutrition.id,
-          entityType: 'Nutrition'
+          entityType: 'Nutrition',
+          success: true
         },
         orderBy: { createdAt: 'desc' },
         select: {

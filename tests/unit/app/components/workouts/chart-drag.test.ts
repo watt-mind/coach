@@ -54,6 +54,34 @@ async function drag({ wrapper, state }: any, index: number, share: number) {
   await nextTick()
 }
 
+it.each([WorkoutChart, WorkoutRunChart])(
+  'edits the steps with the thresholds that the chart and the exports use',
+  async (component) => {
+    const wrapper = await mountSuspended(
+      component as any,
+      {
+        props: {
+          workout: {
+            type: 'Ride',
+            structuredWorkout: {
+              steps: [{ durationSeconds: 600, power: { value: 208, units: 'w' } }]
+            },
+            lastGenerationSettingsSnapshot: { thresholds: { ftp: 260 }, zones: { power: [] } }
+          },
+          sportSettings: { ftp: 300 },
+          allowEdit: true,
+          stepsTab: 'edit'
+        },
+        shallow: true,
+        global: { stubs: { WorkoutStepsEditor: false } }
+      } as any
+    )
+    expect((wrapper.findComponent(WorkoutStepsEditor) as any).props('sportSettings').ftp).toBe(260)
+    // A save stores the share, which the export turns back into 208 W of the captured 260 W
+    expect(editorState(wrapper).editedSteps[0]._intensityStartPct).toBe(80)
+  }
+)
+
 async function save(wrapper: any) {
   editorState(wrapper).saveChanges()
   await nextTick()
@@ -81,6 +109,28 @@ describe('dragging a chart bar', () => {
     expect(saved[1].name).toBe('Renamed')
     expect(saved[1].power.value).toBeGreaterThan(0.55)
     expect(Object.keys(saved[0]).some((key) => key.startsWith('_'))).toBe(false)
+  })
+
+  it('changes the step before a wall rest, and saves no rest of its own', async () => {
+    const chart = await mountChart(WorkoutChart, [
+      {
+        name: 'A',
+        type: 'Active',
+        durationSeconds: 100,
+        restSeconds: 20,
+        power: { value: 0.8, units: '%' }
+      },
+      { name: 'B', type: 'Active', durationSeconds: 300, power: { value: 0.5, units: '%' } }
+    ])
+    expect(chart.state.normalizedSteps).toHaveLength(3)
+    await drag(chart, 0, 0.1)
+    await drag(chart, 2, 0.1)
+
+    const saved = await save(chart.wrapper)
+    expect(saved).toHaveLength(2)
+    expect(saved[0].restSeconds).toBe(20)
+    expect(saved[0].power.value).toBeGreaterThan(0.85)
+    expect(saved[1].power.value).toBeGreaterThan(0.55)
   })
 
   it('keeps the scale of the durations', async () => {

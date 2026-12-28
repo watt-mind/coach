@@ -65,7 +65,8 @@ describe('useQuotaPaywallText', () => {
 
   it('leaves out bullets an operation has no texts for', () => {
     const { quotaBullets } = useQuotaPaywallText()
-    expect(quotaBullets('chat')).toHaveLength(3)
+    expect(quotaBullets('workout_analysis')).toHaveLength(3)
+    expect(quotaBullets('chat')).toHaveLength(2)
     expect(quotaBullets('goal_review')).toEqual(['Higher limits'])
   })
 })

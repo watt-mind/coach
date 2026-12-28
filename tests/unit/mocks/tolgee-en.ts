@@ -1,6 +1,7 @@
 import { FormatIcu } from '@tolgee/format-icu'
 import { Tolgee } from '@tolgee/web'
 import { computed } from 'vue'
+import serverErrors from '../../../app/i18n/en/server-errors.json'
 import chat from '../../../app/i18n/en/chat.json'
 import common from '../../../app/i18n/en/common.json'
 import nutrition from '../../../app/i18n/en/nutrition.json'
@@ -10,7 +11,12 @@ const tolgee = Tolgee()
   .use(FormatIcu())
   .init({
     language: 'en',
-    staticData: { 'en:chat': chat, 'en:common': common, 'en:nutrition': nutrition }
+    staticData: {
+      'en:server-errors': serverErrors,
+      'en:chat': chat,
+      'en:common': common,
+      'en:nutrition': nutrition
+    }
   })
 // Not started: run() looks for the Tolgee browser extension on a timer that outlives the test.
 

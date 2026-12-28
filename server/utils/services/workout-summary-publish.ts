@@ -1,3 +1,4 @@
+import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../../../shared/analysis-status'
 import { prisma } from '../db'
 import { updateIntervalsActivityDescription } from '../intervals'
 
@@ -48,6 +49,12 @@ export function upsertWorkoutSummaryBlock(
   return withoutPreviousSummary ? `${nextBlock}\n\n${withoutPreviousSummary}` : nextBlock
 }
 
+/** The summary that may leave the app: an outdated one describes an earlier version of the workout. */
+export function getWorkoutSummary(workout: Parameters<typeof isAnalysisOutdated>[0]): string {
+  const summary = (workout.aiAnalysisJson as any)?.executive_summary
+  return typeof summary === 'string' && !isAnalysisOutdated(workout) ? summary.trim() : ''
+}
+
 export async function publishWorkoutSummaryToIntervals(
   workoutId: string,
   userId: string
@@ -59,6 +66,7 @@ export async function publishWorkoutSummaryToIntervals(
       source: true,
       externalId: true,
       description: true,
+      ...ANALYSIS_STATE_SELECT,
       aiAnalysisJson: true
     }
   })
@@ -67,10 +75,9 @@ export async function publishWorkoutSummaryToIntervals(
   if (workout.source !== 'intervals')
     return { published: false, reason: 'Workout is not an Intervals.icu activity' }
 
-  const summary =
-    typeof (workout.aiAnalysisJson as any)?.executive_summary === 'string'
-      ? ((workout.aiAnalysisJson as any).executive_summary as string).trim()
-      : ''
+  if (isAnalysisOutdated(workout)) return { published: false, reason: 'AI analysis is outdated' }
+
+  const summary = getWorkoutSummary(workout)
 
   if (!summary) return { published: false, reason: 'No AI Workout Summary available' }
 

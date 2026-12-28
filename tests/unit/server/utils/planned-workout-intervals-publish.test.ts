@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { publishPlannedWorkoutToIntervals } from '../../../../server/utils/planned-workout-intervals-publish'
 import { formatSettingsStalenessPublishWarning } from '../../../../server/utils/planned-workout-publish-guards'
@@ -13,6 +14,7 @@ import { serializeCanonicalForIntervals } from '../../../../server/utils/canonic
 import { removeReplacedPlannedWorkoutsFromIntervals } from '../../../../server/utils/intervals-sync'
 import { requeuePendingPublication } from '../../../../server/utils/planned-workout-manual-structure-edit'
 import { hasActiveStructureGenerationRun } from '../../../../server/utils/structure-generation-run'
+import { buildIntervalsSyncPayload } from '../../../../server/utils/planned-workout-sync-payload'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -67,9 +69,9 @@ vi.mock('../../../../server/utils/structure-generation-run', () => ({
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
   removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
-  intervalsPublishTarget: vi.fn((_id: string, externalId: string) => ({
-    upsert: { externalId, createdByCoachWatts: true }
-  }))
+  linkCreatedEvent: vi.fn((where: any, externalId: string) =>
+    prisma.plannedWorkout.update({ where, data: { externalId } })
+  )
 }))
 
 vi.mock('../../../../server/utils/planned-workout-manual-structure-edit', () => ({
@@ -137,6 +139,7 @@ describe('planned-workout-intervals-publish', () => {
         code: 'sync_conflict'
       })
     )
+    expect(isWriteRefusal(result)).toBe(true)
     expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
   })
 
@@ -203,6 +206,18 @@ describe('planned-workout-intervals-publish', () => {
     expect(vi.mocked(createIntervalsPlannedWorkout).mock.calls[0]![1].durationSec).toBe(sent)
   })
 
+  it('sends the planned distance, when publishing now and from the queue', async () => {
+    const run = { ...baseWorkout, distanceMeters: 10000, tss: 0 }
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(run as any)
+
+    await publishPlannedWorkoutToIntervals(userId, workoutId)
+    const queued = await buildIntervalsSyncPayload(userId, { ...run, structuredWorkout: null })
+
+    for (const payload of [vi.mocked(createIntervalsPlannedWorkout).mock.calls[0]![1], queued]) {
+      expect(payload).toMatchObject({ distanceMeters: 10000, tss: 0 })
+    }
+  })
+
   it('recreates on intervals when update returns 404', async () => {
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
       ...baseWorkout,
@@ -221,13 +236,9 @@ describe('planned-workout-intervals-publish', () => {
       expect(result.action).toBe('recreated')
     }
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
-    // The ID and who created the event are saved in one write.
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: workoutId, userId },
-      data: {
-        externalId: '54321',
-        publishTargets: { upsert: { externalId: '54321', createdByCoachWatts: true } }
-      }
+      data: { externalId: '54321' }
     })
   })
 
@@ -307,6 +318,7 @@ describe('planned-workout-intervals-publish', () => {
 
       const result = await publishPlannedWorkoutToIntervals(userId, workoutId)
 
+      expect(isWriteRefusal(result)).toBe(false)
       expect(result).toMatchObject({ success: false, code: 'publish_failed' })
       expect(saved).toMatchObject({ externalId: '12345', syncStatus: 'PENDING' })
       expect(requeuePendingPublication).toHaveBeenCalledWith(

@@ -15,14 +15,21 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'hu' } })
 }))
 
-const statuses = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
+const { fetchReports, generateReport } = vi.hoisted(() => ({
+  fetchReports: vi.fn(),
+  generateReport: vi.fn()
+}))
+const statuses = ['QUEUED', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
 
 mockNuxtImport('useReportStore', () => () => ({
   status: 'success',
   generating: false,
   reports: statuses.map((status) => ({ id: status, type: 'CUSTOM', status })),
-  fetchReports: vi.fn()
+  hasMore: true,
+  fetchReports,
+  generateReport
 }))
+mockNuxtImport('navigateTo', () => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: () => '',
@@ -38,7 +45,11 @@ describe('reports page status badge', () => {
     const wrapper = await mountSuspended(ReportsPage, {
       shallow: true,
       global: {
-        stubs: { UDashboardPanel: slots(['header', 'body']), UCard: slots(['default']) }
+        stubs: {
+          UDashboardPanel: slots(['header', 'body']),
+          UCard: slots(['default']),
+          UButton: defineComponent({ name: 'UButton', template: '<button><slot/></button>' })
+        }
       }
     })
 
@@ -46,12 +57,57 @@ describe('reports page status badge', () => {
     const badges = wrapper.findAll('tbody span.rounded')
     expect(badges.map((badge) => badge.text())).toEqual([
       hu.lifecycle_pending,
+      hu.lifecycle_pending,
       hu.lifecycle_processing,
       hu.lifecycle_completed,
       hu.lifecycle_failed,
       'On hold'
     ])
-    expect(badges[2]!.classes()).toContain('text-success')
+    expect(badges[3]!.classes()).toContain('text-success')
+    const more = wrapper
+      .findAllComponents({ name: 'UButton' })
+      .find((button) => button.text() === hu.list_load_more)
+    expect(more).toBeDefined()
+    more!.vm.$emit('click')
+    expect(fetchReports).toHaveBeenLastCalledWith(true)
     vi.unstubAllGlobals()
   })
+})
+
+it('closes the settings of a custom report only once it has started (CW-1508)', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(ReportsPage, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.openCustomReportConfig()
+  generateReport.mockRejectedValueOnce(new Error('nothing to analyze'))
+  await vm.handleCustomReport({})
+  expect(vm.showConfigModal).toBe(true)
+
+  const started = Promise.withResolvers<string>()
+  generateReport.mockClear().mockReturnValueOnce(started.promise)
+  const clicks = [vm.handleCustomReport({}), vm.handleCustomReport({})]
+  started.resolve('r1')
+  await Promise.all(clicks)
+  expect(generateReport).toHaveBeenCalledOnce()
+  expect(vm.showConfigModal).toBe(false)
+  vi.unstubAllGlobals()
+})
+
+it('repeats a failed custom report under its id, and asks anew otherwise', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(ReportsPage, { shallow: true })
+  const vm = wrapper.vm as any
+  generateReport.mockReset().mockResolvedValue('r1')
+  generateReport.mockRejectedValueOnce(new Error('offline'))
+  await vm.handleCustomReport({ days: 7 })
+  await vm.handleCustomReport({ days: 7 })
+  await vm.handleCustomReport({ days: 7 })
+  generateReport.mockRejectedValueOnce(new Error('offline'))
+  await vm.handleCustomReport({ days: 14 })
+  await vm.handleCustomReport({ days: 30 })
+  const ids = generateReport.mock.calls.map((call) => call[2])
+  expect(ids[0]).toEqual(expect.any(String))
+  expect(ids[1]).toBe(ids[0])
+  expect(new Set(ids.slice(1)).size).toBe(4)
+  vi.unstubAllGlobals()
 })

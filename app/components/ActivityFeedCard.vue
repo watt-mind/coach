@@ -66,7 +66,10 @@
           </div>
 
           <!-- TSS -->
-          <div v-if="getStressScore(workout)" class="flex flex-col items-start gap-1 shrink-0">
+          <div
+            v-if="getEffectiveTss(workout) != null"
+            class="flex flex-col items-start gap-1 shrink-0"
+          >
             <span class="text-xs font-medium text-muted">{{ getStressScoreUnit(workout) }}</span>
             <div class="flex items-baseline gap-1">
               <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
@@ -138,7 +141,7 @@
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
-                toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type))
+                workoutCadence(workout, workout.averageCadence)
               }}</span>
               <span class="text-xs font-medium text-muted">{{
                 resolveCadenceUnit(workout.type)
@@ -194,7 +197,7 @@
             mode="minimal"
           />
           <span v-else class="text-xs font-medium text-muted">{{
-            getWorkoutSourceLabel(workout)
+            getWorkoutSourceLabel(workout, t)
           }}</span>
         </div>
       </div>
@@ -203,8 +206,8 @@
 </template>
 
 <script setup lang="ts">
-  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
-  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { resolveCadenceUnit, workoutCadence } from '#shared/cadence'
+  import { getEffectiveTss, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { convertElevation, getElevationUnitLabel } from '~/utils/metrics'

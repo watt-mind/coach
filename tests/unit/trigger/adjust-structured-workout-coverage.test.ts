@@ -21,7 +21,10 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => ({ ftp: 300 })) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => ({ ftp: 300 })),
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -96,6 +99,43 @@ describe('adjust structured workout duration coverage', () => {
     expect(mocks.generateStructuredAnalysis.mock.calls[1]![0]).toContain(
       'planned 3600s, previous draft measured 4392s, accepted 3060s to 3960s'
     )
+  })
+
+  it('accepts a swim set on a send-off and counts the rests at the wall', async () => {
+    template({ type: 'Swim', title: 'Pace set', durationSec: 1200 })
+    const swim = { type: 'Active', name: '100s', reps: 10, distance: 100, sendoffSeconds: 120 }
+    returns({ coachInstructions: 'Hold the pace.', steps: [{ ...swim, targetSplit: '1:40/100m' }] })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(mocks.generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    const { data } = mocks.templateUpdate.mock.calls.at(-1)![0]
+    expect(data.durationSec).toBe(1200)
+    expect(data.structuredWorkout.steps[0]).toMatchObject({
+      primaryTarget: 'pace',
+      pace: { rangeMps: { min: 1, max: 1 } }
+    })
+  })
+
+  it('asks no intervals of a gym session titled after a tempo', async () => {
+    template({ type: 'WeightTraining', title: 'Tempo Squats', durationSec: 600 })
+    returns({
+      coachInstructions: 'Lift well.',
+      blocks: [
+        {
+          type: 'single_exercise',
+          title: 'Squat',
+          steps: [
+            {
+              name: 'Back Squat',
+              defaultRest: '90s',
+              setRows: Array.from({ length: 5 }, () => ({ value: '6' }))
+            }
+          ]
+        }
+      ]
+    })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
   })
 
   it('measures strength time from the block steps, not the flat exercise list', async () => {

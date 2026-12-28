@@ -31,13 +31,19 @@ process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
 process.env.WITHINGS_CLIENT_ID = 'test-client-id'
 process.env.WITHINGS_CLIENT_SECRET = 'test-client-secret'
 
-const { prismaIntegrationUpdate } = vi.hoisted(() => ({
-  prismaIntegrationUpdate: vi.fn()
-}))
+const { prismaIntegrationFindUnique, prismaIntegrationUpdate, prismaQueryRaw, prismaTransaction } =
+  vi.hoisted(() => ({
+    prismaIntegrationFindUnique: vi.fn(),
+    prismaIntegrationUpdate: vi.fn(),
+    prismaQueryRaw: vi.fn(),
+    prismaTransaction: vi.fn()
+  }))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: prismaTransaction,
     integration: {
+      findUnique: prismaIntegrationFindUnique,
       update: prismaIntegrationUpdate
     }
   }
@@ -58,6 +64,8 @@ const END = new Date('2026-08-08T00:00:00.000Z')
 
 function jsonResponse(body: unknown, headers: Record<string, string> = {}) {
   return {
+    ok: true,
+    status: 200,
     json: async () => body,
     headers: new Headers(headers)
   }
@@ -66,8 +74,18 @@ function jsonResponse(body: unknown, headers: Record<string, string> = {}) {
 const fetchMock = vi.fn()
 
 beforeEach(() => {
-  prismaIntegrationUpdate.mockReset()
-  prismaIntegrationUpdate.mockResolvedValue(integration)
+  prismaIntegrationFindUnique.mockReset().mockResolvedValue(integration)
+  prismaIntegrationUpdate.mockReset().mockResolvedValue(integration)
+  prismaQueryRaw.mockReset().mockResolvedValue([])
+  prismaTransaction.mockReset().mockImplementation(async (callback: (tx: unknown) => unknown) =>
+    callback({
+      $queryRaw: prismaQueryRaw,
+      integration: {
+        findUnique: prismaIntegrationFindUnique,
+        update: prismaIntegrationUpdate
+      }
+    })
+  )
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -469,7 +487,12 @@ describe('withings token refresh propagation and pagination', () => {
       refreshToken: 'new-refresh',
       expiresAt: new Date(Date.now() + 3_600_000)
     }
-    prismaIntegrationUpdate.mockResolvedValueOnce(refreshed)
+    let stored = expired
+    prismaIntegrationFindUnique.mockImplementation(async () => stored)
+    prismaIntegrationUpdate.mockImplementationOnce(async () => {
+      stored = refreshed
+      return refreshed
+    })
 
     fetchMock
       .mockResolvedValueOnce(
@@ -522,4 +545,20 @@ describe('withings token refresh propagation and pagination', () => {
     expect(workouts.map((w: any) => w.id)).toEqual([20, 21])
     expect(String(fetchMock.mock.calls[5]![0])).toContain('offset=10')
   })
+})
+
+it('retains a body composition group without weight', async () => {
+  const { normalizeWithingsMeasureGroup } = await import('../../../../server/utils/withings')
+  expect(
+    normalizeWithingsMeasureGroup(
+      {
+        date: 1700000000,
+        measures: [
+          { type: 76, value: 542, unit: -1 },
+          { type: 88, value: 32, unit: -1 }
+        ]
+      } as any,
+      'u'
+    )?.rawJson.withings
+  ).toMatchObject({ muscleMass: 54.2, boneMass: 3.2 })
 })

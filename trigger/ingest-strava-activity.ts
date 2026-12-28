@@ -11,6 +11,7 @@ import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { isNutritionTrackingEnabled } from '../server/utils/nutrition/feature'
+import { refreshCompletedDays } from '../server/utils/nutrition/refresh-stored-fueling'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { ingestStravaStreamsForWorkout } from './utils/strava-stream-ingestion'
 import { linkWorkoutToMatchingPlannedWorkout } from '../server/utils/planned-workout-linking'
@@ -92,6 +93,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
         !areConsecutiveSports(workout, {
           date: detailedActivity.start_date,
           durationSec: detailedActivity.moving_time,
+          distanceMeters: detailedActivity.distance,
           type: detailedActivity.sport_type || detailedActivity.type
         })
     )
@@ -105,6 +107,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
 
     const workout = normalizeStravaActivity(detailedActivity, userId)
 
+    const stored = await workoutRepository.getByExternalId(userId, 'strava', workout.externalId)
     const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
       userId,
       'strava',
@@ -137,6 +140,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
         })) || integration
 
       await ingestStravaStreamsForWorkout({
+        workoutType: upsertedWorkout.type,
         userId,
         workoutId: upsertedWorkout.id,
         activityId,
@@ -179,6 +183,15 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
         await metabolicService.calculateFuelingPlanForDate(userId, workoutLocalDate, {
           persist: true
         })
+        // The day that the activity was on before its date was corrected
+        if (stored?.date && stored.date.getTime() !== upsertedWorkout.date.getTime()) {
+          await refreshCompletedDays(
+            userId,
+            [stored.date],
+            'IngestStravaActivity',
+            workoutLocalDate
+          )
+        }
       }
     } catch (err) {
       logger.error('Failed to trigger fueling plan update', { err })

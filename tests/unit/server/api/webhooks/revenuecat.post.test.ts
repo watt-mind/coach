@@ -511,3 +511,27 @@ describe('a late event about another Google base plan', () => {
     expect(db.rows[0]!.status).toBe(stored.status)
   })
 })
+
+describe('RevenueCat user candidate resolution', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('prefers app_user_id over original_app_user_id regardless of database row order', async () => {
+    db.seed({ id: 'user_prior', ...none })
+    db.users.push({ id: 'user_current', ...none })
+
+    await expect(
+      deliver({
+        type: 'INITIAL_PURCHASE',
+        app_user_id: 'user_current',
+        original_app_user_id: 'user_prior',
+        product_id: 'pro'
+      })
+    ).resolves.toEqual({ received: true, stale: false })
+
+    expect(db.users.find((u) => u.id === 'user_current')).toMatchObject({
+      subscriptionTier: 'PRO',
+      subscriptionStatus: 'ACTIVE'
+    })
+    expect(db.users.find((u) => u.id === 'user_prior')).toMatchObject(none)
+  })
+})

@@ -169,11 +169,13 @@ export function useWorkoutTemplateFolders(
     }
   }
 
-  watch(flatLookup, clearFolderSelectionIfMissing, { immediate: true })
+  // Only a loaded list can tell that the stored folder is gone.
+  watch(flatLookup, clearFolderSelectionIfMissing)
   watch(
     activeLibrarySource,
-    async () => {
-      selectedScope.value = 'all'
+    async (_source, previous) => {
+      // The first run only loads: the stored folder belongs to the source on screen.
+      if (previous !== undefined) selectedScope.value = 'all'
       loaded.value = false
       await refreshFolders()
     },

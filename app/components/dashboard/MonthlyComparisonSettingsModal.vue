@@ -163,6 +163,9 @@
   // Local state for the form, initialized from store
   const settings = ref(JSON.parse(JSON.stringify(defaultSettings)))
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   watch(
     () => isOpen.value,
     (open) => {
@@ -174,6 +177,7 @@
             ...stored,
             targets: { ...defaultSettings.targets, ...(stored.targets || {}) }
           }
+          saved = JSON.stringify(settings.value)
         }
       }
     },
@@ -191,11 +195,14 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
+
     const currentDashboardSettings = userStore.user?.dashboardSettings || {}
     const currentCompSettings = currentDashboardSettings.monthlyComparison || {}
 
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       monthlyComparison: {
         ...currentCompSettings,
         ...settings.value

@@ -5,7 +5,16 @@ export interface CalendarActivity {
   dateKey?: string // Athlete-timezone YYYY-MM-DD key matching daySummaries
   startTime?: string | null
   type?: string
-  source: 'completed' | 'planned' | 'note' | 'wellness' | 'nutrition' | 'goal' | 'threshold' | 'pb'
+  source:
+    | 'completed'
+    | 'planned'
+    | 'note'
+    | 'wellness'
+    | 'nutrition'
+    | 'event'
+    | 'goal'
+    | 'threshold'
+    | 'pb'
   status: 'completed' | 'planned' | 'skipped' | 'missed' | 'completed_plan' | 'note' | 'active'
 
   // Metric-specific
@@ -21,6 +30,7 @@ export interface CalendarActivity {
   duration?: number // seconds
   distance?: number // meters
   tss?: number
+  tssEdited?: boolean
   intensity?: number // 0-1+
 
   // Note specific
@@ -35,6 +45,8 @@ export interface CalendarActivity {
   averageHr?: number | null // Average heart rate in BPM
   averageWatts?: number | null // Average power in Watts
   plannedWorkoutId?: string | null
+  /** Another activity completes the same planned workout. */
+  sharesPlan?: boolean
   trimp?: number
   trainingLoad?: number
   hrLoad?: number | null
@@ -51,15 +63,22 @@ export interface CalendarActivity {
   hasStreams?: boolean
 
   // Planned specific
+  /** An activity outside the loaded days completed it, and counts on its own day. */
+  isDoneElsewhere?: boolean
   plannedDuration?: number
   plannedDistance?: number
   plannedTss?: number
   linkedPlannedWorkout?: {
     id: string
+    date?: string
     title: string
     duration?: number
+    durationSec?: number
+    distance?: number
     tss?: number
     type?: string
+    category?: string | null
+    structuredWorkout?: any
   } | null
   structuredWorkout?: any | null
 

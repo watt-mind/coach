@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Prisma } from '@prisma/client'
-import type { Job } from 'bullmq'
+import { UnrecoverableError, type Job } from 'bullmq'
 import * as Sentry from '@sentry/node'
 import {
   buildWebhookJob,
@@ -14,7 +14,6 @@ import {
   formatMemoryUsage,
   handleMainTaskFailure,
   MAX_WEBHOOK_RECOVERIES,
-  processFitbitWebhookJob,
   processIntervalsBulkJob,
   processIntervalsWebhookJob,
   processMainTaskJob,
@@ -79,6 +78,12 @@ vi.mock('../../../server/utils/task-dispatcher', async (importOriginal) => ({
 vi.mock('../../../server/utils/task-run-events', () => ({
   publishTaskRunUpdateEvent: publishRunUpdate
 }))
+vi.mock('../../../server/utils/quotas/run-usage', () => ({
+  hasRetriedRunUsage: vi.fn(),
+  releaseRunUsage: vi.fn(),
+  releaseReportUsage: vi.fn(),
+  releaseRecommendationUsage: vi.fn()
+}))
 vi.mock('../../../server/utils/webhook-logger', () => ({
   finishQueuedWebhook,
   logWebhookRequest,
@@ -88,6 +93,17 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     $executeRaw: executeRaw,
+    report: {
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(),
+      count: vi.fn(async () => 0)
+    },
+    activityRecommendation: {
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      count: vi.fn(async () => 0)
+    },
+    workout: { updateMany: vi.fn() },
+    wellness: { updateMany: vi.fn() },
     integration: { findFirst: findIntegration, findMany: findIntegrations },
     webhookLog: { findMany: findLogs }
   }
@@ -218,6 +234,31 @@ describe('Worker schedule registration', () => {
 
     expect(count).toBe(scheduledDefinitions.length)
     expect(upserted).toEqual(scheduledDefinitions.map((d) => `task-schedule:${d.id}`))
+  })
+
+  it('leaves out and removes the schedules in CW_DISABLED_SCHEDULES', async () => {
+    vi.stubEnv('CW_DISABLED_SCHEDULES', ' weekly-summary-cron, no-such-cron,')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const definitions = ['weekly-summary-cron', 'proactive-alerts-cron'].map(
+      (id) => ({ id, schedule: { cron: '20 * * * *' } }) as LoadedTaskDefinition
+    )
+    const queue = {
+      getJobSchedulers: vi
+        .fn()
+        .mockResolvedValue(definitions.map(({ id }) => ({ key: `task-schedule:${id}` }))),
+      removeJobScheduler: vi.fn(),
+      upsertJobScheduler: vi.fn()
+    }
+
+    await expect(registerScheduledTasks(queue, definitions)).resolves.toBe(1)
+    expect(queue.removeJobScheduler.mock.calls).toEqual([['task-schedule:weekly-summary-cron']])
+    expect(queue.upsertJobScheduler.mock.calls.map(([id]) => id)).toEqual([
+      'task-schedule:proactive-alerts-cron'
+    ])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unknown schedule: no-such-cron'))
+
+    warn.mockRestore()
+    vi.unstubAllEnvs()
   })
 })
 
@@ -602,14 +643,30 @@ describe('Webhook poller batch drain', () => {
     expect(released).toEqual([])
   })
 
-  it('retries Strava jobs after 5 minutes and Fitbit jobs after 30 seconds', async () => {
+  it('retries Garmin and individual Intervals events without repeating bulk fan-out', async () => {
     const { client } = makeReleaseClient()
     const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
-    const [strava, other, fitbit] = makeLogs(3)
-    other!.provider = 'garmin'
-    fitbit!.provider = 'fitbit'
+    const logs = makeLogs(3)
+    logs[0]!.provider = 'garmin'
+    logs[1]!.provider = logs[2]!.provider = 'intervals'
+    logs[1]!.payload = { athlete_id: 'i1' }
+    await drainClaimedWebhookLogs(client as any, queue, logs)
+    const retry = { attempts: 5, backoff: { type: 'exponential', delay: 30_000 } }
+    expect(queue.add.mock.calls.map((call) => call[2])).toEqual([
+      { jobId: 'webhook-log-0', ...retry },
+      { jobId: 'webhook-log-1', ...retry },
+      { jobId: 'webhook-log-2' }
+    ])
+  })
 
-    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!, fitbit!])
+  it('retries Strava jobs after 5 minutes and Garmin jobs after 30 seconds', async () => {
+    const { client } = makeReleaseClient()
+    const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
+    const [strava, other, garmin] = makeLogs(3)
+    other!.provider = 'resend'
+    garmin!.provider = 'garmin'
+
+    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!, garmin!])
 
     expect(queue.add.mock.calls[0]![2]).toEqual({
       attempts: 5,
@@ -827,8 +884,8 @@ describe('Intervals.icu events (CW-1222)', () => {
     expect(logWebhookRequest.mock.calls.map(([log]) => log.status)).toEqual(Array(3).fill('QUEUED'))
     expect(updateData).toHaveBeenCalledWith(expect.objectContaining({ logId: 'parent' }))
     expect(add.mock.calls.map(([, , options]) => options)).toEqual([
-      { jobId: 'webhook-i1' },
-      { jobId: 'webhook-i2' }
+      { jobId: 'webhook-i1', attempts: 5, backoff: { type: 'exponential', delay: 30_000 } },
+      { jobId: 'webhook-i2', attempts: 5, backoff: { type: 'exponential', delay: 30_000 } }
     ])
   })
 
@@ -869,6 +926,19 @@ describe('Intervals.icu events (CW-1222)', () => {
     )
   })
 
+  it('passes the delivery identity and original queue time on a retry', async () => {
+    await processIntervalsWebhookJob({
+      id: 'job',
+      data: { userId: 'u', event: events[1], type: 'CALENDAR_UPDATED', logId: 'original' },
+      attemptsMade: 1,
+      timestamp: 123
+    })
+    expect(processIntervalsEvent).toHaveBeenCalledWith('u', 'CALENDAR_UPDATED', events[1], {
+      logId: 'original',
+      queuedAt: 123
+    })
+  })
+
   it('ignores an event whose athlete is not connected any more', async () => {
     findIntegration.mockResolvedValue(null)
     await processIntervalsWebhookJob({ id: 'job', data: { event: events[0], logId: 'log' } })
@@ -886,50 +956,6 @@ describe('Log row of a webhook job', () => {
     expect(await ensureWebhookLog(job, { provider: 'whoop' })).toBe('log-1')
 
     expect(logWebhookRequest.mock.calls).toEqual([[{ provider: 'whoop', status: 'QUEUED' }]])
-  })
-})
-
-describe('Fitbit webhook job', () => {
-  const payload = [
-    { collectionType: 'sleep', date: '2026-03-01', ownerId: 'a' },
-    { collectionType: 'foods', date: '2026-03-01', ownerId: 'b' },
-    { collectionType: 'userRevokedAccess', ownerId: 'c' }
-  ]
-  const run = () => processFitbitWebhookJob({ id: 'job', data: { payload, logId: 'log' } })
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    updateWebhookStatus.mockReset()
-    findIntegration.mockReset()
-    findIntegrations.mockReset().mockImplementation(async ({ where }: any) =>
-      (where.externalUserId?.in || []).map((id: string) => ({
-        externalUserId: id,
-        userId: `user-${id}`
-      }))
-    )
-  })
-  afterEach(() => {
-    dispatchTask.mockReset()
-    vi.restoreAllMocks()
-  })
-
-  it('fails after the other syncs were started, and a retry does not double those', async () => {
-    dispatchTask.mockReset().mockRejectedValueOnce(new Error('redis down')).mockResolvedValue({})
-
-    await expect(run()).rejects.toThrow('redis down')
-    expect(findIntegrations).toHaveBeenCalledExactlyOnceWith({
-      where: { provider: 'fitbit', externalUserId: { in: ['a', 'b'] } },
-      select: { externalUserId: true, userId: true }
-    })
-    expect(findIntegration).not.toHaveBeenCalled()
-    expect(dispatchTask).toHaveBeenCalledTimes(2)
-    expect(updateWebhookStatus.mock.calls).toEqual([['log', 'FAILED', 'redis down']])
-
-    await expect(run()).resolves.toEqual({ triggeredCount: 2 })
-    expect(updateWebhookStatus).toHaveBeenLastCalledWith('log', 'PROCESSED', 'Triggered 2 syncs')
-    const keys = dispatchTask.mock.calls.map(([, , options]) => options.idempotencyKey)
-    expect(keys.slice(2)).toEqual(keys.slice(0, 2))
-    expect(new Set(keys).size).toBe(2)
   })
 })
 
@@ -1108,6 +1134,18 @@ describe('Main task worker deadline', () => {
 
     expect(publishedStatuses()).toEqual(['EXECUTING', status])
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('tells the task when a stalled job runs again with the same attempt number', async () => {
+    handler.mockResolvedValue('done')
+
+    await processMainTaskJob(Object.assign(makeJob(), { stalledCounter: 0 }), runNow)
+    await processMainTaskJob(Object.assign(makeJob(), { stalledCounter: 1 }), runNow)
+
+    expect(handler.mock.calls.map(([, context]) => context)).toMatchObject([
+      { attemptNumber: 1, isRestart: false },
+      { attemptNumber: 1, isRestart: true }
+    ])
   })
 
   it('completes a task that ends in time and clears its timer', async () => {
@@ -1435,5 +1473,136 @@ describe('Scheduled job timestamp resolution', () => {
         opts: {}
       })
     ).toEqual(new Date(scheduledFor + 50))
+  })
+})
+
+it.each([
+  ['generate-report', 'report', 'reportId', 'status'],
+  ['generate-custom-report', 'report', 'reportId', 'status'],
+  ['analyze-workout', 'workout', 'workoutId', 'aiAnalysisStatus'],
+  ['analyze-wellness', 'wellness', 'wellnessId', 'aiAnalysisStatus']
+] as const)(
+  'ends a terminally stalled %s without overwriting a completed result',
+  async (name, model, key, field) => {
+    const { prisma } = await import('../../../server/utils/db')
+    const job = {
+      name,
+      id: 'stalled',
+      data: { payload: { [key]: 'row' }, options: { tags: ['user:a'] } }
+    } as Job
+    await handleMainTaskFailure(job, new Error('job stalled more than allowable limit'))
+    expect(prisma[model].updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'row',
+        userId: 'a',
+        [field]: {
+          in: model === 'report' ? ['PENDING', 'QUEUED', 'PROCESSING'] : ['PENDING', 'PROCESSING']
+        }
+      },
+      data: { [field]: 'FAILED' }
+    })
+  }
+)
+
+describe('a job without another attempt', () => {
+  const makeJob = (payload: object, attemptsMade = 3) =>
+    ({
+      name: 'generate-report',
+      id: 'job',
+      attemptsMade,
+      opts: { attempts: 3 },
+      data: { payload, options: { tags: ['user:a'] } }
+    }) as unknown as Job
+  const error = new Error('Database is down')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['report', 'reportId', ['PENDING', 'QUEUED', 'PROCESSING']],
+    ['activityRecommendation', 'recommendationId', 'PROCESSING']
+  ] as const)('ends an unfinished %s and gives its allowance back', async (model, key, status) => {
+    const { prisma } = await import('../../../server/utils/db')
+    const usage = await import('../../../server/utils/quotas/run-usage')
+
+    await handleMainTaskFailure(makeJob({ [key]: 'row' }), error)
+
+    expect(prisma[model].updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        id: 'row',
+        userId: 'a',
+        status: typeof status === 'string' ? status : { in: status }
+      },
+      data: expect.objectContaining({ status: 'FAILED' })
+    })
+    expect(
+      model === 'report' ? usage.releaseReportUsage : usage.releaseRecommendationUsage
+    ).toHaveBeenCalledExactlyOnceWith('row', { rethrow: true })
+  })
+
+  it('tries the release again for a report that is already marked as failed', async () => {
+    vi.useFakeTimers()
+    const { prisma } = await import('../../../server/utils/db')
+    const { releaseReportUsage } = await import('../../../server/utils/quotas/run-usage')
+    vi.mocked(releaseReportUsage).mockRejectedValueOnce(error)
+    // The second time the report is not unfinished any more.
+    vi.mocked(prisma.report.updateMany)
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 })
+    vi.mocked(prisma.report.count).mockResolvedValueOnce(1)
+
+    const done = handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    await vi.runAllTimersAsync()
+    await done
+
+    expect(releaseReportUsage).toHaveBeenCalledTimes(2)
+  })
+
+  it('is told from one that is tried again, and from one that gives up early', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    await handleMainTaskFailure(makeJob({ reportId: 'row' }, 1), error)
+    expect(prisma.report.updateMany).not.toHaveBeenCalled()
+
+    await handleMainTaskFailure(makeJob({ reportId: 'row' }, 1), new UnrecoverableError('gone'))
+    expect(prisma.report.updateMany).toHaveBeenCalledOnce()
+  })
+
+  it('leaves no failed weekly report that nobody asked for', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const job = makeJob({ reportId: 'row', automatic: true })
+    await handleMainTaskFailure(
+      Object.assign(job, { name: 'generate-weekly-report' }) as unknown as Job,
+      error
+    )
+    expect(prisma.report.updateMany).not.toHaveBeenCalled()
+    expect(prisma.report.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'row', userId: 'a', status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } }
+    })
+  })
+
+  it('waits for the database to come back', async () => {
+    vi.useFakeTimers()
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.report.updateMany).mockRejectedValueOnce(error)
+
+    const done = handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    await vi.runAllTimersAsync()
+    await done
+
+    expect(prisma.report.updateMany).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves a finished report and its allowance alone', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { releaseReportUsage } = await import('../../../server/utils/quotas/run-usage')
+    vi.mocked(prisma.report.updateMany).mockResolvedValueOnce({ count: 0 })
+    await handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    expect(releaseReportUsage).not.toHaveBeenCalled()
   })
 })

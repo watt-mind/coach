@@ -8,6 +8,7 @@ import {
   toStripeProviderState
 } from '../../../../../server/utils/stripe-subscription-sync'
 import { applyRefundHold } from '../../../../../server/utils/stripe-refunds'
+import { STRIPE_REFUNDED_STATUS } from '../../../../../server/utils/provider-subscriptions'
 import type { createSubscriptionDb } from '../../../mocks/subscription-db'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -325,5 +326,19 @@ describe('charge.refunded', () => {
     invoices.push(invoice('again'))
     expect(await sync()).toBe(true)
     expect(tier()).toBe('PRO')
+  })
+
+  it('transitions a refunded Stripe subscription to EXPIRED when it is deleted', async () => {
+    await refund('current')
+    expect(db.rows[0]).toMatchObject({ status: 'REVOKED', rawStatus: STRIPE_REFUNDED_STATUS })
+
+    await deliver(
+      'customer.subscription.deleted',
+      subscription('sub_coach', { status: 'canceled' }),
+      now + 60
+    )
+
+    expect(db.rows[0]).toMatchObject({ status: 'EXPIRED', rawStatus: 'canceled' })
+    expect(tier()).toBe('FREE')
   })
 })

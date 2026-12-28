@@ -317,8 +317,8 @@
             "
           />
         </div>
-        <p v-if="!localSettings.mealPattern?.length" class="text-sm text-muted">
-          {{ t('nutrition_empty_meal_schedule') }}
+        <p v-if="!localSettings.mealPattern?.length" role="alert" class="text-sm text-error">
+          {{ t('nutrition_meal_required') }}
         </p>
       </div>
     </UCard>
@@ -851,7 +851,7 @@
             v-model.number="localSettings.sweatRate"
             type="number"
             :step="0.1"
-            :min="0"
+            :min="0.1"
             :max="5.0"
             class="w-full"
           >
@@ -904,6 +904,24 @@
       </div>
     </UCard>
 
+    <UAlert
+      v-if="recalculationFailed"
+      icon="i-ph-warning-bold"
+      color="warning"
+      variant="soft"
+      data-testid="recalculation-failed"
+      :title="t('nutrition_recalc_failed')"
+      :actions="[
+        {
+          label: tCommon('retry'),
+          color: 'neutral',
+          variant: 'outline',
+          loading: retrying,
+          onClick: retryRecalculation
+        }
+      ]"
+    />
+
     <div class="flex justify-end pt-4">
       <UButton
         :loading="loading"
@@ -923,8 +941,10 @@
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { ftInToCm, cmToFtIn, LBS_TO_KG } from '~/utils/metrics'
+  import { ageOn } from '~~/shared/age'
 
   const { errorText } = useServerMessage()
+  const { getUserLocalDate } = useFormat()
   const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('profile')
@@ -977,7 +997,8 @@
     foodAllergies: [],
     foodIntolerances: [],
     lifestyleExclusions: [],
-    ...props.settings
+    // A copy, because the lists in it are edited in place
+    ...JSON.parse(JSON.stringify(props.settings ?? {}))
   })
 
   const loading = ref(false)
@@ -1220,13 +1241,16 @@
     EXTRA_ACTIVE: 2.1
   }
 
+  /** In kilograms. A measured weight comes before the one typed in the profile. */
+  const effectiveWeight = computed(() => props.profile?.effectiveWeight ?? props.profile?.weight)
+
   const isProfileDataMissing = computed(() => {
     const p = props.profile
-    return !p?.weight || !p?.height || !p?.dob || !p?.sex
+    return !effectiveWeight.value || !p?.height || !p?.dob || !p?.sex
   })
 
   const displayWeight = computed(() => {
-    const weightKg = props.profile?.weight
+    const weightKg = effectiveWeight.value
     if (weightKg === undefined || weightKg === null) return undefined
     if (props.profile?.weightUnits === 'Pounds') {
       return Number((weightKg / LBS_TO_KG).toFixed(1))
@@ -1275,10 +1299,14 @@
     return normalized
   }
 
-  // Reset adjustment when profile changes
+  // Reset adjustment when the athlete changes the profile. One from the server has its own.
   watch(
     () => localSettings.value.goalProfile,
     (newProfile) => {
+      if (newProfile === goalProfileFromServer) {
+        goalProfileFromServer = null
+        return
+      }
       if (newProfile === 'MAINTAIN') {
         localSettings.value.targetAdjustmentPercent = 0
       } else if (newProfile === 'LOSE') {
@@ -1340,20 +1368,12 @@
     }
 
     const p = props.profile
-    // Use weight directly in kilograms as standardized in DB and provided by API
-    const weightKg = p.weight
+    const weightKg = effectiveWeight.value
 
     // Height is already in cm in the profile (as per heightUnits="cm" default)
     const heightCm = p.height
 
-    // Calculate age
-    const birthDate = new Date(p.dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const m = today.getMonth() - birthDate.getMonth()
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
+    const age = ageOn(p.dob, getUserLocalDate())!
 
     // Mifflin-St Jeor
     let bmr = 10 * weightKg + 6.25 * heightCm - 5 * age
@@ -1372,12 +1392,32 @@
     })
   }
 
-  watch(
-    () => props.profile,
-    (newVal) => {
-      if (newVal) {
-        localSettings.value.nutritionTrackingEnabled = newVal.nutritionTrackingEnabled
+  // Per setting, the value last taken from or sent to the server: the form differs from it
+  // where the athlete has changed something since.
+  const serverValues: Record<string, string> = {}
+  let goalProfileFromServer: string | null = null
+
+  function applyServerSettings(values: Record<string, any>) {
+    const local = localSettings.value as Record<string, any>
+    for (const key of Object.keys(values)) {
+      const incoming = JSON.stringify(values[key])
+      const current = JSON.stringify(local[key])
+      if (incoming !== current) {
+        if (key in serverValues && current !== serverValues[key]) continue
+        local[key] = JSON.parse(incoming)
+        if (key === 'goalProfile') goalProfileFromServer = local[key]
       }
+      if (key === 'quickAddVolumes') local[key] = normalizeQuickAddVolumes(local[key])
+      // A value the list does not know counts as `ACTIVE` on the server.
+      if (key === 'activityLevel' && !(local[key] in palMultipliers)) local[key] = 'ACTIVE'
+      serverValues[key] = JSON.stringify(local[key])
+    }
+  }
+
+  watch(
+    () => props.profile?.nutritionTrackingEnabled,
+    (nutritionTrackingEnabled) => {
+      if (nutritionTrackingEnabled !== undefined) applyServerSettings({ nutritionTrackingEnabled })
     },
     { immediate: true }
   )
@@ -1385,70 +1425,144 @@
   watch(
     () => props.settings,
     (newVal) => {
-      if (!newVal) return
-
-      // Update local state if it differs from prop (e.g. data loaded from server)
-      // We check key by key to avoid resetting everything if only one field changes
-      for (const key in newVal) {
-        if (Object.prototype.hasOwnProperty.call(newVal, key)) {
-          const propVal = JSON.stringify(newVal[key])
-          const localVal = JSON.stringify(
-            localSettings.value[key as keyof typeof localSettings.value]
-          )
-
-          if (propVal !== localVal) {
-            localSettings.value[key as keyof typeof localSettings.value] = JSON.parse(propVal)
-          }
-        }
-      }
-
+      if (newVal) applyServerSettings(newVal)
       localSettings.value.quickAddVolumes = normalizeQuickAddVolumes(
         localSettings.value.quickAddVolumes
       )
-      // A value the list does not know counts as `ACTIVE` on the server.
-      if (!(localSettings.value.activityLevel in palMultipliers)) {
-        localSettings.value.activityLevel = 'ACTIVE'
-      }
     },
     { deep: true, immediate: true }
   )
 
+  // What the form calls the settings, to name the one the server refused
+  const fieldLabels: Record<string, string> = {
+    bmr: 'nutrition_form_bmr',
+    activityLevel: 'nutrition_form_activity_level',
+    baseCaloriesMode: 'nutrition_form_calories_mode',
+    nonExerciseBaseCalories: 'nutrition_form_manual_calories',
+    metabolicFloor: 'nutrition_form_metabolic_floor',
+    goalProfile: 'nutrition_form_goal_profile',
+    fuelState1Trigger: 'nutrition_form_trigger_if_lt',
+    fuelState1Min: 'nutrition_form_min_carbs_gkg',
+    fuelState1Max: 'nutrition_form_max_carbs_gkg',
+    fuelState2Trigger: 'nutrition_form_trigger_if_lt',
+    fuelState2Min: 'nutrition_form_min_carbs_gkg',
+    fuelState2Max: 'nutrition_form_max_carbs_gkg',
+    fuelState3Min: 'nutrition_form_min_carbs_gkg',
+    fuelState3Max: 'nutrition_form_max_carbs_gkg',
+    currentCarbMax: 'nutrition_form_carb_limit',
+    ultimateCarbGoal: 'nutrition_form_carb_goal',
+    carbScalingFactor: 'nutrition_form_carb_slope',
+    baseProteinPerKg: 'nutrition_form_protein',
+    baseFatPerKg: 'nutrition_form_fat',
+    preWorkoutWindow: 'nutrition_form_pre_window',
+    postWorkoutWindow: 'nutrition_form_post_window',
+    sweatRate: 'nutrition_form_sweat_rate',
+    quickAddVolumes: 'nutrition_form_quick_add_volumes',
+    sodiumTarget: 'nutrition_form_sodium'
+  }
+
+  /** Set while the settings are saved but the plans could not be recalculated. */
+  const recalculationFailed = ref(false)
+  const retrying = ref(false)
+
+  async function retryRecalculation() {
+    retrying.value = true
+    try {
+      const response = (await ($fetch as any)('/api/profile/nutrition', {
+        method: 'POST',
+        // Sends no settings: another tab may have saved newer ones since.
+        body: { recalculateOnly: true }
+      })) as { settings?: Record<string, any> | null; recalculationFailed?: boolean }
+
+      if (response?.settings) {
+        applyServerSettings(response.settings)
+        emit('update:settings', response.settings)
+      }
+
+      if (response?.recalculationFailed) {
+        toast.add({ title: t.value('nutrition_recalc_failed'), color: 'warning' })
+        return
+      }
+      recalculationFailed.value = false
+      toast.add({ title: t.value('nutrition_recalc_done'), color: 'success' })
+    } catch (err: any) {
+      toast.add({
+        title: t.value('nutrition_recalc_failed'),
+        description: errorText(err) || tCommon.value('please_try_again'),
+        color: 'error'
+      })
+    } finally {
+      retrying.value = false
+    }
+  }
+
   async function saveSettings() {
-    const previousNutritionTrackingEnabled = localSettings.value.nutritionTrackingEnabled
+    // Sizes out of range would be replaced by the usual ones without a word
+    const volumes = localSettings.value.quickAddVolumes
+    if (volumes.some((volume: number) => !(Number(volume) >= 50 && Number(volume) <= 2000))) {
+      toast.add({
+        title: t.value('nutrition_toast_save_failed_title'),
+        description: t.value('nutrition_toast_quick_add_range'),
+        color: 'error'
+      })
+      return
+    }
+
+    // A list that is stored empty must not keep the athlete from changing anything else
+    const { mealPattern } = localSettings.value
+    const mealsChanged = JSON.stringify(mealPattern) !== serverValues.mealPattern
+    if (!mealPattern?.length && mealsChanged) {
+      toast.add({
+        title: t.value('nutrition_toast_save_failed_title'),
+        description: t.value('nutrition_meal_required'),
+        color: 'error'
+      })
+      return
+    }
+
     loading.value = true
     try {
-      const payload = {
-        ...localSettings.value,
-        quickAddVolumes: normalizeQuickAddVolumes(localSettings.value.quickAddVolumes)
+      const sent = JSON.parse(JSON.stringify(localSettings.value))
+      const values: Record<string, any> = {
+        ...sent,
+        quickAddVolumes: normalizeQuickAddVolumes(sent.quickAddVolumes),
+        mealPattern: sent.mealPattern?.length ? sent.mealPattern : undefined
       }
+      // Only what was changed here: another device may have saved the rest since
+      const changed = new Set(
+        Object.keys(sent).filter((key) => JSON.stringify(sent[key]) !== serverValues[key])
+      )
+      // The adjustment belongs to its goal
+      if (changed.has('goalProfile') || changed.has('targetAdjustmentPercent')) {
+        changed.add('goalProfile').add('targetAdjustmentPercent')
+      }
+      const payload = Object.fromEntries([...changed].map((key) => [key, values[key]]))
       const response = (await ($fetch as any)('/api/profile/nutrition', {
         method: 'POST',
         body: payload
-      })) as { settings?: Record<string, any> }
+      })) as { settings?: Record<string, any>; recalculationFailed?: boolean }
 
-      if (response?.settings) {
-        localSettings.value = {
-          ...localSettings.value,
-          ...response.settings,
-          quickAddVolumes: normalizeQuickAddVolumes(response.settings.quickAddVolumes)
-        }
-      } else {
-        localSettings.value.quickAddVolumes = payload.quickAddVolumes
-      }
+      for (const key in sent) serverValues[key] = JSON.stringify(sent[key])
+      applyServerSettings(response?.settings ?? { quickAddVolumes: values.quickAddVolumes })
+
+      recalculationFailed.value = Boolean(response?.recalculationFailed)
 
       toast.add({
         title: t.value('nutrition_toast_saved_title'),
-        description: t.value('nutrition_toast_saved_desc'),
-        color: 'success'
+        description: t.value(
+          recalculationFailed.value ? 'nutrition_recalc_failed' : 'nutrition_toast_saved_desc'
+        ),
+        color: recalculationFailed.value ? 'warning' : 'success'
       })
 
-      emit('update:settings', response?.settings || localSettings.value)
-      emit('saved')
+      emit('update:settings', response?.settings || sent)
+      emit('saved', sent.nutritionTrackingEnabled)
     } catch (err: any) {
-      localSettings.value.nutritionTrackingEnabled = previousNutritionTrackingEnabled
+      const label = fieldLabels[err?.data?.data?.[0]?.path?.[0]]
+      const reason = errorText(err) || tCommon.value('please_try_again')
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
-        description: errorText(err) || tCommon.value('please_try_again'),
+        description: label ? `${t.value(label)}: ${reason}` : reason,
         color: 'error'
       })
     } finally {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
+import { scheduleStressRecalculation } from '../../../../../server/utils/calculate-workout-stress'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 
@@ -10,6 +11,9 @@ vi.stubGlobal('createError', (err: any) =>
   Object.assign(new Error(err.statusMessage), { statusCode: err.statusCode })
 )
 
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  scheduleStressRecalculation: vi.fn()
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { upsert: vi.fn(), getForUser: vi.fn(), findFirst: vi.fn() }
@@ -17,10 +21,15 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     oAuthApp: { findUnique: vi.fn() },
-    wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     dailyMetric: { findMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
-    bodyMeasurementEntry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
+    bodyMeasurementEntry: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(async () => []),
+      create: vi.fn(),
+      update: vi.fn()
+    }
   }
 }))
 
@@ -50,6 +59,36 @@ describe('POST /api/wellness measurement attribution', () => {
     } as any)
   })
 
+  it('has the later workouts recalculated when it brings fitness or fatigue', async () => {
+    await upload({ hrv: 50 })
+    expect(scheduleStressRecalculation).not.toHaveBeenCalled()
+    await upload({ ctl: 42, atl: 42 })
+    expect(scheduleStressRecalculation).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      new Date('2026-03-04')
+    )
+  })
+
+  it.each([
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:00.000Z', '2026-03-10'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:00', '2026-03-10'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T01:00:00', '2026-03-10'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:01Z', '2026-03-09'],
+    ['health_connect', 'America/Los_Angeles', '2026-03-10T00:00:00+02:00', '2026-03-09'],
+    ['healthkit', 'Europe/Berlin', '2026-03-29T00:30:00+01:00', '2026-03-29'],
+    ['health_connect', 'America/Los_Angeles', '2026-11-01T22:30:00-08:00', '2026-11-01'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-29', '2026-03-29'],
+    ['health_connect', 'Asia/Tokyo', '2026-03-29T20:00:00-04:00', '2026-03-30']
+  ])('uses the athlete day for %s in %s at %s', async (source, timezone, date, expected) => {
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', timezone } as any)
+    vi.mocked(prisma.oAuthApp.findUnique).mockResolvedValue({ isOfficial: true } as any)
+    await upload(
+      { date, hrv: 53, rawJson: { source } },
+      { authType: 'oauth', oauthAppId: 'mobile' }
+    )
+    expect(vi.mocked(wellnessRepository.upsert).mock.calls[0]![1]).toEqual(new Date(expected))
+  })
+
   it.each([
     ['manual', {}, {}],
     ['oauth:app-1', { authType: 'oauth', oauthAppId: 'app-1' }, {}],
@@ -61,6 +100,55 @@ describe('POST /api/wellness measurement attribution', () => {
 
     expect(prisma.bodyMeasurementEntry.findFirst).not.toHaveBeenCalled()
     expect(recorded()).toEqual([])
+  })
+
+  it('leaves an odd reading out of a device upload and keeps the rest', async () => {
+    vi.mocked(prisma.oAuthApp.findUnique).mockResolvedValue({ isOfficial: true } as any)
+
+    await upload(
+      {
+        weight: 610,
+        sleepHours: 7,
+        systolic: 80,
+        diastolic: 120,
+        rawJson: { source: 'healthkit' }
+      },
+      { authType: 'oauth', oauthAppId: 'app-1' }
+    )
+
+    const saved = vi.mocked(wellnessRepository.upsert).mock.calls[0]![2] as any
+    expect(saved).toMatchObject({ sleepHours: 7 })
+    for (const field of ['weight', 'systolic', 'diastolic']) expect(saved[field]).toBeUndefined()
+    expect(recorded()).toEqual([])
+  })
+
+  it('rejects an odd value the athlete typed, unless it is stored already', async () => {
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({ weight: 610 } as any)
+
+    await expect(upload({ sleepHours: 78 }, { authType: 'session' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+
+    await upload({ weight: 610, sleepHours: 7 }, { authType: 'session' })
+    expect(wellnessRepository.upsert).toHaveBeenCalled()
+  })
+
+  it('checks one blood pressure value against the stored other one', async () => {
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      systolic: 120,
+      diastolic: 80
+    } as any)
+
+    await expect(upload({ systolic: 75 }, { authType: 'session' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+
+    await upload({ systolic: 75, hrv: 50 })
+    const saved = vi.mocked(wellnessRepository.upsert).mock.calls[0]![2] as any
+    expect(saved).toMatchObject({ hrv: 50 })
+    expect(saved.systolic).toBeUndefined()
   })
 
   it('records only the supplied metrics, including zero', async () => {

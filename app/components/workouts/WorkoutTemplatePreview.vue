@@ -69,11 +69,12 @@
     <!-- Structure -->
     <div v-if="template">
       <component
-        :is="getWorkoutComponent(template.type)"
+        :is="VIEWS[plannedWorkoutView(template.type, template.structuredWorkout)]"
         v-if="template.structuredWorkout"
         v-model:steps-tab="activeStepsTab"
         :workout="template"
         :user-ftp="userFtp"
+        :sport-settings="sportSettings"
         :generating="generating"
         :allow-edit="allowEdit"
         is-blueprint
@@ -104,6 +105,9 @@
   import RunView from '~/components/workouts/planned/RunView.vue'
   import SwimView from '~/components/workouts/planned/SwimView.vue'
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
+
+  const VIEWS = { ride: RideView, run: RunView, swim: SwimView, strength: StrengthView }
 
   const { t } = useTranslate('workout')
   const { enumLabel, activityTypeLabel } = useEnumLabel()
@@ -111,6 +115,8 @@
   const props = defineProps<{
     template: any
     userFtp?: number
+    /** Thresholds and zones that the targets of the template refer to. */
+    sportSettings?: any
     loading?: boolean
     generating?: boolean
     allowEdit?: boolean
@@ -138,22 +144,5 @@
       return m > 0 ? `${h}h ${m}m` : `${h}h`
     }
     return `${mins}m`
-  }
-
-  function getWorkoutComponent(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return RideView
-      case 'Run':
-        return RunView
-      case 'Swim':
-        return SwimView
-      case 'Gym':
-      case 'WeightTraining':
-        return StrengthView
-      default:
-        return RideView
-    }
   }
 </script>

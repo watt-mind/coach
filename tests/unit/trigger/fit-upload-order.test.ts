@@ -77,6 +77,9 @@ vi.mock('../../../server/utils/db', () => {
     }
   }
 })
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: async () => null }
+}))
 vi.mock('../../../server/utils/shared-lock', () => ({
   waitForSharedLock: async () => async () => {}
 }))
@@ -84,6 +87,7 @@ vi.mock('../../../server/utils/fit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/fit')>()),
   // A file's text is its calories, and "gps" for one with a route.
   parseFitFile: async (data: Buffer) => {
+    if (data.toString() === 'broken') throw new Error('Missing FIT in header')
     const [calories, gps] = data.toString().split(' ')
     const start = Date.parse('2026-06-01T06:00:00.000Z')
     return {
@@ -121,9 +125,11 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     upsert: async (_id: any, data: any) => (db.streams = data),
-    findByWorkoutIdOrThrow: async () => db.streams
+    findByWorkoutIdOrThrow: async () => db.streams,
+    findExtrasMetaByWorkoutIds: async () => new Map()
   }
 }))
+vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({
   calculateWorkoutStress: vi.fn()
 }))
@@ -151,6 +157,31 @@ const linked = () =>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   Object.assign(db, { files: [], workout: null, streams: null, jobs: [], onSave: null })
+})
+
+it('tells that a file was refused, until it is sent again', async () => {
+  await send('broken')
+  await expect(confirm('broken')).resolves.toMatchObject({ state: 'queued' })
+  await work(1)
+  await expect(confirm('broken')).resolves.toMatchObject({ state: 'failed' })
+
+  await expect(send('broken')).resolves.toMatchObject({ state: 'queued' })
+  await expect(confirm('broken')).resolves.toMatchObject({ state: 'queued' })
+  expect(db.files).toHaveLength(1)
+  await work(2)
+  await expect(confirm('broken')).resolves.toMatchObject({ state: 'failed' })
+})
+
+it('does not call a file refused that was sent again meanwhile', async () => {
+  await send('broken')
+  const { createUserNotification } = await import('../../../server/utils/notifications')
+  await work(1)
+  await send('broken')
+  // The first job ends late
+  const { markFitFileRejected } = await import('../../../server/utils/fit-file-versions')
+  await markFitFileRejected(db.files[0].id, new Date(Date.now() - 500))
+  await expect(confirm('broken')).resolves.toMatchObject({ state: 'queued' })
+  expect(createUserNotification).toHaveBeenCalled()
 })
 
 type Step = string | number

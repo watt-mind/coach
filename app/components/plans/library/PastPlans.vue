@@ -77,6 +77,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { searchKey } from '~/utils/search-key'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
 
   /** The plans an athlete finished, stopped or never started. The active one is on the plan page. */
@@ -101,11 +102,11 @@
 
   const isExpanded = ref(false)
   const shownPlans = computed(() => {
-    const query = props.search?.trim().toLowerCase()
+    const query = searchKey(props.search?.trim())
     return (data.value || []).filter(
       (plan: any) =>
         !plan.isTemplate &&
-        (!query || `${plan.name || ''} ${plan.goal?.title || ''}`.toLowerCase().includes(query))
+        (!query || searchKey(`${plan.name || ''} ${plan.goal?.title || ''}`).includes(query))
     )
   })
   const visiblePlans = computed(() =>
@@ -140,13 +141,19 @@
   const detail = ref<any>(null)
   const loadingDetail = ref(false)
 
+  // Only the plan opened last may fill or close the dialog.
+  let latestView = 0
+
   async function viewPlan(planId: string) {
+    const view = ++latestView
     isDetailOpen.value = true
     loadingDetail.value = true
     detail.value = null
     try {
-      detail.value = await $fetch<any, string & {}>(`/api/plans/${planId}`)
+      const loaded = await $fetch<any, string & {}>(`/api/plans/${planId}`)
+      if (view === latestView) detail.value = loaded
     } catch (error: any) {
+      if (view !== latestView) return
       toast.add({
         title: t.value('page_error'),
         description: errorText(error) || t.value('index_load_failed'),
@@ -154,7 +161,7 @@
       })
       isDetailOpen.value = false
     } finally {
-      loadingDetail.value = false
+      if (view === latestView) loadingDetail.value = false
     }
   }
 </script>

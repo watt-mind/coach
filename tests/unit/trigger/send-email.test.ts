@@ -9,6 +9,8 @@ import {
 // Mock prisma
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    $transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma),
+    $executeRaw: vi.fn(),
     user: {
       findUnique: vi.fn()
     },

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { IntervalsService } from '../../../../server/utils/services/intervalsService'
+import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
+import { prisma } from '../../../../server/utils/db'
+import { USER_LOCK_TRANSACTION } from '../../../../server/utils/user-lock'
 import { processStravaWebhookEvent } from '../../../../server/utils/services/stravaService'
 import { WhoopService } from '../../../../server/utils/services/whoopService'
 
@@ -21,8 +24,16 @@ vi.mock('../../../../server/utils/db', () => {
   }
   const client: any = {
     $queryRaw: vi.fn(),
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     integration: { findFirst: vi.fn(async () => ({ id: 'integration' })) },
     personalBest: { findMany: vi.fn(async () => []) },
+    fitFile: { deleteMany: vi.fn() },
+    workoutStream: { findMany: vi.fn(async () => []) },
+    workoutStreamV2: { findMany: vi.fn(async () => []) },
+    workoutExercise: { findMany: vi.fn(async () => []) },
     workout: {
       findFirst: vi.fn(find),
       findUnique: vi.fn(find),
@@ -104,6 +115,12 @@ describe.each(paths)('deleting an activity (%s)', (source, remove) => {
     db.workouts = [activity('w', { source, externalId: '123' })]
   })
 
+  it('waits as long as a plan of the athlete can hold the lock', async () => {
+    vi.mocked(prisma.$transaction).mockClear()
+    await remove()
+    expect(vi.mocked(prisma.$transaction).mock.calls[0]![1]).toEqual(USER_LOCK_TRANSACTION)
+  })
+
   it('puts its planned workout back to pending', async () => {
     await remove()
 
@@ -136,6 +153,22 @@ it.each(paths)(
       { id: 'copy', isDuplicate: false, duplicateOf: null, plannedWorkoutId: 'plan' }
     ])
     expect(db.plan.completed).toBe(true)
+  }
+)
+
+it.each(paths)(
+  'checks the copy shown in its place for records of its own (%s)',
+  async (source, remove) => {
+    const detect = vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    db.workouts = [
+      activity('w', { source, externalId: '123' }),
+      activity('copy', { isDuplicate: true, duplicateOf: 'w' })
+    ]
+
+    await remove()
+
+    expect(detect).toHaveBeenCalledExactlyOnceWith('copy')
+    detect.mockRestore()
   }
 )
 

@@ -46,6 +46,15 @@ vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: { reconcileLoggedMealsForDate: vi.fn() }
 }))
 
+vi.mock('../../../../../server/utils/nutrition/settings', () => ({
+  getUserNutritionSettings: vi.fn().mockResolvedValue({})
+}))
+
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn().mockResolvedValue('UTC')
+}))
+
 const getHandler = async () => {
   const mod = await import('../../../../../server/api/nutrition/[id]/items.patch')
   return mod.default
@@ -66,6 +75,49 @@ describe('PATCH /api/nutrition/:id/items', () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
   })
+
+  it.each([
+    ['add', { name: 'Feast', calories: 999999 }],
+    ['update', { id: 'item-1', name: 'Eggs', protein: 99999 }]
+  ])('refuses an implausible figure on %s', async (action, item) => {
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
+    const handler = await getHandler()
+
+    await expect(
+      handler({ params: { id: 'n1' }, body: { action, mealType: 'breakfast', item } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
+  it('refuses a day that is not in the calendar', async () => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: '2026-02-29' },
+        body: { action: 'add', mealType: 'breakfast', item: { name: 'Eggs', calories: 100 } }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.create).not.toHaveBeenCalled()
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
+  it.each([true, undefined])(
+    'stores whether the meal of new food was chosen: %s',
+    async (chosen) => {
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(
+        baseNutrition() as any
+      )
+      const { items } = (await (
+        await getHandler()
+      )({
+        params: { id: 'n1' },
+        body: { action: 'add', mealType: 'lunch', mealChosen: chosen, item: { name: 'Rice' } }
+      } as any)) as any
+      expect(items.at(-1).mealChosen).toBe(chosen)
+    }
+  )
 
   describe('cross-meal move (action: update)', () => {
     it('commits the source-meal removal and target-meal addition as a single atomic write', async () => {
@@ -129,6 +181,88 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
     })
   })
+
+  describe('amounts of zero or less (CW-1391)', () => {
+    const send = async (action: 'add' | 'update', amount: unknown, stored: Record<string, any>) => {
+      const nutrition = { ...baseNutrition(), breakfast: [{ id: 'oats', name: 'Oats', ...stored }] }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const item = { ...(action === 'update' ? { id: 'oats' } : {}), name: 'Oats', amount }
+      return (await getHandler())({
+        params: { id: 'n1' },
+        body: { action, mealType: 'breakfast', item }
+      } as any)
+    }
+
+    it.each([
+      ['add', 0],
+      ['add', -50],
+      ['update', 0],
+      ['update', -50],
+      ['update', '']
+    ] as const)('refuses to %s %j', async (action, amount) => {
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+      await expect(send(action, amount, { amount: 100, calories: 380 })).rejects.toMatchObject({
+        statusCode: 400
+      })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('still edits an item that was stored without an amount', async () => {
+      await expect(send('update', 0, { calories: 380 })).resolves.toBeTruthy()
+      await expect(send('update', null, { calories: 380 })).resolves.toBeTruthy()
+    })
+
+    it('refuses another food put in place of an item with no portion', async () => {
+      vi.mocked(nutritionRepository.getById).mockResolvedValue({
+        ...baseNutrition(),
+        breakfast: [{ id: 'oats', name: 'Oats', calories: 380 }]
+      } as any)
+
+      await expect(
+        (await getHandler())({
+          params: { id: 'n1' },
+          body: {
+            action: 'update',
+            mealType: 'breakfast',
+            replaced: true,
+            item: { id: 'oats', name: 'Rice', calories: 100, amount: 0 }
+          }
+        } as any)
+      ).rejects.toMatchObject({ statusCode: 400 })
+    })
+  })
+
+  it.each(['fitbit', 'yazio'])(
+    'marks a %s item moved here as corrected (CW-1391)',
+    async (source) => {
+      const nutrition = {
+        ...baseNutrition(),
+        breakfast: [{ id: 'a', name: 'Eggs', source, logged_at: '2026-07-21T07:00:00.000Z' }]
+      }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck)
+        .mockReset()
+        .mockResolvedValue(nutrition as any)
+
+      await (
+        await getHandler()
+      )({
+        params: { id: 'n1' },
+        body: {
+          action: 'update',
+          mealType: 'lunch',
+          item: { id: 'a', name: 'Eggs', logged_at: '2026-07-21T12:00:00.000Z' }
+        }
+      } as any)
+
+      const data = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect((data.lunch as any[])[0]).toMatchObject({
+        [`${source}TimeDerived`]: false,
+        [`${source}MealDerived`]: false
+      })
+    }
+  )
 
   it('scales the stored nutrients for an update that gives only the amount', async () => {
     const nutrition = {
@@ -402,6 +536,64 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
     })
 
+    describe('an add that is sent again after its answer was lost (CW-1428)', () => {
+      const item = { ...eggs, logged_at: '2026-07-21T08:00:00.000Z' }
+      const add = (meals: Record<string, any[]>, body: any = {}) =>
+        patch(meals, { action: 'add', mealType: 'breakfast', item, ...body })
+      const saved = async () => {
+        await add({})
+        const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+        vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+        return JSON.parse(JSON.stringify(data.breakfast))
+      }
+
+      it('succeeds without a second entry', async () => {
+        const breakfast = await saved()
+        await expect(add({ breakfast })).resolves.toMatchObject({ success: true, items: breakfast })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+
+      it('says that the food exists when it was changed in between', async () => {
+        const breakfast = await saved()
+        await expect(
+          add({ breakfast }, { item: { ...item, calories: 500 } })
+        ).rejects.toMatchObject({ statusCode: 409, data: { exists: true } })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+    })
+
+    it('takes a time typed for food whose first send left it to the server', async () => {
+      const stored = { ...eggs, id: 'e', logged_at: '2026-07-21T08:00:00.000Z' }
+      await patch(
+        { breakfast: [stored] },
+        {
+          action: 'update',
+          mealType: 'breakfast',
+          originalMealType: 'breakfast',
+          original: { ...eggs, id: 'e', logged_at: '' },
+          item: { ...eggs, id: 'e', logged_at: '2026-07-21T09:00:00.000Z' }
+        }
+      )
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast[0].logged_at).toBe('2026-07-21T09:00:00.000Z')
+    })
+
+    it('rejects a time for a legacy item that another editor timed since (CW-1460)', async () => {
+      await expect(
+        patch(
+          { breakfast: [{ ...eggs, id: 'e', logged_at: '2026-07-21T08:00:00.000Z' }] },
+          {
+            action: 'update',
+            mealType: 'breakfast',
+            originalMealType: 'breakfast',
+            original: { ...eggs, id: 'e' },
+            item: { ...eggs, id: 'e', logged_at: '2026-07-21T10:00:00.000Z' }
+          }
+        )
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
     it('accepts an unused caller-supplied id', async () => {
       await patch(
         { breakfast: [eggs] },
@@ -634,5 +826,18 @@ describe('PATCH /api/nutrition/:id/items', () => {
         fiber: 2
       })
     })
+  })
+
+  it('gives food added to a past day the time of its meal', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(baseNutrition() as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(baseNutrition() as any)
+    const handler = await getHandler()
+
+    const result: any = await (handler as any)({
+      params: { id: '2026-07-21' },
+      body: { action: 'add', mealType: 'lunch', item: { name: 'Rice', logged_at: '' } }
+    })
+
+    expect(result.items[0].logged_at).toBe('2026-07-21T12:00:00.000Z')
   })
 })

@@ -1,4 +1,10 @@
-import { convertElevation, usesImperialDistance } from '~/utils/metrics'
+import {
+  convertTemperature,
+  convertElevation,
+  LBS_TO_KG,
+  isAbsoluteSkinTemperature,
+  usesImperialDistance
+} from '~/utils/metrics'
 
 /**
  * Conversions between stored values (always metric) and what a miles user reads or types.
@@ -62,6 +68,40 @@ export function elevationInputToMeters(
   return Math.round(value / convertElevation(1, units))
 }
 
+/** How a body measurement is shown and typed: the unit and how many stored units one of it is. */
+export interface BodyUnit {
+  label: string
+  factor: number
+  fahrenheit?: boolean
+}
+
+export function skinTemperatureUnit(temperatureUnits: Units): BodyUnit {
+  return temperatureUnits === 'Fahrenheit'
+    ? { label: '°F', factor: 5 / 9, fahrenheit: true }
+    : { label: '°C', factor: 1 }
+}
+
+export function bodyWeightUnit(weightUnits: string | null | undefined): BodyUnit {
+  return weightUnits === 'Pounds' ? { label: 'lbs', factor: LBS_TO_KG } : { label: 'kg', factor: 1 }
+}
+
+export function bodyLengthUnit(heightUnits: string | null | undefined): BodyUnit {
+  return heightUnits === 'ft/in' ? { label: 'in', factor: 2.54 } : { label: 'cm', factor: 1 }
+}
+
+/** A stored measurement (kilograms, centimetres or degrees Celsius) in the unit that the athlete reads. */
+export function bodyValue(stored: number, unit: BodyUnit): number {
+  if (unit.fahrenheit)
+    return round(stored / unit.factor + (isAbsoluteSkinTemperature(stored) ? 32 : 0), 2)
+  return unit.factor === 1 ? stored : round(stored / unit.factor, 1)
+}
+
+/** What to store for a measurement typed in that unit. */
+export function bodyValueToStored(value: number, unit: BodyUnit): number {
+  const offset = unit.fahrenheit && value >= 59 ? 32 : 0
+  return unit.factor === 1 ? value : round((value - offset) * unit.factor, 2)
+}
+
 /**
  * Chart series carry metres for both distance and height. Heights get their own unit key so
  * they turn into feet and not into miles.
@@ -74,8 +114,13 @@ export function chartUnitForField(unit: string, field: string | null | undefined
 export function localizeChartValue(
   value: number,
   unit: string,
-  units: Units
+  units: Units,
+  weightUnits?: Units
 ): { value: number; unit: string } {
+  if (unit === 'kg' && weightUnits === 'Pounds') {
+    const weight = bodyWeightUnit(weightUnits)
+    return { value: bodyValue(value, weight), unit: weight.label }
+  }
   const imperial = usesImperialDistance(units)
   if (unit === 'elevation') {
     return imperial ? { value: convertElevation(value, units), unit: 'ft' } : { value, unit: 'm' }
@@ -90,8 +135,14 @@ export function localizeStream<T>(
   key: string,
   data: T,
   unit: string,
-  units: Units
+  units: Units,
+  temperatureUnits?: Units
 ): { data: T; unit: string } {
+  if (key === 'temp' && temperatureUnits === 'Fahrenheit') {
+    const convert = (point: unknown) =>
+      typeof point === 'number' ? round(convertTemperature(point, temperatureUnits), 1) : point
+    return { data: (Array.isArray(data) ? data.map(convert) : convert(data)) as T, unit: '°F' }
+  }
   if (!usesImperialDistance(units) || (key !== 'altitude' && key !== 'distance')) {
     return { data, unit }
   }

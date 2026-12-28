@@ -19,6 +19,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       workoutId: string
       workoutTitle: string
@@ -27,17 +29,17 @@
       introLine?: string
       workoutDate?: string
       workoutType?: string
-      durationMinutes?: number
-      distanceValue?: number
+      durationMinutes?: number | string
+      distanceValue?: number | string
       distanceUnitLabel?: string
       elevationGain?: number
       averageCadence?: number
       cadenceUnit?: string
-      averageHr?: number
+      averageHr?: number | string
       maxHr?: number
-      averageWatts?: number
-      normalizedPower?: number
-      tss?: number
+      averageWatts?: number | string
+      normalizedPower?: number | string
+      tss?: number | string
       tss7d?: number
       weeklyTssBaseline28d?: number
       loadContextLabel?: string
@@ -74,7 +76,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -87,7 +89,9 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>{{ previewLine || `${workoutTitle} is synced and ready to review.` }}</EPreview>
+    <EPreview>{{
+      copy?.preview ?? (previewLine || `${workoutTitle} is synced and ready to review.`)
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -169,11 +173,11 @@
               letter-spacing: -0.025em;
             "
           >
-            {{ heroTitle || 'Your workout is synced and ready to review.' }}
+            {{ copy?.heading ?? (heroTitle || 'Your workout is synced and ready to review.') }}
           </EHeading>
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 24px">
-            Hi {{ name || 'Athlete' }},
+            {{ copy?.greeting ?? `Hi ${name || 'Athlete'},` }}
           </EText>
 
           <!-- Unified Coach Synthesis -->
@@ -199,11 +203,14 @@
                 margin: 0 0 12px;
               "
             >
-              Coach's Synthesis
+              {{ copy?.synthesis ?? "Coach's Synthesis" }}
             </EText>
 
             <EText style="font-size: 15px; line-height: 1.7; color: #27272a; margin: 0 0 12px">
-              {{ introLine || `We added your latest workout to your timeline: ${workoutTitle}.` }}
+              {{
+                copy?.intro ??
+                (introLine || `We added your latest workout to your timeline: ${workoutTitle}.`)
+              }}
               <span v-if="quickTakeBody"> {{ quickTakeBody }}</span>
               <span v-if="sportLensBody"> {{ sportLensBody }}</span>
               <span v-if="efficiencyMessage || recoveryMessage">
@@ -249,7 +256,7 @@
                     margin: 0 0 4px;
                   "
                 >
-                  Load
+                  {{ copy?.load ?? 'Load' }}
                 </EText>
                 <EText
                   style="
@@ -277,7 +284,7 @@
                     margin: 0 0 4px;
                   "
                 >
-                  Volume
+                  {{ copy?.volume ?? 'Volume' }}
                 </EText>
                 <EText
                   style="
@@ -290,7 +297,9 @@
                 >
                   <template v-if="durationMinutes">
                     {{ durationMinutes }}
-                    <span style="font-size: 12px; font-weight: 500; color: #71717a">min</span>
+                    <span style="font-size: 12px; font-weight: 500; color: #71717a">{{
+                      copy?.minutes ?? 'min'
+                    }}</span>
                   </template>
                   <template v-else-if="distanceValue">
                     {{ distanceValue }}
@@ -314,7 +323,7 @@
                     margin: 0 0 4px;
                   "
                 >
-                  Output
+                  {{ copy?.output ?? 'Output' }}
                 </EText>
                 <EText
                   style="
@@ -331,7 +340,9 @@
                   </template>
                   <template v-else-if="averageWatts">
                     {{ averageWatts }}
-                    <span style="font-size: 12px; font-weight: 500; color: #71717a">W Avg</span>
+                    <span style="font-size: 12px; font-weight: 500; color: #71717a">{{
+                      copy?.averagePower ?? 'W Avg'
+                    }}</span>
                   </template>
                   <template v-else-if="averageHr">
                     {{ averageHr }}
@@ -361,7 +372,7 @@
                 width: auto;
               "
             >
-              {{ ctaLabel || 'View Full Analysis & Splits' }}
+              {{ copy?.action ?? (ctaLabel || 'View Full Analysis & Splits') }}
             </EButton>
           </div>
 
@@ -374,7 +385,10 @@
               text-align: center;
             "
           >
-            {{ nextStepMessage || 'See how this session impacted your Fitness vs Fatigue trend.' }}
+            {{
+              copy?.next ??
+              (nextStepMessage || 'See how this session impacted your Fitness vs Fatigue trend.')
+            }}
           </EText>
 
           <EContainer
@@ -397,7 +411,7 @@
                 margin: 0 0 10px;
               "
             >
-              Stream Insights
+              {{ copy?.insights ?? 'Stream Insights' }}
             </EText>
 
             <EText
@@ -443,10 +457,13 @@
                   letter-spacing: -0.01em;
                 "
               >
-                Proud of this activity?
+                {{ copy?.shareTitle ?? 'Proud of this activity?' }}
               </EText>
               <EText style="font-size: 14px; line-height: 1.5; color: #64748b; margin: 0 0 16px">
-                Share your effort and your coach's insights with your friends.
+                {{
+                  copy?.shareText ??
+                  "Share your effort and your coach's insights with your friends."
+                }}
               </EText>
               <EButton
                 :href="shareUrl"
@@ -464,7 +481,7 @@
                   margin-bottom: 8px;
                 "
               >
-                Share This Workout
+                {{ copy?.share ?? 'Share This Workout' }}
               </EButton>
               <EButton
                 v-if="chatUrl"
@@ -482,7 +499,7 @@
                   margin-left: 8px;
                 "
               >
-                Chat with Coach
+                {{ copy?.chat ?? 'Chat with Coach' }}
               </EButton>
             </EContainer>
           </template>
@@ -496,19 +513,19 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0 0 16px">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? 'AI-powered endurance coaching that adapts to you.' }}
           </EText>
           <EText style="font-size: 12px; color: #a1a1aa; line-height: 1.6; margin: 0">
-            You're receiving this because you registered at Coach Watts.
+            {{ copy?.registered ?? "You're receiving this because you registered at Coach Watts." }}
             <br />
-            You can
+            {{ copy?.before ?? 'You can' }}
             <ELink
               :href="unsubscribeUrl || siteUrl + '/profile/settings?tab=communication'"
               style="color: #00c16a; text-decoration: underline"
             >
-              manage your email preferences
+              {{ copy?.preferences ?? 'manage your email preferences' }}
             </ELink>
-            at any time.
+            {{ copy?.after ?? 'at any time.' }}
           </EText>
         </ESection>
       </EContainer>

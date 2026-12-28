@@ -1,9 +1,17 @@
 import { z } from 'zod'
+import type { Workout } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { noteText } from '../../../shared/analysis-status'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
+import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-workout-linking'
+import { hasEditedTss } from '../../utils/workout-edits'
+import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
+import { editWorkout } from '../../utils/services/workoutEditService'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -19,8 +27,10 @@ defineRouteMeta({
             type: 'object',
             required: ['title', 'date', 'durationSec'],
             properties: {
+              clientId: { type: 'string', format: 'uuid' },
               title: { type: 'string' },
               description: { type: 'string' },
+              notes: { type: 'string', description: "The athlete's own notes on the workout" },
               type: { type: 'string' },
               date: {
                 type: 'string',
@@ -30,7 +40,17 @@ defineRouteMeta({
               distanceMeters: { type: 'number' },
               tss: { type: 'number' },
               rpe: { type: 'integer' },
-              plannedWorkoutId: { type: 'string' }
+              plannedWorkoutId: { type: 'string' },
+              entryId: {
+                type: 'string',
+                description:
+                  'Chosen by the client for one entry. Sending the entry again with the same id returns the saved workout.'
+              },
+              isCorrection: {
+                type: 'boolean',
+                description:
+                  'The entry was sent before with other values. A workout saved with the same id gets the new ones.'
+              }
             }
           }
         }
@@ -64,6 +84,27 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
   const body = await readBody(event)
 
+  const id = z.string().uuid().optional().safeParse(body.clientId)
+  if (!id.success) throw createError({ statusCode: 400, message: 'clientId must be a UUID' })
+  const { entryId } = body
+  if (entryId && !(typeof entryId === 'string' && /^[\w-]{1,64}$/.test(entryId))) {
+    throw createError({ statusCode: 400, message: 'Invalid entry ID' })
+  }
+  // The web form sends `entryId`, the mobile app `clientId`.
+  const externalId = id.data
+    ? 'manual-client-' + id.data.toLowerCase()
+    : entryId
+      ? `manual-${entryId}`
+      : undefined
+  const replay = () =>
+    externalId
+      ? prisma.workout.findUnique({
+          where: { userId_source_externalId: { userId, source: 'manual', externalId } }
+        })
+      : null
+  const existing = await replay()
+  const isCorrection = body.isCorrection === true
+  if (existing && !isCorrection) return { success: true, workout: existing }
   // Validate required fields
   if (!body.title || !body.date || !body.durationSec) {
     throw createError({
@@ -71,6 +112,37 @@ export default defineEventHandler(async (event) => {
       message: 'Title, date, and duration are required'
     })
   }
+
+  // An entered 0 is a load of 0, not a missing one.
+  const enteredNumber = (value: unknown) =>
+    value === undefined || value === null || value === '' ? null : Number(value)
+  // Without `||`, which would also hide what is not a number.
+  const nonZero = (value: number | null) => (value === 0 ? null : value)
+  const durationSec = Math.trunc(Number(body.durationSec))
+  const distanceMeters = nonZero(enteredNumber(body.distanceMeters))
+  const tss = enteredNumber(body.tss)
+  const rpe = nonZero(enteredNumber(body.rpe))
+  const valueError = workoutValueError({
+    type: body.type,
+    durationSec,
+    distanceMeters,
+    tss,
+    rpe
+  })
+  if (valueError) throw createError({ statusCode: 400, message: valueError })
+
+  const timezone = await getUserTimezone(userId)
+  const date = parseWorkoutInstant(String(body.date), timezone)
+  if (Number.isNaN(date.getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  if (isFutureWorkoutDay(date, timezone)) {
+    throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
+  }
+
+  const knownTimezone = body.plannedWorkoutId ? await getKnownTimezone(userId, timezone) : null
+  const checkPlan = (plan: { date: Date }) =>
+    assertLoggedOnPlanDay({ date, entered: String(body.date) }, plan, knownTimezone)
 
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
@@ -80,7 +152,7 @@ export default defineEventHandler(async (event) => {
         id: body.plannedWorkoutId,
         userId
       },
-      select: { id: true }
+      select: { id: true, date: true }
     })
 
     if (!plannedWorkout) {
@@ -89,26 +161,68 @@ export default defineEventHandler(async (event) => {
         message: 'Planned workout not found'
       })
     }
+    assertNotOnFutureDay(plannedWorkout, timezone)
+    checkPlan(plannedWorkout)
+  }
+
+  const correct = (saved: Workout) => {
+    const storedRpe = rpe && Math.trunc(rpe)
+    const notes = body.notes || null
+    return editWorkout(
+      userId,
+      saved,
+      {
+        title: body.title,
+        type: body.type || 'Activity',
+        date,
+        description: body.description,
+        durationSec,
+        distanceMeters,
+        // Without an entered load, one that we estimated stays.
+        ...((tss !== null || hasEditedTss(saved)) && { tss })
+      },
+      {
+        ...(storedRpe !== saved.rpe && {
+          rpe: storedRpe,
+          sessionRpe: getSessionRpe(storedRpe, durationSec)
+        }),
+        ...(notes !== saved.notes && {
+          notes,
+          ...(noteText(notes) !== noteText(saved.notes) && { notesUpdatedAt: new Date() })
+        })
+      },
+      undefined,
+      { isLoadEntered: tss !== null }
+    )
   }
 
   try {
     // Create a manual workout entry
-    const workout = await workoutRepository.create({
+    const data = {
       userId,
-      externalId: `manual-${Date.now()}`, // Unique ID for manual entries
+      // Unique ID for manual entries
+      externalId: externalId ?? `manual-${randomUUID()}`,
       source: 'manual',
       title: body.title,
       description: body.description || null,
+      ...(body.notes ? { notes: body.notes, notesUpdatedAt: new Date() } : {}),
       type: body.type || 'Activity',
-      date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
-      durationSec: parseInt(body.durationSec),
-      distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
-      // An entered 0 is a load of 0, not a missing one.
-      tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
-      rpe: body.rpe ? parseInt(body.rpe) : null,
-      sessionRpe: getSessionRpe(body.rpe ? parseInt(body.rpe) : null, parseInt(body.durationSec)),
+      date,
+      durationSec,
+      distanceMeters,
+      tss,
+      rpe: rpe && Math.trunc(rpe),
+      sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
-    })
+    }
+    const create = () => workoutRepository.create(data, { completePlanned: true, checkPlan })
+    const workout = existing
+      ? await correct(existing)
+      : await create().catch(async (error: any) => {
+          const winner = error?.code === 'P2002' && isCorrection ? await replay() : null
+          if (!winner) throw error
+          return correct(winner)
+        })
 
     // Calculate CTL/ATL for the new workout
     try {
@@ -118,20 +232,6 @@ export default defineEventHandler(async (event) => {
     } catch (error) {
       console.error('Error calculating workout stress metrics:', error)
       // Don't fail the request if stress calculation fails
-    }
-
-    // If linked to a planned workout, mark it as completed
-    if (body.plannedWorkoutId) {
-      await prisma.plannedWorkout.update({
-        where: {
-          id: body.plannedWorkoutId,
-          userId
-        },
-        data: {
-          completed: true,
-          completionStatus: 'COMPLETED'
-        }
-      })
     }
 
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.
@@ -148,6 +248,11 @@ export default defineEventHandler(async (event) => {
       workout
     }
   } catch (error: any) {
+    if (error?.code === 'P2002' && externalId) {
+      const winner = await replay()
+      if (winner) return { success: true, workout: winner }
+    }
+    if (error?.statusCode) throw error
     console.error('Error creating manual workout:', error)
     throw createError({
       statusCode: 500,

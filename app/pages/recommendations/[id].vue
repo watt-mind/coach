@@ -21,7 +21,9 @@
               <span class="hidden sm:inline">{{ t('detail_chat_about') }}</span>
               <span class="sm:hidden">{{ t('detail_chat') }}</span>
             </UButton>
+            <!-- Only active recommendations are in focus -->
             <UButton
+              v-if="rec.status === 'ACTIVE' || rec.isPinned"
               :aria-label="
                 rec.isPinned
                   ? $t({ key: 'a11y_unpin', ns: 'common' })
@@ -126,6 +128,8 @@
                     <AiFeedback
                       v-if="rec.llmUsageId"
                       :llm-usage-id="rec.llmUsageId"
+                      :initial-feedback="rec.feedback"
+                      :initial-feedback-text="rec.feedbackText"
                       class="ml-auto"
                     />
                   </div>
@@ -244,7 +248,11 @@
                     v-if="rec.implementationGuide.llmUsageId"
                     class="flex justify-end px-1 pt-2 border-t border-default"
                   >
-                    <AiFeedback :llm-usage-id="rec.implementationGuide.llmUsageId" />
+                    <AiFeedback
+                      :llm-usage-id="rec.implementationGuide.llmUsageId"
+                      :initial-feedback="rec.implementationGuide.feedback"
+                      :initial-feedback-text="rec.implementationGuide.feedbackText"
+                    />
                   </div>
                 </div>
               </div>
@@ -309,6 +317,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   definePageMeta({
     middleware: 'auth'
@@ -371,14 +380,92 @@
   const generatingGuide = ref(false)
 
   const guidePoll = useComponentInterval()
+  const GUIDE_POLL_MS = 2000
+  // The job may take 5 minutes, and may have to wait for others first.
+  const GUIDE_WAIT_MS = 10 * 60_000
+
+  async function showGuideOutcome(run: any, updatedRec: any, startedFrom: string) {
+    const reason = run?.output?.reason
+    const isFailed =
+      GENERATION_FAILURE_STATUSES.includes(run?.status) ||
+      generationOutcome(run?.output) === 'failed'
+
+    if (reason === 'QUOTA_EXCEEDED') {
+      await showQuotaPaywall({
+        operation: 'generate_implementation_guide',
+        reason: 'quota_exceeded'
+      })
+      return
+    }
+
+    if (!isFailed && updatedRec.implementationGuide) {
+      toast.add({ title: t.value('detail_toast_ready'), color: 'success' })
+    } else if (reason === 'RECOMMENDATION_CHANGED' || updatedRec.generatedAt !== startedFrom) {
+      toast.add({
+        title: t.value('detail_toast_guide_changed_title'),
+        description: t.value('detail_toast_guide_changed_description'),
+        color: 'warning'
+      })
+    } else {
+      toast.add({
+        title: t.value('detail_toast_guide_failed_title'),
+        description: t.value('detail_toast_guide_failed_description'),
+        color: 'error'
+      })
+    }
+  }
+
+  function followGuide(jobId: string, startedFrom: string) {
+    const giveUpAt = Date.now() + GUIDE_WAIT_MS
+    let isDone = false
+    guidePoll.start(async () => {
+      let run: any
+      let updatedRec: any
+      try {
+        run = await ($fetch as any)(`/api/runs/${encodeURIComponent(jobId)}`)
+      } catch (e: any) {
+        // The run has ended and its result was cleared: the recommendation tells how it went
+        if ((e?.statusCode ?? e?.status) === 404) run = { status: 'COMPLETED' }
+      }
+      if (run?.status === 'COMPLETED' || GENERATION_FAILURE_STATUSES.includes(run?.status)) {
+        try {
+          updatedRec = await ($fetch as any)(`/api/recommendations/${recId.value}`)
+        } catch (e) {
+          console.error('Failed to load the action plan, trying again', e)
+        }
+      }
+      // A slower answer to an earlier poll
+      if (isDone || guidePoll.isDisposed()) return
+
+      if (updatedRec) {
+        isDone = true
+        guidePoll.stop()
+        // In place: a refresh would show the page as loading
+        rec.value = updatedRec
+        generatingGuide.value = false
+        await showGuideOutcome(run, updatedRec, startedFrom)
+      } else if (Date.now() >= giveUpAt) {
+        isDone = true
+        guidePoll.stop()
+        generatingGuide.value = false
+        toast.add({
+          title: t.value('detail_toast_timeout_title'),
+          description: t.value('detail_toast_timeout_description'),
+          color: 'warning'
+        })
+      }
+    }, GUIDE_POLL_MS)
+  }
 
   async function generateGuide() {
     guidePoll.stop()
     generatingGuide.value = true
     try {
-      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}/guide`, {
-        method: 'POST'
-      })
+      const startedFrom = rec.value?.generatedAt
+      const { jobId } = await $fetch<any, string & {}>(
+        `/api/recommendations/${recId.value}/guide`,
+        { method: 'POST' }
+      )
       // The page may have been left while the request was running
       if (guidePoll.isDisposed()) return
 
@@ -388,41 +475,7 @@
         color: 'info',
         icon: 'i-ph-sparkle-bold'
       })
-
-      // Poll for result
-      let attempts = 0
-      const maxAttempts = 30 // 60s
-      const giveUp = () => {
-        guidePoll.stop()
-        generatingGuide.value = false
-        toast.add({
-          title: t.value('detail_toast_timeout_title'),
-          description: t.value('detail_toast_timeout_description'),
-          color: 'warning'
-        })
-      }
-      guidePoll.start(async () => {
-        attempts++
-        try {
-          // Silent background refresh
-          const updatedRec = await ($fetch as any)(`/api/recommendations/${recId.value}`)
-          if (guidePoll.isDisposed()) return
-          if (rec.value) {
-            rec.value = updatedRec
-          }
-
-          if (updatedRec?.implementationGuide) {
-            guidePoll.stop()
-            generatingGuide.value = false
-            toast.add({ title: t.value('detail_toast_ready'), color: 'success' })
-          } else if (attempts >= maxAttempts) {
-            giveUp()
-          }
-        } catch (e) {
-          console.error('Polling error', e)
-          if (!guidePoll.isDisposed() && attempts >= maxAttempts) giveUp()
-        }
-      }, 2000)
+      followGuide(jobId, startedFrom)
     } catch (error: any) {
       generatingGuide.value = false
       if ((error?.statusCode ?? error?.status) === 429) {
@@ -479,10 +532,7 @@
 
       await $fetch<any, string & {}>(`/api/recommendations/${recId.value}`, {
         method: 'PATCH',
-        body: {
-          status,
-          ...(status === 'COMPLETED' ? { generatedAt: rec.value.generatedAt } : {})
-        }
+        body: { status, generatedAt: rec.value.generatedAt }
       })
 
       toast.add({ title: t.value('detail_toast_status_updated'), color: 'success' })

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const findUnique = vi.hoisted(() => vi.fn())
+const findMany = vi.hoisted(() => vi.fn())
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: { bodyMeasurementEntry: { findMany } }
+}))
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
@@ -33,5 +37,27 @@ describe("today's metrics", () => {
     expect(await handler({})).toEqual({ id: 'w1', readiness: null })
     findUnique.mockResolvedValueOnce(null)
     expect(await handler({})).toBeNull()
+  })
+})
+
+describe("today's weight", () => {
+  it('is gone once its reading was deleted in Measurements', async () => {
+    const date = new Date('2026-11-08T00:00:00Z')
+    findMany
+      .mockResolvedValueOnce([
+        {
+          id: 'm1',
+          metricKey: 'weight',
+          value: 80,
+          recordedAt: date,
+          source: 'withings',
+          sourceRefId: 'w1',
+          isDeleted: true
+        }
+      ])
+      .mockResolvedValueOnce([])
+    findUnique.mockResolvedValueOnce({ id: 'w1', date, weight: 80, readiness: null })
+
+    expect(await handler({})).toMatchObject({ weight: null })
   })
 })

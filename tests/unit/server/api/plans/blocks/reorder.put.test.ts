@@ -18,6 +18,9 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))
@@ -25,6 +28,7 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(async () => []),
     $executeRaw: vi.fn()
   }
 }))
@@ -43,9 +47,13 @@ vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', (
   }
 }))
 
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => []),
-  queueMovedPlannedWorkouts: vi.fn()
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn()
 }))
 
 vi.mock('../../../../../../server/utils/date', () => ({
@@ -138,6 +146,10 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     } as any)
 
     expect(result).toEqual({ success: true })
+    // The athlete and the plan are locked before anything is read or changed.
+    const locks = vi.mocked(prisma.$queryRaw).mock.calls.map(([sql]) => String(sql))
+    expect(locks[0]).toContain('"User"')
+    expect(locks[1]).toContain('FOR UPDATE')
     expect(trainingBlockRepository.updateMany).toHaveBeenCalledWith(
       { id: 'block-attacker-b', trainingPlanId: 'plan-attacker' },
       { order: 0 },
@@ -161,7 +173,9 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     const a = block('block-attacker-a', '2026-01-05T00:00:00.000Z')
     const b = block('block-attacker-b', '2026-01-19T00:00:00.000Z')
     const tx = {
+      $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(),
+      event: { findMany: vi.fn(async () => []) },
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) => {
           const weekId = where.trainingWeekId.in[0]
@@ -246,7 +260,9 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       weeks: [{ id: `week-${id}` }]
     })
     const tx = {
+      $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(),
+      event: { findMany: vi.fn(async () => []) },
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) =>
           where.trainingWeekId.in[0] === 'week-block-attacker-b'

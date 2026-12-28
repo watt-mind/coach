@@ -8,7 +8,7 @@
     :title="t('join_unavailable_title')"
     :text="(error?.data as { message?: string } | undefined)?.message || t('join_unavailable_desc')"
   >
-    <UButton to="/join" size="xl" class="public-action" :label="t('join_enter_code')" />
+    <UButton :to="localePath('/')" size="xl" class="public-action" :label="t('go_home')" />
   </PublicPageMissing>
 
   <CoachJoinPage
@@ -17,16 +17,20 @@
     :join-page="joinExperience.joinPage"
     :proof="joinExperience.proof"
     :active-invite-available="joinExperience.activeInviteAvailable"
+    :is-own-page="Boolean(joinPayload?.viewer?.isOwner)"
+    :is-connected="Boolean(joinPayload?.viewer?.isConnected)"
     :session="session"
     :joining="joining"
     :signup-url="signupUrl"
     :login-url="loginUrl"
     @join="acceptJoin"
+    @log-in="rememberInvite"
   />
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { rememberPendingJoin } from '~/utils/pending-join'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
   import PublicPageMissing from '~/components/public/PublicPageMissing.vue'
 
@@ -74,9 +78,11 @@
 
   type CoachJoinResponse = {
     join: CoachJoinExperience
+    viewer?: { isOwner: boolean; isConnected: boolean }
   }
 
   const { t } = useTranslate('public-coach')
+  const localePath = useLocalePath()
   const route = useRoute()
   // Forwards the session cookie on the server render, so owners get their own page.
   const requestFetch = useRequestFetch()
@@ -127,8 +133,13 @@
   const signupUrl = computed(() => `/join?callbackUrl=${encodeURIComponent(callbackPath.value)}`)
   const loginUrl = computed(() => `/login?callbackUrl=${encodeURIComponent(callbackPath.value)}`)
 
+  function rememberInvite() {
+    if (inviteCode.value) rememberPendingJoin(inviteCode.value)
+  }
+
   async function acceptJoin() {
     if (!session.value) {
+      rememberInvite()
       await navigateTo(signupUrl.value)
       return
     }

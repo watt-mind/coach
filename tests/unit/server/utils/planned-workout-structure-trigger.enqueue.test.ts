@@ -8,6 +8,7 @@ import {
 import {
   beginStructureGenerationRun,
   attachTriggerRunId,
+  isRestartOutdated,
   markStructureGenerationRunFailed
 } from '../../../../server/utils/structure-generation-run'
 import { publishTaskRunStartedEvent } from '../../../../server/utils/task-run-events'
@@ -19,6 +20,8 @@ vi.mock('../../../../server/utils/db', () => ({ prisma: { llmUsage: usage } }))
 vi.mock('../../../../server/utils/structure-generation-run', () => ({
   beginStructureGenerationRun: vi.fn(),
   attachTriggerRunId: vi.fn(),
+  isRestartOutdated: vi.fn(async () => false),
+  IS_RESTART_KEY: 'isRestart',
   markStructureGenerationRunFailed: vi.fn()
 }))
 
@@ -113,6 +116,7 @@ describe('planned workout structure trigger enqueue failures', () => {
 
 describe('restartStructureGeneration', () => {
   const run = {
+    id: 'db-run-1',
     mode: 'generate',
     source: 'block',
     requestSnapshot: { targetingOverride: { primary: 'power' }, generatorOverride: 'legacy_json' },
@@ -120,7 +124,13 @@ describe('restartStructureGeneration', () => {
     createdAt: new Date()
   }
   const restart = (keepOverrides: boolean) =>
-    restartStructureGeneration({ userId: 'u1', plannedWorkoutId: 'pw-1', run, keepOverrides })
+    restartStructureGeneration({
+      userId: 'u1',
+      plannedWorkoutId: 'pw-1',
+      run,
+      keepOverrides,
+      structureRevision: 2
+    })
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -148,8 +158,22 @@ describe('restartStructureGeneration', () => {
     expect(vi.mocked(beginStructureGenerationRun).mock.calls[0]![0]).toMatchObject({
       reserveQuota: true,
       source: 'block',
-      requestSnapshot: run.requestSnapshot
+      requestSnapshot: run.requestSnapshot,
+      restartOf: { runId: 'db-run-1', structureRevision: 2 }
     })
+  })
+
+  it('leaves a newer generation and its allowance alone (CW-1476)', async () => {
+    vi.mocked(isRestartOutdated).mockResolvedValueOnce(true)
+    await restart(true)
+    expect(usage.findFirst).not.toHaveBeenCalled()
+    expect(beginStructureGenerationRun).not.toHaveBeenCalled()
+
+    // The newer one began after the first look.
+    vi.mocked(beginStructureGenerationRun).mockResolvedValueOnce(null as any)
+    await restart(true)
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(markStructureGenerationRunFailed).not.toHaveBeenCalledWith(null, expect.anything())
   })
 
   it('drops the overrides of another sport and never fails the edit', async () => {

@@ -92,11 +92,7 @@ export default defineEventHandler(async (event) => {
   })
 
   // 4. Delete Reports (excluding ATHLETE_PROFILE)
-  const reportsDelete = await reportRepository.deleteMany(userId, [
-    'WEEKLY_ANALYSIS',
-    'RACE_PREP',
-    'DAILY_SUGGESTION'
-  ])
+  const reportsDelete = await reportRepository.deleteNonProfileReports(userId)
 
   // 5. Delete Score Trend Explanations
   const scoreTrendsDelete = await scoreTrendExplanationRepository.deleteMany(userId)

@@ -107,18 +107,22 @@
     replaceFutureWorkouts.value = false
   })
 
+  // Trying again after a lost answer sends the same id, so the plan is not started twice.
+  const startOnce = createRepeatable()
+
   async function confirmUsePlan() {
-    if (!props.plan?.id) return
+    const planId = props.plan?.id
+    if (!planId) return
 
     isApplyingPlan.value = true
     try {
       if (selectedTargetUserId.value === 'self') {
-        await $fetch<any, string & {}>(`/api/plans/${props.plan.id}/activate`, {
-          method: 'POST',
-          body: {
-            startDate: startDate.value
-          }
-        })
+        await startOnce(`${planId} ${startDate.value}`, (activationId) =>
+          $fetch<any, string & {}>(`/api/plans/${planId}/activate`, {
+            method: 'POST',
+            body: { startDate: startDate.value, activationId }
+          })
+        )
 
         toast.add({
           title: t.value('overview_plan_activated'),
@@ -130,16 +134,18 @@
         return
       }
 
-      const response: any = await $fetch<any, string & {}>(
-        `/api/library/plans/${props.plan.id}/apply`,
-        {
-          method: 'POST',
-          body: {
-            startDate: startDate.value,
-            athleteId: selectedTargetUserId.value,
-            replaceFutureWorkouts: replaceFutureWorkouts.value
-          }
-        }
+      const body = {
+        startDate: startDate.value,
+        athleteId: selectedTargetUserId.value,
+        replaceFutureWorkouts: replaceFutureWorkouts.value
+      }
+      const response: any = await startOnce(
+        [planId, ...Object.values(body)].join(' '),
+        (activationId) =>
+          $fetch<any, string & {}>(`/api/library/plans/${planId}/apply`, {
+            method: 'POST',
+            body: { ...body, activationId }
+          })
       )
 
       toast.add({
@@ -149,7 +155,9 @@
               added: response.createdCount,
               removed: response.deletedCount
             })
-          : t.value('overview_applied_added', { added: response.createdCount }),
+          : response.createdCount
+            ? t.value('overview_applied_added', { added: response.createdCount })
+            : undefined, // The plan has only notes
         color: 'success'
       })
 

@@ -161,10 +161,8 @@
       .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || a.order - b.order)
   }
 
-  const saveSettings = useDebounceFn(async () => {
-    if (!items.value.length) return
-
-    const nextSettings = items.value.reduce(
+  function toSettings() {
+    return items.value.reduce(
       (acc, section, index) => {
         acc[section.key] = {
           visible: section.locked ? true : section.visible,
@@ -174,10 +172,18 @@
       },
       {} as Record<string, WorkoutSectionState>
     )
+  }
 
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+  // Filling the list is no change to save, so only what differs from it is sent
+  let saved = ''
+
+  const saveSettings = useDebounceFn(async () => {
+    if (!items.value.length) return
+
+    const nextSettings = toSettings()
+    if (JSON.stringify(nextSettings) === saved) return
+    saved = JSON.stringify(nextSettings)
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       [props.settingsKey]: nextSettings
     })
   }, 400)
@@ -185,7 +191,9 @@
   watch(
     () => isOpen.value,
     (open) => {
-      if (open) hydrateItems()
+      if (!open) return
+      hydrateItems()
+      saved = JSON.stringify(toSettings())
     }
   )
 

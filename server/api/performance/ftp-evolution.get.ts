@@ -1,10 +1,29 @@
-import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { calendarDaysBetween } from '../../../shared/event-dates'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import {
+  formatDateUTC,
+  getEndOfDayUTC,
+  getStartOfDaysAgoUTC,
+  getStartOfLocalDateUTC,
+  getStartOfYearUTC,
+  getTimestampDateKey,
+  getUserLocalDate,
+  getUserTimezone
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { calculateBestPowers } from '../../utils/analytics/best-power'
+import { findWorkoutFtp, usesGeneralFtp } from '../../utils/workout-ftp'
+import {
+  getBestPowersByWorkout,
+  POWER_CURVE_DURATIONS
+} from '../../utils/analytics/workout-best-powers'
+import { shiftCalendarMonth } from '../../../shared/calendar-month'
+import { sportTypeFilter } from '../../../shared/sport-family'
+
+const IDX_20M = POWER_CURVE_DURATIONS.indexOf(1200)
+const IDX_30M = POWER_CURVE_DURATIONS.indexOf(1800)
+const IDX_60M = POWER_CURVE_DURATIONS.indexOf(3600)
 
 const FTP_FRESHNESS_THRESHOLDS = {
   fresh: 30,
@@ -15,29 +34,6 @@ const FTP_VALIDATION_PCT = 0.97
 
 type FtpFreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
 
-function buildSportTypeWhere(sport?: string) {
-  if (!sport) return undefined
-
-  const cyclingTypes = ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide', 'EBikeRide']
-  const runningTypes = ['Run', 'VirtualRun', 'TrailRun']
-
-  if (cyclingTypes.includes(sport)) {
-    return { in: cyclingTypes }
-  }
-
-  if (runningTypes.includes(sport)) {
-    return { in: runningTypes }
-  }
-
-  return sport
-}
-
-function getDaysSince(date: Date | null, now: Date): number | null {
-  if (!date) return null
-  const msInDay = 24 * 60 * 60 * 1000
-  return Math.floor((now.getTime() - date.getTime()) / msInDay)
-}
-
 function getFreshnessState(daysSince: number | null): FtpFreshnessState {
   if (daysSince === null) return 'unknown'
   if (daysSince <= FTP_FRESHNESS_THRESHOLDS.fresh) return 'fresh'
@@ -45,12 +41,12 @@ function getFreshnessState(daysSince: number | null): FtpFreshnessState {
   return 'stale'
 }
 
-function getMonthKey(date: Date): string {
-  return date.toISOString().slice(0, 7)
-}
-
-function getMonthLabel(date: Date): string {
-  return date.toLocaleString('en-US', { month: 'short', year: 'numeric' })
+function getMonthLabel(monthKey: string): string {
+  return new Date(`${monthKey}-01T00:00:00Z`).toLocaleString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC'
+  })
 }
 
 defineRouteMeta({
@@ -63,6 +59,12 @@ defineRouteMeta({
         name: 'months',
         in: 'query',
         schema: { type: ['integer', 'string'], default: 12 }
+      },
+      {
+        name: 'days',
+        in: 'query',
+        description: 'Last days to cover, today included. Takes the place of months.',
+        schema: { type: 'integer' }
       },
       {
         name: 'sport',
@@ -89,6 +91,8 @@ defineRouteMeta({
                     type: 'object',
                     properties: {
                       date: { type: 'string', format: 'date-time' },
+                      day: { type: 'string', format: 'date' },
+                      monthKey: { type: 'string' },
                       month: { type: 'string' },
                       ftp: { type: 'integer' },
                       title: { type: 'string' }
@@ -101,6 +105,7 @@ defineRouteMeta({
                     currentFTP: { type: 'integer', nullable: true },
                     startingFTP: { type: 'integer', nullable: true },
                     peakFTP: { type: 'integer', nullable: true },
+                    floorFTP: { type: 'integer', nullable: true },
                     improvement: { type: 'number', nullable: true },
                     dataPoints: { type: 'integer' }
                   }
@@ -121,21 +126,31 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const userId = user.id
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
+  const includeEstimates = query.includeEstimates !== 'false' && query.includeEstimates !== '0'
   const tags = parseTagQueryParam(query.tags)
-  const sportTypeWhere = buildSportTypeWhere(sport)
+  const timezone = (user as any).timezone || (await getUserTimezone(userId))
+  const getDayKey = (date: Date) => getTimestampDateKey(date, timezone)
+  const getMonthKey = (date: Date) => getDayKey(date).slice(0, 7)
 
   // Calculate date range
   const endDate = new Date()
-  let startDate = new Date()
+  const today = getDayKey(endDate)
+  const getDaysSince = (date: Date | null) =>
+    date ? Math.max(0, calendarDaysBetween(getDayKey(date), today)) : null
+  let startDate: Date
 
-  if (query.months === 'YTD') {
-    const timezone = await getUserTimezone(userId)
+  const days = parseInt(query.days as string)
+
+  if (days > 0) {
+    startDate = getStartOfDaysAgoUTC(timezone, days - 1)
+  } else if (query.months === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
-  } else if (query.months === '3650' || query.months === '730' || query.months === 'ALL') {
-    startDate.setFullYear(startDate.getFullYear() - 10)
+  } else if (query.months === '3650' || query.months === 'ALL') {
+    startDate = new Date(0)
   } else {
-    const months = parseInt(query.months as string) || 12
-    startDate.setMonth(startDate.getMonth() - months)
+    const months = query.months === '730' ? 120 : parseInt(query.months as string) || 12
+    const first = shiftCalendarMonth(getUserLocalDate(timezone, endDate), -months)
+    startDate = getStartOfLocalDateUTC(timezone, formatDateUTC(first))
   }
 
   const ftpValidationLookbackStart = new Date(endDate)
@@ -143,20 +158,24 @@ export default defineEventHandler(async (event) => {
 
   // Single lean query covering both the requested evolution range and the 365-day freshness window.
   const unionStartDate =
-    startDate < ftpValidationLookbackStart ? startDate : ftpValidationLookbackStart
+    includeEstimates && ftpValidationLookbackStart < startDate
+      ? ftpValidationLookbackStart
+      : startDate
 
-  const unionWorkouts = (await workoutRepository.getForUser(user.id, {
+  const foundWorkouts = (await workoutRepository.getForUser(user.id, {
     startDate: unionStartDate,
-    endDate,
+    // A workout entered without a time sits at noon of its day, also before noon.
+    endDate: getEndOfDayUTC(timezone, endDate),
     tags,
     includeDuplicates: false,
-    where: sport ? { type: sportTypeWhere } : undefined,
+    where: sportTypeFilter(sport),
     select: {
       id: true,
       date: true,
       title: true,
       type: true,
       ftp: true,
+      source: true,
       durationSec: true,
       elapsedTimeSec: true,
       normalizedPower: true,
@@ -166,19 +185,32 @@ export default defineEventHandler(async (event) => {
       date: 'asc'
     }
   })) as any[]
+  // The chart shows the FTP for cycling. Runs with power have a threshold of their own.
+  const unionWorkouts = sport
+    ? foundWorkouts
+    : foundWorkouts.filter((workout) => usesGeneralFtp(workout.type))
 
   const periodWorkouts = unionWorkouts.filter((workout) => new Date(workout.date) >= startDate)
+
+  // A sport other than cycling has its own threshold or none. Only Intervals.icu stores that one
+  // with the workout; elsewhere it can be the cycling FTP of an earlier calculation.
+  const ofGeneralFtp = !sport || usesGeneralFtp(sport)
+  const profileFtp = ofGeneralFtp
+    ? (user.ftp ?? null)
+    : await findWorkoutFtp(userId, { type: sport, date: endDate, source: '', ftp: null })
 
   // Reconstruct history
   // We combine current FTP (most authoritative for "now") with historical snapshots
 
   const ftpByMonth = new Map<string, { date: Date; ftp: number; title: string }>()
 
-  // 1. Process historical data points
-  periodWorkouts.forEach((workout) => {
-    if (!workout.ftp) return
+  const snapshots = periodWorkouts.filter(
+    (workout) => workout.ftp && (ofGeneralFtp || workout.source === 'intervals')
+  )
 
-    const monthKey = new Date(workout.date).toISOString().slice(0, 7) // YYYY-MM
+  // 1. Process historical data points
+  snapshots.forEach((workout) => {
+    const monthKey = getMonthKey(new Date(workout.date))
     const existing = ftpByMonth.get(monthKey)
 
     // Keep the most recent FTP value for each month
@@ -193,61 +225,91 @@ export default defineEventHandler(async (event) => {
 
   // 2. Add "Current" state if not covered by recent workout
   // This handles the case where user manually updated FTP in settings but hasn't done a workout yet with it
-  if (user.ftp) {
-    const currentMonthKey = new Date().toISOString().slice(0, 7)
+  if (profileFtp) {
+    const currentMonthKey = getMonthKey(new Date())
     const existing = ftpByMonth.get(currentMonthKey)
 
     // If the latest workout FTP is different from User Profile FTP, it means the profile was likely updated manually
     // So we treat the User Profile FTP as the latest data point
-    if (!existing || existing.ftp !== user.ftp) {
+    if (!existing || existing.ftp !== profileFtp) {
       ftpByMonth.set(currentMonthKey, {
         date: new Date(),
-        ftp: user.ftp,
+        ftp: profileFtp,
         title: 'Current Setting'
       })
+    }
+  }
+
+  const toPoint = (item: { date: Date; ftp: number; title: string }) => {
+    const monthKey = getMonthKey(item.date)
+    return {
+      date: item.date,
+      day: getDayKey(item.date),
+      monthKey,
+      month: getMonthLabel(monthKey),
+      ftp: item.ftp,
+      title: item.title
     }
   }
 
   // Convert to array and sort by date
   const ftpData = Array.from(ftpByMonth.values())
     .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .map((item) => ({
-      date: item.date,
-      month: getMonthLabel(item.date),
-      ftp: item.ftp,
-      title: item.title
-    }))
+    .map(toPoint)
+
+  // The series also holds the day of each change: a value kept per month alone would put a change
+  // at the end of its month, and W/kg of the days before it would use the old FTP. The statistics
+  // stay monthly.
+  const monthlyTimes = new Set(ftpData.map((point) => point.date.getTime()))
+  let previousFtp: number | null = null
+  const changes = snapshots.flatMap((workout) => {
+    const changed = workout.ftp !== previousFtp
+    previousFtp = workout.ftp
+    const date = new Date(workout.date)
+    if (!changed || monthlyTimes.has(date.getTime())) return []
+    return [toPoint({ date, ftp: workout.ftp, title: workout.title })]
+  })
+  const series = [...ftpData, ...changes].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   // Calculate statistics
   // Current FTP is always the profile FTP (source of truth for "Now")
   const lastFtpEntry = ftpData.length > 0 ? ftpData[ftpData.length - 1] : null
-  const currentFTP = user.ftp || (lastFtpEntry ? lastFtpEntry.ftp : null)
+  const currentFTP = profileFtp || (lastFtpEntry ? lastFtpEntry.ftp : null)
 
-  // Starting FTP is the first data point in the period
-  const firstFtpEntry = ftpData.length > 0 ? ftpData[0] : null
-  const startingFTP = firstFtpEntry ? firstFtpEntry.ftp : null
-
-  // Peak is max over the period
-  const peakFTP = ftpData.length > 0 ? Math.max(...ftpData.map((d) => d.ftp)) : null
+  // The statistics use every recorded value; one per month is only for the chart.
+  const recorded: { date: Date; ftp: number }[] = [
+    ...snapshots.map((workout) => ({ date: new Date(workout.date), ftp: workout.ftp })),
+    ...(profileFtp ? [{ date: endDate, ftp: profileFtp }] : [])
+  ]
+  const recordedValues = recorded.map((entry) => entry.ftp)
+  const startingFTP = recordedValues[0] ?? null
+  const peakFTP = recordedValues.length > 0 ? Math.max(...recordedValues) : null
+  const floorFTP = recordedValues.length > 0 ? Math.min(...recordedValues) : null
 
   const improvement =
     startingFTP && currentFTP ? ((currentFTP - startingFTP) / startingFTP) * 100 : null
 
   // Only fetch power streams for workouts that participate in estimation or freshness and could
   // plausibly contain a 20-minute sustained effort.
-  const powerCandidateWorkouts = unionWorkouts.filter((workout) => {
-    const workoutDate = new Date(workout.date)
-    const inPeriod = workoutDate >= startDate
-    const inValidation = Boolean(currentFTP) && workoutDate >= ftpValidationLookbackStart
-    if (!inPeriod && !inValidation) return false
-    const durationSec = workout.durationSec || 0
-    const elapsedTimeSec = workout.elapsedTimeSec || 0
-    return durationSec === 0 || durationSec >= 1200 || elapsedTimeSec >= 1200
-  })
+  const powerCandidateWorkouts = includeEstimates
+    ? unionWorkouts.filter((workout) => {
+        const workoutDate = new Date(workout.date)
+        const inPeriod = workoutDate >= startDate
+        const inValidation = Boolean(currentFTP) && workoutDate >= ftpValidationLookbackStart
+        if (!inPeriod && !inValidation) return false
+        const durationSec = workout.durationSec || 0
+        const elapsedTimeSec = workout.elapsedTimeSec || 0
+        return durationSec === 0 || durationSec >= 1200 || elapsedTimeSec >= 1200
+      })
+    : []
 
-  const powerStreams = await workoutStreamRepository.findWattsByWorkoutIds(
-    powerCandidateWorkouts.map((workout) => workout.id)
-  )
+  const bestPowersByWorkout =
+    powerCandidateWorkouts.length > 0
+      ? await getBestPowersByWorkout(
+          user.id,
+          powerCandidateWorkouts.map((workout) => workout.id)
+        )
+      : new Map<string, number[]>()
 
   const estimatedByMonth = new Map<
     string,
@@ -256,21 +318,17 @@ export default defineEventHandler(async (event) => {
   let lastValidatingEffortDate: Date | null = null
   const validationThreshold = currentFTP ? currentFTP * FTP_VALIDATION_PCT : null
 
-  // Single calculateBestPowers pass serving both monthly estimation and FTP freshness validation.
   powerCandidateWorkouts.forEach((workout) => {
-    const power = powerStreams.get(workout.id)
-    const fallbackPower = workout.normalizedPower || workout.averageWatts || 0
+    const bests = bestPowersByWorkout.get(workout.id)
     const durationSec = workout.durationSec || 0
+    // Without streams, or with streams shorter than the duration, the average power is all that is certain to have been held: the normalized
+    // power of a ride with surges is far above any steady effort of its length.
+    const averageOver = (seconds: number) =>
+      durationSec >= seconds ? workout.averageWatts || 0 : 0
 
-    const [stream20m = 0, stream30m = 0, stream60m = 0] = calculateBestPowers(
-      power?.watts,
-      power?.time,
-      [1200, 1800, 3600]
-    )
-
-    const best20m = Math.max(stream20m, durationSec >= 1200 ? fallbackPower : 0)
-    const best30m = Math.max(stream30m, durationSec >= 1800 ? fallbackPower : 0)
-    const best60m = Math.max(stream60m, durationSec >= 3600 ? fallbackPower : 0)
+    const best20m = bests?.[IDX_20M] || averageOver(1200)
+    const best30m = bests?.[IDX_30M] || averageOver(1800)
+    const best60m = bests?.[IDX_60M] || averageOver(3600)
 
     if (best20m <= 0 && best30m <= 0 && best60m <= 0) return
 
@@ -308,27 +366,24 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  const estimatedData = Array.from(estimatedByMonth.values())
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .map((item) => ({
+  const estimatedData = Array.from(estimatedByMonth.entries())
+    .sort(([, a], [, b]) => a.date.getTime() - b.date.getTime())
+    .map(([monthKey, item]) => ({
       date: item.date,
-      month: getMonthLabel(item.date),
+      monthKey,
+      month: getMonthLabel(monthKey),
       estimatedFtp: item.estimatedFtp,
       sourceWorkoutCount: item.sourceWorkoutCount
     }))
 
-  const configuredValues = ftpData.map((d) => d.ftp)
-  const uniqueConfiguredValues = [...new Set(configuredValues)]
-  const isConfiguredFlat = uniqueConfiguredValues.length <= 1 && ftpData.length > 1
+  const uniqueConfiguredValues = new Set(recordedValues).size
+  const isConfiguredFlat = uniqueConfiguredValues <= 1 && ftpData.length > 1
   const lastConfiguredChangeDate =
-    ftpData.length > 0
-      ? ftpData.reduce((lastChange, point, index) => {
-          if (index === 0) return point.date
-          const prev = ftpData[index - 1]
-          return prev && prev.ftp !== point.ftp ? point.date : lastChange
-        }, ftpData[0]?.date || new Date())
-      : null
-  const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate, endDate)
+    recorded.findLast((entry, index) => index > 0 && recorded[index - 1]!.ftp !== entry.ftp)
+      ?.date ??
+    recorded[0]?.date ??
+    null
+  const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate)
 
   // Freshness context: look for efforts that can validate current FTP
   let ftpFreshness: {
@@ -348,7 +403,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (currentFTP) {
-    const daysSinceValidation = getDaysSince(lastValidatingEffortDate, endDate)
+    const daysSinceValidation = getDaysSince(lastValidatingEffortDate)
     const state = getFreshnessState(daysSinceValidation)
 
     let message = 'FTP estimate appears current based on recent sustained efforts.'
@@ -371,18 +426,19 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    data: ftpData,
+    data: series,
     estimatedData,
     summary: {
       currentFTP,
       startingFTP,
       peakFTP,
-      improvement: improvement ? Math.round(improvement * 10) / 10 : null,
+      floorFTP,
+      improvement: improvement === null ? null : Math.round(improvement * 10) / 10,
       dataPoints: ftpData.length
     },
     context: {
       isConfiguredFlat,
-      uniqueConfiguredValues: uniqueConfiguredValues.length,
+      uniqueConfiguredValues,
       lastConfiguredChangeDate,
       daysSinceConfiguredChange,
       estimatedDataPoints: estimatedData.length

@@ -3,13 +3,19 @@ import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
+  assertSameDayAsPlan,
+  findVisibleWorkout,
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
+import { assertNotOnFutureDay } from '../../../utils/planned-workout-completion'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
+import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
+import { lockUser } from '../../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -96,14 +102,21 @@ export default defineEventHandler(async (event) => {
     let updatedPlannedWorkout
 
     if (body.workoutId) {
+      const timezone = await getUserTimezone(userId)
       const linked = await runSerializable(async (tx) => {
-        const workout = await tx.workout.findFirst({ where: { id: body.workoutId, userId } })
-        if (!workout) {
+        await lockUser(tx, userId)
+        const [selected, currentPlan] = await Promise.all([
+          tx.workout.findFirst({ where: { id: body.workoutId, userId } }),
+          tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
+        ])
+        if (!selected || !currentPlan) {
           throw createError({
             statusCode: 404,
-            message: 'Workout not found'
+            message: selected ? 'Planned workout not found' : 'Workout not found'
           })
         }
+        const workout = await findVisibleWorkout(tx, selected)
+        assertSameDayAsPlan(workout, currentPlan, timezone)
         return {
           previousPlannedWorkoutId: workout.plannedWorkoutId,
           ...(await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId))
@@ -111,6 +124,10 @@ export default defineEventHandler(async (event) => {
       })
       updatedWorkout = linked.workout
       updatedPlannedWorkout = linked.plannedWorkout
+      // An analysis from before the first link says nothing about another plan
+      if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
+        await markAnalysesOutdatedByPlan([updatedWorkout.id])
+      }
       await publishLinkEvents(userId, updatedWorkout.id, plannedWorkoutId)
       if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
         await publishActivityEvent(userId, {
@@ -121,10 +138,13 @@ export default defineEventHandler(async (event) => {
         })
       }
     } else {
-      updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
-        completed: true,
-        completionStatus: 'COMPLETED'
-      })
+      const timezone = await getUserTimezone(userId)
+      updatedPlannedWorkout = await plannedWorkoutRepository.update(
+        plannedWorkoutId,
+        userId,
+        { completed: true, completedManually: true, completionStatus: 'COMPLETED' },
+        (current) => assertNotOnFutureDay(current, timezone)
+      )
     }
 
     try {
@@ -132,7 +152,7 @@ export default defineEventHandler(async (event) => {
         if (updatedWorkout) {
           await metabolicService.refreshFuelingPlanForWorkout(userId, updatedWorkout.date)
         } else {
-          await metabolicService.calculateFuelingPlanForDate(userId, plannedWorkout.date, {
+          await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true
           })
         }

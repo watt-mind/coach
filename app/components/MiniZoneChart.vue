@@ -31,6 +31,7 @@
   import { getPreferredMetric } from '~/utils/sportSettings'
 
   const { t } = useTranslate('workout')
+  const zoneLabel = useZoneLabel()
 
   interface Props {
     workoutId: string
@@ -64,7 +65,7 @@
     if (!zone) return ''
 
     const suffix = ` ${t.value(zoneType.value === 'hr' ? 'zone_suffix_hr' : 'zone_suffix_power')}`
-    return `${zone.name}: ${formatNumber(segment.percentage, 1)}%${suffix}`
+    return `${zoneLabel(zone.name)}: ${formatNumber(segment.percentage, 1)}%${suffix}`
   }
 
   const zoneSegments = computed(() => {
@@ -129,6 +130,7 @@
 
     values.forEach((value: number) => {
       if (value === null || value === undefined) return
+      if (zoneType.value === 'hr' && value <= 0) return // A sensor gap
 
       // Find which zone this value belongs to
       for (let i = 0; i < zones.length; i++) {

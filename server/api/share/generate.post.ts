@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { getActingCoachId } from '../../utils/library-access'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
@@ -89,7 +90,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const user = await requireAuth(event, [requiredScope])
-  const userId = user.id
+  let userId = user.id
 
   // Verify resource existence and ownership
   let resourceExists = false
@@ -112,6 +113,15 @@ export default defineEventHandler(async (event) => {
       where: { id: resourceId, userId }
     })
     resourceExists = !!plan
+    // Acting as an athlete, a coach shares their own templates. The link belongs to the plan's owner.
+    const coachId = plan ? null : getActingCoachId(event.context?.session?.user)
+    if (coachId) {
+      const template = await prisma.trainingPlan.findFirst({
+        where: { id: resourceId, userId: coachId, isTemplate: true }
+      })
+      resourceExists = !!template
+      if (template) userId = coachId
+    }
   } else if (resourceType === 'WELLNESS') {
     const wellness = await prisma.wellness.findFirst({
       where: { id: resourceId, userId }

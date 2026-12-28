@@ -15,6 +15,11 @@ import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task-registry'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {
@@ -137,6 +142,7 @@ describe('Workout Analysis Service', () => {
     } as any)
 
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ dob: null } as any)
+    vi.mocked(workoutRepository.updateAnalysis).mockResolvedValueOnce(true)
 
     const result = await runWorkoutAnalysis({ workoutId: 'empty_w1', source: 'MANUAL' })
 

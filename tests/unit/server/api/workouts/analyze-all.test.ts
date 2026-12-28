@@ -3,6 +3,8 @@ import type { H3Event } from 'h3'
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
+  activeTags: vi.fn(),
+  body: undefined as unknown,
   findMany: vi.fn(),
   findFirst: vi.fn(),
   claim: vi.fn()
@@ -10,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'athlete' })
 }))
-vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: mocks.dispatch }))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: mocks.dispatch,
+  findActiveRunTags: mocks.activeTags
+}))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({
   getQuotaStatus: async () => null
 }))
@@ -37,6 +42,11 @@ describe('POST /api/workouts/analyze-all (CW-1224)', () => {
     vi.clearAllMocks()
     vi.stubGlobal('defineRouteMeta', vi.fn())
     vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
+    vi.stubGlobal('readValidatedBody', async (_: unknown, parse: (body: unknown) => unknown) =>
+      parse(mocks.body)
+    )
+    mocks.body = undefined
+    mocks.activeTags.mockResolvedValue(new Set())
     mocks.claim.mockResolvedValue({ count: 1 })
     mocks.dispatch.mockResolvedValue({ id: 'run-1' })
     handler = (await import('../../../../../server/api/workouts/analyze-all.post')).default as any
@@ -67,5 +77,55 @@ describe('POST /api/workouts/analyze-all (CW-1224)', () => {
     expect(mocks.findMany.mock.calls[0]![0].where.date).toEqual({
       lte: new Date('2026-06-11T03:59:59.999Z')
     })
+  })
+
+  const queued = () => mocks.dispatch.mock.calls.map((call) => call[1].workoutId)
+
+  it('renews outdated analyses', async () => {
+    mocks.findMany.mockResolvedValue([workout('edited', 'OUTDATED')])
+    await expect(handler({} as H3Event)).resolves.toMatchObject({ triggered: 1 })
+    expect(queued()).toEqual(['edited'])
+  })
+
+  it('reaches the untried workouts before the ones that failed', async () => {
+    const failed = Array.from({ length: 10 }, (_, i) => workout(`failed-${i}`, 'FAILED', 10 + i))
+    mocks.findMany.mockResolvedValue([...failed, workout('old', 'NOT_STARTED')])
+    await handler({} as H3Event)
+    // The one that was tried last waits for the next batch
+    expect(queued()).toEqual([
+      'old',
+      ...failed
+        .slice(1)
+        .reverse()
+        .map(({ id }) => id)
+    ])
+  })
+
+  it('starts an analysis again whose run died, but not one that still has a job', async () => {
+    mocks.findMany.mockResolvedValue([
+      workout('working', 'PROCESSING', 5),
+      workout('waiting', 'PENDING', 20),
+      workout('died', 'PROCESSING', 20)
+    ])
+    mocks.activeTags.mockResolvedValue(new Set(['workout:waiting']))
+    await handler({} as H3Event)
+    expect(queued()).toEqual(['died'])
+    expect(mocks.findMany.mock.calls[0]![0].where.OR).toContainEqual({
+      aiAnalysisStatus: 'PROCESSING'
+    })
+  })
+
+  it('leaves out the workouts that the athlete has filtered out', async () => {
+    mocks.body = { workoutIds: ['run'] }
+    mocks.findMany.mockResolvedValue([
+      workout('ride', 'NOT_STARTED'),
+      workout('run', 'NOT_STARTED')
+    ])
+    await expect(handler({} as H3Event)).resolves.toMatchObject({ total: 1 })
+    expect(queued()).toEqual(['run'])
+
+    mocks.dispatch.mockClear()
+    mocks.body = { workoutIds: [] }
+    await expect(handler({} as H3Event)).resolves.toMatchObject({ triggered: 0 })
   })
 })

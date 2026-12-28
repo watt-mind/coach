@@ -1,9 +1,11 @@
+import { USER_LOCK_TRANSACTION } from '../../../../../server/utils/user-lock'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
+import { markAnalysesOutdatedByPlan } from '../../../../../server/utils/workout-analysis-result'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -36,6 +38,10 @@ vi.mock('../../../../../server/utils/date', () => ({
   formatDateUTC: vi.fn((date: Date) => date.toISOString().split('T')[0]),
   formatUserDate: vi.fn((date: Date, _timezone: string) => date.toISOString().split('T')[0]),
   getUserTimezone: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/workout-analysis-result', () => ({
+  markAnalysesOutdatedByPlan: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
@@ -131,13 +137,19 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(tx.workout.update).toHaveBeenCalledWith({
       where: { id: 'workout-1' },
-      data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
+      data: {
+        plannedWorkoutId: 'planned-new',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['plannedWorkoutId']
+      }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-new' },
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(1)
+    // The analysis from before the first link still holds
+    expect(markAnalysesOutdatedByPlan).not.toHaveBeenCalled()
     expect(tx.workout.count).not.toHaveBeenCalled()
   })
 
@@ -186,7 +198,11 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(tx.workout.update).toHaveBeenCalledWith({
       where: { id: 'workout-1' },
-      data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
+      data: {
+        plannedWorkoutId: 'planned-new',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['plannedWorkoutId']
+      }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-new' },
@@ -287,6 +303,7 @@ describe('POST /api/workouts/[id]/link', () => {
 
     expect(result).toEqual({ success: true })
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      ...USER_LOCK_TRANSACTION,
       isolationLevel: 'Serializable'
     })
     expect(tx.workout.count).not.toHaveBeenCalled()
@@ -434,6 +451,7 @@ describe('POST /api/workouts/[id]/link', () => {
         } as any)
       ).resolves.toEqual({ success: true })
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        ...USER_LOCK_TRANSACTION,
         isolationLevel: 'Serializable'
       })
       expect(tx.workout.findFirst).toHaveBeenCalledWith({
@@ -448,7 +466,11 @@ describe('POST /api/workouts/[id]/link', () => {
       })
       expect(tx.workout.update).toHaveBeenCalledWith({
         where: { id: 'workout-1' },
-        data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
+        data: {
+          plannedWorkoutId: 'planned-new',
+          autoLinkDisabledAt: null,
+          manuallyEditedFields: ['plannedWorkoutId']
+        }
       })
     }
   )

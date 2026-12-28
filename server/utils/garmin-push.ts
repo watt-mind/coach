@@ -1,8 +1,11 @@
 import type { Integration } from '@prisma/client'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
+import { stepIntensity } from '../../shared/planned-step-reading'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { ensureValidGarminToken } from './garmin'
+import { isWholeSession, sportFamily } from '../../shared/sport-family'
+import { isHike, normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 export type GarminTargetThresholds = {
   ftp?: number
@@ -15,28 +18,27 @@ export type GarminTargetThresholds = {
 
 type GarminTargetFields = {
   targetType: string
-  targetValue?: number
   targetValueLow?: number
   targetValueHigh?: number
-  targetValueType?: string
   secondaryTargetType?: string
-  secondaryTargetValue?: number
   secondaryTargetValueLow?: number
   secondaryTargetValueHigh?: number
-  secondaryTargetValueType?: string
 }
 
-type GarminMetricCandidate = {
+export type GarminMetricCandidate = {
   kind: 'POWER' | 'HEART_RATE' | 'PACE' | 'CADENCE'
   targetValue?: number
   targetValueLow?: number
   targetValueHigh?: number
-  targetValueType?: string
 }
 
 const WORKOUT_PROVIDER = 'COACH_WATTZ'
 /** Training API V2 caps workoutProvider / workoutSourceId at 20 characters. */
 const GARMIN_SOURCE_ID_MAX_LEN = 20
+/** Garmin refuses longer texts, and those of generated workouts can be long. */
+const GARMIN_DESCRIPTION_MAX_LEN = 1024
+const GARMIN_STEP_DESCRIPTION_MAX_LEN = 512
+const GARMIN_REQUEST_TIMEOUT_MS = 30_000
 const GARMIN_TRAINING_WORKOUT_V2 = 'https://apis.garmin.com/training-api/workout/v2'
 const GARMIN_TRAINING_WORKOUT_CREATE_V2 = 'https://apis.garmin.com/workoutportal/workout/v2'
 const GARMIN_TRAINING_SCHEDULE = 'https://apis.garmin.com/training-api/schedule'
@@ -60,14 +62,38 @@ function getGarminHeaders(accessToken: string) {
   }
 }
 
-function mapStepIntensity(stepType: string): string {
-  const type = stepType?.toLowerCase?.() || ''
-  if (type.includes('warm')) return 'WARMUP'
-  if (type.includes('cool')) return 'COOLDOWN'
-  if (type.includes('recover')) return 'RECOVERY'
-  if (type.includes('rest')) return 'REST'
-  if (type.includes('interval')) return 'INTERVAL'
-  return 'ACTIVE'
+function shorten(text: string, maxLength: number): string {
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text
+}
+
+/** An answer of Garmin that is not a success. */
+export class GarminRequestError extends Error {
+  override name = 'GarminRequestError'
+  constructor(
+    action: string,
+    readonly status: number,
+    body: string
+  ) {
+    super(`Garmin ${action} failed (${status}): ${body}`)
+  }
+}
+
+async function requestGarmin(
+  integration: Integration,
+  action: string,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  body?: unknown
+): Promise<Response> {
+  const response = await fetch(url, {
+    method,
+    headers: getGarminHeaders(integration.accessToken),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(GARMIN_REQUEST_TIMEOUT_MS)
+  })
+  if (response.ok) return response
+  const text = await response.text().catch(() => response.statusText)
+  throw new GarminRequestError(action, response.status, text)
 }
 
 function normalizeRelativeFraction(value: number): number {
@@ -223,54 +249,66 @@ function primaryTargetKind(step: any): GarminMetricCandidate['kind'] | null {
 function metricPriorityForSport(sport: string): GarminMetricCandidate['kind'][] {
   if (sport === 'RUNNING') return ['PACE', 'HEART_RATE', 'POWER', 'CADENCE']
   if (sport === 'CYCLING') return ['POWER', 'HEART_RATE', 'CADENCE', 'PACE']
-  if (sport === 'LAP_SWIMMING') return ['PACE', 'HEART_RATE', 'CADENCE', 'POWER']
   return ['POWER', 'HEART_RATE', 'PACE', 'CADENCE']
+}
+
+const POWER_MARGIN_WATTS = 10
+const CADENCE_MARGIN = 5
+/** For heart rate and pace, as in the FIT files. */
+const RELATIVE_MARGIN = 0.02
+
+/**
+ * A single value as the range around it. Garmin takes values only as a low and a high one:
+ * `targetValue` is the number of a zone there, so 200 W would ask for zone 200.
+ */
+function asTargetRange(candidate: GarminMetricCandidate): GarminMetricCandidate | null {
+  const low = candidate.targetValueLow ?? candidate.targetValue ?? 0
+  const high = candidate.targetValueHigh ?? candidate.targetValue ?? 0
+  if (!(high > 0)) return null
+  if (low !== high) return { kind: candidate.kind, targetValueLow: low, targetValueHigh: high }
+
+  const margin =
+    candidate.kind === 'POWER'
+      ? POWER_MARGIN_WATTS
+      : candidate.kind === 'CADENCE'
+        ? CADENCE_MARGIN
+        : high * RELATIVE_MARGIN
+  const round = (value: number) =>
+    candidate.kind === 'PACE' ? Number(value.toFixed(3)) : Math.round(value)
+  return {
+    kind: candidate.kind,
+    targetValueLow: Math.max(0, round(high - margin)),
+    targetValueHigh: round(high + margin)
+  }
 }
 
 function candidateToFields(
   candidate: GarminMetricCandidate,
   prefix: 'primary' | 'secondary'
 ): Record<string, unknown> {
-  if (prefix === 'primary') {
-    return {
-      targetType: candidate.kind,
-      ...(candidate.targetValue != null ? { targetValue: candidate.targetValue } : {}),
-      ...(candidate.targetValueLow != null ? { targetValueLow: candidate.targetValueLow } : {}),
-      ...(candidate.targetValueHigh != null ? { targetValueHigh: candidate.targetValueHigh } : {}),
-      ...(candidate.targetValueType ? { targetValueType: candidate.targetValueType } : {})
-    }
-  }
-
-  // Garmin often drops scalar secondaryTargetValue for CADENCE; send a range instead.
-  if (
-    candidate.kind === 'CADENCE' &&
-    candidate.targetValue != null &&
-    candidate.targetValueLow == null &&
-    candidate.targetValueHigh == null
-  ) {
-    return {
-      secondaryTargetType: candidate.kind,
-      secondaryTargetValueLow: candidate.targetValue,
-      secondaryTargetValueHigh: candidate.targetValue
-    }
-  }
-
-  return {
-    secondaryTargetType: candidate.kind,
-    ...(candidate.targetValue != null ? { secondaryTargetValue: candidate.targetValue } : {}),
-    ...(candidate.targetValueLow != null
-      ? { secondaryTargetValueLow: candidate.targetValueLow }
-      : {}),
-    ...(candidate.targetValueHigh != null
-      ? { secondaryTargetValueHigh: candidate.targetValueHigh }
-      : {}),
-    ...(candidate.targetValueType ? { secondaryTargetValueType: candidate.targetValueType } : {})
-  }
+  const { kind, targetValueLow: low, targetValueHigh: high } = candidate
+  return prefix === 'primary'
+    ? { targetType: kind, targetValueLow: low, targetValueHigh: high }
+    : { secondaryTargetType: kind, secondaryTargetValueLow: low, secondaryTargetValueHigh: high }
 }
 
 function supportsSecondaryTarget(sport: string): boolean {
-  // Training API V2 documents secondary targets for CYCLING (accessory) and swim.
-  return sport === 'CYCLING' || sport === 'LAP_SWIMMING'
+  // Training API V2 documents secondary targets for CYCLING (accessory).
+  return sport === 'CYCLING'
+}
+
+/** The step's targets in watts, bpm, m/s or rpm. The one the athlete should follow comes first. */
+export function rankedStepTargets(
+  step: any,
+  sport: string,
+  thresholds: GarminTargetThresholds = {}
+): GarminMetricCandidate[] {
+  const chosen = primaryTargetKind(step)
+  const priority = metricPriorityForSport(sport)
+  if (chosen) priority.unshift(chosen)
+  return collectMetricCandidates(step, thresholds).sort(
+    (a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind)
+  )
 }
 
 function getTargets(
@@ -278,11 +316,9 @@ function getTargets(
   sport: string,
   thresholds: GarminTargetThresholds = {}
 ): GarminTargetFields {
-  const candidates = collectMetricCandidates(step, thresholds)
-  const chosen = primaryTargetKind(step)
-  const priority = metricPriorityForSport(sport)
-  if (chosen) priority.unshift(chosen)
-  const ranked = [...candidates].sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind))
+  const ranked = rankedStepTargets(step, sport, thresholds).flatMap(
+    (candidate) => asTargetRange(candidate) ?? []
+  )
 
   const primary = ranked[0]
   if (!primary) return { targetType: 'OPEN' }
@@ -299,6 +335,26 @@ function getTargets(
   return fields
 }
 
+/** "1:40/100m", "140-150 bpm" or "RPE 6" for the targets of a swim step. */
+function swimTargetText(step: any, thresholds: GarminTargetThresholds): string {
+  const texts = collectMetricCandidates(step, thresholds).flatMap((candidate) => {
+    const low = candidate.targetValueLow ?? candidate.targetValue
+    const high = candidate.targetValueHigh ?? candidate.targetValue
+    if (low === undefined || !high) return []
+    const range = (from: string | number, to: string | number) =>
+      from === to ? `${from}` : `${from}-${to}`
+    if (candidate.kind === 'HEART_RATE') return [`${low ? range(low, high) : `<${high}`} bpm`]
+    if (candidate.kind !== 'PACE') return []
+    const clock = (speed: number) => {
+      const seconds = Math.round(100 / speed)
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    }
+    return [`${low ? range(clock(high), clock(low)) : `>${clock(high)}`}/100m`]
+  })
+  if (Number(step?.rpe) > 0) texts.push(`RPE ${step.rpe}`)
+  return texts.join(', ')
+}
+
 function getRepeatCount(step: any): number {
   const repsRaw = Number(step?.reps ?? step?.repeat ?? step?.intervals ?? 1)
   return Number.isFinite(repsRaw) && repsRaw > 0 ? Math.floor(repsRaw) : 1
@@ -312,14 +368,20 @@ function buildWorkoutStep(
 ): Record<string, unknown> {
   const length = prescribedStepLength(step, sport)
   const durationType = length.type.toUpperCase()
-  const durationValue = length.value
-  const targets = getTargets(step, sport, thresholds)
+  const durationValue = Math.round(length.value)
+  // The target fields of a pool swim are not publicly documented, so the athlete reads the target
+  // in the step and the watch gets an open one.
+  const isSwim = sport === 'LAP_SWIMMING'
+  const targets = isSwim ? { targetType: 'OPEN' } : getTargets(step, sport, thresholds)
+  const description = isSwim
+    ? [step.name, swimTargetText(step, thresholds)].filter(Boolean).join(' - ')
+    : step.name
 
   return {
     type: 'WorkoutStep',
     stepOrder,
-    intensity: mapStepIntensity(step.type || ''),
-    description: step.name || undefined,
+    intensity: stepIntensity(step.type).toUpperCase(),
+    description: shorten(description || '', GARMIN_STEP_DESCRIPTION_MAX_LEN) || undefined,
     durationType,
     ...(durationValue > 0 ? { durationValue } : {}),
     ...(durationType === 'DISTANCE' ? { durationValueType: 'METER' } : {}),
@@ -420,7 +482,7 @@ export function buildGarminTrainingPayload(
   return {
     ...(ownerId != null ? { ownerId } : {}),
     workoutName: workout.title,
-    description: workout.description || '',
+    description: shorten(workout.description || '', GARMIN_DESCRIPTION_MAX_LEN),
     sport,
     estimatedDurationInSecs: Number(workout.durationSec) || undefined,
     estimatedDistanceInMeters: Number(workout.distanceMeters) || undefined,
@@ -481,13 +543,13 @@ async function fetchGarminWorkout(
   integration: Integration,
   workoutId: string
 ): Promise<Record<string, unknown> | null> {
-  const response = await fetch(`${GARMIN_TRAINING_WORKOUT_V2}/${workoutId}`, {
-    method: 'GET',
-    headers: getGarminHeaders(integration.accessToken)
-  })
-  if (!response.ok) return null
-  const workout = (await response.json().catch(() => null)) as Record<string, unknown> | null
-  return workout
+  const response = await requestGarmin(
+    integration,
+    'read workout',
+    'GET',
+    `${GARMIN_TRAINING_WORKOUT_V2}/${workoutId}`
+  )
+  return response.json().catch(() => null)
 }
 
 export async function createGarminWorkout(integration: Integration, payload: any) {
@@ -500,43 +562,42 @@ export async function createGarminWorkout(integration: Integration, payload: any
   })
   // Create must not send workoutId (server assigns it).
   delete body.workoutId
-  const headers = getGarminHeaders(validIntegration.accessToken)
 
   // Prefer training-api (same host as retrieve/update). Fall back to workoutportal from the docs.
   const createUrls = [GARMIN_TRAINING_WORKOUT_V2, GARMIN_TRAINING_WORKOUT_CREATE_V2]
-  let lastError = 'unknown error'
+  let lastError: Error | undefined
   for (const url of createUrls) {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body)
-    })
-    if (!response.ok) {
-      const error = await response.text().catch(() => response.statusText)
-      lastError = `(${response.status}): ${error}`
-      if (response.status !== 404 && response.status !== 405) {
-        throw new Error(`Garmin create workout failed ${lastError}`)
-      }
+    let response: Response
+    try {
+      response = await requestGarmin(validIntegration, 'create workout', 'POST', url, body)
+    } catch (error) {
+      if (!(error instanceof GarminRequestError) || ![404, 405].includes(error.status)) throw error
+      lastError = error
       continue
     }
 
     const created = await response.json()
     const createdId = toGarminWorkoutId(created?.workoutId ?? created?.id)
-    // Some create responses omit segments; verify via retrieve when we have an id.
-    let stepCount = countStepsInGarminWorkoutResponse(created)
-    if (stepCount === 0 && createdId != null) {
-      const retrieved = await fetchGarminWorkout(validIntegration, String(createdId))
-      stepCount = countStepsInGarminWorkoutResponse(retrieved)
+    if (countStepsInGarminWorkoutResponse(created) > 0) return created
+    if (createdId != null) {
+      // Some create responses omit the segments, so the stored workout tells.
+      const retrieved = await fetchGarminWorkout(validIntegration, String(createdId)).catch(
+        () => null
+      )
+      // A failed look says nothing about the steps, and a second workout would be a double.
+      if (!retrieved || countStepsInGarminWorkoutResponse(retrieved) > 0) return created
+      await deleteGarminWorkout(validIntegration, String(createdId)).catch((error) =>
+        console.warn(`[Garmin] Empty workout ${createdId} was not removed:`, error)
+      )
     }
-    if (stepCount === 0) {
-      lastError = `(200): created workout ${createdId ?? 'unknown'} has no steps`
-      // Try the alternate create URL before giving up.
-      continue
-    }
-    return created
+    lastError = new GarminRequestError(
+      'create workout',
+      200,
+      `created workout ${createdId ?? 'unknown'} has no steps`
+    )
   }
 
-  throw new Error(`Garmin create workout failed ${lastError}`)
+  throw lastError
 }
 
 export async function updateGarminWorkout(
@@ -577,18 +638,32 @@ export async function updateGarminWorkout(
     workoutId: numericWorkoutId,
     ownerId
   })
-  const response = await fetch(`${GARMIN_TRAINING_WORKOUT_V2}/${numericWorkoutId}`, {
-    method: 'PUT',
-    headers: getGarminHeaders(validIntegration.accessToken),
-    body: JSON.stringify(body)
-  })
-
-  if (!response.ok) {
-    const error = await response.text().catch(() => response.statusText)
-    throw new Error(`Garmin update workout failed (${response.status}): ${error}`)
-  }
-
+  await requestGarmin(
+    validIntegration,
+    'update workout',
+    'PUT',
+    `${GARMIN_TRAINING_WORKOUT_V2}/${numericWorkoutId}`,
+    body
+  )
   return { success: true }
+}
+
+/** Something that Garmin no longer has counts as removed. */
+async function deleteAtGarmin(integration: Integration, action: string, url: string) {
+  const validIntegration = await ensureValidGarminToken(integration)
+  try {
+    await requestGarmin(validIntegration, action, 'DELETE', url)
+  } catch (error) {
+    if (!(error instanceof GarminRequestError) || ![404, 410].includes(error.status)) throw error
+  }
+}
+
+export async function deleteGarminWorkout(integration: Integration, workoutId: string) {
+  await deleteAtGarmin(integration, 'delete workout', `${GARMIN_TRAINING_WORKOUT_V2}/${workoutId}`)
+}
+
+export async function deleteGarminWorkoutSchedule(integration: Integration, scheduleId: string) {
+  await deleteAtGarmin(integration, 'delete schedule', `${GARMIN_TRAINING_SCHEDULE}/${scheduleId}`)
 }
 
 export async function createGarminWorkoutSchedule(
@@ -596,17 +671,13 @@ export async function createGarminWorkoutSchedule(
   payload: { workoutId: number | string; date: string }
 ) {
   const validIntegration = await ensureValidGarminToken(integration)
-  const response = await fetch(GARMIN_TRAINING_SCHEDULE, {
-    method: 'POST',
-    headers: getGarminHeaders(validIntegration.accessToken),
-    body: JSON.stringify(payload)
-  })
-
-  if (!response.ok) {
-    const error = await response.text().catch(() => response.statusText)
-    throw new Error(`Garmin create schedule failed (${response.status}): ${error}`)
-  }
-
+  const response = await requestGarmin(
+    validIntegration,
+    'create schedule',
+    'POST',
+    GARMIN_TRAINING_SCHEDULE,
+    payload
+  )
   return response.json()
 }
 
@@ -627,17 +698,13 @@ export async function updateGarminWorkoutSchedule(
   payload: { workoutId: number | string; date: string }
 ) {
   const validIntegration = await ensureValidGarminToken(integration)
-  const response = await fetch(`${GARMIN_TRAINING_SCHEDULE}/${scheduleId}`, {
-    method: 'PUT',
-    headers: getGarminHeaders(validIntegration.accessToken),
-    body: JSON.stringify(payload)
-  })
-
-  if (!response.ok) {
-    const error = await response.text().catch(() => response.statusText)
-    throw new Error(`Garmin update schedule failed (${response.status}): ${error}`)
-  }
-
+  await requestGarmin(
+    validIntegration,
+    'update schedule',
+    'PUT',
+    `${GARMIN_TRAINING_SCHEDULE}/${scheduleId}`,
+    payload
+  )
   return { success: true }
 }
 
@@ -695,7 +762,7 @@ export async function createGarminCourse(integration: Integration, payload: any)
  * V2 single-segment sports: RUNNING, CYCLING, LAP_SWIMMING, STRENGTH_TRAINING,
  * CARDIO_TRAINING, GENERIC, YOGA, PILATES.
  */
-function mapSportToGarmin(type: string): string {
+export function mapSportToGarmin(type: string): string {
   const normalized = String(type || '').trim()
   const map: Record<string, string> = {
     Run: 'RUNNING',
@@ -715,13 +782,15 @@ function mapSportToGarmin(type: string): string {
   if (map[normalized]) return map[normalized]!
 
   const lower = normalized.toLowerCase()
+  if (isWholeSession(normalized)) return 'GENERIC'
   if (lower.includes('swim')) return 'LAP_SWIMMING'
   if (lower.includes('yoga')) return 'YOGA'
   if (lower.includes('pilates')) return 'PILATES'
-  if (lower.includes('strength') || lower.includes('weight')) return 'STRENGTH_TRAINING'
+  if (sportFamily(normalized) === 'Strength') return 'STRENGTH_TRAINING'
   if (lower.includes('run')) return 'RUNNING'
-  if (lower.includes('virtual') || lower.includes('ride') || lower.includes('bike')) {
-    return 'CYCLING'
-  }
-  return 'GENERIC'
+  // `VirtualSki` is no virtual ride
+  if (lower.includes('ski')) return 'GENERIC'
+  const known = normalizeWorkoutSport(normalized)
+  if (known === 'ride' || lower.includes('virtual')) return 'CYCLING'
+  return known === 'run' && !lower.includes('walk') && !isHike(normalized) ? 'RUNNING' : 'GENERIC'
 }

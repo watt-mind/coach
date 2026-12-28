@@ -1,14 +1,22 @@
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { trainingPlanRepository } from '../../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftUpcomingWorkouts } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftUpcomingWorkouts,
+  trackPlanFueling
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
+  processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { z } from 'zod/v3'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const reorderSchema = z.object({
   blocks: z.array(
@@ -52,8 +60,16 @@ export default defineEventHandler(async (event) => {
 
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
+  let queuedRemovals = 0
+  const leftOut: string[] = []
+  const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
+    // Block generation and block edits replace the weeks, so wait for those to finish
+    await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
+
     const movedIds: string[] = []
+    const linkedIds = await findPlanWorkoutIds(tx, planId!)
 
     // 1. Update Orders (scoped to this plan)
     for (const b of blocks) {
@@ -104,7 +120,8 @@ export default defineEventHandler(async (event) => {
             block.weeks.map((w) => w.id),
             deltaDays,
             today,
-            tx
+            tx,
+            leftOut
           ))
         )
       }
@@ -113,11 +130,17 @@ export default defineEventHandler(async (event) => {
       currentCursor.setUTCDate(currentCursor.getUTCDate() + block.durationWeeks * 7)
     }
 
+    await relinkPlanWorkouts(tx, planId!, linkedIds)
+    queuedRemovals = await clearDaysTakenOver(tx, user.id, planId!, today)
+
     // An import must not remove or move back these workouts before Intervals has the new dates.
     return markMovedPlannedWorkouts(tx, user.id, { id: { in: movedIds } })
-  })
+  }, USER_LOCK_TRANSACTION)
 
+  await refreshFueling()
+
+  await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
-  return { success: true }
+  return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }
 })

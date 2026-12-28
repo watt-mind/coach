@@ -1,9 +1,14 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
+import { isLaterMeasurement } from '../../utils/recorded-measurements'
+import { getUserTimezone } from '../../utils/date'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 
 const querySchema = z.object({
   metricKey: z.string().optional(),
+  historyMetricKey: z.string().optional(),
+  includeLatest: z.enum(['true', 'false']).optional(),
+  historySource: z.string().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
   limit: z.coerce.number().int().positive().max(500).default(250),
@@ -34,35 +39,41 @@ export default defineEventHandler(async (event) => {
     return source
   }
 
-  const pagedItems = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: query.metricKey,
-    startDate,
-    endDate,
-    limit: query.limit + 1,
-    cursorRecordedAt,
-    cursorId: query.cursorId
-  })
+  const [pagedItems, latestCandidates] = await Promise.all([
+    bodyMeasurementRepository.listForUser(user.id, {
+      metricKey: query.metricKey ?? query.historyMetricKey,
+      source: query.historySource,
+      startDate,
+      endDate,
+      limit: query.limit + 1,
+      cursorRecordedAt,
+      cursorId: query.cursorId
+    }),
+    query.includeLatest === 'false'
+      ? []
+      : bodyMeasurementRepository.latestPerSource(user.id, {
+          metricKey: query.metricKey,
+          startDate,
+          endDate
+        })
+  ])
 
-  const latestCandidates = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: query.metricKey,
-    startDate,
-    endDate,
-    orderBy: [{ metricKey: 'asc' }, { recordedAt: 'desc' }, { id: 'desc' }]
-  })
-
+  const timezone = await getUserTimezone(user.id)
   const hasMore = pagedItems.length > query.limit
   const items = hasMore ? pagedItems.slice(0, query.limit) : pagedItems
   const latestByMetric = new Map<string, (typeof items)[number]>()
   const latestByMetricSource = new Map<string, Map<string, (typeof items)[number]>>()
 
   for (const item of latestCandidates) {
-    if (!latestByMetric.has(item.metricKey)) {
+    const latest = latestByMetric.get(item.metricKey)
+    if (!latest || isLaterMeasurement(item, latest, timezone)) {
       latestByMetric.set(item.metricKey, item)
     }
 
     const sourceKey = normalizeSourceKey(item.source)
     const sourceMap = latestByMetricSource.get(item.metricKey) || new Map()
-    if (!sourceMap.has(sourceKey)) {
+    const latestOfSource = sourceMap.get(sourceKey)
+    if (!latestOfSource || isLaterMeasurement(item, latestOfSource, timezone)) {
       sourceMap.set(sourceKey, item)
       latestByMetricSource.set(item.metricKey, sourceMap)
     }

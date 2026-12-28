@@ -33,6 +33,9 @@ let pingInterval: ReturnType<typeof setInterval> | null = null
 let sessionWatcherScope: EffectScope | null = null
 let visibilityListener: (() => void) | null = null
 const realtimeListeners = new Set<(event: RealtimeDomainEvent) => void>()
+const reconnectListeners = new Set<() => void>()
+/** A connection was lost, so what happened since then was never sent to this tab. */
+let missedUpdates = false
 let lastPollAt = 0
 
 const FAST_POLL_INTERVAL_MS = 5000
@@ -42,6 +45,54 @@ const REALTIME_POLL_INTERVAL_MS = 30000
 
 // The server has accepted the socket's token. Before that no updates arrive.
 let isReceivingUpdates = false
+
+/** Follows a run this tab started, in case the live update that announces it gets lost. */
+export function trackStartedRun(id: string | undefined, taskIdentifier: string) {
+  if (!id || runs.value.some((run) => run.id === id)) return
+  runs.value = [
+    { id, taskIdentifier, status: 'QUEUED', startedAt: new Date().toISOString() },
+    ...runs.value
+  ]
+}
+
+/**
+ * The current state of a run that the list of active runs no longer holds. The list names a run
+ * only shortly after its end, so a tab that slept would otherwise never learn how it ended.
+ */
+async function lookUpRun(run: TriggerRun, listed: TriggerRun[]): Promise<TriggerRun | null> {
+  try {
+    const current = await ($fetch as any)(`/api/runs/${encodeURIComponent(run.id)}`)
+    if (!current?.status) return run
+    if (ACTIVE_STATUSES.includes(current.status)) return { ...run, status: current.status }
+    return {
+      ...run,
+      status: current.status,
+      output: current.output,
+      error: current.error,
+      finishedAt: current.finishedAt || new Date().toISOString(),
+      noticedAt: Date.now()
+    }
+  } catch (error: any) {
+    if ((error?.statusCode ?? error?.status) !== 404) return run
+    // A newer request can take the place of a postponed run, which is removed then.
+    const isReplaced =
+      run.status === 'DELAYED' &&
+      listed.some(
+        (other) =>
+          other.taskIdentifier === run.taskIdentifier && ACTIVE_STATUSES.includes(other.status)
+      )
+    if (isReplaced) return null
+    // The server still answers for a cancelled run. This one has ended and its result was cleared
+    // since: how it went is unknown, so what it works on is reloaded and nothing is called failed.
+    return {
+      ...run,
+      status: 'COMPLETED',
+      output: null,
+      resultUnknown: true,
+      finishedAt: new Date().toISOString()
+    }
+  }
+}
 
 function getSessionUserId(session: { user?: { id?: string } } | null | undefined): string | null {
   const id = session?.user?.id
@@ -68,6 +119,7 @@ function stopPing() {
 
 function cleanupUserRunsConnection() {
   connectionGeneration++
+  isLoading.value = false
   if (reconnectTimeout) {
     clearTimeout(reconnectTimeout)
     reconnectTimeout = null
@@ -78,6 +130,7 @@ function cleanupUserRunsConnection() {
 
   isConnected.value = false
   isReceivingUpdates = false
+  missedUpdates = false
   initPromise = null
   stopPolling()
   stopPing()
@@ -96,7 +149,12 @@ function teardownGlobalListeners() {
 
 export function useUserRuns() {
   const { data: session } = useAuth()
-  const hasUserSession = computed(() => Boolean(getSessionUserId(session.value)))
+  const actingAs = useActingAsUserId()
+  const runOwner = computed(() => {
+    const account = getSessionUserId(session.value)
+    return account && (actingAs.value || account)
+  })
+  const hasUserSession = computed(() => Boolean(runOwner.value))
 
   // --- Initial Fetch ---
   const fetchActiveRuns = async () => {
@@ -107,17 +165,35 @@ export function useUserRuns() {
 
     if (isLoading.value) return
 
+    const requestedFor = runOwner.value
+    const generation = connectionGeneration
     isLoading.value = true
     lastPollAt = Date.now()
     try {
       const data = (await ($fetch as any)('/api/runs/active')) as TriggerRun[]
-      const userId = getSessionUserId(session.value)
-      const mergedRuns = mergeActiveRunsFromApi(runs.value, data)
+      const listedIds = new Set(data.map((run) => run.id))
+      const isUnlisted = (run: TriggerRun) =>
+        ACTIVE_STATUSES.includes(run.status) && !listedIds.has(run.id)
+      const unlisted = runs.value.filter(isUnlisted)
+      const answers = await Promise.all(unlisted.map((run) => lookUpRun(run, data)))
+      const lookedUp = answers.filter((run) => run !== null)
+      const lookedUpIds = new Set(unlisted.map((run) => run.id))
+      const startedMeanwhile = runs.value.filter(
+        (run) => isUnlisted(run) && !lookedUpIds.has(run.id)
+      )
+      // The user may have changed while the requests ran.
+      const userId = runOwner.value
+      if (generation !== connectionGeneration || userId !== requestedFor) return
+      const mergedRuns = mergeActiveRunsFromApi(runs.value, [
+        ...data,
+        ...lookedUp,
+        ...startedMeanwhile
+      ])
       runs.value = pruneRunsForCurrentUser(mergedRuns, userId)
     } catch {
       // Failed to fetch active runs
     } finally {
-      isLoading.value = false
+      if (generation === connectionGeneration) isLoading.value = false
     }
   }
 
@@ -158,7 +234,7 @@ export function useUserRuns() {
   // --- WebSocket ---
   const connectWebSocket = () => {
     if (ws || activeSubscribers <= 0) return
-    if (!getSessionUserId(session.value)) {
+    if (!runOwner.value) {
       return
     }
 
@@ -172,7 +248,7 @@ export function useUserRuns() {
       if (ws !== socket) return
       isConnected.value = true
       startPing()
-      if (getSessionUserId(session.value)) {
+      if (runOwner.value) {
         try {
           const { token } = await ($fetch as any)('/api/websocket-token')
           if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
@@ -192,10 +268,17 @@ export function useUserRuns() {
           isReceivingUpdates = true
           // A run may have ended since the last answer, without an update for this socket.
           void fetchActiveRuns()
+          if (missedUpdates) {
+            missedUpdates = false
+            reconnectListeners.forEach((listener) => listener())
+            void useNotificationStore().reload()
+          }
         } else if (data.type === 'run_update') {
           handleRunUpdate(data)
         } else if (data.type === 'domain_event') {
           realtimeListeners.forEach((listener) => listener(data))
+        } else if (data.type === 'notification_read') {
+          useNotificationStore().applyRead(data)
         } else if (data.type === 'notification_new') {
           const notificationStore = useNotificationStore()
           const inserted = notificationStore.addNotification(data.notification)
@@ -203,13 +286,15 @@ export function useUserRuns() {
           // Show toast for new notification
           if (inserted) {
             const toast = useToast()
+            const notificationText = useAppNotificationText()
             toast.add({
-              title: data.notification.title,
-              description: data.notification.message,
+              title: notificationText(data.notification.title),
+              description: notificationText(data.notification.message),
               icon: data.notification.icon || 'i-ph-bell-bold',
               color: 'primary',
               onClick: () => {
                 if (data.notification.link) {
+                  void notificationStore.markAsRead(data.notification.id)
                   navigateTo(data.notification.link)
                 }
               }
@@ -225,6 +310,7 @@ export function useUserRuns() {
       if (ws !== socket) return
       isConnected.value = false
       isReceivingUpdates = false
+      missedUpdates = true
       ws = null
       stopPing()
       if (activeSubscribers > 0 && hasUserSession.value) {
@@ -237,7 +323,7 @@ export function useUserRuns() {
   }
 
   const handleRunUpdate = (update: any) => {
-    const userId = getSessionUserId(session.value)
+    const userId = runOwner.value
     const updateTags = Array.isArray(update.tags) ? update.tags : undefined
     if (updateTags && updateTags.length > 0 && userId && !updateTags.includes(`user:${userId}`)) {
       return
@@ -277,6 +363,7 @@ export function useUserRuns() {
 
   const cancelRun = async (runId: string) => {
     await $fetch<any, string & {}>(`/api/runs/${runId}`, { method: 'DELETE' as any })
+    handleRunUpdate({ runId, status: 'CANCELED', finishedAt: new Date().toISOString() })
   }
 
   const init = async () => {
@@ -300,23 +387,20 @@ export function useUserRuns() {
     if (!sessionWatcherScope) {
       sessionWatcherScope = effectScope(true)
       sessionWatcherScope.run(() => {
-        watch(
-          () => getSessionUserId(session.value),
-          (newId, oldId) => {
-            if (newId && newId !== oldId) {
-              cleanupUserRunsConnection()
-              runs.value = []
-              initPromise = null
-              void init()
-            } else if (newId) {
-              void init()
-            } else {
-              cleanupUserRunsConnection()
-              runs.value = []
-              initPromise = null
-            }
+        watch(runOwner, (newId, oldId) => {
+          if (newId && newId !== oldId) {
+            cleanupUserRunsConnection()
+            runs.value = []
+            initPromise = null
+            void init()
+          } else if (newId) {
+            void init()
+          } else {
+            cleanupUserRunsConnection()
+            runs.value = []
+            initPromise = null
           }
-        )
+        })
       })
     }
 
@@ -379,12 +463,32 @@ export function useRealtimeEvents() {
     return dispose
   }
 
+  /** Called when the connection is back: reload what the events would have kept current. */
+  const onReconnect = (callback: () => void) => {
+    reconnectListeners.add(callback)
+
+    const dispose = () => {
+      reconnectListeners.delete(callback)
+    }
+
+    if (getCurrentScope()) {
+      onScopeDispose(dispose)
+    }
+
+    return dispose
+  }
+
   return {
-    onEvent
+    onEvent,
+    onReconnect
   }
 }
 
-export function useUserRunsState() {
+export function useUserRunsState({ checkOutput = false } = {}) {
+  const resultStatus = (run: TriggerRun) =>
+    checkOutput && run.status === 'COMPLETED' && run.output?.success === false
+      ? 'FAILED'
+      : run.status
   const { runs, cancelRun } = useUserRuns()
 
   const activeRunCount = computed(
@@ -417,7 +521,7 @@ export function useUserRunsState() {
     // Keep track of which runs were already completed when this watcher started
     const alreadyCompleted = new Set(
       runs.value
-        .filter((r) => r.taskIdentifier === taskIdentifier && r.status === 'COMPLETED')
+        .filter((r) => r.taskIdentifier === taskIdentifier && resultStatus(r) === 'COMPLETED')
         .map((r) => r.id)
     )
 
@@ -425,7 +529,7 @@ export function useUserRunsState() {
       runs,
       (newRuns) => {
         const matches = newRuns.filter(
-          (r) => r.taskIdentifier === taskIdentifier && r.status === 'COMPLETED'
+          (r) => r.taskIdentifier === taskIdentifier && resultStatus(r) === 'COMPLETED'
         )
         matches.forEach((run) => {
           if (alreadyCompleted.has(run.id) || notifiedRunIds.has(run.id)) {
@@ -459,7 +563,7 @@ export function useUserRunsState() {
 
     const alreadyFailed = new Set(
       runs.value
-        .filter((r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status))
+        .filter((r) => r.taskIdentifier === taskIdentifier && statuses.includes(resultStatus(r)))
         .map((r) => r.id)
     )
 
@@ -467,7 +571,7 @@ export function useUserRunsState() {
       runs,
       (newRuns) => {
         const matches = newRuns.filter(
-          (r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status)
+          (r) => r.taskIdentifier === taskIdentifier && statuses.includes(resultStatus(r))
         )
         matches.forEach((run) => {
           if (alreadyFailed.has(run.id) || notifiedRunIds.has(run.id)) {
