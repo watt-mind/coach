@@ -322,13 +322,9 @@ export default defineEventHandler(async (event) => {
               select: {
                 id: true,
                 workoutId: true,
-                createdAt: true,
                 workout: { select: { source: true, externalId: true } }
               }
             })
-            // Health apps send a file again to learn when it is done. One that was refused would
-            // be queued again each time and never tell them.
-            if (existing && refreshExisting && isRejectedFitFile(existing)) return 'refused'
             if (existingWorkout && !refreshExisting && (currentFile || !existing)) return null
             if (existing && (await acceptFitFileAgain(existing.id, undefined, tx))) return existing
             const { id } = await tx.fitFile.create({
@@ -345,12 +341,6 @@ export default defineEventHandler(async (event) => {
             // Writing a long recording can take more than the default limit.
           }, USER_LOCK_TRANSACTION)
 
-      if (file === 'refused') {
-        results.failed++
-        results.errors.push(`${filename}: The file contains no readable activity data.`)
-        results.items.push({ filename, state: 'failed' })
-        continue
-      }
       if (!file) {
         results.duplicates++
         results.items.push({

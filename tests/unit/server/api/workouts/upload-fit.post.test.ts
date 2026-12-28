@@ -98,11 +98,7 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
   })
 
   it('queues the same file again while an earlier attempt has not finished', async () => {
-    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({
-      id: 'f2',
-      workoutId: null,
-      createdAt: new Date()
-    } as any)
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f2', workoutId: null } as any)
     await expect(upload('true')).resolves.toMatchObject({
       results: { items: [{ state: 'queued', fitFileId: 'f2', workoutId: 'w1' }] }
     })
@@ -113,23 +109,6 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
       data: { createdAt: expect.any(Date) }
     })
     expect(dispatchTask).toHaveBeenCalledOnce()
-  })
-
-  it('tells that a refused file failed instead of queueing it again', async () => {
-    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({
-      id: 'f2',
-      workoutId: null,
-      createdAt: new Date(1)
-    } as any)
-
-    await expect(upload('true')).resolves.toMatchObject({
-      results: { failed: 1, items: [{ state: 'failed' }] }
-    })
-    expect(dispatchTask).not.toHaveBeenCalled()
-
-    // An upload without the flag tries it once more
-    vi.mocked(prisma.workout.findUnique).mockResolvedValue({ id: 'w1', fitFile: null } as any)
-    await expect(upload()).resolves.toMatchObject({ results: { items: [{ state: 'queued' }] } })
   })
 
   it('finishes an import that stopped halfway, also without refreshExisting', async () => {
