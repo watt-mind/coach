@@ -117,18 +117,21 @@ export async function keepGoalDeadlines<T>(
     const newDay = latestEventDay(events)
 
     // A date can also be on an earlier race of the goal. The mobile app stores the first day of a race.
-    const daysWithEvents = new Set(
-      events.flatMap((event) => [eventFirstDay(event), eventLastDay(event)])
-    )
     const movedDays = new Map<string, string>()
     for (const dayOf of [eventFirstDay, eventLastDay]) {
       for (const event of goal.events) {
         const day = dayOf(event)
         const moved = events.find(({ id }) => id === event.id)
-        if (moved && !daysWithEvents.has(day)) movedDays.set(day, dayOf(moved))
+        // Its own other end can come to lie on this day; another race there keeps the date.
+        const hasOtherEvent = events.some(
+          (other) =>
+            other.id !== event.id && [eventFirstDay, eventLastDay].some((d) => d(other) === day)
+        )
+        if (moved && !hasOtherEvent) movedDays.set(day, dayOf(moved))
       }
     }
     if (oldDay !== newDay) movedDays.set(oldDay, newDay)
+    for (const [from, to] of movedDays) if (from === to) movedDays.delete(from)
 
     const data: Prisma.GoalUpdateInput = {}
     for (const field of ['targetDate', 'eventDate'] as const) {

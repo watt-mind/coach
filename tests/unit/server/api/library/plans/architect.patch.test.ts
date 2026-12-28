@@ -1441,6 +1441,18 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
   })
 
+  it('moves the plan end back with removed last weeks, but not the day of a race (CW-1562)', async () => {
+    const [first] = withCopyAt(3)
+    const blocks = [{ ...first, durationWeeks: 2, weeks: first!.weeks.slice(0, 2) }]
+    await save(blocks, planRevision(plan))
+    expect(written(prisma.trainingPlan, 'plan-1').targetDate).toEqual(day('2027-01-17'))
+
+    vi.mocked(prisma.trainingPlan.update).mockClear()
+    plan.goal = { targetDate: day('2027-01-24'), eventDate: null, events: [] }
+    await save(blocks, planRevision(plan))
+    expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
+  })
+
   it('keeps all dates when no week was added', async () => {
     // As plans saved before the fix can have it
     plan.blocks[0].weeks[1].startDate = day('2027-01-04')

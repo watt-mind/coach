@@ -449,14 +449,15 @@ export default defineEventHandler(async (event) => {
       // Of the stored plan, so also when the request removes that week
       const previousLastWeek = lastWeek(planWeeks.flatMap((week) => weekDates(week) ?? []))
       const newLastWeek = lastWeek([...weekSlots.values()])
-      const addedDays =
-        hasNewWeeks && previousLastWeek && newLastWeek
+      const endShiftDays =
+        isActivePlan && previousLastWeek && newLastWeek
           ? (newLastWeek.end.getTime() - previousLastWeek.end.getTime()) / DAY_MS
           : 0
+      const addedDays = hasNewWeeks ? endShiftDays : 0
       const goal = plan.goal as GoalDates | null
       // The race of a plan stays where it is. The athlete is told when the plan now ends after it.
       const endsOnGoalDay =
-        addedDays > 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
+        endShiftDays !== 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
       const goalDay = addedDays > 0 && goal ? findLastGoalDay(goal, timezone) : null
       const raceBeforeLastWeek =
         goalDay && previousLastWeek!.end >= goalDay && newLastWeek!.start > goalDay
@@ -503,8 +504,8 @@ export default defineEventHandler(async (event) => {
           strategy: strategy !== undefined ? strategy : undefined,
           recoveryRhythm: recoveryRhythm !== undefined ? recoveryRhythm : undefined,
           isPublic: isPublic !== undefined ? isPublic : undefined,
-          ...(addedDays > 0 && plan.targetDate && !endsOnGoalDay
-            ? { targetDate: addUtcDays(new Date(plan.targetDate), addedDays) }
+          ...(endShiftDays !== 0 && plan.targetDate && !endsOnGoalDay
+            ? { targetDate: addUtcDays(new Date(plan.targetDate), endShiftDays) }
             : {})
         }
       })

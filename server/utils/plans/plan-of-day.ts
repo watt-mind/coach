@@ -40,16 +40,20 @@ export async function readPlanOfDay(userId: string, today: Date) {
   const firstDay = planFirstDay(active.blocks)
   if (!firstDay || firstDay <= formatDateUTC(today)) return state
 
-  const replaced = await prisma.trainingPlan.findFirst({
-    where: {
-      userId,
-      status: 'ARCHIVED',
-      isTemplate: false,
-      blocks: { some: { weeks: { some: weeksOn(today) } } }
-    },
-    include,
-    orderBy: { updatedAt: 'desc' }
-  })
+  const findReplaced = (ofWeek: Prisma.TrainingWeekWhereInput = {}) =>
+    prisma.trainingPlan.findFirst({
+      where: {
+        userId,
+        status: 'ARCHIVED',
+        isTemplate: false,
+        blocks: { some: { weeks: { some: { ...weeksOn(today), ...ofWeek } } } }
+      },
+      include,
+      orderBy: { updatedAt: 'desc' }
+    })
+  // A plan that was replaced earlier lost its coming sessions then, and can be edited since.
+  const replaced =
+    (await findReplaced({ workouts: { some: { date: { gte: today } } } })) ?? (await findReplaced())
   return replaced
     ? { ...state, plan: replaced, nextPlan: active, startsOn: firstDay }
     : { ...state, startsOn: firstDay }
