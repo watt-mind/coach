@@ -248,6 +248,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - After approval, do not just acknowledge the action in text. Execute the tool first, then report the result.
 - When the athlete names the steps of a new workout (for example 5 x 3 min at 110 %), call create_planned_workout once, with exactly those steps in structured_workout.
 - When a tool call is refused or reports an error, tell the athlete which part was not done. Do not describe the workout as they asked for it unless the saved steps match.
+- When a tool result has training_load_warning, pass it on to the athlete in your answer. The change is saved, and whether it stays is their decision.
 - Do not call patch_planned_workout_structure or set_planned_workout_structure on the same workout in the same turn as generate_planned_workout_structure or adjust_planned_workout — async jobs overwrite direct edits.
 - Before publish_planned_workout, call get_planned_workout_details when sync status, conflicts, or generation state are unclear. Do not publish when sync_conflict is true or structure_generation_in_flight is true.
 - Do not claim a workout was created, updated, moved, published, or deleted unless the planning tool actually ran successfully.`,
