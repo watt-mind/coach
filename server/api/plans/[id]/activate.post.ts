@@ -330,13 +330,14 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
     const availability = await availabilityRepository.getFullSchedule(userId)
-    // What is on the calendar without the replaced plan stays there.
+    // What is on the calendar without the replaced plan stays there, and so do the sessions of that
+    // plan before the new start: one can run past midnight.
     const ownWorkouts = hasStartTimes(availability, defaultStartTime)
       ? await prisma.plannedWorkout.findMany({
           where: {
             userId,
             date: { gte: withNeighbourDays(startDate, startDate).gte },
-            OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
+            OR: [{ managedBy: 'USER' }, { trainingWeekId: null }, { date: { lt: clearFrom } }]
           },
           select: BOOKED_WORKOUT_FIELDS
         })
@@ -378,6 +379,36 @@ const activate = async (event: H3Event): Promise<Activation> => {
           )
         )
 
+    const blockStartOf = (block: any) => {
+      const weeksBefore = plan.blocks
+        .filter((other) => other.order < block.order)
+        .reduce((total, other) => total + other.durationWeeks, 0)
+      return addUtcDays(startDate, weeksBefore * 7)
+    }
+    const weekStartOf = (block: any, week: any) =>
+      addUtcDays(blockStartOf(block), (week.weekNumber - 1) * 7)
+    // The template's own times are taken; the other workouts go around them. The weeks share one
+    // picker, because the last session of a week can run into the first day of the next.
+    const pickStartTime = createStartTimePicker({
+      availability,
+      defaultStartTime,
+      timezone,
+      booked: [
+        ...ownWorkouts,
+        ...plan.blocks.flatMap((block: any) =>
+          block.weeks.flatMap((week: any) =>
+            week.workouts.map((workout: any) => ({
+              date: templateWorkoutDate(weekStartOf(block, week), templateWeekday(workout)),
+              startTime: workout.startTime,
+              durationSec: workout.durationSec,
+              type: workout.type,
+              category: workout.category
+            }))
+          )
+        )
+      ]
+    })
+
     // Clone the template into a new ACTIVE plan
     const newPlanData: Prisma.TrainingPlanUncheckedCreateInput = {
       ...(activationId.data ? { id: activationId.data } : {}),
@@ -398,45 +429,18 @@ const activate = async (event: H3Event): Promise<Activation> => {
       targetDate: plan.targetDate,
       blocks: {
         create: plan.blocks.map((block: any) => {
-          const blockStartDate = new Date(startDate)
-          // Calculate block start based on cumulative weeks of previous blocks
-          let weeksBefore = 0
-          for (const b of plan.blocks) {
-            if (b.order < block.order) weeksBefore += b.durationWeeks
-          }
-          blockStartDate.setUTCDate(blockStartDate.getUTCDate() + weeksBefore * 7)
-
           return {
             order: block.order,
             name: block.name,
             type: block.type,
             primaryFocus: block.primaryFocus,
-            startDate: blockStartDate,
+            startDate: blockStartOf(block),
             durationWeeks: block.durationWeeks,
             recoveryWeekIndex: block.recoveryWeekIndex,
             weeks: {
               create: block.weeks.map((week: any) => {
-                const weekStartDate = new Date(blockStartDate)
-                weekStartDate.setUTCDate(weekStartDate.getUTCDate() + (week.weekNumber - 1) * 7)
-                const weekEndDate = new Date(weekStartDate)
-                weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6)
-
-                // The template's own times are taken; the other workouts go around them.
-                const pickStartTime = createStartTimePicker({
-                  availability,
-                  defaultStartTime,
-                  timezone,
-                  booked: [
-                    ...ownWorkouts,
-                    ...week.workouts.map((workout: any) => ({
-                      date: templateWorkoutDate(weekStartDate, templateWeekday(workout)),
-                      startTime: workout.startTime,
-                      durationSec: workout.durationSec,
-                      type: workout.type,
-                      category: workout.category
-                    }))
-                  ]
-                })
+                const weekStartDate = weekStartOf(block, week)
+                const weekEndDate = addUtcDays(weekStartDate, 6)
 
                 return {
                   weekNumber: week.weekNumber,
