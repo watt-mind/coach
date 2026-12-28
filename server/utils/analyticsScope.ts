@@ -50,6 +50,18 @@ async function hasAnalyticsAthleteAccess(
   return false
 }
 
+/** The athletes among them whose data the viewer may read, checked at the same time. */
+async function findReadableAthletes(viewer: AnalyticsViewer, athleteIds: string[]) {
+  const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
+  const checked = await Promise.all(
+    [...new Set(athleteIds)].map(async (id) => ({
+      id,
+      isReadable: await hasAnalyticsAthleteAccess(viewer, id, teamsCache)
+    }))
+  )
+  return new Set(checked.filter(({ isReadable }) => isReadable).map(({ id }) => id))
+}
+
 export async function assertAnalyticsScopeAccess(
   viewer: AnalyticsViewer,
   scope: AnalyticsScopeInput
@@ -64,15 +76,12 @@ export async function assertAnalyticsScopeAccess(
   }
 
   if (scope.target === 'athletes' && scope.targetIds?.length) {
-    const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
-    for (const athleteId of new Set(scope.targetIds)) {
-      const hasAccess = await hasAnalyticsAthleteAccess(viewer, athleteId, teamsCache)
-      if (!hasAccess) {
-        throw createError({
-          statusCode: 403,
-          statusMessage: 'You do not have access to one or more selected athletes'
-        })
-      }
+    const readable = await findReadableAthletes(viewer, scope.targetIds)
+    if (!scope.targetIds.every((id) => readable.has(id))) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'You do not have access to one or more selected athletes'
+      })
     }
 
     return
@@ -147,16 +156,15 @@ export async function resolveAccessibleWorkoutIds(
     select: { id: true, userId: true, isDuplicate: true, duplicateOf: true }
   })
 
-  const accessByAthlete = new Map<string, boolean>()
-  const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
-  for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
-    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(viewer, athleteId, teamsCache))
-  }
+  const readable = await findReadableAthletes(
+    viewer,
+    workouts.map((workout) => workout.userId)
+  )
 
   const byId = new Map(workouts.map((workout) => [workout.id, workout]))
   const resolvedIds = requestedIds.flatMap((id) => {
     const workout = byId.get(id)
-    if (!workout || !accessByAthlete.get(workout.userId)) return []
+    if (!workout || !readable.has(workout.userId)) return []
     return [workout.isDuplicate && workout.duplicateOf ? workout.duplicateOf : id]
   })
 
@@ -296,15 +304,15 @@ async function resolveAuthorizedWorkoutSelection(
     })
   }
 
-  const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
-  for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
-    const hasAccess = await hasAnalyticsAthleteAccess(viewer, athleteId, teamsCache)
-    if (!hasAccess) {
-      throw createError({
-        statusCode: 403,
-        statusMessage: 'You do not have access to one or more selected workouts'
-      })
-    }
+  const readable = await findReadableAthletes(
+    viewer,
+    workouts.map((workout) => workout.userId)
+  )
+  if (!workouts.every((workout) => readable.has(workout.userId))) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'You do not have access to one or more selected workouts'
+    })
   }
 
   const canonicalIds = Array.from(
