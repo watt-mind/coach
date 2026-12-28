@@ -229,3 +229,62 @@ export function mergeSleep(
   for (const field of cleared) incoming[field] = null
   return { isTakenOver: owner !== source, cleared }
 }
+
+/** Every device measures these in its own way, so the values of two of them are not comparable. */
+const RECOVERY_FIELDS = ['hrv', 'hrvSdnn', 'restingHr', 'recoveryScore', 'spO2']
+
+/**
+ * Whose recovery values a day keeps when several devices send them. Who wears a strap or ring made
+ * for recovery next to a watch does so for these. The order is fixed, so that the choice is the same
+ * every day, whichever device syncs first. Among sources that rank the same, the first one stays.
+ */
+const RECOVERY_SOURCES = ['whoop', 'oura', 'ultrahuman', 'garmin', 'polar', 'fitbit']
+
+function recoveryRank(source: string) {
+  // The pulse and oxygen of a scale or cuff are spot readings, no resting values.
+  if (source === 'withings') return RECOVERY_SOURCES.length + 2
+  if (isForwarder(source)) return RECOVERY_SOURCES.length + 1
+  const rank = RECOVERY_SOURCES.indexOf(source)
+  return rank < 0 ? RECOVERY_SOURCES.length : rank
+}
+
+/** The source of a stored value, or null when the history doesn't tell. */
+export function fieldSource(history: unknown, field: string): string | null {
+  const entries = (Array.isArray(history) ? history : []).filter(
+    (entry) => !String(entry?.source).startsWith('backfill:')
+  )
+  const last = entries.findLastIndex(
+    (entry) =>
+      entry?.changes === 'created' ||
+      entry?.changes?.[field] !== undefined ||
+      entry?.recoveryFields?.includes(field)
+  )
+  const source = entries[last]?.source ?? null
+  // A source that removed its own values left those of another behind.
+  const isRemoved = entries
+    .slice(Math.max(last, 0))
+    .some((entry) => entry?.isRemoval && entry.source === source)
+  return isRemoved ? null : source
+}
+
+/**
+ * Takes the recovery values out of `incoming` that must not replace those of a preferred source.
+ * A source always updates its own values, and fills in what the day lacks. Returns the fields that
+ * now belong to `source` although their value stays the same, which no change would tell.
+ */
+export function keepRecoverySource(
+  existing: Record<string, any>,
+  incoming: Record<string, any>,
+  source: string
+): string[] {
+  const takenOver: string[] = []
+  for (const field of RECOVERY_FIELDS) {
+    if (existing[field] == null || !(field in incoming)) continue
+    const owner = fieldSource(existing.history, field)
+    if (owner === null || owner === source) continue
+    const isPreferred = recoveryRank(source) < recoveryRank(owner)
+    if (incoming[field] == null || !isPreferred) Reflect.deleteProperty(incoming, field)
+    else if (incoming[field] === existing[field]) takenOver.push(field)
+  }
+  return takenOver
+}
