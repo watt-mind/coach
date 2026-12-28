@@ -1848,9 +1848,132 @@ describe('generateWeeklyPlan task', () => {
         expect(created.reduce((sum, w) => sum + w.tss, 0)).toBeLessThanOrEqual(150)
       })
 
+      describe('limits from recent training (CW-1534)', () => {
+        const run60 = { type: 'Run', date: new Date('2026-01-28'), durationSec: 3600, tss: 60 }
+        const withoutPlan = { trainingWeekId: undefined, startDate: new Date('2026-03-16') }
+        const long = (date: string, minutes: number) => ({
+          ...day(date, minutes, minutes),
+          workoutType: 'Run'
+        })
+        const minutes = (created: any[]) => created.map((w) => w.durationSec / 60)
+        beforeEach(() => {
+          // The week starts tomorrow.
+          vi.setSystemTime(new Date('2026-03-15T08:00:00Z'))
+          vi.mocked(prisma.workout.findMany).mockResolvedValue([
+            { ...run60, date: new Date('2026-03-10') }
+          ] as any)
+        })
+
+        it('shortens a run that is far longer than any recent one', async () => {
+          const { created, generate } = await run(
+            [[long('2026-03-16', 60), long('2026-03-18', 180)]],
+            {},
+            { volumeTargetMinutes: 240 }
+          )
+          expect(generate.mock.calls[0]![0]).toContain('no run lasts longer than 75 minutes')
+          expect(generate.mock.calls[1]![0]).toContain('no run may last longer than 75 minutes')
+          expect(minutes(created)).toEqual([60, 75])
+          expect(created[1].tss).toBe(75)
+        })
+
+        it('limits a week without targets of a plan', async () => {
+          const { created, generate } = await run([overBudgetDays], withoutPlan)
+          expect(generate).toHaveBeenCalledTimes(2)
+          expect(generate.mock.calls[1]![0]).toContain('the limit is 240 minutes')
+          const total = minutes(created).reduce((sum, m) => sum + m, 0)
+          expect(total).toBeLessThanOrEqual(240)
+          expect(created).toHaveLength(3)
+        })
+
+        it('keeps every session that fits after shortening, next to an hour that is done', async () => {
+          const days = ['16', '17', '18', '19', '20'].map((d) => day(`2026-03-${d}`, 70))
+          const { created } = await run([days], withoutPlan)
+          expect(minutes(created)).toEqual([35, 35, 35, 35, 35])
+        })
+
+        it.each([
+          ['far above', 600, 50, 0],
+          ['just below', 230, 50, 0],
+          ['close to', 210, 50, 200],
+          ['in load just below', 60, 280, 0]
+        ])(
+          'adds nothing, and does not fail, when kept sessions are %s the limit',
+          async (_name, kept, tss, extra) => {
+            vi.setSystemTime(new Date('2026-03-17T20:00:00Z'))
+            vi.mocked(prisma.workout.findMany).mockResolvedValue([
+              { ...run60, durationSec: extra * 60, date: new Date('2026-03-17'), tss: extra / 2 }
+            ] as any)
+            onCalendar([{ ...lockedOn('2026-03-18', kept), tss }])
+            const hard = { ...day('2026-03-20', 60, 100), intensity: 'hard' }
+            const { result, created } = await run([[hard]], {
+              ...withoutPlan,
+              anchorWorkoutIds: ['locked-2026-03-18']
+            })
+            expect(result.success).toBe(true)
+            expect(created).toEqual([])
+          }
+        )
+
+        it.each([
+          ['alone', []],
+          ['next to a rest day', [{ ...day('2026-03-21', 0, 0), workoutType: 'Rest' }]]
+        ])('keeps the schedule when an impossible load %s fits nowhere', async (_name, others) => {
+          onCalendar([{ ...lockedOn('2026-03-18', 60), tss: 100 }])
+          const { result } = await run([[day('2026-03-20', 60, 900), ...others]], {
+            ...withoutPlan,
+            anchorWorkoutIds: ['locked-2026-03-18']
+          })
+          expect(result.success).toBe(false)
+          expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+        })
+
+        it('names what is left next to finished training', async () => {
+          vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
+          vi.mocked(prisma.workout.findMany).mockResolvedValue([
+            { ...run60, durationSec: 100 * 60, tss: 90, date: new Date('2026-03-17') }
+          ] as any)
+          const { created, generate } = await run([[day('2026-03-20', 180)]], withoutPlan)
+          expect(generate.mock.calls[0]![0]).toContain('stay below 140 minutes and 210 TSS')
+          expect(minutes(created)).toEqual([140])
+        })
+
+        it('follows an athlete who asks for more', async () => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          vi.mocked(generateStructuredAnalysis).mockReset()
+          vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) =>
+            args[3].operation === 'weekly_plan_instruction_check'
+              ? { violations: [], setsLoad: true, requestedSports: [] }
+              : { days: [long('2026-03-18', 180)], weekSummary: 's', totalTSS: 180 }) as any)
+          await runGenerateWeeklyPlan({
+            userId: 'user-1',
+            userInstructions: 'A run of three hours on Wednesday',
+            ...withoutPlan
+          })
+          const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
+          expect(minutes(data)).toEqual([180])
+        })
+
+        it('leaves a short week without targets as it is', async () => {
+          const { created, generate } = await run([[day('2026-03-16', 45)]], withoutPlan)
+          expect(generate).toHaveBeenCalledOnce()
+          expect(minutes(created)).toEqual([45])
+        })
+
+        it('does nothing without a recording', async () => {
+          vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+          const { created } = await run(
+            [[long('2026-03-18', 180)]],
+            {},
+            { volumeTargetMinutes: 240 }
+          )
+          expect(minutes(created)).toEqual([180])
+        })
+      })
+
       describe('training beside the plan (CW-1516)', () => {
         const tuesday = (values = {}) => ({
           type: 'Ride',
+          date: new Date('2026-03-17T08:00:00Z'),
           durationSec: 4 * 3600,
           tss: 200,
           plannedWorkoutId: null,

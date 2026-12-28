@@ -65,6 +65,11 @@ import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm, ownTssTarget } from '../server/utils/plans/week-targets'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import {
+  generatedWeekLimits,
+  loadRecentTraining,
+  weeksAhead
+} from '../server/utils/plans/training-limits'
+import {
   agreeingTss,
   INTENSITY_SCORES,
   SESSION_LOAD_RULE
@@ -629,6 +634,20 @@ ${multiDayEventGuidance(events)}`
 
   const customInstructions = (block.plan as any).customInstructions || ''
 
+  // Fixed limits, which the check of the answer below holds the weeks to.
+  const recentTraining = await loadRecentTraining(userId)
+  const limitsOf = (schedule: { endDate: Date }) =>
+    generatedWeekLimits(recentTraining, {
+      weeksAhead: weeksAhead(userLocalToday, schedule.endDate),
+      hasPlanTargets: true
+    })
+  const longRunRule =
+    recentTraining && sports.includes('Run')
+      ? `- **LONGEST RUN**: Because of how far the athlete has run lately, no single run may last longer than: ${weekSchedules
+          .map((week) => `Week ${week.weekNumber}: ${limitsOf(week).maxRunMinutes} mins`)
+          .join(', ')}. These are limits, no targets.\n`
+      : ''
+
   const prompt = `You are a **${aiSettings.aiPersona}** expert endurance coach designing a specific mesocycle (training block) for an athlete.
 Adapt your tone and structure reasoning to match your **${aiSettings.aiPersona}** persona.
 Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL labels, explanations, reasoning, and workout descriptions MUST be written in this language)
@@ -729,7 +748,7 @@ Generate a detailed daily training plan for each week in this block (${block.dur
 - **WEEK NUMBERING**: You MUST use block-relative week numbers (1, 2, 3...) in your response, matching the numbering in the "WEEKLY SCHEDULE CONSTRAINTS" below.
 - **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days. Account for their TSS.
 - **RESPECT AVAILABILITY**: Do not schedule sessions on days marked as rest day or outside declared slots, unless athlete custom instructions explicitly override this.
-${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS the athlete's custom instructions explicitly request otherwise (Custom Instructions take precedence).
+${bRaceInstruction}${longRunRule}- ONLY use the "Allowed Workout Types" listed above, UNLESS the athlete's custom instructions explicitly request otherwise (Custom Instructions take precedence).
 - Ensure progressive overload from week 1 to ${block.durationWeeks - 1}.
 - Ensure the recovery week (if applicable) has clearly reduced volume and intensity versus prior loading weeks.
 - Quantify recovery intent in your rationale (what was reduced and why).
@@ -818,6 +837,7 @@ Return valid JSON matching the schema provided.`
       tssTarget: original ? ownTssTarget(original) : null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
+      ...limitsOf(schedule),
       ...lockedLoad(lockedSessions, schedule, userLocalToday),
       allowsRest:
         schedule.validDays.filter(

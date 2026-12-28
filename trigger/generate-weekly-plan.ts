@@ -107,6 +107,11 @@ import { ownTssTarget, TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import {
+  generatedWeekLimits,
+  loadRecentTraining,
+  weeksAhead
+} from '../server/utils/plans/training-limits'
+import {
   agreeingTss,
   INTENSITY_SCORES,
   SESSION_LOAD_RULE
@@ -389,6 +394,8 @@ const MIN_EXTRA_TSS = 25
 const FEW_FREE_DAYS = 2
 /** A race can shorten the training of the two weeks before it. */
 const TAPER_DAYS = 14
+/** 15 minutes at 100 TSS an hour, the most that an athlete can hold for that long. */
+const SHORTEST_HARD_SESSION_TSS = 25
 
 export async function runGenerateWeeklyPlan(payload: {
   userId: string
@@ -980,6 +987,12 @@ CONTEXT FROM MASTER PLAN:
       anchoredDays.has(date)
   )
 
+  // Fixed limits, which the check of the answer below holds the week to.
+  const weekLimits = generatedWeekLimits(await loadRecentTraining(userId), {
+    weeksAhead: weeksAhead(getUserLocalDate(timezone), calendarEnd),
+    days: effectiveDaysToPlan,
+    hasPlanTargets: Boolean(weekVolumeTargetMinutes || weekTssTarget)
+  })
   // Calculate current and target TSS values
   const currentWeeklyTSS = trainingContext.loadTrend.weeklyTSSAvg
   const targetMinTSS = Math.round(currentWeeklyTSS * 1.05) // 5% increase
@@ -1114,6 +1127,22 @@ No active goals set. Plan for general fitness maintenance and improvement.
     }
   }
 
+  const limitTexts: string[] = []
+  if (weekLimits.maxMinutes && weekLimits.maxTss) {
+    const { lockedMinutes, lockedTss } = loadOfLocked(anchoredSessions)
+    const left = (limit: number, locked: number, extra: number) =>
+      Math.max(0, limit - locked - countExtraLoad(limit, locked, extra))
+    limitTexts.push(
+      `all new sessions together stay below ${left(weekLimits.maxMinutes, lockedMinutes, extraTraining.minutes)} minutes and ${left(weekLimits.maxTss, lockedTss, extraTraining.tss)} TSS`
+    )
+  }
+  if (weekLimits.maxRunMinutes && sports.includes('Run')) {
+    limitTexts.push(`no run lasts longer than ${weekLimits.maxRunMinutes} minutes`)
+  }
+  const limitRule = limitTexts.length
+    ? `\n   - SAFETY LIMITS from the athlete's recent training: ${limitTexts.join(', and ')}. These are no targets. Only sessions or a load that the User Instructions ask for may exceed them.`
+    : ''
+
   const calendar = Array.from(
     { length: Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1 },
     (_, i) =>
@@ -1207,7 +1236,7 @@ INSTRUCTIONS:
    - Set timeOfDay only when the athlete's instructions ask for a time of day.
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
-   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${remainingText}${hasUnmeasuredLoad ? ' The load of some sessions done this week was not measured: allow for it by their duration, and state no TSS for them.' : ''}${hasPastDays ? ' The days before the first day for new workouts count with what was done, and an open session of today with what is planned. Do not move the load they missed to the remaining days.' : ''}
+   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${remainingText}${hasUnmeasuredLoad ? ' The load of some sessions done this week was not measured: allow for it by their duration, and state no TSS for them.' : ''}${hasPastDays ? ' The days before the first day for new workouts count with what was done, and an open session of today with what is planned. Do not move the load they missed to the remaining days.' : ''}${limitRule}
    - ${SESSION_LOAD_RULE}
    - Do not state a total TSS or total duration in weekSummary.
 6. **INTENSITY DISTRIBUTION**:
@@ -1348,8 +1377,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   ): WeekVolumeTarget => ({
     ...target,
     ...locked,
-    extraMinutes: countExtraLoad(target.volumeTargetMinutes, locked.lockedMinutes, extra.minutes),
-    extraTss: countExtraLoad(target.tssTarget ?? null, locked.lockedTss, extra.tss)
+    extraMinutes: countExtraLoad(
+      target.volumeTargetMinutes || (target.maxMinutes ?? null),
+      locked.lockedMinutes,
+      extra.minutes
+    ),
+    extraTss: countExtraLoad(
+      target.tssTarget || (target.maxTss ?? null),
+      locked.lockedTss,
+      extra.tss
+    )
   })
   const toWeekTargets = (minutes: number | null, tss: number | null): WeekVolumeTarget[] => [
     withTakenLoad(
@@ -1358,7 +1395,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         volumeTargetMinutes: minutes,
         tssTarget: tss,
         allowedDaysOfWeek: freeDaysOfWeek,
-        allowsRest
+        allowsRest,
+        ...weekLimits
       },
       loadOfLocked(anchoredSessions),
       extraTraining
@@ -1432,8 +1470,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   let breaksInstructions = instructionCheck.hasClearViolation
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
   if (instructionCheck.setsLoad) {
-    weekTargets[0]!.volumeTargetMinutes = null
-    weekTargets[0]!.tssTarget = null
+    Object.assign(weekTargets[0]!, {
+      volumeTargetMinutes: null,
+      tssTarget: null,
+      maxMinutes: undefined,
+      maxTss: undefined,
+      maxRunMinutes: undefined
+    })
   }
 
   const isOffPlan = (d: any) =>
@@ -1475,7 +1518,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const minutesOf = (days: any[]) => days.reduce((sum, d) => sum + (d.durationMinutes || 0), 0)
 
   // Locked sessions alone can take the whole budget, so that nothing new fits in.
-  const isFilledByLocked = () => hasAnswer && isCoveredByLocked(weekTargets[0]!) && !hasSessions()
+  // Next to a limit, a short but hard session may not fit either. Where there is room, the load of
+  // the answer was a mistake, and it must not replace the schedule.
+  let isEmptiedByLimit = false
+  let isEmptiedByMistake = false
+  const isFilledByLocked = () =>
+    hasAnswer && (isEmptiedByLimit || isCoveredByLocked(weekTargets[0]!)) && !hasSessions()
   let volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
   if (
     volumeViolations.length > 0 ||
@@ -1545,9 +1593,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
 
     if (volumeViolations.length > 0) {
+      const hadSessions = hasSessions()
       logger.warn('Retry still over budget - clamped generated week deterministically', {
         adjustmentCount: clampDays(weekTargets)
       })
+      const { maxTss, lockedTss = 0, extraTss = 0 } = weekTargets[0]!
+      if (maxTss && hadSessions && !hasSessions()) {
+        isEmptiedByLimit =
+          isCoveredByLocked(weekTargets[0]!) ||
+          maxTss - lockedTss - extraTss < SHORTEST_HARD_SESSION_TSS
+        isEmptiedByMistake = !isEmptiedByLimit
+      }
     }
   }
 
@@ -1681,6 +1737,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     isEmpty(newDays) ||
     (isIncomplete(newDays) && !canBeLight) ||
     isOverLoaded ||
+    isEmptiedByMistake ||
     breaksInstructions
   if (!isFilledByLocked() && !isWeekOff && isUnusable) {
     logger.warn('No usable week in the answers - keeping existing workouts', {
