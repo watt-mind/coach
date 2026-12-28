@@ -143,3 +143,9 @@ export const PLANNED_SESSION_WHERE = {
     { OR: [{ type: null }, { type: { notIn: NOT_TRAINING } }] }
   ]
 } satisfies Prisma.PlannedWorkoutWhereInput
+
+/** Marked as done without a visible activity. A reopened plan can have the one from its old date. */
+export const COMPLETED_WITHOUT_RECORDING = {
+  completed: true,
+  completedWorkouts: { none: { isDuplicate: false } }
+} satisfies Prisma.PlannedWorkoutWhereInput

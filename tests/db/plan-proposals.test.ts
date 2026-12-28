@@ -189,6 +189,53 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toBeNull()
   })
 
+  it('keeps a missed session clear of a hard one that was only marked as done', async () => {
+    const userId = await athlete('done-by-hand')
+    await planned(userId, '2026-06-09')
+    await tick()
+    expect(await current(userId)).toMatchObject({ changes: [{ to: '2026-06-10' }] })
+
+    // Accepting checks again: today is taken now, and the day after is next to it.
+    const done = { completed: true, completedManually: true, completionStatus: 'COMPLETED' }
+    await planned(userId, '2026-06-10', { trainingWeekId: null, ...done })
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-09'))
+    expect(await current(userId)).toBeNull()
+  })
+
+  it('does not ask for a catch-up on a day tagged as a holiday', async () => {
+    const userId = await athlete('holiday-tag')
+    await planned(userId, '2026-06-09')
+    await prisma.wellness.create({ data: { userId, date: day('2026-06-10'), tags: 'holiday' } })
+    await tick()
+    expect(await current(userId)).toBeNull()
+  })
+
+  it.each([
+    ['a day later', async (id: string, date: string) => workout(id, date, { tss: 80 }), false],
+    ['as marked by hand', async () => undefined, false],
+    ['not at all', async () => undefined, true]
+  ])('eases the week only for sessions done %s', async (how, doNextDay, eases) => {
+    const userId = await athlete('moved')
+    await workout(userId, '2026-05-20', { tss: 800 })
+    for (const [date, next] of [
+      ['2026-06-04', '2026-06-05'],
+      ['2026-06-06', '2026-06-07'],
+      ['2026-06-08', '2026-06-09']
+    ] as const) {
+      const isDone = how === 'as marked by hand'
+      await planned(userId, date, isDone ? { completed: true, completionStatus: 'COMPLETED' } : {})
+      if (next === '2026-06-05')
+        await prisma.workout.deleteMany({ where: { userId, date: new Date(`${next}T10:00:00Z`) } })
+      await doNextDay(userId, next)
+    }
+    for (const date of ['2026-06-10', '2026-06-11', '2026-06-13']) {
+      await planned(userId, date, { tss: 150 })
+    }
+    await tick()
+    expect((await current(userId))?.kind === 'LOW_WEEK').toBe(eases)
+  })
+
   it.each([
     ['a missed session', ['2026-06-09']],
     ['a low week', ['2026-06-07', '2026-06-08', '2026-06-09']]
