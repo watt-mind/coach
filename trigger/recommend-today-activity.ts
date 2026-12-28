@@ -83,8 +83,6 @@ import {
   getMotivationLabel,
   getHydrationLabel,
   getInjuryLabel,
-  evaluateFitbitRecoveryAlert,
-  hasFitbitHrv,
   getCanonicalWellnessStress
 } from '../server/utils/wellness'
 import {
@@ -542,7 +540,6 @@ export async function runRecommendTodayActivity(
       sportSettings,
       todayAvailability,
       weeklyAvailability,
-      recentWellness,
       mealTargetContext,
       wellnessEvents
     ] = await Promise.all([
@@ -669,18 +666,6 @@ export async function runRecommendTodayActivity(
 
       // Full weekly training availability (for forward-looking guidance)
       availabilityRepository.getFullSchedule(userId),
-
-      wellnessRepository.getForUser(userId, {
-        startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
-        endDate: today,
-        select: {
-          date: true,
-          hrv: true,
-          lastSource: true,
-          history: true
-        },
-        orderBy: { date: 'desc' }
-      }),
 
       // Canonical metabolic meal target context (same engine as nutrition charts)
       nutritionEnabled
@@ -970,27 +955,6 @@ ${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map
 `
     }
 
-    const priorHrvValues = recentWellness
-      .filter((metric) => metric.date.getTime() < today.getTime() && hasFitbitHrv(metric))
-      .map((metric) => metric.hrv)
-
-    const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
-      lastSource: enrichedTodayMetric?.lastSource,
-      history: enrichedTodayMetric?.history,
-      rawJson: enrichedTodayMetric?.rawJson,
-      hrv: enrichedTodayMetric?.hrv,
-      sleepHours: toSleepHours(enrichedTodayMetric?.sleepHours, enrichedTodayMetric?.sleepSecs),
-      sleepQuality: enrichedTodayMetric?.sleepQuality,
-      sleepScore: enrichedTodayMetric?.sleepScore,
-      atl: currentFitness?.atl,
-      recentHrvValues: priorHrvValues
-    })
-
-    const fitbitRecoveryAlertContext = `
-FITBIT RECOVERY ALERT CHECK:
-- ${fitbitRecoveryAlert.summary}
-`
-
     const activeWellnessEvents = getActiveWellnessEventsForDate(wellnessEvents, today)
     const activeWellnessEventsContext =
       activeWellnessEvents.length > 0
@@ -1177,7 +1141,6 @@ ${enrichedTodayMetric.spO2 ? `- SpO2: ${enrichedTodayMetric.spO2}%` : ''}
 
 ${wellnessAnalysisContext}
 ${wellnessEventsContext}
-${fitbitRecoveryAlertContext}
 ${subjectiveDataIntegrityContext}
 ${mealTargetContextText}
 
@@ -1203,11 +1166,10 @@ CRITICAL INSTRUCTIONS:
 3. IGNORE any conflicting TSB/CTL values found in the "ATHLETE PROFILE" section if they differ from the Source of Truth, as they may be stale summaries.
 4. Refer to the "PROJECTED FITNESS TRENDS" for future state, but base your primary decision on the current TSB and recovery metrics.
 5. RESPECT TRAINING AVAILABILITY: do not recommend sessions outside declared availability windows unless user feedback explicitly asks to override.
-6. If Fitbit recovery alert is triggered, bias strongly toward 'rest' or 'reduce_intensity' unless user feedback explicitly requests otherwise.
-7. Never invent subjective scores. If stress, fatigue, soreness, mood, or motivation are missing, explicitly describe them as "not reported today" instead of assigning a value.
-8. If a synced wellness event overlaps today or the recent biometrics downturn, explicitly call out that correlation in your reasoning and adjust the recommendation accordingly.
-9. Treat future goals, athlete-profile themes, and event categories as planning context only. They do NOT make a workout scheduled unless that intensity appears in the planned workouts list.
-10. Never frame the athlete's current ride, tour, or planned session as something you can abort or overwrite. You may only propose a safer alternative.
+6. Never invent subjective scores. If stress, fatigue, soreness, mood, or motivation are missing, explicitly describe them as "not reported today" instead of assigning a value.
+7. If a synced wellness event overlaps today or the recent biometrics downturn, explicitly call out that correlation in your reasoning and adjust the recommendation accordingly.
+8. Treat future goals, athlete-profile themes, and event categories as planning context only. They do NOT make a workout scheduled unless that intensity appears in the planned workouts list.
+9. Never frame the athlete's current ride, tour, or planned session as something you can abort or overwrite. You may only propose a safer alternative.
 
 ${zoneDefinitions}
 

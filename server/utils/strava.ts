@@ -290,12 +290,13 @@ export async function fetchStravaActivities(
 }
 
 /**
- * Fetch detailed activity with streams (heart rate, power, etc.)
+ * Fetch detailed activity with streams (heart rate, power, etc.), or null when Strava no longer has
+ * it or no longer shows it to the app: deleted right after the upload, or made private.
  */
 export async function fetchStravaActivityDetails(
   integration: Integration,
   activityId: number
-): Promise<StravaActivity> {
+): Promise<StravaActivity | null> {
   const validIntegration = await ensureValidToken(integration)
 
   const response = await fetch(`https://www.strava.com/api/v3/activities/${activityId}`, {
@@ -303,6 +304,8 @@ export async function fetchStravaActivityDetails(
       Authorization: `Bearer ${validIntegration.accessToken}`
     }
   })
+
+  if (response.status === 404) return null
 
   if (!response.ok) {
     const errorText = await response.text()
