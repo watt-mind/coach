@@ -280,6 +280,18 @@ describe('weekly summaries (CW-1383)', () => {
     expect(sendExpoPushToUser).toHaveBeenCalledOnce()
   })
 
+  it('keeps a delivered summary if the athlete turns off future ones before a restart', async () => {
+    const userId = await athlete('pro')
+    const report = await generate(userId, true)
+    await prisma.user.update({ where: { id: userId }, data: { aiWeeklySummaryEnabled: false } })
+    await (generateWeeklyReportTask as any).run(
+      { userId, reportId: report!.id, automatic: true },
+      { ctx: { attempt: { number: 1, isRestart: true } } }
+    )
+    expect(await prisma.report.count({ where: { userId, status: 'COMPLETED' } })).toBe(1)
+    expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+  })
+
   it('keeps the report when the notification fails', async () => {
     const userId = await athlete('pro')
     vi.mocked(sendExpoPushToUser).mockRejectedValueOnce(new Error('no network'))

@@ -170,7 +170,7 @@ export const generateWeeklyReportTask = task({
     logger.log('Starting weekly report generation', { userId, reportId })
 
     if (automatic && !(await wantsWeeklySummary(userId))) {
-      await prisma.report.deleteMany({ where: { id: reportId } })
+      await prisma.report.deleteMany({ where: { id: reportId, status: { not: 'COMPLETED' } } })
       return { success: true, skipped: true, reason: 'TURNED_OFF' }
     }
 
