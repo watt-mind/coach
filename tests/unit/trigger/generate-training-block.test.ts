@@ -989,6 +989,13 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       ])
     })
 
+    it('rejects a block when even the shortest session exceeds the revised load limit', async () => {
+      await expect(run({ tssTarget: 5, updatedAt: new Date('2027-01-02') })).rejects.toThrow(
+        'do not fit the weekly targets'
+      )
+      expect(mocks.tx.trainingWeek.create).not.toHaveBeenCalled()
+    })
+
     it('fits the sessions to a target that was reduced', async () => {
       const { minutes } = await run({ volumeTargetMinutes: 90, tssTarget: 75 })
       expect(minutes[0]).toBeLessThanOrEqual(90 * 1.2)
@@ -1008,6 +1015,18 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
     expect(mocks.generate.mock.calls[0]![0]).toContain(expected)
+  })
+
+  it('counts missing estimates when saving the load of a week without a target', async () => {
+    const answer = await mocks.generate()
+    delete answer.weeks[0].workouts[1].tssEstimate
+    answer.weeks[1].workouts[1].tssEstimate = 0
+    mocks.generate.mockClear()
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    expect(mocks.tx.trainingWeek.create.mock.calls.map(([{ data }]) => data.tssTarget)).toEqual([
+      // A zero contradicts an easy hour, which brings 36.
+      90, 76
+    ])
   })
 
   it('keeps a week target of zero', async () => {
@@ -1095,9 +1114,30 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     ])
   })
 
+  it('keeps the full volume of an older week with a stale load target', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    const target = { volumeTargetMinutes: 600, tssTarget: 200, updatedAt: new Date('2026-10-01') }
+    Object.assign(block.weeks[0], target)
+    mocks.tx.trainingWeek.findMany.mockResolvedValue([
+      { ...target, id: 'old-week-1', weekNumber: 1 }
+    ])
+    const answer = await mocks.generate()
+    answer.weeks[0].workouts = [1, 2, 3, 4, 5].map((day) => ({
+      ...workout(day, 'Ride'),
+      durationMinutes: 120,
+      tssEstimate: undefined
+    }))
+    mocks.generate.mockClear()
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    const rides = createdWorkouts().filter((w) => w.title === 'Ride')
+    expect(rides.reduce((sum, w) => sum + w.durationSec, 0)).toBe(600 * 60)
+    expect(mocks.tx.trainingWeek.create.mock.calls[0]![0].data.tssTarget).toBe(500)
+  })
+
   it('asks again when a week exceeds its TSS target', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].tssTarget = 40
+    block.weeks[0].updatedAt = new Date('2027-01-02')
     mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
 
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })

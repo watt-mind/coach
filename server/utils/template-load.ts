@@ -1,8 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   computeStructuredWorkoutMetrics,
-  hasRenderableStructure,
-  hasUnratedSteps
+  hasRenderableStructure
 } from './structured-workout-persistence'
 import {
   getTargetMidpoint,
@@ -144,7 +143,7 @@ function isCalculated(
   if ((structure as any)?.isLoadHandSet) return false
   // A planned workout says what was last calculated for it.
   const rated = (structure as any)?.loadRating?.tss
-  if (typeof rated === 'number' && Math.abs(rated - load) < 0.5) return true
+  if (typeof rated === 'number') return Math.abs(rated - load) < 0.5
   // The load of a strength session used to be that of its sets, whatever its length.
   const metrics = targetings.flatMap((targeting) =>
     [
@@ -164,10 +163,6 @@ function isCalculated(
       (duration) => Math.abs(Math.sqrt((36 * load) / duration) - intensity) <= 0.011
     )
   }
-  // Beside a rating, steps that these thresholds can't rate would match a default by chance.
-  if (typeof rated === 'number' && targetings.some((entry) => hasUnratedSteps(structure, entry))) {
-    return false
-  }
   // Steps without targets have no intensity that could contradict the stored one.
   const known = metrics.flatMap(({ workIntensity }) => workIntensity ?? [])
   return (
@@ -181,16 +176,7 @@ function isCalculated(
 export const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
   load === 0 && Boolean((structure as any)?.isLoadHandSet)
 
-/** Whether a load is one somebody chose, which scheduling and editing must not replace. */
-export async function isHandSetLoad(
-  load: number | null | undefined,
-  intensity: number | null | undefined,
-  structure: unknown,
-  workoutType: string,
-  userIds: string[],
-  sessionDurationSec?: number | null
-) {
-  if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
+async function sessionTargetings(structure: unknown, workoutType: string, userIds: string[]) {
   const targetings = await targetingsFor(userIds, workoutType)
   const snapshot = (structure as any)?.zoneProfileSnapshot
   if (snapshot) {
@@ -204,6 +190,34 @@ export async function isHandSetLoad(
     })
     targetings.push({ ...targetings[0]!, refs })
   }
+  return targetings
+}
+
+/** Classify the original steps while they still match the stored load. */
+export async function legacySessionLoad(
+  session: LoadedSession & { type: string; tss: number },
+  userId: string
+) {
+  const { tss, workIntensity, structuredWorkout, durationSec } = session
+  const targetings = await sessionTargetings(structuredWorkout, session.type, [userId])
+  if (!isCalculated(tss, workIntensity, structuredWorkout, targetings, durationSec)) {
+    return { isLoadHandSet: true }
+  }
+  const { ftp, lthr, maxHr, thresholdPace } = targetings[0]!.refs
+  return { loadRating: { tss, refs: { ftp, lthr, maxHr, thresholdPace } } }
+}
+
+/** Whether a load is one somebody chose, which scheduling and editing must not replace. */
+export async function isHandSetLoad(
+  load: number | null | undefined,
+  intensity: number | null | undefined,
+  structure: unknown,
+  workoutType: string,
+  userIds: string[],
+  sessionDurationSec?: number | null
+) {
+  if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
+  const targetings = await sessionTargetings(structure, workoutType, userIds)
   return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
 
@@ -229,6 +243,7 @@ function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   if (
     isStrength &&
     !structure.isLoadHandSet &&
+    typeof structure.loadRating?.tss !== 'number' &&
     Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
   )
     return null

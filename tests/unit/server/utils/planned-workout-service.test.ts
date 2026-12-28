@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
+import { writeCanonicalPlannedWorkoutStructure } from '../../../../server/utils/canonical-planned-workout-write'
 import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
 import { publishActivityEvent } from '../../../../server/utils/activity-realtime'
@@ -508,6 +509,72 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(superseded()).toBe(true)
   })
 
+  it.each([
+    [202, 135, 64],
+    [192, 128, 128],
+    [240, 160, 160]
+  ])(
+    'regenerates a legacy ride of %i TSS after shortening it',
+    async (tss, shortened, regenerated) => {
+      const power = { value: 0.8, units: '%' }
+      const refs = { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 }
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(refs as any)
+      const data = await edit(
+        { durationSec: 7200 },
+        {
+          durationSec: 10800,
+          workIntensity: 0.8,
+          tss,
+          structuredWorkout: { steps: [step(11340, { power })] }
+        }
+      )
+      expect(data.tss).toBe(shortened)
+      const next = { steps: [step(3600, { power })] }
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+        ...data,
+        type: 'Ride',
+        workIntensity: 0.8
+      })
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'w1',
+        source: 'AI_GENERATION',
+        structure: next,
+        refs,
+        fallbackOrder: ['power']
+      })
+      expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(regenerated)
+      if (tss === 202) expect(data.structuredWorkout.loadRating).toEqual({ tss: shortened, refs })
+    }
+  )
+
+  it('keeps a zero entered in the load dialog through the next step edit', async () => {
+    const data = await edit({ tss: 0 })
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      structuredWorkout,
+      ...data,
+      type: 'Ride',
+      durationSec: 3600
+    })
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'w1',
+      source: 'MANUAL_EDIT',
+      structure: { steps: [step(1800, { power: { value: 0.8, units: '%' } })] }
+    })
+    expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(0)
+    expect(data.structuredWorkout).toMatchObject({ ...structuredWorkout, isLoadHandSet: true })
+  })
+
+  it('marks a zero on the shortened steps when duration changes too', async () => {
+    const data = await edit(
+      { durationSec: 1800, tss: 0 },
+      {
+        structuredWorkout: { ...structuredWorkout, loadRating: { tss: 60 } }
+      }
+    )
+    expect(data.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(data.structuredWorkout.steps[0].durationSeconds).toBe(300)
+  })
+
   it('stretches the steps to a new duration', async () => {
     const data = await edit({ durationSec: 1800 })
     expect(data).toMatchObject({
@@ -599,6 +666,38 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(fitting).not.toHaveProperty('structuredWorkout')
     expect(fitting.tss).toBe(60)
     expect((await edit({ durationSec: 1800, tss: 45 })).tss).toBe(45)
+  })
+
+  it('updates the strength rating when a calculated session is lengthened', async () => {
+    const loadRating = { tss: 30, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+    const data = await edit(
+      { durationSec: 3600 },
+      {
+        type: 'WeightTraining',
+        structuredWorkout: { exercises: [{ name: 'Squat', sets: 2, reps: 10 }], loadRating },
+        durationSec: 2700,
+        tss: 30
+      }
+    )
+    expect(data.tss).toBe(40)
+    expect(data.structuredWorkout.loadRating).toEqual({ ...loadRating, tss: 40 })
+  })
+
+  it('keeps an override that happens to match the old sets-only estimate', async () => {
+    const data = await edit(
+      { durationSec: 3600 },
+      {
+        type: 'WeightTraining',
+        structuredWorkout: {
+          exercises: [{ name: 'Squat', sets: 2, reps: 10 }],
+          loadRating: { tss: 30 }
+        },
+        durationSec: 2700,
+        tss: 3
+      }
+    )
+    expect(data).not.toHaveProperty('tss')
+    expect(data.structuredWorkout.loadRating.tss).toBe(40)
   })
 
   it('rates a strength session by its new duration unless its load was chosen', async () => {

@@ -22,6 +22,7 @@ vi.mock('../../../trigger/init', () => ({}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    trainingPlan: { findFirst: vi.fn().mockResolvedValue(null) },
     user: { findUnique: vi.fn() },
     emailPreference: { findUnique: vi.fn() },
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },

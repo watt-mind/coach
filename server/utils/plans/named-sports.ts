@@ -39,11 +39,17 @@ const SPORT_PATTERNS = Object.entries(SPORT_WORDS).map(([sport, words]) => {
     .map((word) => word.normalize('NFC').replace(/^(.+)\.$/, '(?<![ァ-ヺー])$1(?![ァ-ヺー])'))
   return {
     sport,
+    spaced,
     isIn: (text: string) =>
       new RegExp(spaced.join('|'), 'u').test(plain(text)) ||
       new RegExp(unspaced.join('|'), 'u').test(text.normalize('NFC'))
   }
 })
+
+const FIRST_SPORT = new RegExp(
+  `(?:${SPORT_PATTERNS.flatMap(({ spaced }) => spaced).join('|')})\\p{L}*`,
+  'iu'
+)
 
 /** Words of a negation that refuse no sport: a limit, "not only" and the day of rest. */
 const NO_REFUSAL = new RegExp(
@@ -58,7 +64,7 @@ const NO_REFUSAL = new RegExp(
 
 /** What follows such a word can ask for a sport after the words before it refused another. */
 const CONTRAST =
-  /(?<!\p{L})(?:but|instead|aber|sondern|stattdessen|pero|sino|mais|hanem|viszont|però|invece|maar|но)(?!\p{L})/iu
+  /(?<!\p{L})(?:but|instead(?!\s+of\b)|aber|sondern|stattdessen|pero|sino|mais|hanem|viszont|però|invece|maar|но)(?!\p{L})/iu
 
 /**
  * The plan sports that the athlete's words ask for. A part of a sentence with a negation asks for
@@ -68,6 +74,11 @@ export function namedPlanSports(instructions: string | null | undefined): string
   const parts = (instructions ?? '')
     .split(/[.!?;,:()\n。！？；，、：]/u)
     .flatMap((part) => part.split(CONTRAST))
+    .flatMap((part) =>
+      part
+        .split(/(?<!\p{L})(?:instead\s+of|rather\s+than)(?!\p{L})/iu)
+        .map((phrase, index) => (index === 0 ? phrase : phrase.replace(FIRST_SPORT, ' ')))
+    )
     .filter((part) => !NEGATION.test(plain(part).replace(NO_REFUSAL, ' ')))
   return SPORT_PATTERNS.filter(({ isIn }) => parts.some(isIn)).map(({ sport }) => sport)
 }
