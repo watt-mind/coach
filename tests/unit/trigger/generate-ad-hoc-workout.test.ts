@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   dispatched: vi.fn(),
   refresh: vi.fn(),
   upload: vi.fn(),
-  time: '05:00'
+  time: '05:00' as string | ((date: Date) => string)
 }))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -49,8 +49,10 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: vi.fn(),
-  formatUserDate: (_date: Date, _timezone: string, format?: string) =>
-    format === 'HH:mm' ? h.time : '2027-01-04',
+  formatUserDate: (date: Date, _timezone: string, format?: string) => {
+    if (format !== 'HH:mm') return '2027-01-04'
+    return typeof h.time === 'string' ? h.time : h.time(date)
+  },
   daysUntilStoredDay: vi.fn()
 }))
 vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
@@ -108,6 +110,20 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     } as any)
     await run()
     expect(h.create.mock.calls[0]![0].data.startTime).toBe(start)
+  })
+
+  it('starts no workout before the time at which it is saved (CW-1521)', async () => {
+    h.time = (date) => date.toISOString().slice(11, 16)
+    vi.useFakeTimers({ now: new Date('2027-01-04T10:40:00Z'), toFake: ['Date'] })
+    try {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        defaultWorkoutStartTime: '07:00'
+      } as any)
+      await runGenerateAdHocWorkout({ userId: 'user-1', date: '2027-01-04T10:00:00Z' })
+      expect(h.create.mock.calls[0]![0].data.startTime).toBe('10:40')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('starts next to a workout that is already at the default time (CW-1521)', async () => {

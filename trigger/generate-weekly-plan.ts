@@ -1524,8 +1524,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     // The second answer can be light because it does what the first one was refused for.
     const isLightAsAsked =
       instructionCheck.violations.length > 0 && instructionCheck.wantsLess && !isEmpty(retryDays)
+    // Where the athlete's own sessions fill the week, adding nothing to them can be the correction.
+    const isOwnWeekKept = isFilledByOwn && breaksInstructions && retryPlan?.days?.length > 0
     if (
-      retryDays.length > 0 &&
+      (retryDays.length > 0 || isOwnWeekKept) &&
       (isUsable(retryDays) ||
         isLightAsAsked ||
         (!isUsable(newDays) && minutesOf(retryDays) >= minutesOf(newDays)))
@@ -1538,7 +1540,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         breaksInstructions = retryCheck.hasClearViolation
       }
     }
-    setNewDays(newDays.filter((d) => !isOffPlan(d)))
+    const onPlanDays = newDays.filter((d) => !isOffPlan(d))
+    // What broke the instructions can be a session that is left out here. A corrected week was
+    // already checked without those.
+    if (breaksInstructions && plan !== retryPlan && onPlanDays.length < newDays.length) {
+      breaksInstructions = (await checkInstructions(onPlanDays)).hasClearViolation
+    }
+    setNewDays(onPlanDays)
     volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
 
     if (volumeViolations.length > 0) {
@@ -2076,7 +2084,7 @@ registerTaskHandler('generate-weekly-plan', runGenerateWeeklyPlan)
 
 export const generateWeeklyPlanTask = task({
   id: 'generate-weekly-plan',
-  // Up to two AI calls of 240s each, then one Intervals.icu upload per workout.
+  // Up to two AI calls of 240s and three checks of 60s, then one Intervals.icu upload per workout.
   maxDuration: 900,
   queue: userBackgroundQueue,
   run: async (payload: {
