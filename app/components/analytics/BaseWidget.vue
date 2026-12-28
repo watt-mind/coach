@@ -720,16 +720,15 @@
       const endpoint = props.config.endpoint || '/api/analytics/query'
       const { _meta, instanceId, ...savedConfig } = props.config
       const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
-      const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
-      if (requestId !== activeRequestId.value) return
-
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
         ? resolvePreviousTimeRange(timeRange, resolveChartGrouping(props.config))
         : null
-      const previousResponse =
+      const [response, previousResponse] = await Promise.all([
+        fetchChartResponse(endpoint, requestConfig, timeRange),
         previousRange && !isHeatmap.value
-          ? await fetchChartResponse(endpoint, requestConfig, previousRange)
+          ? fetchChartResponse(endpoint, requestConfig, previousRange)
           : null
+      ])
       if (requestId !== activeRequestId.value) return
 
       const overlayEvents = await fetchWellnessEventOverlays(timeRange)

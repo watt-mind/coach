@@ -194,9 +194,10 @@ describe('custom chart', () => {
       labels,
       datasets: [{ label: 'TSS', data }]
     })
+    const current = Promise.withResolvers<ReturnType<typeof answer>>()
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(answer(['2026-06-01', '2026-06-08', '2026-06-15'], [1, 2, 3]))
+      .mockReturnValueOnce(current.promise)
       .mockResolvedValueOnce(answer(['2026-05-11', '2026-05-25'], [10, 30]))
     vi.stubGlobal('$fetch', fetch)
     const wrapper = mount(BaseWidget, {
@@ -217,6 +218,8 @@ describe('custom chart', () => {
         }
       }
     })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    current.resolve(answer(['2026-06-01', '2026-06-08', '2026-06-15'], [1, 2, 3]))
     await flushPromises()
 
     expect(fetch.mock.calls[1]![1].body.timeRange).toEqual({
