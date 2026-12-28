@@ -105,9 +105,13 @@ export async function failReportAttempt(
   await releaseReportUsage(reportId)
   if (willRetryTask(error, context)) return
   try {
-    await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+    await prisma.report.update({
+      where: { id: reportId, status: { not: 'COMPLETED' } },
+      data: { status: 'FAILED' }
+    })
   } catch (updateError) {
-    // The user deleted the report meanwhile; the caller rethrows the original error.
+    // The user deleted the report, or another worker completed it while this one hung.
+    // The caller rethrows the original error.
     if (!isRecordNotFoundError(updateError)) throw updateError
   }
 }
