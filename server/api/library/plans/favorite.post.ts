@@ -57,12 +57,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Plan not found.' })
   }
 
-  await prisma.favoriteTrainingPlan.upsert({
-    where: {
-      userId_planId: { userId, planId }
-    },
-    create: { userId, planId },
-    update: {}
+  await prisma.favoriteTrainingPlan.createMany({
+    data: { userId, planId },
+    skipDuplicates: true
   })
 
   return { success: true }

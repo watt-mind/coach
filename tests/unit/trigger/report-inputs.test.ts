@@ -12,7 +12,9 @@ const { workouts, wellness, generate, findReport, findProposals } = vi.hoisted((
   workouts: vi.fn(),
   wellness: vi.fn(async () => []),
   generate: vi.fn(),
-  findReport: vi.fn()
+  findReport: vi
+    .fn()
+    .mockImplementation(async () => ({ updatedAt: new Date(), dateRangeEnd: new Date() }))
 }))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
@@ -25,7 +27,11 @@ vi.mock('../../../server/utils/db', () => ({
     calendarNote: { findMany: async () => [] },
     plannedWorkout: { findMany: async () => [] },
     planProposal: { findMany: findProposals },
-    report: { update: vi.fn(), findUnique: findReport },
+    report: {
+      update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findUnique: findReport
+    },
     user: { findUnique: async () => ({}) },
     goal: { findMany: async () => [] }
   }
@@ -73,7 +79,10 @@ it('queries weekly wellness by date and workouts by instant', async () => {
   }
 })
 it('covers the week of the request when the run starts after midnight', async () => {
-  findReport.mockResolvedValueOnce({ dateRangeEnd: new Date('2026-03-15T23:59:00Z') })
+  findReport.mockResolvedValueOnce({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-03-15T23:59:00Z')
+  })
   workouts.mockClear().mockResolvedValueOnce([])
   vi.useFakeTimers()
   try {
@@ -91,7 +100,10 @@ it('covers the week of the request when the run starts after midnight', async ()
   )
 })
 it('reads the accepted moves from the local start of the first day', async () => {
-  findReport.mockResolvedValueOnce({ dateRangeEnd: new Date('2026-03-15T12:00:00Z') })
+  findReport.mockResolvedValueOnce({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-03-15T12:00:00Z')
+  })
   workouts.mockResolvedValueOnce([{ type: 'Ride', durationSec: 3600, date: new Date() }])
   generate.mockRejectedValueOnce(new Error('stop'))
   await expect((generateWeeklyReportTask as any).run(payload)).rejects.toThrow()
@@ -110,7 +122,10 @@ it('attributes the three-workout analysis to its report', async () => {
   expect(generate.mock.calls[0]?.[3]).toMatchObject({ entityType: 'Report', entityId: 'r' })
 })
 it('counts the week in the timezone it was scheduled in, not one moved to since', async () => {
-  findReport.mockResolvedValueOnce({ dateRangeEnd: new Date('2026-03-16T02:20:00Z') })
+  findReport.mockResolvedValueOnce({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-03-16T02:20:00Z')
+  })
   workouts.mockClear().mockResolvedValueOnce([])
 
   await (generateWeeklyReportTask as any).run({ ...payload, timezone: 'America/Los_Angeles' })

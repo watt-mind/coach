@@ -116,6 +116,41 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
+  if (parsed.action === 'add') assertPlausibleFood(parsed.item)
+
+  let nutrition
+  if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
+    const date = parseCalendarDate(id!)
+    if (!date) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+    }
+    nutrition = await nutritionRepository.getByDate(userId, date)
+    if (!nutrition && parsed.action === 'add') {
+      const created = await saveItems(userId, parsed, {
+        date,
+        breakfast: [],
+        lunch: [],
+        dinner: [],
+        snacks: []
+      })
+      if (created) return created
+      // Another device created the day with its first meal. Apply ours to that version.
+      nutrition = await nutritionRepository.getByDate(userId, date)
+    }
+  } else {
+    nutrition = await nutritionRepository.getById(id!, userId)
+  }
+
+  if (!nutrition) throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
+  const saved = await saveItems(userId, parsed, nutrition)
+  if (saved) return saved
+  throw createError({
+    statusCode: 409,
+    message: 'This nutrition entry was updated elsewhere. Please refresh and try again.'
+  })
+})
+
+async function saveItems(userId: string, parsed: any, nutrition: any) {
   const {
     action,
     item,
@@ -127,43 +162,6 @@ export default defineEventHandler(async (event) => {
     mealChosen
   } = parsed
   let mealType = parsed.mealType
-  // Before a day is created for it
-  if (action === 'add') assertPlausibleFood(item)
-
-  let nutrition: any
-  if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
-    const dateObj = parseCalendarDate(id!)
-    if (!dateObj) {
-      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
-    }
-    nutrition = await nutritionRepository.getByDate(userId, dateObj)
-  } else {
-    nutrition = await nutritionRepository.getById(id!, userId)
-  }
-
-  if (!nutrition) {
-    if (action === 'add' && /^\d{4}-\d{2}-\d{2}$/.test(id!)) {
-      const dateObj = new Date(`${id}T00:00:00Z`)
-      nutrition = await nutritionRepository.create({
-        userId,
-        date: dateObj,
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        fiber: 0,
-        sugar: 0,
-        waterMl: 0,
-        breakfast: [],
-        lunch: [],
-        dinner: [],
-        snacks: []
-      })
-    } else {
-      throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
-    }
-  }
-
   const mealsList = ['breakfast', 'lunch', 'dinner', 'snacks']
   const expectedUpdatedAt = nutrition.updatedAt
   // With the food as it is stored now, the editor can keep what was typed and be saved again
@@ -368,23 +366,14 @@ export default defineEventHandler(async (event) => {
 
   const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
-  const result = await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, {
-    ...mealChanges,
-    calories: totals.calories,
-    protein: totals.protein,
-    carbs: totals.carbs,
-    fat: totals.fat,
-    fiber: totals.fiber,
-    sugar: totals.sugar,
-    waterMl: totals.waterMl
-  })
-
-  if (result === CONCURRENT_UPDATE_CONFLICT) {
-    throw createError({
-      statusCode: 409,
-      message: 'This nutrition entry was updated elsewhere. Please refresh and try again.'
-    })
-  }
+  const data = { ...mealChanges, ...totals }
+  const result = nutrition.id
+    ? await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, data)
+    : await nutritionRepository.saveWithVersionCheck(userId, nutrition.date, null, {
+        ...nutrition,
+        ...data
+      })
+  if (result === CONCURRENT_UPDATE_CONFLICT) return null
 
   const updatedNutrition = result
 
@@ -399,4 +388,4 @@ export default defineEventHandler(async (event) => {
   }
 
   return { success: true, mealType, items: updatedItems }
-})
+}
