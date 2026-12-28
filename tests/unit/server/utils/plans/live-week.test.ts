@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readCurrentPlan } from '../../../../../server/utils/plans/live-week'
+import { readCurrentPlan, readLiveWeek } from '../../../../../server/utils/plans/live-week'
 import { describePlanOfDay } from '../../../../../server/utils/plans/plan-of-day'
 
 const db = vi.hoisted(() => ({
@@ -40,6 +40,26 @@ describe('readCurrentPlan', () => {
       weekEndDate: day('2027-01-03')
     })
     expect((await readCurrentPlan('user-1', day('2026-12-27'))).trainingWeek?.id).toBe('before')
+  })
+
+  it('counts no load of a rest day, and orders unpadded times as times', async () => {
+    const row = { date: day('2026-12-28'), title: 'Ride', type: 'Ride', durationSec: 3600, tss: 50 }
+    db.plannedWorkout.findMany.mockResolvedValue([
+      { ...row, id: 'evening', startTime: '18:00' },
+      { ...row, id: 'morning', startTime: '7:30' },
+      { ...row, id: 'open', startTime: null },
+      { ...row, id: 'rest', date: day('2026-12-29'), type: 'Rest', durationSec: 2700, tss: 35 }
+    ])
+    const range = { weekStartDate: day('2026-12-28'), weekEndDate: day('2027-01-03') }
+    const week = await readLiveWeek('user-1', range)
+
+    expect(week).toMatchObject({ workoutCount: 3, totalMinutes: 180, totalTss: 150 })
+    expect(week.days.map(({ workout_id }) => workout_id)).toEqual([
+      'morning',
+      'evening',
+      'open',
+      'rest'
+    ])
   })
 
   describe('without a week of the active plan today (CW-1562)', () => {

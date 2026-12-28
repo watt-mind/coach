@@ -1,5 +1,7 @@
 import { isPlannedNote } from '../../../shared/planned-note'
 import { formatDateUTC } from '../date'
+import { hasNoDuration } from '../planned-workout-kind'
+import { sortByStartTime } from '../planned-start-time'
 import { prisma } from '../db'
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { findWeeklyPlan } from './current-weekly-plan'
@@ -93,18 +95,21 @@ export async function readLiveWeek(
       ...COMPLETION_FIELDS
     }
   })
-  const sessions = rows.filter((row) => !isPlannedNote(row))
+  const sessions = sortByStartTime(rows.filter((row) => !isPlannedNote(row)))
   const reasons = readReasons(sessions, range.planJson)
 
-  // A skipped session stays in the list, but is no training load any more.
-  const live = sessions.filter((session) => sessionStatus(session) !== 'SKIPPED')
+  // A skipped session or a rest day stays in the list, but is no training load. A rest day can still
+  // have the values of the session it was before.
+  const live = sessions.filter(
+    (session) => sessionStatus(session) !== 'SKIPPED' && !hasNoDuration(session)
+  )
 
   return {
     totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
     totalMinutes: Math.round(
       live.reduce((sum, session) => sum + (session.durationSec || 0), 0) / 60
     ),
-    workoutCount: live.filter((session) => session.type !== 'Rest').length,
+    workoutCount: live.length,
     days: sessions.map((session) => ({
       workout_id: session.id,
       date: formatDateUTC(session.date),

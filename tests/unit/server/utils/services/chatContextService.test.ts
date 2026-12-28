@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { buildAthleteContext } from '../../../../../server/utils/services/chatContextService'
 import { prisma } from '../../../../../server/utils/db'
+import { NOT_NOTE_WHERE } from '../../../../../server/utils/planned-sessions'
 import { generateTrainingContext } from '../../../../../server/utils/training-metrics'
 
 // No body measurements: the profile weight is the current one
@@ -119,6 +120,7 @@ describe('chatContextService', () => {
       expect(vi.mocked(find as any).mock.lastCall![0].where.completionStatus).toEqual({
         not: 'SKIPPED'
       })
+      expect(vi.mocked(find as any).mock.lastCall![0].where).toMatchObject(NOT_NOTE_WHERE)
     }
   })
 

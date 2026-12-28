@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { timeTools } from '../../../../../server/utils/ai-tools/time'
 import { prisma } from '../../../../../server/utils/db'
+import { NOT_NOTE_WHERE } from '../../../../../server/utils/planned-sessions'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -41,6 +42,16 @@ describe('CW-193: get_current_time must reflect the athlete configured timezone'
     // hour 14 / "afternoon", not hour 9 / "morning".
     expect(result.hour_24).not.toBe(14)
     expect(result.time_of_day).not.toBe('afternoon')
+  })
+
+  it('leaves out the notes of the calendar (CW-1565)', async () => {
+    await timeTools(userId, 'America/New_York').get_current_time.execute({}, {
+      toolCallId: '1',
+      messages: []
+    } as any)
+    expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining(NOT_NOTE_WHERE) })
+    )
   })
 
   it('does not count a skipped workout as running (CW-1411)', async () => {

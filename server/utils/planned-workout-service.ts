@@ -21,6 +21,7 @@ import {
 import { publishActivityEvent } from './activity-realtime'
 import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
+import { normalizeStartTime } from './planned-start-time'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
 import { clearNewRaceDays } from './race-day-sessions'
@@ -57,7 +58,7 @@ import {
 import { isWithinWorkoutLimit } from '../../shared/workout-limits'
 import { isPlannedNote } from '../../shared/planned-note'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
-import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { isMovedToOtherSport, namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { eventRepository } from './repositories/eventRepository'
 import {
   plannedWorkoutRepository,
@@ -1161,7 +1162,7 @@ function assertScheduleSeen(
     normalizePlannedWorkoutDate(body.sourceDate).getTime() !== current.date.getTime()
   const hasOtherTime =
     body.sourceStartTime !== undefined &&
-    (body.sourceStartTime || null) !== (current.startTime || null)
+    normalizeStartTime(body.sourceStartTime || '') !== normalizeStartTime(current.startTime || '')
   if (isMoved || hasOtherTime) {
     throw createError({
       statusCode: 409,
@@ -1319,7 +1320,20 @@ async function updateStoredPlannedWorkout(
     hasNoDuration(existing) &&
     !hasNoDuration({ type: body.type || existing.type, category: existing.category })
 
+  const becomesRest = body.type === 'Rest' && existing.type !== 'Rest' && !body.structuredWorkout
+  // Steps that stay or change bring their own values.
+  const losesSportValues =
+    Boolean(body.type) &&
+    !body.structuredWorkout &&
+    !hasRenderableStructure(existing.structuredWorkout) &&
+    isMovedToOtherSport(existing.type, body.type)
+  // A form also sends the stored intensity back.
+  const setsIntensity =
+    body.workIntensity !== undefined &&
+    !(losesSportValues && body.workIntensity === existing.workIntensity)
+
   const changes: Prisma.PlannedWorkoutUpdateInput = {
+    ...(losesSportValues && { distanceMeters: null, workIntensity: null }),
     ...structureEdit.fields,
     ...(adoptedEventId && { externalId: adoptedEventId }),
     ...(forcedDate && { date: forcedDate }),
@@ -1328,15 +1342,19 @@ async function updateStoredPlannedWorkout(
     ...(body.title && { title: body.title }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.type && { type: body.type }),
-    ...(body.startTime !== undefined && { startTime: body.startTime || null }),
+    ...(body.startTime !== undefined && {
+      startTime: body.startTime ? normalizeStartTime(body.startTime) : null
+    }),
     ...(assumesDuration && !body.structuredWorkout && { durationSec: 3600 }),
+    // The 0 was the load of the rest day. That of the session is not known.
+    ...(assumesDuration && !body.structuredWorkout && existing.tss === 0 && { tss: null }),
     ...(body.durationSec && !body.structuredWorkout && { durationSec: body.durationSec }),
     ...(body.duration_minutes &&
       !body.structuredWorkout && { durationSec: body.duration_minutes * 60 }),
     ...(clearsDuration && !body.structuredWorkout && { durationSec: 0 }),
     ...(body.tss !== undefined && !body.structuredWorkout && { tss: body.tss }),
-    ...(body.workIntensity !== undefined &&
-      !body.structuredWorkout && { workIntensity: body.workIntensity }),
+    ...(setsIntensity && !body.structuredWorkout && { workIntensity: body.workIntensity }),
+    ...(becomesRest && { durationSec: 0, tss: 0, distanceMeters: null, workIntensity: null }),
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
     ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),

@@ -2489,6 +2489,8 @@ export const metabolicService = {
         plannedWorkoutId: completed.plannedWorkoutId,
         durationHours: (completed.durationSec || 0) / 3600,
         intensity: completed.intensity || DEFAULT_WORKOUT_INTENSITY,
+        // An impossible intensity is only recognized next to the load.
+        tss: completed.tss,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
         avgTemp: completed.avgTemp,

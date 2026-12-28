@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { summaryTools } from '../../../../../server/utils/ai-tools/summary'
+import { NOT_NOTE_WHERE } from '../../../../../server/utils/planned-sessions'
 
 const db = vi.hoisted(() => ({
   wellness: [] as any[],
   workouts: [] as any[],
-  planned: [] as any[]
+  planned: [] as any[],
+  plannedWhere: null as any
 }))
 
 vi.mock('../../../../../server/utils/db', () => {
@@ -20,7 +22,12 @@ vi.mock('../../../../../server/utils/db', () => {
   return {
     prisma: {
       user: { findUnique: vi.fn() },
-      plannedWorkout: { findMany: async () => db.planned },
+      plannedWorkout: {
+        findMany: async ({ where }: any) => {
+          db.plannedWhere = where
+          return db.planned
+        }
+      },
       workout: table(() => db.workouts),
       wellness: table(() => db.wellness)
     }
@@ -86,6 +93,13 @@ describe('get_daily_summary training load', () => {
       Array(2).fill({ completed: true, completion_status: 'COMPLETED' })
     )
   })
+  it('lists sessions by the clock, without the notes of the calendar (CW-1565)', async () => {
+    db.planned.push({ id: 'evening', startTime: '18:00' }, { id: 'morning', startTime: '7:30' })
+    const { planned_workouts } = await summary()
+    expect(planned_workouts.map(({ id }: any) => id)).toEqual(['morning', 'evening'])
+    expect(db.plannedWhere).toMatchObject(NOT_NOTE_WHERE)
+  })
+
   it('says which sessions were skipped', async () => {
     db.planned.push({ id: 'p1', completed: false, completionStatus: 'SKIPPED' })
     expect((await summary()).planned_workouts).toMatchObject([

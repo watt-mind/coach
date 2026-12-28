@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { normalizeStartTime } from './planned-start-time'
 
 /**
  * Start time for a new planned workout: the given one, else the athlete's default.
@@ -10,7 +11,7 @@ export function resolveNewWorkoutStartTime(
   type: string | null | undefined,
   defaultStartTime: string | null | undefined
 ): string | null {
-  if (explicit) return explicit
+  if (explicit) return normalizeStartTime(explicit)
   if (type === 'Rest') return null
   return defaultStartTime || null
 }
