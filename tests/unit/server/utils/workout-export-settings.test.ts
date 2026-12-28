@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveWorkoutExportContext } from '../../../../server/utils/workout-export-settings'
+import {
+  resolveWorkoutExportContext,
+  workoutExportThresholds
+} from '../../../../server/utils/workout-export-settings'
 
 describe('workout export settings', () => {
   it('prefers generation snapshot FTP over live user FTP', () => {
@@ -30,4 +33,14 @@ describe('workout export settings', () => {
     expect(ftpOf('Run', { isDefault: false, types: ['Run'] })).toBe(260)
     expect(ftpOf('Ride', { isDefault: true, types: [] })).toBe(260)
   })
+})
+
+it('returns only the resolved thresholds and zones for detail views', () => {
+  expect(
+    workoutExportThresholds({
+      type: 'VirtualRide',
+      liveUserFtp: 250,
+      liveSportSettings: { indoorFtp: 200, lthr: 162 }
+    })
+  ).toMatchObject({ ftp: 200, lthr: 162 })
 })

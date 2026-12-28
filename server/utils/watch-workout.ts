@@ -48,6 +48,7 @@ export type WatchWorkout = {
   date: string
   title: string
   activity: WatchActivity
+  openWater?: boolean
   indoor: boolean
   /** Length of the whole session, for workouts without steps. */
   goal: WatchGoal
@@ -173,7 +174,7 @@ function toRoleStep(
  * The watch knows blocks of steps that repeat, but no repeats inside repeats. An outer repeat is
  * therefore written out, and steps that run once are collected in blocks of their own.
  */
-function toBlocks(nodes: any[], toStep: (step: any) => RoleStep): RoleBlock[] {
+function toBlocks(nodes: any[], toStep: (step: any) => RoleStep[]): RoleBlock[] {
   const blocks: RoleBlock[] = []
   const add = (block: RoleBlock) => {
     const last = blocks.at(-1)
@@ -186,7 +187,7 @@ function toBlocks(nodes: any[], toStep: (step: any) => RoleStep): RoleBlock[] {
     const reps = plannedStepReps(node)
     const children = Array.isArray(node.steps) ? node.steps.filter(Boolean) : []
     if (children.length === 0) {
-      add({ iterations: reps, steps: [toStep(node)] })
+      add({ iterations: reps, steps: toStep(node) })
       continue
     }
     const inner = toBlocks(children, toStep)
@@ -251,8 +252,40 @@ function watchBlocks(
       workout,
       ...settings
     })
+    let extraSteps = 40
     return splitWarmupAndCooldown(
-      toBlocks(steps, (step) => toRoleStep(step, workout.type, thresholds))
+      toBlocks(steps, (step) => {
+        const original = toRoleStep(step, workout.type, thresholds)
+        // The watch takes one step each to warm up and to cool down.
+        if (original.role === 'warmup' || original.role === 'cooldown') return [original]
+        const metric = original.targets[0]?.metric
+        const key = metric === 'speed' ? 'pace' : metric
+        const target = key && step[key]
+        const { type, value } = original.goal
+        if (!key || !target?.ramp || !target.range || type === 'open') return [original]
+        const { start, end } = target.range
+        const count = Math.min(5, extraSteps + 1, Math.floor(value / (type === 'time' ? 15 : 25)))
+        if (count < 2 || !Number.isFinite(start) || !Number.isFinite(end) || start === end)
+          return [original]
+        extraSteps -= count - 1
+        return Array.from({ length: count }, (_, i) => {
+          const part = toRoleStep(
+            {
+              ...step,
+              [key]: {
+                ...target,
+                range: undefined,
+                ramp: false,
+                value: start + ((end - start) * (i + 0.5)) / count
+              }
+            },
+            workout.type,
+            thresholds
+          )
+          const boundary = (j: number) => (j === count ? value : Math.round((value * j) / count))
+          return { ...part, goal: { type, value: boundary(i + 1) - boundary(i) } }
+        })
+      })
     )
   } catch {
     return none
@@ -270,6 +303,7 @@ export function buildWatchWorkout(
     date: workout.date.toISOString().slice(0, 10),
     title: workout.title,
     activity: watchActivity(workout.type),
+    ...(/open[ _-]?water.*swim/i.test(workout.type || '') ? { openWater: true } : {}),
     indoor: /virtual|indoor|treadmill/i.test(workout.type || ''),
     goal: sessionGoal(workout),
     ...watchBlocks(workout, settings)

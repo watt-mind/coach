@@ -411,14 +411,22 @@ function undoableChanges(
   })
 }
 
-/** Whether both change the same sessions in the same way, whatever their load is now. */
-function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
+/**
+ * Whether both change the same sessions in the same way, whatever their load is now. The start
+ * time of a moved session depends on the hour at which the offer is made.
+ */
+function isSameOffer(
+  offered: PlanChange[],
+  current: PlanChange[],
+  { ignoreTimes = false }: { ignoreTimes?: boolean } = {}
+) {
   const key = (change: PlanChange) =>
     [
       change.workoutId,
       change.action,
       change.date,
       ...(change.action === 'MOVE' ? [change.to] : []),
+      ...(change.action === 'MOVE' && !ignoreTimes ? [change.fromTime, change.startTime] : []),
       ...(change.action === 'SHORTEN' ? [change.fromSec, change.toSec] : [])
     ].join()
   const keys = new Set(current.map(key))
@@ -427,7 +435,8 @@ function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
 
 /**
  * The changes that the proposal comes to now, or null when it no longer fits. Those of an illness
- * follow how long it lasts, so they can differ from the ones that were offered.
+ * follow how long it lasts, and a moved session needs a start that is still to come, so they can
+ * differ from the ones that were offered.
  */
 async function acceptableChanges(userId: string, timezone: string, proposal: PlanProposal) {
   const changes = changesOf(proposal)
@@ -445,7 +454,9 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
   if (isUnwell(inputs)) return null
   const current = proposalFor(inputs)
   if (current?.kind !== proposal.kind) return null
-  if (proposal.kind === 'MISSED' && !isSameOffer(changes, current.changes)) return null
+  if (proposal.kind === 'MISSED' && !isSameOffer(changes, current.changes, { ignoreTimes: true })) {
+    return null
+  }
   return current.changes
 }
 
