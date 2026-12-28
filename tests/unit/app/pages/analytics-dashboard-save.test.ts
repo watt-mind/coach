@@ -86,6 +86,24 @@ describe('analytics dashboard autosave', () => {
     }
   })
 
+  it('sends a rename once when Enter repeats, keeping the draft on failure', async () => {
+    const answer = Promise.withResolvers<never>()
+    const { page, wrapper, saves } = await openPage((_url, options) => {
+      if (options?.method === 'POST') return answer.promise
+    })
+    page.openRenameDashboard(dashboard.id)
+    page.renameDashboardName = 'New name'
+    const first = page.saveDashboardRename()
+    const second = page.saveDashboardRename()
+    await flushPromises()
+    answer.reject(new Error('offline'))
+    await Promise.all([first, second])
+    expect(saves()).toHaveLength(1)
+    expect(page.isRenameDashboardModalOpen).toBe(true)
+    expect(page.renameDashboardName).toBe('New name')
+    wrapper.unmount()
+  })
+
   it('reuses the dashboard ID only until creation is confirmed', async () => {
     let lost = true
     const { page, saves, wrapper } = await openPage((_url, options) => {

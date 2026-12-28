@@ -217,6 +217,7 @@
       const body = { ...draft, updatedAt: draft.layout ? base?.updatedAt : undefined }
       return $fetch<any, string & {}>('/api/analytics/dashboards', {
         method: 'POST',
+        timeout: 60_000,
         body,
         // Lets the request finish when the page is closed
         keepalive: fitsKeepalive(body)
@@ -510,7 +511,10 @@
     isRenameDashboardModalOpen.value = true
   }
 
+  const renamingDashboard = ref(false)
+
   async function saveDashboardRename() {
+    if (renamingDashboard.value) return
     if (!renameDashboardId.value || !renameDashboardName.value.trim()) return
 
     const dashboard = (dashboards.value || []).find(
@@ -518,6 +522,7 @@
     )
     if (!dashboard) return
 
+    renamingDashboard.value = true
     try {
       await saveQueue.rename(dashboard.id, renameDashboardName.value.trim())
       isRenameDashboardModalOpen.value = false
@@ -525,6 +530,8 @@
     } catch (error) {
       console.error(error)
       toast.add({ title: t.value('hub_toast_rename_failed'), color: 'error' })
+    } finally {
+      renamingDashboard.value = false
     }
   }
 
@@ -1264,8 +1271,9 @@
     </template>
   </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isRenameDashboardModalOpen"
+    :saving="renamingDashboard"
     :title="t('hub_rename_tab')"
     :description="t('hub_rename_tab_description')"
   >
@@ -1293,6 +1301,7 @@
       />
       <UButton
         :label="t('save')"
+        :loading="renamingDashboard"
         color="primary"
         variant="solid"
         @click="
@@ -1302,7 +1311,7 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isRenameWidgetModalOpen"
