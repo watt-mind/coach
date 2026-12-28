@@ -584,8 +584,9 @@
     @update:open="showTechnicalModal = $event"
   />
 
-  <UModal
+  <UiSaveModal
     v-model:open="isCreateModalOpen"
+    :saving="creatingTemplate"
     :title="createMode === 'note' ? t('architect_create_note') : t('architect_create_workout')"
   >
     <template #body>
@@ -645,7 +646,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">

@@ -1,6 +1,7 @@
 <template>
-  <UModal
+  <UiSaveModal
     v-model:open="isOpen"
+    :saving="deleting"
     :title="t('bulk_delete_title')"
     :description="t('bulk_delete_description')"
   >
@@ -126,7 +127,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">

@@ -473,8 +473,9 @@
       </template>
     </UModal>
 
-    <UModal
+    <UiSaveModal
       v-model:open="isCustomExerciseModalOpen"
+      :saving="creatingCustomExercise"
       :title="t('editor_create_custom')"
       :description="t('editor_create_desc')"
       :ui="{ content: 'sm:max-w-4xl' }"
@@ -703,7 +704,7 @@
           </UButton>
         </div>
       </template>
-    </UModal>
+    </UiSaveModal>
 
     <USlideover
       v-model:open="isAdvancedOpen"

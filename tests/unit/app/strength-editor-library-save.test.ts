@@ -165,6 +165,29 @@ it.each([
   expect(convertStrengthLoad(load, from, to)).toBe(expected)
 })
 
+it('locks the custom exercise fields while saving', async () => {
+  const wrapper = await mountSuspended(StrengthExercisesEditor, {
+    shallow: true,
+    props: { blocks: [], exercises: [] } as any,
+    global: {
+      stubs: {
+        UiSaveModal: false,
+        UModal: { template: '<div><slot name="body"/></div>' },
+        UInput: { template: '<input />' }
+      }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.openCustomExerciseModal()
+  vm.customExerciseForm.title = 'Squat'
+  const sending = vm.createCustomExercise()
+  await nextTick()
+  const input = wrapper.get('input[aria-label="Exercise title"]')
+  expect(input.element.closest('[inert]')).toBeTruthy()
+  await sending
+  wrapper.unmount()
+})
+
 it.each(['custom', 'step'])('reuses the id after a lost %s exercise response', async (kind) => {
   const wrapper = await mountSuspended(StrengthExercisesEditor, {
     shallow: true,

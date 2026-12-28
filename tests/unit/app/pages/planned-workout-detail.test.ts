@@ -193,6 +193,23 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     }
   )
 
+  it('locks the submitted message context until a failed request can be retried', async () => {
+    const wrapper = await mountPage(true)
+    const page = wrapper.vm as any
+    page.openMessageModal()
+    await nextTick()
+    const request = Promise.withResolvers<never>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    const sending = page.submitMessages()
+    await nextTick()
+    const locked = () => !!wrapper.get('u-textarea-stub').element.closest('[inert]')
+    expect(locked()).toBe(true)
+    request.reject(new Error('offline'))
+    await sending
+    await nextTick()
+    expect(locked()).toBe(false)
+  })
+
   it('saves to the library once while the request runs', async () => {
     const answered = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (url: string) =>

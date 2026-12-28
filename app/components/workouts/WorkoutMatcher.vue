@@ -149,7 +149,7 @@
 
   const selectedCompleted = ref<any>(null)
   const selectedPlanned = ref<any>(null)
-  const matching = ref(false)
+  const matching = defineModel<boolean>('matching', { default: false })
 
   /** Only plans of the same day can be linked, so a chosen workout leaves just those. */
   const linkablePlans = computed(() => {

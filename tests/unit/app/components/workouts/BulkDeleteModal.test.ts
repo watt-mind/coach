@@ -53,6 +53,23 @@ describe('bulk delete (CW-1410)', () => {
     expect(bodies()).toHaveLength(1)
   })
 
+  it('locks the confirmed selection during deletion and releases it on failure', async () => {
+    void vm.previewDeletion()
+    answers[0]!({ success: true, counts, ids })
+    await flushPromises()
+    const pending = Promise.withResolvers<never>()
+    fetchMock.mockReturnValueOnce(pending.promise)
+    const sending = vm.executeDeletion()
+    await flushPromises()
+    const locked = () => wrapper.find('ui-save-modal-stub').attributes('saving')
+    expect(locked()).toBe('true')
+    pending.reject(new Error('offline'))
+    await sending
+    await flushPromises()
+    expect(locked()).not.toBe('true')
+    expect(vm.step).toBe('confirm')
+  })
+
   it('deletes the items of the preview, once', async () => {
     void vm.previewDeletion()
     answers[0]!({ success: true, counts, ids })

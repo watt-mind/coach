@@ -185,6 +185,34 @@ it('finds a workout by the German sport filter label or the saved type', async (
   }
 })
 
+it('locks the submitted drawer draft until a failure permits editing again', async () => {
+  const wrapper = await mountSuspended(WorkoutDrawer, {
+    shallow: true,
+    props: { open: true, librarySource: 'athlete', templates: [] },
+    global: {
+      stubs: {
+        UiSaveModal: false,
+        UModal: { template: '<div><slot name="body"/></div>' },
+        UFormField: { template: '<div><slot/></div>' },
+        UTextarea: { template: '<textarea/>' }
+      }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.openCreateModal('note')
+  vm.draftTemplate.title = 'Race'
+  const request = Promise.withResolvers<never>()
+  fetchMock.mockReturnValueOnce(request.promise)
+  const sending = vm.createLibraryTemplate()
+  await flushPromises()
+  const locked = () => !!wrapper.get('textarea').element.closest('[inert]')
+  expect(locked()).toBe(true)
+  request.reject(new Error('offline'))
+  await sending
+  await flushPromises()
+  expect(locked()).toBe(false)
+})
+
 it('reuses the creation id only for an unchanged drawer draft after a failure', async () => {
   const wrapper = await mountSuspended(WorkoutDrawer, {
     shallow: true,
