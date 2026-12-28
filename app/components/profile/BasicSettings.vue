@@ -850,11 +850,26 @@
     )
   })
 
+  // What was typed and not saved yet, exactly as typed. A value and its unit stay together.
+  function unsavedEdits() {
+    const keys = new Set(Object.keys(changedFields().changes))
+    if (keys.has('height')) keys.add('heightUnits')
+    if (keys.has('weight')) keys.add('weightUnits')
+    return Object.fromEntries([...keys].map((key) => [key, localProfile.value[key]]))
+  }
+
   watch(
     () => props.modelValue,
     (newVal) => {
+      // The form is locked while it saves, so what arrives then is the saved profile.
+      // A background refresh at any other time must not replace what was typed.
+      const edits = props.loading ? {} : unsavedEdits()
       localProfile.value = loadFormProfile(newVal)
-      dobValue.value = toDateInputValue(newVal.dob)
+      if ('weightUnits' in edits && !('weight' in edits)) {
+        localProfile.value.weight = loadedWeight(edits.weightUnits)
+      }
+      Object.assign(localProfile.value, edits)
+      dobValue.value = toDateInputValue(localProfile.value.dob)
       initializeHeightInputs()
     },
     { deep: true }

@@ -5,9 +5,12 @@
     :description="subtitle"
     side="right"
     :ui="{ content: 'sm:max-w-2xl' }"
+    :dismissible="!busy"
+    :close="!busy"
   >
     <template #body>
-      <div class="space-y-5">
+      <!-- Closes when the request is done, so nothing is typed or opened meanwhile. -->
+      <fieldset :disabled="busy" class="min-w-0 space-y-5">
         <div
           v-if="selectedItem && (selectedItem.origin || selectedItem.severity || !isCheckin)"
           class="space-y-3"
@@ -200,7 +203,7 @@
             </div>
           </div>
         </template>
-      </div>
+      </fieldset>
     </template>
     <template #footer>
       <UButton
@@ -210,6 +213,7 @@
         icon="i-ph-trash-bold"
         class="me-auto"
         :loading="deleting"
+        :disabled="busy"
         @click="
           () => {
             void handleDelete()
@@ -225,6 +229,7 @@
         <UButton
           color="neutral"
           variant="outline"
+          :disabled="busy"
           @click="
             () => {
               isOpen = false
@@ -235,6 +240,7 @@
         <UButton
           color="primary"
           :loading="saving"
+          :disabled="busy"
           @click="
             () => {
               void handleSave()
@@ -280,6 +286,7 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const saving = ref(false)
   const deleting = ref(false)
+  const busy = computed(() => saving.value || deleting.value)
   const selectedTimePreset = ref<'now' | 'earlier-today' | 'yesterday' | 'custom'>('now')
 
   const isOpen = computed({
@@ -467,6 +474,45 @@
     userNotes: ''
   })
 
+  // As opened: only what differs from it is saved, so that newer answers elsewhere stay
+  let openedCheckin = { answers: {} as Record<string, string | undefined>, notes: '' }
+
+  function loadCheckin(
+    questions: Array<{ id: string; text: string; answer?: string | null }>,
+    notes: string
+  ) {
+    checkinForm.questions = questions.map((question) => ({
+      ...question,
+      answer: question.answer || undefined
+    }))
+    checkinForm.userNotes = notes
+    openedCheckin = {
+      answers: Object.fromEntries(checkinForm.questions.map((q) => [q.id, q.answer])),
+      notes
+    }
+  }
+
+  function changedAnswers() {
+    return Object.fromEntries(
+      checkinForm.questions
+        .filter((q) => q.answer && q.answer !== openedCheckin.answers[q.id])
+        .map((q) => [q.id, q.answer!])
+    )
+  }
+
+  /** Shows the questions as they are stored now, without losing what was entered. */
+  function reloadQuestions(stored: Array<{ id: string; text: string; answer?: string | null }>) {
+    const edits = changedAnswers()
+    const texts = new Map(checkinForm.questions.map((q) => [q.id, q.text]))
+    const { notes } = openedCheckin
+    loadCheckin(stored, checkinForm.userNotes)
+    openedCheckin.notes = notes
+    for (const question of checkinForm.questions) {
+      const edit = edits[question.id]
+      if (edit && texts.get(question.id) === question.text) question.answer = edit
+    }
+  }
+
   // The time field shows and takes the athlete's wall clock
   function toLocalDateTimeValue(value?: string | Date | null): string {
     const date = value ? new Date(value) : new Date()
@@ -510,11 +556,7 @@
         props.item.description === props.item.origin ? '' : props.item.description || ''
       selectedTimePreset.value = 'custom'
     } else if (props.item?.kind === 'daily_checkin') {
-      checkinForm.questions = (props.item.rawAnswerSummary || []).map((question) => ({
-        ...question,
-        answer: question.answer || undefined
-      }))
-      checkinForm.userNotes = props.item.userNotes || ''
+      loadCheckin(props.item.rawAnswerSummary || [], props.item.userNotes || '')
     }
   }
 
@@ -627,11 +669,15 @@
           }
         )
       } else if (isCheckin.value && selectedItem.value) {
-        await $fetch<any, string & {}>(`/api/checkin/${selectedItem.value.sourceRecordId}`, {
-          method: 'PATCH',
+        await $fetch<any, string & {}>('/api/checkin/answer', {
+          method: 'POST',
           body: {
-            questions: checkinForm.questions,
-            userNotes: checkinForm.userNotes || null
+            checkinId: selectedItem.value.sourceRecordId,
+            answers: changedAnswers(),
+            questionTexts: Object.fromEntries(checkinForm.questions.map((q) => [q.id, q.text])),
+            ...(checkinForm.userNotes === openedCheckin.notes
+              ? {}
+              : { userNotes: checkinForm.userNotes })
           }
         })
       }
@@ -645,6 +691,12 @@
       emit('saved')
       isOpen.value = false
     } catch (error: any) {
+      const stored = error.data?.data?.questions
+      if ((error.statusCode ?? error.status) === 409 && Array.isArray(stored)) {
+        reloadQuestions(stored)
+        toast.add({ title: t.value('daily_checkin_questions_changed'), color: 'warning' })
+        return
+      }
       toast.add({
         title: t.value('recovery_context_toast_save_failed'),
         description: errorText(error) || t.value('recovery_context_try_again'),

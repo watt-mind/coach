@@ -341,7 +341,8 @@
 
   <DashboardRefineRecommendationModal
     v-model:open="showRefine"
-    :loading="recommendationStore.generating"
+    :loading="recommendationStore.generating || waitingForProfile"
+    :keep-draft="refineUnsent"
     @submit="handleRefine"
   />
 
@@ -796,7 +797,7 @@
   const waitingForProfile = ref(false)
 
   async function checkProfileAndGenerate(feedback?: string) {
-    if (waitingForProfile.value) return
+    if (waitingForProfile.value) return false
 
     // Check if profile needs update before generating recommendation
     const profileStatus = checkProfileStale(
@@ -832,12 +833,16 @@
 
     trackRecommendationRequest(!!feedback, !!feedback)
 
-    await recommendationStore.generateTodayRecommendation(feedback)
+    return recommendationStore.generateTodayRecommendation(feedback)
   }
 
+  const refineUnsent = ref(false)
+
   async function handleRefine(feedback: string) {
+    refineUnsent.value = true
+    if (!(await checkProfileAndGenerate(feedback))) return
+    refineUnsent.value = false
     showRefine.value = false
-    await checkProfileAndGenerate(feedback)
   }
 
   async function handleCreateAdHoc(data: any) {

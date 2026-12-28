@@ -644,6 +644,9 @@
           localQuestions.value = data.questions
         }
 
+        // Opening it again drops the choices that were never saved
+        if (!silent) answers.value = storedAnswers(data.questions ?? [])
+
         // Keep what the athlete is typing while a silent refresh runs
         if (!silent || userNotes.value === loadedNotes.value) loadNotes(data.userNotes)
 
@@ -850,12 +853,11 @@
     checkin.value = entry
     localQuestions.value = entry.questions || []
     loadNotes(entry.userNotes)
-    answers.value = {}
-    for (const question of entry.questions || []) {
-      if (question.answer) {
-        answers.value[question.id] = question.answer
-      }
-    }
+    answers.value = storedAnswers(entry.questions || [])
+  }
+
+  function storedAnswers(questions: { id: string; answer?: string | null }[]) {
+    return Object.fromEntries(questions.flatMap((q) => (q.answer ? [[q.id, q.answer]] : [])))
   }
 
   async function deleteCheckin() {

@@ -614,7 +614,12 @@
         </div>
 
         <!-- 4. Daily Logs & Custom Metrics -->
-        <div v-if="wellnessData.id" class="space-y-6 pt-6 border-t border-default">
+        <!-- The saved record replaces the form, so nothing is entered meanwhile. -->
+        <fieldset
+          v-if="wellnessData.id"
+          :disabled="savingWellness"
+          class="min-w-0 space-y-6 pt-6 border-t border-default"
+        >
           <div>
             <h3 class="text-sm font-semibold text-highlighted px-1 mb-4">
               {{ t('wellness_modal_logs_title') }}
@@ -631,6 +636,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="warning"
                     @change="touched.add('mood')"
                   />
@@ -647,6 +653,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="warning"
                     @change="touched.add('stress')"
                   />
@@ -667,6 +674,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="neutral"
                     @change="touched.add('fatigue')"
                   />
@@ -687,6 +695,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="error"
                     @change="touched.add('soreness')"
                   />
@@ -734,7 +743,7 @@
               :rows="3"
             />
           </UFormField>
-        </div>
+        </fieldset>
       </div>
 
       <div v-else-if="fetchError" class="py-12 text-center space-y-4">
@@ -1059,7 +1068,7 @@
       if (wellnessData.value?.id === id) {
         const record = { ...wellnessData.value, ...withSleepHours(response.wellness) }
         // The editor moves on to the saved record, else it would send its old values back
-        localWellness.value = withUnsavedEdits(record)
+        localWellness.value = toForm(record)
         wellnessData.value = record
       }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })

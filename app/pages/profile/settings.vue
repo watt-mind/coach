@@ -41,18 +41,20 @@
             @dismiss="dismissMissingFieldsGuide"
           />
 
-          <ProfileBasicSettings
-            v-if="activeTab === 'basic'"
-            :model-value="profile"
-            :email="user?.email || ''"
-            :loading="savingProfile"
-            :highlight-sections="highlightedSections"
-            :focus-section="focusSection"
-            :focus-request-id="focusRequestId"
-            @update:model-value="handleProfileUpdate"
-            @autodetect="handleAutodetect"
-            @navigate="(tab) => setActiveTab(tab)"
-          />
+          <!-- The saved profile replaces the form, so nothing is typed into it meanwhile. -->
+          <fieldset v-if="activeTab === 'basic'" :disabled="savingProfile" class="min-w-0">
+            <ProfileBasicSettings
+              :model-value="profile"
+              :email="user?.email || ''"
+              :loading="savingProfile"
+              :highlight-sections="highlightedSections"
+              :focus-section="focusSection"
+              :focus-request-id="focusRequestId"
+              @update:model-value="handleProfileUpdate"
+              @autodetect="handleAutodetect"
+              @navigate="(tab) => setActiveTab(tab)"
+            />
+          </fieldset>
 
           <div v-show="activeTab === 'availability'" class="space-y-4">
             <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
@@ -568,8 +570,6 @@
 
   async function handleProfileUpdate(newProfile: any) {
     const payload = snapshotState(newProfile)
-    const previousProfile = snapshotState(profile.value)
-    Object.assign(profile.value, withWeightInKg(payload))
     savingProfile.value = true
 
     try {
@@ -585,6 +585,8 @@
           changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
         })
       }
+      // Only once saved: after a failure the form keeps what was typed
+      Object.assign(profile.value, withWeightInKg(payload))
       applyServerProfile(response)
 
       // Dates follow the time zone in the session
@@ -596,8 +598,6 @@
         color: 'success'
       })
     } catch (error: any) {
-      profile.value = previousProfile
-
       console.error('Profile update failed:', {
         status: error.statusCode,
         statusText: error.statusMessage,

@@ -18,6 +18,7 @@
             :placeholder="t('training_recommendation_refine_modal_feedback_placeholder')"
             :rows="5"
             autofocus
+            :disabled="loading"
             class="w-full"
           />
         </UFormField>
@@ -67,6 +68,8 @@
   const props = defineProps<{
     open: boolean
     loading?: boolean
+    /** The text has not reached the server yet, so opening the dialog again must not drop it. */
+    keepDraft?: boolean
   }>()
 
   const emit = defineEmits(['update:open', 'submit'])
@@ -78,7 +81,7 @@
 
   const feedback = ref('')
   watch(isOpen, (open) => {
-    if (open) feedback.value = ''
+    if (open && !props.keepDraft) feedback.value = ''
   })
 
   function submit() {

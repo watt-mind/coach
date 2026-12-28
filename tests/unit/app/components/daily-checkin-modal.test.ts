@@ -41,6 +41,29 @@ mockNuxtImport('useUserRunsState', () => () => ({
   onTaskFailed: () => {}
 }))
 
+describe('DailyCheckinModal reopened', () => {
+  it('drops the choices that were never saved', async () => {
+    const { vm } = await openWith(
+      {
+        id: 'c1',
+        status: 'COMPLETED',
+        questions: [
+          { id: 'a', text: 'Rested?', answer: 'YES' },
+          { id: 'b', text: 'Sore?' }
+        ]
+      },
+      null,
+      2
+    )
+    vm.answers.a = 'NO'
+    vm.answers.b = 'YES'
+
+    await vm.fetchToday()
+
+    expect(vm.answers).toEqual({ a: 'YES' })
+  })
+})
+
 describe('DailyCheckinModal notes', () => {
   const checkin = {
     id: 'c1',
