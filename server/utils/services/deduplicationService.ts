@@ -29,7 +29,7 @@ import {
   isRepeatedUpload
 } from '../repeated-uploads'
 import { lockUser } from '../user-lock'
-import { mergeRecord } from '../merge-record'
+import { findOwnEntries, mergeRecord } from '../merge-record'
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { thresholdDetectionService } from './thresholdDetectionService'
 
@@ -507,9 +507,11 @@ export const DEDUPLICATE_WORKOUT_SELECT = {
   elevationGain: true,
   calories: true,
   rpe: true,
+  sessionRpe: true,
   feel: true,
   description: true,
   notes: true,
+  notesUpdatedAt: true,
   feedback: true,
   feedbackText: true,
   deviceName: true,
@@ -796,7 +798,11 @@ function leaveOutJoinedSeparations(
 const MERGE_INPUT_SELECT = {
   type: true,
   date: true,
+  title: true,
   durationSec: true,
+  sessionRpe: true,
+  notes: true,
+  notesUpdatedAt: true,
   tssEstimate: true,
   ...(Object.fromEntries(MERGED_VALUE_FIELDS.map((field) => [field, true])) as Record<
     (typeof MERGED_VALUE_FIELDS)[number],
@@ -1953,6 +1959,8 @@ export const deduplicationService = {
       // An earlier group of the run, or the athlete, can have linked it since.
       const { plannedWorkoutId, autoLinkDisabledAt, manuallyEditedFields } = stored
       Object.assign(workout, { plannedWorkoutId, autoLinkDisabledAt, manuallyEditedFields })
+      // Tells which of them had an entry of the athlete first
+      Object.assign(workout, pickMetrics(stored))
     }
 
     // V1-by-design: this relation identifies only a legacy-table donor.
@@ -2058,6 +2066,14 @@ export const deduplicationService = {
     Object.assign(updates, correctedLoad)
     const isLoadEntered = Boolean(updates.manuallyEditedFields) || hasEditedTss(bestWorkout)
 
+    // Entries behind a winner that stays hidden go to the visible workout, see below
+    const ownEntries = findOwnEntries(
+      bestWorkout,
+      group.keepWinnerHidden ? [] : duplicatesList,
+      updates.manuallyEditedFields
+    )
+    Object.assign(updates, ownEntries.data)
+
     // An old WHOOP winner is converted too: with a copied value beside it, its energy burned could
     // no longer be told from mechanical work.
     const ownEnergy = readWorkoutEnergy(bestWorkout)
@@ -2073,7 +2089,7 @@ export const deduplicationService = {
       measuredBefore.tss = calculatedTss
     }
     for (const field of MERGED_VALUE_FIELDS) {
-      if (updates[field]) continue
+      if (updates[field] || field in ownEntries.donors) continue
       if (isLoadEntered && (field === 'tss' || field === 'trainingLoad')) continue
       // A value the athlete cleared stays empty.
       if (bestWorkout.manuallyEditedFields?.includes(field)) continue
@@ -2308,7 +2324,10 @@ export const deduplicationService = {
               ...updates,
               ...mergeRecord(withRecord(bestWorkout), updates, {
                 load: transferred.load && withRecord(transferred.load),
-                plan: transferred.plan && withRecord(transferred.plan)
+                plan: transferred.plan && withRecord(transferred.plan),
+                entries: Object.fromEntries(
+                  Object.entries(ownEntries.donors).map(([field, w]) => [field, withRecord(w)])
+                )
               })
             }
           })
@@ -2457,7 +2476,23 @@ export const deduplicationService = {
             }
           }
 
-          // A copy hidden behind a hidden winner leaves its plan to the visible workout
+          // A copy hidden behind a hidden winner leaves what the athlete entered to the visible workout
+          if (visibleId) {
+            const receiver = await tx.workout.findUniqueOrThrow({ where: { id: visibleId } })
+            const { data, donors, isAnalyzed } = findOwnEntries(receiver, duplicatesList)
+            if (Object.keys(donors).length > 0) {
+              const entries = Object.fromEntries(
+                Object.entries(donors).map(([field, w]) => [field, withRecord(w)])
+              )
+              await tx.workout.update({
+                where: { id: visibleId },
+                data: { ...data, ...mergeRecord(receiver, data, { entries }) }
+              })
+              if (isAnalyzed) await workoutRepository.markAnalysisOutdated(visibleId, undefined, tx)
+            }
+          }
+
+          // It leaves its plan to that one as well
           if (planForVisible && visibleId) {
             const visible = await tx.workout.findUnique({
               where: { id: visibleId },
@@ -2497,8 +2532,12 @@ export const deduplicationService = {
           else await discardAdherenceIfRemeasured(measuredBefore, merged, tx)
           const isLoadReplaced = await discardResultsOfOldLoad(bestWorkout, correctedLoad, tx)
           isAnalysisOutdated =
-            (await discardAnalysisOfMissingData(measuredBefore, merged, isRecorded, tx)) ||
-            isLoadReplaced
+            (await discardAnalysisOfMissingData(
+              measuredBefore,
+              merged,
+              isRecorded || ownEntries.isAnalyzed,
+              tx
+            )) || isLoadReplaced
         }, MERGE_TRANSACTION_OPTIONS)
       )
     } catch (error) {
