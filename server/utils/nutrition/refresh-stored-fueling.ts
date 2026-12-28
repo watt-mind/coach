@@ -168,7 +168,10 @@ export async function refreshFuelingAfterImport<T>(
   }
 }
 
-/** `refreshStoredFuelingPlans` for the local days of completed workouts. Never throws. */
+/**
+ * `refreshStoredFuelingPlans` for the local days of completed workouts, which also closes the ended
+ * days from the earliest of them on again. Never throws.
+ */
 export async function refreshCompletedDays(
   userId: string,
   instants: Date[],
@@ -179,6 +182,7 @@ export async function refreshCompletedDays(
     const timezone = await getUserTimezone(userId)
     const days = instants.map((instant) => getUserLocalDate(timezone, instant))
     await refreshStoredFuelingPlans(userId, days, action, { includePast: true, alreadyCalculated })
+    if (await isNutritionTrackingEnabled(userId)) await metabolicService.recloseDays(userId, days)
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }

@@ -31,6 +31,7 @@ vi.mock('../../../../server/utils/db', () => {
     integration: { findFirst: vi.fn(async () => ({ id: 'integration' })) },
     personalBest: { findMany: vi.fn(async () => []) },
     fitFile: { deleteMany: vi.fn() },
+    userNotification: { deleteMany: vi.fn() },
     workoutStream: { findMany: vi.fn(async () => []) },
     workoutStreamV2: { findMany: vi.fn(async () => []) },
     workoutExercise: { findMany: vi.fn(async () => []) },

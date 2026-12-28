@@ -41,6 +41,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     webhookLog: { findUnique: vi.fn(), findMany: vi.fn() },
+    userNotification: { deleteMany: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
       update: vi.fn(),

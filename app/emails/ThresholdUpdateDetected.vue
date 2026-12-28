@@ -19,6 +19,7 @@
       name?: string
       workoutId?: string
       workoutUrl?: string
+      recommendationUrl?: string
       workoutTitle: string
       metricLabel: string // e.g. "Functional Threshold Power"
       sportProfileName?: string
@@ -237,7 +238,8 @@
           <div style="text-align: center; margin-bottom: 18px">
             <EButton
               :href="
-                (workoutUrl ||
+                (recommendationUrl ||
+                  workoutUrl ||
                   (workoutId ? `${siteUrl}/workouts/${workoutId}` : `${siteUrl}/dashboard`)) +
                 (utmQuery || '') +
                 '&utm_content=cta_update_threshold'

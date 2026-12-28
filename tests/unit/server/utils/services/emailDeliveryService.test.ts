@@ -9,6 +9,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     $transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma),
     $executeRaw: vi.fn(),
     user: { findUnique: vi.fn() },
+    workout: { findUnique: vi.fn() },
     emailSuppression: { findFirst: vi.fn() },
     emailDelivery: {
       findUnique: vi.fn(),
@@ -142,6 +143,29 @@ describe('dispatch consent revalidation', () => {
       }
     }
   )
+  it.each([
+    ['deleted', null],
+    ['merged into another one', { isDuplicate: true }]
+  ])('sends nothing about a workout that was %s (CW-1540)', async (_name, workout) => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(workout as any)
+    row.eventKey = 'WORKOUT_INSIGHTS_READY_ride'
+
+    expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SUPPRESSED')
+    await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      templateKey: 'WorkoutAnalysisReady',
+      eventKey: row.eventKey,
+      audience: 'ENGAGEMENT',
+      subject: 'Ready',
+      props: { workoutTitle: 'Ride' }
+    })
+
+    expect(send).not.toHaveBeenCalled()
+    expect(prisma.emailDelivery.create).not.toHaveBeenCalled()
+    expect(prisma.workout.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'ride' } })
+    )
+  })
   it('queues a localized subscription subject for the purchased tier', async () => {
     vi.stubEnv('DISABLE_EMAILS', 'true')
     user.uiLanguage = 'de-DE'

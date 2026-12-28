@@ -60,7 +60,8 @@ export async function queueDailyRecommendationEmail(
       }
     },
     {
-      id: key,
+      // Not the key alone: the queue keeps a finished job, also one that sent nothing.
+      id: `${key}:${eventKey}`,
       tags: [`user:${userId}`],
       retry: { maxAttempts: 3 },
       ...(delay ? { delay } : {})

@@ -773,7 +773,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   }
 
   // Without stored preferences nobody has seen this email's setting, so it stays off until then
-  const neverSetPreferences = !pref && triggerType === 'on-analysis-ready'
+  const neverSetPreferences = !pref && triggerType !== 'on-workout-received'
 
   if (neverSetPreferences || pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
     logWorkoutInsightSkip({
@@ -1113,6 +1113,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
 export async function queueThresholdUpdateEmail(options: {
   userId: string
   workoutId: string
+  recommendationId?: string
   metric: 'LTHR' | 'FTP' | 'MAX_HR' | 'THRESHOLD_PACE'
   oldValue: number
   newValue: number
@@ -1193,6 +1194,9 @@ export async function queueThresholdUpdateEmail(options: {
       peakDurationMinutes: options.peakDurationMinutes,
       percentIncrease,
       workoutUrl: `${baseUrl}/workouts/${workoutId}`,
+      ...(options.recommendationId && {
+        recommendationUrl: `${baseUrl}/recommendations/${options.recommendationId}`
+      }),
       unsubscribeUrl: `${baseUrl}/profile/settings?tab=communication`
     }
   })

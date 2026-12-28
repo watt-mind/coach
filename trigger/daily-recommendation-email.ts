@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import { withholdMisleadingAdvice } from '../server/utils/daily-recommendation-delivery'
 import {
   dailyRecommendationEmailKey,
   getDecisionLabel,
@@ -15,10 +16,7 @@ import {
   AUTO_RUN_ACTION,
   findTodaysRecommendationRun
 } from '../server/utils/recommendation-inputs'
-import {
-  renewRecommendationAfterSync,
-  startAutomaticRun
-} from '../server/utils/recommendation-renewal'
+import { startAutomaticRun } from '../server/utils/recommendation-renewal'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -67,6 +65,9 @@ export function dailyEmailDeadline(timezone: string, today: Date) {
 
 async function findDueAthletes(now: Date) {
   const recently = { gte: new Date(now.getTime() - ACTIVE_DAYS * DAY_MS) }
+  // A recommendation of today also counts; the athlete's day is at most a day off.
+  const around = { gte: new Date(now.getTime() - 2 * DAY_MS) }
+  const advice = { status: 'COMPLETED', date: around }
   const preferences = await prisma.emailPreference.findMany({
     where: {
       channel: 'EMAIL',
@@ -77,7 +78,8 @@ async function findDueAthletes(now: Date) {
         emailStatus: 'VALID',
         OR: [
           { workouts: { some: { date: recently } } },
-          { wellness: { some: { date: recently, ...MEASURED_WELLNESS } } }
+          { wellness: { some: { date: recently, ...MEASURED_WELLNESS } } },
+          { activityRecommendations: { some: advice } }
         ]
       }
     },
@@ -94,7 +96,14 @@ async function findDueAthletes(now: Date) {
           email: true,
           timezone: true,
           aiAutoAnalyzeReadiness: true,
-          aiConsentGranted: true
+          aiConsentGranted: true,
+          workouts: { where: { date: recently }, take: 1, select: { id: true } },
+          wellness: {
+            where: { date: recently, ...MEASURED_WELLNESS },
+            take: 1,
+            select: { id: true }
+          },
+          activityRecommendations: { where: advice, select: { date: true } }
         }
       }
     }
@@ -112,6 +121,10 @@ async function findDueAthletes(now: Date) {
       if (!isTime) return []
       const today = getUserLocalDate(timezone, now)
       if (!dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase())) return []
+      // Without recent training or measurements, only the advice of today is sent.
+      const { workouts, wellness, activityRecommendations, ...athlete } = user
+      const isActive = workouts.length > 0 || wellness.length > 0
+      if (!isActive && !activityRecommendations.some(({ date }) => +date === +today)) return []
       const isLastRun = !isWithinPreferredEmailTime({
         timezone,
         preferredTime: dailyCoachTime || DEFAULT_TIME,
@@ -119,7 +132,8 @@ async function findDueAthletes(now: Date) {
         leadMinutes: LEAD_MINUTES
       })
       const deadline = dailyEmailDeadline(timezone, today)
-      return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd'), isLastRun, deadline }]
+      const day = formatDateUTC(today, 'yyyy-MM-dd')
+      return [{ ...athlete, isActive, today, day, isLastRun, deadline }]
     } catch (error) {
       logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })
       return []
@@ -220,20 +234,6 @@ export function remainingDelay(deadline: number, delay: number) {
   return remaining <= 0 ? null : Math.min(delay, Math.max(0, remaining - 60_000))
 }
 
-/**
- * Whether what the advice was made for has changed so much that it would mislead, such as by an
- * illness. It is not sent then; a new one is started instead, within the daily limit, and emails
- * itself.
- */
-async function hasMisleadingAdvice(athlete: DueAthlete) {
-  const { isMisleading } = await findTodaysRecommendationRun(athlete.id, athlete.today)
-  if (!isMisleading) return false
-  if (athlete.aiAutoAnalyzeReadiness && allowsAutomaticAi(athlete)) {
-    await renewRecommendationAfterSync(athlete.id, athlete.timezone || 'UTC', false, athlete.day)
-  }
-  return true
-}
-
 async function startRecommendation(
   { id: userId, today, day, deadline }: DueAthlete,
   scheduledDelay: number
@@ -296,6 +296,7 @@ export const dailyRecommendationEmailCron = task({
     const starts = open.filter(
       (athlete) =>
         !recommendations.has(`${athlete.id}:${athlete.day}`) &&
+        athlete.isActive &&
         athlete.aiAutoAnalyzeReadiness &&
         allowsAutomaticAi(athlete) &&
         !ownRuns.has(`${athlete.id}:${athlete.day}`) &&
@@ -318,7 +319,9 @@ export const dailyRecommendationEmailCron = task({
         kind: 'emailed' as const,
         run: async () => {
           const delay = remainingDelay(athlete.deadline, emailDelays[index]!)
-          if (delay === null || (await hasMisleadingAdvice(athlete))) return false
+          if (delay === null || (await withholdMisleadingAdvice(athlete, athlete.today))) {
+            return false
+          }
           await queueDailyRecommendationEmail({
             userId: athlete.id,
             name: athlete.name,

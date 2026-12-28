@@ -156,12 +156,23 @@ describe('proactive alerts (CW-1383)', () => {
     expect(find({ openSessions: [session(2), session(4, { type: 'Rest' })] })).toEqual([])
   })
 
+  it('counts every missed session, also two of the same day', () => {
+    const openSessions = [session(2), session(2, { tss: 80 }), session(4, { tss: 85 })]
+    expect(find({ openSessions })).toEqual([{ kind: 'missed', count: 3 }])
+    expect(find({ openSessions: openSessions.slice(0, 2) })).toEqual([])
+  })
+
   it('does not blame athletes who trained that day, stopped, or were ill or away', () => {
     const openSessions = [session(2), session(4)]
     expect(find({ openSessions, unplannedWorkouts: [unplanned(2)] })).toEqual([])
     expect(find({ openSessions, trainedDays: new Set() })).toEqual([])
     expect(find({ openSessions, daysOff: new Set(['2026-06-12']) })).toEqual([])
-    for (const day of [{ tags: 'Sick' }, { tags: 'legs, illness' }, { injury: 'INJURED' }]) {
+    for (const day of [
+      { tags: 'Sick' },
+      { tags: 'legs, illness' },
+      { tags: 'Holiday' },
+      { injury: 'INJURED' }
+    ]) {
       expect(find({ openSessions, wellness: [night({ date: daysAgo(3), ...day })] })).toEqual([])
     }
     // "chill" is not "ill"

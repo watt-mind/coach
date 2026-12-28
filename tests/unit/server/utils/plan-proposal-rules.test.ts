@@ -40,6 +40,7 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
     missedIds: new Set(planSessions.filter(({ date }) => date < today).map(({ id }) => id)),
     doneIds: new Set(),
     trainedDays: new Set([key(-6)]),
+    doneByHandDays: new Set(),
     hardDays: new Set(
       planSessions
         .filter((s) => s.date >= today && isKeySession(s))

@@ -17,7 +17,7 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { getForUser: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: vi.fn() }
+  metabolicService: { calculateFuelingPlanForDate: vi.fn(), recloseDays: vi.fn() }
 }))
 const { refreshPlannedDays } = vi.hoisted(() => ({ refreshPlannedDays: vi.fn() }))
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
