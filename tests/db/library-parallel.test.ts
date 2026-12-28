@@ -61,3 +61,17 @@ it('orders workout folders using their positions after the previous move', async
     ['Recovery', 2]
   ])
 })
+
+it('accepts both requests when two devices favorite the same plan', async () => {
+  const favorite = (await import('../../server/api/library/plans/favorite.post')).default
+  const { id: planId } = await prisma.trainingPlan.create({ data: { userId, isTemplate: true } })
+  const save = () => favorite(request('POST', { planId, isFavorite: true }))
+  const saves: unknown[] = []
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`LOCK TABLE "FavoriteTrainingPlan" IN SHARE MODE`
+    saves.push(save(), save())
+    await waitForWriters(2)
+  })
+  expect(await Promise.all(saves)).toEqual([{ success: true }, { success: true }])
+  expect(await prisma.favoriteTrainingPlan.count({ where: { userId, planId } })).toBe(1)
+})
