@@ -603,14 +603,16 @@
   </UDashboardPanel>
 
   <!-- Editor Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isEditorOpen"
+    :saving="savingTemplate"
     :title="editingTemplate?.id ? tl('workouts_edit_template') : tl('workouts_new_template')"
     :description="tl('workouts_template_desc')"
   >
     <template #body>
       <div>
         <WorkoutTemplateEditor
+          v-model:saving="savingTemplate"
           :template="editingTemplate"
           :owner-scope="
             editingTemplate?.ownerScope || (librarySource === 'athlete' ? 'athlete' : 'coach')
@@ -620,10 +622,11 @@
         />
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isUseSessionModalOpen"
+    :saving="schedulingSession"
     :title="t('library_use_session')"
     :description="useSessionDescription"
   >
@@ -659,7 +662,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Delete Confirmation -->
   <UModal
@@ -693,8 +696,9 @@
     </template>
   </UModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isFolderModalOpen"
+    :saving="savingFolder"
     :title="folderModalMode === 'rename' ? tl('workouts_rename_folder') : tl('workouts_new_folder')"
   >
     <template #body>
@@ -729,7 +733,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isDeleteFolderModalOpen"
@@ -932,6 +936,7 @@
       await createWorkout(`${template.id}:${date}`, (creationId) =>
         $fetch<any, string & {}>('/api/planned-workouts', {
           method: 'POST',
+          timeout: 60_000,
           body: {
             creationId,
             date,
@@ -962,6 +967,7 @@
   }
 
   const isEditorOpen = ref(false)
+  const savingTemplate = ref(false)
   const isDeleteModalOpen = ref(false)
   const editingTemplate = ref<any>(null)
   const deleting = ref(false)
@@ -1248,12 +1254,14 @@
         await createFolderOnce(`folder:${JSON.stringify(body)}`, (creationId) =>
           $fetch<any, string & {}>('/api/library/workout-folders', {
             method: 'POST',
+            timeout: 60_000,
             body: { ...body, creationId }
           })
         )
       } else if (activeFolder.value) {
         await $fetch<any, string & {}>(`/api/library/workout-folders/${activeFolder.value.id}`, {
           method: 'PATCH',
+          timeout: 60_000,
           body: {
             name: folderFormName.value.trim(),
             ownerScope: activeFolder.value.ownerScope || librarySource.value

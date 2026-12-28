@@ -703,8 +703,9 @@
     </template>
   </USlideover>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isEditorOpen"
+    :saving="saving"
     :title="editorMode === 'create' ? t('exercises_create') : t('exercises_edit')"
     :description="t('exercises_editor_desc')"
     :ui="{ content: 'w-[calc(100vw-1rem)] max-w-5xl max-h-[100dvh]' }"
@@ -1041,7 +1042,7 @@
         {{ editorMode === 'create' ? t('exercises_create') : t('exercises_save_changes') }}
       </UButton>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
@@ -1727,6 +1728,7 @@
           : '/api/library/strength-exercises',
         {
           method: editorMode.value === 'edit' ? 'PATCH' : 'POST',
+          timeout: 60_000,
           body
         }
       )

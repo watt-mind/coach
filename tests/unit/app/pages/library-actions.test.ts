@@ -106,6 +106,7 @@ describe('library session scheduling (CW-1166)', () => {
     await vm.scheduleSession()
     expect(fetchMock).toHaveBeenCalledWith('/api/planned-workouts', {
       method: 'POST',
+      timeout: 60_000,
       body: expect.objectContaining({
         date: '2026-07-31',
         title: 'Sweet Spot',

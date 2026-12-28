@@ -352,6 +352,7 @@
     try {
       const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           name,
           layout: [],
@@ -1213,8 +1214,9 @@
   </UDashboardPanel>
 
   <!-- Create Dashboard Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isNewDashboardModalOpen"
+    :saving="creatingDashboard"
     :title="t('hub_new_dashboard')"
     :description="t('hub_new_dashboard_description')"
   >
@@ -1252,7 +1254,7 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isRenameDashboardModalOpen"

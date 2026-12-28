@@ -138,8 +138,9 @@
     />
 
     <!-- Create Group Modal -->
-    <UModal
+    <UiSaveModal
       v-model:open="isCreateModalOpen"
+      :saving="creating"
       :title="t('group_create_title', 'New Athlete Group')"
       :description="t('group_create_desc', 'Define a name and scope for your new coaching group.')"
     >
@@ -203,7 +204,7 @@
           "
         />
       </template>
-    </UModal>
+    </UiSaveModal>
 
     <!-- Member Manager Modal -->
     <UModal
@@ -398,6 +399,7 @@
       }
       await ($fetch as any)('/api/coaching/groups', {
         method: 'POST',
+        timeout: 60_000,
         body: payload
       })
       toast.add({ title: t.value('group_toast_created', 'Group created!'), color: 'success' })
