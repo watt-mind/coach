@@ -72,6 +72,10 @@ async function checkStravaHRStream() {
     // Fetch activity details
     console.log('\n🔄 Fetching activity details from Strava...')
     const details = await fetchStravaActivityDetails(integration, activityId)
+    if (!details) {
+      console.error('\n❌ Strava does not have this activity, or does not show it')
+      process.exit(1)
+    }
 
     console.log('✅ Activity details fetched:')
     console.log(`   Has Heartrate: ${details.has_heartrate}`)

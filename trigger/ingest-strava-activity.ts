@@ -67,6 +67,10 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
   try {
     logger.log(`Fetching details for Strava activity ${activityId}...`)
     const detailedActivity = await fetchStravaActivityDetails(integration, activityId)
+    if (!detailedActivity) {
+      logger.log(`Strava activity ${activityId} is not available; skipping it`)
+      return { success: true, skipped: true, reason: 'activity_not_found' }
+    }
 
     // Check if this activity already exists from Intervals.icu to avoid duplicates
     // We check this even for updates to be safe
