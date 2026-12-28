@@ -387,6 +387,7 @@
   "score_desc_nutrition": "Mennyire felelnek meg a táplálkozási és frissítési szokásaid az edzéseid igényeinek.",
   "score_desc_recovery": "Mennyire jól reagál a tested az edzésterhelésre, és mennyire jól regenerálódik belőle.",
   "score_desc_tsb": "Az edzésstressz-egyensúly (TSB) a frissességedet mutatja. A pozitív érték frissességet, a negatív fáradtságot jelent. Versenyzéshez a +5 és +25 közötti érték optimális.",
+  "score_desc_tsb_resting": "Az edzésstressz-egyensúly (TSB) a frissességedet mutatja. Hosszú kihagyás után a magas érték elvesztett formát jelent, nem versenykészséget.",
   "score_label_atl": "ATL (fáradtság)",
   "score_label_avg_tss": "Átl. TSS",
   "score_label_consistency": "Rendszeresség",

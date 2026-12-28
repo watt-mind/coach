@@ -38,8 +38,9 @@
 
       <template v-if="hasMoved || showHistory || !hasCurrentFtp">
         <div class="relative h-52 sm:h-72">
-          <Line
-            :key="`ftp-evolution-${chartSettings.smooth}-${chartSettings.yScale}`"
+          <component
+            :is="chartSettings.type === 'bar' ? Bar : Line"
+            :key="`ftp-evolution-${chartSettings.type}-${chartSettings.smooth}-${chartSettings.yScale}`"
             :data="chartData"
             :options="chartOptions"
             :plugins="[ChartDataLabels]"
@@ -54,7 +55,7 @@
 <script setup lang="ts">
   import { joinTagQuery } from '#shared/tag-query'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
-  import { Line } from 'vue-chartjs'
+  import { Bar, Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
   import { formatDateUTC } from '~/composables/useFormat'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -64,6 +65,7 @@
     LinearScale,
     PointElement,
     LineElement,
+    BarElement,
     Title,
     Tooltip,
     Legend,
@@ -77,6 +79,7 @@
     LinearScale,
     PointElement,
     LineElement,
+    BarElement,
     Title,
     Tooltip,
     Legend,
@@ -97,6 +100,7 @@
   const ftpData = ref<any>(null)
 
   const chartSettings = computed(() => ({
+    type: 'line',
     smooth: false,
     showPoints: true,
     showLabels: false,
@@ -142,6 +146,8 @@
 
   const hasCurrentFtp = computed(() => Boolean(ftpData.value?.summary?.currentFTP))
 
+  const isBar = computed(() => chartSettings.value.type === 'bar')
+
   // Chart data computed property
   const chartData = computed(() => {
     if (!hasData.value) {
@@ -162,7 +168,7 @@
         label: t.value('ftp_dataset_configured'),
         data: months.map((month) => configuredMap.get(month) ?? null),
         borderColor: freshnessColor.value,
-        backgroundColor: 'transparent',
+        backgroundColor: isBar.value ? `${freshnessColor.value}33` : 'transparent',
         borderWidth: 3,
         pointRadius: (ctx: any) =>
           chartSettings.value.showPoints && configuredMap.get(months[ctx.dataIndex]!) !== undefined
@@ -183,7 +189,7 @@
         label: t.value('ftp_dataset_estimated'),
         data: months.map((month) => estimatedMap.get(month) ?? null),
         borderColor: chartColors.green,
-        backgroundColor: 'transparent',
+        backgroundColor: isBar.value ? `${chartColors.green}33` : 'transparent',
         borderWidth: 2,
         borderDash: [6, 4],
         pointRadius: 2,
@@ -215,12 +221,14 @@
 
   const hasMoved = computed(() => {
     const { currentFTP, startingFTP, peakFTP, floorFTP } = ftpData.value?.summary ?? {}
+    if (startingFTP === null) return false
     return currentFTP !== startingFTP || peakFTP !== startingFTP || floorFTP !== startingFTP
   })
 
   const statement = computed(() => {
     const summary = ftpData.value?.summary ?? {}
     const ftp = summary.currentFTP ?? '–'
+    if (summary.startingFTP === null) return t.value('ftp_statement_no_history', { ftp })
     const days = ftpData.value?.context?.daysSinceConfiguredChange
     if (ftpData.value?.context?.isConfiguredFlat && typeof days === 'number') {
       return t.value('ftp_statement_unchanged_days', { ftp, days })
@@ -324,7 +332,8 @@
         border: { display: false }
       },
       y: {
-        beginAtZero: false,
+        // The length of a bar is its value, so it starts at zero.
+        beginAtZero: isBar.value,
         position: 'right' as const,
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
         grid: {

@@ -2745,7 +2745,7 @@
       {
         key: isTrimp ? 'TRIMP' : 'TSS (Load)',
         label: isTrimp ? 'TRIMP' : t.value('detail_load_tss'),
-        help: tt.value('tss_load'),
+        help: tt.value(isTrimp ? 'trimp' : 'tss_load'),
         metric: load,
         value: formatNumber(load)
       }

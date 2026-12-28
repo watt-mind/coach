@@ -24,3 +24,18 @@ it('counts local days since a performance score was updated', async () => {
     vi.useRealTimers()
   }
 })
+
+it('does not count a form that is high for lack of training as a gain', async () => {
+  const wrapper = await mountSuspended(PerformanceScoresCard, {
+    shallow: true,
+    props: { pmcData: { summary: { formStatus: 'No Fitness', currentTSB: 19 }, data: [] } }
+  })
+  const state = (wrapper.vm as any).$.setupState
+  expect(state.trendType('tsb')).toBe('neutral')
+  expect(state.allScoreConfigs.tsb.description).toBe('score_desc_tsb_resting')
+
+  await wrapper.setProps({ pmcData: { summary: { formStatus: 'Performance' }, data: [] } })
+  expect(state.trendType('tsb')).toBe('higher-is-better')
+  expect(state.allScoreConfigs.tsb.description).toBe('score_desc_tsb')
+  wrapper.unmount()
+})

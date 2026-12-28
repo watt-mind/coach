@@ -281,7 +281,8 @@ export default defineEventHandler(async (event) => {
     ...(profileFtp ? [{ date: endDate, ftp: profileFtp }] : [])
   ]
   const recordedValues = recorded.map((entry) => entry.ftp)
-  const startingFTP = recordedValues[0] ?? null
+  // Today's setting alone says nothing about the past, so there is nothing to compare it with.
+  const startingFTP = snapshots.length > 0 ? recordedValues[0]! : null
   const peakFTP = recordedValues.length > 0 ? Math.max(...recordedValues) : null
   const floorFTP = recordedValues.length > 0 ? Math.min(...recordedValues) : null
 

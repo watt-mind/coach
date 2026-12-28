@@ -276,7 +276,21 @@
                       {{ formatTime(peak.startTime) }}–{{ formatTime(peak.endTime) }}
                     </td>
                   </tr>
-                  <tr v-if="!peakPowerLoading && peakPowerWindows.length === 0">
+                  <tr v-if="peakPowerError">
+                    <td colspan="3" class="px-4 py-8 text-center text-xs text-muted font-medium">
+                      <p class="mb-2">{{ peakPowerError }}</p>
+                      <UButton
+                        color="neutral"
+                        variant="outline"
+                        size="xs"
+                        icon="i-ph-arrows-clockwise-bold"
+                        @click="fetchPeakPowerWindows"
+                      >
+                        {{ $t({ key: 'retry', ns: 'common' }) }}
+                      </UButton>
+                    </td>
+                  </tr>
+                  <tr v-else-if="!peakPowerLoading && peakPowerWindows.length === 0">
                     <td colspan="3" class="px-4 py-8 text-center text-xs text-muted font-medium">
                       {{ t('map_no_peaks') }}
                     </td>
@@ -692,6 +706,7 @@
   const zoomRange = ref<[number, number] | null>(null)
   const isExporting = ref(false)
   const peakPowerLoading = ref(false)
+  const peakPowerError = ref<string | null>(null)
   const selectedSegmentRange = ref<[number, number] | null>(null)
   const selectedSegmentSource = ref<
     | { type: 'peak'; duration: number; label: string }
@@ -1209,11 +1224,13 @@
 
     try {
       peakPowerLoading.value = true
+      peakPowerError.value = null
       const data = await ($fetch as any)(`/api/workouts/${workoutId.value}/power-curve`)
       peakPowerWindows.value = Array.isArray(data?.powerCurve) ? data.powerCurve : []
     } catch (e) {
       console.error('Failed to load peak power windows:', e)
       peakPowerWindows.value = []
+      peakPowerError.value = errorText(e) || t.value('map_peaks_failed')
     } finally {
       peakPowerLoading.value = false
     }

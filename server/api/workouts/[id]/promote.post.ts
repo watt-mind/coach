@@ -5,7 +5,12 @@ import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { promotedPlan } from '../../../utils/duplicate-promotion'
 import { mergeRecord } from '../../../utils/merge-record'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
-import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import {
+  completeLinkedPlan,
+  resetPlanWithoutActivities
+} from '../../../utils/planned-workout-linking'
+import { discardPlanAdherence } from '../../../utils/outdated-adherence'
+import { workoutRepository } from '../../../utils/repositories/workoutRepository'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
@@ -105,9 +110,10 @@ export default defineEventHandler(async (event) => {
 
       // 1. Update the new primary (the one being promoted)
       const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
-      const record = workoutToPromote.plannedWorkoutId
-        ? {}
-        : mergeRecord(workoutToPromote, link, { plan: oldPrimaryWorkout })
+      const isPlanTaken = link.plannedWorkoutId !== workoutToPromote.plannedWorkoutId
+      const record = isPlanTaken
+        ? mergeRecord(workoutToPromote, link, { plan: oldPrimaryWorkout })
+        : {}
 
       await tx.workout.update({
         where: { id },
@@ -129,6 +135,12 @@ export default defineEventHandler(async (event) => {
         id,
         group.map((workout) => workout.id)
       )
+      // What was worked out against its own plan says nothing about the one it took over
+      if (isPlanTaken && workoutToPromote.plannedWorkoutId) {
+        await resetPlanWithoutActivities(tx, workoutToPromote.plannedWorkoutId)
+        await discardPlanAdherence(id, tx)
+        await workoutRepository.markAnalysisOutdated(id, undefined, tx)
+      }
       return {
         workoutToPromote,
         oldPrimaryWorkout,

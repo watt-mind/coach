@@ -168,3 +168,17 @@ it('uses Fahrenheit on the map temperature scale and readings', async () => {
   expect(page.displayStreams.temp).toEqual([32, 68])
   expect(page.getStreamMetadata('temp').unit).toBe('°F')
 })
+
+it('tells a failed load of the power peaks from a workout without any', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('boom'))
+  vi.stubGlobal('$fetch', fetch)
+  const page = await mount(
+    { data: { id: 'w1', title: 'Ride' } },
+    { data: { time: [0, 1], watts: [200, 210] } }
+  )
+  expect(page.peakPowerError).toBeTruthy()
+
+  fetch.mockResolvedValue({ powerCurve: [] })
+  await page.fetchPeakPowerWindows()
+  expect(page.peakPowerError).toBeNull()
+})

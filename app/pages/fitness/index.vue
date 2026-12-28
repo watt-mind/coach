@@ -459,7 +459,7 @@
     if (!pmcData.value?.data?.length) return 0
     const data = pmcData.value.data
     const current = data[data.length - 1]?.ctl || 0
-    const start = data[0]?.ctl || 0
+    const start = pmcData.value.summary?.startCTL ?? 0
     return current - start
   })
 

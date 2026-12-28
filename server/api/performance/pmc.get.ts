@@ -75,6 +75,8 @@ defineRouteMeta({
                     currentCTL: { type: 'number' },
                     currentATL: { type: 'number' },
                     currentTSB: { type: 'number' },
+                    startCTL: { type: 'number', description: 'CTL before the first day of data.' },
+                    startATL: { type: 'number', description: 'ATL before the first day of data.' },
                     formStatus: { type: 'string' },
                     formColor: { type: 'string' },
                     formDescription: { type: 'string' },
@@ -182,6 +184,8 @@ export default defineEventHandler(async (event) => {
   const tssWorkoutsOf = (day: PMCMetrics) => (day.workoutCount ?? 0) - (day.trimpWorkoutCount ?? 0)
   const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + tssOf(m), 0)
   const metrics = allDays.filter((m) => m.date >= startDate)
+  // The change of the period is measured from here: the first day already holds its own training.
+  const before = allDays.findLast((m) => m.date < startDate) ?? initialValues
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
   const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())
@@ -210,6 +214,8 @@ export default defineEventHandler(async (event) => {
       currentCTL: summary.ctl,
       currentATL: summary.atl,
       currentTSB: summary.tsb,
+      startCTL: before.ctl,
+      startATL: before.atl,
       avgTSS,
       weeklyTSS,
       displayMode,

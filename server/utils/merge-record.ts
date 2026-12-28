@@ -1,5 +1,6 @@
 import type { Prisma, Workout } from '@prisma/client'
 import { discardPlanAdherence } from './outdated-adherence'
+import { completeLinkedPlan } from './planned-workout-linking'
 import { workoutRepository } from './repositories/workoutRepository'
 import { discardResultsOfOldLoad } from './workout-analysis-result'
 
@@ -19,6 +20,8 @@ interface MovedPlan {
   manual: boolean
   wasManual: boolean
   autoLinkDisabledAt: string | null
+  /** The planned workout that the moved one took the place of. */
+  displacedPlanId?: string
 }
 interface MergeRecord {
   load?: MovedLoad
@@ -76,11 +79,34 @@ export function mergeRecord(
       wasManual: isManualPlan(receiver.manuallyEditedFields),
       autoLinkDisabledAt: receiver.autoLinkDisabledAt
         ? new Date(receiver.autoLinkDisabledAt).toISOString()
-        : null
+        : null,
+      ...(receiver.plannedWorkoutId &&
+        receiver.plannedWorkoutId !== update.plannedWorkoutId && {
+          displacedPlanId: receiver.plannedWorkoutId
+        })
     }
   }
   if (!record.load && !record.plan) return {}
   return { customMetrics: withRecord(receiver, record) }
+}
+
+/** The plan, unless it is deleted or another activity has taken it since. */
+async function findFreePlan(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  workoutId: string
+) {
+  const plan = await tx.plannedWorkout.findFirst({
+    where: { id: planId, userId },
+    select: { id: true }
+  })
+  if (!plan) return null
+  const taken = await tx.workout.findFirst({
+    where: { userId, plannedWorkoutId: planId, isDuplicate: false, id: { not: workoutId } },
+    select: { id: true }
+  })
+  return taken ? null : planId
 }
 
 /**
@@ -122,11 +148,15 @@ export async function returnMovedValues(
       row.plannedWorkoutId === plan!.planId &&
       isManualPlan(fields) === plan!.manual &&
       rows.some((other) => other.id === plan!.from && other.plannedWorkoutId === plan!.planId)
+    let displacedPlanId: string | null = null
+    if (isPlanReturned && plan!.displacedPlanId) {
+      displacedPlanId = await findFreePlan(tx, userId, plan!.displacedPlanId, row.id)
+    }
     if (isPlanReturned) {
       fields = fields.filter((field) => field !== 'plannedWorkoutId')
       if (plan!.wasManual) fields.push('plannedWorkoutId')
       Object.assign(data, {
-        plannedWorkoutId: null,
+        plannedWorkoutId: displacedPlanId,
         manuallyEditedFields: fields,
         autoLinkDisabledAt:
           row.autoLinkDisabledAt ??
@@ -146,6 +176,7 @@ export async function returnMovedValues(
     })
     if (restoredLoad) await discardResultsOfOldLoad(row, restoredLoad, tx)
     if (isPlanReturned) {
+      await completeLinkedPlan(tx, displacedPlanId)
       await discardPlanAdherence(row.id, tx)
       await workoutRepository.markAnalysisOutdated(row.id, undefined, tx)
     }

@@ -35,6 +35,7 @@ vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async
 let handler: (event: unknown) => Promise<unknown>
 let unlinkHandler: typeof handler
 let promoteHandler: typeof handler
+let separateHandler: typeof handler
 let linkHandler: typeof handler
 let deleteGoalHandler: typeof handler
 const merge = (primaryWorkoutId: string, secondaryWorkoutId: string) =>
@@ -59,6 +60,8 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     handler = (await import('../../server/api/workouts/merge.post')).default as any
     unlinkHandler = (await import('../../server/api/workouts/[id]/unlink.post')).default as any
     promoteHandler = (await import('../../server/api/workouts/[id]/promote.post')).default as any
+    separateHandler = (await import('../../server/api/workouts/[id]/unlink-duplicate.post'))
+      .default as any
     linkHandler = (await import('../../server/api/workouts/[id]/link.post')).default as any
     deleteGoalHandler = (await import('../../server/api/goals/[id].delete')).default as any
   }, 30_000)
@@ -467,5 +470,75 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
       await Promise.all([merge(...one), merge(...two)])
       expect(await visible()).toHaveLength(count)
     }
+  })
+})
+
+describe('separating a workout that was promoted after a merge (CW-1535)', () => {
+  const [a, b] = ['a', 'b'].map((name) => `merge-locks-${name}`) as [string, string]
+  const [p, q] = ['p', 'q'].map((name) => `merge-locks-plan-${name}`) as [string, string]
+  const event = (id: string) => ({ context: { params: { id } }, body: {} })
+  const plans = async () =>
+    Object.fromEntries(
+      (await prisma.plannedWorkout.findMany({ where: { userId } })).map((plan) => [
+        plan.id,
+        plan.completionStatus
+      ])
+    )
+  const linkOf = async (id: string) =>
+    (await prisma.workout.findUniqueOrThrow({ where: { id } })).plannedWorkoutId
+
+  beforeAll(async () => {
+    handler = (await import('../../server/api/workouts/merge.post')).default as any
+    promoteHandler = (await import('../../server/api/workouts/[id]/promote.post')).default as any
+    separateHandler = (await import('../../server/api/workouts/[id]/unlink-duplicate.post'))
+      .default as any
+  }, 30_000)
+  beforeEach(async () => {
+    await clear()
+    await prisma.user.create({ data: { id: userId, email: 'merge-locks@example.test' } })
+    for (const [plan, workout] of [
+      [p, a],
+      [q, b]
+    ] as const) {
+      await prisma.plannedWorkout.create({
+        data: {
+          id: plan,
+          userId,
+          externalId: plan,
+          date: new Date('2026-11-20T00:00:00Z'),
+          title: plan,
+          type: 'Ride',
+          completed: true,
+          completionStatus: 'COMPLETED'
+        }
+      })
+      await prisma.workout.create({
+        data: {
+          id: workout,
+          userId,
+          source: 'intervals',
+          externalId: workout,
+          type: 'Ride',
+          title: workout,
+          date: new Date('2026-11-20T08:00:00Z'),
+          durationSec: 3600,
+          plannedWorkoutId: plan,
+          manuallyEditedFields: ['plannedWorkoutId']
+        }
+      })
+    }
+  })
+  afterAll(clear)
+
+  it('gives each recording its own planned workout back', async () => {
+    await merge(a, b)
+    await promoteHandler(event(b))
+    expect(await linkOf(b)).toBe(p)
+    expect(await plans()).toEqual({ [p]: 'COMPLETED', [q]: 'PENDING' })
+
+    await separateHandler(event(a))
+
+    expect([await linkOf(a), await linkOf(b)]).toEqual([p, q])
+    expect(await plans()).toEqual({ [p]: 'COMPLETED', [q]: 'COMPLETED' })
   })
 })
