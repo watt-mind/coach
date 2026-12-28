@@ -126,4 +126,44 @@ describe('sport profile deletion payload', () => {
     expect(patched[1].sportSettings).toEqual([{ id: 'default', ftp: 250 }])
     patch = answer
   }, 120_000)
+
+  it('deletes a new profile removed before its save told the ID (CW-1525)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    const swim = { name: 'Swim', types: ['Swim'], externalId: 'manual_2', source: 'manual' }
+    let respond = () => {}
+    patch = () =>
+      new Promise((resolve) => {
+        respond = () => resolve({ profile: { sportSettings: [{ ...swim, id: 'swim' }] } })
+      })
+    child.vm.$emit('update:settings', [fallback, run, swim])
+    await flushPromises()
+    child.vm.$emit('update:settings', [fallback, run], undefined)
+    patch = answer
+    respond()
+    await flushPromises()
+
+    expect(patched[1]).toEqual({ sportSettings: [], deletedSportSettingIds: ['swim'] })
+    expect(child.props('settings').map((p: any) => p.id)).toEqual(['default', 'run'])
+  }, 120_000)
+
+  it('keeps zones the server made for a save when a waiting one follows (CW-1525)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    let respond = () => {}
+    patch = () =>
+      new Promise((resolve) => {
+        const saved = { ...run, lthr: 170, hrZones: [{ name: 'Z1', min: 0, max: 140 }] }
+        respond = () => resolve({ profile: { sportSettings: [saved] } })
+      })
+    const edited = { ...run, lthr: 170, hrZones: [{ name: 'Z1', min: 0, max: 130 }] }
+    child.vm.$emit('update:settings', [fallback, edited])
+    await flushPromises()
+    child.vm.$emit('update:settings', [fallback, { ...edited, name: 'Trail' }])
+    patch = answer
+    respond()
+    await flushPromises()
+
+    expect(patched[1].sportSettings).toEqual([{ id: 'run', name: 'Trail' }])
+  }, 120_000)
 })

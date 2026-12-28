@@ -141,3 +141,40 @@ it('shows the planned heart rate targets in the heart rate zones', async () => {
   )
   expect(modal.html()).toContain('width: 3.84')
 })
+
+it('counts the planned heart rate of a sport with its own zones in the zones of the rows', async () => {
+  const modal = await openWeek()
+  const own = [
+    { name: 'Z1', min: 0, max: 120 },
+    { name: 'Z2', min: 121, max: 200 }
+  ]
+  useUserStore().profile = {
+    sportSettings: [{ id: 'run', types: ['Run'], lthr: 170, hrZones: own }]
+  } as any
+  await modal.setProps({
+    streamsLoading: false,
+    userZones: {
+      powerZones: [],
+      hrZones: [
+        { name: 'Easy', min: 0, max: 150 },
+        { name: 'Hard', min: 151, max: 200 }
+      ]
+    },
+    weekData: {
+      ...modal.props('weekData')!,
+      plannedActivities: [
+        {
+          type: 'Run',
+          structuredWorkout: {
+            steps: [{ durationSeconds: 1800, heartRate: { value: 140, units: 'bpm' } }]
+          }
+        }
+      ]
+    },
+    streams: [{ workoutId: 'a', hrZoneTimes: [1200] }]
+  })
+  const planned = (name: string) =>
+    modal.find(`[aria-label^="${name}:"]`).html().includes('bg-accented')
+  expect(planned('Easy')).toBe(true)
+  expect(planned('Hard')).toBe(false)
+})

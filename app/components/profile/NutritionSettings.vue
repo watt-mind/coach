@@ -1406,6 +1406,8 @@
       const current = JSON.stringify(local[key])
       if (incoming !== current) {
         if (key in serverValues && current !== serverValues[key]) continue
+        // Set back to the last known value, while the server may hold the one that was sent
+        if (unconfirmed.has(key)) continue
         local[key] = JSON.parse(incoming)
         if (key === 'goalProfile') goalProfileFromServer = local[key]
       }

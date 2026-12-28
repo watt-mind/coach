@@ -159,6 +159,7 @@ describe('note dialogs', () => {
     await vm.saveNote()
     expect(fetch).toHaveBeenCalledWith('/api/coaching/athletes/a1/planned-workouts/n1', {
       method: 'PATCH',
+      timeout: 60_000,
       body: { title: 'Travel', description: '' }
     })
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'modal_note_saved' }))
@@ -192,10 +193,8 @@ describe('a note that is being saved', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('takes no typing that the save would drop', async () => {
-    vi.stubGlobal(
-      '$fetch',
-      vi.fn(() => new Promise(() => {}))
-    )
+    const fetchMock = vi.fn((_url: string, _options?: any) => new Promise(() => {}))
+    vi.stubGlobal('$fetch', fetchMock)
     const wrapper = await mountSuspended(PlannedWorkoutModal, {
       shallow: true,
       props: { modelValue: true, plannedWorkout: { ...planned('n1', '2026-12-28'), type: 'Note' } },
@@ -215,5 +214,7 @@ describe('a note that is being saved', () => {
     void vm.saveNote()
     await flushPromises()
     expect(text().props('disabled')).toBe(true)
+    // Else a request without an answer would keep it locked
+    expect(fetchMock.mock.lastCall?.[1]).toHaveProperty('timeout')
   })
 })

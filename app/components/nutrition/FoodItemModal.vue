@@ -348,6 +348,9 @@
     openedTime.value = now.logged_at
     openedAmount.value = now.amount
     if (!replaced.value) {
+      // What the form does not show, such as fiber or fluid, would count as typed here
+      const shown = Object.keys(FIELD_LABELS).map((field) => [field, state.value[field]])
+      state.value = { ...now, ...Object.fromEntries(shown) }
       portionBase = now
       filledIn = {}
       fillInNutrients()

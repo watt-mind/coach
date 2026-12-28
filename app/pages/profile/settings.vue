@@ -248,7 +248,11 @@
   import ProfileMeasurementsSettings from '~/components/profile/MeasurementsSettings.vue'
   import ProfilePublicPresenceSettings from '~/components/profile/PublicPresenceSettings.vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
-  import { mergeSavedSportSettings, sportSettingsChanges } from '~/utils/sportSettings'
+  import {
+    mergeSavedSportSettings,
+    sportSettingsChanges,
+    takeOverSaved
+  } from '~/utils/sportSettings'
   import {
     resolveMissingFieldGuides,
     type MissingProfileSectionId
@@ -900,7 +904,7 @@
 
   function dismissSportSettingsWarning() {
     if (sportSettingsBeforePendingSave.value) {
-      sportSettings.value = sportSettingsBeforePendingSave.value
+      sportSettings.value = withStoredProfiles(sportSettingsBeforePendingSave.value)
     }
     clearPendingSportSave()
     reopenSportDraft()
@@ -916,6 +920,10 @@
   let queuedSportSaves = 0
   let refusedSportSaves = 0
   let latestSportEdit = 0
+  type SportSave = { list: any[]; before: any[] | null; edit: number }
+  const waitingSportSaves: SportSave[] = []
+  // External IDs of profiles removed before the save that creates them told their IDs
+  const removedUnsavedSports = new Set<string>()
 
   /**
    * `list` with what saves since it was made have told: the IDs of profiles they created, and the
@@ -937,16 +945,21 @@
   }
 
   function persistSportSettings(updatedSettings: any[]) {
-    const before = sportSettingsBeforePendingSave.value
-    const edit = latestSportEdit
+    const save: SportSave = {
+      list: updatedSettings,
+      before: sportSettingsBeforePendingSave.value,
+      edit: latestSportEdit
+    }
+    waitingSportSaves.push(save)
     const refusedBefore = refusedSportSaves
     queuedSportSaves++
     savingSportSettings.value = true
     sportSaveQueue = sportSaveQueue
       .then(async () => {
+        waitingSportSaves.shift()
         // A save built on refused values would be refused too
         if (refusedBefore === refusedSportSaves) {
-          await sendSportSettings(updatedSettings, before, edit)
+          await sendSportSettings(save)
         }
       })
       .finally(() => {
@@ -966,7 +979,22 @@
     loadedSportSettings = loadedSportSettings.filter((setting) => !gone.includes(setting.id))
   }
 
-  async function sendSportSettings(updatedSettings: any[], before: any[] | null, edit: number) {
+  /** Brings an answer to everything that was made before it came. */
+  function applySavedToLaterEdits(sent: any[], saved: any[]) {
+    for (const { id, externalId } of saved) {
+      if (id && removedUnsavedSports.delete(externalId)) deletedSportSettingIds.value.push(id)
+    }
+    const update = (list: any[]) => takeOverSaved(list, sent, saved)
+    for (const save of waitingSportSaves) {
+      save.list = update(save.list)
+      save.before = save.before && update(save.before)
+    }
+    for (const list of [sportSettings, pendingSportSettingsSave, sportSettingsBeforePendingSave]) {
+      if (list.value) list.value = update(list.value)
+    }
+  }
+
+  async function sendSportSettings({ list: updatedSettings, before, edit }: SportSave) {
     const list = withStoredProfiles(updatedSettings)
     // A profile that is back in the list (cancelled or reloaded) is not deleted
     const deletedIds = deletedSportSettingIds.value.filter(
@@ -975,6 +1003,8 @@
     try {
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
+        // Later saves wait for this one
+        timeout: 60_000,
         body: {
           sportSettings: sportSettingsChanges(loadedSportSettings, list),
           deletedSportSettingIds: deletedIds
@@ -986,6 +1016,7 @@
       // New profiles get their IDs here, so they can be deleted without a reload
       const saved = mergeSavedSportSettings(list, response.profile.sportSettings)
       loadedSportSettings = snapshotState(saved)
+      applySavedToLaterEdits(list, response.profile.sportSettings)
       // A newer edit stays on screen until its own save answers
       sportSettings.value =
         edit === latestSportEdit ? saved : withStoredProfiles(sportSettings.value)
@@ -1017,7 +1048,8 @@
       if (error.statusCode === 400 && before) {
         refusedSportSaves++
         deletedSportSettingIds.value = []
-        sportSettings.value = before
+        removedUnsavedSports.clear()
+        sportSettings.value = withStoredProfiles(before)
         clearPendingSportSave()
         reopenSportDraft()
       } else if (deletedIds.length) {
@@ -1048,6 +1080,12 @@
   async function updateSportSettings(updatedSettings: any[], deletedId?: string) {
     latestSportEdit++
     if (deletedId) deletedSportSettingIds.value.push(deletedId)
+    for (const { id, externalId } of sportSettings.value) {
+      if (id || !externalId) continue
+      if (!updatedSettings.some((setting: any) => setting.externalId === externalId)) {
+        removedUnsavedSports.add(externalId)
+      }
+    }
     sportSettingsBeforePendingSave.value = JSON.parse(JSON.stringify(sportSettings.value))
     sportSettings.value = updatedSettings
     const warnings = buildSportSettingsWarnings(updatedSettings)

@@ -558,6 +558,7 @@
 
   const {
     tree: folderTree,
+    flat: loadedFolders,
     counts: folderCounts,
     selectedScope,
     selectedFolderLabel,
@@ -681,6 +682,7 @@
   })
 
   const createPlanOnce = createRepeatable()
+  watch(plans, (loaded) => createPlanOnce.forgetShown(loaded))
 
   async function createNewPlanTemplate() {
     if (isCreating.value) return
@@ -889,6 +891,7 @@
   }
 
   const createFolderOnce = createRepeatable()
+  watch(loadedFolders, (loaded) => createFolderOnce.forgetShown(loaded))
 
   async function submitFolderForm() {
     if (!folderFormName.value.trim()) return

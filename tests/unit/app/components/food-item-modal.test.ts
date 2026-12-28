@@ -132,6 +132,31 @@ describe('FoodItemModal new entry', () => {
 })
 
 describe('FoodItemModal conflicting edit', () => {
+  it('does not send values back that the form does not show', async () => {
+    const item = { id: 'a', name: 'Tea', meal: 'lunch', amount: 250, unit: 'ml', water_ml: 250 }
+    const stored = { ...item, amount: 500, water_ml: 500, fiber: 2 }
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce({
+        statusCode: 409,
+        data: { data: { reload: true, stored, mealType: 'lunch' } }
+      })
+      .mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = await open(item)
+    const vm = wrapper.vm as any
+    vm.state.name = 'Green tea'
+    await vm.onSubmit()
+    await vm.onSubmit()
+
+    expect(fetchMock.mock.calls[1]![1].body.item).toMatchObject({
+      name: 'Green tea',
+      amount: 500,
+      water_ml: 500,
+      fiber: 2
+    })
+  })
+
   it('keeps the draft and saves it against the stored food the second time', async () => {
     toast.mockReset()
     const item = { id: 'a', name: 'Oats', meal: 'breakfast', amount: 100, unit: 'g', protein: 10 }

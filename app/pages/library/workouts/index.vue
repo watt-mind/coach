@@ -982,6 +982,7 @@
   const previewTemplateId = ref<string | null>(null)
   const {
     tree: folderTree,
+    flat: loadedFolders,
     counts: folderCounts,
     selectedScope,
     selectedFolderLabel,
@@ -1231,6 +1232,7 @@
   }
 
   const createFolderOnce = createRepeatable()
+  watch(loadedFolders, (loaded) => createFolderOnce.forgetShown(loaded))
 
   async function submitFolderForm() {
     if (!folderFormName.value.trim()) return

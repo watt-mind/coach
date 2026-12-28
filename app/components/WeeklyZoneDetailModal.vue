@@ -300,14 +300,20 @@
       zones
     )
   }
-  // The same reading of targets as the summary of the plan
+  // The same reading of targets as the summary of the plan, in the heart rate zones of the rows,
+  // which the recordings are counted in as well
   function calculatePlannedHrZones() {
     const result = new Array<number>(8).fill(0)
+    const { hrZones } = props.userZones
+    const sportSettings = userStore.profile?.sportSettings?.map((settings: any) => ({
+      ...settings,
+      hrZones
+    }))
     const zones = useZoneDistribution(
       (props.weekData?.plannedActivities ?? []).filter((workout) => workout.status !== 'skipped'),
-      { sportSettings: userStore.profile?.sportSettings, userFtp: props.ftp }
+      { sportSettings, userFtp: props.ftp }
     ).filter((zone) => zone.name !== 'Strength')
-    const last = Math.min(result.length, props.userZones.hrZones?.length || result.length) - 1
+    const last = Math.min(result.length, hrZones?.length || result.length) - 1
     zones.forEach(({ duration }, index) => (result[Math.min(index, last)]! += duration))
     return result
   }

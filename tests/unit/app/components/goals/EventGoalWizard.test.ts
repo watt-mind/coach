@@ -386,6 +386,30 @@ describe('EventGoalWizard', () => {
       expect(Object.keys(body('PATCH')).sort()).toEqual(['aiContext', 'title'])
     })
 
+    it('sends a value set back after a save whose answer was lost', async () => {
+      const vm = edit()
+      vm.form.targetValue = 60
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await vm.saveGoal()
+      vm.form.targetValue = 55
+      await vm.saveGoal()
+
+      const patches = fetchMock.mock.calls.filter((call) => call[1]?.method === 'PATCH')
+      expect(patches.map((call) => call[1].body)).toEqual([
+        { targetValue: 60 },
+        { targetValue: 55 }
+      ])
+    })
+
+    it('sends the target along with another metric', async () => {
+      const vm = edit()
+      vm.form.metric = 'Bench press'
+      await vm.saveGoal()
+
+      expect(body('PATCH')).toMatchObject({ metric: 'Bench press', targetValue: 55 })
+      expect(body('PATCH')).toHaveProperty('startValue')
+    })
+
     it('takes no typing while it saves', async () => {
       fetchMock.mockReturnValue(new Promise(() => {}))
       const wrapper = mount(EventGoalWizard, { props: { goal: performance }, global: { stubs } })

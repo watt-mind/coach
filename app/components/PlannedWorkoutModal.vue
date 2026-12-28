@@ -1357,6 +1357,8 @@
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
+        // The form is locked while it saves
+        timeout: 60_000,
         body: { title, description: noteForm.description.trim() }
       })
       const pendingKey = pendingSyncTextKey(response)
@@ -1395,6 +1397,8 @@
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
+        // The form is locked while it saves
+        timeout: 60_000,
         body: {
           date: timeForm.date,
           startTime: timeForm.startTime,

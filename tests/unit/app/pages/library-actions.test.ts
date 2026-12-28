@@ -232,3 +232,42 @@ it.each([
   await change(vm)
   expect(listRequest.mock.calls.map(([url]) => url)).toContain('/api/library/plans')
 })
+
+describe('creating the same again after a lost answer (CW-1525)', () => {
+  const sentIds = () =>
+    fetchMock.mock.calls.flatMap(([, options]) => options?.body?.creationId ?? [])
+
+  it('makes another blueprint once the saved one is on the list', async () => {
+    const vm = await mountPage(PlansPage)
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await vm.createNewPlanTemplate()
+    await vm.createNewPlanTemplate()
+    vm.plans = [{ id: sentIds()[0] }]
+    await flushPromises()
+    await vm.createNewPlanTemplate()
+
+    const [first, repeated, another] = sentIds()
+    expect(repeated).toBe(first)
+    expect(another).not.toBe(first)
+  })
+
+  it.each([
+    ['plan', PlansPage],
+    ['workout', WorkoutsPage]
+  ])('makes another %s folder once the saved one is on the list', async (_name, page) => {
+    const vm = await mountPage(page)
+    await flushPromises()
+    fetchMock.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
+    vm.folderModalMode = 'create'
+    vm.folderFormName = 'Base'
+    await vm.submitFolderForm()
+    await vm.submitFolderForm()
+    vm.loadedFolders = [{ id: sentIds()[0], parentId: null }]
+    await flushPromises()
+    await vm.submitFolderForm()
+
+    const [first, repeated, another] = sentIds()
+    expect(repeated).toBe(first)
+    expect(another).not.toBe(first)
+  })
+})
