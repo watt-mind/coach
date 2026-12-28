@@ -20,6 +20,9 @@ const { prisma, refresh, repository } = vi.hoisted(() => {
     repository: { create: vi.fn(), update: vi.fn(), delete: vi.fn() }
   }
 })
+vi.mock('../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../server/utils/db', () => ({ prisma }))
 vi.mock('../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../server/utils/goal-deadlines', () => ({
@@ -30,6 +33,7 @@ vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: refresh
 }))
 vi.mock('../../../../server/utils/planned-workout-service', () => ({
+  processQueuedRemovals: vi.fn(),
   updateWorkoutOfRace: vi.fn(async () => [])
 }))
 vi.mock('../../../../server/utils/repositories/eventRepository', () => ({

@@ -23,6 +23,7 @@ import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
+import { clearNewRaceDays } from './race-day-sessions'
 import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
@@ -631,19 +632,21 @@ async function updateRaceOfWorkout(
 ) {
   const race = await tx.event.findUnique({
     where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
-    select: { id: true, date: true }
+    select: { id: true, date: true, endDate: true, priority: true }
   })
   if (!race) return
   const { date, ...rest } = changes
   const isMoved = date && normalizePlannedWorkoutDate(race.date).getTime() !== date.getTime()
   const data = { ...rest, ...(isMoved && { date }) }
   if (Object.keys(data).length === 0) return
-  await keepGoalDeadlines(
+  const updated = await keepGoalDeadlines(
     userId,
     { id: race.id },
     () => eventRepository.update(race.id, userId, data, { tx }),
     tx
   )
+  // The periodic sync removes the published copies.
+  if (isMoved) await clearNewRaceDays(tx, userId, race, updated)
 }
 
 /** The fields that a race on the calendar shares with its event. */

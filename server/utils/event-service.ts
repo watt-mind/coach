@@ -6,7 +6,8 @@ import { isIntervalsEventId } from './intervals'
 import { syncEventToIntervals } from './intervals-sync'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { NOT_COMPLETED } from './plan-logic'
-import { updateWorkoutOfRace } from './planned-workout-service'
+import { processQueuedRemovals, updateWorkoutOfRace } from './planned-workout-service'
+import { clearNewRaceDays } from './race-day-sessions'
 import { eventRepository } from './repositories/eventRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
@@ -122,10 +123,12 @@ export async function createEventInTransaction(
     tx,
     input.goalIds
   )
+  const cleared = await clearNewRaceDays(tx, userId, null, created)
   return {
     created,
     finish: async () => {
-      await calendarChanged(userId, [], [created.date])
+      await calendarChanged(userId, cleared.dates, [created.date])
+      await processQueuedRemovals(cleared.queuedRemovals)
       return publishEvent(userId, created, 'CREATE')
     }
   }
@@ -184,13 +187,15 @@ export async function updateEventInTransaction(
     input.goalIds
   )
   const changedDays = before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
+  const cleared = await clearNewRaceDays(tx, userId, before, updated)
 
   return async () => {
     await calendarChanged(
       userId,
-      changedDays,
+      [...changedDays, ...cleared.dates],
       [before, updated].flatMap((event) => event?.date ?? [])
     )
+    await processQueuedRemovals(cleared.queuedRemovals)
     if (!publish) return updated
     return publishEvent(
       userId,

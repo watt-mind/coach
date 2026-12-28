@@ -36,6 +36,8 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository, isUnpublishedEvent } from '../repositories/eventRepository'
 import { keepGoalDeadlines } from '../goal-deadlines'
+import { processQueuedRemovals } from '../planned-workout-service'
+import { clearNewRaceDays } from '../race-day-sessions'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -1027,22 +1029,26 @@ async function importRace(
   versions: Map<string, number>
 ) {
   const seen = { updatedAt: versions.get(externalId) }
+  let queuedRemovals = 0
   const saved = await prisma.$transaction(async (tx) => {
     // Deleting a race waits for this import, or has finished before the check.
     await lockUser(tx, userId)
     if (await hasRaceChanged(userId, externalId, versions, tx)) return null
+    const where = { userId_source_externalId: { userId, source: 'intervals', externalId } }
+    const before = await tx.event.findUnique({ where })
     await keepGoalDeadlines(
       userId,
       { source: 'intervals', externalId },
       () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx, seen),
       tx
     )
-    return tx.event.findUnique({
-      where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
-      select: { updatedAt: true }
-    })
+    const race = await tx.event.findUnique({ where })
+    // The days are refreshed with the rest of the import.
+    if (race) ({ queuedRemovals } = await clearNewRaceDays(tx, userId, before, race))
+    return race
   }, USER_LOCK_TRANSACTION)
   if (saved) versions.set(externalId, saved.updatedAt.getTime())
+  await processQueuedRemovals(queuedRemovals)
 }
 
 /**
