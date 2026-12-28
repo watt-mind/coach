@@ -8,6 +8,7 @@ import { workoutRepository } from './workoutRepository'
 
 /** What a check together with an update sees of the workout as it is then. */
 const CURRENT_SESSION_SELECT = {
+  structuredWorkout: true,
   date: true,
   startTime: true,
   durationSec: true,

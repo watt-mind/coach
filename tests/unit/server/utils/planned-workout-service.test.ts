@@ -351,6 +351,7 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     completionStatus: 'PENDING',
     completedWorkouts: [],
     lastGenerationContext: null,
+    structuredWorkout: null,
     structureRevision: 0,
     structureHash: null,
     lastStructureEditSource: null
@@ -363,7 +364,7 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
       async (_id, _user, data, beforeUpdate) => {
         const plannedWorkout = {
           ...prisma.plannedWorkout,
-          findUniqueOrThrow: async () => ({ completedWorkouts: [], ...stored, ...atSave })
+          findUniqueOrThrow: async () => ({ ...stored, ...atSave })
         }
         await beforeUpdate?.({ ...stored, ...atSave }, { ...prisma, plannedWorkout } as any)
         return { ...stored, ...data } as any
