@@ -31,15 +31,18 @@ const EVENT_PREFIX = 'DAILY_RECOMMENDATION_'
 
 /**
  * What a daily recommendation email that waited may still say: the latest advice of its day, or why
- * nothing is to be sent. Null when its event names no recommendation.
+ * nothing is to be sent, such as after the athlete deleted it. Null when its event names no
+ * recommendation.
  */
 export async function findAdviceToSend(athlete: Athlete, eventKey: string) {
   if (!eventKey?.startsWith(EVENT_PREFIX)) return null
+  const id = eventKey.slice(EVENT_PREFIX.length)
+  if (!id) return null
   const queued = await prisma.activityRecommendation.findFirst({
-    where: { id: eventKey.slice(EVENT_PREFIX.length), userId: athlete.id },
+    where: { id, userId: athlete.id },
     select: { date: true }
   })
-  if (!queued) return null
+  if (!queued) return { withheld: 'Daily recommendation was deleted' }
   const today = getUserLocalDate(athlete.timezone || 'UTC')
   if (formatDateUTC(queued.date) !== formatDateUTC(today)) {
     return { withheld: 'Daily recommendation expired' }
@@ -49,7 +52,7 @@ export async function findAdviceToSend(athlete: Athlete, eventKey: string) {
     orderBy: { createdAt: 'desc' },
     select: { id: true, recommendation: true, reasoning: true, analysisJson: true }
   })
-  if (!latest) return null
+  if (!latest) return { withheld: 'Daily recommendation was deleted' }
   if (await withholdMisleadingAdvice(athlete, today)) {
     return { withheld: 'Daily recommendation is out of date' }
   }

@@ -101,6 +101,8 @@ export default defineEventHandler(async (event) => {
         retryOfTurnId: turn.id,
         request: {
           ...requestSnapshot,
+          // The question may have been edited since
+          ...(requestSnapshot.content && { content: originalMessage.content }),
           messages: rebuiltMessages,
           lastMessageId: clonedMessage.id
         }
