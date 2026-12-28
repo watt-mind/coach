@@ -61,16 +61,16 @@ describe('Email i18n Subject Resolution', () => {
       resolveEmailSubject('ThresholdUpdateDetected', 'de', undefined, {
         metricLabel: 'Threshold Pace'
       })
-    ).toContain('Schwellentempo')
+    ).toContain('Schwellenpace')
   })
   it('resolves English subject by default', () => {
     const subject = resolveEmailSubject('Welcome', 'en')
-    expect(subject).toBe('Welcome to Coach Watts!')
+    expect(subject).toBe('Welcome to Coach Watts')
   })
 
   it('resolves Hungarian subject when uiLanguage is hu', () => {
     const subject = resolveEmailSubject('Welcome', 'hu')
-    expect(subject).toBe('Üdvözlünk a Coach Watts platformon!')
+    expect(subject).toBe('Üdvözlünk a Coach Wattsban')
   })
 
   it('resolves German subject for DailyRecommendation', () => {
@@ -80,12 +80,12 @@ describe('Email i18n Subject Resolution', () => {
 
   it('resolves Spanish subject for ThresholdUpdateDetected', () => {
     const subject = resolveEmailSubject('ThresholdUpdateDetected', 'es')
-    expect(subject).toBe('¡Nivel arriba! Nuevo umbral detectado')
+    expect(subject).toBe('Nuevo umbral detectado')
   })
 
   it('falls back to English when language is unsupported', () => {
     const subject = resolveEmailSubject('Welcome', 'sw')
-    expect(subject).toBe('Welcome to Coach Watts!')
+    expect(subject).toBe('Welcome to Coach Watts')
   })
 
   it('uses fallback subject when templateKey is unknown', () => {

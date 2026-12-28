@@ -10,6 +10,5 @@
   "decision_modify": "ワークアウトを変更",
   "decision_reduce": "強度を下げる",
   "decision_rest": "休養日",
-  "decision_optional": "任意のトレーニング",
-  "threshold_pace": "閾値ペース"
+  "decision_optional": "任意のトレーニング"
 }

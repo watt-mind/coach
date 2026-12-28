@@ -233,6 +233,21 @@ describe('dispatch consent revalidation', () => {
     expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SENT')
   })
 
+  it('lets mail apps unsubscribe in one step from optional email only', async () => {
+    const metadata = { unsubscribeUrl: 'https://coachwatts.com/unsubscribe?token=abc.def' }
+    Object.assign(row, { metadata })
+    await EmailDeliveryService.dispatch(row.id)
+    expect(send.mock.lastCall![0].headers).toEqual({
+      'List-Unsubscribe': '<https://coachwatts.com/api/auth/unsubscribe?token=abc.def>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+    })
+
+    Object.assign(row, { metadata, status: 'QUEUED', audience: 'TRANSACTIONAL' })
+    await EmailDeliveryService.dispatch(row.id)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.lastCall![0].headers).toBeUndefined()
+  })
+
   it('queues a localized subscription subject for the purchased tier', async () => {
     vi.stubEnv('DISABLE_EMAILS', 'true')
     user.uiLanguage = 'de-DE'
@@ -251,7 +266,7 @@ describe('dispatch consent revalidation', () => {
     expect(result?.status).toBe('QUEUED')
     expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.metadata).toMatchObject({
       lang: 'de',
-      copy: { heading: 'SUPPORTER ist aktiv', action: 'Coach Watts öffnen' }
+      copy: { heading: 'Supporter ist aktiv', action: 'Coach Watts öffnen' }
     })
     expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.subject).toBe(
       'Willkommen bei Coach Watts Supporter!'

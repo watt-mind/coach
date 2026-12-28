@@ -82,7 +82,7 @@ export const scheduleOnboardingDripTask = task({
             eventKey: 'ONBOARDING_DRIP_DAY2',
             idempotencyKey: `onboarding-drip-day2:${userId}`,
             audience: 'ENGAGEMENT',
-            subject: 'Connect your training apps to unlock Coach Watts',
+            subject: 'Connect your training apps',
             props: {
               name: userDay2.name || 'Athlete'
             }

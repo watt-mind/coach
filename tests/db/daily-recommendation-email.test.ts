@@ -218,7 +218,7 @@ describe('what the job sends or starts', () => {
     expect(dispatched('send-email')).toEqual([
       expect.objectContaining({
         idempotencyKey: `daily-recommendation:${id}:2026-11-09`,
-        subject: "Today's Training: REDUCE INTENSITY",
+        subject: "Today's training: REDUCE INTENSITY",
         props: expect.objectContaining({ reasoning: 'Tired', date: 'Monday, Nov 9' })
       })
     ])
@@ -233,7 +233,7 @@ describe('what the job sends or starts', () => {
 
     await tick()
 
-    expect(dispatched('send-email')[0].subject).toBe("Today's Training: OPTIONAL SESSION")
+    expect(dispatched('send-email')[0].subject).toBe("Today's training: OPTIONAL SESSION")
   })
 
   it('starts AI only where automatic analysis is allowed', async () => {
@@ -750,7 +750,7 @@ describe('advice that changed before its email went out (CW-1540)', () => {
     expect(await deliveries(id)).toMatchObject([
       {
         eventKey: `DAILY_RECOMMENDATION_${newer.id}`,
-        metadata: { recommendation: 'REST', reasoning: 'Rest now' }
+        metadata: { recommendation: 'Rest day', reasoning: 'Rest now' }
       }
     ])
   })

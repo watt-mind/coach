@@ -522,7 +522,7 @@ describe('recommendTodayActivityTask', () => {
         expect(updateUnreadNotification).toHaveBeenCalledExactlyOnceWith(
           'user-1',
           'recommendation-ready:2026-03-10',
-          expect.objectContaining({ message: 'March 10: REST' })
+          expect.objectContaining({ message: 'March 10: Rest day' })
         )
         expect(createUserNotification).not.toHaveBeenCalled()
         expect(sendExpoPushToUser).not.toHaveBeenCalled()

@@ -39,8 +39,6 @@ type StreamInsightsResult = {
   nextWorkoutSuggestion?: string
 }
 
-const REQUIRED_STREAMS = ['time', 'watts', 'heartrate', 'cadence', 'distance'] as const
-
 function asNumberArray(value: unknown): number[] | null {
   if (!value) return null
   const raw = Array.isArray(value)
@@ -95,40 +93,9 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
   const time = asNumberArray(streams?.time)
   const watts = asNumberArray(streams?.watts)
   const hr = asNumberArray(streams?.heartrate)
-  const cadence = asNumberArray(streams?.cadence)
-  const distance = asNumberArray(streams?.distance)
-  const grade = asNumberArray(streams?.grade)
-  const moving = streams?.moving
-
-  const requiredMap = { time, watts, heartrate: hr, cadence, distance }
-  const missingRequired = REQUIRED_STREAMS.filter((key) => !requiredMap[key])
-  const presentRequired = REQUIRED_STREAMS.filter((key) => Boolean(requiredMap[key]))
-  if (presentRequired.length === 0) {
+  // Position and cadence alone say nothing that the email's own figures don't
+  if (!time && !watts && !hr) {
     return { bullets: [] }
-  }
-
-  if (presentRequired.length === REQUIRED_STREAMS.length) {
-    const lengths = REQUIRED_STREAMS.map((key) => requiredMap[key]!.length)
-    const equalLength = lengths.every((length) => length === lengths[0])
-    if (equalLength) {
-      bullets.push(say('aligned', { streams: REQUIRED_STREAMS.join('/'), points: lengths[0]! }))
-    } else {
-      bullets.push(say('misaligned', { lengths: lengths.join('/') }))
-    }
-  } else if (presentRequired.length > 0 || missingRequired.length > 0) {
-    bullets.push(
-      say('streams', {
-        present: presentRequired.join('/') || say('none'),
-        missing: missingRequired.join('/') || say('none')
-      })
-    )
-  }
-
-  if (!grade) {
-    bullets.push(say('no_grade'))
-  }
-  if (!moving) {
-    bullets.push(say('no_moving'))
   }
 
   const streamSpanSec =
@@ -139,13 +106,6 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     const deltaPct = Math.abs(streamSpanSec - durationReference) / durationReference
     if (deltaPct > 0.05) {
       hasDurationMismatch = true
-      bullets.push(
-        say(input.elapsedTimeSec ? 'span_elapsed' : 'span_duration', {
-          span: Math.round(streamSpanSec),
-          total: Math.round(durationReference),
-          pct: round(deltaPct * 100)
-        })
-      )
     }
   }
 
