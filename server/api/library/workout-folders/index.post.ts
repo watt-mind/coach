@@ -1,3 +1,4 @@
+import { createOnce } from '../../../utils/create-once'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { z } from 'zod/v3'
@@ -19,7 +20,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
 
-  const validation = createFolderSchema.safeParse(await readBody(event))
+  const body = await readBody(event)
+  const validation = createFolderSchema.safeParse(body)
   if (!validation.success) {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
@@ -38,18 +40,24 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const siblingCount = await (prisma as any).workoutTemplateFolder.count({
-    where: { userId: ownerUserId, parentId }
-  })
+  return createOnce<any>(
+    body?.creationId,
+    ownerUserId,
+    (id) => (prisma as any).workoutTemplateFolder.findUnique({ where: { id } }),
+    async (id) => {
+      const siblingCount = await (prisma as any).workoutTemplateFolder.count({
+        where: { userId: ownerUserId, parentId }
+      })
 
-  const folder = await (prisma as any).workoutTemplateFolder.create({
-    data: {
-      userId: ownerUserId,
-      name,
-      parentId,
-      order: siblingCount
+      return (prisma as any).workoutTemplateFolder.create({
+        data: {
+          ...(id && { id }),
+          userId: ownerUserId,
+          name,
+          parentId,
+          order: siblingCount
+        }
+      })
     }
-  })
-
-  return folder
+  )
 })

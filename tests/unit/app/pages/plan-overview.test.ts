@@ -50,7 +50,7 @@ it.each([
       await (w.vm as any).importPlan()
       expect(request).toHaveBeenCalledWith('/api/library/plans/p/import', {
         method: 'POST',
-        body: { folderId: null }
+        body: { folderId: null, creationId: expect.any(String) }
       })
       expect(navigate).toHaveBeenCalledWith('/library/plans/copy/overview')
     }

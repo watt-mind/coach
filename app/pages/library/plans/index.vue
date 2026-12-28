@@ -680,22 +680,27 @@
       : t.value('library_plan_delete_description', params)
   })
 
+  const createPlanOnce = createRepeatable()
+
   async function createNewPlanTemplate() {
     if (isCreating.value) return
     isCreating.value = true
     try {
-      const newPlan: any = await $fetch<any, string & {}>('/api/library/plans', {
-        method: 'POST',
-        body: {
-          name: tl.value('plans_default_blueprint_name'),
-          description: tl.value('plans_default_blueprint_description'),
-          ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
-          folderId:
-            canOrganize.value && selectedScope.value !== 'all' && selectedScope.value !== 'unfiled'
-              ? selectedScope.value
-              : null
-        }
-      })
+      const body = {
+        name: tl.value('plans_default_blueprint_name'),
+        description: tl.value('plans_default_blueprint_description'),
+        ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
+        folderId:
+          canOrganize.value && selectedScope.value !== 'all' && selectedScope.value !== 'unfiled'
+            ? selectedScope.value
+            : null
+      }
+      const newPlan: any = await createPlanOnce(`plan:${JSON.stringify(body)}`, (creationId) =>
+        $fetch<any, string & {}>('/api/library/plans', {
+          method: 'POST',
+          body: { ...body, creationId }
+        })
+      )
 
       toast.add({ title: tl.value('plans_toast_created'), color: 'success' })
       navigateTo(`/library/plans/${newPlan.id}/architect`)
@@ -883,19 +888,24 @@
     isDeleteFolderModalOpen.value = true
   }
 
+  const createFolderOnce = createRepeatable()
+
   async function submitFolderForm() {
     if (!folderFormName.value.trim()) return
     savingFolder.value = true
     try {
       if (folderModalMode.value === 'create') {
-        await $fetch<any, string & {}>('/api/library/plan-folders', {
-          method: 'POST',
-          body: {
-            name: folderFormName.value.trim(),
-            parentId: folderParentId.value,
-            ownerScope: librarySource.value
-          }
-        })
+        const body = {
+          name: folderFormName.value.trim(),
+          parentId: folderParentId.value,
+          ownerScope: librarySource.value
+        }
+        await createFolderOnce(`folder:${JSON.stringify(body)}`, (creationId) =>
+          $fetch<any, string & {}>('/api/library/plan-folders', {
+            method: 'POST',
+            body: { ...body, creationId }
+          })
+        )
       } else {
         await $fetch<any, string & {}>(`/api/library/plan-folders/${activeFolder.value.id}`, {
           method: 'PATCH',

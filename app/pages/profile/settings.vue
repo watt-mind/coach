@@ -902,10 +902,7 @@
     if (sportSettingsBeforePendingSave.value) {
       sportSettings.value = sportSettingsBeforePendingSave.value
     }
-    pendingSportSettingsSave.value = null
-    sportSettingsSaveWarnings.value = []
-    sportSettingsBeforePendingSave.value = null
-    showSportSettingsWarningModal.value = false
+    clearPendingSportSave()
     reopenSportDraft()
   }
 
@@ -914,24 +911,84 @@
     nextTick(() => sportSettingsForm.value?.reopenDraft?.())
   }
 
-  async function persistSportSettings(updatedSettings: any[]) {
+  // Saves go one at a time, so an older answer cannot arrive after a newer one
+  let sportSaveQueue: Promise<void> = Promise.resolve()
+  let queuedSportSaves = 0
+  let refusedSportSaves = 0
+  let latestSportEdit = 0
+
+  /**
+   * `list` with what saves since it was made have told: the IDs of profiles they created, and the
+   * profiles that are stored and not waiting to be deleted.
+   */
+  function withStoredProfiles(list: any[]) {
+    const result = list.map((setting: any) => {
+      if (setting.id || !setting.externalId) return setting
+      const stored = loadedSportSettings.find((other) => other.externalId === setting.externalId)
+      return stored ? { ...setting, id: stored.id } : setting
+    })
+    loadedSportSettings.forEach((stored, index) => {
+      if (!stored.id || deletedSportSettingIds.value.includes(stored.id)) return
+      if (!result.some((setting: any) => setting.id === stored.id)) {
+        result.splice(index, 0, stored)
+      }
+    })
+    return result
+  }
+
+  function persistSportSettings(updatedSettings: any[]) {
+    const before = sportSettingsBeforePendingSave.value
+    const edit = latestSportEdit
+    const refusedBefore = refusedSportSaves
+    queuedSportSaves++
     savingSportSettings.value = true
+    sportSaveQueue = sportSaveQueue
+      .then(async () => {
+        // A save built on refused values would be refused too
+        if (refusedBefore === refusedSportSaves) {
+          await sendSportSettings(updatedSettings, before, edit)
+        }
+      })
+      .finally(() => {
+        if (--queuedSportSaves === 0) savingSportSettings.value = false
+      })
+    return sportSaveQueue
+  }
+
+  /** After a lost answer the server may have deleted them after all. */
+  async function dropDeletedSportSettings(ids: string[]) {
+    const server = await $fetch<any, string & {}>('/api/profile').catch(() => null)
+    const stored = server?.profile?.sportSettings
+    if (!Array.isArray(stored)) return
+    const gone = ids.filter((id) => !stored.some((setting: any) => setting.id === id))
+    if (!gone.length) return
+    sportSettings.value = sportSettings.value.filter((setting) => !gone.includes(setting.id))
+    loadedSportSettings = loadedSportSettings.filter((setting) => !gone.includes(setting.id))
+  }
+
+  async function sendSportSettings(updatedSettings: any[], before: any[] | null, edit: number) {
+    const list = withStoredProfiles(updatedSettings)
     // A profile that is back in the list (cancelled or reloaded) is not deleted
     const deletedIds = deletedSportSettingIds.value.filter(
-      (id) => !updatedSettings.some((setting: any) => setting.id === id)
+      (id) => !list.some((setting: any) => setting.id === id)
     )
     try {
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
         body: {
-          sportSettings: sportSettingsChanges(loadedSportSettings, updatedSettings),
+          sportSettings: sportSettingsChanges(loadedSportSettings, list),
           deletedSportSettingIds: deletedIds
         }
       })
-      deletedSportSettingIds.value = []
+      deletedSportSettingIds.value = deletedSportSettingIds.value.filter(
+        (id) => !deletedIds.includes(id)
+      )
       // New profiles get their IDs here, so they can be deleted without a reload
-      sportSettings.value = mergeSavedSportSettings(updatedSettings, response.profile.sportSettings)
-      loadedSportSettings = snapshotState(sportSettings.value)
+      const saved = mergeSavedSportSettings(list, response.profile.sportSettings)
+      loadedSportSettings = snapshotState(saved)
+      // A newer edit stays on screen until its own save answers
+      sportSettings.value =
+        edit === latestSportEdit ? saved : withStoredProfiles(sportSettings.value)
       // The general values follow the Default profile, and a new sport starts with them
       for (const key of ['ftp', 'lthr', 'maxHr', 'restingHr']) {
         if (response.profile[key] !== undefined) profile.value[key] = response.profile[key]
@@ -943,10 +1000,7 @@
         description: t.value('settings_page_toast_sports_description'),
         color: 'success'
       })
-      pendingSportSettingsSave.value = null
-      sportSettingsSaveWarnings.value = []
-      sportSettingsBeforePendingSave.value = null
-      showSportSettingsWarningModal.value = false
+      if (edit === latestSportEdit) clearPendingSportSave()
     } catch (error: any) {
       console.error('Sport settings update failed:', {
         status: error.statusCode,
@@ -960,17 +1014,29 @@
         color: 'error'
       })
       // Refused values would be sent again, and refused again, with every later save
-      if (error.statusCode === 400 && sportSettingsBeforePendingSave.value) {
-        sportSettings.value = sportSettingsBeforePendingSave.value
+      if (error.statusCode === 400 && before) {
+        refusedSportSaves++
         deletedSportSettingIds.value = []
-        pendingSportSettingsSave.value = null
-        sportSettingsBeforePendingSave.value = null
-        showSportSettingsWarningModal.value = false
+        sportSettings.value = before
+        clearPendingSportSave()
         reopenSportDraft()
+      } else if (deletedIds.length) {
+        // A deletion that failed is not repeated by a later save
+        deletedSportSettingIds.value = deletedSportSettingIds.value.filter(
+          (id) => !deletedIds.includes(id)
+        )
+        sportSettings.value = withStoredProfiles(sportSettings.value)
+        if (edit === latestSportEdit) clearPendingSportSave()
+        await dropDeletedSportSettings(deletedIds)
       }
-    } finally {
-      savingSportSettings.value = false
     }
+  }
+
+  function clearPendingSportSave() {
+    pendingSportSettingsSave.value = null
+    sportSettingsSaveWarnings.value = []
+    sportSettingsBeforePendingSave.value = null
+    showSportSettingsWarningModal.value = false
   }
 
   async function confirmSaveSportSettings() {
@@ -980,6 +1046,7 @@
 
   // Save updated sport settings manually
   async function updateSportSettings(updatedSettings: any[], deletedId?: string) {
+    latestSportEdit++
     if (deletedId) deletedSportSettingIds.value.push(deletedId)
     sportSettingsBeforePendingSave.value = JSON.parse(JSON.stringify(sportSettings.value))
     sportSettings.value = updatedSettings

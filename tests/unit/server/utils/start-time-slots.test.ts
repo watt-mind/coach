@@ -126,6 +126,25 @@ describe('start times from availability (CW-1381)', () => {
     expect(picker([slot('06:00', 900)], '18:00')(date, 'Ride', 3600, null, 'morning')).toBe('06:00')
   })
 
+  it('stays in the requested time of day when its slot is taken (CW-1525)', () => {
+    const booked = [{ date, startTime: '17:00', durationSec: 7200 }]
+    const pick = picker([slot('17:00', 120)], null, booked)
+    expect(pick(date, 'Ride', 3600, null, 'evening')).toBe('19:00')
+  })
+
+  it.each([
+    ['a day with slots', [slot('21:00', 180)], null],
+    ['a day without slots', [], '21:00']
+  ])(
+    'gives no time rather than one that overlaps, on %s (CW-1525)',
+    (_name, slots, defaultTime) => {
+      const booked = [{ date, startTime: '21:00', durationSec: 10800 }]
+      // 20:30 in Budapest
+      const pick = picker(slots, defaultTime, booked, '2027-01-05T19:30:00Z')
+      expect(pick(date, 'Run', 3600)).toBeNull()
+    }
+  )
+
   it('goes around a workout already booked at the requested time', () => {
     const pick = picker([], '07:00', [{ date, startTime: '18:00', durationSec: 3600 }])
     expect(pick(date, 'Ride', 3600, null, 'evening')).toBe('19:00')

@@ -398,6 +398,8 @@
     localTemplate.value.structuredWorkout.steps.splice(index, 1)
   }
 
+  const createTemplateOnce = createRepeatable()
+
   async function saveTemplate() {
     if (!localTemplate.value.title) {
       toast.add({ title: t.value('template_title_required'), color: 'error' })
@@ -412,22 +414,22 @@
         : `/api/library/workouts/${localTemplate.value.id}`
       const method = isNew ? 'POST' : 'PATCH'
 
-      await $fetch<any, string & {}>(url, {
-        method,
-        body: {
-          ...(isNew
-            ? localTemplate.value
-            : {
-                ...Object.fromEntries(
-                  Object.entries(localTemplate.value).filter(
-                    ([key, value]) => JSON.stringify(initial[key]) !== JSON.stringify(value)
-                  )
-                ),
-                expectedUpdatedAt: version
-              }),
-          ownerScope: activeOwnerScope.value
-        }
-      })
+      const body = {
+        ...(isNew
+          ? localTemplate.value
+          : {
+              ...Object.fromEntries(
+                Object.entries(localTemplate.value).filter(
+                  ([key, value]) => JSON.stringify(initial[key]) !== JSON.stringify(value)
+                )
+              ),
+              expectedUpdatedAt: version
+            }),
+        ownerScope: activeOwnerScope.value
+      }
+      const send = (creationId?: string) =>
+        $fetch<any, string & {}>(url, { method, body: { ...body, creationId } })
+      await (isNew ? createTemplateOnce(JSON.stringify(body), send) : send())
 
       toast.add({
         title: t.value(isNew ? 'template_created' : 'template_updated'),

@@ -384,6 +384,8 @@
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
     let queued = false
     const restoringRunIds: string[] = []
+    // Files the server has taken: they leave the list, also when others failed
+    const accepted = new Set<File>()
 
     try {
       for (const planned of uploadBatches(picked)) {
@@ -402,7 +404,15 @@
           results.failed += response.results.failed
           results.errors.push(...response.results.errors)
           queued ||= Boolean(response.results.items?.some((item: any) => item.state === 'queued'))
-          for (const { state, jobId } of response.results.items ?? []) {
+          // One item for each file, in the order sent
+          const items = response.results.items
+          batch.forEach((file, index) => {
+            const state = items?.[index]?.state
+            if (state === 'queued' || state === 'stored' || !response.results.failed) {
+              accepted.add(file)
+            }
+          })
+          for (const { state, jobId } of items ?? []) {
             if (state !== 'stored' || !jobId) continue
             restoringRunIds.push(jobId)
             trackStartedRun(jobId, 'ingest-fit-file')
@@ -436,10 +446,10 @@
       refreshRuns()
 
       // The result stays until new files are picked; files that failed or came meanwhile stay in the list.
-      if (success && results.failed === 0) {
-        const added = selectedFiles.value.filter((file) => !sentFiles.value.includes(file))
+      if (accepted.size > 0) {
+        const remaining = selectedFiles.value.filter((file) => !accepted.has(file))
         clearQueue()
-        selectedFiles.value = added
+        selectedFiles.value = remaining
       }
     } finally {
       uploading.value = false

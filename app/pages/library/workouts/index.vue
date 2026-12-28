@@ -1230,20 +1230,25 @@
     isDeleteFolderModalOpen.value = true
   }
 
+  const createFolderOnce = createRepeatable()
+
   async function submitFolderForm() {
     if (!folderFormName.value.trim()) return
 
     savingFolder.value = true
     try {
       if (folderModalMode.value === 'create') {
-        await $fetch<any, string & {}>('/api/library/workout-folders', {
-          method: 'POST',
-          body: {
-            name: folderFormName.value.trim(),
-            parentId: folderParentId.value,
-            ownerScope: librarySource.value
-          }
-        })
+        const body = {
+          name: folderFormName.value.trim(),
+          parentId: folderParentId.value,
+          ownerScope: librarySource.value
+        }
+        await createFolderOnce(`folder:${JSON.stringify(body)}`, (creationId) =>
+          $fetch<any, string & {}>('/api/library/workout-folders', {
+            method: 'POST',
+            body: { ...body, creationId }
+          })
+        )
       } else if (activeFolder.value) {
         await $fetch<any, string & {}>(`/api/library/workout-folders/${activeFolder.value.id}`, {
           method: 'PATCH',
