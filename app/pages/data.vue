@@ -1039,13 +1039,6 @@
 
   const loading = ref(true)
 
-  const dataSummary = ref({
-    workouts: 0,
-    wellness: 0,
-    dailyMetrics: 0,
-    plannedWorkouts: 0,
-    nutrition: 0
-  })
   const recentWorkouts = ref<any[]>([])
   const plannedWorkouts = ref<any[]>([])
   const events = ref<any[]>([])
@@ -1068,6 +1061,13 @@
   const nutritionPage = ref(1)
   const nutritionItemsPerPage = 14
   const nutritionTotalItems = ref(0)
+
+  const dataSummary = computed(() => ({
+    workouts: workoutsTotalItems.value,
+    wellness: fitnessTotalItems.value,
+    plannedWorkouts: plannedWorkoutsTotalItems.value,
+    nutrition: nutritionTotalItems.value
+  }))
 
   /** At most one decimal, in the interface language. */
   function formatDistance(meters: number): string {
@@ -1111,7 +1111,7 @@
   // GET /api/wellness refuses more than 3660 days.
   const MAX_WELLNESS_RANGE_MS = 3650 * 24 * 60 * 60 * 1000
 
-  // The summary and the fitness table share one request for the whole history, in the reduced form:
+  // The fitness pages share one request for the whole history in the reduced form:
   // years of complete days are megabytes.
   let wellnessRequest: Promise<any> | null = null
   function fetchAllWellness() {
@@ -1125,39 +1125,6 @@
         throw error
       })
     return wellnessRequest
-  }
-
-  // Fetch data summary
-  async function fetchDataSummary() {
-    try {
-      const [workouts, wellness, planned, nutrition] = await Promise.all([
-        $fetch<any, string & {}>('/api/workouts/count').catch((e: unknown) => {
-          console.error('Workouts error:', e)
-          return { count: 0 }
-        }),
-        fetchAllWellness().catch((e: unknown) => {
-          console.error('Wellness error:', e)
-          return []
-        }),
-        $fetch<any, string & {}>('/api/planned-workouts').catch((e: unknown) => {
-          console.error('Planned workouts error:', e)
-          return []
-        }),
-        $fetch<any, string & {}>('/api/nutrition', {
-          query: { limit: 1, includeTotal: true }
-        }).catch((e: unknown) => {
-          console.error('Nutrition error:', e)
-          return { total: 0, nutrition: [] }
-        })
-      ])
-
-      dataSummary.value.workouts = workouts?.count || 0
-      dataSummary.value.wellness = Array.isArray(wellness) ? wellness.length : 0
-      dataSummary.value.plannedWorkouts = Array.isArray(planned) ? planned.length : 0
-      dataSummary.value.nutrition = (nutrition as any)?.total || 0
-    } catch (error) {
-      console.error('Error fetching data summary:', error)
-    }
   }
 
   // Fetch recent workouts
@@ -1231,7 +1198,6 @@
 
   // Fetch fitness data
   async function fetchFitnessData() {
-    const page = fitnessPage.value
     try {
       const wellness = await fetchAllWellness()
 
@@ -1241,6 +1207,8 @@
       )
 
       fitnessTotalItems.value = sorted.length
+      const page = existingPage(fitnessPage.value, sorted.length, fitnessItemsPerPage)
+      fitnessPage.value = page
       const start = (page - 1) * fitnessItemsPerPage
       const shown = sorted.slice(start, start + fitnessItemsPerPage)
       const complete = await fetchCompleteWellness(shown)
@@ -1477,21 +1445,25 @@
     }
   }
 
+  async function loadTables() {
+    await Promise.all([
+      fetchRecentWorkouts(),
+      fetchFitnessData(),
+      fetchPlannedWorkouts(),
+      fetchEvents(),
+      fetchNutritionData()
+    ])
+  }
+
   const { onTaskCompleted } = useUserRunsState()
   onTaskCompleted('ingest-all', async () => {
     wellnessRequest = null
-    await Promise.all([fetchDataSummary(), fetchFitnessData(), fetchNutritionData()])
+    await loadTables()
   })
 
-  // Load data on mount
   onMounted(async () => {
     void integrationStore.fetchStatus()
-    await fetchDataSummary()
-    await fetchRecentWorkouts()
-    await fetchFitnessData()
-    await fetchPlannedWorkouts()
-    await fetchEvents()
-    await fetchNutritionData()
+    await loadTables()
   })
 </script>
 

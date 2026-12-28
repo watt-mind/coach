@@ -202,3 +202,34 @@ it('loads days that are more than ten years apart (CW-1517)', async () => {
   ])
   wrapper.unmount()
 })
+
+it('refreshes the tables behind the new counts when a sync finishes', async () => {
+  let synced = false
+  const days = Array.from({ length: 15 }, (_, i) => ({
+    id: String(i),
+    date: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    hrv: 50
+  }))
+  vi.stubGlobal('$fetch', async (url: string) => {
+    if (url === '/api/wellness') return synced ? days.slice(1) : days
+    if (url === '/api/workouts/count') return { count: synced ? 1 : 0 }
+    if (url === '/api/nutrition') return { total: 0, nutrition: [] }
+    return synced ? [{ id: url }] : []
+  })
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+  const page = wrapper.vm as any
+  page.fitnessPage = 2
+  await page.fetchFitnessData()
+  expect(page.fitnessData).toHaveLength(1)
+
+  synced = true
+  await mocks.onCompleted.get('ingest-all')!({})
+  expect(page.dataSummary).toMatchObject({ workouts: 1, plannedWorkouts: 1, wellness: 14 })
+  expect(page.recentWorkouts).toEqual([{ id: '/api/workouts' }])
+  expect(page.plannedWorkouts).toEqual([{ id: '/api/planned-workouts' }])
+  expect(page.events).toEqual([{ id: '/api/events' }])
+  expect(page.fitnessPage).toBe(1)
+  expect(page.fitnessData).toHaveLength(14)
+  wrapper.unmount()
+})
