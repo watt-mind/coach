@@ -41,6 +41,36 @@ describe('activity list filters', () => {
   }
   const ids = (rows: any[]) => rows.map((row) => row.id)
 
+  it('uses each local day once across periods and both load charts', async () => {
+    const vm = await mount()
+    const date = vi.fn(() => '2025-01-02T10:00:00Z')
+    vm.allWorkouts = Array.from({ length: 100 }, (_, id) => ({
+      id,
+      get date() {
+        return date()
+      }
+    }))
+    vm.selectedPeriod = 3650
+    expect(vm.workoutsInCurrentPeriod).toHaveLength(100)
+    expect(vm.workoutsInPreviousPeriod).toHaveLength(0)
+    expect(vm.dailyLoadSeries.values).toHaveLength(30)
+    expect(vm.weeklyHistory).toHaveLength(11)
+    expect(date).toHaveBeenCalledTimes(100)
+  })
+
+  it('scans recorded sports once when building the filter choices', async () => {
+    const vm = await mount()
+    const type = vi.fn(() => 'Ride')
+    vm.allWorkouts = Array.from({ length: 100 }, (_, id) => ({
+      id,
+      get type() {
+        return type()
+      }
+    }))
+    expect(vm.activityTypeOptions.map((option: any) => option.value)).toContain('Ride')
+    expect(type).toHaveBeenCalledTimes(100)
+  })
+
   it('takes a sport with its variants, and everything else as Other', async () => {
     const vm = await mount()
 

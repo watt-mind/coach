@@ -28,6 +28,22 @@ describe('upcoming planned workouts', () => {
     })
   })
 
+  it('starts both lists before waiting for either result', async () => {
+    const { default: handler } =
+      await import('../../../../../server/api/workouts/planned/upcoming.get')
+    list.mockReset()
+    let started = 0
+    let firstWave = 0
+    list.mockImplementation(async () => {
+      started++
+      await Promise.resolve()
+      if (!firstWave) firstWave = started
+      return []
+    })
+    await (handler as any)({})
+    expect(firstWave).toBe(2)
+  })
+
   it('adds the next training sessions when rest days fill the first rows (CW-1441)', async () => {
     const rest = Array.from({ length: 10 }, (_, i) => ({ id: `rest-${i}`, type: 'Rest' }))
     list.mockReset()
