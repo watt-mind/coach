@@ -59,3 +59,38 @@ it("dates the supporting run by the athlete's timezone", async () => {
   expect(wrapper.text()).toContain('Jan 2')
   wrapper.unmount()
 })
+
+it('shows the power target, or asks for the duration it needs', async () => {
+  const open = async (plan: object) => {
+    vi.stubGlobal('$fetch', async () => ({ plan: { prediction: null, week: [], ...plan } }))
+    const wrapper = await mountSuspended(RacePlanCard, {
+      props: { event: { id: 'e', date: '2027-01-02', updatedAt: '2026-12-26' } }
+    })
+    await flushPromises()
+    return wrapper
+  }
+  const power = {
+    watts: { low: 185, high: 205 },
+    percent: { low: 74, high: 81 },
+    ftp: 250,
+    seconds: 18000,
+    isLeg: false,
+    climbWatts: 225,
+    shortLongestRideSec: 7200
+  }
+  const shown = await open({ power })
+  expect(shown.text()).toContain('race_plan_power_range {"from":"185","to":"205"}')
+  expect(shown.text()).toContain('race_plan_power_ride {"time":"5:00:00"}')
+  expect(shown.text()).toContain('race_plan_power_climbs {"watts":"225"}')
+  expect(shown.text()).toContain('race_plan_power_long_ride {"time":"2:00:00"}')
+  shown.unmount()
+
+  const asking = await open({ power: null, powerNeedsDuration: true, hasNutrition: false })
+  await asking.find('button').trigger('click')
+  expect(asking.emitted('edit')).toHaveLength(1)
+  asking.unmount()
+
+  const without = await open({ power: null, powerNeedsDuration: false })
+  expect(without.text()).not.toContain('race_plan_power')
+  without.unmount()
+})
