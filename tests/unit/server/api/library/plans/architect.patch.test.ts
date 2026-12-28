@@ -609,10 +609,10 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     }))
   })
   const block = (id: string, weeks: any[]) => ({ ...baseBlockPayload, id, weeks })
-  const save = async (blocks: any[]) =>
+  const save = async (blocks: any[], stored: any = plan) =>
     (await getHandler())({
       params: { id: 'plan-1' },
-      body: { revision: planRevision(plan as any), blocks }
+      body: { revision: planRevision(stored), blocks }
     } as any)
 
   const deletedIds = (model: any) =>
@@ -695,10 +695,13 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     Object.assign(second, { volumeTargetMinutes, tssTarget: tssTarget + 1, updatedAt })
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(stored)
 
-    await save([
-      block('block-1', [week('week-1', ['workout-1']), week('week-2', ['workout-2'])]),
-      block('block-2', [week('week-3', ['workout-3'])])
-    ])
+    await save(
+      [
+        block('block-1', [week('week-1', ['workout-1']), week('week-2', ['workout-2'])]),
+        block('block-2', [week('week-3', ['workout-3'])])
+      ],
+      stored
+    )
 
     const saved = (id: string) =>
       vi.mocked(prisma.trainingWeek.update).mock.calls.find(([args]) => args.where.id === id)![0]

@@ -1,5 +1,6 @@
 import type { Prisma, Workout } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
+import { handOverOrigin, mergeRecord, releaseTakenPlan } from './merge-record'
 import { completeLinkedPlan } from './planned-workout-linking'
 import {
   deduplicationService,
@@ -59,7 +60,7 @@ function survivingEdits(copy: Workout, original: Workout) {
     load || inherited.length
       ? { ...edits, ...load, manuallyEditedFields: [...fields, ...inherited] }
       : {}
-  return { data, changed }
+  return { data, changed, hasLoad: Boolean(load) }
 }
 
 /**
@@ -146,6 +147,7 @@ export async function promoteBestDuplicate(
         where: { userId, duplicateOf: workout.id },
         data: { duplicateOf: primaryId }
       })
+      await handOverOrigin(tx, userId, workout.id, [primaryId, ...siblings.map(({ id }) => id)])
       return null
     }
   }
@@ -166,16 +168,23 @@ export async function promoteBestDuplicate(
     workout.id,
     ranked.map((copy) => copy.id)
   )
-  const { data: edits, changed } = survivingEdits(survivor, workout)
+  Object.assign(survivor, await releaseTakenPlan(tx, userId, survivor, [workout.id]))
+  const { data: edits, changed, hasLoad } = survivingEdits(survivor, workout)
   const link = promotedPlan({ ...survivor, ...edits }, workout)
+  const written = { ...edits, ...link }
+  // The deleted workout can have got these from another copy, which can still be separated
+  const record = mergeRecord(survivor, written, {
+    load: hasLoad ? workout : undefined,
+    plan: link.plannedWorkoutId !== survivor.plannedWorkoutId ? workout : undefined
+  })
   if (changed) await discardResultsWithoutRecording(tx, [survivor.id])
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {
       isDuplicate: false,
       duplicateOf: null,
-      ...edits,
-      ...link
+      ...written,
+      ...record
     }
   })
   await completeLinkedPlan(tx, link.plannedWorkoutId)
@@ -183,6 +192,12 @@ export async function promoteBestDuplicate(
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }
   })
+  await handOverOrigin(
+    tx,
+    userId,
+    workout.id,
+    ranked.map((copy) => copy.id)
+  )
   onPromoted?.(survivor.id, survivor.date)
   return survivor.date < workout.date ? survivor.date : workout.date
 }

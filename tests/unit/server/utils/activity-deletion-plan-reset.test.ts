@@ -56,6 +56,7 @@ vi.mock('../../../../server/utils/db', () => {
       })
     },
     plannedWorkout: {
+      findFirst: vi.fn(async () => db.plan),
       update: vi.fn(async ({ data }) => Object.assign(db.plan, data)),
       updateMany: vi.fn(async ({ where, data }) => {
         if (db.plan.completionStatus !== where.completionStatus.not) Object.assign(db.plan, data)

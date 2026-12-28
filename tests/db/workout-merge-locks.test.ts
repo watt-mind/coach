@@ -620,4 +620,151 @@ describe('separating a workout that was promoted after a merge (CW-1535)', () =>
     await separateHandler(event(a))
     expect(await linkOf(b)).toBe(q)
   })
+
+  describe('after the visible recording was deleted (CW-1538)', () => {
+    const [d, e, f] = ['d', 'e', 'f'].map((name) => `merge-locks-${name}`) as [
+      string,
+      string,
+      string
+    ]
+    const create = (id: string, tss: number, data: object = {}) =>
+      prisma.workout.create({
+        data: {
+          id,
+          userId,
+          source: 'intervals',
+          externalId: id,
+          type: 'Ride',
+          title: id,
+          date: new Date('2026-11-20T08:00:00Z'),
+          durationSec: 3600,
+          tss,
+          trainingLoad: tss,
+          ...data
+        }
+      })
+    const loads = async (...ids: string[]) =>
+      Promise.all(
+        ids.map(async (id) => (await prisma.workout.findUniqueOrThrow({ where: { id } })).tss)
+      )
+    /** d got the corrected load and the plan of e, and f is the best of the copies. */
+    const mergeThree = async () => {
+      await prisma.workout.deleteMany({ where: { userId } })
+      await create(d, 50)
+      await create(e, 80, {
+        plannedWorkoutId: p,
+        manuallyEditedFields: ['tss', 'trainingLoad', 'plannedWorkoutId']
+      })
+      await create(f, 40, { averageWatts: 200, averageHr: 140, distanceMeters: 30000 })
+      await merge(d, e)
+      await merge(d, f)
+    }
+
+    it('separates the load and the plan from the copy that took its place', async () => {
+      await mergeThree()
+      await workoutRepository.delete(d, userId)
+      expect(await visible()).toEqual([f])
+      expect([await loads(f), await linkOf(f)]).toEqual([[80], p])
+
+      await separateHandler(event(e))
+
+      expect(await loads(e, f)).toEqual([80, 40])
+      expect([await linkOf(e), await linkOf(f)]).toEqual([p, null])
+    })
+
+    it.each([
+      ['the first', [e, f]],
+      ['the last', [f, e]]
+    ])('adds up when %s copy is separated first', async (_, order) => {
+      await mergeThree()
+      const [first, second] = order as [string, string]
+      await separateHandler(event(first))
+      await workoutRepository.delete(d, userId)
+      expect((await visible()).sort()).toEqual([e, f])
+      expect(await loads(e, f)).toEqual([80, 40])
+      expect([await linkOf(first), await linkOf(second)].sort()).toEqual([p, null].sort())
+    })
+
+    it.each([
+      ['deleted while it was hidden', false],
+      ['the visible one and is deleted', true]
+    ])('keeps a load once when its owner was %s', async (_, isOwnerVisible) => {
+      await mergeThree()
+      if (isOwnerVisible) {
+        // Its own correction, that f takes over
+        await prisma.workout.update({
+          where: { id: d },
+          data: { tss: 90, trainingLoad: 90, customMetrics: {} }
+        })
+        await workoutRepository.delete(e, userId)
+        await workoutRepository.delete(d, userId)
+      } else {
+        await workoutRepository.delete(e, userId)
+        await separateHandler(event(f))
+        expect(await loads(d, f)).toEqual([80, 40])
+        await merge(d, f)
+        await workoutRepository.delete(d, userId)
+      }
+      const [load] = await loads(f)
+      await create(a, 30)
+      await merge(a, f)
+      expect(await loads(a)).toEqual([load])
+
+      await separateHandler(event(f))
+
+      expect(await loads(a, f)).toEqual([30, load])
+    })
+  })
+
+  describe('when another activity completed the plan of a hidden copy (CW-1538)', () => {
+    const setUp = async (type = 'Ride') => {
+      await merge(a, b)
+      expect(await plans()).toEqual({ [p]: 'COMPLETED', [q]: 'PENDING' })
+      const hidden = await prisma.workout.findUniqueOrThrow({ where: { id: b } })
+      await prisma.workout.create({
+        data: {
+          ...withoutNulls(hidden),
+          id: c,
+          externalId: c,
+          isDuplicate: false,
+          duplicateOf: null,
+          type
+        } as any
+      })
+      await prisma.plannedWorkout.update({
+        where: { id: q },
+        data: {
+          completed: true,
+          completionStatus: 'COMPLETED',
+          type: type === 'Ride' ? 'Ride' : 'Triathlon'
+        }
+      })
+      await prisma.planAdherence.create({
+        data: { workoutId: b, plannedWorkoutId: q, overallScore: 90, summary: '' } as any
+      })
+    }
+
+    it.each([
+      ['is separated', () => separateHandler(event(b)), null],
+      ['takes the place of a deleted one', () => workoutRepository.delete(a, userId), p],
+      ['is shown instead', () => promoteHandler(event(b)), p],
+      ['is merged as the primary', () => merge(b, a), p]
+    ])('leaves it there when the copy %s', async (_, show, expected) => {
+      await setUp()
+      await show()
+
+      const row = await prisma.workout.findUniqueOrThrow({ where: { id: b } })
+      expect(row).toMatchObject({ isDuplicate: false, plannedWorkoutId: expected })
+      expect(row.manuallyEditedFields.includes('plannedWorkoutId')).toBe(expected !== null)
+      expect(await linkOf(c)).toBe(q)
+      expect(await plans()).toMatchObject({ [q]: 'COMPLETED' })
+      expect(await prisma.planAdherence.count({ where: { workoutId: b } })).toBe(0)
+    })
+
+    it('shares it between the legs of a triathlon', async () => {
+      await setUp('Run')
+      await separateHandler(event(b))
+      expect([await linkOf(b), await linkOf(c)]).toEqual([q, q])
+    })
+  })
 })
