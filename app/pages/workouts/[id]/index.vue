@@ -804,8 +804,9 @@
   />
 
   <!-- Delete Confirmation Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteModalOpen"
+    :saving="deleting"
     :title="t('modal_delete_title')"
     :description="t('modal_delete_desc')"
   >
@@ -838,7 +839,7 @@
         />
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isDuplicateUnlinkModalOpen"
@@ -2418,9 +2419,11 @@
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
+      isDeleteModalOpen.value = false
       toast.add({
         title: t.value('delete_success_title'),
         description: t.value('delete_success_desc'),
@@ -2439,7 +2442,6 @@
       })
     } finally {
       deleting.value = false
-      isDeleteModalOpen.value = false
     }
   }
 

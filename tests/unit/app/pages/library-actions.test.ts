@@ -106,6 +106,7 @@ describe('library session scheduling (CW-1166)', () => {
     await vm.scheduleSession()
     expect(fetchMock).toHaveBeenCalledWith('/api/planned-workouts', {
       method: 'POST',
+      timeout: 60_000,
       body: expect.objectContaining({
         date: '2026-07-31',
         title: 'Sweet Spot',
@@ -270,4 +271,31 @@ describe('creating the same again after a lost answer (CW-1525)', () => {
     expect(repeated).toBe(first)
     expect(another).not.toBe(first)
   })
+})
+
+it.each([
+  ['plan', PlansPage],
+  ['workout', WorkoutsPage]
+])('keeps a confirmed %s folder save separate from a failed list reload', async (kind, page) => {
+  const vm = await mountPage(page)
+  await flushPromises()
+  const url = '/api/library/' + kind + '-folders'
+  const saved = { id: 'new-folder', name: 'Spring', parentId: null, children: [] }
+  fetchMock.mockClear().mockImplementation(async (path, options) => {
+    if (path !== url) return []
+    if (options.method === 'POST') return saved
+    throw new Error('offline')
+  })
+
+  vm.openCreateFolder(null)
+  vm.folderFormName = saved.name
+  await vm.submitFolderForm()
+
+  expect(vm.isFolderModalOpen).toBe(false)
+  expect(vm.folderError).toBe('folders_load_failed')
+  fetchMock.mockResolvedValue({ tree: [saved], flat: [saved] })
+  await vm.refreshFolders()
+  expect(vm.folderError).toBeNull()
+  expect(vm.loadedFolders).toEqual([saved])
+  expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
 })

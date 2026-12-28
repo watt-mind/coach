@@ -225,6 +225,7 @@
   "navigation_search_nutrition_yesterday": "Tegnap",
   "navigation_strength": "Erősítés",
   "navigation_swimming": "Úszás",
+  "notifications_read_failed": "Nem sikerült olvasottként megjelölni az értesítéseket",
   "notifications_mark_all_read": "Összes megjelölése olvasottként",
   "notifications_mark_read": "Megjelölés olvasottként",
   "notifications_load_error_desc": "Az értesítéseket nem sikerült betölteni.",

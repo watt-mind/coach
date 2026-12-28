@@ -225,6 +225,7 @@
   "navigation_search_nutrition_yesterday": "Ayer",
   "navigation_strength": "Fuerza",
   "navigation_swimming": "Natación",
+  "notifications_read_failed": "No se pudieron marcar las notificaciones como leídas",
   "notifications_mark_all_read": "Marcar todo como leído",
   "notifications_mark_read": "Marcar como leído",
   "notifications_load_error_desc": "No se pudieron cargar las notificaciones.",

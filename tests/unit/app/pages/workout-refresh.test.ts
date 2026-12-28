@@ -244,3 +244,12 @@ it('does not ask the server while the tab is hidden or the page is left', async 
   await vi.advanceTimersByTimeAsync(120_000)
   expect(answer).toHaveBeenCalledTimes(1)
 })
+
+it('keeps the delete confirmation open on a rejected activity deletion', async () => {
+  const page = await open(() => ride())
+  page.isDeleteModalOpen = true
+  vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(new Error('offline')))
+  await page.deleteWorkout()
+  expect(page.isDeleteModalOpen).toBe(true)
+  expect(page.deleting).toBe(false)
+})

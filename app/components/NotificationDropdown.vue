@@ -57,6 +57,7 @@
           </h2>
           <UButton
             v-if="unreadCount > 0"
+            :loading="notificationStore.markingAll"
             variant="link"
             size="xs"
             color="primary"
