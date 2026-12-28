@@ -93,7 +93,7 @@
                       :unit="distanceUnit"
                     />
                     <UiStatCard
-                      v-if="event.elevation"
+                      v-if="event.elevation != null"
                       flat
                       :label="t('page_detail_elevation')"
                       :value="formatNumber(elevationValue(event.elevation))"

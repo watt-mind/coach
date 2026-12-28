@@ -2129,7 +2129,11 @@
       await $fetch<any, string & {}>(`/api/workouts/${linkCompleted.value.id}/link`, {
         method: 'POST',
         body: {
-          plannedWorkoutId: linkPlanned.value.id
+          plannedWorkoutId: linkPlanned.value.id,
+          // The link may have changed since the workout was dropped here
+          ...(linkCompleted.value.plannedWorkoutId
+            ? { expectedPlannedWorkoutId: linkCompleted.value.plannedWorkoutId }
+            : { expectUnlinked: true })
         }
       })
 
@@ -2148,6 +2152,11 @@
       })
     } catch (error: any) {
       console.error('Link failed:', error)
+      // The calendar is out of date, so the same drop would be refused again
+      if (error?.statusCode === 409) {
+        showLinkModal.value = false
+        void refresh()
+      }
       const toast = useToast()
       toast.add({
         title: t.value('page_toast_link_failed_title'),

@@ -821,7 +821,10 @@
       if ((e.statusCode ?? e.status) === 409 && Array.isArray(current?.questions)) {
         if (version !== editorVersion) return
         const draft = userNotes.value
+        const edits = takeEdits()
         loadCheckinIntoEditor({ ...checkin.value, ...current })
+        localQuestions.value = edits.withoutRemoved(localQuestions.value)
+        answers.value = edits.withEdits(localQuestions.value)
         userNotes.value = draft
         toast.add({ title: t.value('daily_checkin_questions_changed'), color: 'warning' })
         return

@@ -34,32 +34,39 @@ mockNuxtImport('useFetch', () => async (url: string) => ({
 }))
 
 const patched: any[] = []
+const answer = async (body: any) => ({ profile: { sportSettings: body?.sportSettings } })
+let patch = answer
 vi.stubGlobal('$fetch', async (_url: string, options: any = {}) => {
-  if (options.method === 'PATCH') patched.push(options.body)
-  return { profile: { sportSettings: options.body?.sportSettings } }
+  if (options.method !== 'PATCH') return Promise.reject(new TypeError('Failed to fetch'))
+  patched.push(options.body)
+  return patch(options.body)
 })
+
+async function mountSports() {
+  const page = await mountSuspended(SettingsPage, {
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+        ProfileSportSettings: true,
+        ProfileBasicSettings: true,
+        ProfileMissingProfileFieldsGuide: true,
+        SettingsAvailabilitySettings: true,
+        UModal: true
+      }
+    }
+  })
+  // Opening the tab also starts a navigation. Let it finish, or it can outlive
+  // the test's browser window and fail the whole run.
+  const navigated = new Promise<void>((resolve) => useRouter().afterEach(() => resolve()))
+  ;(page.vm as any).setActiveTab('sports')
+  await Promise.race([navigated, new Promise((resolve) => setTimeout(resolve, 500))])
+  await flushPromises()
+  return page.findComponent(SportSettings)
+}
 
 describe('sport profile deletion payload', () => {
   it('names the removed profile once, and only when one was removed', async () => {
-    const page = await mountSuspended(SettingsPage, {
-      global: {
-        stubs: {
-          UDashboardPanel: { template: '<div><slot name="body" /></div>' },
-          ProfileSportSettings: true,
-          ProfileBasicSettings: true,
-          ProfileMissingProfileFieldsGuide: true,
-          SettingsAvailabilitySettings: true,
-          UModal: true
-        }
-      }
-    })
-    // Opening the tab also starts a navigation. Let it finish, or it can outlive
-    // the test's browser window and fail the whole run.
-    const navigated = new Promise<void>((resolve) => useRouter().afterEach(() => resolve()))
-    ;(page.vm as any).setActiveTab('sports')
-    await navigated
-    await flushPromises()
-    const child = page.findComponent(SportSettings)
+    const child = await mountSports()
 
     child.vm.$emit('update:settings', [fallback], 'run')
     await flushPromises()
@@ -78,5 +85,85 @@ describe('sport profile deletion payload', () => {
     await flushPromises()
 
     expect(patched[0].sportSettings).toEqual([{ id: 'default', name: 'All' }, added])
+  }, 120_000)
+
+  it('does not repeat a failed deletion with a later save (CW-1525)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    patch = async () => Promise.reject(new TypeError('Failed to fetch'))
+    child.vm.$emit('update:settings', [fallback], 'run')
+    await flushPromises()
+
+    expect(child.props('settings').map((p: any) => p.id)).toEqual(['default', 'run'])
+
+    patch = answer
+    child.vm.$emit('update:settings', [{ ...fallback, ftp: 250 }, run])
+    await flushPromises()
+    expect(patched[1].deletedSportSettingIds).toEqual([])
+  }, 120_000)
+
+  it('saves one at a time, so an older answer cannot win (CW-1525)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    const answers: (() => void)[] = []
+    // The server answers with whole profiles
+    patch = (body) =>
+      new Promise((resolve) => {
+        const saved = body.sportSettings.map((sent: any) => ({ ...fallback, ...sent }))
+        answers.push(() => resolve({ profile: { sportSettings: saved } }))
+      })
+    child.vm.$emit('update:settings', [{ ...fallback, ftp: 230 }, run])
+    child.vm.$emit('update:settings', [{ ...fallback, ftp: 250 }, run])
+    await flushPromises()
+    expect(patched).toHaveLength(1)
+
+    answers[0]!()
+    await flushPromises()
+    expect(child.props('settings')[0].ftp).toBe(250)
+    answers[1]!()
+    await flushPromises()
+    expect(child.props('settings')[0].ftp).toBe(250)
+    expect(patched[1].sportSettings).toEqual([{ id: 'default', ftp: 250 }])
+    patch = answer
+  }, 120_000)
+
+  it('deletes a new profile removed before its save told the ID (CW-1525)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    const swim = { name: 'Swim', types: ['Swim'], externalId: 'manual_2', source: 'manual' }
+    let respond = () => {}
+    patch = () =>
+      new Promise((resolve) => {
+        respond = () => resolve({ profile: { sportSettings: [{ ...swim, id: 'swim' }] } })
+      })
+    child.vm.$emit('update:settings', [fallback, run, swim])
+    await flushPromises()
+    child.vm.$emit('update:settings', [fallback, run], undefined)
+    patch = answer
+    respond()
+    await flushPromises()
+
+    expect(patched[1]).toEqual({ sportSettings: [], deletedSportSettingIds: ['swim'] })
+    expect(child.props('settings').map((p: any) => p.id)).toEqual(['default', 'run'])
+  }, 120_000)
+
+  it('keeps zones the server made for a save when a waiting one follows (CW-1525)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    let respond = () => {}
+    patch = () =>
+      new Promise((resolve) => {
+        const saved = { ...run, lthr: 170, hrZones: [{ name: 'Z1', min: 0, max: 140 }] }
+        respond = () => resolve({ profile: { sportSettings: [saved] } })
+      })
+    const edited = { ...run, lthr: 170, hrZones: [{ name: 'Z1', min: 0, max: 130 }] }
+    child.vm.$emit('update:settings', [fallback, edited])
+    await flushPromises()
+    child.vm.$emit('update:settings', [fallback, { ...edited, name: 'Trail' }])
+    patch = answer
+    respond()
+    await flushPromises()
+
+    expect(patched[1].sportSettings).toEqual([{ id: 'run', name: 'Trail' }])
   }, 120_000)
 })

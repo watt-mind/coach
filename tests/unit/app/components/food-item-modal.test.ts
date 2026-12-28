@@ -130,3 +130,63 @@ describe('FoodItemModal new entry', () => {
     expect((wrapper.vm as any).state).toMatchObject({ amount: 500, unit: 'ml' })
   })
 })
+
+describe('FoodItemModal conflicting edit', () => {
+  it('does not send values back that the form does not show', async () => {
+    const item = { id: 'a', name: 'Tea', meal: 'lunch', amount: 250, unit: 'ml', water_ml: 250 }
+    const stored = { ...item, amount: 500, water_ml: 500, fiber: 2 }
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce({
+        statusCode: 409,
+        data: { data: { reload: true, stored, mealType: 'lunch' } }
+      })
+      .mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = await open(item)
+    const vm = wrapper.vm as any
+    vm.state.name = 'Green tea'
+    await vm.onSubmit()
+    await vm.onSubmit()
+
+    expect(fetchMock.mock.calls[1]![1].body.item).toMatchObject({
+      name: 'Green tea',
+      amount: 500,
+      water_ml: 500,
+      fiber: 2
+    })
+  })
+
+  it('keeps the draft and saves it against the stored food the second time', async () => {
+    toast.mockReset()
+    const item = { id: 'a', name: 'Oats', meal: 'breakfast', amount: 100, unit: 'g', protein: 10 }
+    const stored = { ...item, amount: 150, protein: 15, calories: 570 }
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce({
+        statusCode: 409,
+        data: { data: { reload: true, stored, mealType: 'breakfast' } }
+      })
+      .mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = await open({ ...item, calories: 380 })
+    const vm = wrapper.vm as any
+    vm.state.amount = 175
+    await wrapper.vm.$nextTick()
+    vm.state.protein = 12
+
+    await vm.onSubmit()
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(vm.state).toMatchObject({ amount: 175, protein: 12, calories: 665 })
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: expect.stringContaining('150') })
+    )
+
+    await vm.onSubmit()
+    expect(fetchMock.mock.calls[1]![1].body).toMatchObject({
+      original: { amount: 150 },
+      item: { amount: 175, protein: 12 }
+    })
+  })
+})

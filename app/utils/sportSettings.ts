@@ -117,6 +117,22 @@ export function sportSettingsChanges(loaded: any[], edited: any[]): any[] {
   })
 }
 
+/**
+ * `list` with the answer to a save of `sent`: what `list` has as it was sent becomes what the server
+ * stored for it, such as zones that follow a new threshold. Later changes in `list` stay.
+ */
+export function takeOverSaved(list: any[], sent: any[], saved: any[]): any[] {
+  return list.map((profile) => {
+    const before = sent.find((other) => isSameProfile(other, profile))
+    const stored = saved.find((other) => isSameProfile(other, profile))
+    if (!before || !stored) return profile
+    const unchanged = Object.entries(stored).filter(
+      ([key]) => JSON.stringify(profile[key]) === JSON.stringify(before[key])
+    )
+    return { ...profile, ...Object.fromEntries(unchanged) }
+  })
+}
+
 /** The list with the profiles that a save returned, which are only the sent ones. */
 export function mergeSavedSportSettings(list: any[], saved: any[]): any[] {
   return list.map((profile) => saved.find((other) => isSameProfile(other, profile)) ?? profile)

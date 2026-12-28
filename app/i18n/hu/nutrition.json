@@ -321,6 +321,7 @@
   "amount_positive": "Adj meg 0-nál nagyobb mennyiséget",
   "save_failed": "A mentés sikertelen",
   "save_failed_desc": "Nem sikerült menteni a bejegyzést.",
+  "conflict_kept": "Közben máshol módosult: {changes}. A beírt adataid megmaradtak. Mentsd újra, hogy lecseréld a tárolt értékeket.",
   "delete_item_confirm": "Biztosan törlöd ezt a tételt?",
   "delete_failed": "A törlés sikertelen",
   "delete_failed_desc": "Nem sikerült törölni a bejegyzést.",

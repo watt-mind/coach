@@ -124,6 +124,16 @@ describe('usePlanArchitect Composable', () => {
     expect(draftPlan.value.blocks[0].weeks[0].workouts.map((w: any) => w.tss)).toEqual([0, 20])
   })
 
+  it('keeps a duration of zero and defaults a missing one', () => {
+    const { draftPlan, addWorkoutFromTemplate } = usePlanArchitect('plan-123')
+
+    addWorkoutFromTemplate('week-1', 0, { title: 'Rest walk', durationSec: 0 })
+    addWorkoutFromTemplate('week-1', 1, { title: 'Spin' })
+
+    const [zero, missing] = draftPlan.value.blocks[0].weeks[0].workouts
+    expect([zero.durationSec, missing.durationSec]).toEqual([0, 1800])
+  })
+
   it('appends a week to the end of a later block after a plan-wide renumber', async () => {
     const fetchMock = vi.fn().mockResolvedValue([])
     vi.stubGlobal('$fetch', fetchMock)
