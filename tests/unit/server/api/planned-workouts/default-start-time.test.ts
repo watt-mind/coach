@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   defaultStartTime: '06:00' as string | null,
   booked: [] as object[],
+  day: null as object | null,
   createWorkout: vi.fn(),
   updateWorkout: vi.fn(),
   sync: vi.fn()
@@ -12,7 +13,7 @@ vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
     $queryRaw: vi.fn(),
     $transaction: async (run: any) => run(prisma),
-    trainingAvailability: { findFirst: async () => null },
+    trainingAvailability: { findFirst: async () => h.day },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: h.defaultStartTime }) },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {
@@ -77,6 +78,27 @@ describe('default workout start time (CW-596)', () => {
       })
     } finally {
       h.booked = []
+    }
+  })
+
+  it('leaves the time of a race as it was', async () => {
+    h.booked = [{ date: new Date('2027-01-04'), startTime: '06:00', durationSec: 3600 }]
+    try {
+      await expect(create({ category: 'RACE_A' })).resolves.toMatchObject({
+        workout: { startTime: '06:00' }
+      })
+    } finally {
+      h.booked = []
+    }
+  })
+
+  it('takes no slot without a default', async () => {
+    h.defaultStartTime = null
+    h.day = { dayOfWeek: 1, slots: [{ startTime: '17:00', duration: 120 }] }
+    try {
+      await expect(create()).resolves.toMatchObject({ workout: { startTime: null } })
+    } finally {
+      h.day = null
     }
   })
 

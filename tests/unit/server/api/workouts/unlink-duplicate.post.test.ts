@@ -276,6 +276,18 @@ describe('separating what a merge moved', () => {
     expect(row('b')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
   })
 
+  it('gives back a planned workout that a promotion moved', async () => {
+    Object.assign(row('a'), { plannedWorkoutId: 'plan-1' })
+    Object.assign(row('b'), { plannedWorkoutId: null, isDuplicate: true, duplicateOf: 'a' })
+    await (promoteHandler as any)({ context: { params: { id: 'b' } } })
+    expect(row('b')).toMatchObject({ isDuplicate: false, plannedWorkoutId: 'plan-1' })
+
+    await separate('a')
+
+    expect(row('a')).toMatchObject({ plannedWorkoutId: 'plan-1' })
+    expect(row('b')).toMatchObject({ plannedWorkoutId: null })
+  })
+
   it('leaves a load that was corrected again after the merge', async () => {
     await merge('a', 'b')
     Object.assign(row('a'), { tss: 90, trainingLoad: 90 })

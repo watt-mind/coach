@@ -340,7 +340,8 @@ describe('plan proposals (CW-1384)', () => {
   it.each([
     ['COACH_WATTS', {}],
     ['USER', { title: 'My own session' }],
-    ['USER', { description: 'Easy on the hills' }]
+    ['USER', { description: 'Easy on the hills' }],
+    ['USER', { trainingWeekId: null }]
   ])('leaves the session as %s’s when undoing after the edit %j', async (managedBy, edit) => {
     for (const structuredWorkout of [steps, undefined]) {
       const userId = await athlete(`owner-${structuredWorkout ? 'steps' : 'plain'}`)

@@ -49,9 +49,9 @@ export default defineEventHandler(async (event) => {
     }
     const current = await tx.plannedWorkout.findFirst({
       where,
-      select: { structuredWorkout: true }
+      select: { lastGenerationContext: true }
     })
-    const wasSkipped = wasSkippedBeforeDone(current?.structuredWorkout)
+    const wasSkipped = wasSkippedBeforeDone(current?.lastGenerationContext)
     return await tx.plannedWorkout.updateMany({
       where,
       data: {
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
         completedManually: null,
         completionStatus: wasSkipped ? 'SKIPPED' : 'PENDING',
         ...(wasSkipped && {
-          structuredWorkout: markSkippedBeforeDone(current?.structuredWorkout, false)
+          lastGenerationContext: markSkippedBeforeDone(current?.lastGenerationContext, false)
         })
       }
     })

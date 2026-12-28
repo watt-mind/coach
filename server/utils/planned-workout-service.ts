@@ -20,7 +20,7 @@ import {
 import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
-import { loadRaceFilters } from './planned-sessions'
+import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
   COMPLETION_FIELDS,
@@ -312,8 +312,13 @@ export async function preparePlannedWorkoutForUser(
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
     rawJson: {}
   } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
-  // Picked together with the creation, around what is on the calendar then.
-  const picksStartTime = !body.startTime && body.type !== 'Rest' && !isPlannedNote(data)
+  // Picked together with the creation, around what is on the calendar then. Only the default time
+  // moves: without one the session stays open, and a race does not go around the training.
+  const picksStartTime =
+    !body.startTime &&
+    startTime !== null &&
+    !isPlannedNote(data) &&
+    !RACE_CATEGORIES.includes(body.category ?? '')
   return { data, publish, picksStartTime, defaultStartTime }
 }
 

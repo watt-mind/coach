@@ -37,8 +37,10 @@ const patched: any[] = []
 const answer = async (body: any) => ({ profile: { sportSettings: body?.sportSettings } })
 let patch = answer
 let stored: any[] | null = null
+const lookups: any[] = []
 vi.stubGlobal('$fetch', async (_url: string, options: any = {}) => {
   if (options.method !== 'PATCH') {
+    lookups.push(options)
     if (stored) return { profile: { sportSettings: stored } }
     return Promise.reject(new TypeError('Failed to fetch'))
   }
@@ -209,6 +211,8 @@ describe('sport profile deletion payload', () => {
     await flushPromises()
 
     expect(patched[1].deletedSportSettingIds).toEqual(['swim'])
+    // Without a limit, an answer that never comes would hold up every later save.
+    expect(lookups.some(({ timeout }) => timeout > 0)).toBe(true)
     stored = null
   }, 120_000)
 })

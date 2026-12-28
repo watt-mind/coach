@@ -387,7 +387,7 @@ export async function loadStartTimePicker(options: {
   now?: Date
 }) {
   const { userId, first, last, defaultStartTime, booked = [], client = prisma, now } = options
-  const timezone = await getUserTimezone(userId)
+  const timezone = await getUserTimezone(userId, client)
   const availability =
     first.getTime() === last.getTime()
       ? [await availabilityRepository.getForDay(userId, first.getUTCDay(), client)].flatMap(

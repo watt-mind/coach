@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { promotedPlan } from '../../../utils/duplicate-promotion'
+import { mergeRecord } from '../../../utils/merge-record'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
@@ -104,13 +105,17 @@ export default defineEventHandler(async (event) => {
 
       // 1. Update the new primary (the one being promoted)
       const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
+      const record = workoutToPromote.plannedWorkoutId
+        ? {}
+        : mergeRecord(workoutToPromote, link, { plan: oldPrimaryWorkout })
 
       await tx.workout.update({
         where: { id },
         data: {
           isDuplicate: false,
           duplicateOf: null,
-          ...link
+          ...link,
+          ...record
         }
       })
       await completeLinkedPlan(tx, link.plannedWorkoutId)

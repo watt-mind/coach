@@ -104,10 +104,8 @@ function explicitMeters(structure: unknown, type?: string | null) {
 
 /** Builds the Prisma update payload for a canonical structure write. */
 export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOptions) {
-  // These marks say nothing about a new session; the writers below set those that apply.
-  const unmarked = markHandSetLoad(options.structure, false)
-  if (wasSkippedBeforeDone(unmarked)) delete unmarked.wasSkippedBeforeDone
-  const canonical = adaptStructuredWorkout(unmarked, {
+  // This mark says nothing about a new session; the writers below set it where it applies.
+  const canonical = adaptStructuredWorkout(markHandSetLoad(options.structure, false), {
     source: options.source,
     zoneProfileSnapshot: options.zoneProfileSnapshot || createZoneProfileSnapshot({})
   })
@@ -1186,6 +1184,7 @@ export async function writeCanonicalPlannedWorkoutStructure(
     select: {
       type: true,
       structuredWorkout: true,
+      lastGenerationContext: true,
       distanceMeters: true,
       durationSec: true,
       tss: true,
@@ -1253,8 +1252,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   }
   // Only the mark tells it for good: later steps can come to the same load by chance.
   if (isHandSet) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
-  if (wasSkippedBeforeDone(previous?.structuredWorkout)) {
-    data.structuredWorkout = markSkippedBeforeDone(data.structuredWorkout, true)
+  if (data.lastGenerationContext && wasSkippedBeforeDone(previous?.lastGenerationContext)) {
+    data.lastGenerationContext = markSkippedBeforeDone(data.lastGenerationContext, true)
   }
 
   // A total that came from the replaced structure must not outlive it. A distance that was

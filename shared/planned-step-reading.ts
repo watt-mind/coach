@@ -45,7 +45,8 @@ export function readTarget(stored: any, metric: 'power' | 'heartRate', stepType?
   else if (!stored.range && stored.start !== undefined && stored.end !== undefined) {
     target = { ...stored, range: { start: stored.start, end: stored.end } }
   }
-  if (!target.units && target.range?.units) target = { ...target, units: target.range.units }
+  const units = target.units || target.range?.units || target.unit
+  if (units && units !== target.units) target = { ...target, units }
   const read = withReadUnit(target, metric)
   return metric === 'heartRate' ? withPlausibleHeartRateUnit(read, stepType) : read
 }

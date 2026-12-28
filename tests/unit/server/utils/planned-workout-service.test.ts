@@ -349,6 +349,9 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     tss: 60,
     completed: false,
     completionStatus: 'PENDING',
+    completedWorkouts: [],
+    lastGenerationContext: null,
+    structureRevision: 0,
     structureHash: null,
     lastStructureEditSource: null
   }
@@ -594,6 +597,26 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect((await edit({ tss: null }, stored)).structuredWorkout).not.toHaveProperty(
       'isLoadHandSet'
     )
+  })
+
+  it('keeps the note of an earlier skip when new steps bring their own context', async () => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      type: 'Ride',
+      completed: true,
+      lastGenerationContext: { wasSkippedBeforeDone: true }
+    } as any)
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'w1',
+      source: 'AI_GENERATION',
+      structure: { steps: [step(3600)] },
+      extra: { lastGenerationContext: { operation: 'generate' } }
+    })
+    const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0]
+    expect(data.lastGenerationContext).toEqual({
+      operation: 'generate',
+      wasSkippedBeforeDone: true
+    })
+    expect(data.structuredWorkout).not.toHaveProperty('wasSkippedBeforeDone')
   })
 
   it('does not take the calculated load that a form sends back for an entered one', async () => {

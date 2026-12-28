@@ -109,39 +109,51 @@ describe('POST /api/planned-workouts/:id/complete', () => {
       }
     })
 
-    it('refuses a workout that a recording has completed meanwhile', async () => {
-      stored.completedWorkouts = [{ id: 'recording' }]
+    it('answers a repeat with the session as it is once a recording has completed it', async () => {
+      Object.assign(stored, { completed: true, completedWorkouts: [{ id: 'recording' }] })
+      saved = undefined
       try {
-        await expect(markDone('2026-12-10T12:00:00Z')).rejects.toMatchObject({ statusCode: 409 })
+        await expect(markDone('2026-12-10T12:00:00Z')).resolves.toEqual({
+          success: true,
+          plannedWorkout: { id: 'new', date: new Date('2026-12-10') },
+          workout: null
+        })
+        expect(saved).toBeUndefined()
       } finally {
         delete stored.completedWorkouts
+        delete stored.completed
       }
     })
 
     it.each([
-      [{ steps: [1] }, { steps: [1], wasSkippedBeforeDone: true }],
+      [{ model: 'pro' }, { model: 'pro', wasSkippedBeforeDone: true }],
       [null, { wasSkippedBeforeDone: true }]
-    ])('notes that the workout with the structure %j was skipped', async (structure, noted) => {
-      Object.assign(stored, { completionStatus: 'SKIPPED', structuredWorkout: structure })
-      try {
-        await markDone('2026-12-10T12:00:00Z')
-        expect(saved).toMatchObject({ completed: true, structuredWorkout: noted })
-        // A repeated request changes nothing about it.
-        Object.assign(stored, {
-          completed: true,
-          completionStatus: 'COMPLETED',
-          structuredWorkout: noted
-        })
-        await markDone('2026-12-10T12:00:00Z')
-        expect(saved).not.toHaveProperty('structuredWorkout')
-      } finally {
-        Object.assign(stored, {
-          completed: false,
-          completionStatus: 'PENDING',
-          structuredWorkout: null
-        })
+    ])(
+      'notes beside the generation context %j that the workout was skipped',
+      async (context, noted) => {
+        Object.assign(stored, { completionStatus: 'SKIPPED', lastGenerationContext: context })
+        try {
+          await markDone('2026-12-10T12:00:00Z')
+          expect(saved).toMatchObject({ completed: true, lastGenerationContext: noted })
+          // A session without steps must not look as if it had some.
+          expect(saved).not.toHaveProperty('structuredWorkout')
+          // A repeated request changes nothing about it.
+          Object.assign(stored, {
+            completed: true,
+            completionStatus: 'COMPLETED',
+            lastGenerationContext: noted
+          })
+          await markDone('2026-12-10T12:00:00Z')
+          expect(saved).not.toHaveProperty('lastGenerationContext')
+        } finally {
+          Object.assign(stored, {
+            completed: false,
+            completionStatus: 'PENDING',
+            lastGenerationContext: null
+          })
+        }
       }
-    })
+    )
 
     it('accepts today', async () => {
       await expect(markDone('2026-12-10T12:00:00Z')).resolves.toMatchObject({ success: true })

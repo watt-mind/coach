@@ -1005,7 +1005,10 @@
       (externalId) => !list.some((setting: any) => setting.externalId === externalId)
     )
     if (!removed.length) return
-    const server = await $fetch<any, string & {}>('/api/profile').catch(() => null)
+    const server = await $fetch<any, string & {}>('/api/profile', {
+      // Later saves wait for this one
+      timeout: 60_000
+    }).catch(() => null)
     for (const { id, externalId } of server?.profile?.sportSettings ?? []) {
       if (id && removed.includes(externalId) && removedUnsavedSports.delete(externalId)) {
         deletedSportSettingIds.value.push(id)

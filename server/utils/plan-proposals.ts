@@ -306,6 +306,7 @@ type ShortenedSession = Pick<
 > & {
   durationSec?: number | null
   tss?: number | null
+  trainingWeekId?: string | null
   after?: Pick<PlannedWorkout, 'tss' | 'structureHash'>
 } & Partial<SessionContent>
 
@@ -625,8 +626,19 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
   const restoreOwner = async (tx: Prisma.TransactionClient) => {
     if (!before) return
     const { managedBy, title, description, type, fuelingStrategy, startTime } = before
+    // So does one that was taken out of its week. Older suggestions did not note the week.
+    const { trainingWeekId } = before
     await tx.plannedWorkout.updateMany({
-      where: { id: workoutId, userId, title, description, type, fuelingStrategy, startTime },
+      where: {
+        id: workoutId,
+        userId,
+        title,
+        description,
+        type,
+        fuelingStrategy,
+        startTime,
+        trainingWeekId
+      },
       data: { managedBy }
     })
   }
@@ -750,7 +762,8 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
       description: true,
       type: true,
       fuelingStrategy: true,
-      startTime: true
+      startTime: true,
+      trainingWeekId: true
     }
   })
   if (

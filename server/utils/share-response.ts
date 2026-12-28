@@ -228,7 +228,6 @@ export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
     const {
       zoneProfileSnapshot: _zoneProfileSnapshot,
       loadRating: _loadRating,
-      wasSkippedBeforeDone: _wasSkippedBeforeDone,
       ...rest
     } = structure as any
     shared.structuredWorkout = rest

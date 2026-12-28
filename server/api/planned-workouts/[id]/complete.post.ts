@@ -29,7 +29,7 @@ defineRouteMeta({
     tags: ['Planned Workouts'],
     summary: 'Complete planned workout',
     description:
-      'Marks a planned workout as completed, optionally linking it to an actual workout. Bearer `workout:write`.',
+      'Marks a planned workout as completed, optionally linking it to an actual workout. Without `workoutId`, one that an activity has already completed is returned unchanged. Bearer `workout:write`.',
     security: [{ bearerAuth: [] }],
     inputSchema: [
       {
@@ -78,10 +78,13 @@ defineRouteMeta({
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
       404: { description: 'Workout not found' },
-      409: { description: 'Changed in the meantime, such as completed by an activity' }
+      409: { description: 'The activity is not linked as expected' }
     }
   }
 })
+
+/** A recording has completed the session, so there is nothing left to mark. Nothing was saved. */
+class CompletedByActivity extends Error {}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
@@ -170,18 +173,18 @@ export default defineEventHandler(async (event) => {
         userId,
         changes,
         (current) => {
-          assertNotOnFutureDay(current, timezone)
-          if (current.completedWorkouts.length > 0) {
-            throw createError({
-              statusCode: 409,
-              message: 'This workout was changed after you opened it. Reload it before you save.'
-            })
+          if (current.completed && current.completedWorkouts.length > 0) {
+            throw new CompletedByActivity()
           }
+          assertNotOnFutureDay(current, timezone)
           // A repeated request leaves what the first one has noted.
           if (current.completed) return
           const wasSkipped = current.completionStatus === 'SKIPPED'
-          if (wasSkipped !== wasSkippedBeforeDone(current.structuredWorkout)) {
-            changes.structuredWorkout = markSkippedBeforeDone(current.structuredWorkout, wasSkipped)
+          if (wasSkipped !== wasSkippedBeforeDone(current.lastGenerationContext)) {
+            changes.lastGenerationContext = markSkippedBeforeDone(
+              current.lastGenerationContext,
+              wasSkipped
+            )
           }
         }
       )
@@ -216,6 +219,10 @@ export default defineEventHandler(async (event) => {
       workout: updatedWorkout
     }
   } catch (error: any) {
+    if (error instanceof CompletedByActivity) {
+      const current = await plannedWorkoutRepository.getById(plannedWorkoutId, userId)
+      return { success: true, plannedWorkout: current, workout: null }
+    }
     if (error.statusCode) {
       throw error
     }

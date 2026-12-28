@@ -97,3 +97,10 @@ it('reads older targets as the workout detail does', () => {
     plannedZoneSeconds([{ structuredWorkout: { steps } }], 250, (w) => (w === 200 ? 1 : 2))
   ).toEqual([0, 2400, 0, 0, 0, 0, 0, 0])
 })
+
+it('reads a percentage whose unit is stored as `unit`', () => {
+  const steps = [{ durationSeconds: 600, power: { value: 85, unit: '%' } }]
+  const seen: number[] = []
+  plannedZoneSeconds([{ structuredWorkout: { steps } }], 200, (watts) => seen.push(watts))
+  expect(seen).toEqual([170])
+})

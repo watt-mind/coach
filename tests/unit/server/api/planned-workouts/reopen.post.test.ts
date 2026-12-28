@@ -57,11 +57,11 @@ describe('POST /api/planned-workouts/:id/reopen', () => {
   })
 
   it.each([
-    [{ steps: [1], wasSkippedBeforeDone: true }, { steps: [1] }],
+    [{ model: 'pro', wasSkippedBeforeDone: true }, { model: 'pro' }],
     [{ wasSkippedBeforeDone: true }, Prisma.DbNull]
-  ])('skips a workout again that was skipped before', async (stored, structuredWorkout) => {
+  ])('skips a workout again that was skipped before', async (stored, lastGenerationContext) => {
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
-      structuredWorkout: stored
+      lastGenerationContext: stored
     } as any)
     vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 1 })
     await reopen()
@@ -69,7 +69,7 @@ describe('POST /api/planned-workouts/:id/reopen', () => {
       completed: false,
       completedManually: null,
       completionStatus: 'SKIPPED',
-      structuredWorkout
+      lastGenerationContext
     })
   })
 

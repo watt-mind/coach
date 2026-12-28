@@ -15,7 +15,7 @@ const CURRENT_SESSION_SELECT = {
   completed: true,
   completionStatus: true,
   completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 },
-  structuredWorkout: true,
+  lastGenerationContext: true,
   structureRevision: true,
   structureHash: true,
   lastStructureEditSource: true

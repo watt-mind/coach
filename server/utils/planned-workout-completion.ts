@@ -20,16 +20,20 @@ export function assertNotOnFutureDay(plannedWorkout: { date: Date }, timezone: s
   }
 }
 
-/** Whether the session was skipped before the athlete marked it as done without an activity. */
-export const wasSkippedBeforeDone = (structure: unknown) =>
-  Boolean((structure as any)?.wasSkippedBeforeDone)
-
 /**
- * The structure with or without that mark, so that undoing the completion skips the session again.
- * A session without steps gets a structure with only the mark, until it is taken off.
+ * Whether the session was skipped before the athlete marked it as done without an activity. The mark
+ * is in `lastGenerationContext`: in `structuredWorkout`, a session without steps would look as if it
+ * had some.
  */
-export function markSkippedBeforeDone(structure: unknown, wasSkipped: boolean) {
-  const { wasSkippedBeforeDone: _previous, ...rest } = (structure ?? {}) as Record<string, any>
+export const wasSkippedBeforeDone = (generationContext: unknown) =>
+  Boolean((generationContext as any)?.wasSkippedBeforeDone)
+
+/** The generation context with or without that mark, so that undoing the completion skips again. */
+export function markSkippedBeforeDone(generationContext: unknown, wasSkipped: boolean) {
+  const { wasSkippedBeforeDone: _previous, ...rest } = (generationContext ?? {}) as Record<
+    string,
+    any
+  >
   if (wasSkipped) return { ...rest, wasSkippedBeforeDone: true }
   return Object.keys(rest).length > 0 ? rest : Prisma.DbNull
 }
