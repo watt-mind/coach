@@ -1193,6 +1193,12 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
+  if (body.tss === 0 && body.structuredWorkout === undefined) {
+    const structure = changes.structuredWorkout ?? existing.structuredWorkout
+    if (hasRenderableStructure(structure)) {
+      changes.structuredWorkout = markHandSetLoad(structure, true)
+    }
+  }
   // Before the update of the other fields. With something to check, in the same transaction, so
   // that a refused edit changes nothing.
   const saveSteps = async (tx?: Prisma.TransactionClient) => {

@@ -547,6 +547,34 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     }
   )
 
+  it('keeps a zero entered in the load dialog through the next step edit', async () => {
+    const data = await edit({ tss: 0 })
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      structuredWorkout,
+      ...data,
+      type: 'Ride',
+      durationSec: 3600
+    })
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'w1',
+      source: 'MANUAL_EDIT',
+      structure: { steps: [step(1800, { power: { value: 0.8, units: '%' } })] }
+    })
+    expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(0)
+    expect(data.structuredWorkout).toMatchObject({ ...structuredWorkout, isLoadHandSet: true })
+  })
+
+  it('marks a zero on the shortened steps when duration changes too', async () => {
+    const data = await edit(
+      { durationSec: 1800, tss: 0 },
+      {
+        structuredWorkout: { ...structuredWorkout, loadRating: { tss: 60 } }
+      }
+    )
+    expect(data.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(data.structuredWorkout.steps[0].durationSeconds).toBe(300)
+  })
+
   it('stretches the steps to a new duration', async () => {
     const data = await edit({ durationSec: 1800 })
     expect(data).toMatchObject({
