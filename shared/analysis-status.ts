@@ -28,6 +28,23 @@ export function isAnalysisInProgress(
   return !(updatedAt && now - new Date(updatedAt).getTime() >= STALE_PENDING_MS)
 }
 
+/**
+ * The status of a row whose requested analysis will not run. An earlier result stays on the row.
+ * `previous` is the status from before the request; a cancellation no longer knows it.
+ */
+export function getStatusWithoutRun(
+  previous: string | null | undefined,
+  hasResult: boolean
+): string | null {
+  const isLost =
+    previous === undefined ||
+    previous === 'PENDING' ||
+    previous === 'PROCESSING' ||
+    (previous === 'COMPLETED' && !hasResult)
+  if (!isLost) return previous
+  return hasResult ? 'COMPLETED' : 'FAILED'
+}
+
 /** What a run writes to a workout together with its analysis, and an invalidation takes away. */
 const SCORES = {
   overall: 'overallScore',

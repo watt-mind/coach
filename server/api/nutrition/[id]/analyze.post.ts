@@ -5,7 +5,11 @@ import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
 import { buildUserRunTags } from '../../../utils/trigger-run-tags'
 import { parseCalendarDate } from '../../../utils/date'
-import { isAnalysisInProgress, isAnalysisProcessing } from '../../../../shared/analysis-status'
+import {
+  getStatusWithoutRun,
+  isAnalysisInProgress,
+  isAnalysisProcessing
+} from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -165,8 +169,11 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error) {
     console.error('Failed to trigger nutrition analysis:', error)
-    // Update status to failed
-    await nutritionRepository.updateStatus(nutritionId, 'FAILED')
+    const current = await nutritionRepository.getById(nutritionId, userId)
+    // An edit since the claim has set its own status.
+    await nutritionRepository.updateAnalysis(nutritionId, ['PENDING'], {
+      aiAnalysisStatus: getStatusWithoutRun(nutrition.aiAnalysisStatus, !!current?.aiAnalysisJson)
+    })
 
     throw createError({
       statusCode: 500,

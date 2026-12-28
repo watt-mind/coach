@@ -340,16 +340,6 @@ export const nutritionRepository = {
   },
 
   /**
-   * Update analysis status
-   */
-  async updateStatus(id: string, status: string) {
-    return prisma.nutrition.update({
-      where: { id },
-      data: { aiAnalysisStatus: status }
-    })
-  },
-
-  /**
    * Update the analysis of an entry whose analysis status is still one of `statuses`.
    * `where` can hold what the analysis was made from. Returns whether it was updated.
    */
