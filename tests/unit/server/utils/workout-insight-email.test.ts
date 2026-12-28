@@ -553,3 +553,29 @@ describe('threshold email', () => {
     expect(await queueFor({}, new Date(Date.now() - 7 * 24 * hour))).toBeUndefined()
   })
 })
+
+it('links the threshold email to the recommendation that applies the value (CW-1540)', async () => {
+  const { prisma } = await import('../../../../server/utils/db')
+  const { queueEmail } = await import('../../../../server/utils/email-service')
+  const { queueThresholdUpdateEmail } =
+    await import('../../../../server/utils/workout-insight-email')
+  vi.mocked(queueEmail).mockClear()
+  vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ date: new Date() } as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: 'Athlete' } as any)
+  vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce(null)
+
+  await queueThresholdUpdateEmail({
+    userId: 'user',
+    workoutId: 'ride',
+    recommendationId: 'advice',
+    metric: 'FTP',
+    oldValue: 240,
+    newValue: 255,
+    unit: 'W',
+    peakValue: 268
+  })
+
+  expect(vi.mocked(queueEmail).mock.calls[0]![0].props).toMatchObject({
+    recommendationUrl: expect.stringMatching(/\/recommendations\/advice$/)
+  })
+})

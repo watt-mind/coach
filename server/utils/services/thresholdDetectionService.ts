@@ -1250,6 +1250,8 @@ export const thresholdDetectionService = {
         : new Map<string, number>()
 
     const target = { workoutId, sportName, sportProfileId }
+    /** Of the recommendation that applies the value, for the button of the email. */
+    let recommendationId: string | undefined
     const isRecommended: boolean = await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
         const source = await lockDetectedWorkout(tx, userId, workoutId)
@@ -1413,6 +1415,7 @@ export const thresholdDetectionService = {
         if (dismissed) return false
 
         const existing = sameTarget[0]
+        recommendationId = existing?.id
         if (existing) {
           // A rewrite would make the version that the athlete may have open outdated.
           const recorded = existing.history as Record<string, unknown> | null
@@ -1428,7 +1431,7 @@ export const thresholdDetectionService = {
             data: { title, description, generatedAt: new Date(), history }
           })
         } else {
-          await tx.recommendation.create({
+          const created = await tx.recommendation.create({
             data: {
               userId,
               sourceType: 'workout',
@@ -1442,6 +1445,7 @@ export const thresholdDetectionService = {
               history
             }
           })
+          recommendationId = created.id
         }
         return true
       },
@@ -1454,6 +1458,7 @@ export const thresholdDetectionService = {
         await queueThresholdUpdateEmail({
           userId,
           workoutId,
+          recommendationId,
           metric,
           oldValue: comparedValue,
           newValue,
