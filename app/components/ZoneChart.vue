@@ -182,6 +182,7 @@
   import { getZoneColor } from '~/utils/zone-colors'
   import { measuredPower } from '../../shared/power-gaps'
   import { calculateZoneSeconds, getZoneIndex, isValidHeartRate } from '../../shared/zone-times'
+  import { hasPowerZonesOfItsSport } from '../../shared/workout-support-matrix'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
   const { serverError } = useServerMessage()
@@ -225,12 +226,19 @@
 
   const hasPowerData = computed(() => {
     return !!(
-      localStreamData.value?.watts?.length > 0 || localStreamData.value?.powerZoneTimes?.length > 0
+      userZones.value?.powerZones?.length > 0 &&
+      (localStreamData.value?.watts?.length > 0 ||
+        localStreamData.value?.powerZoneTimes?.length > 0)
     )
   })
 
   const hasZoneData = computed(() => {
-    return hasStreamData.value && currentZones.value && currentZones.value.length > 0
+    return (
+      hasStreamData.value &&
+      (hasHrData.value || hasPowerData.value) &&
+      currentZones.value &&
+      currentZones.value.length > 0
+    )
   })
 
   const currentZones = computed(() => {
@@ -558,8 +566,7 @@
 
           userZones.value = {
             hrZones: activeProfile?.hrZones || workout.user.hrZones || getDefaultHrZones(),
-            powerZones:
-              activeProfile?.powerZones || workout.user.powerZones || getDefaultPowerZones(),
+            powerZones: powerZonesOf(activeProfile, workout.type, workout.user.powerZones),
             targetPolicy: activeProfile?.targetPolicy,
             loadPreference: activeProfile?.loadPreference
           }
@@ -575,7 +582,7 @@
 
             userZones.value = {
               hrZones: activeProfile?.hrZones || getDefaultHrZones(),
-              powerZones: activeProfile?.powerZones || getDefaultPowerZones(),
+              powerZones: powerZonesOf(activeProfile),
               targetPolicy: activeProfile?.targetPolicy,
               loadPreference: activeProfile?.loadPreference
             }
@@ -618,6 +625,12 @@
       defaultZone('zone_name_aerobic_capacity', 186, 200),
       defaultZone('zone_name_anaerobic_hr', 201, 220)
     ]
+  }
+
+  /** None when the athlete has none for this sport: those of cycling don't fit a run. */
+  function powerZonesOf(profile: any, type?: string | null, general?: any) {
+    if (!hasPowerZonesOfItsSport(props.activityType || type, profile)) return []
+    return profile?.powerZones || general || getDefaultPowerZones()
   }
 
   function getDefaultPowerZones() {

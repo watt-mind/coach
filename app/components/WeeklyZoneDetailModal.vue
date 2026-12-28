@@ -334,6 +334,8 @@
    */
   function zoneTimes(stream: any, shown: unknown, own: unknown, readings: unknown, zones: any[]) {
     if (Array.isArray(shown) && shown.length > 0) return shown.slice(0, 8) as number[]
+    // An empty list: the athlete has no zones for this sport.
+    if (Array.isArray(shown)) return null
     const result = new Array<number>(8).fill(0)
     if (Array.isArray(readings) && readings.length > 0 && zones?.length) {
       readings.forEach((value: number | null, index: number) => {

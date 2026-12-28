@@ -5187,7 +5187,11 @@ export function buildWorkoutAnalysisFactsV2({
     sportSpecific,
     gates: { ...durabilityGates, ...sportSpecificGates }
   })
-  const zoneTimes = currentZoneTimes(workout?.streams ?? {}, refs)
+  const zoneTimes = currentZoneTimes(
+    workout?.streams ?? {},
+    { ...sportSettings, hrZones: refs.hrZones, powerZones: refs.powerZones },
+    workout?.type
+  )
   const currentHrZoneTimes = hrStats.usable ? zoneTimes.hrZoneTimes : null
 
   const performanceSignals: WorkoutAnalysisFactsV2['performanceSignals'] = {

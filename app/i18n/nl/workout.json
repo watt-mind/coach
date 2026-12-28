@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Anaerobe capaciteit (W')",
   "advanced_wprime_balance": "W’-balans",
   "advanced_wprime_balance_j": "W'-balans (J)",
-  "advanced_wprime_empty": "Vereist vermogensdata en je FTP.",
+  "advanced_wprime_empty": "Vereist vermogensdata en een FTP voor deze sport.",
   "advanced_coasting_title": "Uitrolefficiëntie",
   "advanced_coasting_info": "Tijd in beweging zonder te trappen. Hogere percentages in groepsritten of afdalingen wijzen op beter energiebeheer.",
   "advanced_coasting_events": "{count, plural, one {# micropauze gevonden} other {# micropauzes gevonden}}",

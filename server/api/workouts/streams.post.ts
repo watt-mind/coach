@@ -204,16 +204,15 @@ export default defineEventHandler(async (event) => {
   const typeById = new Map(workouts.map((w) => [w.id, w.type]))
 
   const streams = Array.from(streamMap.values()).map((storedStream) => {
+    const type = typeById.get(storedStream.workoutId) || ''
     // Counted here, on every sample: the samples sent below are too few for exact times.
     const stream = wantsZoneTimes
       ? {
           ...storedStream,
           ...currentZoneTimes(
             storedStream,
-            sportSettingsRepository.forActivityType(
-              sportSettings,
-              typeById.get(storedStream.workoutId) || ''
-            )
+            sportSettingsRepository.forActivityType(sportSettings, type),
+            type
           )
         }
       : storedStream
@@ -228,7 +227,8 @@ export default defineEventHandler(async (event) => {
       // Sports have zones of their own. A total over several sports needs the same ones for all.
       const shown = currentZoneTimes(
         { ...storedStream, hrZoneTimes: null, powerZoneTimes: null },
-        defaultSettings
+        defaultSettings,
+        type
       )
       filtered.displayHrZoneTimes = shown.hrZoneTimes
       filtered.displayPowerZoneTimes = shown.powerZoneTimes

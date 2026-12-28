@@ -220,7 +220,7 @@ async function withCurrentZoneTimes(loadSettings: LoadSettings, workout: Record<
   if (!stream?.heartrate?.length && !stream?.watts?.length) return workout
 
   const settings = await loadSettings()
-  return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings) } }
+  return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings, workout.type) } }
 }
 
 // The stored pacing verdict is from the import, when it was not known yet whether the splits of this

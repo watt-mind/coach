@@ -90,7 +90,10 @@ import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot
 } from '../../../shared/structured-workout-contract'
-import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
+import {
+  hasPowerZonesOfItsSport,
+  normalizeWorkoutSport
+} from '../../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 
 const THRESHOLDS_OF_ZONES = {
@@ -1492,7 +1495,7 @@ export const IntervalsService = {
     await yieldTaskHeartbeat()
 
     const powerZoneTimes: number[] | null =
-      wattsData && powerZones.length > 0
+      wattsData && powerZones.length > 0 && hasPowerZonesOfItsSport(activityType, sportProfile)
         ? calculateZoneSeconds(timeData, wattsData, powerZones)
         : null
     await yieldTaskHeartbeat()

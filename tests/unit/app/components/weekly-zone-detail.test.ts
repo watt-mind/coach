@@ -178,3 +178,18 @@ it('counts the planned heart rate of a sport with its own zones in the zones of 
   expect(planned('Easy')).toBe(true)
   expect(planned('Hard')).toBe(false)
 })
+
+it('counts no power of a sport that has no zones for it', async () => {
+  const modal = await openWeek()
+  const run = { workoutId: 'a', time: [0, 1], watts: [250, 250], powerZoneTimes: [] }
+  await modal.setProps({
+    streamsLoading: false,
+    streams: [
+      { ...run, displayPowerZoneTimes: [] },
+      { workoutId: 'b', powerZoneTimes: [1200] }
+    ]
+  })
+  expect(modal.find('[aria-label^="Easy:"]').element.previousElementSibling?.textContent).toContain(
+    '20m'
+  )
+})
