@@ -439,6 +439,26 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
     const mountState = async () => proxyRefs(((await mountPage()) as any).setupState) as any
 
+    it('locks the step editor while it saves, so that no later edit is lost', async () => {
+      let finish!: (value: unknown) => void
+      respond({
+        [url]: () => structured(4),
+        [`${url}/structure`]: () => new Promise((resolve) => (finish = resolve))
+      })
+      const wrapper = await mountPage()
+      const page = proxyRefs((wrapper as any).setupState) as any
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(false)
+
+      const saving = page.handleSaveStructure([{ name: 'Edited' }])
+      await nextTick()
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(true)
+
+      finish({ success: true })
+      await saving
+      await flushPromises()
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(false)
+    })
+
     it('opens the exercise editor, not the interval text, for strength (CW-1337)', async () => {
       const strength = structured(4)
       strength.workout.type = 'Gym'

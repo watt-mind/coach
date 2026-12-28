@@ -871,6 +871,7 @@
 </template>
 
 <script setup lang="ts">
+  import { tagChanges } from '~/utils/tag-changes'
   import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
@@ -1147,7 +1148,11 @@
     return normalizedLocalTagDraft.value.some((tag, index) => tag !== localWorkoutTags.value[index])
   })
 
+  // The tags that the draft was filled from
+  let openedLocalTags: string[] = []
+
   const syncLocalTagDraft = () => {
+    openedLocalTags = [...localWorkoutTags.value]
     localTagDraft.value = [...localWorkoutTags.value]
   }
 
@@ -1993,14 +1998,13 @@
     try {
       const response = (await ($fetch as any)(`/api/workouts/${workout.value.id}`, {
         method: 'PATCH',
-        body: {
-          setLocalTags: submittedTags
-        }
+        body: tagChanges(openedLocalTags, submittedTags)
       })) as { success: boolean; workout: any }
 
       // The answer holds no streams or other relations: take over only what was saved
       workout.value.tags = response.workout.tags
       if (isSameTagList(normalizedLocalTagDraft.value, submittedTags)) syncLocalTagDraft()
+      else openedLocalTags = submittedTags
 
       toast.add({
         title: t.value('detail_tags_updated'),

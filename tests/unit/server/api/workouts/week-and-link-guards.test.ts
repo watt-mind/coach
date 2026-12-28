@@ -117,6 +117,17 @@ describe('guards of the plan week page', () => {
     await expect(call(path)).resolves.toEqual({ success: true })
   })
 
+  it('does not replace a link that changed since the sender saw it', async () => {
+    const path = '../../../../../server/api/workouts/[id]/link.post'
+    h.workout = { id: 'w', plannedWorkoutId: 'other' }
+    h.body = { plannedWorkoutId: 'q', expectedPlannedWorkoutId: 'p' }
+    await expect(call(path)).rejects.toMatchObject({ statusCode: 409 })
+    expect(h.link).not.toHaveBeenCalled()
+
+    h.workout = { id: 'w', plannedWorkoutId: 'p' }
+    await expect(call(path)).resolves.toEqual({ success: true })
+  })
+
   it('generates no steps for a rest day', async () => {
     h.workout = { userId: 'user-1', type: 'Rest', user: {} }
     await expect(

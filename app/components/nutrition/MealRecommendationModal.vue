@@ -9,7 +9,8 @@
     :description="t('rec_desc')"
   >
     <template #body>
-      <div class="space-y-6 min-h-[300px]">
+      <!-- A meal picked while another is applied would be discarded -->
+      <div class="space-y-6 min-h-[300px]" :inert="confirming && savingWindow === shownWindow">
         <p class="text-xs font-medium text-muted">{{ recommendationSubtitle }}</p>
 
         <!-- Loading State -->
@@ -248,6 +249,7 @@
   const loading = ref(false)
   const loadingLlm = ref(false)
   const confirming = ref(false)
+  const savingWindow = ref<unknown>(null)
   const recommendations = ref<any[]>([])
   const source = ref<'catalog' | 'llm'>('catalog')
   const selectedOption = ref<any>(null)
@@ -819,6 +821,7 @@
     if (!selectedOption.value) return
     confirming.value = true
     const savedWindow = shownWindow.value
+    savingWindow.value = savedWindow
 
     try {
       console.log('[MealRecommendationModal] confirmSelection:start', {
@@ -833,6 +836,7 @@
         props.planMealId && !isMergedAssignment.value
           ? await $fetch<any, string & {}>(`/api/nutrition/plan/meals/${props.planMealId}`, {
               method: 'PATCH',
+              timeout: 60_000,
               body: {
                 action: 'replace',
                 meal: selectedOption.value,
@@ -843,6 +847,7 @@
             })
           : await $fetch<any, string & {}>('/api/nutrition/plan/meal', {
               method: 'POST',
+              timeout: 60_000,
               body: {
                 date: props.date,
                 windowType: props.windowType,

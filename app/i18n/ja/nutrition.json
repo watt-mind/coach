@@ -321,6 +321,7 @@
   "amount_positive": "0より大きい量を入力してください",
   "save_failed": "保存に失敗しました",
   "save_failed_desc": "この食品の記録を保存できませんでした。",
+  "conflict_kept": "その間に別の場所で変更されました：{changes}。入力内容は残っています。もう一度保存すると、保存済みの値を置き換えます。",
   "delete_item_confirm": "この項目を削除してもよろしいですか？",
   "delete_failed": "削除に失敗しました",
   "delete_failed_desc": "この食品の記録を削除できませんでした。",

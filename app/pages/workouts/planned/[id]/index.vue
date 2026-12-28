@@ -326,7 +326,8 @@
             </div>
           </section>
 
-          <div v-if="!isNote">
+          <!-- An edit made while the structure saves would be lost with the reload -->
+          <div v-if="!isNote" :inert="isSavingStructure">
             <component
               :is="workoutViewComponent"
               v-if="workout.structuredWorkout || isBuildingByHand"
@@ -2714,6 +2715,8 @@
         `/api/workouts/planned/${workout.value.id}/structure`,
         {
           method: 'PATCH',
+          // The editor is locked while it saves
+          timeout: 60_000,
           body: {
             ...(isStrengthWorkout.value ? payload : { steps: payload }),
             structureRevision: (editedWorkout.value || workout.value).structureRevision

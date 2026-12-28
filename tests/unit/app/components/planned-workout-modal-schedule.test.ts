@@ -187,3 +187,33 @@ describe('planned workout modal activity lookup', () => {
     expect(vm.workoutsFailed).toBe(false)
   })
 })
+
+describe('a note that is being saved', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('takes no typing that the save would drop', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => new Promise(() => {}))
+    )
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      shallow: true,
+      props: { modelValue: true, plannedWorkout: { ...planned('n1', '2026-12-28'), type: 'Note' } },
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UFormField: { template: '<div><slot /></div>' }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.openNoteModal()
+    await flushPromises()
+    const text = () => wrapper.findAllComponents({ name: 'UTextarea' }).at(-1)!
+    expect(text().props('disabled')).toBe(false)
+    void vm.saveNote()
+    await flushPromises()
+    expect(text().props('disabled')).toBe(true)
+  })
+})
