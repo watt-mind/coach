@@ -55,8 +55,8 @@ function isChanged(before: Figures | undefined, now: Figures, tolerance: number)
 }
 
 /**
- * Whether a record shown beside the report has other figures than the report describes, or was
- * merged into another one. Reports written without figures only tell about merges.
+ * Whether a record used by the report was changed, merged or deleted.
+ * Reports written without figures only tell about merges.
  */
 export function haveRecordsChanged(report: {
   analysisJson?: unknown
@@ -65,6 +65,13 @@ export function haveRecordsChanged(report: {
 }) {
   const figures = (report.analysisJson as { record_figures?: Record<string, Figures> } | null)
     ?.record_figures
+  if (figures) {
+    const linked = new Set([
+      ...(report.workouts ?? []).map(({ workout }) => workout.id),
+      ...(report.nutrition ?? []).map(({ nutrition }) => nutrition.id)
+    ])
+    if (Object.keys(figures).some((id) => !linked.has(id))) return true
+  }
   return (
     Boolean(
       report.workouts?.some(

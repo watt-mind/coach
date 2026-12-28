@@ -169,5 +169,5 @@
   "avg_carbs": "Átl. szénhidrát",
   "avg_fat": "Átl. zsír",
   "data_cutoff_note": "Az eddig beérkezett tevékenységeket tartalmazza: {time}. A későbbiek nincsenek benne ebben a jelentésben.",
-  "records_changed_note": "Az alábbi bejegyzések némelyike megváltozott a jelentés elkészülte óta. Előfordulhat, hogy az elemzés nem egyezik velük."
+  "records_changed_note": "A jelentés alapjául szolgáló adatok egy része módosult vagy törölve lett. Az elemzés elavult lehet."
 }

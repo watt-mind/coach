@@ -54,3 +54,17 @@ it('cannot tell for a report without figures, and keeps the figures to itself', 
   expect((await open({ workout: { tss: 90 } }, { title: 'Old' })).recordsChanged).toBe(false)
   expect((await open({})).analysisJson).toEqual({ title: 'Week' })
 })
+
+it.each([
+  { workouts: [{ ...workout, id: 'deleted-workout' }] },
+  { nutrition: [{ ...day, id: 'deleted-day' }] }
+])('notes a deleted record even when its report link is gone: %o', async (removed) => {
+  const analysis = withRecordFigures(
+    { title: 'Week' },
+    {
+      workouts: [workout, ...(removed.workouts ?? [])],
+      nutrition: [day, ...(removed.nutrition ?? [])]
+    }
+  )
+  expect((await open({}, analysis)).recordsChanged).toBe(true)
+})

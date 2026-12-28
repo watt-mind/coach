@@ -169,5 +169,5 @@
   "avg_carbs": "Avg carbs",
   "avg_fat": "Avg fat",
   "data_cutoff_note": "Includes activities received up to {time}. Later ones are not in this report.",
-  "records_changed_note": "Some of the records below were changed after this report was written. The analysis may not match them."
+  "records_changed_note": "Records used in this report have changed or been deleted. The analysis may be out of date."
 }
