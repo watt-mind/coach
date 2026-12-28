@@ -185,6 +185,30 @@ it('finds a workout by the German sport filter label or the saved type', async (
   }
 })
 
+it('reuses the creation id only for an unchanged drawer draft after a failure', async () => {
+  const wrapper = await mountSuspended(WorkoutDrawer, {
+    shallow: true,
+    props: { open: true, librarySource: 'athlete', templates: [] }
+  })
+  const vm = wrapper.vm as any
+  vm.openCreateModal('note')
+  vm.draftTemplate.title = 'Race'
+  fetchMock
+    .mockClear()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+  await vm.createLibraryTemplate()
+  await vm.createLibraryTemplate()
+  vm.draftTemplate.description = 'New'
+  await vm.createLibraryTemplate()
+  const [first, retry, edited] = fetchMock.mock.calls
+    .filter(([url]) => url === '/api/library/workouts')
+    .map(([, request]) => request.body.creationId)
+  expect(first).toBeTruthy()
+  expect(retry).toBe(first)
+  expect(edited).not.toBe(first)
+})
+
 it('searches by the translated sport shown on plan drawer templates', async () => {
   const wrapper = await mountSuspended(WorkoutDrawer, {
     shallow: true,

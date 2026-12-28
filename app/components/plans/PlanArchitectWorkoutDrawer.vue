@@ -1142,6 +1142,8 @@
     isCreateModalOpen.value = true
   }
 
+  const saveLibraryCopy = createRepeatable()
+
   async function createLibraryTemplate() {
     if (!draftTemplate.value.title.trim()) {
       toast.add({ title: t.value('architect_title_required'), color: 'warning' })
@@ -1150,22 +1152,25 @@
 
     creatingTemplate.value = true
     try {
-      await $fetch<any, string & {}>('/api/library/workouts', {
-        method: 'POST',
-        body: {
-          title: draftTemplate.value.title.trim(),
-          description: draftTemplate.value.description.trim() || undefined,
-          type: createMode.value === 'note' ? 'Note' : draftTemplate.value.type,
-          category: createMode.value === 'note' ? 'Note' : draftTemplate.value.category,
-          durationSec:
-            createMode.value === 'note'
-              ? 0
-              : Math.max(0, Number(draftTemplate.value.durationMinutes) || 0) * 60,
-          tss: createMode.value === 'note' ? 0 : Math.max(0, Number(draftTemplate.value.tss) || 0),
-          structuredWorkout: null,
-          ownerScope: props.librarySource === 'athlete' ? 'athlete' : 'coach'
-        }
-      })
+      const template = {
+        title: draftTemplate.value.title.trim(),
+        description: draftTemplate.value.description.trim() || undefined,
+        type: createMode.value === 'note' ? 'Note' : draftTemplate.value.type,
+        category: createMode.value === 'note' ? 'Note' : draftTemplate.value.category,
+        durationSec:
+          createMode.value === 'note'
+            ? 0
+            : Math.max(0, Number(draftTemplate.value.durationMinutes) || 0) * 60,
+        tss: createMode.value === 'note' ? 0 : Math.max(0, Number(draftTemplate.value.tss) || 0),
+        structuredWorkout: null,
+        ownerScope: props.librarySource === 'athlete' ? 'athlete' : 'coach'
+      }
+      await saveLibraryCopy(JSON.stringify(template), (creationId) =>
+        $fetch<any, string & {}>('/api/library/workouts', {
+          method: 'POST',
+          body: { ...template, creationId }
+        })
+      )
       isCreateModalOpen.value = false
       toast.add({
         title:

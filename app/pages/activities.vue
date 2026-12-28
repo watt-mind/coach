@@ -2264,25 +2264,24 @@
     }
   }
 
+  const saveLibraryCopy = createRepeatable()
+
   async function saveActivityToLibrary(activity: CalendarActivity) {
     if (savingToLibraryId.value) return
     const toast = useToast()
     savingToLibraryId.value = activity.id
 
     try {
-      const response = await ($fetch as any)('/api/library/workouts/save', {
-        method: 'POST',
-        body:
-          activity.source === 'planned'
-            ? {
-                plannedWorkoutId: activity.id,
-                title: activity.title
-              }
-            : {
-                workoutId: activity.id,
-                title: activity.title
-              }
-      })
+      const copy =
+        activity.source === 'planned'
+          ? { plannedWorkoutId: activity.id, title: activity.title }
+          : { workoutId: activity.id, title: activity.title }
+      const response = await saveLibraryCopy(JSON.stringify(copy), (creationId) =>
+        $fetch<any, string & {}>('/api/library/workouts/save', {
+          method: 'POST',
+          body: { ...copy, creationId }
+        })
+      )
 
       if (response?.template) {
         const existingTemplates = workoutTemplates.value || []

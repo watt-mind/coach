@@ -77,6 +77,22 @@ describe('calendar page (CW-1410)', () => {
     }
   })
 
+  it('retries the same library copy after a lost reply', async () => {
+    const vm = await mountPage()
+    const ride = { id: 'w1', source: 'completed', title: 'Ride' }
+    respond = () => {
+      throw new Error('offline')
+    }
+    await vm.saveActivityToLibrary(ride)
+    respond = () => ({})
+    await vm.saveActivityToLibrary(ride)
+    await vm.saveActivityToLibrary(ride)
+    const [first, retry, fresh] = calls('POST').map(([, request]: any) => request.body.creationId)
+    expect(first).toBeTruthy()
+    expect(retry).toBe(first)
+    expect(fresh).not.toBe(first)
+  })
+
   it('saves one library template for a double tap', async () => {
     const vm = await mountPage()
     const ride = { id: 'w1', source: 'completed', title: 'Ride' }
