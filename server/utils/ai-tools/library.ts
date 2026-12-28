@@ -11,6 +11,7 @@ import { sportOfType } from '../../../shared/workout-support-matrix'
 import { markHandSetLoad } from '../template-load'
 import { hasTemplateSteps, prepareTemplateSteps } from '../template-structure'
 import { containsText } from '../../../shared/text-filter'
+import { sportSearchFilter } from '../../../shared/sport-family'
 
 export const libraryTools = (
   userId: string,
@@ -97,7 +98,7 @@ export const libraryTools = (
         if (args.query) {
           where.OR = [{ title: containsText(args.query) }, { category: containsText(args.query) }]
         }
-        if (args.type) where.type = args.type
+        if (args.type) where.AND = [sportSearchFilter(args.type)]
         if (args.category) where.category = args.category
 
         const limit = 10
