@@ -11,8 +11,9 @@ import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from './task-r
  * user is not told to start a second run. A later attempt therefore only owns a row that is still
  * PROCESSING: any other status was written by a newer run, by an edit or by the user.
  */
-export function getOwnedAnalysisStatuses(context?: TaskAttemptContext): string[] {
-  return isRetryAttempt(context)
+export function getOwnedAnalysisStatuses(context?: TaskAttemptContext, claimed = false): string[] {
+  // After a successful claim, PENDING belongs to a later request even on the first attempt.
+  return claimed || isRetryAttempt(context)
     ? ['PROCESSING']
     : ['NOT_STARTED', 'PENDING', 'PROCESSING', 'FAILED']
 }

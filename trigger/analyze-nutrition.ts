@@ -365,11 +365,12 @@ export async function runAnalyzeNutrition(
     usage = undefined
   }
 
+  let claimed = false
   try {
     // Only a later attempt of the same job may continue what is PROCESSING. Another queued job finds
     // the entry claimed or done, and stops before it costs a call to the model. NOT_STARTED is an
     // automatic run, or an entry whose food changed while the job was waiting.
-    const claimed = await nutritionRepository.updateAnalysis(
+    claimed = await nutritionRepository.updateAnalysis(
       nutritionId,
       isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['NOT_STARTED', 'PENDING'],
       { aiAnalysisStatus: 'PROCESSING' }
@@ -639,7 +640,7 @@ export async function runAnalyzeNutrition(
 
     if (nutritionId) {
       await nutritionRepository
-        .updateAnalysis(nutritionId, getOwnedAnalysisStatuses(context), {
+        .updateAnalysis(nutritionId, getOwnedAnalysisStatuses(context, claimed), {
           aiAnalysisStatus: getFailedAttemptStatus(error, context)
         })
         .catch((statusError) => {
