@@ -366,6 +366,7 @@ export const SERVER_MESSAGES = {
   goal_value_too_low:
     'A goal needs a target above zero, and its other values must not be negative.',
   goal_weekly_hours_too_high: 'A week has only 168 hours.',
+  planned_date_required: 'A planned workout needs a date.',
   planned_duration_range: 'The duration of a planned workout must be between 0 and 24 hours.',
   recovery_event_future_day: 'A recovery event cannot be logged for a future day.',
   lthr_above_max_hr: 'The threshold heart rate must not be higher than the maximum heart rate.',

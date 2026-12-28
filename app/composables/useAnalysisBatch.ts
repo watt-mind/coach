@@ -1,8 +1,8 @@
 import { ACTIVE_STATUSES, type TriggerRun } from '~/utils/user-runs-client'
 import { trackStartedRun } from '~/composables/useUserRuns'
 
-/** `none`: the run was cancelled, had nothing to analyze, or ended without anybody knowing how. */
-type Outcome = 'completed' | 'failed' | 'none'
+/** `none`: the run was cancelled, or ended without anybody knowing how. */
+type Outcome = 'completed' | 'failed' | 'skipped' | 'none'
 
 /**
  * Follows the analyses that a bulk request starts. `isRunning` ends with the last of them, and only
@@ -16,7 +16,8 @@ export function useAnalysisBatch(
   }: {
     /** Reloads the records; called whenever an analysis ends, however it went. */
     refresh: () => Promise<unknown>
-    announce: (result: { completed: boolean; failure?: TriggerRun }) => void
+    /** `skipped`: every analysis of a batch had nothing to do. */
+    announce: (result: { completed: boolean; failure?: TriggerRun; skipped?: boolean }) => void
   }
 ) {
   const { refresh: refreshRuns } = useUserRuns()
@@ -39,7 +40,9 @@ export function useAnalysisBatch(
     const ids = batch.value
     if (ids.length === 0 || !ids.every((id) => ended.has(id))) return
     batch.value = []
-    announceRuns(ids)
+    if (ids.every((id) => ended.get(id)!.outcome === 'skipped')) {
+      announce({ completed: false, skipped: true })
+    } else announceRuns(ids)
   }
 
   async function onEnd(id: string, outcome: Outcome, run?: TriggerRun) {
@@ -51,7 +54,7 @@ export function useAnalysisBatch(
   }
 
   onTaskCompleted(taskIdentifier, (run) =>
-    onEnd(run.id, run.resultUnknown || run.output?.skipped ? 'none' : 'completed', run)
+    onEnd(run.id, run.resultUnknown ? 'none' : run.output?.skipped ? 'skipped' : 'completed', run)
   )
   onTaskFailed(
     taskIdentifier,
@@ -60,7 +63,8 @@ export function useAnalysisBatch(
   )
 
   function outcomeOf(run?: TriggerRun): Outcome {
-    if (!run || run.resultUnknown || run.status === 'CANCELED' || run.output?.skipped) return 'none'
+    if (!run || run.resultUnknown || run.status === 'CANCELED') return 'none'
+    if (run.output?.skipped) return 'skipped'
     return run.status === 'COMPLETED' && run.output?.success !== false ? 'completed' : 'failed'
   }
 

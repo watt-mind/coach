@@ -812,6 +812,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()

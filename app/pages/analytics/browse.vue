@@ -295,6 +295,8 @@
       return
     }
 
+    // Copied now: another chart can be chosen while the dashboards load.
+    const config = JSON.parse(JSON.stringify(previewConfig.value ?? null))
     saving.value = true
     try {
       await refreshDashboards()
@@ -306,19 +308,19 @@
           body: {
             name: t.value('default_dashboard_name'),
             layout: [],
-            scope: previewConfig.value?.scope || { target: 'self' }
+            scope: config?.scope || { target: 'self' }
           }
         })
         await refreshDashboards()
       }
 
-      if (!dashboard || !previewConfig.value) {
+      if (!dashboard || !config) {
         toast.add({ title: t.value('browse_toast_no_dashboard'), color: 'error' })
         return
       }
 
       const widget = {
-        ...previewConfig.value,
+        ...config,
         instanceId: crypto.randomUUID(),
         scopeMode: 'override',
         timeRangeMode: 'override'

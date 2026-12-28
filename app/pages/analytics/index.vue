@@ -346,13 +346,14 @@
 
   const creatingDashboard = ref(false)
   async function createDashboard() {
-    if (!newDashboardName.value || creatingDashboard.value) return
+    const name = newDashboardName.value.trim()
+    if (!name || creatingDashboard.value) return
     creatingDashboard.value = true
     try {
       const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
         method: 'POST',
         body: {
-          name: newDashboardName.value,
+          name,
           layout: [],
           scope: { target: 'self' },
           dateRange: { type: 'rolling', value: '90d' }
