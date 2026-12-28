@@ -30,6 +30,11 @@ defineRouteMeta({
               expectUnlinked: {
                 type: 'boolean',
                 description: 'Refuse to replace a link to another planned workout.'
+              },
+              expectedPlannedWorkoutId: {
+                type: 'string',
+                description:
+                  'The planned workout the client saw as linked. Refuse if the link has changed since.'
               }
             }
           }
@@ -75,7 +80,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const { plannedWorkoutId, expectUnlinked } = body
+  const { plannedWorkoutId, expectUnlinked, expectedPlannedWorkoutId } = body
 
   if (!plannedWorkoutId) {
     throw createError({
@@ -124,10 +129,11 @@ export default defineEventHandler(async (event) => {
       }
       const currentWorkout = await findVisibleWorkout(tx, selected)
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
+      const linked = currentWorkout.plannedWorkoutId
       if (
-        expectUnlinked &&
-        currentWorkout.plannedWorkoutId &&
-        currentWorkout.plannedWorkoutId !== plannedWorkoutId
+        linked !== plannedWorkoutId &&
+        ((expectUnlinked && linked) ||
+          (expectedPlannedWorkoutId && linked !== expectedPlannedWorkoutId))
       ) {
         throw createError({
           statusCode: 409,

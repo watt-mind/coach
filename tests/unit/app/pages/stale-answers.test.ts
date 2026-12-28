@@ -181,6 +181,26 @@ describe('saving tags on a completed workout (CW-1343)', () => {
     expect(page.workout.streams).toEqual({ latlng: [[1, 2]] })
   })
 
+  it('sends what was added and removed, so that tags from another tab stay', async () => {
+    const fetch = vi.fn((url: string, options?: any) =>
+      Promise.resolve(
+        options?.method === 'PATCH'
+          ? { success: true, workout: { id: 'w1', tags: ['hills', 'rain'] } }
+          : /\/api\/workouts\/[^/]+$/.test(url)
+            ? { id: 'w1', title: 'Ride', type: 'Ride', tags: ['long'], streams: {} }
+            : []
+      )
+    )
+    vi.stubGlobal('$fetch', fetch)
+    const page = await mount(WorkoutPage, '/workouts/w1')
+    page.localTagDraft = ['hills']
+
+    await page.saveLocalTags()
+
+    const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
+    expect(patch![1].body).toEqual({ addTags: ['hills'], removeTags: ['long'] })
+  })
+
   it('keeps a tag typed while saving or loading again (CW-1344)', async () => {
     const answer = deferred()
     const loaded = () => ({ id: 'w1', title: 'Ride', type: 'Ride', tags: [], streams: {} })

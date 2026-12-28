@@ -117,3 +117,27 @@ it('says how many sessions were marked done without a recording', async () => {
   await modal.setProps({ weekData: { ...week, markedDone: [{ duration: 3600 }] } })
   expect(modal.text()).toContain('week_zones_marked_done')
 })
+
+it('shows the planned heart rate targets in the heart rate zones', async () => {
+  const modal = await openWeek()
+  await modal.setProps({
+    streamsLoading: false,
+    userZones: { powerZones: [], hrZones: [{ name: 'Aerobic', min: 90, max: 200 }] },
+    weekData: {
+      ...modal.props('weekData')!,
+      plannedActivities: [
+        {
+          type: 'Run',
+          structuredWorkout: {
+            steps: [{ durationSeconds: 1800, heartRate: { value: 145, units: 'bpm' } }]
+          }
+        }
+      ]
+    },
+    streams: [{ workoutId: 'a', hrZoneTimes: [1200] }]
+  })
+  expect(modal.find('[aria-label^="Aerobic:"]').attributes('aria-label')).toContain(
+    'week_zones_planned'
+  )
+  expect(modal.html()).toContain('width: 3.84')
+})

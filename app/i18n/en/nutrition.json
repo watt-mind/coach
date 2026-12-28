@@ -321,6 +321,7 @@
   "amount_positive": "Enter an amount greater than 0",
   "save_failed": "Save failed",
   "save_failed_desc": "Could not save this food entry.",
+  "conflict_kept": "Changed elsewhere meanwhile: {changes}. Your entries are still here. Save again to replace the stored values.",
   "delete_item_confirm": "Are you sure you want to delete this item?",
   "delete_failed": "Delete failed",
   "delete_failed_desc": "Could not delete this food entry.",

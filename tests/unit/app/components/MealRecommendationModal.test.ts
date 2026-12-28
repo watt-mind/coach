@@ -560,3 +560,33 @@ describe('MealRecommendationModal answers (CW-1420)', () => {
     expect(wrapper.text()).toContain('Bagel')
   })
 })
+
+describe('MealRecommendationModal while applying', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('takes no other selection', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string, options: any = {}) => {
+        if (url === '/api/nutrition/plan/meal') return new Promise(() => {})
+        if (options.method === 'POST')
+          return Promise.resolve({ cached: true, recommendationId: 'rec-1' })
+        return Promise.resolve({
+          recommendation: {
+            resultJson: { recommendations: [{ id: 'o', title: 'Oats' }], source: 'catalog' }
+          }
+        })
+      })
+    )
+    const wrapper = await mountModal()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await wrapper.find('.meal-option-card').trigger('click')
+    expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(false)
+
+    void (wrapper.vm as any).confirmSelection()
+    await flushPromises()
+
+    expect(wrapper.find('.meal-option-card').element.closest('[inert]')).not.toBeNull()
+  })
+})

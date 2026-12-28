@@ -782,6 +782,7 @@
             v-model="timeForm.date"
             :aria-label="t('detail_scheduled_date')"
             type="date"
+            :disabled="updatingTime"
             class="w-full"
           />
         </div>
@@ -794,6 +795,7 @@
             v-model="timeForm.startTime"
             :aria-label="t('detail_start_time')"
             type="time"
+            :disabled="updatingTime"
             class="w-full"
           />
         </div>
@@ -834,10 +836,16 @@
     <template #body>
       <div class="flex flex-col gap-5">
         <UFormField :label="t('modal_field_title')" required>
-          <UInput v-model="noteForm.title" class="w-full" />
+          <UInput v-model="noteForm.title" :disabled="savingNote" class="w-full" />
         </UFormField>
         <UFormField :label="t('modal_note_text')">
-          <UTextarea v-model="noteForm.description" :rows="6" autoresize class="w-full" />
+          <UTextarea
+            v-model="noteForm.description"
+            :disabled="savingNote"
+            :rows="6"
+            autoresize
+            class="w-full"
+          />
         </UFormField>
       </div>
     </template>

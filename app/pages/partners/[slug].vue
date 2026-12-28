@@ -417,7 +417,7 @@
                 [
                   event.organizerName,
                   event.distance && t('course_distance', { distance: event.distance }),
-                  event.elevation && t('course_elevation', { elevation: event.elevation })
+                  event.elevation != null && t('course_elevation', { elevation: event.elevation })
                 ]
                   .filter(Boolean)
                   .join(' · ')

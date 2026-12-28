@@ -174,6 +174,18 @@ describe('calendar page (CW-1410)', () => {
     )
   })
 
+  it('says which link a dragged plan expects to replace', async () => {
+    const vm = await mountPage()
+    for (const [completed, expected] of [
+      [{ id: 'w1' }, { expectUnlinked: true }],
+      [{ id: 'w1', plannedWorkoutId: 'old' }, { expectedPlannedWorkoutId: 'old' }]
+    ]) {
+      vm.onLinkActivity({ planned: { id: 'p1' }, completed })
+      await vm.confirmLink()
+      expect(calls('POST').at(-1)![1].body).toEqual({ plannedWorkoutId: 'p1', ...expected })
+    }
+  })
+
   it('compares the week with the plans of linked sessions too (CW-1441)', async () => {
     const plan = { id: 'p1', date: '2026-12-09T00:00:00.000Z', structuredWorkout: { steps: [] } }
     const ride = { source: 'completed', linkedPlannedWorkout: plan }

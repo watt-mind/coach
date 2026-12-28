@@ -338,6 +338,7 @@
 </template>
 
 <script setup lang="ts">
+  import { tagChanges } from '~/utils/tag-changes'
   import { localTimeInstant } from '~/utils/local-time'
   import { getEffectiveTss } from '#shared/training-load'
   import { useTranslate } from '@tolgee/vue'
@@ -711,7 +712,8 @@
           ...(isChanged('type') && { type: state.type }),
           ...(isChanged('start') && { date: start!.toISOString() }),
           ...(isChanged('description') && { description: state.description }),
-          ...(isChanged('tags') && { setLocalTags: normalizedLocalTags.value }),
+          ...(isChanged('tags') &&
+            tagChanges(loaded.tags.split('\n').filter(Boolean), normalizedLocalTags.value)),
           ...(isChanged('seconds') && { durationSec: entered.seconds }),
           ...(isChanged('distance') && { distanceMeters }),
           // Sync both for compatibility

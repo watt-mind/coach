@@ -206,6 +206,7 @@
             icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
+            :disabled="saving"
             @click="
               () => {
                 isEditMode ? emit('close') : selectedType === 'EVENT' ? (step = 2) : (step = 1)
@@ -234,7 +235,8 @@
         />
       </div>
 
-      <div class="space-y-6">
+      <!-- Typing made while the goal saves would be lost when the wizard closes -->
+      <div class="space-y-6" :inert="saving">
         <!-- Primary Information Group -->
         <div class="p-4 bg-muted rounded-xl border border-default space-y-6">
           <UFormField :error="errors.title">
@@ -537,7 +539,7 @@
                     t('wizard_elevation')
                   }}</span>
                   <span class="text-sm font-medium">{{
-                    event.elevation
+                    event.elevation != null
                       ? `${formatNumber(elevationValue(event.elevation))} ${elevationUnit}`
                       : t('wizard_not_available')
                   }}</span>
@@ -1189,6 +1191,38 @@
       delete payload.targetDate
     }
 
+    // Another tab may have changed what was left alone here, so only changes are sent.
+    if (isEditMode.value) {
+      const same = (...fields: (keyof typeof form)[]) =>
+        fields.every((field) => form[field] === opened[field])
+      if (title === opened.title.trim()) delete payload.title
+      for (const field of [
+        'description',
+        'priority',
+        'startValue',
+        'targetValue',
+        'phase'
+      ] as const) {
+        if (same(field)) Reflect.deleteProperty(payload, field)
+      }
+      // A weight goal saved without a metric still gets one
+      if (opened.metric && same('metric')) delete payload.metric
+      const sameType = selectedType.value === props.goal.type
+      if (sameType) delete payload.type
+      // The context repeats these values, so it only changes with them.
+      const sameEvents =
+        form.eventIds.length === opened.eventIds.length &&
+        opened.eventIds.every((id) => form.eventIds.includes(id))
+      const contextFields = ['eventType', 'distance', 'elevation', 'expectedDuration'] as const
+      if (
+        sameType &&
+        sameEvents &&
+        title === opened.title.trim() &&
+        same('phase', ...contextFields)
+      )
+        delete payload.aiContext
+    }
+
     // Handle Event Specifics
     if (selectedType.value === 'EVENT') {
       payload.eventId = form.eventId
@@ -1248,12 +1282,15 @@
       if (isEditMode.value) {
         await $fetch<any, string & {}>(`/api/goals/${props.goal.id}`, {
           method: 'PATCH',
+          // The form is locked while it saves
+          timeout: 60_000,
           body: payload
         })
         emit('updated')
       } else {
         const answer = await $fetch<any, string & {}>('/api/goals', {
           method: 'POST',
+          timeout: 60_000,
           body: { ...payload, id: newGoalId }
         })
         newGoalId = safeRandomUUID()
@@ -1273,6 +1310,8 @@
 
   let initialCurrentValue: number | null | undefined
   let openedTargetDate: string | undefined
+  // The form as the goal filled it
+  let opened = { ...form }
 
   watchEffect(() => {
     if (props.goal) {
@@ -1304,6 +1343,9 @@
       form.eventId = props.goal.eventId
       form.eventIds =
         props.goal.events?.map((e: any) => e.id) || (props.goal.eventId ? [props.goal.eventId] : []) // Note: events relation usually returns Event objects with id, not join table with eventId
+      // toRaw, so that typing does not fill the form again
+      const filled = toRaw(form)
+      opened = { ...filled, eventIds: [...filled.eventIds] }
 
       if (selectedType.value === 'EVENT') {
         fetchUserEvents()

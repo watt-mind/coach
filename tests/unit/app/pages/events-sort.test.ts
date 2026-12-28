@@ -83,3 +83,14 @@ it('retries a failed list load without showing the empty state', async () => {
   await flushPromises()
   expect(w.findComponent({ name: 'EventTable' }).exists()).toBe(true)
 })
+
+it('shows the elevation of a flat race', async () => {
+  const Table = (await import('../../../../app/components/events/EventTable.vue')).default
+  const w = await mountSuspended(Table, {
+    shallow: true,
+    props: { events: [], loading: false, currentPage: 1, totalEvents: 0 }
+  })
+  expect(JSON.stringify((w.vm as any).details({ type: 'Run', elevation: 0 }))).toContain(
+    'table_elevation'
+  )
+})

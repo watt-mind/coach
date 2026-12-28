@@ -321,6 +321,7 @@
   "amount_positive": "Introduce una cantidad mayor que 0",
   "save_failed": "Error al guardar",
   "save_failed_desc": "No se pudo guardar este alimento.",
+  "conflict_kept": "Modificado mientras tanto en otro lugar: {changes}. Tus datos siguen aquí. Guarda de nuevo para sustituir los valores guardados.",
   "delete_item_confirm": "¿Seguro que quieres eliminar este elemento?",
   "delete_failed": "Error al eliminar",
   "delete_failed_desc": "No se pudo eliminar este alimento.",
