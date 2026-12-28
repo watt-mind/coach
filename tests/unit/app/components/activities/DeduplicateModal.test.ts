@@ -16,6 +16,8 @@ vi.mock('@tolgee/vue', async () => {
   }
 })
 
+vi.mock('@nuxt/ui/runtime/composables/useToast.js', () => ({ useToast: () => ({ add: vi.fn() }) }))
+
 const mocks = vi.hoisted(() => ({ runs: null as any }))
 vi.mock('../../../../../app/composables/useFormat', () => ({
   useFormat: () => ({ formatDateUTC: () => 'Jan 1', timezone: ref('Pacific/Auckland') })
@@ -162,4 +164,22 @@ it('shows a scan that ended before the request that started it answered', async 
   await flushPromises()
 
   expect(wrapper.text()).toContain('Merge 1 groups')
+})
+
+it('keeps the reviewed groups and selection when the merge request fails', async () => {
+  fetchMock
+    .mockReset()
+    .mockResolvedValueOnce({ success: true, taskId: 'scan' })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ success: true, taskId: 'retry' })
+  await click('Scan for duplicates')
+  await complete('scan', { duplicateGroups: [group('ride'), group('run')] })
+  const vm = wrapper.vm as any
+  vm.toggleSelection('ride')
+  await nextTick()
+  await click('Merge 1 groups')
+  expect(wrapper.text()).toContain('ride')
+  expect(wrapper.text()).toContain('run')
+  await click('Merge 1 groups')
+  expect(fetchMock.mock.lastCall![1].body.targetBestWorkoutIds).toEqual(['run'])
 })

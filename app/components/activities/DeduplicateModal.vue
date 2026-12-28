@@ -3,7 +3,8 @@
     v-model:open="isOpen"
     :title="t('dedup_title')"
     :ui="{ content: 'sm:max-w-2xl' }"
-    :prevent-close="isLoading"
+    :dismissible="!submitting"
+    :close="!submitting"
     :description="t('dedup_desc')"
   >
     <template #body>
@@ -418,8 +419,10 @@
   const currentTaskId = ref<string | null>(null)
   const selectedGroups = ref<Set<string>>(new Set())
 
-  // Computed property for loading state to prevent closing
-  const isLoading = computed(() => state.value === 'scanning' || state.value === 'processing')
+  // Once queued, a long-running scan or merge can continue in the background.
+  const submitting = computed(
+    () => !currentTaskId.value && (state.value === 'scanning' || state.value === 'processing')
+  )
 
   const allSelected = computed({
     get: () =>
@@ -565,12 +568,12 @@
         // Watcher will handle the rest
       }
     } catch (err) {
-      handleError(t.value('dedup_start_failed'))
+      handleError(t.value('dedup_start_failed'), 'review')
     }
   }
 
-  function handleError(msg: string) {
-    state.value = 'idle' // Reset
+  function handleError(msg: string, nextState: DedupeState = 'idle') {
+    state.value = nextState
     const toast = useToast()
     toast.add({
       title: t.value('dedup_error'),
