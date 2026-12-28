@@ -164,3 +164,31 @@ it.each([
 ] as const)('turns a load of %s from %s to %s into %s', (load, from, to, expected) => {
   expect(convertStrengthLoad(load, from, to)).toBe(expected)
 })
+
+it.each(['custom', 'step'])('reuses the id after a lost %s exercise response', async (kind) => {
+  const wrapper = await mountSuspended(StrengthExercisesEditor, {
+    shallow: true,
+    props: { blocks: [], exercises: [] } as any
+  })
+  const vm = wrapper.vm as any
+  const send = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ id: 'squat', title: 'Squat' })
+  const previousFetch = globalThis.$fetch
+  vi.stubGlobal('$fetch', send)
+  try {
+    vm.customExerciseForm.title = 'Squat'
+    const step = { id: 's', name: 'Squat', setRows: [{ id: 'one', index: 1, value: '5' }] }
+    const save = () => (kind === 'custom' ? vm.createCustomExercise() : vm.saveStepToLibrary(step))
+    await save()
+    await save()
+    expect(send).toHaveBeenCalledTimes(2)
+    const [first, retry] = send.mock.calls.map(([, request]) => request.body.creationId)
+    expect(first).toBeTruthy()
+    expect(retry).toBe(first)
+  } finally {
+    vi.stubGlobal('$fetch', previousFetch)
+    wrapper.unmount()
+  }
+})
