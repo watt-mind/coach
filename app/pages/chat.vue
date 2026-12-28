@@ -1338,6 +1338,25 @@
     }
   }
 
+  /** The list shows the last message of a room and the latest room first, as the server sorts it. */
+  function updateRoomPreview(roomId: string, messages: any[]) {
+    // An answer that has no text yet comes as a single space
+    const last = messages.findLast((message) => message.content?.trim() && message.createdAt)
+    const room = rooms.value.find((entry) => entry.roomId === roomId)
+    if (!last || !room) return
+    const index = Math.max(room.index ?? 0, new Date(last.createdAt).getTime())
+    if (room.lastMessage?.content === last.content && room.index === index) return
+
+    const updated = {
+      ...room,
+      index,
+      lastMessage: { ...room.lastMessage, content: last.content, senderId: last.metadata?.senderId }
+    }
+    rooms.value = rooms.value
+      .map((entry) => (entry === room ? updated : entry))
+      .sort((a, b) => (b.index ?? 0) - (a.index ?? 0))
+  }
+
   async function loadMessages(roomId: string, options?: { silent?: boolean }) {
     if (!chatPageActive) return
     const silent = options?.silent ?? false
@@ -1358,6 +1377,8 @@
       const loadedMessages = (await ($fetch as any)(`/api/chat/messages?roomId=${roomId}`)) as any[]
 
       if (!chatPageActive || roomId !== currentRoomId.value) return
+
+      updateRoomPreview(roomId, loadedMessages)
 
       // Transform DB messages to AI SDK format (UIMessage)
       const transformedMessages = loadedMessages.map((msg) => ({

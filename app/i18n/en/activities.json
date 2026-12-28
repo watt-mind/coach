@@ -161,6 +161,7 @@
   "page_week_number": "Week {week}",
   "page_drop_workout": "Drop workout here",
   "page_empty_month": "No activities found for this month",
+  "page_empty_search": "No activities match this search",
   "page_commute": "Commute",
   "page_cancel": "Cancel",
   "page_merge_title": "Merge workouts?",

@@ -738,11 +738,17 @@ describe('the goal of an imported race (CW-1451)', () => {
     expect(updateIntervalsEvent).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps a deadline without its race, which the athlete can have entered (CW-1462)', async () => {
+  it.each([
+    ['follows the next race when it was the day of the deleted one', OLD, NEW],
+    ['stays when the athlete chose another day', '2027-12-31', '2027-12-31']
+  ])('has a deadline that %s (CW-1462, CW-1516)', async (_name, deadline, kept) => {
     const goal = await prisma.goal.findFirstOrThrow({ where: { userId } })
+    await prisma.goal.update({ where: { id: goal.id }, data: { targetDate: day(deadline) } })
     await deleteEventForUser(userId, await race())
     vi.mocked(createIntervalsEvent).mockResolvedValue({ id: 456 } as any)
     await createEventForUser(userId, { title: 'Next', date: day(NEW), goalIds: [goal.id] })
-    expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).targetDate).toEqual(day(OLD))
+    expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).targetDate).toEqual(
+      day(kept)
+    )
   })
 })

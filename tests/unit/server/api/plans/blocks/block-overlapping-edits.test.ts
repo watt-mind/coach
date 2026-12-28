@@ -37,6 +37,9 @@ vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
 }))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
@@ -142,7 +145,14 @@ describe('overlapping block edits', () => {
     blockChangesWhileWaiting(block(2), block(4))
     await remove()
     expect(calls.slice(0, 3)).toEqual(['user', 'lock', 'read'])
-    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -28, expect.any(Date), tx)
+    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+      'plan-a',
+      1,
+      -28,
+      expect.any(Date),
+      tx,
+      []
+    )
   })
 
   it.each([

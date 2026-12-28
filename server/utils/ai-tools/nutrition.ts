@@ -1523,7 +1523,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   export_grocery_list: tool({
     description:
-      'Return an aggregated grocery list from planned meals for the selected date range.',
+      'Return an aggregated grocery list from planned meals for the selected date range. `quantity` is the sum of the numeric amounts; `writtenQuantities` lists amounts written as words, which are needed in addition.',
     inputSchema: z.object({
       start_date: z.string().describe('Start date in ISO format (YYYY-MM-DD)'),
       end_date: z.string().describe('End date in ISO format (YYYY-MM-DD)')

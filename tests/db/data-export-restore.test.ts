@@ -216,7 +216,8 @@ async function fillAccount() {
       id: 'export-duplicate',
       externalId: 'w2',
       isDuplicate: true,
-      duplicateOf: 'export-workout'
+      duplicateOf: 'export-workout',
+      streamsV2: { create: { extrasMeta: { sessionSummary: { sport: 'running' } } } }
     }
   })
   await prisma.reportTemplate.create({
@@ -325,7 +326,10 @@ it('exports neither secrets nor what other people wrote', async () => {
 it('replaces an account with its export, more than once, and leaves others alone', async () => {
   const archive = await read()
   const others = await rowsOfOthers()
-  expect(archive.activities.workouts[0].streams.watts).toEqual([100, 110, 120])
+  const [duplicate, primary] = archive.activities.workouts
+  expect(primary.streams.watts).toEqual([100, 110, 120])
+  // Without it, a later upload could not tell this recording from one of another sport.
+  expect(duplicate.streams.extrasMeta).toEqual({ sessionSummary: { sport: 'running' } })
 
   for (let i = 0; i < 2; i++) {
     await prisma.workout.create({

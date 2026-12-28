@@ -318,6 +318,12 @@ export interface FindManyByWorkoutIdsOptions {
   throwOnFailure?: boolean
 
   /**
+   * Also return a row without any samples when it has `extrasMeta`, which names the sport of the
+   * recording. Only for bulk reads of every column.
+   */
+  includeMetadataOnly?: boolean
+
+  /**
    * Reads through this transaction. Only for `fields: []`. A failed query aborts the transaction, so
    * use it with `throwOnFailure`.
    */
@@ -966,11 +972,17 @@ export const workoutStreamRepository = {
     const v2Records = v2Chunks.flat()
 
     const missingIds: string[] = []
+    const metadataOnly = new Map<string, NormalizedStream>()
+    const keepMetadata = (stream: NormalizedStream) => {
+      if (!options?.includeMetadataOnly || stream.extrasMeta == null) return
+      if (!metadataOnly.has(stream.workoutId)) metadataOnly.set(stream.workoutId, stream)
+    }
     for (const normalized of v2Records) {
       const id = normalized.workoutId
       if (hasUsableStreamData(normalized)) {
         result.set(id, normalized)
       } else {
+        keepMetadata(normalized)
         missingIds.push(id)
       }
     }
@@ -999,9 +1011,12 @@ export const workoutStreamRepository = {
         const normalized = toNormalizedFromV1(r)
         if (hasUsableStreamData(normalized)) {
           result.set(r.workoutId, normalized)
+        } else {
+          keepMetadata(normalized)
         }
       }
     }
+    for (const [id, stream] of metadataOnly) if (!result.has(id)) result.set(id, stream)
 
     return result
   },

@@ -73,8 +73,10 @@ vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
+  CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
   nutritionRepository: {
     getByDate: vi.fn(),
+    saveWithVersionCheck: vi.fn(),
     upsert: vi.fn(),
     create: vi.fn(),
     update: vi.fn()
@@ -1690,7 +1692,7 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     ;(prisma as any).workout = { findMany: vi.fn().mockResolvedValue([]) }
     ;(nutritionRepository as any).getForUser = vi.fn().mockResolvedValue([])
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
-    vi.mocked(nutritionRepository.upsert).mockClear()
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockClear()
     lock.take.mockClear()
     lock.release.mockClear()
     vi.mocked(getUserNutritionSettings).mockResolvedValue({} as any)
@@ -1710,7 +1712,7 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     await metabolicService.calculateFuelingPlansForRange('user-123', day, day, { persist: true })
 
     const saved = vi
-      .mocked(nutritionRepository.upsert)
+      .mocked(nutritionRepository.saveWithVersionCheck)
       .mock.calls.map((call) => (call[3] as any).fuelingPlan.windows[0])
     expect(saved).toHaveLength(2)
     for (const window of saved) {
@@ -1719,7 +1721,7 @@ describe('saved meals on recalculated days (CW-1277)', () => {
 
     // Each held the lock from its first read of the calendar until its plan was stored
     const reads = vi.mocked(prisma.plannedWorkout.findMany).mock.invocationCallOrder
-    const writes = vi.mocked(nutritionRepository.upsert).mock.invocationCallOrder
+    const writes = vi.mocked(nutritionRepository.saveWithVersionCheck).mock.invocationCallOrder
     const locks = lock.take.mock.invocationCallOrder
     const releases = lock.release.mock.invocationCallOrder
     expect(lock.take.mock.calls.map(([key]) => key)).toEqual(Array(2).fill('fueling-plan:user-123'))
@@ -1736,6 +1738,6 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     lock.take.mockRejectedValueOnce(new Error('busy'))
     await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: true })
-    expect(nutritionRepository.upsert).toHaveBeenCalledTimes(3)
+    expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledTimes(3)
   })
 })

@@ -66,6 +66,38 @@
       </template>
     </UModal>
 
+    <!-- Week Off Modal -->
+    <UModal
+      v-model:open="showWeekOffModal"
+      :title="t('dashboard_week_off_title')"
+      :description="t('dashboard_week_off_description')"
+    >
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="
+              () => {
+                showWeekOffModal = false
+              }
+            "
+            >{{ t('dashboard_cancel') }}</UButton
+          >
+          <UButton
+            color="error"
+            :loading="savingWeekOff"
+            @click="
+              () => {
+                void confirmWeekOff()
+              }
+            "
+            >{{ t('dashboard_week_off_confirm') }}</UButton
+          >
+        </div>
+      </template>
+    </UModal>
+
     <!-- Save Template Modal -->
     <UModal
       v-model:open="showSaveTemplateModal"
@@ -418,6 +450,8 @@
   const showSaveTemplateModal = ref(false)
   const showTimelineEditor = ref(false)
   const showAbandonModal = ref(false)
+  const showWeekOffModal = ref(false)
+  const savingWeekOff = ref(false)
   const showAIPlanModal = ref(false)
   const showOverview = ref(false)
   const templateName = ref('')
@@ -530,11 +564,44 @@
     const hours = parseTarget(value)
     if (!selectedWeek.value || hours === null) return
 
+    const minutes = Math.round(hours * 60)
+    if (minutes === 0 && hasOpenGeneratedWorkouts(selectedWeek.value)) {
+      // Closed, so that the field shows the stored hours again after a cancellation.
+      showWeekTargets.value = false
+      showWeekOffModal.value = true
+      return
+    }
+    await saveWeekVolume(minutes)
+  }
+
+  /** Whether a week off would remove workouts, see `saveWeekOff` on the server. */
+  function hasOpenGeneratedWorkouts(week: any) {
+    const today = getUserLocalDate().getTime()
+    return (week.workouts || []).some(
+      (w: any) =>
+        w.managedBy !== 'USER' &&
+        !w.completed &&
+        !['COMPLETED', 'SKIPPED'].includes(w.completionStatus) &&
+        !w.completedWorkouts?.length &&
+        new Date(w.date).getTime() >= today
+    )
+  }
+
+  async function confirmWeekOff() {
+    savingWeekOff.value = true
+    await saveWeekVolume(0)
+    savingWeekOff.value = false
+    showWeekOffModal.value = false
+  }
+
+  async function saveWeekVolume(minutes: number) {
+    if (!selectedWeek.value) return
+
     try {
       await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
         method: 'PATCH',
 
-        body: { volumeTargetMinutes: Math.round(hours * 60) }
+        body: { volumeTargetMinutes: minutes }
       })
 
       emit('refresh')
@@ -611,9 +678,7 @@
 
           endDate: week.endDate,
 
-          independentOnly: true,
-
-          limit: 50
+          independentOnly: true
         }
       })
 
@@ -798,40 +863,55 @@
     { statuses: GENERATION_FAILURE_STATUSES }
   )
 
-  onTaskFailed('generate-training-block', async () => {
-    emit('refresh')
-    generatingWorkouts.value = false
-    generatingBlockId.value = null
-    toast.add({
-      title: t.value('dashboard_block_failed'),
-      description: t.value('dashboard_block_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-training-block',
+    async (run) => {
+      emit('refresh')
+      generatingWorkouts.value = false
+      generatingBlockId.value = null
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_block_failed'),
+        description: t.value('dashboard_block_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('adapt-training-plan', async (run) => {
-    emit('refresh')
-    adapting.value = null
-    toast.add({
-      title: t.value('dashboard_adapt_failed'),
-      description: run.error?.message || t.value('dashboard_adapt_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'adapt-training-plan',
+    async (run) => {
+      emit('refresh')
+      adapting.value = null
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_adapt_failed'),
+        description: run.error?.message || t.value('dashboard_adapt_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('generate-weekly-plan', async (run) => {
-    emit('refresh')
-    void fetchIndependentWorkouts()
-    generatingWorkouts.value = false
-    toast.add({
-      title: t.value('dashboard_plan_failed'),
-      description: run.error?.message || t.value('dashboard_plan_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-weekly-plan',
+    async (run) => {
+      emit('refresh')
+      void fetchIndependentWorkouts()
+      generatingWorkouts.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_plan_failed'),
+        description: run.error?.message || t.value('dashboard_plan_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   onTaskCompleted('adapt-training-plan', async (run) => {
     emit('refresh')
@@ -856,7 +936,8 @@
 
     generatingWorkouts.value = false
 
-    if (run.resultUnknown) return
+    // The run of a later request reports the week that the athlete sees.
+    if (run.resultUnknown || run.output?.reason === 'SUPERSEDED') return
 
     if (run.output?.skipped) {
       showNothingGenerated()
@@ -1300,13 +1381,15 @@
     }
   }
 
-  /** The sessions whose row offers to generate steps, without the skipped ones. */
+  /** The sessions that still need steps, without the skipped and the completed ones. */
   function canGenerateStructure(w: any) {
     return (
       !w.structuredWorkout &&
       w.type !== 'Rest' &&
       w.type !== 'Active Recovery' &&
-      w.completionStatus !== 'SKIPPED'
+      w.completionStatus !== 'SKIPPED' &&
+      !w.completed &&
+      w.completionStatus !== 'COMPLETED'
     )
   }
 

@@ -1,5 +1,6 @@
 import { publicPlansQuerySchema } from '../../../utils/public-plans'
 import { buildPublicPlanSummary } from '../../../utils/public-plan-response'
+import { containsText } from '../../../../shared/text-filter'
 
 export default defineEventHandler(async (event) => {
   const query = await getValidatedQuery(event, publicPlansQuerySchema.parse)
@@ -21,10 +22,10 @@ export default defineEventHandler(async (event) => {
     where.AND = [
       {
         OR: [
-          { name: { contains: query.q, mode: 'insensitive' } },
-          { publicHeadline: { contains: query.q, mode: 'insensitive' } },
-          { publicDescription: { contains: query.q, mode: 'insensitive' } },
-          { goalLabel: { contains: query.q, mode: 'insensitive' } }
+          { name: containsText(query.q) },
+          { publicHeadline: containsText(query.q) },
+          { publicDescription: containsText(query.q) },
+          { goalLabel: containsText(query.q) }
         ]
       }
     ]

@@ -65,7 +65,8 @@ export default defineEventHandler(async (event) => {
     {
       userId,
       startDate,
-      daysToPlan
+      daysToPlan,
+      requestedAt: new Date().toISOString()
     },
     {
       concurrencyKey: userId,

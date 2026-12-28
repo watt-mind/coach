@@ -83,7 +83,12 @@
           </UFormField>
 
           <UFormField :label="t('editor_duration_weeks')">
-            <UInputNumber v-model="block.durationWeeks" :min="1" :max="12" class="w-full" />
+            <UInputNumber
+              v-model="block.durationWeeks"
+              :min="1"
+              :max="maxWeeks(block.id)"
+              class="w-full"
+            />
           </UFormField>
         </div>
 
@@ -162,6 +167,10 @@
     : undefined
   const saving = ref(false)
 
+  /** 12 weeks, or the length of a block that an older release made longer. */
+  const maxWeeks = (blockId: string) =>
+    Math.max(12, props.blocks.find(({ id }) => id === blockId)?.durationWeeks ?? 0)
+
   const typeOptions = computed(() =>
     TRAINING_BLOCK_TYPES.map((type) => ({
       value: type.value,
@@ -236,7 +245,7 @@
   async function saveChanges() {
     saving.value = true
     try {
-      await $fetch<any, string & {}>(`/api/plans/${props.planId}/replan-structure`, {
+      const answer = await $fetch<any, string & {}>(`/api/plans/${props.planId}/replan-structure`, {
         method: 'POST',
         body: {
           blocks: localBlocks.value.map((b: any, idx: number) => ({
@@ -247,7 +256,13 @@
         }
       })
 
-      toast.add({ title: t.value('editor_structure_updated'), color: 'success' })
+      toast.add({
+        title: t.value('editor_structure_updated'),
+        ...(answer?.workoutsNotMoved && {
+          description: t.value('editor_workouts_not_moved', { count: answer.workoutsNotMoved })
+        }),
+        color: 'success'
+      })
       emit('save')
     } catch (error: any) {
       toast.add({

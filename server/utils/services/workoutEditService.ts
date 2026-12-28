@@ -17,6 +17,7 @@ import {
 import { publishLinkEvents, unlinkMovedWorkout } from '../planned-workout-linking'
 import { changedWorkoutFields, hasEditedTss, isLoadPending, PENDING_LOAD } from '../workout-edits'
 import { isFutureWorkoutDay, workoutValueError } from '../workout-values'
+import { replacesAnalyzedNote } from '../../../shared/analysis-status'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
@@ -325,10 +326,11 @@ async function applyEdit(
     'rpe',
     'feel'
   ].some((f) => editedFields.includes(f))
+  const isNoteEdited = extra.notes !== undefined
   let isComparisonDiscarded = false
   let isAnalysisChecked = false
   const updateTogether =
-    isRecordEdited || isResultInput || isLoadCleared || merge
+    isRecordEdited || isResultInput || isLoadCleared || isNoteEdited || merge
       ? async (updated: Workout, tx: Prisma.TransactionClient) => {
           if (merge) {
             const data = merge(updated)
@@ -354,6 +356,15 @@ async function applyEdit(
             )
             if (isOutdated) updated.aiAnalysisStatus = 'OUTDATED'
             isAnalysisChecked = true
+          } else if (
+            isNoteEdited &&
+            // An analysis can have finished since the workout was read
+            replacesAnalyzedNote({ ...workout, aiAnalyzedAt: updated.aiAnalyzedAt }, updated.notes)
+          ) {
+            // A run that is still working compares the note itself
+            if (await workoutRepository.markAnalysisOutdated(workout.id, ['COMPLETED'], tx)) {
+              updated.aiAnalysisStatus = 'OUTDATED'
+            }
           }
         }
       : undefined

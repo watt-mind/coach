@@ -239,6 +239,7 @@
   "plan_ended_generate": "このプランは終了したため、ワークアウトを生成できません。",
   "plan_adapt_unavailable": "このプラン調整はまだ利用できません。プランは変更されていません。",
   "plan_move_past": "この変更では、今後のワークアウトが過去の日付に移動してしまいます。",
+  "plan_already_over": "このプランはすでに終了していることになります。より遅い開始日を選んでください。",
   "recommendation_accepted": "このおすすめはすでに適用されています。",
   "recommendation_no_changes": "提案された変更はありません。",
   "recommendation_threshold_changed": "このおすすめの作成後に閾値が変更されたため、現在の値をそのまま残しました。",

@@ -3,6 +3,7 @@ import type { Workout } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { noteText } from '../../../shared/analysis-status'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
@@ -185,7 +186,10 @@ export default defineEventHandler(async (event) => {
           rpe: storedRpe,
           sessionRpe: getSessionRpe(storedRpe, durationSec)
         }),
-        ...(notes !== saved.notes && { notes, notesUpdatedAt: new Date() })
+        ...(notes !== saved.notes && {
+          notes,
+          ...(noteText(notes) !== noteText(saved.notes) && { notesUpdatedAt: new Date() })
+        })
       },
       undefined,
       { isLoadEntered: tss !== null }

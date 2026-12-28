@@ -6,6 +6,7 @@ import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
 import { isIntervalsEventId } from '../../../utils/intervals'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { NOT_TEMPLATE_WHERE } from '../../../utils/planned-sessions'
 import { HIDDEN_RACE } from '../../../utils/hidden-race'
 import { eventLastDay } from '../../../../shared/event-dates'
 import {
@@ -17,6 +18,7 @@ import { resetAnalysesOfNotes } from '../../../utils/services/wellnessEventServi
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
+import { containsText } from '../../../../shared/text-filter'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -48,7 +50,7 @@ export function isIntervalsPlannedExternalId(externalId: string): boolean {
 }
 
 function buildTitleFilter(keyword: string | undefined) {
-  return keyword ? { contains: keyword, mode: 'insensitive' as const } : undefined
+  return keyword ? containsText(keyword) : undefined
 }
 
 export function buildPlannedWorkoutBaseWhere(
@@ -63,8 +65,7 @@ export function buildPlannedWorkoutBaseWhere(
       gte: start,
       lte: end
     },
-    // Saved plan templates store their workouts with placeholder dates in January 1970
-    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }]
+    ...NOT_TEMPLATE_WHERE
   }
   const title = buildTitleFilter(keyword)
   if (title) {

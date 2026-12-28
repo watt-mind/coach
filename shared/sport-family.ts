@@ -1,5 +1,6 @@
 import { adaptiveSport } from './adaptive-sports'
 import { sportProfileTypes } from './ski-types'
+import { containsText } from './text-filter'
 
 export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
 
@@ -62,7 +63,7 @@ const FAMILY_SEARCH_WORDS: Partial<Record<SportFamily, string[]>> = {
 }
 
 const containsWord = (word: string) => ({
-  type: { contains: word, mode: 'insensitive' as const }
+  type: containsText(word)
 })
 
 /** The Prisma filter for a sport that someone asks for in words, to add to the `AND` of a query. */

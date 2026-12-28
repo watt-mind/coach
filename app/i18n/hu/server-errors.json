@@ -239,6 +239,7 @@
   "plan_ended_generate": "A terv véget ért, nem generálhatók hozzá edzések.",
   "plan_adapt_unavailable": "Ez a tervmódosítás még nem érhető el. A terved nem változott.",
   "plan_move_past": "Ezzel a módosítással közelgő edzések kerülnének a múltba.",
+  "plan_already_over": "Ez a terv már véget ért volna. Válassz későbbi kezdőnapot.",
   "recommendation_accepted": "Az ajánlást már elfogadtad.",
   "recommendation_no_changes": "Nincs javasolt módosítás.",
   "recommendation_threshold_changed": "Ez a küszöbérték az ajánlás létrejötte óta megváltozott, ezért a jelenlegi értéked maradt meg.",

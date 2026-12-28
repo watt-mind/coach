@@ -142,6 +142,26 @@ describe('FoodSearchModal request ordering', () => {
     expect(vm.loading).toBe(false)
   })
 
+  it('offers nothing found for another input', async () => {
+    const { vm } = await mountModal()
+    await search(vm, 'banana')
+    requests[0]!.resolve({ items: [food('Banana', 90)] })
+    await flushPromises()
+
+    vm.searchQuery = 'bananas'
+    await nextTick()
+    expect(vm.selectedItem).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(300)
+    requests[1]!.resolve({ items: [food('Banana', 90)] })
+    await flushPromises()
+    vm.searchMode = 'barcode'
+    await nextTick()
+
+    expect(vm.items).toEqual([])
+    expect(vm.selectedItem).toBeNull()
+  })
+
   it('does not let a keyword search overwrite a newer barcode lookup', async () => {
     const { vm } = await mountModal()
 

@@ -37,3 +37,11 @@ it.each([
   expect(repository.markAnalysisOutdated).toHaveBeenCalledTimes(calls)
   if (calls) expect(repository.markAnalysisOutdated).toHaveBeenCalledWith('n1', ['COMPLETED'])
 })
+
+it.each([
+  ['Stomach upset', false],
+  ['Skipped lunch', true]
+])('dates the note anew only when its text changes: %s', async (notes, isDated) => {
+  await (handler as any)({ body: { notes } })
+  expect('notesUpdatedAt' in repository.update.mock.calls[0]![1]).toBe(isDated)
+})

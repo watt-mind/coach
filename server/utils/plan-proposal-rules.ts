@@ -197,34 +197,37 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
   const { today, planSessions, plannedDays, trainedDays, hardDays, eventDays } = inputs
   // Without any workout the sync may have stopped, so nothing says that the session was missed.
   if (![0, 1, 2, 3, 4, 5, 6, 7].some((days) => trainedDays.has(day(plus(today, -days))))) return []
-  const [missed] = planSessions
+  const candidates = planSessions
     .filter(
       (session) =>
         session.date < today &&
         session.date >= plus(today, -MISSED_WITHIN_DAYS) &&
+        // It only moves within its own week.
+        session.weekEnd >= today &&
         inputs.missedIds.has(session.id) &&
         isKeySession(session) &&
         !isRace(session)
     )
     .sort((a, b) => (b.tss ?? 0) - (a.tss ?? 0))
   // Nobody who was ill or away is asked to catch up.
-  if (!missed || [...inputs.unwellDays].some((date) => date <= day(today)) || inputs.isAway)
-    return []
+  if ([...inputs.unwellDays].some((date) => date <= day(today)) || inputs.isAway) return []
 
   const isTaken = (date: Date) => plannedDays.has(day(date)) || trainedDays.has(day(date))
-  for (let offset = 0; offset <= MOVE_WITHIN_DAYS; offset++) {
-    const target = plus(today, offset)
-    // In its own week, so that the week gets no harder than planned
-    if (target > missed.weekEnd) break
-    if (isTaken(target) || inputs.blockedDays.has(day(target))) continue
-    if ([-1, 1].some((days) => hardDays.has(day(plus(target, days))))) continue
-    if ([-2, -1, 0, 1, 2].some((days) => eventDays.has(day(plus(target, days))))) continue
-    // A day without training stays in the days around it
-    if ([-3, -2, -1, 1, 2, 3].every((days) => isTaken(plus(target, days)))) continue
-    const startTime = inputs.findStart(missed, target)
-    if (startTime === undefined) continue
-    const times = startTime !== missed.startTime && { startTime, fromTime: missed.startTime }
-    return [{ ...describe(missed), action: 'MOVE', to: day(target), ...times }]
+  for (const missed of candidates) {
+    for (let offset = 0; offset <= MOVE_WITHIN_DAYS; offset++) {
+      const target = plus(today, offset)
+      // In its own week, so that the week gets no harder than planned
+      if (target > missed.weekEnd) break
+      if (isTaken(target) || inputs.blockedDays.has(day(target))) continue
+      if ([-1, 1].some((days) => hardDays.has(day(plus(target, days))))) continue
+      if ([-2, -1, 0, 1, 2].some((days) => eventDays.has(day(plus(target, days))))) continue
+      // A day without training stays in the days around it
+      if ([-3, -2, -1, 1, 2, 3].every((days) => isTaken(plus(target, days)))) continue
+      const startTime = inputs.findStart(missed, target)
+      if (startTime === undefined) continue
+      const times = startTime !== missed.startTime && { startTime, fromTime: missed.startTime }
+      return [{ ...describe(missed), action: 'MOVE', to: day(target), ...times }]
+    }
   }
   return []
 }

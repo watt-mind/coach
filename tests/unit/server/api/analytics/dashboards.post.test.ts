@@ -83,6 +83,42 @@ describe('POST /api/analytics/dashboards', () => {
     ])
   })
 
+  it('refuses charts made from an older version, and only those', async () => {
+    const updatedAt = new Date('2026-12-27T08:00:00.123Z')
+    const older = '2026-12-27T07:00:00.000Z'
+    mocks.findFirst.mockResolvedValue({ id, layout: [{ id: 'w1' }], updatedAt })
+
+    mocks.body.mockResolvedValue({ id, layout: [], updatedAt: older })
+    await expect(handler({})).rejects.toMatchObject({
+      statusCode: 409,
+      data: { code: 'DASHBOARD_CHANGED' }
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+
+    for (const body of [
+      { layout: [], updatedAt: updatedAt.toISOString() },
+      // A client that knows no versions
+      { layout: [] },
+      { dateRange: range, updatedAt: older }
+    ]) {
+      mocks.update.mockClear()
+      mocks.body.mockResolvedValue({ id, ...body })
+      await handler({})
+      expect(mocks.update).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('adds a pinned chart to the charts that are stored', async () => {
+    mocks.findFirst.mockResolvedValue({ id, layout: [{ id: 'w1' }] })
+    mocks.body.mockResolvedValue({ id, addWidgets: [{ id: 'w2' }] })
+    await handler({})
+
+    expect(mocks.update.mock.calls[0]![0].data.layout.slice(1)).toEqual([
+      { id: 'w1' },
+      { id: 'w2' }
+    ])
+  })
+
   it('does not create a dashboard without a name', async () => {
     mocks.body.mockResolvedValue({ layout: [] })
 

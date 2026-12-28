@@ -213,8 +213,8 @@
         <UiEmptyState
           v-else-if="filteredExercises.length === 0"
           icon="i-ph-barbell-bold"
-          :title="searchQuery ? t('exercises_empty_search') : t('exercises_empty')"
-          :description="searchQuery ? t('exercises_empty_search_desc') : t('exercises_empty_desc')"
+          :title="isFiltered ? t('exercises_empty_search') : t('exercises_empty')"
+          :description="isFiltered ? t('exercises_empty_search_desc') : t('exercises_empty_desc')"
         >
           <UButton
             @click="
@@ -1320,6 +1320,7 @@
 
   const form = reactive<EditableLibraryExercise>(createEmptyForm())
 
+  const isFiltered = computed(() => Boolean(searchQuery.value) || activeFilterCount.value > 0)
   const exerciseItems = computed(() => (Array.isArray(exercises.value) ? exercises.value : []))
 
   const filteredExercises = computed(() => {

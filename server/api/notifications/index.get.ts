@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const [notifications, total] = await Promise.all([
     prisma.userNotification.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip
     }),

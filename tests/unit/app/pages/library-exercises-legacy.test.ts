@@ -16,6 +16,17 @@ vi.mock('@tolgee/vue', async () => {
 })
 
 describe('strength exercise library', () => {
+  it('counts a filter as a search when nothing matches', async () => {
+    const page = await mountSuspended(ExercisesPage, {
+      shallow: true,
+      global: { mocks: { $t: (key: string) => key } }
+    })
+    const vm = page.vm as any
+    expect(vm.isFiltered).toBe(false)
+    vm.selectedPattern = 'hinge'
+    expect(vm.isFiltered).toBe(true)
+  })
+
   it('edits an exercise from before set rows with its prescription', async () => {
     const page = await mountSuspended(ExercisesPage, {
       shallow: true,

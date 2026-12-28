@@ -1173,22 +1173,37 @@ export async function writeCanonicalPlannedWorkoutStructure(
       tss: true,
       workIntensity: true,
       rawJson: true,
-      syncStatus: true
+      syncStatus: true,
+      completed: true,
+      completionStatus: true,
+      completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
     }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   const loadMode = options.handSetLoad ?? 'keep'
-  if (options.messagesOnly) {
+  // Once a session is done, what was planned is what the activity is compared with.
+  const keepsTotals =
+    options.messagesOnly ||
+    (options.source === 'AI_GENERATION' &&
+      Boolean(
+        previous?.completed ||
+        previous?.completionStatus === 'COMPLETED' ||
+        previous?.completedWorkouts?.length
+      ))
+  if (keepsTotals) {
     for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
       data[field] = undefined
     }
-    // Left out when nothing was published, as a first publication may just be under way.
-    data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
+    // The kept load comes from the earlier rating.
     const { loadRating: _new, ...structure } = canonical as Record<string, unknown>
     const { loadRating } = (previous?.structuredWorkout ?? {}) as Record<string, unknown>
     data.structuredWorkout = loadRating ? { ...structure, loadRating } : structure
+  }
+  if (options.messagesOnly) {
+    // Left out when nothing was published, as a first publication may just be under way.
+    data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
     if (isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout)) {
       data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
     }
@@ -1219,11 +1234,7 @@ export async function writeCanonicalPlannedWorkoutStructure(
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (
-    metrics.partialDistance &&
-    !options.messagesOnly &&
-    options.extra?.distanceMeters === undefined
-  ) {
+  if (metrics.partialDistance && !keepsTotals && options.extra?.distanceMeters === undefined) {
     // Keep the part of the swim or row that only the session total accounts for.
     const before = explicitMeters(previous?.structuredWorkout, previous?.type)
     const after = explicitMeters(canonical, options.workoutType)
@@ -1233,7 +1244,7 @@ export async function writeCanonicalPlannedWorkoutStructure(
     } else if (stored > 0) {
       data.distanceMeters = stored < after ? after : undefined
     }
-  } else if (!metrics.distanceMeters && !metrics.partialDistance && !options.messagesOnly) {
+  } else if (!metrics.distanceMeters && !metrics.partialDistance && !keepsTotals) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||

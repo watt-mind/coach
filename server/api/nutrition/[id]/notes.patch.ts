@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
-import { replacesAnalyzedNote } from '../../../../shared/analysis-status'
+import { noteText, replacesAnalyzedNote } from '../../../../shared/analysis-status'
 import { parseCalendarDate } from '../../../utils/date'
 import { nutritionRepository } from '../../../utils/repositories/nutritionRepository'
 
@@ -115,8 +115,9 @@ export default defineEventHandler(async (event) => {
   }
 
   let updatedNutrition = await nutritionRepository.update(nutrition.id, {
-    notes: notes,
-    notesUpdatedAt: new Date()
+    notes,
+    // Saving the same note again must not date it after the analysis that has read it
+    ...(noteText(nutrition.notes) === noteText(notes) ? {} : { notesUpdatedAt: new Date() })
   })
 
   // An analysis can have finished since the entry was read

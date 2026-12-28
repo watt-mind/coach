@@ -18,6 +18,9 @@ vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
 }))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
@@ -128,7 +131,14 @@ it('deletes a matching owned block and shifts/reorders subsequent blocks of its 
   const handler = await handlers.DELETE()
   await expect(handler(request())).resolves.toEqual({ success: true })
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, expect.any(Date), prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+    'plan-a',
+    1,
+    -14,
+    expect.any(Date),
+    prisma,
+    []
+  )
   expect(trainingBlockRepository.updateMany).toHaveBeenCalledExactlyOnceWith(
     { trainingPlanId: 'plan-a', order: { gt: 1 } },
     { order: { decrement: 1 } },
@@ -147,7 +157,14 @@ it('shrinks a matching owned block and updates its schedule', async () => {
   const handler = await handlers.PATCH()
   await handler(request())
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, expect.any(Date), prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+    'plan-a',
+    1,
+    -7,
+    expect.any(Date),
+    prisma,
+    []
+  )
   expect(trainingWeekRepository.deleteMany).toHaveBeenCalledExactlyOnceWith(
     { id: { in: ['week-2'] } },
     prisma

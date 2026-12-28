@@ -251,6 +251,34 @@ describe('findManyByWorkoutIds', () => {
   })
 })
 
+describe('findManyByWorkoutIds includeMetadataOnly', () => {
+  const extrasMeta = { sessionSummary: { sport: 'running' } }
+  const noSamples = { time: [], heartrate: [], watts: [], velocity: [], lat: [], lng: [] }
+
+  it('returns rows of both tables without samples only when asked', async () => {
+    db.workoutStreamV2.findMany.mockResolvedValue([
+      repairedRow('v2', { ...noSamples, extrasMeta }),
+      repairedRow('both', { ...noSamples, extrasMeta }),
+      repairedRow('empty', { ...noSamples, extrasMeta: null })
+    ])
+    db.workoutStream.findMany.mockResolvedValue([
+      { workoutId: 'v1', time: null, extrasMeta },
+      { workoutId: 'both', time: [0, 1], extrasMeta: null }
+    ])
+    const ids = ['v2', 'both', 'empty', 'v1']
+
+    const plain = await workoutStreamRepository.findManyByWorkoutIds(ids)
+    expect([...plain.keys()]).toEqual(['both'])
+
+    const all = await workoutStreamRepository.findManyByWorkoutIds(ids, {
+      includeMetadataOnly: true
+    })
+    expect([...all.keys()].sort()).toEqual(['both', 'v1', 'v2'])
+    expect(all.get('both')?.time).toEqual([0, 1])
+    expect(all.get('v2')?.extrasMeta).toEqual(extrasMeta)
+  })
+})
+
 describe('findManyByWorkoutIds baselineOnly (CW-379)', () => {
   it('selects the mandatory baseline and no optional columns', async () => {
     db.workoutStreamV2.findMany.mockResolvedValue([repairedRow('good-1')])

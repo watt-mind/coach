@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { runAnalyzeNutrition } from '../../../trigger/analyze-nutrition'
 
@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
   workouts: vi.fn(async (_args: any): Promise<object[]> => []),
   generate: vi.fn(),
-  updateAnalysis: vi.fn(async (_id: string, _from: string[], _data: unknown) => true),
+  updateAnalysis: vi.fn(async (_id: string, _from: string[], _data: unknown, _where?: any) => true),
   markOutdated: vi.fn(),
   checkQuota: vi.fn(),
   releaseUsage: vi.fn()
@@ -236,6 +236,58 @@ describe('nutrition analysis and the intake it describes', () => {
     const reset = ['n1', ['OUTDATED'], { aiAnalysisStatus: 'NOT_STARTED' }]
     const calls = mocks.updateAnalysis.mock.calls.filter(([, from]) => from[0] === 'OUTDATED')
     expect(calls).toEqual(resets ? [reset] : [])
+  })
+
+  describe('an edit right before the save', () => {
+    /** The conditional write, of which the last one finds the day changed. */
+    const editBeforeSave = (edit: () => void) => {
+      let isEdited = false
+      mocks.updateAnalysis.mockImplementation(async (_id, _from, _data, where) => {
+        if (!where) return true
+        if (!isEdited) edit()
+        isEdited = true
+        return Object.entries(where).every(([key, value]) => mocks.row[key] === value)
+      })
+    }
+    const saves = () => mocks.updateAnalysis.mock.calls.filter(([, , , where]) => where)
+
+    beforeEach(() => {
+      Object.assign(mocks.row, {
+        aiAnalysisStatus: 'PROCESSING',
+        calories: 2000,
+        caloriesGoal: 2500,
+        notes: 'Stomach upset'
+      })
+    })
+    afterEach(() => {
+      mocks.updateAnalysis.mockImplementation(async () => true)
+    })
+
+    it.each<[string, () => void]>([
+      ['the note', () => (mocks.row.notes = 'Fine again')],
+      ['a goal', () => (mocks.row.caloriesGoal = 2100)]
+    ])('that replaces %s drops the result', async (_name, edit) => {
+      editBeforeSave(edit)
+      await expect(
+        runAnalyzeNutrition({ nutritionId: 'n1', source: 'AUTOMATIC' })
+      ).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+      expect(saves()).toHaveLength(1)
+      expect(mocks.markOutdated.mock.calls).toEqual([['n1', ['PROCESSING']]])
+      expect(mocks.updateAnalysis.mock.lastCall).toEqual([
+        'n1',
+        ['OUTDATED'],
+        { aiAnalysisStatus: 'NOT_STARTED' }
+      ])
+      expect(mocks.generate).toHaveBeenCalledTimes(1)
+    })
+
+    it('that only changes the spacing keeps it', async () => {
+      editBeforeSave(() => (mocks.row.notes = 'Stomach  upset'))
+      await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.not.toHaveProperty('reason')
+      expect(saves()).toHaveLength(2)
+      expect(mocks.generate).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('the allowance', () => {

@@ -1449,7 +1449,8 @@
       const items = await ($fetch as any)('/api/library/strength-exercises', {
         query: {
           scope: props.ownerScope,
-          q: libraryQuery.value || undefined
+          q: libraryQuery.value || undefined,
+          all: true
         }
       })
       if (request === libraryRequest) libraryItems.value = items

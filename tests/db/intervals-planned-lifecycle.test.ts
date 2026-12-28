@@ -1059,6 +1059,33 @@ describe('a deletion in Intervals.icu', () => {
   })
 })
 
+it('sends an edited workout to its adopted event also when the first attempt fails', async () => {
+  const { id } = await plan()
+  const externalId = String(EVENT_ID)
+  await save({
+    externalId: 'ai_gen_1',
+    title: 'Edited',
+    managedBy: 'COACH_WATTS',
+    syncStatus: 'PENDING',
+    modifiedLocally: true,
+    structureRevision: 2
+  })
+  await prisma.plannedWorkoutPublishTarget.create({
+    data: { plannedWorkoutId: id, provider: 'intervals', externalId, createdByCoachWatts: true }
+  })
+  const item = { userId, entityType: 'planned_workout', entityId: id, operation: 'CREATE' }
+  await prisma.syncQueue.create({ data: { ...item, structureRevision: 1, payload: { id } } })
+
+  offline()
+  await processQueue()
+  online()
+  await processQueue()
+
+  expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+  expect(calendar.get(EVENT_ID).name).toBe('Edited')
+  expect(await plan()).toMatchObject({ externalId, syncStatus: 'SYNCED' })
+})
+
 it.each(imports)('drops the exercises when a gym session became a run (%s)', async (_name, run) => {
   await save({
     type: 'WeightTraining',

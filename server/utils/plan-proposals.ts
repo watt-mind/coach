@@ -297,7 +297,13 @@ type ShortenedSession = Pick<
   durationSec?: number | null
   tss?: number | null
   after?: Pick<PlannedWorkout, 'tss' | 'structureHash'>
-}
+} & Partial<SessionContent>
+
+/** What an athlete can edit of a session and shortening leaves alone. */
+type SessionContent = Pick<
+  PlannedWorkout,
+  'title' | 'description' | 'type' | 'fuelingStrategy' | 'startTime'
+>
 
 const shortenedIds = (changes: PlanChange[]) =>
   changes.filter(({ action }) => action === 'SHORTEN').map(({ workoutId }) => workoutId)
@@ -584,6 +590,15 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
   const before = shortened.find(({ id }) => id === workoutId)
   const fromSec = before?.durationSec ?? change.fromSec
   const fromTss = before?.tss === undefined ? change.fromTss : before.tss
+  // A session whose content the athlete changed since stays theirs, so that the plan keeps it.
+  const restoreOwner = async () => {
+    if (!before) return
+    const { managedBy, title, description, type, fuelingStrategy, startTime } = before
+    await prisma.plannedWorkout.updateMany({
+      where: { id: workoutId, userId, title, description, type, fuelingStrategy, startTime },
+      data: { managedBy }
+    })
+  }
   if (before?.structuredWorkout) {
     // A generation that still runs would write over the steps.
     await supersedeActiveStructureGenerationRuns(workoutId)
@@ -603,11 +618,11 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
         generationRevision: { increment: 1 },
         distanceMeters: before.distanceMeters,
         durationSec: fromSec,
-        tss: fromTss,
-        managedBy: before.managedBy
+        tss: fromTss
       }
     })
     if (count === 0) throw new OutdatedProposal()
+    await restoreOwner()
     // Updates Intervals.icu and the nutrition targets.
     return updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL)
   }
@@ -618,12 +633,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
     { ...KEEP_LOCAL, assertCurrent }
   )
   // The edit made the session the athlete's own, which the plan then no longer touches.
-  if (before) {
-    await prisma.plannedWorkout.updateMany({
-      where: { id: workoutId, userId },
-      data: { managedBy: before.managedBy }
-    })
-  }
+  await restoreOwner()
 }
 
 const STALE = {
@@ -690,7 +700,12 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
       distanceMeters: true,
       structuredWorkout: true,
       durationSec: true,
-      tss: true
+      tss: true,
+      title: true,
+      description: true,
+      type: true,
+      fuelingStrategy: true,
+      startTime: true
     }
   })
   if (

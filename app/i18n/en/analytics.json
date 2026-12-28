@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Failed to save tab order",
   "hub_toast_save_failed": "Failed to save dashboard",
   "hub_toast_save_failed_description": "Your changes could not be saved. Please try again.",
+  "hub_toast_changed_elsewhere": "Your last chart change was not saved",
+  "hub_toast_changed_elsewhere_description": "This dashboard was changed in another window or on another device. You now see the newer version, so please make your change again.",
   "hub_toast_created": "Dashboard created",
   "hub_toast_create_failed": "Failed to create dashboard",
   "hub_toast_widget_added": "Widget added to dashboard",

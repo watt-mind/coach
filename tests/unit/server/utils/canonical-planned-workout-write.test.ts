@@ -175,6 +175,29 @@ describe('canonical planned workout write', () => {
       })
     })
 
+    it.each([
+      { completed: true },
+      { completionStatus: 'COMPLETED' },
+      { completedWorkouts: [{ id: 'w-1' }] }
+    ])('keeps the planned totals of a done session (%j)', async (done) => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        type: 'Swim',
+        ...done
+      } as any)
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'AI_GENERATION',
+        allowDiagnostics: true,
+        structure: swimByDistance,
+        extra: { tss: 99 }
+      })
+      const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0]
+      expect(data.structuredWorkout).toBeDefined()
+      for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity'] as const) {
+        expect(data[field]).toBeUndefined()
+      }
+    })
+
     it('is cleared when the new steps have none', async () => {
       expect(await writtenDistance(swimByDistance, swimByTime)).toBeNull()
     })

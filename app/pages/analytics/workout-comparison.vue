@@ -721,21 +721,18 @@
         await refreshDashboards()
       }
 
-      const layout = [...((dashboard?.layout as any[]) || []).filter(Boolean)]
-      layout.push({
+      const widget = {
         ...previewConfig.value,
         instanceId: crypto.randomUUID(),
         scopeMode: 'override',
         timeRangeMode: 'override'
-      })
+      }
 
       await $fetch<any, string & {}>('/api/analytics/dashboards', {
         method: 'POST',
         body: {
           id: dashboard.id,
-          name: dashboard.name,
-          layout,
-          scope: dashboard.scope || { target: 'self' }
+          addWidgets: [widget]
         }
       })
 

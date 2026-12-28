@@ -129,6 +129,14 @@ describe('a missed key session (CW-1384)', () => {
     expect(propose([hard(-1, { category: 'RACE_B' })])).toBeNull()
   })
 
+  it('passes over a harder session whose week is over, or that cannot move', () => {
+    const lastWeek = hard(-2, { tss: 120, weekEnd: dayFrom(-1) })
+    expect(propose([lastWeek, hard(-1)])?.changes).toMatchObject([{ workoutId: 's-1' }])
+    const long = hard(-2, { tss: 120, durationSec: 14400 })
+    const findStart = ({ durationSec }: PlanSession) => (durationSec === 3600 ? null : undefined)
+    expect(propose([long, hard(-1)], { findStart })?.changes).toMatchObject([{ workoutId: 's-1' }])
+  })
+
   it('is not offered to somebody who was ill or away', () => {
     expect(propose([hard(-1)], { unwellDays: new Set([key(-4)]) })).toBeNull()
     expect(propose([hard(-1)], { isAway: true })).toBeNull()

@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import DataPage from '../../../../app/pages/data.vue'
 
@@ -9,6 +9,19 @@ vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) }),
   useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
 }))
+
+const mocks = vi.hoisted(() => ({
+  toast: vi.fn(),
+  onCompleted: new Map<string, (run: object) => Promise<void>>()
+}))
+mockNuxtImport('useToast', () => () => ({ add: mocks.toast }))
+mockNuxtImport('useUserRunsState', () => () => ({
+  runs: ref([]),
+  onTaskCompleted: (task: string, callback: (run: object) => Promise<void>) =>
+    mocks.onCompleted.set(task, callback),
+  onTaskFailed: () => {}
+}))
+mockNuxtImport('useFormat', () => () => ({ timezone: ref('America/Los_Angeles') }))
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -62,5 +75,130 @@ it('counts the whole wellness and nutrition history and pages nutrition on the s
   answerSlowly({ total: 100, nutrition: [{ id: 'page-3' }] })
   await slow
   expect(page.nutritionData).toEqual([{ id: 'page-4' }])
+  wrapper.unmount()
+})
+
+it('says that nothing started, and reloads the list when an analysis ends (CW-1515)', async () => {
+  let answer: object = { triggered: 0, message: 'No workouts need analysis' }
+  const fetch = vi.fn(async (url: string): Promise<any> => {
+    if (url === '/api/workouts/analyze-all') return answer
+    return url === '/api/workouts/count' ? { count: 1 } : []
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+  const page = wrapper.vm as any
+  mocks.toast.mockClear()
+
+  await page.analyzeAllWorkouts()
+  expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ title: 'analyze_all_nothing_new', color: 'info' })
+  )
+  expect(page.analyzingWorkouts).toBe(false)
+
+  answer = { triggered: 1, results: [{ queued: true, jobId: 'run-1' }] }
+  await page.analyzeAllWorkouts()
+  expect(page.analyzingWorkouts).toBe(true)
+  const reloads = () => fetch.mock.calls.filter(([url]) => url === '/api/workouts').length
+  const before = reloads()
+  await mocks.onCompleted.get('analyze-workout')!({ id: 'run-1' })
+  expect(reloads()).toBe(before + 1)
+  expect(page.analyzingWorkouts).toBe(false)
+  wrapper.unmount()
+})
+
+it('shows the days, states and pages the athlete has', async () => {
+  let workoutCount = 16
+  let nutritionTotal = 15
+  const days = [
+    { id: 'oxygen', date: '2026-01-05T00:00:00.000Z', hrv: null, spO2: 97 },
+    { id: 'mood', date: '2026-01-04T00:00:00.000Z', hrv: null, spO2: null, mood: 3 }
+  ]
+  const fetch = vi.fn(async (url: string, options?: any): Promise<any> => {
+    if (url === '/api/wellness') return days
+    if (url === '/api/nutrition') {
+      const { offset = 0 } = options.query
+      return { total: nutritionTotal, nutrition: offset < nutritionTotal ? [{ id: 'n' }] : [] }
+    }
+    if (url === '/api/workouts/count') return { count: workoutCount }
+    if (url === '/api/workouts') {
+      return options.query.offset < workoutCount
+        ? [{ id: 'w', title: 'Evening ride', date: '2026-01-06T04:00:00.000Z', durationSec: 60 }]
+        : []
+    }
+    if (url === '/api/planned-workouts') {
+      return [{ id: 'p', title: 'Run', date: '2026-01-05', completionStatus: 'SKIPPED' }]
+    }
+    return []
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, {
+    shallow: true,
+    global: {
+      stubs: { UDashboardPanel: { template: '<div><slot name="body" /></div>' } }
+    }
+  })
+  await flushPromises()
+  const page = wrapper.vm as any
+
+  // Only an oxygen reading: counted and listed. Nothing for the table: neither
+  expect(page.dataSummary.wellness).toBe(1)
+  expect(page.fitnessData.map((day: any) => day.id)).toEqual(['oxygen'])
+
+  const rowOf = (title: string) =>
+    wrapper
+      .findAll('tr')
+      .find((row) => row.text().includes(title))!
+      .text()
+  // 20:00 on 5 January in Los Angeles
+  expect(rowOf('Evening ride')).toContain('Jan 5, 2026')
+  expect(rowOf('Run')).toMatch(/skipped/i)
+
+  // The last row of page two was deleted elsewhere
+  workoutCount = 15
+  page.workoutsPage = 2
+  await page.fetchRecentWorkouts()
+  expect(page.workoutsPage).toBe(1)
+  expect(page.recentWorkouts).toHaveLength(1)
+
+  nutritionTotal = 14
+  page.nutritionPage = 2
+  await page.fetchNutritionData()
+  expect(page.nutritionPage).toBe(1)
+  expect(page.nutritionData).toHaveLength(1)
+
+  page.plannedWorkoutsPage = 2
+  await page.fetchPlannedWorkouts()
+  expect(page.plannedWorkoutsPage).toBe(1)
+  expect(page.plannedWorkouts).toHaveLength(1)
+  wrapper.unmount()
+})
+
+it('loads days that are more than ten years apart (CW-1517)', async () => {
+  const days = ['2026-01-05', '2026-01-04', '2014-03-01'].map((date) => ({
+    id: date,
+    date: `${date}T00:00:00.000Z`,
+    restingHr: 50
+  }))
+  const ranges: string[][] = []
+  const fetch = vi.fn(async (url: string, options?: any): Promise<any> => {
+    if (url !== '/api/wellness') return []
+    const { compact, startDate, endDate } = options.query
+    if (compact) return days
+    ranges.push([startDate, endDate])
+    if (Date.parse(endDate) - Date.parse(startDate) > 3660 * 86_400_000) throw new Error('400')
+    return days
+      .filter(({ date }) => date >= startDate && date <= endDate)
+      .map((day) => ({ ...day, spO2: 97 }))
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+
+  expect((wrapper.vm as any).fitnessData).toEqual(days.map((day) => ({ ...day, spO2: 97 })))
+  expect(ranges).toEqual([
+    [days[1]!.date, days[0]!.date],
+    [days[2]!.date, days[2]!.date]
+  ])
   wrapper.unmount()
 })

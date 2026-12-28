@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import fs, { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
@@ -102,3 +102,43 @@ it('leaves no file behind when reading fails', async () => {
   expect(exit).toHaveBeenCalledWith(1)
   expect(await readdir(folder)).toEqual([])
 })
+
+it('keeps two exports to the same file apart until each is complete', async () => {
+  let started = 0
+  let release = () => {}
+  const bothStarted = new Promise<void>((resolve) => (release = resolve))
+  sections.mockImplementation(() => {
+    const name = `export-${++started}`
+    if (started === 2) release()
+    return [
+      { key: 'metadata', collect: async () => ({ name, text: 'x'.repeat(100_000) }) },
+      { key: 'profile', collect: () => bothStarted.then(() => ({ name })) }
+    ]
+  })
+  const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as any)
+
+  await Promise.all([run('out.json'), run('out.json')])
+
+  expect(exit).not.toHaveBeenCalled()
+  const saved = JSON.parse(await readFile(path.join(folder, 'out.json'), 'utf-8'))
+  expect(saved.profile.name).toBe(saved.metadata.name)
+  expect(await readdir(folder)).toEqual(['out.json'])
+})
+
+it.each(['ERR_STRING_TOO_LONG', 'ERR_FS_FILE_TOO_LARGE'])(
+  'says that an export is too large to import (%s)',
+  async (code) => {
+    vi.spyOn(process, 'exit').mockImplementation((() => {}) as any)
+    vi.stubEnv('DATABASE_URL', 'postgresql://local.invalid/db')
+    vi.spyOn(fs, 'readFile').mockRejectedValue(
+      Object.assign(new Error('Cannot create a string longer than 0x1fffffe8 characters'), { code })
+    )
+
+    await data.parseAsync(['import', 'big.json'], { from: 'user' })
+
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('Import failed'),
+      expect.stringMatching(/too large.*about 511 MB.*users data transfer/s)
+    )
+  }
+)

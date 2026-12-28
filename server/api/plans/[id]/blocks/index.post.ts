@@ -1,3 +1,4 @@
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
@@ -9,6 +10,7 @@ import {
 } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
+  processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
@@ -55,6 +57,8 @@ export default defineEventHandler(async (event) => {
   const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
   let movedPublishedIds: string[] = []
+  let queuedRemovals = 0
+  const leftOut: string[] = []
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
     await lockUser(tx, user.id)
@@ -96,7 +100,7 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx)
+      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx, leftOut)
       movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
         id: { in: movedIds }
       })
@@ -132,7 +136,9 @@ export default defineEventHandler(async (event) => {
 
     // 4. Create weeks for the new block, inheriting the plan's loading volume (CW-318)
     const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-      plan.blocks.flatMap((b: any) => b.weeks || []),
+      plan.blocks.flatMap((b: any) =>
+        (b.weeks || []).map((week: any) => ({ ...week, blockType: b.type }))
+      ),
       { volumeMinutes: (plan as any).weeklyVolumeMinutes, today }
     )
     const recoveryRhythm = recoveryWeekIndex || (plan as any).recoveryRhythm || 4
@@ -185,13 +191,15 @@ export default defineEventHandler(async (event) => {
     }
 
     await relinkPlanWorkouts(tx, plan.id, linkedIds)
+    queuedRemovals = await clearDaysTakenOver(tx, user.id, plan.id, today)
 
     return newBlock
   }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()
 
+  await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
-  return result
+  return leftOut.length > 0 ? { ...result, workoutsNotMoved: leftOut.length } : result
 })

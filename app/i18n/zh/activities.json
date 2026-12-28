@@ -161,6 +161,7 @@
   "page_week_number": "第 {week} 周",
   "page_drop_workout": "将训练拖到此处",
   "page_empty_month": "本月没有活动",
+  "page_empty_search": "没有匹配的活动",
   "page_commute": "通勤",
   "page_cancel": "取消",
   "page_merge_title": "合并训练？",

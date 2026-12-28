@@ -14,15 +14,13 @@ import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
-
-// The page adds compared workouts one at a time, from a list of 80.
-const MAX_WORKOUTS = 200
+import { MAX_COMPARED_WORKOUTS } from '../../../../shared/workout-comparison'
 
 const schema = z.object({
   comparison: z.object({
     type: z.literal('workouts'),
     mode: z.literal('stream'),
-    workoutIds: z.array(z.string().min(1)).min(2).max(MAX_WORKOUTS),
+    workoutIds: z.array(z.string().min(1)).min(2).max(MAX_COMPARED_WORKOUTS),
     alignment: z.enum(['elapsed_time', 'distance', 'percent_complete']).default('elapsed_time'),
     field: z
       .enum(['watts', 'heartrate', 'cadence', 'velocity', 'altitude', 'grade'])

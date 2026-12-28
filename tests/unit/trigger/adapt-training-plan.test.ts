@@ -150,6 +150,21 @@ describe('adapt-training-plan task', () => {
     })
   })
 
+  it('has nothing left to do when a later request planned the week (CW-1516)', async () => {
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({
+      ok: true,
+      output: { success: false, skipped: true, reason: 'SUPERSEDED' }
+    })
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
+
+    await expect(
+      runAdaptTrainingPlan({ ...payload, requestedAt: '2026-03-18T11:00:00.000Z' })
+    ).resolves.toMatchObject({ success: true, workoutsCreated: 0 })
+    expect(vi.mocked(dispatchTaskAndWait).mock.calls[0]![1]).toMatchObject({
+      requestedAt: '2026-03-18T11:00:00.000Z'
+    })
+  })
+
   it('does not generate on the last day of the week', async () => {
     vi.setSystemTime(new Date('2026-03-22T12:00:00Z'))
     await expect(runAdaptTrainingPlan(payload)).rejects.toThrow('no days left')
@@ -179,10 +194,11 @@ describe('POST /api/plans/adapt', () => {
   it('checks the weekly generation quota and dispatches one attempt', async () => {
     await expect(post()).resolves.toEqual({ success: true, jobId: 'run-1' })
     expect(checkQuota).toHaveBeenCalledWith('user-1', 'weekly_plan_generation')
-    expect(dispatchTask).toHaveBeenCalledWith('adapt-training-plan', payload, {
-      tags: ['user:user-1'],
-      retry: { maxAttempts: 1 }
-    })
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'adapt-training-plan',
+      { ...payload, requestedAt: expect.any(String) },
+      { tags: ['user:user-1'], retry: { maxAttempts: 1 } }
+    )
   })
 
   it('returns 429 and dispatches nothing when the quota is used up', async () => {

@@ -2,6 +2,7 @@ import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { isIntervalsEventId } from '../../../utils/intervals'
 import { NOT_COMPLETED } from '../../../utils/plan-logic'
+import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 
 function parseDateOnlyUtcStart(value: string) {
@@ -27,7 +28,7 @@ defineRouteMeta({
     tags: ['Planned Workouts'],
     summary: 'List the open planned workouts of a date range',
     description:
-      'Returns the planned workouts that are neither completed (by status or by a recorded activity) nor skipped. `source` is `intervals` for sessions that are on Intervals.icu, else `manual`.',
+      'Returns the planned workouts that are neither completed (by status or by a recorded activity) nor skipped, without notes. `source` is `intervals` for sessions that are on Intervals.icu, else `manual`.',
     inputSchema: [
       {
         name: 'start',
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
   const workouts = await plannedWorkoutRepository.list(userId, {
     startDate,
     endDate,
-    where: { AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }] },
+    where: { AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }, NOT_NOTE_WHERE] },
     select: {
       id: true,
       date: true,
