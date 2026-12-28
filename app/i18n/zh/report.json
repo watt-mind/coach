@@ -169,5 +169,5 @@
   "avg_carbs": "平均碳水",
   "avg_fat": "平均脂肪",
   "data_cutoff_note": "包含截至 {time} 收到的活动。之后的活动不在本报告中。",
-  "records_changed_note": "下方部分记录在本报告生成后已被修改，分析内容可能与之不一致。"
+  "records_changed_note": "本报告使用的部分记录已被修改或删除，分析结果可能已过时。"
 }

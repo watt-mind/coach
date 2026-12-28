@@ -27,6 +27,7 @@ const athletes: {
   wellnessLoads?: Loads
 }[] = [
   { id: 'list-nothing' },
+  { id: 'list-recent-only', timezone: 'America/Los_Angeles', workouts: [0, 7, 149] },
   { id: 'list-own-loads', workouts: [1, 3, 8, 20], workoutLoads: { ctl: 40, atl: 50 } },
   { id: 'list-no-loads', timezone: 'America/Los_Angeles', workouts: [0, 2, 5, 100, 300] },
   {
@@ -97,6 +98,7 @@ describe("a coach's list of athletes", () => {
       data: [
         plan('done', 2, null, true),
         plan('missed', 1, 'Workout'),
+        { ...plan('rested', 1, null), type: 'Ride', completionStatus: 'SKIPPED' },
         plan('race', 1, 'RACE_A'),
         plan('note', 1, 'Note'),
         { ...plan('rest', 1, null), type: 'Rest' },
@@ -177,6 +179,27 @@ describe("a coach's list of athletes", () => {
     })
   })
 
+  it('leaves a skipped ride out of the coach’s weekly grid and adherence', async () => {
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    vi.stubGlobal('defineRouteMeta', () => {})
+    vi.stubGlobal('prisma', prisma)
+    vi.doMock('../../server/utils/auth-guard', () => ({
+      requireAuth: async () => ({ id: coachId })
+    }))
+    try {
+      const { default: overview } = await import('../../server/api/coaching/overview.get')
+      const { athletes } = await overview({ context: {} } as any)
+      const athlete = athletes.find(({ id }) => id === 'list-own-loads')!
+      expect(athlete.compliance[1]!.planned.map(({ title }) => title)).toEqual(['missed'])
+      expect(athlete.fullData.stats.adherence7d).toBe(67)
+      const detail = await coachingRepository.getEnrichedAthleteForCoach(coachId, athlete.id)
+      expect(detail?.stats.adherence7d).toBe(67)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.doUnmock('../../server/utils/auth-guard')
+    }
+  })
+
   it('asks nothing for a single athlete whose recent loads are stored', async () => {
     const spies = [prisma.workout, prisma.wellness, prisma.plannedWorkout, prisma.user].flatMap(
       (model: any) =>
@@ -190,5 +213,7 @@ describe("a coach's list of athletes", () => {
 
     expect(askedFor).toContainEqual({ in: ids })
     expect(askedFor).not.toContain('list-own-loads')
+    expect(askedFor).not.toContain('list-recent-only')
+    expect(askedFor).not.toContain('list-nothing')
   })
 })

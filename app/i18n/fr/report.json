@@ -169,5 +169,5 @@
   "avg_carbs": "Glucides moy.",
   "avg_fat": "Lipides moy.",
   "data_cutoff_note": "Comprend les activités reçues jusqu’au {time}. Les suivantes ne figurent pas dans ce rapport.",
-  "records_changed_note": "Certains des enregistrements ci-dessous ont été modifiés après la rédaction de ce rapport. L’analyse peut ne plus leur correspondre."
+  "records_changed_note": "Des données utilisées dans ce rapport ont été modifiées ou supprimées. L’analyse peut être obsolète."
 }

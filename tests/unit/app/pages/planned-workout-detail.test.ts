@@ -688,6 +688,35 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       expect(page.resolvingConflict).toBe(false)
     })
 
+    it('shows steps completed while hidden even past the polling timeout', async () => {
+      isInFlight = true
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      try {
+        const { page } = await open()
+        page.adjusting = true
+        hidden.mockReturnValue(true)
+        document.dispatchEvent(new Event('visibilitychange'))
+        fetchMock.mockClear()
+        await vi.advanceTimersByTimeAsync(183_000)
+        expect(fetchMock.mock.calls.filter(([path]) => path === url)).toHaveLength(0)
+
+        isInFlight = false
+        workout.structuredWorkout = { steps: [{ name: 'New' }] }
+        hidden.mockReturnValue(false)
+        document.dispatchEvent(new Event('visibilitychange'))
+        await flushPromises()
+        expect(page.workout.structuredWorkout.steps[0].name).toBe('New')
+        expect(page.adjusting).toBe(false)
+        fetchMock.mockClear()
+        await vi.advanceTimersByTimeAsync(6000)
+        expect(fetchMock.mock.calls.filter(([path]) => path === url)).toHaveLength(0)
+      } finally {
+        hidden.mockRestore()
+        vi.useRealTimers()
+      }
+    })
+
     it('waits for new steps although the old ones are there', async () => {
       isInFlight = true
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })

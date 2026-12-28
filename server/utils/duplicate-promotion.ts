@@ -1,10 +1,16 @@
 import type { Prisma, Workout } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { completeLinkedPlan } from './planned-workout-linking'
-import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
+import {
+  deduplicationService,
+  findCorrectedLoad,
+  findStoredPrimary
+} from './services/deduplicationService'
 import { lockUser } from './user-lock'
 import { discardResultsWithoutRecording } from './workout-analysis-result'
-import { transferredPlanEdits } from './workout-edits'
+import { EDITABLE_FIELDS, transferredPlanEdits } from './workout-edits'
+import { getSessionRpe } from '../../shared/training-load'
+import { isPossibleSpeed } from '../../shared/workout-limits'
 
 type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> &
   Partial<Pick<Workout, 'autoLinkDisabledAt'>>
@@ -20,6 +26,40 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
     plannedWorkoutId: manualId ?? survivorPlanId ?? previous.plannedWorkoutId,
     ...transferredPlanEdits(survivor.manuallyEditedFields, Boolean(manualId))
   }
+}
+
+/** When the original is going away, keep its corrections unless the copy has its own. */
+function survivingEdits(copy: Workout, original: Workout) {
+  const load = findCorrectedLoad(copy, [original])
+  const fields = load?.manuallyEditedFields ?? copy.manuallyEditedFields ?? []
+  const keys = [...EDITABLE_FIELDS, 'rpe', 'feel'] as const
+  const edits: Partial<Pick<Workout, (typeof keys)[number] | 'averageSpeed' | 'sessionRpe'>> = {}
+  for (const key of keys) {
+    if (fields.includes(key) || !original.manuallyEditedFields?.includes(key)) continue
+    if (original[key] !== undefined) Object.assign(edits, { [key]: original[key] })
+  }
+  let seconds = edits.durationSec ?? copy.durationSec
+  if (edits.durationSec !== undefined || edits.distanceMeters !== undefined) {
+    const meters = edits.distanceMeters === undefined ? copy.distanceMeters : edits.distanceMeters
+    if (!isPossibleSpeed(edits.type ?? copy.type, meters, seconds)) {
+      // A distance and a duration from different recordings can be impossible together.
+      delete edits.distanceMeters
+      delete edits.durationSec
+      seconds = copy.durationSec
+    } else if (copy.averageSpeed) {
+      edits.averageSpeed = meters && seconds > 0 ? meters / seconds : null
+    }
+  }
+  if (edits.rpe !== undefined || (edits.durationSec !== undefined && copy.rpe)) {
+    edits.sessionRpe = getSessionRpe(edits.rpe === undefined ? copy.rpe : edits.rpe, seconds)
+  }
+  const inherited = keys.filter((key) => edits[key] !== undefined)
+  const changed = Boolean(load) || inherited.some((key) => key !== 'title' && key !== 'description')
+  const data =
+    load || inherited.length
+      ? { ...edits, ...load, manuallyEditedFields: [...fields, ...inherited] }
+      : {}
+  return { data, changed }
 }
 
 /**
@@ -126,12 +166,15 @@ export async function promoteBestDuplicate(
     workout.id,
     ranked.map((copy) => copy.id)
   )
-  const link = promotedPlan(survivor, workout)
+  const { data: edits, changed } = survivingEdits(survivor, workout)
+  const link = promotedPlan({ ...survivor, ...edits }, workout)
+  if (changed) await discardResultsWithoutRecording(tx, [survivor.id])
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {
       isDuplicate: false,
       duplicateOf: null,
+      ...edits,
       ...link
     }
   })
