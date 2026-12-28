@@ -54,7 +54,7 @@ describe('sport family', () => {
     })
     expect(sportSearchFilter('Tennis')).toEqual({ ...word('tennis'), NOT: word('table') })
     expect(sportSearchFilter('TableTennis')).toEqual(word('TableTennis'))
-    expect(sportSearchFilter('Ride')).toEqual(word('Ride'))
+    expect(sportSearchFilter('GravelRide')).toEqual(word('GravelRide'))
   })
 
   it('does not take motorcycling for cycling', () => {

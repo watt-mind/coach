@@ -118,17 +118,35 @@ function changedName(result: any, args: any): string | null {
   return names.find((name) => typeof name === 'string' && name.trim())?.trim() ?? null
 }
 
-/** The change is not all there: a part of it failed, was left out or still waits. */
+/** The change is not all there: a part of it failed, was left out or stays as it was elsewhere. */
 function isIncomplete(result: any, args: any) {
   return Boolean(
     result?.structure_error ||
     result?.structure_generation_skipped_reason ||
     result?.outcome === 'already_exists' ||
-    result?.status === 'PENDING' ||
-    result?.sync_status === 'PENDING' ||
+    result?.removal_pending ||
+    result?.stays_in_intervals ||
     // Clearing the snacks keeps what is no snack.
     (args?.meal_type && !args.item_id && !args.item_name && result?.remaining_items?.length)
   )
+}
+
+/** Saved here, but Intervals.icu does not have it yet. */
+const isSyncPending = (result: any) =>
+  [result?.status, result?.sync_status].some(
+    (status) => status === 'PENDING' || status === 'QUEUED_FOR_SYNC'
+  )
+
+/** What still waits or is out of date after a change. The tool's own message may leave it out. */
+function openStates(locale: UiLocale, result: any, message: string) {
+  const states: string[] = []
+  // The English messages of the tools already tell of a pending sync
+  if (isSyncPending(result) && (locale !== 'en' || !message))
+    states.push(answerText(locale, 'chat_sync_pending'))
+  if (locale !== 'en' && result?.structure_generation === 'queued')
+    states.push(answerText(locale, 'chat_intervals_queued'))
+  if (result?.analysis_outdated) states.push(answerText(locale, 'chat_analysis_outdated'))
+  return states
 }
 
 /**
@@ -152,7 +170,9 @@ export function describeToolOutcome(
     return answerText(locale, 'chat_note_unchanged')
   if (result?.workout_saved && result.structure_generation === 'failed')
     return answerText(locale, 'chat_intervals_failed')
-  if (locale === 'en') return message || `Completed ${tool}.`
+  if (locale === 'en') {
+    return [message || `Completed ${tool}.`, ...openStates(locale, result, message)].join('\n\n')
+  }
   if (STARTS_A_JOB.test(toolName)) return answerText(locale, 'chat_tool_started', { tool })
 
   const missing = message && isIncomplete(result, args) ? toolText(locale, message) : ''
@@ -162,7 +182,7 @@ export function describeToolOutcome(
   const done = name
     ? answerText(locale, 'chat_tool_done_named', { tool, name })
     : answerText(locale, 'chat_tool_done', { tool })
-  return missing ? `${done}\n\n${missing}` : done
+  return [done, missing, ...openStates(locale, result, message)].filter(Boolean).join('\n\n')
 }
 
 export function describeToolWarning(locale: UiLocale, result: any): string {

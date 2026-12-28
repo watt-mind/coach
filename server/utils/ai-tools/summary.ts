@@ -1,6 +1,7 @@
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { toSleepHours } from '../../../shared/sleep-quality'
 import { tool } from 'ai'
+import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
@@ -68,7 +69,9 @@ export const summaryTools = (
     }),
     execute: async ({ date }) => {
       const dateStr = date || formatDateUTC(getUserLocalDate(timezone))
-      const queryDate = new Date(`${dateStr}T00:00:00Z`)
+      const parsed = parseToolDateRange(dateStr)
+      if ('error' in parsed) return parsed.error
+      const queryDate = parsed.start!
       const start = getStartOfLocalDateUTC(timezone, dateStr)
       const end = getEndOfLocalDateUTC(timezone, dateStr)
       const loadDay = queryDate

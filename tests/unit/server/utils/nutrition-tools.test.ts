@@ -1540,6 +1540,29 @@ describe('daily fueling status of a day without stored targets', () => {
   })
 })
 
+describe('critical fuel periods', () => {
+  it('lists the periods that a recovery separates', async () => {
+    vi.mocked(metabolicService.preloadMetabolicStateWindow as any).mockResolvedValue({})
+    vi.mocked(metabolicService.getMetabolicStateForDate).mockResolvedValue({} as any)
+    const levels = { '07:00': 10, '08:00': 12, '12:00': 80, '18:00': 9, '19:00': 8 }
+    vi.mocked(metabolicService.getDailyTimeline).mockResolvedValue({
+      points: Object.entries(levels).map(([time, level]) => ({ time, level })),
+      dayWorkouts: [],
+      dayNutrition: { caloriesGoal: 2000, carbsGoal: 200 },
+      liveStatus: {
+        percentage: 70,
+        state: 1,
+        breakdown: { replenishment: { value: 0 }, depletion: [] }
+      }
+    } as any)
+    const tools = nutritionTools('user-123', 'UTC', { aiRequireToolApproval: false } as any)
+
+    const result = await (tools.get_daily_fueling_status.execute as any)({ date: '2030-05-05' })
+
+    expect(result.energy_timeline.critical_drop_periods).toBe('07:00 - 08:00, 18:00 - 19:00')
+  })
+})
+
 describe('approved changes of the nutrition plan and log', () => {
   const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any) as any
   const refusal = { success: false, error: 'Changed.' }

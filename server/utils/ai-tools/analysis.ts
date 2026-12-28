@@ -1,5 +1,6 @@
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
+import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
 import {
   getStressScore,
@@ -73,19 +74,18 @@ const buildForecastSummary = ({
 export const analysisTools = (userId: string, timezone: string, settings: AiSettings) => ({
   analyze_training_load: tool({
     description:
-      'Analyze training load (ATL, CTL, TSB) and progression over a time range up to today. Use this to assess fatigue, fitness, and form. Workouts that only have a TRIMP load are totalled apart from TSS.',
+      'Analyze training load (ATL, CTL, TSB) and progression over a time range up to today. Use this to assess fatigue, fitness, and form. Workouts that only have a TRIMP load are totalled apart from TSS. `avg_tss` covers only the workouts with TSS; a null load is unknown, not zero.',
     inputSchema: z.object({
       start_date: isoDateSchema.describe('Start date (YYYY-MM-DD)'),
       end_date: isoDateSchema.optional().describe('End date (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
-      if (end_date && start_date > end_date) {
-        return { error: 'start_date must be on or before end_date' }
-      }
-      const firstDay = new Date(`${start_date}T00:00:00Z`)
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
+      const firstDay = range.start!
       const today = getUserLocalDate(timezone)
       if (firstDay > today) return { error: 'No data yet for future dates' }
-      const requestedEnd = end_date ? new Date(`${end_date}T00:00:00Z`) : today
+      const requestedEnd = range.end ?? today
       const lastDay = requestedEnd < today ? requestedEnd : today
       const start = getStartOfLocalDateUTC(timezone, start_date)
       // Include workouts entered without a time, which are stored at noon.
@@ -105,7 +105,9 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const trimpWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TRIMP')
       const tssWorkouts = workouts.filter((w) => getStressScoreFields(w).tss != null)
       const sumLoad = (list: typeof workouts) => list.reduce((sum, w) => sum + getStressScore(w), 0)
-      const totalTSS = sumLoad(tssWorkouts)
+      // Without a measured value the load is unknown, not zero. A period without workouts has none.
+      const totalTSS = tssWorkouts.length || !workouts.length ? sumLoad(tssWorkouts) : null
+      const withoutLoad = workouts.length - tssWorkouts.length - trimpWorkouts.length
 
       let days: Awaited<ReturnType<typeof calculatePMCForDateRange>> = []
       if (firstDay <= lastDay) {
@@ -137,8 +139,11 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       return {
         period: { start: start_date, end: end_date ? formatDateUTC(lastDay) : 'now' },
         total_workouts: workouts.length,
-        total_tss: Math.round(totalTSS),
-        avg_tss: Math.round(totalTSS / (tssWorkouts.length || 1)),
+        total_tss: totalTSS === null ? null : Math.round(totalTSS),
+        // Only when the average leaves some of the workouts out
+        ...(tssWorkouts.length < workouts.length && { tss_workouts: tssWorkouts.length }),
+        avg_tss: tssWorkouts.length ? Math.round(totalTSS! / tssWorkouts.length) : null,
+        ...(withoutLoad > 0 && { workouts_without_load: withoutLoad }),
         ...(trimpWorkouts.length > 0 && {
           trimp_workouts: trimpWorkouts.length,
           total_trimp: Math.round(sumLoad(trimpWorkouts))
@@ -180,12 +185,11 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         .describe('Optional metric to highlight in the summary')
     }),
     execute: async ({ start_date, end_date, planned_workouts, focus_metric }) => {
-      if (start_date > end_date) {
-        return { error: 'start_date must be on or before end_date' }
-      }
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
 
-      const startDate = new Date(`${start_date}T00:00:00Z`)
-      const endDate = new Date(`${end_date}T00:00:00Z`)
+      const startDate = range.start!
+      const endDate = range.end!
       const todayDate = getUserLocalDate(timezone)
       // The training between today and a later start shapes the form at that start.
       const simulationStart = startDate < todayDate ? startDate : todayDate

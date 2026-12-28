@@ -210,3 +210,18 @@ describe('plain water stored without the mark of a drink', () => {
     expect(save.mock.calls[0]![2]).toMatchObject({ snacks: [coconut], waterMl: 300 })
   })
 })
+
+it.each([
+  ['Plantain', '[Sport] Plantain'],
+  ['[Snacks] Plantain', '[Snacks] Plantain']
+])('keeps the custom slot of a food renamed to %s', async (name, stored) => {
+  read.mockResolvedValue({
+    id: 'day',
+    snacks: [{ ...oats, id: 'banana', name: '[Sport] Banana' }]
+  })
+  await tools.patch_nutrition_items.execute!(
+    { date, meal_type: 'snacks', updates: [{ item_id: 'banana', name }] },
+    {} as any
+  )
+  expect(save.mock.calls[0]![2].snacks[0].name).toBe(stored)
+})

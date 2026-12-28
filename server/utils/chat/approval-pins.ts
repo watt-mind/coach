@@ -114,6 +114,7 @@ const RECORD_READERS: Record<
     return { meals: plan?.meals ?? [], windows }
   },
   delete_nutrition_item: (userId, { date }) => readDay(userId, date),
+  patch_nutrition_items: (userId, { date }) => readDay(userId, date),
   delete_hydration: (userId, { date }) => readDay(userId, date),
   log_hydration_intake: (userId, { date }) => readDay(userId, date)
 }
@@ -144,6 +145,10 @@ const describeMealsOfType = ({ window_type }: any, day: any) => {
   )
 }
 
+/** The entries with these IDs. An entry keeps its ID when another food takes its place. */
+const describeItemsWithIds = (ids: unknown[], items: any[]) =>
+  describeItems(items.filter((item) => item && ids.includes(item.id)))
+
 const drinksToDelete = ({ volume_ml }: any, day: any) =>
   readDrinks(day).filter(
     (item) =>
@@ -169,8 +174,8 @@ const TARGETS_IN_RECORD: Record<
   },
 
   delete_nutrition_item: ({ meal_type, item_id, item_name }, day) => {
-    if (item_id) return undefined
     const items = (day?.[meal_type] as any[]) || []
+    if (item_id) return describeItemsWithIds([item_id], items)
     const name = item_name?.toLowerCase()
     return describeItems(
       items.filter((item) =>
@@ -181,8 +186,19 @@ const TARGETS_IN_RECORD: Record<
     )
   },
 
+  patch_nutrition_items: ({ meal_type, updates }, day) =>
+    describeItemsWithIds(
+      (updates || []).map((update: any) => update?.item_id),
+      (day?.[meal_type] as any[]) || []
+    ),
+
   delete_hydration: (args, day) => {
-    if (args.item_id) return undefined
+    if (args.item_id) {
+      return describeItemsWithIds(
+        [args.item_id],
+        MEALS.flatMap((meal) => (day?.[meal] as any[]) || [])
+      )
+    }
     const drinks = describeItems(drinksToDelete(args, day))
     // Clearing the day also takes away the water that no entry explains.
     return args.volume_ml ? drinks : { drinks, otherMl: waterBeyondItems(day ?? {}) }
