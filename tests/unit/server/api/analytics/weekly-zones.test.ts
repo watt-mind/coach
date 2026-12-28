@@ -308,7 +308,7 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
             {
               workoutId: id,
               time: Array.from({ length: 721 }, (_, i) => i),
-              watts: Array(721).fill(0),
+              watts: [1, ...Array(720).fill(0)],
               heartrate: Array.from({ length: 721 }, (_, i) => (i <= 360 ? 120 : 0))
             }
           ])
@@ -317,6 +317,34 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
     const response = await handler(event)
     expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.1, 2)
     expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.2, 1)
+  })
+})
+
+describe('weekly zones of a channel without readings', () => {
+  it('uses the stored times in zones', async () => {
+    mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
+    mocks.findSeries.mockResolvedValue(new Map())
+    const zoneCount = (await handler(event)).zoneLabels
+    const stored = (length: number) => Array.from({ length }, (_, i) => (i === 0 ? 600 : 0))
+    mocks.findSeries.mockResolvedValue(
+      new Map([
+        [
+          '1',
+          {
+            workoutId: '1',
+            time: Array.from({ length: 600 }, (_, i) => i),
+            watts: Array(600).fill(0),
+            heartrate: Array(600).fill(0),
+            hrZoneTimes: stored(zoneCount.hr.length),
+            powerZoneTimes: stored(zoneCount.power.length)
+          }
+        ]
+      ])
+    )
+    const { weeks } = await handler(event)
+
+    expect(weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(1 / 6)
+    expect(weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(1 / 6)
   })
 })
 

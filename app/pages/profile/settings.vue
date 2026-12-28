@@ -47,7 +47,8 @@
               :model-value="profile"
               :email="user?.email || ''"
               :loading="savingProfile"
-              :unconfirmed="unconfirmedProfileFields"
+              :unconfirmed="Object.keys(unconfirmedProfile)"
+              :unconfirmed-values="unconfirmedProfile"
               :highlight-sections="highlightedSections"
               :focus-section="focusSection"
               :focus-request-id="focusRequestId"
@@ -549,6 +550,8 @@
     await refreshProfile()
     const saved = profileData.value?.profile
     if (!saved) return
+    // The measurement replaces a weight that was sent before it
+    confirmProfileFields({ weight: saved.weight })
     for (const target of [profile.value, userStore.profile]) {
       if (!target) continue
       target.weight = saved.weight
@@ -577,8 +580,15 @@
 
   const isRefusal = (error: any) => error?.statusCode >= 400 && error.statusCode < 500
 
-  // Sent in a save whose answer never came
-  const unconfirmedProfileFields = ref<string[]>([])
+  // Sent in a save whose answer never came, as sent: a form opened again shows these values
+  const unconfirmedProfile = ref<Record<string, unknown>>({})
+
+  function confirmProfileFields(sent: object) {
+    const left = Object.entries(unconfirmedProfile.value).filter(([key]) => !(key in sent))
+    if (left.length < Object.keys(unconfirmedProfile.value).length) {
+      unconfirmedProfile.value = Object.fromEntries(left)
+    }
+  }
 
   async function handleProfileUpdate(newProfile: any) {
     const payload = snapshotState(newProfile)
@@ -589,9 +599,7 @@
         method: 'PATCH',
         body: payload
       })
-      unconfirmedProfileFields.value = unconfirmedProfileFields.value.filter(
-        (key) => !(key in payload)
-      )
+      confirmProfileFields(payload)
       // Before applying the response, so the form reads the new locale
       // It stays that of the person at the screen while they act as someone else.
       if (!coachingStore.isCoachingMode && !impersonation.value?.impersonatedUserId) {
@@ -621,9 +629,7 @@
       })
       // A refusal stored nothing; anything else may have
       if (!isRefusal(error)) {
-        unconfirmedProfileFields.value = [
-          ...new Set([...unconfirmedProfileFields.value, ...Object.keys(payload)])
-        ]
+        unconfirmedProfile.value = { ...unconfirmedProfile.value, ...payload }
       }
 
       const errorMessage = errorText(error) || t.value('settings_page_toast_profile_failed')
@@ -671,6 +677,7 @@
         color: 'success'
       })
 
+      confirmProfileFields(updatePayload)
       await refreshProfile()
       applyServerProfile(profileData.value as any)
     } catch (error: any) {
