@@ -17,7 +17,8 @@ import {
   BOOKED_WORKOUT_FIELDS,
   createStartTimePicker,
   hasStartTimes,
-  isMarkedUnavailable
+  isMarkedUnavailable,
+  withNeighbourDays
 } from '../server/utils/start-time-slots'
 import {
   describeInterruptions,
@@ -1200,7 +1201,7 @@ Return valid JSON matching the schema provided.`
         const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
         const booked = hasStartTimes(currentAvailability, user?.defaultWorkoutStartTime)
           ? await tx.plannedWorkout.findMany({
-              where: { userId, date: { gte: firstDay, lte: lastDay } },
+              where: { userId, date: withNeighbourDays(firstDay!, lastDay!) },
               select: BOOKED_WORKOUT_FIELDS
             })
           : []

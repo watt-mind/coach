@@ -164,6 +164,7 @@
 
 <script setup lang="ts">
   import CalendarRecordingError from './activities/CalendarRecordingError.vue'
+  import { usesGeneralFtp } from '#shared/workout-support-matrix'
   import { plannedPowerZone, plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
   import { useZoneDistribution, zoneWorkoutSettings } from '~/composables/useZoneDistribution'
@@ -295,11 +296,15 @@
     const zones = props.userZones.powerZones
     return plannedZoneSeconds(
       props.weekData?.plannedActivities ?? [],
-      (workout) =>
-        zoneWorkoutSettings(workout, {
+      (workout) => {
+        const { ftp, powerZones } = zoneWorkoutSettings(workout, {
           sportSettings: userStore.profile?.sportSettings,
           userFtp: props.ftp
-        }),
+        })
+        // The rows are cycling zones, which only a ride without zones of its own can take
+        const takesRows = !powerZones?.length && usesGeneralFtp(workout.type)
+        return { ftp, powerZones: takesRows ? undefined : powerZones }
+      },
       (watts) => plannedPowerZone(watts, zones),
       zones
     )
@@ -309,14 +314,11 @@
   function calculatePlannedHrZones() {
     const result = new Array<number>(8).fill(0)
     const { hrZones } = props.userZones
-    const sportSettings = userStore.profile?.sportSettings?.map((settings: any) => ({
-      ...settings,
-      hrZones
-    }))
     const zones = useZoneDistribution(
       (props.weekData?.plannedActivities ?? []).filter((workout) => workout.status !== 'skipped'),
-      { sportSettings, userFtp: props.ftp },
-      'heartRate'
+      { sportSettings: userStore.profile?.sportSettings, userFtp: props.ftp },
+      'heartRate',
+      hrZones
     ).filter((zone) => zone.name !== 'Strength')
     const last = Math.min(result.length, hrZones?.length || result.length) - 1
     zones.forEach(({ duration }, index) => (result[Math.min(index, last)]! += duration))

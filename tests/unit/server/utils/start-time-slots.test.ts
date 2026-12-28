@@ -207,6 +207,21 @@ describe('start times without slots and for today (CW-1521)', () => {
     expect(pick(date, 'Run', minutes * 60)).toBe(expected)
   })
 
+  it('keeps the late default time also when it is the next start there is', () => {
+    expect(picker([], '23:30', [], '2027-01-05T22:27:00Z')(date, 'Run', 3600)).toBe('23:30')
+  })
+
+  it('leaves room for a session that runs past midnight', () => {
+    const onDay = (day: number, startTime: string) => ({
+      date: new Date(Date.UTC(2027, 0, day)),
+      startTime,
+      durationSec: 5400
+    })
+    expect(picker([], '00:30', [onDay(4, '23:30')])(date, 'Run', 2700)).toBe('01:00')
+    expect(picker([], '23:00', [onDay(6, '00:15')])(date, 'Run', 5400)).toBe('22:30')
+    expect(picker([], '22:00', [onDay(6, '00:15')])(date, 'Run', 5400)).toBe('22:00')
+  })
+
   it('counts a started minute as taken', () => {
     const booked = [{ date, startTime: '07:00', durationSec: 3620 }]
     expect(picker([], '08:00', booked)(date, 'Run', 1800)).not.toBe('08:00')

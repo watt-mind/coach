@@ -86,3 +86,21 @@ it('reads the other spellings of percent and zone, and falls back to the value',
   expect(zoneOf({ value: 2, units: 'Z2' })).toBe(1)
   expect(zoneOf({ value: 200, range: { start: null, end: null }, units: 'w' })).toBe(1)
 })
+
+it('reads older targets as the workout detail does', () => {
+  const steps = [
+    { durationSeconds: 1200, power: { value: 200 } },
+    { durationSeconds: 600, power: 200 },
+    { reps: 2, power: { value: 200 }, steps: [{ durationSeconds: 300 }] }
+  ]
+  expect(
+    plannedZoneSeconds([{ structuredWorkout: { steps } }], 250, (w) => (w === 200 ? 1 : 2))
+  ).toEqual([0, 2400, 0, 0, 0, 0, 0, 0])
+})
+
+it('reads a percentage whose unit is stored as `unit`', () => {
+  const steps = [{ durationSeconds: 600, power: { value: 85, unit: '%' } }]
+  const seen: number[] = []
+  plannedZoneSeconds([{ structuredWorkout: { steps } }], 200, (watts) => seen.push(watts))
+  expect(seen).toEqual([170])
+})

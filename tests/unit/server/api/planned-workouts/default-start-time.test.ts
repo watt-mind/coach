@@ -2,18 +2,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   defaultStartTime: '06:00' as string | null,
+  booked: [] as object[],
+  day: null as object | null,
   createWorkout: vi.fn(),
   updateWorkout: vi.fn(),
   sync: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    $queryRaw: vi.fn(),
+    $transaction: async (run: any) => run(prisma),
+    trainingAvailability: { findFirst: async () => h.day },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: h.defaultStartTime }) },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
-    plannedWorkout: { create: h.createWorkout, update: h.updateWorkout }
+    plannedWorkout: {
+      findMany: async () => h.booked,
+      create: h.createWorkout,
+      update: h.updateWorkout
+    }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/intervals', () => ({
   isIntervalsEventId: vi.fn()
@@ -55,6 +65,41 @@ describe('default workout start time (CW-596)', () => {
   ])('saves and publishes %s', async (_name, body, startTime) => {
     await expect(create(body)).resolves.toMatchObject({ workout: { startTime } })
     expect(h.sync.mock.calls[0]![1]).toMatchObject({ startTime })
+  })
+
+  it('goes around what is on the calendar, unless the time is explicit', async () => {
+    h.booked = [{ date: new Date('2027-01-04'), startTime: '06:00', durationSec: 3600 }]
+    try {
+      await expect(create({ durationSec: 2700 })).resolves.toMatchObject({
+        workout: { startTime: '07:00' }
+      })
+      await expect(create({ startTime: '06:15' })).resolves.toMatchObject({
+        workout: { startTime: '06:15' }
+      })
+    } finally {
+      h.booked = []
+    }
+  })
+
+  it('leaves the time of a race as it was', async () => {
+    h.booked = [{ date: new Date('2027-01-04'), startTime: '06:00', durationSec: 3600 }]
+    try {
+      await expect(create({ category: 'RACE_A' })).resolves.toMatchObject({
+        workout: { startTime: '06:00' }
+      })
+    } finally {
+      h.booked = []
+    }
+  })
+
+  it('takes no slot without a default', async () => {
+    h.defaultStartTime = null
+    h.day = { dayOfWeek: 1, slots: [{ startTime: '17:00', duration: 120 }] }
+    try {
+      await expect(create()).resolves.toMatchObject({ workout: { startTime: null } })
+    } finally {
+      h.day = null
+    }
   })
 
   it('leaves the time open without a default', async () => {

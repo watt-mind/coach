@@ -223,3 +223,20 @@ it('lists a report with the days of the zone it was requested in', async () => {
     open: undefined
   })
 })
+
+it('gives sessions without a time that arrive together different ones', async () => {
+  await prisma.user.update({ where: { id: userId }, data: { defaultWorkoutStartTime: '07:00' } })
+  const session = { ...ride, date: '2027-04-06', durationSec: 3600 }
+  await Promise.all([1, 2].map(() => createPlannedWorkoutForUser(userId, session)))
+  await schedulePreparedPlannedWorkouts(userId, [
+    await preparePlannedWorkoutForUser(userId, session),
+    await preparePlannedWorkoutForUser(userId, { ...session, startTime: '07:30' })
+  ])
+  const saved = await prisma.plannedWorkout.findMany({
+    where: { userId, date: new Date('2027-04-06') },
+    select: { startTime: true }
+  })
+  const times = saved.map(({ startTime }) => startTime).sort()
+  expect(times.filter((time) => time === '07:30')).toHaveLength(1)
+  expect(new Set(times).size).toBe(4)
+})

@@ -4,6 +4,7 @@ import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
 } from '../../../shared/planned-step-traversal'
+import { readPlannedSteps } from '../../../shared/planned-step-reading'
 export function plannedPowerZone(watts: number, zones: { max: number }[] | undefined) {
   if (!zones?.length || !Number.isFinite(watts)) return -1
   // FTP fractions can fall between adjacent whole-watt zone limits.
@@ -40,7 +41,10 @@ export function plannedZoneSeconds<
   W extends { status?: string; structuredWorkout?: { steps?: unknown } | null }
 >(
   workouts: W[],
-  /** The FTP and watt zones each workout is planned with: an indoor ride has its own. */
+  /**
+   * The FTP and watt zones each workout is planned with: an indoor ride has its own. An empty list
+   * of zones says that its sport has none, so the zones of the rows do not stand in.
+   */
   thresholds: number | undefined | ((workout: W) => { ftp?: number; powerZones?: PowerZones }),
   zoneIndex: (watts: number) => number,
   zones?: PowerZones
@@ -52,8 +56,9 @@ export function plannedZoneSeconds<
       typeof thresholds === 'function'
         ? thresholds(workout)
         : { ftp: thresholds, powerZones: undefined }
-    const targetZones = powerZones?.length ? powerZones : zones
-    for (const { step } of listExecutablePlannedSteps(workout.structuredWorkout?.steps)) {
+    const targetZones = powerZones ?? zones
+    const steps = readPlannedSteps(workout.structuredWorkout?.steps)
+    for (const { step } of listExecutablePlannedSteps(steps)) {
       const duration = plannedStepDurationSeconds(step)
       if (duration <= 0) continue
       const watts = plannedWatts(step.power, ftp, targetZones)

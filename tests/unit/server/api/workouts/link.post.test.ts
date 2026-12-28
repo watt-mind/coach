@@ -7,6 +7,7 @@ import { getUserTimezone } from '../../../../../server/utils/date'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import { markAnalysesOutdatedByPlan } from '../../../../../server/utils/workout-analysis-result'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { refreshReopenedPlanDay } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -52,6 +53,10 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
     refreshFuelingPlanForWorkout: vi.fn()
   }
+}))
+
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshReopenedPlanDay: vi.fn()
 }))
 
 const getHandler = async () => {
@@ -558,5 +563,47 @@ describe('POST /api/workouts/[id]/link', () => {
     ).resolves.toEqual({ success: true })
     expect(tx.workout.update).toHaveBeenCalledTimes(1)
     expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalledTimes(1)
+  })
+
+  it('refreshes the fueling of the day of the plan it left', async () => {
+    const handler = await getHandler()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+    const workout = {
+      id: 'workout-1',
+      userId: 'user-1',
+      date: new Date(sameDay),
+      plannedWorkoutId: 'planned-old'
+    }
+    const plan = { id: 'planned-new', userId: 'user-1', date: new Date(sameDay) }
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) =>
+      cb({
+        planAdherence: { deleteMany: vi.fn() },
+        $queryRaw: vi.fn(),
+        workout: {
+          findFirst: vi.fn(async () => workout),
+          updateMany: vi.fn(),
+          update: vi.fn().mockResolvedValue({}),
+          count: vi.fn().mockResolvedValue(0)
+        },
+        plannedWorkout: {
+          findFirst: vi.fn(async () => plan),
+          update: vi.fn().mockResolvedValue({})
+        }
+      })
+    )
+
+    await handler({
+      context: { params: { id: 'workout-1' } },
+      body: { plannedWorkoutId: 'planned-new' }
+    } as any)
+
+    expect(refreshReopenedPlanDay).toHaveBeenCalledWith(
+      'user-1',
+      'planned-old',
+      new Date(sameDay),
+      'WorkoutLink'
+    )
   })
 })

@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
@@ -8,12 +9,17 @@ import {
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
-import { assertNotOnFutureDay } from '../../../utils/planned-workout-completion'
+import {
+  assertNotOnFutureDay,
+  markSkippedBeforeDone,
+  wasSkippedBeforeDone
+} from '../../../utils/planned-workout-completion'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
+import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-fueling'
 import { runSerializable } from '../../../utils/serializable-transaction'
 import { lockUser } from '../../../utils/user-lock'
 import { assertExpectedLink } from '../../../utils/expected-link'
@@ -23,7 +29,7 @@ defineRouteMeta({
     tags: ['Planned Workouts'],
     summary: 'Complete planned workout',
     description:
-      'Marks a planned workout as completed, optionally linking it to an actual workout. Bearer `workout:write`.',
+      'Marks a planned workout as completed, optionally linking it to an actual workout. Without `workoutId`, one that an activity has already completed is returned unchanged. Bearer `workout:write`.',
     security: [{ bearerAuth: [] }],
     inputSchema: [
       {
@@ -71,10 +77,14 @@ defineRouteMeta({
       },
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout not found' }
+      404: { description: 'Workout not found' },
+      409: { description: 'The activity is not linked as expected' }
     }
   }
 })
+
+/** A recording has completed the session, so there is nothing left to mark. Nothing was saved. */
+class CompletedByActivity extends Error {}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
@@ -109,6 +119,7 @@ export default defineEventHandler(async (event) => {
 
     let updatedWorkout = null
     let updatedPlannedWorkout
+    let reopenedPlanId: string | null = null
 
     if (body.workoutId) {
       const timezone = await getUserTimezone(userId)
@@ -134,6 +145,9 @@ export default defineEventHandler(async (event) => {
       })
       updatedWorkout = linked.workout
       updatedPlannedWorkout = linked.plannedWorkout
+      if (linked.previousPlannedWorkoutId !== plannedWorkoutId) {
+        reopenedPlanId = linked.previousPlannedWorkoutId
+      }
       // An analysis from before the first link says nothing about another plan
       if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
         await markAnalysesOutdatedByPlan([updatedWorkout.id])
@@ -149,11 +163,30 @@ export default defineEventHandler(async (event) => {
       }
     } else {
       const timezone = await getUserTimezone(userId)
+      const changes: Prisma.PlannedWorkoutUpdateInput = {
+        completed: true,
+        completedManually: true,
+        completionStatus: 'COMPLETED'
+      }
       updatedPlannedWorkout = await plannedWorkoutRepository.update(
         plannedWorkoutId,
         userId,
-        { completed: true, completedManually: true, completionStatus: 'COMPLETED' },
-        (current) => assertNotOnFutureDay(current, timezone)
+        changes,
+        (current) => {
+          if (current.completed && current.completedWorkouts.length > 0) {
+            throw new CompletedByActivity()
+          }
+          assertNotOnFutureDay(current, timezone)
+          // A repeated request leaves what the first one has noted.
+          if (current.completed) return
+          const wasSkipped = current.completionStatus === 'SKIPPED'
+          if (wasSkipped !== wasSkippedBeforeDone(current.lastGenerationContext)) {
+            changes.lastGenerationContext = markSkippedBeforeDone(
+              current.lastGenerationContext,
+              wasSkipped
+            )
+          }
+        }
       )
     }
 
@@ -161,6 +194,15 @@ export default defineEventHandler(async (event) => {
       if (await isNutritionTrackingEnabled(userId)) {
         if (updatedWorkout) {
           await metabolicService.refreshFuelingPlanForWorkout(userId, updatedWorkout.date)
+          // The plan it left can lie on another local day, as after a change of time zone
+          if (reopenedPlanId) {
+            await refreshReopenedPlanDay(
+              userId,
+              reopenedPlanId,
+              updatedWorkout.date,
+              'PlannedWorkoutComplete'
+            )
+          }
         } else {
           await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true
@@ -177,6 +219,10 @@ export default defineEventHandler(async (event) => {
       workout: updatedWorkout
     }
   } catch (error: any) {
+    if (error instanceof CompletedByActivity) {
+      const current = await plannedWorkoutRepository.getById(plannedWorkoutId, userId)
+      return { success: true, plannedWorkout: current, workout: null }
+    }
     if (error.statusCode) {
       throw error
     }

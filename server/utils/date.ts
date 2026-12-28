@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { getStartOfLocalDateUTC } from '../../shared/local-day'
 import { dateForFormat } from '../../shared/clock-time'
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
@@ -31,10 +32,13 @@ export function calculateAge(
 /**
  * Fetch a user's timezone, defaulting to UTC
  */
-export async function getUserTimezone(userId: string): Promise<string> {
+export async function getUserTimezone(
+  userId: string,
+  client: Pick<Prisma.TransactionClient, 'user'> = prisma
+): Promise<string> {
   if (!userId) return DEFAULT_TIMEZONE
 
-  const user = await prisma.user.findUnique({
+  const user = await client.user.findUnique({
     where: { id: userId },
     select: { timezone: true }
   })

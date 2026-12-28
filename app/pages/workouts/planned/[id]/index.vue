@@ -2322,7 +2322,9 @@
 
   const generationExplanation = computed(() => {
     const plannedWorkout = workout.value
-    const context = workout.value?.lastGenerationContext
+    const { wasSkippedBeforeDone: _mark, ...generation } =
+      workout.value?.lastGenerationContext ?? {}
+    const context: any = Object.keys(generation).length > 0 ? generation : null
     const snapshot =
       workout.value?.lastGenerationSettingsSnapshot || workout.value?.createdFromSettingsSnapshot
 

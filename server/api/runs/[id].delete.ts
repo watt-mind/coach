@@ -36,6 +36,20 @@ async function isTakenOver(taskIdentifier: string, userId: string, runId: string
   }
 }
 
+/**
+ * A cancelled repeat leaves the earlier result standing. An edit of the workout clears the scores of
+ * a result that it outdates, so their loss says which of the two it was.
+ */
+async function statusWithoutRun(workoutId: string, userId: string) {
+  const workout = await prisma.workout.findFirst({
+    where: { id: workoutId, userId },
+    select: { aiAnalysis: true, aiAnalysisJson: true, overallScore: true }
+  })
+  if (!workout?.aiAnalysis && !workout?.aiAnalysisJson) return 'FAILED'
+  const scores = (workout.aiAnalysisJson as { scores?: { overall?: number } } | null)?.scores
+  return workout.overallScore == null && scores?.overall != null ? 'OUTDATED' : 'COMPLETED'
+}
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
 
@@ -105,7 +119,7 @@ export default defineEventHandler(async (event) => {
       await workoutRepository.updateAnalysis(
         workoutId,
         UNFINISHED_ANALYSIS,
-        { aiAnalysisStatus: 'FAILED' },
+        { aiAnalysisStatus: await statusWithoutRun(workoutId, user.id) },
         { userId: user.id }
       )
     }

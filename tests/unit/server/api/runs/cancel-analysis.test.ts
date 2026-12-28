@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   updateNutrition: vi.fn(),
   updateWellness: vi.fn(),
   updateAdherence: vi.fn(),
-  updateStructureRun: vi.fn()
+  updateStructureRun: vi.fn(),
+  findWorkout: vi.fn(async (): Promise<any> => null)
 }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
@@ -28,6 +29,7 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    workout: { findFirst: mocks.findWorkout },
     wellness: { updateMany: mocks.updateWellness },
     planAdherence: { updateMany: mocks.updateAdherence },
     workoutStructureGenerationRun: { updateMany: mocks.updateStructureRun }
@@ -57,6 +59,24 @@ it('ends the workout analysis that waited for the cancelled job', async () => {
     { userId: 'user-1' }
   )
   expect(mocks.updateAdherence).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['the earlier result', { aiAnalysis: 'Good', overallScore: 7 }, 'COMPLETED'],
+  [
+    'an outdated result',
+    { aiAnalysis: 'Good', overallScore: null, aiAnalysisJson: { scores: { overall: 7 } } },
+    'OUTDATED'
+  ]
+])('keeps %s when a repeat is cancelled', async (_, stored, status) => {
+  mocks.findWorkout.mockResolvedValueOnce(stored)
+  await cancel('analyze-workout', 'workout:w1')
+  expect(mocks.updateWorkout).toHaveBeenCalledWith(
+    'w1',
+    unfinished.in,
+    { aiAnalysisStatus: status },
+    { userId: 'user-1' }
+  )
 })
 
 it('ends the plan comparison', async () => {

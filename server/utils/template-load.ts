@@ -29,6 +29,8 @@ export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
   return isHandSet ? { ...rest, isLoadHandSet: true } : rest
 }
 
+export const hasHandSetMark = (structure: unknown) => Boolean((structure as any)?.isLoadHandSet)
+
 type TemplateSession = {
   type: string
   durationSec?: number | null
@@ -140,7 +142,7 @@ function isCalculated(
   targetings: Targeting[],
   sessionDurationSec?: number | null
 ) {
-  if ((structure as any)?.isLoadHandSet) return false
+  if (hasHandSetMark(structure)) return false
   // A planned workout says what was last calculated for it.
   const rated = (structure as any)?.loadRating?.tss
   if (typeof rated === 'number') return Math.abs(rated - load) < 0.5
@@ -174,7 +176,7 @@ function isCalculated(
 
 /** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
 export const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
-  load === 0 && Boolean((structure as any)?.isLoadHandSet)
+  load === 0 && hasHandSetMark(structure)
 
 async function sessionTargetings(structure: unknown, workoutType: string, userIds: string[]) {
   const targetings = await targetingsFor(userIds, workoutType)

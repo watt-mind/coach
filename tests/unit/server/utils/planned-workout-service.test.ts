@@ -349,6 +349,10 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     tss: 60,
     completed: false,
     completionStatus: 'PENDING',
+    completedWorkouts: [],
+    lastGenerationContext: null,
+    structuredWorkout: null,
+    structureRevision: 0,
     structureHash: null,
     lastStructureEditSource: null
   }
@@ -360,7 +364,7 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
       async (_id, _user, data, beforeUpdate) => {
         const plannedWorkout = {
           ...prisma.plannedWorkout,
-          findUniqueOrThrow: async () => ({ completedWorkouts: [], ...stored, ...atSave })
+          findUniqueOrThrow: async () => ({ ...stored, ...atSave })
         }
         await beforeUpdate?.({ ...stored, ...atSave }, { ...prisma, plannedWorkout } as any)
         return { ...stored, ...data } as any
@@ -492,9 +496,14 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       ...workout
     }
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
-    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockImplementation((async (
+      ...[, , , check]: Parameters<typeof plannedWorkoutRepository.update>
+    ) => {
+      await check?.(stored as any, prisma as any)
+      return stored
+    }) as any)
     await updatePlannedWorkoutForUser('user-1', 'w1', body)
-    return vi.mocked(plannedWorkoutRepository.update).mock.calls[0]![2] as any
+    return vi.mocked(plannedWorkoutRepository.update).mock.lastCall![2] as any
   }
   const superseded = () =>
     vi.mocked(prisma.workoutStructureGenerationRun.updateMany).mock.calls.length > 0
@@ -563,6 +572,81 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(0)
     expect(data.structuredWorkout).toMatchObject({ ...structuredWorkout, isLoadHandSet: true })
   })
+
+  it('keeps an entered load after steps that come to the same one', async () => {
+    const steps = (value: number) => ({
+      steps: [step(3600, { power: { value, units: '%' } })]
+    })
+    let stored: any = {
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 64,
+      structuredWorkout: { ...steps(0.8), loadRating: { tss: 64 } }
+    }
+    stored = { ...stored, ...(await edit({ tss: 100 }, stored)) }
+    for (const value of [1, 0.8]) {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce(stored)
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'w1',
+        source: 'MANUAL_EDIT',
+        structure: steps(value)
+      })
+      stored = { ...stored, ...vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data }
+      expect(stored.tss).toBe(100)
+    }
+    // Emptying the load lets the steps give it again.
+    expect((await edit({ tss: null }, stored)).structuredWorkout).not.toHaveProperty(
+      'isLoadHandSet'
+    )
+  })
+
+  it('keeps the note of an earlier skip when new steps bring their own context', async () => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      type: 'Ride',
+      completed: true,
+      lastGenerationContext: { wasSkippedBeforeDone: true }
+    } as any)
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'w1',
+      source: 'AI_GENERATION',
+      structure: { steps: [step(3600)] },
+      extra: { lastGenerationContext: { operation: 'generate' } }
+    })
+    const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0]
+    expect(data.lastGenerationContext).toEqual({
+      operation: 'generate',
+      wasSkippedBeforeDone: true
+    })
+    expect(data.structuredWorkout).not.toHaveProperty('wasSkippedBeforeDone')
+  })
+
+  it('does not take the calculated load that a form sends back for an entered one', async () => {
+    const rated = { structuredWorkout: { ...structuredWorkout, loadRating: { tss: 60 } } }
+    const data = await edit({ durationSec: 1800, tss: 30 }, rated)
+    expect(data.structuredWorkout.loadRating.tss).toBe(30)
+  })
+
+  it.each([{ tss: 0 }, { durationSec: 1800 }])(
+    'applies %j to the steps that are stored by then, not to older ones',
+    async (body) => {
+      const older = { id: 'w1', type: 'Ride', durationSec: 3600, tss: 60, structureRevision: 1 }
+      const newer = { ...older, structureRevision: 2, structuredWorkout: { steps: [step(3600)] } }
+      vi.mocked(plannedWorkoutRepository.getById)
+        .mockResolvedValueOnce({ ...older, structuredWorkout } as any)
+        .mockResolvedValue(newer as any)
+      const saved: any[] = []
+      vi.mocked(plannedWorkoutRepository.update).mockImplementation((async (
+        ...[, , data, check]: Parameters<typeof plannedWorkoutRepository.update>
+      ) => {
+        await check?.(newer as any, prisma as any)
+        saved.push(data)
+        return newer
+      }) as any)
+      await updatePlannedWorkoutForUser('user-1', 'w1', body)
+      expect(saved).toHaveLength(1)
+      expect(saved[0].structuredWorkout.steps).toEqual([step(body.durationSec ?? 3600)])
+    }
+  )
 
   it('marks a zero on the shortened steps when duration changes too', async () => {
     const data = await edit(

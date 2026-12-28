@@ -1,5 +1,8 @@
 import { prisma } from '../../../../utils/db'
+import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
+import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
 import { getServerSession } from '../../../../utils/session'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -13,20 +16,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing workout ID' })
   }
 
-  // Verify ownership
-  const workout = await prisma.plannedWorkout.findUnique({
-    where: { id: workoutId }
-  })
+  const userId = (session.user as any).id
+  await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
+    const workout = await tx.plannedWorkout.findFirst({
+      where: { id: workoutId, userId },
+      include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+    })
+    if (!workout) throw createError({ statusCode: 404, message: 'Workout not found' })
 
-  if (!workout || workout.userId !== (session.user as any).id) {
-    throw createError({ statusCode: 404, message: 'Workout not found' })
-  }
-
-  // Update
-  await prisma.plannedWorkout.update({
-    where: { id: workoutId },
-    data: { trainingWeekId: null }
-  })
+    // It is the athlete's own from here on: recalculating the week would delete a generated one.
+    await tx.plannedWorkout.update({
+      where: { id: workoutId },
+      data: { trainingWeek: { disconnect: true }, ...athleteTakeoverFields(workout) }
+    })
+  }, USER_LOCK_TRANSACTION)
 
   return { success: true }
 })
