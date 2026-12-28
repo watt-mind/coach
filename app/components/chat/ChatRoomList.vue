@@ -11,10 +11,11 @@
     rooms: any[]
     currentRoomId: string
     loading: boolean
+    deleteRoom: (roomId: string) => Promise<boolean>
   }>()
 
   const emit = defineEmits<{
-    (e: 'select' | 'delete', roomId: string): void
+    (e: 'select', roomId: string): void
     (e: 'rename', roomId: string, newName: string): void
   }>()
 
@@ -50,11 +51,18 @@
     isReportModalOpen.value = true
   }
 
-  function handleDelete() {
-    if (roomToDelete.value) {
-      emit('delete', roomToDelete.value)
+  const deleting = ref(false)
+
+  async function handleDelete() {
+    const roomId = roomToDelete.value
+    if (!roomId || deleting.value) return
+    deleting.value = true
+    try {
+      if (!(await props.deleteRoom(roomId))) return
       isDeleteModalOpen.value = false
       roomToDelete.value = null
+    } finally {
+      deleting.value = false
     }
   }
 
@@ -462,9 +470,10 @@
       </template>
     </UModal>
 
-    <UModal
+    <UiSaveModal
       v-if="isDeleteModalOpen"
       v-model:open="isDeleteModalOpen"
+      :saving="deleting"
       :title="t('modal_delete_title')"
       :description="t('modal_delete_desc')"
     >
@@ -488,6 +497,7 @@
           </UButton>
           <UButton
             color="error"
+            :loading="deleting"
             @click="
               () => {
                 void handleDelete()
@@ -498,6 +508,6 @@
           </UButton>
         </div>
       </template>
-    </UModal>
+    </UiSaveModal>
   </div>
 </template>

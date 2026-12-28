@@ -16,7 +16,7 @@ it('keeps a failed chat rename open and publishes the new title only once it is 
   const room = { roomId: 'one', roomName: 'First ride' }
   const wrapper = await mountSuspended(ChatRoomList, {
     shallow: true,
-    props: { rooms: [room], currentRoomId: 'one', loading: false }
+    props: { rooms: [room], currentRoomId: 'one', loading: false, deleteRoom: vi.fn() }
   })
   const list = wrapper.vm as any
   list.confirmRename(room)
@@ -39,4 +39,20 @@ it('keeps a failed chat rename open and publishes the new title only once it is 
   )
   expect(wrapper.emitted('rename')).toEqual([['one', 'Next ride']])
   expect(list.isRenameModalOpen).toBe(false)
+})
+
+it('only closes the delete dialog after the selected chat was removed', async () => {
+  const remove = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const wrapper = await mountSuspended(ChatRoomList, {
+    shallow: true,
+    props: { rooms: [], currentRoomId: 'one', loading: false, deleteRoom: remove }
+  })
+  const list = wrapper.vm as any
+  list.confirmDelete('one')
+  await Promise.all([list.handleDelete(), list.handleDelete()])
+  expect(list.isDeleteModalOpen).toBe(true)
+  expect(remove).toHaveBeenCalledExactlyOnceWith('one')
+  await list.handleDelete()
+  expect(remove).toHaveBeenLastCalledWith('one')
+  expect(list.isDeleteModalOpen).toBe(false)
 })

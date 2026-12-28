@@ -1615,7 +1615,8 @@
   async function deleteRoom(roomId: string) {
     try {
       await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
       setQueuedOutgoingMessages(roomId, [])
       const index = rooms.value.findIndex((r) => r.roomId === roomId)
@@ -1646,6 +1647,7 @@
         title: t.value('toast_room_deleted'),
         color: 'success'
       })
+      return true
     } catch (err: any) {
       console.error('Failed to delete room:', err)
       useToast().add({
@@ -1653,6 +1655,7 @@
         description: t.value('toast_room_delete_failed'),
         color: 'error'
       })
+      return false
     }
   }
 
@@ -2394,8 +2397,8 @@
           :rooms="rooms"
           :current-room-id="currentRoomId"
           :loading="loadingRooms"
+          :delete-room="deleteRoom"
           @select="selectRoom"
-          @delete="deleteRoom"
           @rename="onRoomRenamed"
         />
 

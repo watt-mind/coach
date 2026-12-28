@@ -698,8 +698,9 @@
   </UModal>
 
   <!-- Confirm Mark Complete Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="showMarkCompleteConfirm"
+    :saving="loading"
     :title="t('modal_mark_done_title')"
     :description="t('modal_mark_done_desc')"
   >
@@ -729,11 +730,12 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Delete Confirmation Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="showDeleteConfirm"
+    :saving="loading"
     :title="isNote ? t('modal_note_delete') : t('detail_delete_title')"
     :description="isNote ? t('modal_note_delete_desc') : t('modal_delete_desc')"
   >
@@ -763,7 +765,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Schedule Modal -->
   <UModal
@@ -1244,9 +1246,11 @@
     try {
       await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
+        timeout: 60_000,
         body: {} // No workoutId
       })
 
+      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
       emit('completed', id)
       closeModalFor(id)
     } catch (error: any) {
@@ -1258,7 +1262,6 @@
       })
     } finally {
       loading.value = false
-      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
     }
   }
 
@@ -1322,7 +1325,8 @@
     const id = props.plannedWorkout.id
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
       if (response?.syncStatus === 'pending') {
@@ -1332,6 +1336,7 @@
           color: 'warning'
         })
       }
+      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
       emit('deleted', id)
       closeModalFor(id)
     } catch (error: any) {
@@ -1345,7 +1350,6 @@
       })
     } finally {
       loading.value = false
-      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
     }
   }
 

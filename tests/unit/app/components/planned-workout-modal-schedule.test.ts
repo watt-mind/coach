@@ -243,3 +243,25 @@ it('shows a planned load of zero', async () => {
   })
   expect(wrapper.text()).toContain('modal_intensity_tss')
 })
+
+it.each([
+  ['confirmDelete', 'executeDelete', 'showDeleteConfirm'],
+  [
+    'confirmMarkCompleteWithoutActivity',
+    'executeMarkCompleteWithoutActivity',
+    'showMarkCompleteConfirm'
+  ]
+])('keeps %s open on failure and closes it on retry', async (open, submit, visible) => {
+  const request = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', request)
+  const vm = (await mountModal()).vm as any
+  await flushPromises()
+  vm[open]()
+  request.mockRejectedValueOnce(new Error('offline'))
+  await vm[submit]()
+  expect(vm[visible]).toBe(true)
+  expect(vm.loading).toBe(false)
+  await vm[submit]()
+  expect(vm[visible]).toBe(false)
+  vi.unstubAllGlobals()
+})

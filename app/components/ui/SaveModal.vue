@@ -5,7 +5,7 @@
 
 <template>
   <UModal v-model:open="open" :title="title" :dismissible="!saving" :close="!saving">
-    <template #body>
+    <template v-if="$slots.body" #body>
       <fieldset class="min-w-0" :disabled="saving" :inert="saving">
         <slot name="body" />
       </fieldset>
