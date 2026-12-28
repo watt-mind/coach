@@ -229,6 +229,8 @@ export const workoutRepository = {
           // Its run may have died; the caller leaves out the ones that are still working
           { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
+          // Only asked for by hand: an automatic run must not take these up again
+          { aiAnalysisStatus: 'QUOTA_EXCEEDED' },
           { aiAnalysisStatus: 'OUTDATED' }
         ]
       },

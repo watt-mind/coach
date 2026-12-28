@@ -5,7 +5,7 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { hasWellnessAnalysisData } from '../../utils/wellness'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
-import { isAnalysisProcessing } from '../../../shared/analysis-status'
+import { getStatusWithoutRun, isAnalysisProcessing } from '../../../shared/analysis-status'
 
 const analyzeSchema = z.object({
   wellnessId: z.string().uuid()
@@ -78,9 +78,16 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     console.error('Failed to trigger wellness analysis:', error)
 
-    await prisma.wellness.update({
+    const current = await prisma.wellness.findUnique({
       where: { id: wellnessId },
-      data: { aiAnalysisStatus: 'FAILED' }
+      select: { aiAnalysisJson: true }
+    })
+    // An edit since the claim has set its own status.
+    await prisma.wellness.updateMany({
+      where: { id: wellnessId, aiAnalysisStatus: 'PROCESSING' },
+      data: {
+        aiAnalysisStatus: getStatusWithoutRun(wellness.aiAnalysisStatus, !!current?.aiAnalysisJson)
+      }
     })
 
     throw createError({

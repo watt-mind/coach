@@ -2,7 +2,11 @@ import { hasEditedTss } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { readTarget } from '../../shared/planned-step-reading'
-import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import {
+  hasOwnFtp,
+  normalizeWorkoutSport,
+  usesGeneralFtp
+} from '../../shared/workout-support-matrix'
 import { pickWorkoutZones } from '../../shared/workout-zones'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
@@ -272,7 +276,11 @@ function chartThresholds(workout: Record<string, any>) {
     ftp: profile?.power?.thresholdWatts,
     lthr: profile?.heartRate?.thresholdBpm
   }
+  // As for the author: another sport does not take a captured cycling FTP.
+  const isForeignFtp =
+    !usesGeneralFtp(workout.type) && captured?.profile && !hasOwnFtp(captured.profile)
   const valueOf = (key: string) => {
+    if (key === 'ftp' && isForeignFtp) return 0
     const value = Number(captured?.thresholds?.[key] || captured?.[key] || known[key])
     return used.has(key) && value > 0 ? value : 0
   }
