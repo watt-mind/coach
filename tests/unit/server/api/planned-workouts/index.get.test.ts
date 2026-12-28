@@ -52,3 +52,16 @@ it.each([
     createdFromSettingsSnapshot: selected
   })
 })
+
+it('distinguishes manual completion from a recording on another day', async () => {
+  list.mockResolvedValueOnce([
+    { id: 'a', completedWorkouts: [] },
+    { id: 'b', completedWorkouts: [{ id: 'w' }] }
+  ])
+  const handler: any = (await import('../../../../../server/api/planned-workouts/index.get'))
+    .default
+  expect(await handler({})).toEqual([
+    { id: 'a', isDoneElsewhere: false },
+    { id: 'b', isDoneElsewhere: true }
+  ])
+})
