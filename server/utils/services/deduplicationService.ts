@@ -23,6 +23,7 @@ import {
   coversRecording,
   findFullestRecording,
   hasClearlyMore,
+  hasMore,
   isEditedUpload,
   isRepeatedUpload
 } from '../repeated-uploads'
@@ -332,8 +333,12 @@ function preferBestUpload(copies: any[], isCandidate: (copy: any) => boolean) {
   if (best !== first) copies.unshift(...copies.splice(copies.indexOf(best), 1))
 }
 
-/** Moves the copy with the fullest recording to the front, if the first one has clearly less. */
-function preferFullRecording(copies: any[], isCandidate: (copy: any) => boolean) {
+/** Moves the copy with the fullest recording to the front, if the first one has less of it. */
+function preferFullRecording(
+  copies: any[],
+  isCandidate: (copy: any) => boolean,
+  isFuller: (copy: any, first: any) => boolean = hasClearlyMore
+) {
   const [first] = copies
   // A sync writes exercises to the workout that they came with
   if (isEditedUpload(first) || first.exercises?.length > 0) return
@@ -349,7 +354,9 @@ function preferFullRecording(copies: any[], isCandidate: (copy: any) => boolean)
         !isBrokenRecord(copy) &&
         !isCutShort(copy, first) &&
         !isShorter(copy) &&
-        hasClearlyMore(copy, first) &&
+        (isFuller(copy, first) ||
+          // It was preferred before, so it stays
+          (first.isDuplicate && first.duplicateOf === copy.id && hasMore(copy, first))) &&
         isCandidate(copy)
     )
     .sort(compareRepeatedUploads)
@@ -412,6 +419,19 @@ function countsTwice(w1: any, w2: any, workouts: any[]): boolean {
     return isClose(w1.distanceMeters, w2.distanceMeters, 20)
   }
   return sameTitle(w1, w2)
+}
+
+/**
+ * Whether two visible workouts that count twice also look like one activity. Overlapping times are
+ * not enough: one device can record a ride while another one records strength training.
+ */
+function looksLikeSameActivity(w1: any, w2: any): boolean {
+  if (!deduplicationService.areTypesSimilar(w1.type, w2.type)) return false
+  if (haveDifferentDistances(w1, w2)) return false
+  // Moving and elapsed time can be far apart, which needs the distance as evidence. One logged by
+  // hand is only a guess.
+  const isMeasured = (w: any) => w.source !== 'manual' && w.distanceMeters > 0
+  return strictDurationMatch(w1, w2) || (isMeasured(w1) && isMeasured(w2))
 }
 
 function sameTitle(w1: any, w2: any) {
@@ -843,10 +863,25 @@ export const deduplicationService = {
   /**
    * Identifies duplicate groups from a list of workouts. Visible workouts that nothing brought
    * together are compared once more, but only from `compareAgainSince` on.
+   *
+   * With `leaveSettled`, groups from before that date stay as they are, unless a member was imported
+   * since, belongs to a multisport activity, or has no visible workout that stands for it. With
+   * `onlyDoubled`, only the visible workouts that count twice are found, also where their hidden
+   * copies would be grouped in another way.
    */
   findDuplicateGroups(
     allWorkouts: any[],
-    { compareAgainSince, automatic }: { compareAgainSince?: Date; automatic?: boolean } = {}
+    {
+      compareAgainSince,
+      automatic,
+      leaveSettled,
+      onlyDoubled
+    }: {
+      compareAgainSince?: Date
+      automatic?: boolean
+      leaveSettled?: boolean
+      onlyDoubled?: boolean
+    } = {}
   ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
@@ -893,7 +928,11 @@ export const deduplicationService = {
     for (const id of wholeCopyIds) processed.add(id)
     const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
 
-    const collect = (rows: any[], mayJoin: (members: any[], other: any) => boolean) => {
+    const collect = (
+      rows: any[],
+      mayJoin: (members: any[], other: any) => boolean,
+      isFuller?: (copy: any, first: any) => boolean
+    ) => {
       const nearby = nearbyRecordings(rows)
       for (let i = 0; i < rows.length; i++) {
         if (processed.has(rows[i].id)) continue
@@ -949,7 +988,10 @@ export const deduplicationService = {
           scoredWorkouts.sort(
             (a, b) =>
               Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
-              b.completenessScore - a.completenessScore
+              b.completenessScore - a.completenessScore ||
+              // The order of the rows can change, and equal copies would then swap on each sync
+              Number(a.isDuplicate) - Number(b.isDuplicate) ||
+              a.id.localeCompare(b.id)
           )
 
           // Parts of a multisport activity are shorter than a copy of several parts, so they are left
@@ -969,7 +1011,7 @@ export const deduplicationService = {
               return !primaryId || (groupIds.has(primaryId) && primaryId !== scoredWorkouts[0].id)
             }
             preferBestUpload(scoredWorkouts, isFree)
-            preferFullRecording(scoredWorkouts, isFree)
+            preferFullRecording(scoredWorkouts, isFree, isFuller)
           }
 
           const bestWorkout = scoredWorkouts[0]
@@ -1018,7 +1060,7 @@ export const deduplicationService = {
         }
       }
     }
-    collect(workouts, () => true)
+    if (!onlyDoubled) collect(workouts, () => true)
 
     // A hidden copy that resembles only one of two visible workouts can claim that one above, so
     // that the two are never compared. Their copies can hide the evidence against it, so these have
@@ -1043,12 +1085,39 @@ export const deduplicationService = {
     )
     for (const { id } of left) processed.delete(id)
     const firstCount = groups.length
-    collect(left, (members, other) =>
-      members.every((w) => countsTwice(w, other, workouts) && countsTwice(other, w, workouts))
+    collect(
+      left,
+      (members, other) =>
+        members.every(
+          (w) =>
+            looksLikeSameActivity(w, other) &&
+            countsTwice(w, other, workouts) &&
+            countsTwice(other, w, workouts)
+        ),
+      hasMore
     )
     for (const group of groups.slice(firstCount)) group.comparedAgain = true
 
-    return leaveOutJoinedSeparations(groups, workouts, areSeparated, separateLogs.length > 0)
+    // A corrected sport or a new rule would otherwise regroup years of history unseen (CW-1541).
+    // A multisport activity or its parts can arrive or be read again later, so these never settle.
+    const isSettled = ({ workouts: members, toShow = [] }: DuplicateGroup) =>
+      [...members.map((w) => w.id), ...toShow].every((id) => {
+        const w = workoutsById.get(id)
+        return (
+          !legs.has(id) &&
+          !wholeCopyIds.has(id) &&
+          !w.rawJson?.isParent &&
+          new Date(w.date) < compareAgainSince! &&
+          new Date(w.createdAt) < compareAgainSince! &&
+          findVisiblePrimary(w, workoutsById)
+        )
+      })
+    const wanted = groups.filter(
+      (group) =>
+        (!onlyDoubled || group.comparedAgain) &&
+        !(leaveSettled && compareAgainSince && isSettled(group))
+    )
+    return leaveOutJoinedSeparations(wanted, workouts, areSeparated, separateLogs.length > 0)
   },
 
   /**

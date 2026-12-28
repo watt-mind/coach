@@ -34,3 +34,16 @@ export function withSavedDefinition(widget: any, savedWidgets: any[] | null | un
     metrics: config.metrics
   }
 }
+
+/** Only pinning needs the current dashboard, so browsing charts doesn't wait for its layout. */
+export async function dashboardForPin(
+  name: string,
+  scope: Record<string, unknown> = { target: 'self' }
+) {
+  const [first] = await $fetch<{ id: string }[]>('/api/analytics/dashboards')
+  if (first) return first
+  return $fetch<{ id: string }>('/api/analytics/dashboards', {
+    method: 'POST',
+    body: { name, layout: [], scope }
+  })
+}

@@ -194,9 +194,10 @@ describe('custom chart', () => {
       labels,
       datasets: [{ label: 'TSS', data }]
     })
+    const current = Promise.withResolvers<ReturnType<typeof answer>>()
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(answer(['2026-06-01', '2026-06-08', '2026-06-15'], [1, 2, 3]))
+      .mockReturnValueOnce(current.promise)
       .mockResolvedValueOnce(answer(['2026-05-11', '2026-05-25'], [10, 30]))
     vi.stubGlobal('$fetch', fetch)
     const wrapper = mount(BaseWidget, {
@@ -217,6 +218,8 @@ describe('custom chart', () => {
         }
       }
     })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    current.resolve(answer(['2026-06-01', '2026-06-08', '2026-06-15'], [1, 2, 3]))
     await flushPromises()
 
     expect(fetch.mock.calls[1]![1].body.timeRange).toEqual({
@@ -611,4 +614,18 @@ describe('difference overlay of a saved chart', () => {
     const chart = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
     expect(chart.datasets).toHaveLength(series)
   })
+})
+
+it('keeps one pending query when the dashboard rebuilds an equivalent widget', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  const fetch = vi.fn().mockReturnValue(pending.promise)
+  vi.stubGlobal('$fetch', fetch)
+  const config = { name: 'Form', type: 'line', metrics: [{ field: 'tsb' }] }
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config } })
+  await wrapper.setProps({ config: { ...config } })
+  await wrapper.setProps({ config: { ...config } })
+  pending.resolve({ labels: ['Mon'], datasets: [{ label: 'Form', data: [1] }] })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(wrapper.findComponent({ name: 'ChartRenderer' }).props('data').labels).toEqual(['Mon'])
 })

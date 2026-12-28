@@ -39,7 +39,10 @@ export function useLocalizedDate() {
     const first = new Date(start)
     const last = new Date(end || start)
     if (!(last > first)) return formatLocalizedDate(start, options)
-    return dateFormatter(tolgee.value?.getLanguage() || 'en', options).formatRange(first, last)
+    // Node and browsers can use different spaces around the range separator during hydration.
+    return dateFormatter(tolgee.value?.getLanguage() || 'en', options)
+      .formatRange(first, last)
+      .replaceAll('\u2009', ' ')
   }
 
   return { formatLocalizedDate, formatLocalizedDateRange }
