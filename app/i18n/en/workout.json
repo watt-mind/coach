@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Started conservative and finished strong (negative split)",
   "pacing_desc_insufficient_data": "Not enough laps to analyze pacing strategy",
   "template_step_default_name": "Interval",
-  "upload_nothing_new_hint": "These files are already in your history. There is nothing new to add."
+  "upload_nothing_new_hint": "These files are already in your history. There is nothing new to add.",
+  "section_analysis_open": "Analyze a section",
+  "section_analysis_peaks": "See where your peaks were",
+  "map_layout_one_chart": "One chart",
+  "map_layout_separate_charts": "Separate charts"
 }

@@ -1,9 +1,7 @@
 <template>
   <UDashboardPanel id="workout-map-detail" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
-      <UDashboardNavbar
-        :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"
-      >
+      <UDashboardNavbar :title="pageTitle">
         <template #leading>
           <UiBackButton :to="`/workouts/${workoutId}`" :label="t('intervals_back')" icon-only />
         </template>
@@ -50,8 +48,14 @@
           <UTabs
             v-model="layoutMode"
             :items="[
-              { label: t('map_layout_map_first'), value: 'default' },
-              { label: t('map_layout_chart_focus'), value: 'chart-focus' }
+              {
+                label: hasRoute ? t('map_layout_map_first') : t('map_layout_one_chart'),
+                value: 'default'
+              },
+              {
+                label: hasRoute ? t('map_layout_chart_focus') : t('map_layout_separate_charts'),
+                value: 'chart-focus'
+              }
             ]"
             :content="false"
             size="sm"
@@ -60,7 +64,7 @@
         </div>
 
         <div :class="contentGridClass">
-          <div :class="mapCardClass">
+          <div v-if="hasRoute" :class="mapCardClass">
             <UiWorkoutMap
               ref="workoutMap"
               :coordinates="hasRecordedRoute ? workout.streams.latlng : summaryPolylineCoordinates"
@@ -122,12 +126,23 @@
                   <tr
                     v-for="split in lapSplits"
                     :key="split.lap"
-                    class="hover:bg-muted transition-colors cursor-pointer"
+                    data-mouse-shortcut
+                    :class="[
+                      'hover:bg-muted transition-colors cursor-pointer',
+                      isSelectedSplit(split) ? 'bg-primary/10' : ''
+                    ]"
                     @mouseenter="onSplitHover(split)"
                     @mouseleave="onSplitLeave"
+                    @click="selectSplit(split)"
                   >
                     <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
-                      {{ split.lap }}
+                      <button
+                        type="button"
+                        class="text-left font-semibold hover:underline"
+                        :aria-pressed="isSelectedSplit(split)"
+                      >
+                        {{ split.lap }}
+                      </button>
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{
@@ -170,12 +185,23 @@
                   <tr
                     v-for="(interval, idx) in detectedIntervals"
                     :key="idx"
-                    class="hover:bg-muted transition-colors cursor-pointer"
+                    data-mouse-shortcut
+                    :class="[
+                      'hover:bg-muted transition-colors cursor-pointer',
+                      isSelectedSplit(interval) ? 'bg-primary/10' : ''
+                    ]"
                     @mouseenter="onSplitHover(interval)"
                     @mouseleave="onSplitLeave"
+                    @click="selectSplit(interval)"
                   >
                     <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
-                      {{ enumLabel(interval.type) }}
+                      <button
+                        type="button"
+                        class="text-left font-semibold hover:underline"
+                        :aria-pressed="isSelectedSplit(interval)"
+                      >
+                        {{ enumLabel(interval.type) }}
+                      </button>
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{
@@ -282,12 +308,23 @@
                   <tr
                     v-for="(climb, idx) in detectedClimbs"
                     :key="idx"
-                    class="hover:bg-muted transition-colors cursor-pointer"
+                    data-mouse-shortcut
+                    :class="[
+                      'hover:bg-muted transition-colors cursor-pointer',
+                      isSelectedSplit(climb) ? 'bg-primary/10' : ''
+                    ]"
                     @mouseenter="onSplitHover(climb)"
                     @mouseleave="onSplitLeave"
+                    @click="selectSplit(climb)"
                   >
                     <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
-                      +{{ formatElevation(climb.ascent) }}
+                      <button
+                        type="button"
+                        class="text-left font-semibold hover:underline"
+                        :aria-pressed="isSelectedSplit(climb)"
+                      >
+                        +{{ formatElevation(climb.ascent) }}
+                      </button>
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ climb.avg_grade }}%
@@ -413,7 +450,11 @@
               </div>
             </div>
 
-            <div v-if="selectedSegmentRange" class="border-b border-default bg-default px-3 py-3">
+            <div
+              v-if="selectedSegmentRange"
+              ref="selectedSegmentPanel"
+              class="border-b border-default bg-default px-3 py-3"
+            >
               <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div class="min-w-0">
                   <p class="text-xs font-medium text-muted">
@@ -424,7 +465,7 @@
                   </p>
                 </div>
                 <div
-                  class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:flex lg:flex-wrap lg:justify-end"
+                  class="grid grid-cols-3 gap-2 text-xs sm:grid-cols-4 lg:flex lg:flex-wrap lg:justify-end"
                 >
                   <div
                     v-for="metric in selectedSegmentMetricItems"
@@ -641,7 +682,9 @@
   const peakPowerWindows = ref<any[]>([])
   const hrZones = ref<any[]>([])
   const userHrZones = ref<any[]>([])
-  const segmentTab = ref('laps')
+  const SEGMENT_TABS = ['laps', 'intervals', 'peaks', 'climbs', 'zones']
+  const requestedTab = String(route.query.tab)
+  const segmentTab = ref(SEGMENT_TABS.includes(requestedTab) ? requestedTab : 'laps')
   const hoverIndex = ref<number | null>(null)
   const hoverSplit = ref<any | null>(null)
   const hoverZone = ref<any | null>(null)
@@ -651,11 +694,17 @@
   const peakPowerLoading = ref(false)
   const selectedSegmentRange = ref<[number, number] | null>(null)
   const selectedSegmentSource = ref<
-    { type: 'peak'; duration: number; label: string } | { type: 'custom'; label: string } | null
+    | { type: 'peak'; duration: number; label: string }
+    | { type: 'split'; split: any; label: string }
+    | { type: 'custom'; label: string }
+    | null
   >(null)
   const selectedSegmentSummary = ref<any | null>(null)
   const selectedSegmentLoading = ref(false)
   const selectedSegmentError = ref<string | null>(null)
+  const selectedSegmentPanel = ref<HTMLElement | null>(null)
+  /** Percent from which the climbing speed says something */
+  const CLIMB_GRADIENT = 3
   const selectedStreamObjects = ref<{ label: string; value: string }[]>([])
   const selectedStreamValues = ref<string[]>([])
   const selectedStreams = computed(() => selectedStreamObjects.value.map((s) => s.value))
@@ -683,6 +732,16 @@
       console.error('Failed to decode workout summary polyline:', error)
       return []
     }
+  })
+
+  const hasRoute = computed(
+    () => hasRecordedRoute.value || summaryPolylineCoordinates.value.length > 0
+  )
+  const pageTitle = computed(() => {
+    if (!workout.value) return t.value('map_analysis')
+    return hasRoute.value
+      ? t.value('map_title', { title: workout.value.title })
+      : workout.value.title
   })
 
   const zoomedStreams = computed(() => {
@@ -730,27 +789,38 @@
     return `${sourceLabel} | ${formatTime(Math.max(0, summary.startTime || 0))}-${formatTime(summary.endTime || 0)}`
   })
 
+  /** What was measured in the segment, so that a run without power shows no empty power. */
   const selectedSegmentMetricItems = computed(() => {
     const summary = selectedSegmentSummary.value
-    if (!summary) {
-      return [
-        { label: t.value('map_duration'), value: '-' },
-        { label: 'NP', value: '-' },
-        { label: t.value('map_avg_power'), value: '-' },
-        { label: t.value('map_gradient'), value: '-' },
-        { label: t.value('map_elev_gain'), value: '-' },
-        { label: 'VAM', value: '-' }
-      ]
-    }
-
-    return [
-      { label: t.value('map_duration'), value: formatTime(summary.durationSec || 0) },
-      { label: 'NP', value: formatNullableWatts(summary.normalizedPower) },
-      { label: t.value('map_avg_power'), value: formatNullableWatts(summary.averageWatts) },
-      { label: t.value('map_gradient'), value: formatNullablePercent(summary.gradientPercent) },
-      { label: t.value('map_elev_gain'), value: formatElevation(summary.elevationGain || 0) },
-      { label: 'VAM', value: summary.vam ? `${summary.vam} m/h` : '-' }
+    if (!summary) return []
+    const { distanceMeters, averageSpeed, averageHr, maxHr, averageCadence } = summary
+    const { gradientPercent, vam } = summary
+    const isPace = isPaceSport(workout.value?.type)
+    const cadenceUnit = resolveCadenceUnit(workout.value?.type)
+    const items: [string, string | false | null | undefined | 0][] = [
+      [t.value('map_duration'), formatTime(summary.durationSec || 0)],
+      [t.value('map_dist'), distanceMeters > 0 && formatDistance(distanceMeters)],
+      [
+        isPace ? t.value('map_pace') : t.value('detail_speed'),
+        averageSpeed &&
+          (isPace ? formatPace(averageSpeed) : formatVelocity(averageSpeed, distanceUnits.value))
+      ],
+      [t.value('map_avg_power'), formatMeasured(summary.averageWatts, 'W')],
+      ['NP', formatMeasured(summary.normalizedPower, 'W')],
+      [t.value('metrics_avg_hr'), averageHr && formatMeasured(averageHr, 'bpm')],
+      [t.value('metrics_max_hr'), maxHr && formatMeasured(maxHr, 'bpm')],
+      [t.value('detail_cadence'), averageCadence && formatMeasured(averageCadence, cadenceUnit)],
+      [
+        t.value('map_gradient'),
+        typeof gradientPercent === 'number' && `${formatNumber(gradientPercent, 1)}%`
+      ],
+      [
+        t.value('map_elev_gain'),
+        hasStream('altitude') && formatElevation(summary.elevationGain || 0)
+      ],
+      ['VAM', gradientPercent >= CLIMB_GRADIENT && vam && `${vam} m/h`]
     ]
+    return items.flatMap(([label, value]) => (value ? [{ label, value }] : []))
   })
 
   let isHydratingStreamSelection = false
@@ -840,7 +910,9 @@
     })
   })
   const contentGridClass = computed(() => {
-    const base = 'grid min-h-0 grid-cols-1 gap-3 sm:gap-4 lg:flex-1'
+    // On small screens the page scrolls, and the cards are as high as what they show
+    const base = 'grid min-h-0 shrink-0 grid-cols-1 gap-3 sm:gap-4 lg:flex-1 lg:shrink'
+    if (!hasRoute.value) return `${base} lg:grid-cols-3`
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:grid-cols-3 lg:grid-rows-[minmax(220px,0.42fr)_minmax(320px,0.58fr)]`
     }
@@ -858,7 +930,8 @@
 
   const splitsCardClass = computed(() => {
     const base =
-      'flex min-h-[240px] flex-col overflow-hidden rounded-none border border-default bg-default sm:min-h-[220px] sm:rounded-xl '
+      'flex max-h-[420px] min-h-[240px] flex-col overflow-hidden rounded-none border border-default bg-default sm:min-h-[220px] sm:rounded-xl lg:max-h-none '
+    if (!hasRoute.value) return `${base} lg:col-start-3 lg:row-start-1 lg:min-h-0`
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-1 lg:min-h-0`
     }
@@ -868,6 +941,9 @@
   const chartsCardClass = computed(() => {
     const base =
       'flex min-h-[320px] flex-col overflow-hidden rounded-none border border-default bg-default sm:min-h-[380px] sm:rounded-xl '
+    if (!hasRoute.value) {
+      return `${base} lg:col-start-1 lg:col-span-2 lg:row-start-1 lg:min-h-0`
+    }
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-1 lg:col-span-2 lg:row-span-2 lg:min-h-0`
     }
@@ -1174,11 +1250,43 @@
     const startIndex = findDisplayIndexAtOrAfter(Math.min(startTime, endTime))
     const endIndex = findDisplayIndexAtOrBefore(Math.max(startTime, endTime))
     selectedSegmentRange.value = [Math.min(startIndex, endIndex), Math.max(startIndex, endIndex)]
-    loadSelectedSegmentSummary(
+    return loadSelectedSegmentSummary(
       Math.min(startTime, endTime),
       Math.max(startTime, endTime),
       pausesAsZero
     )
+  }
+
+  /** The numbers stand below the list, on a phone outside the screen. */
+  async function showSelectedSegment(summary: Promise<void>) {
+    await summary
+    await nextTick()
+    selectedSegmentPanel.value?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }
+
+  function isSelectedSplit(split: any) {
+    const source = selectedSegmentSource.value
+    return source?.type === 'split' && toRaw(source.split) === toRaw(split)
+  }
+
+  /** Selects a lap, a detected interval or a climb of the open list. */
+  function selectSplit(split: any) {
+    const time = workout.value?.streams?.time || []
+    if (!time.length) return
+    // The indices are those of the thinned out recording, the times are exact
+    const times =
+      segmentTab.value === 'laps'
+        ? lapTimes(split)
+        : [split.start_time ?? time[split.start_index], split.end_time ?? time[split.end_index]]
+    if (!times?.every(Number.isFinite)) return
+
+    let label = `${t.value('map_lap')} ${split.lap}`
+    if (segmentTab.value === 'intervals') label = enumLabel(split.type)
+    if (segmentTab.value === 'climbs') {
+      label = `${t.value('map_climbs')} +${formatElevation(split.ascent)}`
+    }
+    selectedSegmentSource.value = { type: 'split', split, label }
+    void showSelectedSegment(selectTimeRange(times[0]!, times[1]!))
   }
 
   function selectPeakWindow(peak: any) {
@@ -1188,7 +1296,7 @@
       label: t.value('map_peak_label', { duration: peak.durationLabel, power: peak.power })
     }
     // Not `startTime`, which the list cuts off at the first sample
-    selectTimeRange(peak.endTime - peak.duration, peak.endTime, true)
+    void showSelectedSegment(selectTimeRange(peak.endTime - peak.duration, peak.endTime, true))
   }
 
   function onChartSelect(range: [number, number]) {
@@ -1201,6 +1309,8 @@
 
     if (typeof startTime !== 'number' || typeof endTime !== 'number') return
 
+    // After a touch on the chart, no row hears that the finger has left it
+    hoverSplit.value = null
     selectedSegmentSource.value = { type: 'custom', label: t.value('map_custom_selection') }
     selectedSegmentRange.value = [Math.min(startIndex, endIndex), Math.max(startIndex, endIndex)]
     loadSelectedSegmentSummary(startTime, endTime)
@@ -1396,17 +1506,21 @@
     }
   )
 
+  function lapTimes(lap: any): [number, number] | null {
+    const index = lapSplits.value.findIndex((split) => split.lap === lap.lap)
+    if (index === -1) return null
+    const ends = lapEndTimes(lapSplits.value)
+    return [ends[index - 1] ?? 0, ends[index]!]
+  }
+
   const hoverSplitRange = computed(() => {
     if (!hoverSplit.value || !workout.value?.streams?.time) return null
 
     // For Laps, we calculate cumulative time from durations
     if (segmentTab.value === 'laps') {
-      const splits = lapSplits.value
-      const currentIdx = splits.findIndex((s) => s.lap === hoverSplit.value!.lap)
-      if (currentIdx === -1) return null
-      const ends = lapEndTimes(splits)
-      const startTime = ends[currentIdx - 1] ?? 0
-      const endTime = ends[currentIdx]!
+      const times = lapTimes(hoverSplit.value)
+      if (!times) return null
+      const [startTime, endTime] = times
       const timeStream = workout.value.streams.time
       let startIdx = timeStream.findIndex((t: number) => t >= startTime)
       if (startIdx === -1) startIdx = 0
@@ -1489,12 +1603,10 @@
     return formatElev(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function formatNullableWatts(value: unknown) {
-    return typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value)} W` : '-'
-  }
-
-  function formatNullablePercent(value: unknown) {
-    return typeof value === 'number' && Number.isFinite(value) ? `${formatNumber(value, 1)}%` : '-'
+  function formatMeasured(value: unknown, unit: string) {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? `${Math.round(value)} ${unit}`
+      : null
   }
 
   function formatPace(metersPerSecond: number) {

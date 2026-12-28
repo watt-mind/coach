@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "抑えて入り力強く終えました（ネガティブスプリット）",
   "pacing_desc_insufficient_data": "ペース配分を分析するにはラップが足りません",
   "template_step_default_name": "インターバル",
-  "upload_nothing_new_hint": "これらのファイルはすでに履歴にあります。新しく追加するものはありません。"
+  "upload_nothing_new_hint": "これらのファイルはすでに履歴にあります。新しく追加するものはありません。",
+  "section_analysis_open": "区間を分析",
+  "section_analysis_peaks": "ピークの位置を見る",
+  "map_layout_one_chart": "1つのグラフ",
+  "map_layout_separate_charts": "グラフを分ける"
 }

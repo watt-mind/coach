@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Осторожный старт и сильный финиш (отрицательный сплит)",
   "pacing_desc_insufficient_data": "Недостаточно кругов для анализа распределения темпа",
   "template_step_default_name": "Интервал",
-  "upload_nothing_new_hint": "Эти файлы уже есть в вашей истории. Добавлять нечего."
+  "upload_nothing_new_hint": "Эти файлы уже есть в вашей истории. Добавлять нечего.",
+  "section_analysis_open": "Анализ отрезка",
+  "section_analysis_peaks": "Показать, где были пики",
+  "map_layout_one_chart": "Один график",
+  "map_layout_separate_charts": "Отдельные графики"
 }
