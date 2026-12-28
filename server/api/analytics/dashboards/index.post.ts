@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { createOnce } from '../../../utils/create-once'
 import { requireAuth } from '../../../utils/auth-guard'
 import {
   decodeDashboardLayout,
@@ -100,14 +101,21 @@ export default defineEventHandler(async (event) => {
       }, USER_LOCK_TRANSACTION)
     }
 
-    return await prisma.dashboard.create({
-      data: {
-        name: name!,
-        layout: encodeDashboardLayout([...(layout ?? []), ...addWidgets], scope, dateRange),
-        ownerId: user.id,
-        order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
-      }
-    })
+    return await createOnce(
+      body.creationId,
+      user.id,
+      (id) => prisma.dashboard.findUnique({ where: { id } }),
+      async (id) =>
+        prisma.dashboard.create({
+          data: {
+            ...(id && { id }),
+            name: name!,
+            layout: encodeDashboardLayout([...(layout ?? []), ...addWidgets], scope, dateRange),
+            ownerId: user.id,
+            order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
+          }
+        })
+    )
   } catch (error: any) {
     if (error?.statusCode) {
       throw error

@@ -3,6 +3,7 @@
   import { ANALYTICS_SYSTEM_PRESETS, RANGE_LABEL_KEYS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
   import { announce } from '~/utils/announce'
+  import { createRepeatable } from '~/utils/repeatable-create'
   import { moveItem } from '~/utils/reorder'
   import { useDebounceFn, useEventListener } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -195,9 +196,11 @@
     }
   }
 
+  const createDashboardOnce = createRepeatable()
   watch(
     dashboards,
     (nextDashboards) => {
+      createDashboardOnce.forgetShown(nextDashboards)
       if (!activeDashboardId.value && nextDashboards?.length) {
         activeDashboardId.value = nextDashboards[0]?.id || null
       }
@@ -350,18 +353,21 @@
     if (!name || creatingDashboard.value) return
     creatingDashboard.value = true
     try {
-      const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        timeout: 60_000,
-        body: {
-          name,
-          layout: [],
-          scope: { target: 'self' },
-          dateRange: { type: 'rolling', value: '90d' }
-        }
-      })
+      const dashboard = await createDashboardOnce(name, (creationId) =>
+        $fetch<{ id: string }, string>('/api/analytics/dashboards', {
+          method: 'POST',
+          timeout: 60_000,
+          body: {
+            creationId,
+            name,
+            layout: [],
+            scope: { target: 'self' },
+            dateRange: { type: 'rolling', value: '90d' }
+          }
+        })
+      )
       await refreshDashboards()
-      activeDashboardId.value = (dashboard as any).id
+      activeDashboardId.value = dashboard.id
       isNewDashboardModalOpen.value = false
       newDashboardName.value = ''
       toast.add({ title: t.value('hub_toast_created'), color: 'success' })

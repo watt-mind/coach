@@ -4,7 +4,7 @@ import { z } from 'zod'
  * `creationId` becomes the id of the record, so that a request repeated after a lost answer gets the
  * saved one instead of adding another.
  */
-export async function createOnce<T extends { userId: string }>(
+export async function createOnce<T extends { userId: string } | { ownerId: string }>(
   creationId: unknown,
   userId: string,
   find: (id: string) => PromiseLike<T | null>,
@@ -18,7 +18,8 @@ export async function createOnce<T extends { userId: string }>(
   if (!id) return create(undefined)
 
   const own = (record: T) => {
-    if (record.userId !== userId) {
+    const owner = 'userId' in record ? record.userId : record.ownerId
+    if (owner !== userId) {
       throw createError({ statusCode: 409, message: 'This creation ID is already in use.' })
     }
     return record
