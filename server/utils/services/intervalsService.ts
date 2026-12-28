@@ -3,6 +3,7 @@ import { UnrecoverableError } from 'bullmq'
 import type { Integration, Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { HIDDEN_RACE } from '../hidden-race'
+import { HIDDEN_WORKOUT } from '../hidden-workout'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
@@ -315,7 +316,8 @@ async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
           operation: 'DELETE',
           status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
         },
-        HIDDEN_RACE
+        HIDDEN_RACE,
+        HIDDEN_WORKOUT
       ]
     },
     select: { payload: true }

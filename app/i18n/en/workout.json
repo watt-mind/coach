@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "{count, plural, one {Delete # item} other {Delete # items}}",
   "bulk_delete_done": "Deletion complete",
   "bulk_delete_done_desc": "{count, plural, one {Removed # item.} other {Removed # items.}}",
+  "bulk_delete_stay_in_intervals": "{count, plural, one {# imported workout stays in Intervals.icu, but syncing does not bring it back.} other {# imported workouts stay in Intervals.icu, but syncing does not bring them back.}}",
   "bulk_delete_end_date": "End date",
   "bulk_delete_events": "Events",
   "bulk_delete_intro": "Select criteria to remove planned workouts, events, and notes. This action cannot be undone.",

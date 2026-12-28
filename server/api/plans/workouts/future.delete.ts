@@ -74,7 +74,7 @@ export default defineEventHandler(async (event) => {
   let pendingCount = 0
   const keptIds = completedWorkouts.map((workout) => workout.id)
 
-  if (localWorkouts.length > 0 && integration) {
+  if (localWorkouts.length > 0) {
     // Process remote deletions for local records
     const removal = await removePublishedEventsNow(userId, integration, localWorkouts)
     pendingCount = removal.pendingCount

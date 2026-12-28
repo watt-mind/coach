@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "{count, plural, one {Eliminar # elemento} other {Eliminar # elementos}}",
   "bulk_delete_done": "Eliminación completada",
   "bulk_delete_done_desc": "{count, plural, one {Se eliminó # elemento.} other {Se eliminaron # elementos.}}",
+  "bulk_delete_stay_in_intervals": "{count, plural, one {# entrenamiento importado sigue en Intervals.icu, pero la sincronización no lo vuelve a traer.} other {# entrenamientos importados siguen en Intervals.icu, pero la sincronización no los vuelve a traer.}}",
   "bulk_delete_end_date": "Fecha de fin",
   "bulk_delete_events": "Eventos",
   "bulk_delete_intro": "Selecciona criterios para eliminar entrenamientos planificados, eventos y notas. Esta acción no se puede deshacer.",

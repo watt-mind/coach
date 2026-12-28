@@ -250,11 +250,15 @@
         success: boolean
         preview?: boolean
         deleted?: Counts
+        stayInIntervals?: number
       }
       if (res.deleted) {
+        const done = t.value('bulk_delete_done_desc', { count: res.deleted.total })
         toast.add({
           title: t.value('bulk_delete_done'),
-          description: t.value('bulk_delete_done_desc', { count: res.deleted.total }),
+          description: res.stayInIntervals
+            ? `${done} ${t.value('bulk_delete_stay_in_intervals', { count: res.stayInIntervals })}`
+            : done,
           color: 'success'
         })
 

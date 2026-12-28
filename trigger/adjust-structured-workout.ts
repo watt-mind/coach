@@ -40,6 +40,7 @@ import {
   buildPlannedWorkoutSettingsSnapshot,
   buildPlannedWorkoutGenerationContext
 } from './utils/workout-targeting'
+import { takeOverPlannedWorkout } from '../server/utils/planned-workout-service'
 import { buildStructurePublishFields } from '../server/utils/planned-workout-structure-sync'
 import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import { resolvePreservedPlannedDurationSec } from '../server/utils/planned-workout-manual-structure-edit'
@@ -1602,6 +1603,11 @@ OUTPUT JSON matching the schema.`
         }
       })
       if (write.stale) return discardResult()
+      // The adjusted session is the athlete's own. The steps are saved, so a failure here must not
+      // report the adjustment as failed.
+      await takeOverPlannedWorkout(workout.userId, plannedWorkoutId!).catch((error) =>
+        console.error('Failed to mark the adjusted workout as edited:', error)
+      )
       const updatedWorkout = await prisma.plannedWorkout.findUnique({
         where: { id: plannedWorkoutId! }
       })

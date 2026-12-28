@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "{count, plural, one {# item verwijderen} other {# items verwijderen}}",
   "bulk_delete_done": "Verwijderen voltooid",
   "bulk_delete_done_desc": "{count, plural, one {# item verwijderd.} other {# items verwijderd.}}",
+  "bulk_delete_stay_in_intervals": "{count, plural, one {# geïmporteerde training blijft in Intervals.icu staan, maar komt niet terug bij het synchroniseren.} other {# geïmporteerde trainingen blijven in Intervals.icu staan, maar komen niet terug bij het synchroniseren.}}",
   "bulk_delete_end_date": "Einddatum",
   "bulk_delete_events": "Evenementen",
   "bulk_delete_intro": "Kies criteria om geplande trainingen, evenementen en notities te verwijderen. Dit kan niet ongedaan worden gemaakt.",

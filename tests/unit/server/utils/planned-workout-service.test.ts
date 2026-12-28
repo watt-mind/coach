@@ -28,8 +28,8 @@ vi.mock('../../../../server/utils/db', () => ({
       count: vi.fn(async () => 0),
       update: vi.fn()
     },
-    event: { findUnique: vi.fn() },
-    syncQueue: { updateMany: vi.fn() },
+    event: { findUnique: vi.fn(), count: vi.fn(async () => 0) },
+    syncQueue: { updateMany: vi.fn(), create: vi.fn() },
     workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
     $transaction: vi.fn()
@@ -180,6 +180,30 @@ describe('deletePlannedWorkoutForUser (CW-1222)', () => {
     ).toEqual(removed ? [removed] : [])
   })
 
+  it.each([
+    ['of a workout stays away', 0, true, 'does not bring it back'],
+    ['of a race comes back with it', 1, false, 'brings it back']
+  ])('an imported event %s', async (_case, races, isHidden, message) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(prisma.event.count).mockResolvedValueOnce(races)
+    vi.mocked(prisma.syncQueue.create).mockReset()
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'w1',
+      managedBy: 'USER',
+      externalId: '3',
+      publishTargets: []
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockReset()
+
+    const result = await deletePlannedWorkoutForUser('user-1', 'w1', { publishedOnly: true })
+
+    expect(result.message).toContain(message)
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+    expect(vi.mocked(prisma.syncQueue.create).mock.calls.map(([{ data }]) => data)).toEqual(
+      isHidden ? [expect.objectContaining({ operation: 'HIDE', payload: { externalId: '3' } })] : []
+    )
+  })
+
   it('with sync on, still removes an imported workout that was edited', async () => {
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
@@ -282,6 +306,18 @@ describe('normalizePlannedWorkoutDate', () => {
 
     expect(normalizePlannedWorkoutDate('2026-07-19').toISOString()).toBe('2026-07-19T00:00:00.000Z')
   })
+
+  it.each(['2027-02-29', '2027-02-29T00:00:00.000Z', '2027-13-01'])(
+    'refuses %s, which is no day',
+    async (value) => {
+      const { normalizePlannedWorkoutDate } =
+        await import('../../../../server/utils/planned-workout-service')
+
+      expect(() => normalizePlannedWorkoutDate(value)).toThrow(
+        expect.objectContaining({ statusCode: 400 })
+      )
+    }
+  )
 })
 
 describe('updatePlannedWorkoutForUser publishing', () => {

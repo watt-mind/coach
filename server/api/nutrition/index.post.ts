@@ -22,6 +22,7 @@ import {
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
+import { applyUploadCorrection } from '../../utils/nutrition/items'
 import {
   appliedUploadEntry,
   appliedUploads,
@@ -55,6 +56,9 @@ const hashOf = (content: unknown) => createHash('sha256').update(JSON.stringify(
 /** The same ID each time the same content is sent. */
 const contentId = (content: unknown) => uuidv5(JSON.stringify(content), uuidv5.URL)
 
+/** A time without an offset, which names the athlete's local time. */
+const LOCAL_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
+
 /** The same moment lies up to two calendar days apart in the outermost time zones. */
 const MAX_DAY_SHIFT_MS = 2 * 24 * 60 * 60 * 1000
 
@@ -64,11 +68,11 @@ const nutritionUploadSchema = z.object({
   requestId: z.string().trim().min(1).max(200).optional().catch(undefined),
   items: z.array(foodItemSchema).optional(),
   // Totals can still be provided as overrides
-  calories: z.number().int().optional(),
-  carbs: z.number().optional(),
-  protein: z.number().optional(),
-  fat: z.number().optional(),
-  waterMl: z.number().int().optional(),
+  calories: z.number().int().nonnegative().optional(),
+  carbs: z.number().nonnegative().optional(),
+  protein: z.number().nonnegative().optional(),
+  fat: z.number().nonnegative().optional(),
+  waterMl: z.number().int().nonnegative().optional(),
   rawJson: z.any().optional()
 })
 
@@ -113,7 +117,12 @@ defineRouteMeta({
             type: 'object',
             required: ['logged_at'],
             properties: {
-              id: { type: 'string', format: 'uuid' },
+              id: {
+                type: 'string',
+                format: 'uuid',
+                description:
+                  'Optional ID of the item. Sending it again unchanged adds nothing. Sending it again with changed values corrects the item that this app uploaded.'
+              },
               name: {
                 type: 'string',
                 description: 'Optional item name. Defaults to "Unknown item".'
@@ -124,7 +133,12 @@ defineRouteMeta({
               fat: { type: 'number' },
               fiber: { type: 'number' },
               sugar: { type: 'number' },
-              logged_at: { type: 'string', format: 'date-time', description: 'ISO 8601 timestamp' },
+              logged_at: {
+                type: 'string',
+                format: 'date-time',
+                description:
+                  "ISO 8601 timestamp. Without an offset it is read as the athlete's local time."
+              },
               absorptionType: {
                 type: 'string',
                 enum: ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'],
@@ -141,7 +155,7 @@ defineRouteMeta({
               requestId: {
                 type: 'string',
                 description:
-                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again within 7 days after an error: it is then applied only once. Use a new ID for each correction.'
+                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again within 7 days after an error: it is then applied only once. Use a new ID for each correction. Items are corrected by their own `id`.'
               },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
               calories: { type: 'integer', description: 'Optional override for daily total' },
@@ -238,18 +252,29 @@ export default defineEventHandler(async (event) => {
   })
 
   const clientIds = new Set<string>()
-  for (const item of entries) {
+  for (const [index, item] of entries.entries()) {
     if (item.id && clientIds.has(item.id)) continue
     if (item.id) clientIds.add(item.id)
-    const itemDate = new Date(item.logged_at)
+    const loggedAt = LOCAL_TIMESTAMP.test(item.logged_at.trim())
+      ? (parseDateTimeInTimezone(item.logged_at, timezone)?.toISOString() ?? item.logged_at)
+      : item.logged_at
+    const itemDate = new Date(loggedAt)
     // Use formatUserTime to get HH and mm in user's timezone
     const localTimeStr = formatUserTime(itemDate, timezone, 'H:m')
     const [localH, localM] = localTimeStr.split(':').map(Number)
     const itemMinutes = (localH || 0) * 60 + (localM || 0)
 
     // Enrich item with source and ID
+    const { id: ownId, ...sent } = items[index]!
     const enrichedItem = {
       ...item,
+      logged_at: loggedAt,
+      // Tells a later correction under this ID from a repeat
+      ...(ownId ? { uploadedAs: sent } : {}),
+      // Keeps the food in the named meal, also when it was eaten around a session
+      ...(item.meal && ['BREAKFAST', 'LUNCH', 'DINNER'].includes(item.meal)
+        ? { mealChosen: true }
+        : {}),
       name: item.name?.trim() || 'Unknown item',
       id: item.id ?? crypto.randomUUID(),
       source,
@@ -313,6 +338,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const storedIds = new Set<string>()
+    const corrections: Array<{ from: string; to: string; item: any }> = []
     let replay = false
     if (existing && clientIds.size) {
       for (const meal of [existing.breakfast, existing.lunch, existing.dinner, existing.snacks]) {
@@ -322,7 +348,22 @@ export default defineEventHandler(async (event) => {
               storedIds.add(entry.id)
           }
       }
-      replay = entries.every((item) => item.id && storedIds.has(item.id))
+      for (const [to, incoming] of Object.entries(mealGroups as Record<string, any[]>)) {
+        for (const item of incoming) {
+          for (const from of Object.keys(mealGroups)) {
+            const stored = ((existing as any)[from] as any[] | null)?.find((i) => i?.id === item.id)
+            const corrected = stored && applyUploadCorrection(stored, item)
+            if (!corrected) continue
+            assertPlausibleFood(corrected, stored)
+            // It changes meal only when the app names another one than before
+            const moved = item.meal && item.meal !== stored.uploadedAs.meal
+            if (moved) corrected.mealChosen = item.mealChosen
+            corrections.push({ from, to: moved ? to : from, item: corrected })
+            break
+          }
+        }
+      }
+      replay = !corrections.length && entries.every((item) => item.id && storedIds.has(item.id))
       if (replay && rawJson === undefined && Object.keys(totals).length === 0) {
         await refreshPlan()
         return { success: true, data: existing }
@@ -348,6 +389,15 @@ export default defineEventHandler(async (event) => {
       lunch: mergeMeal('lunch'),
       dinner: mergeMeal('dinner'),
       snacks: mergeMeal('snacks')
+    }
+
+    for (const { from, to, item } of corrections) {
+      if (from === to) {
+        finalMeals[from] = finalMeals[from].map((i: any) => (i?.id === item.id ? item : i))
+      } else {
+        finalMeals[from] = finalMeals[from].filter((i: any) => i?.id !== item.id)
+        finalMeals[to] = [...finalMeals[to], item]
+      }
     }
 
     const finalData: any = {

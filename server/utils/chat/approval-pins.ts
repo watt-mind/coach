@@ -7,7 +7,12 @@ import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
 import { parseCalendarDate } from '../date'
 import { formatErrorForLog } from '../errorFormatter'
-import { fluidsInFood, normalizeFluidFields, waterBeyondItems } from '../nutrition/totals'
+import {
+  fluidsInFood,
+  isDrinkEntry,
+  normalizeFluidFields,
+  waterBeyondItems
+} from '../nutrition/totals'
 import {
   isUntouchedGeneratedMeal,
   mealOfWindow,
@@ -47,9 +52,7 @@ const readDay = async (userId: string, date: unknown): Promise<any> => {
 }
 
 const readDrinks = (day: any) =>
-  MEALS.flatMap((meal) => (day?.[meal] as any[]) || []).filter(
-    (item) => item?.entryType === 'HYDRATION'
-  )
+  MEALS.flatMap((meal) => (day?.[meal] as any[]) || []).filter(isDrinkEntry)
 
 const readRecommendation = async (userId: string, id: string, source: string) => {
   if (source === 'profile') {

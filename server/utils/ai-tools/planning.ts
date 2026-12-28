@@ -22,6 +22,7 @@ import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
 import {
   refreshCompletedDays,
+  refreshReopenedPlanDay,
   refreshStoredFuelingPlans
 } from '../nutrition/refresh-stored-fueling'
 import { GOAL_MESSAGES } from '../goal-errors'
@@ -43,6 +44,7 @@ import { hasPlanEnded } from '../plans/ended-plan'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import { sessionLoadWarning, weekTargetWarning } from '../plans/load-warning'
 import { recoveryTargets, saveWeekOff } from '../plans/change-week'
+import { completeWeekFocus } from '../plans/complete-week-focus'
 import { isRestWeek } from '../../../shared/rest-week'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
@@ -72,7 +74,6 @@ import {
 } from '../planned-workout-structure-trigger'
 import {
   deletePlannedWorkoutForUser,
-  takeOverPlannedWorkout,
   updatePlannedWorkoutForUser
 } from '../planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../planned-workout-intervals-publish'
@@ -290,14 +291,6 @@ function refreshFuelingTargets(userId: string, date: Date) {
     includePast: true,
     createMissing: true
   })
-}
-
-function findFocus(name: string | undefined) {
-  const comparable = (text: string) => text.toLowerCase().replace(/[\s_-]+/g, ' ')
-  return TRAINING_BLOCK_FOCUSES.find(
-    ({ value, label }) =>
-      name !== undefined && [value, label].some((text) => comparable(text) === comparable(name))
-  )
 }
 
 const STEP_INTENT_VALUES = [
@@ -1301,21 +1294,7 @@ export const planningTools = (
         return refuseWrite({ success: false, error: 'Training week not found.' })
       }
 
-      // The label is shown before the key, and the recovery flag sets the load of the week, so
-      // neither may stay behind when the focus changes.
-      const focus = findFocus(focus_key ?? focus_label)
-      if (focus_key === undefined && focus) updateData.focusKey = focus.value
-      if (focus_key !== undefined && focus_label === undefined && focus_key !== week.focusKey) {
-        updateData.focusLabel = focus?.label ?? null
-      }
-      // A focus that is only repeated leaves the flag: a week of any focus can be a recovery week.
-      const isNewFocus =
-        focus_key !== undefined
-          ? focus_key !== week.focusKey
-          : !!focus && focus.value !== week.focusKey
-      if (is_recovery === undefined && isNewFocus) {
-        updateData.isRecovery = focus?.value === 'RECOVERY'
-      }
+      Object.assign(updateData, completeWeekFocus(week, updateData))
 
       if (
         typeof updateData.isRecovery === 'boolean' &&
@@ -2251,10 +2230,6 @@ export const planningTools = (
           quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
-        // The adjustment runs already, so a failure here must not make the coach start another one.
-        await takeOverPlannedWorkout(userId, workout_id).catch((error) =>
-          console.error('Failed to mark the adjusted workout as edited:', error)
-        )
         return {
           success: true,
           workout_id,
@@ -2347,7 +2322,10 @@ export const planningTools = (
         })
         return {
           success: true,
-          message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
+          message:
+            deleted.syncStatus || deleted.staysInIntervals
+              ? deleted.message
+              : 'Planned workout deleted.'
         }
       } catch (e: any) {
         if (e.statusCode === 404) return { success: false, error: 'Planned workout not found.' }
@@ -2373,7 +2351,10 @@ export const planningTools = (
           })
           return {
             success: true,
-            message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
+            message:
+              deleted.syncStatus || deleted.staysInIntervals
+                ? deleted.message
+                : 'Planned workout deleted.'
           }
         } catch (e: any) {
           if (e.statusCode !== 404) {
@@ -2415,6 +2396,14 @@ export const planningTools = (
               date: existingWorkout.date,
               error: recalcError
             }
+          )
+        }
+        if (deleted?.plannedWorkoutId) {
+          await refreshReopenedPlanDay(
+            userId,
+            deleted.plannedWorkoutId,
+            existingWorkout.date,
+            'PlanningTools'
           )
         }
         // The copy that shows again can be on another day.

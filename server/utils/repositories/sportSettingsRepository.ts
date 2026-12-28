@@ -137,6 +137,18 @@ function normalizePersistedSetting(setting: any) {
   }
 }
 
+/**
+ * A new profile of the athlete's own may come without zones; they then follow its thresholds. Zones
+ * that were sent stay as they are, also empty ones.
+ */
+function withMissingZones(setting: any) {
+  if (setting.source && setting.source !== 'manual') return setting
+  const missing = Object.entries(resolveZonesForUpdate({}, setting)).filter(
+    ([key, zones]) => setting[key] === undefined && zones?.length
+  )
+  return { ...setting, ...Object.fromEntries(missing) }
+}
+
 export const sportSettingsRepository = {
   /**
    * Get all sport settings for a user, ensuring a Default profile exists.
@@ -394,7 +406,7 @@ export const sportSettingsRepository = {
           },
           create: {
             userId,
-            ...setting,
+            ...withMissingZones(setting),
             // Only createDefault makes the Default profile, so that there is one.
             isDefault: false,
             loadPreference,
@@ -421,7 +433,7 @@ export const sportSettingsRepository = {
       const created = await prisma.sportSettings.create({
         data: {
           userId,
-          ...setting,
+          ...withMissingZones(setting),
           isDefault: false,
           loadPreference,
           targetPolicy: toPrismaInputJsonValue(targetPolicy),

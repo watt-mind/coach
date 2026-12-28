@@ -717,6 +717,30 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
   })
 
+  it.each([
+    ['still runs', 0, []],
+    ['timed out', 3 * 60 * 60 * 1000, ['adjusted']]
+  ])('keeps a session whose adjustment %s', async (_name, age, removed) => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    replacedRows = [
+      oldWorkout('adjusted', '100', {
+        structureGenerationRuns: [{ startedAt: null, createdAt: new Date(Date.now() - age) }]
+      })
+    ]
+    block.weeks[0].workouts = replacedRows.map(({ id, date }) => ({ id, date }))
+    const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+    mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+      query.where.id?.in
+        ? replacedRows.filter(({ id }) => query.where.id.in.includes(id))
+        : read(query)
+    )
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(committedQueue.map((item) => item.entityId)).toEqual(removed)
+    expect(createdWorkouts().some((w) => w.title === 'Tuesday')).toBe(removed.length > 0)
+  })
+
   it('keeps a session that was moved in from another block during the generation', async () => {
     replacedRows = ['moved-in', 'other-run'].map((id, index) =>
       oldWorkout(id, `10${index}`, { date: new Date(`2026-10-1${3 + index}`) })

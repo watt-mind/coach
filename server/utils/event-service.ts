@@ -89,22 +89,10 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
     return repeatCreation(userId, id, input)
   }
 
-  const data = {
-    ...input,
-    ...(id && { id }),
-    syncStatus: (await hasIntervals(userId)) ? 'PENDING' : 'LOCAL_ONLY'
-  }
-  let created: Event
+  let creation: Awaited<ReturnType<typeof createEventInTransaction>>
   try {
-    created = await prisma.$transaction(
-      (tx) =>
-        keepGoalDeadlines(
-          userId,
-          null,
-          () => eventRepository.create(userId, data, tx),
-          tx,
-          input.goalIds
-        ),
+    creation = await prisma.$transaction(
+      (tx) => createEventInTransaction(tx, userId, input, id),
       USER_LOCK_TRANSACTION
     )
   } catch (error: any) {
@@ -112,8 +100,35 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
     if (!id || error?.code !== 'P2002') throw error
     return repeatCreation(userId, id, input)
   }
-  await calendarChanged(userId, [], [created.date])
-  return publishEvent(userId, created, 'CREATE')
+  return creation.finish()
+}
+
+/** Creates an event in the caller's transaction, which has to call `finish` once it is committed. */
+export async function createEventInTransaction(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  input: EventInput,
+  id?: string
+) {
+  const data = {
+    ...input,
+    ...(id && { id }),
+    syncStatus: (await hasIntervals(userId, tx)) ? 'PENDING' : 'LOCAL_ONLY'
+  }
+  const created: Event = await keepGoalDeadlines(
+    userId,
+    null,
+    () => eventRepository.create(userId, data, tx),
+    tx,
+    input.goalIds
+  )
+  return {
+    created,
+    finish: async () => {
+      await calendarChanged(userId, [], [created.date])
+      return publishEvent(userId, created, 'CREATE')
+    }
+  }
 }
 
 type UpdateOptions = { publish?: boolean }

@@ -4,7 +4,8 @@ import {
   COFFEE_TEA_WORDS,
   inferContainerMl,
   MEAL_LINKED_WATER_ML,
-  namesDrink
+  namesDrink,
+  namesPlainWater
 } from './hydration'
 
 type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
@@ -19,6 +20,13 @@ function toNumber(value: unknown): number {
 /** A sports drink or a shake is food as well as fluid. */
 export const holdsNutrients = (item: any) =>
   ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
+
+/** Water with nothing in it, also where it was stored without the mark of a drink. */
+export const isPlainWater = (item: any) =>
+  !holdsNutrients(item) && namesPlainWater(String(item?.name || ''))
+
+/** What counts as a drink rather than food: it is cleared with the hydration, not with a meal. */
+export const isDrinkEntry = (item: any) => item?.entryType === 'HYDRATION' || isPlainWater(item)
 
 /** A plain "oz" is a weight and food is measured in cl and dl too, unless the item is a drink. */
 function isBeverage(item: Record<string, any>): boolean {

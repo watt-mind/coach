@@ -3,6 +3,7 @@ import type { Event, PlannedWorkout, Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { z } from 'zod'
 import { prisma } from './db'
+import { startsWithImpossibleDay } from './date'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import { cleanIntervalsDescription, isIntervalsEventId } from './intervals'
 import { keepGoalDeadlines } from './goal-deadlines'
@@ -18,9 +19,11 @@ import {
   PUBLISHED_EVENT_TARGETS
 } from './published-event'
 import { publishActivityEvent } from './activity-realtime'
+import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
+import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
   COMPLETION_FIELDS,
@@ -83,6 +86,9 @@ import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
+    if (startsWithImpossibleDay(value)) {
+      throw createError({ statusCode: 400, message: 'Invalid date' })
+    }
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
     if (match) {
       const [, year, month, day] = match
@@ -1309,10 +1315,8 @@ async function updateStoredPlannedWorkout(
       await supersedeActiveStructureGenerationRuns(workoutId, tx)
     }
     if (body.structuredWorkout === undefined) return
-    await writeCanonicalPlannedWorkoutStructure({
-      tx,
-      plannedWorkoutId: workoutId,
-      source: 'MANUAL_EDIT',
+    const write = {
+      source: 'MANUAL_EDIT' as const,
       structure: body.structuredWorkout,
       zoneProfileSnapshot:
         (existing.structuredWorkout as any)?.zoneProfileSnapshot ||
@@ -1329,6 +1333,20 @@ async function updateStoredPlannedWorkout(
         fallbackOrder,
         workoutType: body.type || existing.type
       })
+    }
+    // A form also sends the load that was calculated for the new steps.
+    const isChosen =
+      setsLoad &&
+      typeof body.tss === 'number' &&
+      body.tss !== buildCanonicalPlannedWorkoutWriteData(write).metrics.tss
+    const replacesLoad = setsLoad && (typeof body.tss === 'number' || body.tss === null)
+    await writeCanonicalPlannedWorkoutStructure({
+      ...write,
+      tx,
+      plannedWorkoutId: workoutId,
+      ...(isChosen
+        ? { extra: { tss: body.tss } }
+        : replacesLoad && { handSetLoad: 'recalculate' as const })
     })
   }
   // The event of an imported race changes together with its workout.
@@ -1467,6 +1485,18 @@ export async function deletePlannedWorkoutForUser(
     }
   }
 
+  // An imported event that stays there must not come back with the next import. One of a race does:
+  // the race is still planned here.
+  const isKeptEvent = !eventId && isIntervalsEventId(workout.externalId)
+  const isOfRace =
+    isKeptEvent &&
+    (await prisma.event.count({
+      where: { userId, source: 'intervals', externalId: workout.externalId }
+    })) > 0
+  if (isKeptEvent && !isOfRace) {
+    await prisma.syncQueue.create({ data: hiddenWorkout(userId, workout) })
+  }
+
   await plannedWorkoutRepository.delete(workoutId, userId)
 
   await refreshFueling(userId, [workout.date], 'Delete')
@@ -1474,48 +1504,15 @@ export async function deletePlannedWorkoutForUser(
   return {
     success: true,
     ...(removalPending ? { syncStatus: 'pending' } : {}),
+    ...(isKeptEvent ? { staysInIntervals: true } : {}),
     message: removalPending
       ? 'Workout deleted. It will be removed from Intervals.icu automatically.'
-      : 'Workout deleted successfully'
+      : isOfRace
+        ? 'Workout deleted here. It belongs to a race in Intervals.icu, so the next sync brings it back unless the race is deleted.'
+        : isKeptEvent
+          ? 'Workout deleted here. It was imported, so it stays in Intervals.icu; syncing does not bring it back.'
+          : 'Workout deleted successfully'
   }
-}
-
-/** Moving a skipped workout to another day plans it again. */
-function reopenIfSkipped(workout: { completionStatus?: string | null }) {
-  return workout.completionStatus === 'SKIPPED' ? { completionStatus: 'PENDING' as const } : {}
-}
-
-/**
- * The week a workout belongs to after a move to `date`: the one of the same plan that covers the
- * day, or none. Recalculating the week it left must not replace it. Workouts of saved templates
- * have placeholder dates and stay in their week.
- */
-async function trainingWeekAfterMove(
-  client: Prisma.TransactionClient,
-  workout: Parameters<typeof athleteTakeoverFields>[0] & { trainingWeekId?: string | null },
-  date: Date
-): Promise<Prisma.PlannedWorkoutUpdateInput> {
-  if (!workout.trainingWeekId) return {}
-  const week = await client.trainingWeek.findUnique({
-    where: { id: workout.trainingWeekId },
-    select: { block: { select: { trainingPlanId: true, plan: { select: { isTemplate: true } } } } }
-  })
-  if (!week || week.block.plan.isTemplate) return {}
-
-  const endOfDay = new Date(date)
-  endOfDay.setUTCHours(23, 59, 59, 999)
-  const newWeek = await client.trainingWeek.findFirst({
-    where: {
-      block: { trainingPlanId: week.block.trainingPlanId },
-      startDate: { lte: endOfDay },
-      endDate: { gte: date }
-    },
-    orderBy: { startDate: 'desc' },
-    select: { id: true }
-  })
-  return newWeek
-    ? { trainingWeek: { connect: { id: newWeek.id } } }
-    : { trainingWeek: { disconnect: true }, ...athleteTakeoverFields(workout) }
 }
 
 /**

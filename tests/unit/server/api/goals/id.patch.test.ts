@@ -35,11 +35,14 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateMany: vi.fn(),
       create: vi.fn()
     },
+    integration: { findFirst: vi.fn() },
     trainingPlan: { findMany: vi.fn().mockResolvedValue([]), update: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
+
+vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
 vi.mock('../../../../../server/utils/goal-live-values', () => ({
   loadGoalProfile: async () => ({ ftp: 210, weight: 70 })

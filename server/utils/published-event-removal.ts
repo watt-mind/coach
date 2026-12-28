@@ -1,6 +1,7 @@
 import type { Integration, Prisma } from '@prisma/client'
 import { deleteIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
-import { queuePlannedWorkoutRemoval } from './intervals-sync'
+import { hiddenWorkout } from './hidden-workout'
+import { NO_INTEGRATION_ERROR, queuePlannedWorkoutRemoval } from './intervals-sync'
 import { withAnalysesLosingPlans } from './workout-analysis-result'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
@@ -29,7 +30,10 @@ export function isCompletedPlannedWorkout(workout: {
  * that the transaction does not wait on Intervals.icu. Imported events stay, and so do those of
  * completed workouts, next to their activity. Pass `queued` to `processQueuedRemovals` after the
  * commit. With `includeImported`, imported events are removed too, or the next import would bring
- * them back. The events named in `keptEventIds` stay in any case.
+ * them back. With `hideImported`, they stay but the next import leaves them out. The events named in
+ * `keptEventIds` stay in any case. Without a connection, the removal of published events waits for
+ * the next one, and imported events are only left out of it. `hidden` counts the workouts whose
+ * imported event stays on Intervals.icu like that.
  */
 export async function deletePlannedWorkoutsAndQueueRemovals(
   tx: Prisma.TransactionClient,
@@ -37,9 +41,10 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   where: Prisma.PlannedWorkoutWhereInput,
   {
     includeImported = false,
+    hideImported = false,
     keptEventIds = []
-  }: { includeImported?: boolean; keptEventIds?: string[] } = {}
-): Promise<{ deleted: Prisma.BatchPayload; queued: number }> {
+  }: { includeImported?: boolean; hideImported?: boolean; keptEventIds?: string[] } = {}
+): Promise<{ deleted: Prisma.BatchPayload; queued: number; hidden: number }> {
   const scoped = { ...where, userId }
   const candidates = await tx.plannedWorkout.findMany({
     where: scoped,
@@ -51,7 +56,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
       publishTargets: PUBLISHED_EVENT_TARGETS
     }
   })
-  if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0 }
+  if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0, hidden: 0 }
 
   const ids = candidates.map((w) => w.id)
   const recordedIds = candidates.filter((w) => w.completedWorkouts?.length).map((w) => w.id)
@@ -59,8 +64,9 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
     tx.plannedWorkout.deleteMany({ where: { ...scoped, id: { in: ids } } })
   )
   // Published events are removed whether or not planned workouts are synchronized.
-  const integration = await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
-  if (!integration) return { deleted, queued: 0 }
+  const isConnected = Boolean(
+    await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
+  )
 
   // A workout that no longer matches, for example one completed meanwhile, survives the delete.
   const survivors = await tx.plannedWorkout.findMany({
@@ -72,7 +78,9 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
     if (isCompletedPlannedWorkout(workout)) return []
     const externalId =
       getPublishedEventId(workout) ??
-      (includeImported && isIntervalsEventId(workout.externalId) ? workout.externalId : null)
+      (includeImported && isConnected && isIntervalsEventId(workout.externalId)
+        ? workout.externalId
+        : null)
     if (!externalId || keptEventIds.includes(externalId)) return []
     return {
       userId,
@@ -81,21 +89,52 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
       operation: 'DELETE',
       payload: { externalId },
       status: 'PENDING',
+      ...(!isConnected && { error: NO_INTEGRATION_ERROR }),
       attempts: 0
     }
   })
   if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
-  return { deleted, queued: removals.length }
+  let hiddenCount = 0
+  if (hideImported || (includeImported && !isConnected)) {
+    const removedIds = new Set(removals.map(({ entityId }) => entityId))
+    const kept = candidates.filter(
+      ({ id, externalId }) =>
+        isIntervalsEventId(externalId) &&
+        !removedIds.has(id) &&
+        !survivors.some((survivor) => survivor.id === id)
+    )
+    // The workout of a race comes and goes with the race.
+    const races = kept.length
+      ? await tx.event.findMany({
+          where: {
+            userId,
+            source: 'intervals',
+            externalId: { in: kept.map(({ externalId }) => externalId) }
+          },
+          select: { externalId: true }
+        })
+      : []
+    const hidden = kept.filter(
+      ({ externalId }) => !races.some((race) => race.externalId === externalId)
+    )
+    hiddenCount = hidden.length
+    if (hidden.length > 0) {
+      await tx.syncQueue.createMany({
+        data: hidden.map((workout) => hiddenWorkout(userId, workout))
+      })
+    }
+  }
+  return { deleted, queued: removals.length, hidden: hiddenCount }
 }
 
 /**
  * Removes the published events of workouts that are about to be deleted, and queues the failed
  * removals. `keptIds` are the workouts whose removal could not be queued either: deleting them
- * would leave their events behind for good.
+ * would leave their events behind for good. Without a connection, all removals wait for the next one.
  */
 export async function removePublishedEventsNow(
   userId: string,
-  integration: Integration,
+  integration: Integration | null,
   workouts: Array<Parameters<typeof getPublishedEventId>[0] & { id: string }>
 ) {
   let removedCount = 0
@@ -107,10 +146,11 @@ export async function removePublishedEventsNow(
       const eventId = getPublishedEventId(workout)
       if (!eventId) return
       try {
+        if (!integration) throw new Error(NO_INTEGRATION_ERROR)
         await deleteIntervalsPlannedWorkout(integration, eventId)
         removedCount++
       } catch (error) {
-        console.error(`Failed to delete Intervals workout ${eventId}:`, error)
+        if (integration) console.error(`Failed to delete Intervals workout ${eventId}:`, error)
         try {
           await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
           pendingCount++

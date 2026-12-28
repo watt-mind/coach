@@ -26,7 +26,10 @@ import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
 import { findEditedSessionLoad, hasHandSetMark, markHandSetLoad } from './template-load'
+import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { markSkippedBeforeDone, wasSkippedBeforeDone } from './planned-workout-completion'
+import { PUBLISHED_EVENT_TARGETS } from './published-event'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 import { markImportedLengths, prescribedStepLength } from '../../shared/planned-step-distance'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import { isAbsolutePaceUnit } from '../../shared/pace-units'
@@ -929,6 +932,10 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
   const imported: Record<string, any> =
     restDay ?? withoutKnownValues(existing, normalized, isRestReplaced)
   const { completed: _completed, structuredWorkout: _structuredWorkout, ...updateData } = imported
+  // Our tag in a text that is not new says nothing about a session that became the athlete's since.
+  if (existing.rawJson?.id && isSameValue(existing.rawJson, rawJson, 'description')) {
+    delete updateData.managedBy
+  }
   if (isPlaceholderTime(existing, rawJson)) Reflect.deleteProperty(updateData, 'startTime')
   if (restDay) return updateData
   if (isRestReplaced) {
@@ -1075,6 +1082,58 @@ async function buildImportUpdate(client: DbClient, options: ImportOptions) {
 const MAX_IMPORT_ATTEMPTS = 5
 
 /**
+ * Saves an import of a stored workout. A move to another day in Intervals.icu does the same as one
+ * here: a skipped workout is planned again, and it goes to the week of its new day. `save` returns
+ * whether it saved.
+ */
+async function saveImport(
+  client: DbClient,
+  userId: string,
+  current: { id: string; date?: Date | null },
+  data: Record<string, any>,
+  save: (client: DbClient, data: Record<string, any>) => Promise<boolean>
+) {
+  const isMoved = data.date && current.date && data.date.getTime() !== current.date.getTime()
+  if (!isMoved) return save(client, data)
+
+  const saveMove = async (tx: Prisma.TransactionClient) => {
+    await lockUser(tx, userId)
+    const stored = await tx.plannedWorkout.findUnique({
+      where: { id: current.id },
+      select: {
+        id: true,
+        externalId: true,
+        managedBy: true,
+        completionStatus: true,
+        trainingWeekId: true,
+        publishTargets: PUBLISHED_EVENT_TARGETS
+      }
+    })
+    if (!stored) return save(tx, data)
+    const { trainingWeek, publishTargets, ...columns } = await trainingWeekAfterMove(
+      tx,
+      stored,
+      data.date
+    )
+    const isSaved = await save(tx, {
+      ...data,
+      ...reopenIfSkipped(stored),
+      ...columns,
+      ...(trainingWeek && { trainingWeekId: trainingWeek.connect?.id ?? null })
+    })
+    if (isSaved && publishTargets) {
+      await tx.plannedWorkout.update({ where: { id: stored.id }, data: { publishTargets } })
+    }
+    return isSaved
+  }
+  // The shared client is a proxy without keys, so `in` would not find it.
+  const { $transaction } = client as Partial<typeof prisma>
+  return typeof $transaction === 'function'
+    ? (client as typeof prisma).$transaction(saveMove, USER_LOCK_TRANSACTION)
+    : saveMove(client)
+}
+
+/**
  * Upsert Intervals planned workouts; avoids duplicate (userId, externalId) races. Returns the id of
  * a workout whose new steps were merged with unpublished edits, so that it has to be published.
  */
@@ -1100,17 +1159,16 @@ export async function persistIntervalsPlannedWorkoutImport(
     let current = existingRecord
     for (let attempt = 0; current && attempt < MAX_IMPORT_ATTEMPTS; attempt++) {
       const data = await buildImportUpdate(client, { ...options, existingRecord: current })
-      const { count } = await client.plannedWorkout.updateMany({
-        where: {
-          id: current.id,
-          updatedAt: current.updatedAt,
+      const { id, updatedAt, modifiedLocally, syncStatus } = current
+      const isSaved = await saveImport(client, userId, current, data, async (db, fields) => {
+        const { count } = await db.plannedWorkout.updateMany({
           // An edit can be saved within the same millisecond.
-          modifiedLocally: current.modifiedLocally,
-          syncStatus: current.syncStatus
-        },
-        data
+          where: { id, updatedAt, modifiedLocally, syncStatus },
+          data: fields
+        })
+        return count > 0
       })
-      if (count > 0) {
+      if (isSaved) {
         await discardAdherenceIfReplanned(current, current.id, data)
         return mergedId(data, current.id)
       }
@@ -1121,7 +1179,10 @@ export async function persistIntervalsPlannedWorkoutImport(
 
   if (existingRecord && existingRecord.externalId !== externalId) {
     const data = await buildImportUpdate(client, options)
-    await client.plannedWorkout.update({ where: { id: existingRecord.id }, data })
+    await saveImport(client, userId, existingRecord, data, async (db, fields) => {
+      await db.plannedWorkout.update({ where: { id: existingRecord.id }, data: fields })
+      return true
+    })
     await discardAdherenceIfReplanned(existingRecord, existingRecord.id, data)
     return mergedId(data, existingRecord.id)
   }
@@ -1140,12 +1201,19 @@ export async function persistIntervalsPlannedWorkoutImport(
     }))
 
   const data = await buildImportUpdate(client, { ...options, existingRecord: recordForUpdate })
-  await client.plannedWorkout.upsert({
-    where: { userId_externalId: { userId, externalId } },
-    create: createData,
-    update: data
-  })
-  if (!recordForUpdate) return undefined
+  const upsert = async (db: DbClient, update: Record<string, any>) => {
+    await db.plannedWorkout.upsert({
+      where: { userId_externalId: { userId, externalId } },
+      create: createData,
+      update
+    })
+    return true
+  }
+  if (!recordForUpdate) {
+    await upsert(client, data)
+    return undefined
+  }
+  await saveImport(client, userId, recordForUpdate, data, upsert)
   await discardAdherenceIfReplanned(recordForUpdate, recordForUpdate.id, data)
   return mergedId(data, recordForUpdate.id)
 }

@@ -1251,6 +1251,24 @@ describe('generateWeeklyPlan task', () => {
           expect(deletes('ride')).toBe(false)
         })
 
+        it.each([
+          ['runs before the generation', true, 0, false],
+          ['starts meanwhile', false, 0, false],
+          ['timed out', true, 3 * 60 * 60 * 1000, true]
+        ])('keeps a session whose adjustment %s', async (_name, isEarly, age, isDeleted) => {
+          const adjusted: any = session('ride', '2026-03-18')
+          const start = () => {
+            adjusted.structureGenerationRuns = [
+              { startedAt: null, createdAt: new Date(Date.now() - age) }
+            ]
+          }
+          if (isEarly) start()
+          onCalendar([adjusted])
+          const { deletes } = await run(start)
+          expect(createdDays()).toEqual(['2026-03-16', ...(isDeleted ? ['2026-03-18'] : [])])
+          expect(deletes('ride')).toBe(isDeleted)
+        })
+
         it('adds a session on its day when the athlete asks for one', async () => {
           onCalendar([own()])
           const { days, deletes } = await run(() => {}, {

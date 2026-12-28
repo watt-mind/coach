@@ -107,6 +107,7 @@
   "bulk_delete_delete_count": "{count}件を削除",
   "bulk_delete_done": "削除が完了しました",
   "bulk_delete_done_desc": "{count}件を削除しました。",
+  "bulk_delete_stay_in_intervals": "インポートした{count}件のワークアウトはIntervals.icuに残りますが、同期しても戻りません。",
   "bulk_delete_end_date": "終了日",
   "bulk_delete_events": "イベント",
   "bulk_delete_intro": "予定ワークアウト、イベント、メモを削除する条件を選択してください。この操作は取り消せません。",
