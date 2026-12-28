@@ -890,6 +890,11 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       ])
     })
 
+    it('rejects a block when even the shortest session exceeds the revised load limit', async () => {
+      await expect(run({ tssTarget: 5 })).rejects.toThrow('do not fit the weekly targets')
+      expect(mocks.tx.trainingWeek.create).not.toHaveBeenCalled()
+    })
+
     it('fits the sessions to a target that was reduced', async () => {
       const { minutes } = await run({ volumeTargetMinutes: 90, tssTarget: 75 })
       expect(minutes[0]).toBeLessThanOrEqual(90 * 1.2)

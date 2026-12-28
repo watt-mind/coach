@@ -1243,6 +1243,9 @@ Return valid JSON matching the schema provided.`
           }
         })
         const weeksToSave = clampGeneratedBlockWeeks(newSessions, currentTargets).weeks
+        if (staysOverLoaded(weeksToSave, currentTargets)) {
+          throw new Error('AI returned sessions that do not fit the weekly targets')
+        }
 
         // 5. Create New Weeks
         for (let i = 0; i < weekSchedules.length; i++) {
