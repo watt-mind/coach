@@ -71,6 +71,23 @@ describe('planned workout modal (CW-1410)', () => {
     expect(wrapper.emitted('completed')).toEqual([['w1']])
   })
 
+  it.each([
+    [null, { expectUnlinked: true }],
+    ['other', { expectedPlannedWorkoutId: 'other' }]
+  ])('tells which link the picked activity showed (%s)', async (plannedWorkoutId, expected) => {
+    const fetch = vi.fn().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    vm.availableWorkouts = [{ id: 'x', plannedWorkoutId }]
+    vm.selectWorkout('x')
+    await vm.markComplete()
+    expect(fetch).toHaveBeenCalledWith('/api/planned-workouts/w1/complete', {
+      method: 'POST',
+      body: { workoutId: 'x', ...expected }
+    })
+  })
+
   it('knows a workout of a future day', async () => {
     const wrapper = await mountModal()
     const vm = wrapper.vm as any

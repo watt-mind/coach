@@ -102,6 +102,29 @@ describe('sport profile deletion payload', () => {
     expect(patched[1].deletedSportSettingIds).toEqual([])
   }, 120_000)
 
+  it('sends a value set back after a save whose answer was lost (CW-1527)', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    patch = async () => Promise.reject(new TypeError('Failed to fetch'))
+    child.vm.$emit('update:settings', [{ ...fallback, ftp: 270 }, run])
+    await flushPromises()
+
+    // The server answers with whole profiles
+    patch = async (body) => ({
+      profile: { sportSettings: body.sportSettings.map((sent: any) => ({ ...fallback, ...sent })) }
+    })
+    // `fallback` is the stored list as loaded, without the FTP
+    child.vm.$emit('update:settings', [{ ...fallback, ftp: null }, run])
+    await flushPromises()
+    expect(patched[1].sportSettings).toEqual([{ id: 'default', ftp: null }])
+
+    // Once answered it counts as stored again
+    child.vm.$emit('update:settings', [{ ...fallback, ftp: null }, run])
+    await flushPromises()
+    expect(patched[2].sportSettings).toEqual([])
+    patch = answer
+  }, 120_000)
+
   it('saves one at a time, so an older answer cannot win (CW-1525)', async () => {
     const child = await mountSports()
     patched.length = 0

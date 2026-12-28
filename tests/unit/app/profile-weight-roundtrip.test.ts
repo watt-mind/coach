@@ -139,6 +139,16 @@ describe('pounds weight across Basic Settings save and remount', () => {
     expect(form.emitted('update:modelValue')).toEqual([[{ city: 'Porto' }]])
   })
 
+  it('sends a field set back after a save whose answer was lost (CW-1527)', async () => {
+    const form = await mountForm({ ...stored, city: 'Porto' })
+    const vm = form.vm as any
+
+    vm.saveProfile()
+    await form.setProps({ unconfirmed: ['city'] })
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')).toEqual([[{}], [{ city: 'Porto' }]])
+  })
+
   it('converts incoming props once, including unit changes and null', async () => {
     const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
     const vm = form.vm as any

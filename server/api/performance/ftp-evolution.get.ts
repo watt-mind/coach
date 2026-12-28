@@ -272,9 +272,8 @@ export default defineEventHandler(async (event) => {
   const series = [...ftpData, ...changes].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   // Calculate statistics
-  // Current FTP is always the profile FTP (source of truth for "Now")
-  const lastFtpEntry = ftpData.length > 0 ? ftpData[ftpData.length - 1] : null
-  const currentFTP = profileFtp || (lastFtpEntry ? lastFtpEntry.ftp : null)
+  // Only the profile says what the FTP is now: a cleared one stays unset, whatever past rides have
+  const currentFTP = profileFtp || null
 
   // The statistics use every recorded value; one per month is only for the chart.
   const recorded: { date: Date; ftp: number }[] = [

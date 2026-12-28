@@ -16,6 +16,7 @@ import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 import { lockUser } from '../../../utils/user-lock'
+import { assertExpectedLink } from '../../../utils/expected-link'
 
 defineRouteMeta({
   openAPI: {
@@ -38,7 +39,15 @@ defineRouteMeta({
           schema: {
             type: 'object',
             properties: {
-              workoutId: { type: 'string', nullable: true }
+              workoutId: { type: 'string', nullable: true },
+              expectUnlinked: {
+                type: 'boolean',
+                description: 'Answer 409 if the activity is linked to another planned workout.'
+              },
+              expectedPlannedWorkoutId: {
+                type: 'string',
+                description: 'Answer 409 unless the activity is still linked to this one.'
+              }
             }
           }
         }
@@ -117,6 +126,7 @@ export default defineEventHandler(async (event) => {
         }
         const workout = await findVisibleWorkout(tx, selected)
         assertSameDayAsPlan(workout, currentPlan, timezone)
+        assertExpectedLink(workout.plannedWorkoutId, plannedWorkoutId, body)
         return {
           previousPlannedWorkoutId: workout.plannedWorkoutId,
           ...(await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId))

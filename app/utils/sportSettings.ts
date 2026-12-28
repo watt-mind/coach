@@ -106,13 +106,25 @@ const isSameProfile = (a: any, b: any) =>
 
 /**
  * What to save of a list of sport profiles: new ones, and only the changes of stored ones, so that
- * values changed elsewhere since `loaded` was read are kept.
+ * values changed elsewhere since `loaded` was read are kept. `unconfirmed` names, per profile ID,
+ * the fields of a save whose answer never came: the server may hold either value, so they are sent.
  */
-export function sportSettingsChanges(loaded: any[], edited: any[]): any[] {
+export function sportSettingsChanges(
+  loaded: any[],
+  edited: any[],
+  unconfirmed?: Map<string, Set<string>>
+): any[] {
   return edited.flatMap((profile) => {
     const before = profile.id && loaded.find((other) => other.id === profile.id)
     if (!before) return [emptyToNull(profile)]
-    const changes = changedFields(before, profile)
+    const resent = [...(unconfirmed?.get(profile.id) ?? [])]
+    const current = emptyToNull(profile)
+    const changes = {
+      ...changedFields(before, profile),
+      ...Object.fromEntries(
+        resent.filter((key) => key in current).map((key) => [key, current[key]])
+      )
+    }
     return Object.keys(changes).length > 0 ? [{ ...changes, id: profile.id }] : []
   })
 }
