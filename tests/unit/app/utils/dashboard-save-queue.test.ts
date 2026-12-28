@@ -168,6 +168,21 @@ describe('a dashboard that another window changes too', () => {
     expect(onChangedElsewhere).not.toHaveBeenCalled()
   })
 
+  it('respects a removal in another window that restores a previously saved layout', async () => {
+    const { queue, write, edit, stored, refresh, onChangedElsewhere } = setupServer()
+    edit('a', 'b')
+    await queue.flush()
+    write(widgets('a', 'b', 'c'))
+    await refresh()
+
+    edit('a', 'b', 'c', 'd')
+    write(widgets('a', 'b'))
+    await queue.flush()
+
+    expect(stored()).toEqual(widgets('a', 'b'))
+    expect(onChangedElsewhere).toHaveBeenCalledWith('d', true)
+  })
+
   it('goes on after an own save whose answer was lost', async () => {
     const { queue, write, edit, stored, save, onError, onChangedElsewhere } = setupServer()
     edit('a', 'b')
