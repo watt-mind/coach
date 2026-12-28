@@ -202,7 +202,7 @@ describe('POST /api/workouts/[id]/unlink', () => {
     await linkWorkoutToPairedPlannedWorkout('user-1', 'a', 'plan-2')
     expect(db.workouts[0]).toMatchObject({
       plannedWorkoutId: 'plan-1',
-      manuallyEditedFields: ['title', 'plannedWorkoutId']
+      manuallyEditedFields: ['title', 'plannedWorkoutId', 'chosenCopy']
     })
   })
 
