@@ -42,6 +42,7 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
+import { sessionLoadWarning, weekTargetWarning } from '../plans/load-warning'
 import { recoveryTargets, saveWeekOff } from '../plans/change-week'
 import { completeWeekFocus } from '../plans/complete-week-focus'
 import { isRestWeek } from '../../../shared/rest-week'
@@ -1328,6 +1329,7 @@ export const planningTools = (
             trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
           )
         : await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      const loadWarning = await weekTargetWarning(userId, timezone, updatedWeek, week)
 
       return {
         success: true,
@@ -1345,6 +1347,7 @@ export const planningTools = (
           plan_status: week.block.plan.status,
           plan_name: week.block.plan.name || undefined
         },
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         message: isWeekOff
           ? 'Training week updated successfully. It is off now, so its open generated workouts were removed.'
           : 'Training week updated successfully.'
@@ -1842,6 +1845,8 @@ export const planningTools = (
         completionStatus: 'PENDING'
       })
 
+      const loadWarning = await sessionLoadWarning(userId, timezone, workout)
+
       let uploadPending = false
       if (!shouldGenerate) {
         try {
@@ -1911,6 +1916,7 @@ export const planningTools = (
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
         ...(uploadPending ? { status: 'PENDING', intervals_synced: false } : {}),
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         message: uploadPending
           ? 'Planned workout saved. Intervals.icu sync is pending.'
           : generationSkippedByPolicy
@@ -1983,7 +1989,14 @@ export const planningTools = (
       }
 
       const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-        select: { id: true, date: true, startTime: true }
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          type: true,
+          durationSec: true,
+          tss: true
+        }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
@@ -2016,6 +2029,7 @@ export const planningTools = (
         : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
       if ('refused' in saved) return saved.refused
       const { workout, syncStatus } = saved
+      const loadWarning = await sessionLoadWarning(userId, timezone, workout, existing)
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
@@ -2054,6 +2068,7 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         status: toolSyncStatus[syncStatus],
         ...generationOutcome(structureStatus)
       }
@@ -2126,7 +2141,15 @@ export const planningTools = (
       }
 
       const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
-        select: { id: true, date: true, startTime: true, title: true }
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          title: true,
+          type: true,
+          durationSec: true,
+          tss: true
+        }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
       const refused = getMovedMeanwhileResult(existing, args)
@@ -2140,6 +2163,7 @@ export const planningTools = (
       )
       if ('refused' in saved) return saved.refused
       const { workout: updated, syncStatus } = saved
+      const loadWarning = await sessionLoadWarning(userId, timezone, updated, existing)
 
       return {
         success: true,
@@ -2149,6 +2173,7 @@ export const planningTools = (
         previous_time_of_day: existing.startTime,
         new_date: formatDateUTC(updated.date),
         new_time_of_day: updated.startTime,
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         status: toolSyncStatus[syncStatus],
         message:
           syncStatus === 'pending'

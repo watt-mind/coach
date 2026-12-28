@@ -1108,6 +1108,16 @@ describe('executeChatTurn approval continuation', () => {
     expect(streamTextMock).not.toHaveBeenCalled()
   })
 
+  it('lets the model explain a warning about the training load (CW-1534)', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    executeToolMock.mockResolvedValue({ success: true, training_load_warning: 'Far more.' })
+
+    await executeChatTurn('turn-2', 'run-1').catch(() => {})
+
+    expect(executeToolMock).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)).toContain('Far more.')
+  })
+
   it('checks that the action still applies to what the athlete was shown', async () => {
     prismaMock.chatMessage.findFirst.mockResolvedValue(null)
     const approval = { ...pendingCall, targetHash: 'shown' }
