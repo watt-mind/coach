@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "查看 AI 日志",
   "ai_feedback_modal_title": "帮助我们改进",
   "ai_feedback_modal_desc": "你的反馈有助于改进 AI 教练。",
+  "ai_feedback_failed": "无法保存你的反馈",
   "feedback_form_question": "这条回复有什么问题？（选填）",
   "feedback_form_placeholder": "建议太笼统了...",
   "feedback_form_skip": "跳过",

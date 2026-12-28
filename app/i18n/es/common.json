@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "Ver registro de IA",
   "ai_feedback_modal_title": "Ayúdanos a mejorar",
   "ai_feedback_modal_desc": "Tus comentarios ayudan a mejorar el entrenador de IA.",
+  "ai_feedback_failed": "No se pudieron guardar tus comentarios",
   "feedback_form_question": "¿Qué ha fallado en esta respuesta? (opcional)",
   "feedback_form_placeholder": "El consejo era muy genérico...",
   "feedback_form_skip": "Omitir",

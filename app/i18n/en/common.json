@@ -393,6 +393,7 @@
   "ai_feedback_view_log": "View AI log",
   "ai_feedback_modal_title": "Help us improve",
   "ai_feedback_modal_desc": "Your feedback helps improve the AI coach.",
+  "ai_feedback_failed": "Could not save your feedback",
   "feedback_form_question": "What went wrong with this response? (Optional)",
   "feedback_form_placeholder": "The advice was generic...",
   "feedback_form_skip": "Skip",

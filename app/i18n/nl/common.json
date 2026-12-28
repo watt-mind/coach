@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "AI-log bekijken",
   "ai_feedback_modal_title": "Help ons verbeteren",
   "ai_feedback_modal_desc": "Je feedback helpt de AI-coach te verbeteren.",
+  "ai_feedback_failed": "Je feedback kon niet worden opgeslagen",
   "feedback_form_question": "Wat ging er mis met dit antwoord? (optioneel)",
   "feedback_form_placeholder": "Het advies was te algemeen...",
   "feedback_form_skip": "Overslaan",
