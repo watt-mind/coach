@@ -298,7 +298,10 @@ export function createStartTimePicker(options: {
       }
       if (earliest > 0) {
         const start = toMinutes(startTime)
-        if (start !== null && (start < earliest || start + minutes > DAY_MINUTES)) startTime = null
+        // The athlete's own default time stays, as on the other days, unless it was moved.
+        const isOwnTime = start !== earliest && start === toMinutes(options.defaultStartTime)
+        const isTooLate = !isOwnTime && start !== null && start + minutes > DAY_MINUTES
+        if (start !== null && (start < earliest || isTooLate)) startTime = null
       }
     }
     // An explicit time is booked by the caller, which knows all of them up front.

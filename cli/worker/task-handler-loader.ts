@@ -168,6 +168,7 @@ async function loadTriggerModules() {
     import('../../trigger/recommend-today-activity'),
     import('../../trigger/reconcile-expired-store-plans'),
     import('../../trigger/recover-stale-email-deliveries'),
+    import('../../trigger/refresh-timezone-days'),
     import('../../trigger/review-goals'),
     import('../../trigger/schedule-onboarding-drip'),
     import('../../trigger/send-email'),

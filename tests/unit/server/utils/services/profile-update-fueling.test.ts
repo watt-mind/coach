@@ -1,16 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { profileUpdateService } from '../../../../../server/utils/services/profileUpdateService'
 
-const { findUnique, update, updateFuelingPlans, follow } = vi.hoisted(() => ({
+const { findUnique, update, updateFuelingPlans, follow, dispatchTask } = vi.hoisted(() => ({
+  dispatchTask: vi.fn(),
   findUnique: vi.fn(),
   update: vi.fn(),
   updateFuelingPlans: vi.fn(),
   follow: vi.fn(async (_userId: string, write: () => Promise<unknown>) => write())
 }))
 
-vi.mock('../../../../../server/utils/nutrition/timezone-change', () => ({
-  refreshDaysMovedByTimezone: vi.fn()
-}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
 vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique } } }))
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { update }
@@ -29,12 +28,27 @@ vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
 describe('profile updates that move fueling plans', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    dispatchTask.mockResolvedValue({ id: 'run' })
     findUnique.mockResolvedValue({ timezone: 'Pacific/Auckland', weightSourceMode: 'AUTO' })
   })
 
   it('rebuilds the days ahead after a change of time zone', async () => {
     await profileUpdateService.updateProfile('user-1', { timezone: 'America/Los_Angeles' })
     expect(updateFuelingPlans).toHaveBeenCalledWith('user-1', true)
+  })
+
+  it('leaves the past days to a job, and saves when it cannot be queued', async () => {
+    dispatchTask.mockRejectedValue(new Error('queue down'))
+    await profileUpdateService.updateProfile('user-1', { timezone: 'America/Los_Angeles' })
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'refresh-timezone-days',
+      {
+        userId: 'user-1',
+        oldTimezone: 'Pacific/Auckland',
+        newTimezone: 'America/Los_Angeles'
+      },
+      expect.anything()
+    )
   })
 
   it('rebuilds them once when the weight or the FTP changed too', async () => {

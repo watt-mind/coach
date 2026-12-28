@@ -1017,7 +1017,6 @@ async function finishStructureEdit(
   }
 }
 
-/** The multi-week plan, whose IDs the structure editor takes. A weekly plan has other ones. */
 export const planningTools = (
   userId: string,
   timezone: string,

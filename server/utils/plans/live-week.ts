@@ -127,13 +127,16 @@ export async function readLiveWeek(
  * the weekly plan that covers today does, and its targets are those it was generated with.
  */
 export async function readCurrentPlan(userId: string, today: Date) {
+  // The weeks of some plans start at the time of day the plan was made at
+  const endOfToday = new Date(today)
+  endOfToday.setUTCHours(23, 59, 59, 999)
   const [{ plan: weeklyPlan, isCurrent }, trainingPlan] = await Promise.all([
     findWeeklyPlan(userId, today),
     trainingPlanRepository.getActive(userId, {
       include: {
         blocks: {
           orderBy: { order: 'asc' },
-          include: { weeks: { where: { startDate: { lte: today }, endDate: { gte: today } } } }
+          include: { weeks: { where: { startDate: { lte: endOfToday }, endDate: { gte: today } } } }
         }
       }
     })
