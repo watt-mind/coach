@@ -7,7 +7,7 @@ import {
   scaleNutrient,
   volumeOfUnit
 } from '../../../shared/food-portion'
-import { normalizeFluidFields } from './totals'
+import { holdsNutrients, isPlainWater, normalizeFluidFields } from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -146,19 +146,44 @@ export function keepAtNextSync(item: Record<string, any>, field: 'Time' | 'Meal'
  * Applies an edit to a stored item and keeps its nutrients and fluid fields in step. A field the
  * edit gives is stored as given. Clients send the stored `water_ml` back unchanged, and it would
  * otherwise win over a corrected amount or unit. `replaced` says that the item now holds another
- * food, so nothing that described the old one is kept or scaled.
+ * food, so nothing that described the old one is kept or scaled. `fromApp` marks what an app sends
+ * again, which is not water the athlete added here.
  */
 export function applyItemEdit(
   stored: Record<string, any>,
   given: Record<string, any>,
-  options: { replaced?: boolean } = {}
+  options: { replaced?: boolean; fromApp?: boolean } = {}
 ) {
   const loggedAt = String(given.logged_at ?? '').trim()
   const isMovedInTime = loggedAt !== '' && loggedAt !== String(stored.logged_at ?? '').trim()
-  return {
+  const edited = {
     ...applyFields(stored, given, options),
     ...(isMovedInTime ? keepAtNextSync(stored, 'Time') : {})
   }
+  return options.fromApp ? edited : withWaterMark(stored, edited, options.replaced)
+}
+
+/**
+ * Water logged here comes on top of what a food app reports, also when an edit or a replacement
+ * makes an item plain water. A food app's own water is part of its total already.
+ */
+function withWaterMark(
+  stored: Record<string, any>,
+  edited: Record<string, any>,
+  replaced?: boolean
+) {
+  if (!isPlainWater(edited)) {
+    // A drink with nothing in it stays added water under another name
+    if (edited.entryType === 'HYDRATION' && !holdsNutrients(edited)) return edited
+    const { addsToSyncedTotal: _mark, ...food } = edited
+    return food
+  }
+  const isImport =
+    (edited.source === 'yazio' || edited.source === 'fitbit') && !edited.importReplaced
+  const becameWater = replaced || !isPlainWater(stored)
+  return becameWater && !isImport && !edited.withMeal && !edited.setsHydrationTotal
+    ? { ...edited, addsToSyncedTotal: true }
+    : edited
 }
 
 function applyFields(
@@ -241,16 +266,56 @@ function applyFields(
 }
 
 const UPLOAD_NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar']
+const UPLOADED_FIELDS = [
+  ...UPLOAD_NUTRIENTS,
+  'name',
+  'logged_at',
+  'meal',
+  'absorptionType',
+  'quantity'
+]
+
+/**
+ * What the app sent for this food before. The released version did not note it, but stored the item
+ * as sent: every edit made here adds fields of its own. Null when the item has been edited.
+ */
+export function uploadBaseline(stored: Record<string, any>): Record<string, any> | null {
+  if (stored.uploadedAs) return stored.uploadedAs
+  // A water total set by hand marks the food that it covers, and leaves its values
+  const { id: _id, source: _source, coveredByHydrationTotal: _covered, ...sent } = stored
+  return Object.keys(sent).every((field) => UPLOADED_FIELDS.includes(field)) ? sent : null
+}
+
+/** The fields an app sends that differ from what is stored. `sent` has its time resolved. */
+export function changedFromStored(stored: Record<string, any>, sent: Record<string, any>) {
+  const now: Record<string, any> = sent.uploadedAs ?? {}
+  return Object.keys(now).filter((field) => {
+    if (field === 'name') {
+      const name = String(now.name).trim()
+      return name !== '' && name !== stored.name
+    }
+    if (field === 'logged_at') {
+      return (
+        now.logged_at !== stored.logged_at &&
+        Date.parse(sent.logged_at) !== Date.parse(stored.logged_at)
+      )
+    }
+    return now[field] !== stored[field]
+  })
+}
 
 /**
  * A food that an app sends again under its ID. `uploadedAs` holds what the app sent before, so only
- * what the app has changed since is applied, and edits made here stay. Null when nothing changed.
+ * what the app has changed since is applied, and edits made here stay. Null when nothing changed,
+ * or when it can't be told what the app has changed.
  */
 export function applyUploadCorrection(stored: Record<string, any>, sent: Record<string, any>) {
-  const before = stored.uploadedAs
+  const before = uploadBaseline(stored)
   const now = sent.uploadedAs
   if (!before || !now || stored.source !== sent.source) return null
-  const changed = Object.keys(now).filter((field) => now[field] !== before[field])
+  const changed = stored.uploadedAs
+    ? Object.keys(now).filter((field) => now[field] !== before[field])
+    : changedFromStored(stored, sent)
   if (!changed.length) return null
   // The nutrients sent with another portion belong to it
   if (changed.includes('quantity')) {
@@ -259,7 +324,8 @@ export function applyUploadCorrection(stored: Record<string, any>, sent: Record<
   const edit = Object.fromEntries(
     changed.filter((field) => field !== 'meal').map((field) => [field, sent[field]])
   )
-  return { ...applyItemEdit(stored, edit), uploadedAs: now }
+  // A field that was left out this time keeps what was sent for it before
+  return { ...applyItemEdit(stored, edit, { fromApp: true }), uploadedAs: { ...before, ...now } }
 }
 
 const EDITABLE_NUMBERS = [
