@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   deduplicate: vi.fn(),
   findRecommendation: vi.fn(),
   recentWorkouts: vi.fn(),
+  nutrition: vi.fn(),
   report: {
     findFirst: vi.fn(async () => null),
     create: vi.fn(async () => ({ id: 'report-1' })),
@@ -34,6 +35,9 @@ vi.mock('../../../server/utils/db', () => ({
     auditLog: { createMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getForUser: h.nutrition }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { count: h.recentWorkouts }
@@ -130,6 +134,21 @@ describe('ingest-all', () => {
     await run()
 
     expect(h.report.create).not.toHaveBeenCalled()
+  })
+
+  it('queues the other days when one nutrition analysis cannot be started (CW-1540)', async () => {
+    h.integrations.mockResolvedValue([{ provider: 'yazio', lastSyncAt: null }])
+    vi.mocked(getUserAiSettings).mockResolvedValueOnce({ aiAutoAnalyzeNutrition: true } as any)
+    h.nutrition.mockResolvedValue(['n-1', 'n-2'].map((id) => ({ id, date: new Date() })))
+    vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('Redis is busy'))
+    outputs['ingest-yazio'] = { success: true, counts: { nutrition: 2 } }
+
+    await run()
+
+    expect(vi.mocked(dispatchTask).mock.calls.map(([, payload]) => payload.nutritionId)).toEqual([
+      'n-1',
+      'n-2'
+    ])
   })
 
   it('marks the profile report as failed when its job cannot be started', async () => {
