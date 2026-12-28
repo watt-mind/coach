@@ -150,13 +150,13 @@ describe('planned workouts for the watch', () => {
 
   it('sends workouts without usable steps with their whole length', () => {
     const unreadable = [step('Active', { pace: { value: 5, units: 'furlongs' } })]
-    for (const steps of [null, unreadable]) {
-      expect(planned('WeightTraining', steps)).toMatchObject({
-        activity: 'strength',
-        goal: { type: 'time', value: 3600 },
-        blocks: []
-      })
-    }
+    expect(planned('WeightTraining', unreadable).blocks[0]?.steps[0]?.targets).toEqual([])
+    const steps = null
+    expect(planned('WeightTraining', steps)).toMatchObject({
+      activity: 'strength',
+      goal: { type: 'time', value: 3600 },
+      blocks: []
+    })
   })
 
   it('leaves out rest days and notes', () => {
@@ -184,4 +184,26 @@ describe('virtual skiing on the watch (CW-1435)', () => {
 it('sends a Gym session to the watch as strength, and reads Pilates from Garmin', () => {
   expect(mapSportToGarmin('Gym')).toBe('STRENGTH_TRAINING')
   expect(normalizeGarminActivityType('PILATES')).toBe('Pilates')
+})
+
+it('preserves an open-water location', () =>
+  expect(planned('OpenWaterSwim', null).openWater).toBe(true))
+it('keeps intervals even without pace and uses a live threshold when known', () => {
+  const steps = [step('Active', { pace: { value: 0.8, units: '%pace' } }), step('Rest')]
+  expect(planned('Run', steps).blocks[0]?.steps).toHaveLength(2)
+  const workout = buildWatchWorkout(
+    { id: 'run', title: 'Run', type: 'Run', date: new Date(), structuredWorkout: { steps } },
+    { liveSportSettings: { thresholdPace: 4 } }
+  )
+  expect(workout?.blocks[0]?.steps[0]?.targets[0]?.low).toBeCloseTo(3.104)
+})
+it('progresses through descending ramps without losing seconds', () => {
+  const steps = planned('Ride', [
+    step('Active', {
+      durationSeconds: 301,
+      power: { units: '%', ramp: true, range: { start: 1, end: 0.5 } }
+    })
+  ]).blocks[0]!.steps
+  expect(steps.reduce((n, s) => n + s.goal.value, 0)).toBe(301)
+  expect(steps[0]!.targets[0]!.low).toBeGreaterThan(steps.at(-1)!.targets[0]!.low)
 })

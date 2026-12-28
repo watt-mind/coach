@@ -1,6 +1,7 @@
 import { createError } from 'h3'
 import {
   adaptStructuredWorkout,
+  createZoneProfileSnapshot,
   type CanonicalStructuredWorkout,
   type StructureSource,
   type ZoneProfileSnapshot
@@ -52,7 +53,8 @@ function converterStep(step: any, swim: SwimContext | null): any {
   // No format has a field for them. Our own editor would save them into the name.
   const cues = swim && !swim.exactTargets ? swimStepCues(step, step.name) : ''
   if (cues) result.name = [step.name, cues].filter(Boolean).join(', ')
-  if (pace?.metric === 'pace' && pace?.rangeMps) {
+  if (pace?.unresolved) delete result.pace
+  else if (pace?.metric === 'pace' && pace?.rangeMps) {
     result.pace = {
       range: { start: pace.rangeMps.min, end: pace.rangeMps.max },
       units: 'm/s',
@@ -173,10 +175,10 @@ function buildConverterWorkout(
 }
 
 /** The workout in canonical units, its steps as every reader takes them, and the settings of its export. */
-function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destination'>) {
-  const stored = canonicalizeForProvider(options.structure, {
-    zoneProfileSnapshot: options.zoneProfileSnapshot
-  })
+function canonicalizeForExport(
+  options: Omit<CanonicalExportOptions, 'destination'>,
+  device = false
+) {
   const exportContext = resolveWorkoutExportContext({
     type: options.type,
     workout: options.workout,
@@ -184,6 +186,23 @@ function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destinatio
     liveUserFtp: options.liveUserFtp,
     explicitFtp: options.ftp
   })
+  const live = createZoneProfileSnapshot({
+    ...options.liveSportSettings,
+    thresholdPace:
+      exportContext.sportSettings?.thresholdPace || options.liveSportSettings?.thresholdPace
+  })
+  const snapshot = options.zoneProfileSnapshot
+  // A watch can guide a timed step without an alert. File exports still require every target.
+  const stored = device
+    ? adaptStructuredWorkout(options.structure, {
+        zoneProfileSnapshot: {
+          ...live,
+          ...snapshot,
+          pace: snapshot?.pace ? { ...live.pace, ...snapshot.pace } : live.pace
+        }
+      })
+    : canonicalizeForProvider(options.structure, { zoneProfileSnapshot: snapshot })
+  if (!stored) throw noStepsError()
   const canonical = {
     ...stored,
     steps: readPlannedSteps(
@@ -252,7 +271,7 @@ function prepareExport(
 
 /** Steps with the thresholds and zones that turn their targets into watts, bpm and m/s. */
 export function resolveStepsForDevice(options: Omit<CanonicalExportOptions, 'destination'>) {
-  const { workout, thresholds } = prepareExport(canonicalizeForExport(options), options)
+  const { workout, thresholds } = prepareExport(canonicalizeForExport(options, true), options)
   return { steps: (workout.steps || []) as any[], thresholds }
 }
 
