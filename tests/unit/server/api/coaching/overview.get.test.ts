@@ -55,6 +55,22 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
     getForUsers.mockResolvedValue([])
   })
 
+  it('reads only the workout and athlete fields shown in the recent feed', async () => {
+    getUserTimezone.mockResolvedValue('UTC')
+    plannedFindMany.mockResolvedValue([])
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    await handler({ context: {} } as any)
+    expect(getForUsers.mock.calls[0]![1].select).toEqual({
+      id: true,
+      userId: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      user: { select: { name: true, image: true } }
+    })
+  })
+
   it('matches local workouts and missed days across the date line in the same grid', async () => {
     getUserTimezone.mockResolvedValue('America/New_York')
     getAthletesForCoach.mockResolvedValue([
@@ -119,4 +135,31 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
       hasPlanned: true
     })
   })
+})
+
+it('reads each workout date once when filling the entire squad week', async () => {
+  vi.useFakeTimers({ now: new Date('2026-06-10T15:00:00.000Z'), toFake: ['Date'] })
+  try {
+    getUserTimezone.mockResolvedValue('UTC')
+    const roster = Array.from({ length: 60 }, (_, i) => ({ athlete: { id: String(i) } }))
+    getAthletesForCoach.mockResolvedValue(roster)
+    getPendingRequests.mockResolvedValue([])
+    plannedFindMany.mockResolvedValue([])
+    getForUsers.mockResolvedValue([])
+    const date = vi.fn(() => new Date('2026-06-10T12:00Z'))
+    workoutFindMany.mockResolvedValue(
+      roster.map(({ athlete }) => ({
+        userId: athlete.id,
+        get date() {
+          return date()
+        }
+      }))
+    )
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const result = await handler({ context: {} } as any)
+    expect(result.athletes.every((a) => a.compliance[2]!.workouts.length === 1)).toBe(true)
+    expect(date).toHaveBeenCalledTimes(roster.length)
+  } finally {
+    vi.useRealTimers()
+  }
 })
