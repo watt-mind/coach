@@ -81,6 +81,25 @@ describe('GET /api/nutrition/active-feed', () => {
     expect(result.recentItems[0].loggedAt.toISOString()).toBe(instant)
   })
 
+  it('reports only what was absorbed by now', async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-21T08:31:00Z') })
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      {
+        id: 'n1',
+        date: new Date('2026-07-21T00:00:00Z'),
+        snacks: [
+          { name: 'Gel', carbs: 25, absorptionType: 'RAPID', logged_at: '2026-07-21T08:15:00Z' }
+        ]
+      }
+    ] as any)
+
+    const result: any = await (handler as any)({})
+    vi.useRealTimers()
+
+    // 16 minutes after a rapid gel
+    expect(result.recentItems[0].absorptionProgress).toBe(17)
+  })
+
   it("reads Yazio's time without an offset as the athlete's local time", async () => {
     vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
       {
