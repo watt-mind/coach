@@ -1,9 +1,19 @@
 import type { H3Event } from 'h3'
-import { checkRateLimit, getRateLimitKeyFromEvent } from './rate-limit'
+import { checkRateLimit, getRateLimitKeyFromEvent, type RateLimitOptions } from './rate-limit'
 
 const REDEMPTION_WINDOW_MS = 60 * 1000
-const REDEMPTION_MAX_ATTEMPTS = 10
-const REDEMPTION_MIN_INTERVAL_MS = 1000
+
+const ACCOUNT_LIMIT: RateLimitOptions = {
+  windowMs: REDEMPTION_WINDOW_MS,
+  maxAttempts: 10,
+  minIntervalMs: 1000
+}
+
+/** A club that joins together shares one address, so it has room for many accounts at once. */
+const ADDRESS_LIMIT: RateLimitOptions = {
+  windowMs: REDEMPTION_WINDOW_MS,
+  maxAttempts: 60
+}
 
 export function enforceInviteRedemptionRateLimit(event: H3Event, userId: string) {
   const ip = getRateLimitKeyFromEvent({
@@ -12,26 +22,12 @@ export function enforceInviteRedemptionRateLimit(event: H3Event, userId: string)
     }
   })
 
-  const ipResult = checkRateLimit('invite-redemption-ip', ip, {
-    windowMs: REDEMPTION_WINDOW_MS,
-    maxAttempts: REDEMPTION_MAX_ATTEMPTS,
-    minIntervalMs: REDEMPTION_MIN_INTERVAL_MS
-  })
+  // The account comes first, so that refused attempts of one athlete don't use up the shared address.
+  const allowed =
+    checkRateLimit('invite-redemption-account', userId, ACCOUNT_LIMIT).allowed &&
+    checkRateLimit('invite-redemption-ip', ip, ADDRESS_LIMIT).allowed
 
-  if (!ipResult.allowed) {
-    throw createError({
-      statusCode: 429,
-      message: 'Too many invite attempts. Please try again shortly.'
-    })
-  }
-
-  const accountResult = checkRateLimit('invite-redemption-account', userId, {
-    windowMs: REDEMPTION_WINDOW_MS,
-    maxAttempts: REDEMPTION_MAX_ATTEMPTS,
-    minIntervalMs: REDEMPTION_MIN_INTERVAL_MS
-  })
-
-  if (!accountResult.allowed) {
+  if (!allowed) {
     throw createError({
       statusCode: 429,
       message: 'Too many invite attempts. Please try again shortly.'
