@@ -3,7 +3,7 @@ import { withStravaOverlaps } from '../repositories/workoutOverlapRepository'
 import { prisma } from '../db'
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { USER_LOCK_TRANSACTION } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
@@ -383,6 +383,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       let clearedMarker: ClearedBackfillMarker | undefined
       let changedDays: Date[] = []
       const result = await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
         const workout = await tx.workout.findUnique({
           where: {
             userId_source_externalId: {

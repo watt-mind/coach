@@ -2179,18 +2179,19 @@ export const IntervalsService = {
    * If the deleted workout was a canonical workout, promote one of its duplicates.
    */
   async deleteActivity(userId: string, activityId: string) {
-    const workoutToDelete = await prisma.workout.findFirst({
-      where: { userId, source: 'intervals', externalId: activityId }
-    })
-
-    if (!workoutToDelete) return
-
     let recalculateFrom: Date | null = null
     let pbTypes: string[] = []
     let promotedId: string | undefined
     let clearedMarker: ClearedBackfillMarker | undefined
 
     await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workoutToDelete = await tx.workout.findFirst({
+        where: { userId, source: 'intervals', externalId: activityId }
+      })
+
+      if (!workoutToDelete) return
+
       recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete, (promoted) => {
         promotedId = promoted
       })
