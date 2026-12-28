@@ -96,7 +96,7 @@ import {
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
-import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
+import { ownTssTarget, TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { sessionLoad } from '../server/utils/plans/session-load'
 
@@ -360,9 +360,6 @@ const NO_DAYS_LEFT_RESULT = { success: false, reason: 'NO_DAYS_LEFT' }
 const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
 const SUPERSEDED_RESULT = { success: false, skipped: true, reason: 'SUPERSEDED' }
 const UNUSABLE_RESULT = { success: false, reason: 'NO_WORKOUTS_GENERATED' }
-
-/** Changing the volume of a week changes its TSS target only since then. */
-const TSS_FOLLOWS_VOLUME_SINCE = new Date('2026-12-25T00:00:00Z')
 
 /** From this load on, training beside the plan takes a part of the week: no commute, no stroll. */
 const MIN_EXTRA_TSS = 25
@@ -1287,18 +1284,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     freeDaysOfWeek.every((day) =>
       isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day))
     )
-  // Older volume changes left the stored TSS target behind. For those weeks the limit is never below
-  // what their volume usually brings, so that such a target can't shrink a correct week.
-  const ownTssTarget = (week: {
-    volumeTargetMinutes: number
-    tssTarget: number
-    updatedAt?: Date
-  }) => {
-    if (!week.tssTarget) return null
-    if (week.updatedAt && week.updatedAt >= TSS_FOLLOWS_VOLUME_SINCE) return week.tssTarget
-    const usualTss = Math.round(((week.volumeTargetMinutes || 0) / 60) * TSS_PER_HOUR)
-    return Math.max(week.tssTarget, usualTss)
-  }
   const withTakenLoad = (
     target: WeekVolumeTarget,
     locked: ReturnType<typeof loadOfLocked>,

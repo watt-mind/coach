@@ -60,7 +60,7 @@ import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
-import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
+import { describeRecoveryRhythm, ownTssTarget } from '../server/utils/plans/week-targets'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
@@ -77,6 +77,7 @@ import {
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
   staysOverLoaded,
+  weekScheduledTss,
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
@@ -208,6 +209,7 @@ export async function runGenerateTrainingBlock(
           weekNumber: true,
           volumeTargetMinutes: true,
           tssTarget: true,
+          updatedAt: true,
           isRecovery: true,
           focus: true,
           focusKey: true,
@@ -340,7 +342,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     .map((w) =>
       isRestWeek(w)
         ? `Week ${w.weekNumber}: 0 mins - the athlete takes this week off. NO workouts.`
-        : `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}`
+        : `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${ownTssTarget(w) ?? w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}`
     )
     .join('\n')
 
@@ -791,7 +793,7 @@ Return valid JSON matching the schema provided.`
     return {
       weekNumber: schedule.weekNumber,
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
-      tssTarget: original?.tssTarget ?? null,
+      tssTarget: original ? ownTssTarget(original) : null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
       ...lockedLoad(anchoredSessions, schedule, userLocalToday),
@@ -949,6 +951,7 @@ Return valid JSON matching the schema provided.`
             weekNumber: true,
             volumeTargetMinutes: true,
             tssTarget: true,
+            updatedAt: true,
             isRecovery: true,
             focus: true,
             focusKey: true,
@@ -1156,12 +1159,13 @@ Return valid JSON matching the schema provided.`
         const lastDay = weekSchedules.at(-1)?.endDate
         // They can also change when they can train.
         const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
-        const booked = hasTimeSlots(currentAvailability)
-          ? await tx.plannedWorkout.findMany({
-              where: { userId, date: { gte: firstDay, lte: lastDay } },
-              select: { date: true, startTime: true, durationSec: true }
-            })
-          : []
+        const booked =
+          user?.defaultWorkoutStartTime || hasTimeSlots(currentAvailability)
+            ? await tx.plannedWorkout.findMany({
+                where: { userId, date: { gte: firstDay, lte: lastDay } },
+                select: { date: true, startTime: true, durationSec: true }
+              })
+            : []
         const pickStartTime = createStartTimePicker({
           availability: currentAvailability,
           defaultStartTime: user?.defaultWorkoutStartTime,
@@ -1221,7 +1225,7 @@ Return valid JSON matching the schema provided.`
             ...target,
             ...(current && {
               volumeTargetMinutes: current.volumeTargetMinutes,
-              tssTarget: current.tssTarget,
+              tssTarget: ownTssTarget(current),
               isRecovery: current.isRecovery
             }),
             allowedDaysOfWeek: schedule.validDays
@@ -1242,6 +1246,9 @@ Return valid JSON matching the schema provided.`
           }
         })
         const weeksToSave = clampGeneratedBlockWeeks(newSessions, currentTargets).weeks
+        if (staysOverLoaded(weeksToSave, currentTargets)) {
+          throw new Error('AI returned sessions that do not fit the weekly targets')
+        }
 
         // 5. Create New Weeks
         for (let i = 0; i < weekSchedules.length; i++) {
@@ -1302,9 +1309,9 @@ Return valid JSON matching the schema provided.`
                 weekData?.workouts?.reduce((acc, w) => acc + (w.durationMinutes || 0), 0) ??
                 0,
               tssTarget:
+                (originalWeek && ownTssTarget(originalWeek)) ??
                 originalWeek?.tssTarget ??
-                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ??
-                0,
+                (weekData ? weekScheduledTss(weekData, currentTargets[i]!) : 0),
               isRecovery:
                 originalWeek?.isRecovery ?? (focusKey === 'RECOVERY' || focusKey === 'TAPER')
             }

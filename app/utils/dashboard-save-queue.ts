@@ -83,6 +83,7 @@ export function createDashboardSaveQueue({
 
   /** Drops the edit of the charts, also a later one: both were made from the older charts. */
   function dropLayout(id: string) {
+    lastSentLayouts.delete(id)
     const { layout: _layout, base: _base, ...rest } = drafts.get(id)!
     if (rest.scope !== undefined || rest.dateRange !== undefined) drafts.set(id, rest)
     else drafts.delete(id)
@@ -101,6 +102,7 @@ export function createDashboardSaveQueue({
         sending = draft
         try {
           const updatedAt = (await saveDraft(draft))?.updatedAt
+          lastSentLayouts.delete(draft.id)
           delivered.add(draft)
           saved.push({ draft, updatedAt })
           if (draft.layout && updatedAt) {

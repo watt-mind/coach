@@ -980,6 +980,7 @@
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
+  import { createLatestRequest } from '~/utils/latest-request'
   import { eventTypeLabel } from '~/utils/event-labels'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -1039,13 +1040,6 @@
 
   const loading = ref(true)
 
-  const dataSummary = ref({
-    workouts: 0,
-    wellness: 0,
-    dailyMetrics: 0,
-    plannedWorkouts: 0,
-    nutrition: 0
-  })
   const recentWorkouts = ref<any[]>([])
   const plannedWorkouts = ref<any[]>([])
   const events = ref<any[]>([])
@@ -1068,6 +1062,13 @@
   const nutritionPage = ref(1)
   const nutritionItemsPerPage = 14
   const nutritionTotalItems = ref(0)
+
+  const dataSummary = computed(() => ({
+    workouts: workoutsTotalItems.value,
+    wellness: fitnessTotalItems.value,
+    plannedWorkouts: plannedWorkoutsTotalItems.value,
+    nutrition: nutritionTotalItems.value
+  }))
 
   /** At most one decimal, in the interface language. */
   function formatDistance(meters: number): string {
@@ -1111,7 +1112,7 @@
   // GET /api/wellness refuses more than 3660 days.
   const MAX_WELLNESS_RANGE_MS = 3650 * 24 * 60 * 60 * 1000
 
-  // The summary and the fitness table share one request for the whole history, in the reduced form:
+  // The fitness pages share one request for the whole history in the reduced form:
   // years of complete days are megabytes.
   let wellnessRequest: Promise<any> | null = null
   function fetchAllWellness() {
@@ -1127,45 +1128,14 @@
     return wellnessRequest
   }
 
-  // Fetch data summary
-  async function fetchDataSummary() {
-    try {
-      const [workouts, wellness, planned, nutrition] = await Promise.all([
-        $fetch<any, string & {}>('/api/workouts/count').catch((e: unknown) => {
-          console.error('Workouts error:', e)
-          return { count: 0 }
-        }),
-        fetchAllWellness().catch((e: unknown) => {
-          console.error('Wellness error:', e)
-          return []
-        }),
-        $fetch<any, string & {}>('/api/planned-workouts').catch((e: unknown) => {
-          console.error('Planned workouts error:', e)
-          return []
-        }),
-        $fetch<any, string & {}>('/api/nutrition', {
-          query: { limit: 1, includeTotal: true }
-        }).catch((e: unknown) => {
-          console.error('Nutrition error:', e)
-          return { total: 0, nutrition: [] }
-        })
-      ])
-
-      dataSummary.value.workouts = workouts?.count || 0
-      dataSummary.value.wellness = Array.isArray(wellness) ? wellness.length : 0
-      dataSummary.value.plannedWorkouts = Array.isArray(planned) ? planned.length : 0
-      dataSummary.value.nutrition = (nutrition as any)?.total || 0
-    } catch (error) {
-      console.error('Error fetching data summary:', error)
-    }
-  }
-
-  // Fetch recent workouts
+  const workoutRequest = createLatestRequest(() => null)
   async function fetchRecentWorkouts() {
+    const isLatest = workoutRequest.begin()
     loading.value = true
     try {
       // Fetch total count
       const { count } = await $fetch<any, string & {}>('/api/workouts/count')
+      if (!isLatest()) return
       workoutsTotalItems.value = count
       workoutsPage.value = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
 
@@ -1177,18 +1147,20 @@
           offset
         }
       })
-      recentWorkouts.value = workouts
+      if (isLatest()) recentWorkouts.value = workouts
     } catch (error) {
       console.error('Error fetching workouts:', error)
     } finally {
-      loading.value = false
+      if (isLatest()) loading.value = false
     }
   }
 
-  // Fetch planned workouts
+  const plannedRequest = createLatestRequest(() => null)
   async function fetchPlannedWorkouts() {
+    const isLatest = plannedRequest.begin()
     try {
       const planned = await $fetch<any, string & {}>('/api/planned-workouts')
+      if (!isLatest()) return
       plannedWorkoutsTotalItems.value = planned.length
       plannedWorkoutsPage.value = existingPage(
         plannedWorkoutsPage.value,
@@ -1229,11 +1201,12 @@
     return days.flat()
   }
 
-  // Fetch fitness data
+  const fitnessRequest = createLatestRequest(() => null)
   async function fetchFitnessData() {
-    const page = fitnessPage.value
+    const isLatest = fitnessRequest.begin()
     try {
       const wellness = await fetchAllWellness()
+      if (!isLatest()) return
 
       // Sort by date descending
       const sorted = [...wellness].sort(
@@ -1241,11 +1214,12 @@
       )
 
       fitnessTotalItems.value = sorted.length
+      const page = existingPage(fitnessPage.value, sorted.length, fitnessItemsPerPage)
+      fitnessPage.value = page
       const start = (page - 1) * fitnessItemsPerPage
       const shown = sorted.slice(start, start + fitnessItemsPerPage)
       const complete = await fetchCompleteWellness(shown)
-      // Another page was chosen meanwhile
-      if (page !== fitnessPage.value) return
+      if (!isLatest() || page !== fitnessPage.value) return
       const completeById = new Map(complete.map((day: any) => [day.id, day]))
       fitnessData.value = shown.map((day: any) => completeById.get(day.id) ?? day)
     } catch (error) {
@@ -1253,8 +1227,9 @@
     }
   }
 
-  // Fetch nutrition data
+  const nutritionRequest = createLatestRequest(() => nutritionPage.value)
   async function fetchNutritionData() {
+    const isLatest = nutritionRequest.begin()
     const page = nutritionPage.value
     try {
       const response: any = await $fetch<any, string & {}>('/api/nutrition', {
@@ -1264,7 +1239,7 @@
           includeTotal: true
         }
       })
-      if (page !== nutritionPage.value) return
+      if (!isLatest()) return
       nutritionTotalItems.value = response.total || 0
       const lastPage = existingPage(page, nutritionTotalItems.value, nutritionItemsPerPage)
       if (lastPage < page) {
@@ -1274,7 +1249,7 @@
       nutritionData.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition data:', error)
-      if (page !== nutritionPage.value) return
+      if (!isLatest()) return
       nutritionData.value = []
     }
   }
@@ -1477,21 +1452,25 @@
     }
   }
 
+  async function loadTables() {
+    await Promise.all([
+      fetchRecentWorkouts(),
+      fetchFitnessData(),
+      fetchPlannedWorkouts(),
+      fetchEvents(),
+      fetchNutritionData()
+    ])
+  }
+
   const { onTaskCompleted } = useUserRunsState()
   onTaskCompleted('ingest-all', async () => {
     wellnessRequest = null
-    await Promise.all([fetchDataSummary(), fetchFitnessData(), fetchNutritionData()])
+    await loadTables()
   })
 
-  // Load data on mount
   onMounted(async () => {
     void integrationStore.fetchStatus()
-    await fetchDataSummary()
-    await fetchRecentWorkouts()
-    await fetchFitnessData()
-    await fetchPlannedWorkouts()
-    await fetchEvents()
-    await fetchNutritionData()
+    await loadTables()
   })
 </script>
 

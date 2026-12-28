@@ -456,6 +456,16 @@ describe('activating a template', () => {
     expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(off)
   })
 
+  it('goes around a booked default time even without availability slots', async () => {
+    db.prisma.plannedWorkout.findMany.mockResolvedValueOnce([
+      { date: new Date('2026-01-05T00:00:00Z'), startTime: '06:00', durationSec: 3600 }
+    ])
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', durationSec: 3600 }])
+    await activate(event)
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.startTime).toBe('07:00')
+  })
+
   it("starts workouts around the athlete's own ones (CW-1381)", async () => {
     // 5 January 2026 is a Monday.
     db.prisma.trainingAvailability.findMany.mockResolvedValueOnce([

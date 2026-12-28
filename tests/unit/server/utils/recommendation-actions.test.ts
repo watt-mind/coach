@@ -28,6 +28,7 @@ vi.mock('../../../../server/utils/db', () => {
     user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
     trainingAvailability: { findFirst: vi.fn() },
     plannedWorkout: {
+      findMany: vi.fn(async () => []),
       create: vi.fn(),
       count: vi.fn(),
       findFirst: vi.fn(),

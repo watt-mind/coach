@@ -1884,6 +1884,17 @@ describe('generateWeeklyPlan task', () => {
         expect(schema.properties.days.items.properties.workoutType.enum).toEqual(['Swim', 'Rest'])
       })
 
+      it('does not add the sport the plan asks to replace', async () => {
+        const { created, generate } = await run(
+          [[day('2026-03-16', 60), swim]],
+          {},
+          { activityTypes: ['Swim'], customInstructions: 'Swim instead of riding' }
+        )
+        expect(created.map((w) => w.type)).toEqual(['Swim'])
+        const schema = generate.mock.calls[0]![1] as any
+        expect(schema.properties.days.items.properties.workoutType.enum).toEqual(['Swim', 'Rest'])
+      })
+
       it('keeps another sport that the instructions of the plan can have asked for', async () => {
         const { created, generate } = await run(
           [[day('2026-03-16', 60), swim]],
