@@ -301,6 +301,11 @@
           <p v-if="resultStats.skipped > 0" role="status" class="text-warning mt-2">
             {{ t('dedup_skipped', { count: resultStats.skipped }) }}
           </p>
+          <ul v-if="skippedGroups.length" class="mt-2 text-sm text-default">
+            <li v-for="group in skippedGroups" :key="group.number">
+              {{ t('dedup_group') }} {{ group.number }} · {{ group.title }}
+            </li>
+          </ul>
         </div>
       </div>
     </template>
@@ -416,6 +421,7 @@
   const state = ref<DedupeState>('idle')
   const duplicateGroups = ref<any[]>([])
   const resultStats = ref({ kept: 0, deleted: 0, skipped: 0 })
+  const skippedGroups = ref<{ number: number; title: string }[]>([])
   const currentTaskId = ref<string | null>(null)
   const selectedGroups = ref<Set<string>>(new Set())
 
@@ -468,6 +474,10 @@
             deleted: run.output.workoutsDeleted || 0,
             skipped: run.output.groupsSkipped || 0
           }
+          const skipped = new Set(run.output.skippedBestWorkoutIds ?? [])
+          skippedGroups.value = duplicateGroups.value.flatMap(({ bestWorkout }, index) =>
+            skipped.has(bestWorkout.id) ? [{ number: index + 1, title: bestWorkout.title }] : []
+          )
           state.value = 'success'
           emit('updated')
         }
