@@ -25,6 +25,7 @@ import {
   describeInterruptions,
   isIllOrInjured,
   loadInterruptions,
+  isInterrupted,
   mentionsRest,
   namesDay
 } from '../server/utils/plans/interruptions'
@@ -855,7 +856,7 @@ Return valid JSON matching the schema provided.`
       ...lockedLoad(lockedSessions, schedule, userLocalToday),
       allowsRest:
         schedule.validDays.filter(
-          (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
+          (d) => isRaceFree(d) && !isInterrupted(formatDateUTC(d), interruptions)
         ).length < 7 ||
         mentionsRest(customInstructions) ||
         freeDays.every((d) =>
