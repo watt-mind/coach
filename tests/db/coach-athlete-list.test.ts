@@ -9,6 +9,8 @@ import {
 } from '../../server/utils/training-stress'
 
 const coachId = 'list-coach'
+// The rows are seeded around one day, so the clock must not pass midnight during the run.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T10:00:00Z') })
 const today = new Date(new Date().setUTCHours(0, 0, 0, 0))
 const daysAgo = (days: number, hour = 0) =>
   new Date(addDays(today, -days).getTime() + hour * 60 * 60 * 1000)
@@ -128,6 +130,7 @@ describe("a coach's list of athletes", () => {
 
   afterAll(async () => {
     await clean()
+    vi.useRealTimers()
     await prisma.$disconnect()
   })
 

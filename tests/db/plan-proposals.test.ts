@@ -112,9 +112,18 @@ const tick = (now = NOW) => {
   vi.setSystemTime(new Date(now))
   return (planProposalsCron as any).run()
 }
-const current = (userId: string) => getCurrentPlanProposal(userId, 'Europe/Budapest')
-const answer = async (userId: string, choice: 'accept' | 'dismiss' | 'undo') =>
-  answerPlanProposal(
+/**
+ * The clock stands still in these tests. Without a step, a suggestion that replaces another one is
+ * created in the same millisecond, and which of the two counts as the latest is left to chance.
+ */
+const later = () => vi.setSystemTime(Date.now() + 1000)
+const current = (userId: string) => {
+  later()
+  return getCurrentPlanProposal(userId, 'Europe/Budapest')
+}
+const answer = async (userId: string, choice: 'accept' | 'dismiss' | 'undo') => {
+  later()
+  return answerPlanProposal(
     userId,
     'Europe/Budapest',
     (
@@ -125,6 +134,7 @@ const answer = async (userId: string, choice: 'accept' | 'dismiss' | 'undo') =>
     ).id,
     choice
   )
+}
 const workouts = (userId: string) =>
   prisma.plannedWorkout.findMany({
     where: { userId },
