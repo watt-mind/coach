@@ -7,13 +7,13 @@ import { getTimestampDateKey } from './date'
 const MAX_EVENT_DAYS = 366
 
 /** The longest stage races take three weeks. */
-const MAX_UNRANKED_RACE_DAYS = 21
+export const MAX_STAGE_RACE_DAYS = 21
 
 type RankedEvent = EventDates & { priority?: string | null }
 
 /** A longer event without a priority is rather a holiday or a camp, and training goes on. */
-function isRacing(event: RankedEvent): boolean {
-  return Boolean(event.priority) || eventDayCount(event) <= MAX_UNRANKED_RACE_DAYS
+export function isRacing(event: RankedEvent): boolean {
+  return Boolean(event.priority) || eventDayCount(event) <= MAX_STAGE_RACE_DAYS
 }
 
 /** Whether a race that has not ended is close enough to `today`, a stored day, to change its training. */

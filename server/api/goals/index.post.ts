@@ -7,6 +7,8 @@ import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
+import { processQueuedRemovals } from '../../utils/planned-workout-service'
+import { clearNewRaceDays } from '../../utils/race-day-sessions'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import type { Prisma } from '@prisma/client'
@@ -265,6 +267,7 @@ export default defineEventHandler(async (event) => {
         const fields = { ...details, title, date: new Date(date) }
         // Changed after the goal was saved: the repeated request is older than the race.
         const isRaceEdited = createdGoal && existing && existing.updatedAt > createdGoal.createdAt
+        let cleared: Awaited<ReturnType<typeof clearNewRaceDays>> | undefined
         const eventRecord = existing
           ? isRaceEdited
             ? existing
@@ -275,12 +278,24 @@ export default defineEventHandler(async (event) => {
                   return existing
                 }
               )
-          : await prisma.event.upsert({
-              where,
-              update: {},
-              create: { ...fields, userId: user.id, externalId, source }
-            })
-        if (!existing) await refreshStoredFuelingPlans(user.id, [eventRecord.date], 'GoalEvent')
+          : await prisma.$transaction(async (tx) => {
+              await lockUser(tx, user.id)
+              const race = await tx.event.upsert({
+                where,
+                update: {},
+                create: { ...fields, userId: user.id, externalId, source }
+              })
+              cleared = await clearNewRaceDays(tx, user.id, null, race)
+              return race
+            }, USER_LOCK_TRANSACTION)
+        if (!existing) {
+          await refreshStoredFuelingPlans(
+            user.id,
+            [eventRecord.date, ...(cleared?.dates ?? [])],
+            'GoalEvent'
+          )
+          await processQueuedRemovals(cleared?.queuedRemovals ?? 0)
+        }
         newEventId = eventRecord.id
       } else if (createdEvent) {
         newEventId = createdEvent.id

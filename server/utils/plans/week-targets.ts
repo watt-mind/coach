@@ -415,18 +415,22 @@ export interface UpcomingWeeksOptions {
   /** The new recovery rhythm. The current week keeps its status. */
   recoveryRhythm?: number | null
   rampBaseMinutes?: number | null
+  /** The volume that the athlete chose earlier, which a change of the rhythm alone must not exceed. */
+  chosenVolumeMinutes?: number | null
 }
 
 /** New targets for the current and coming weeks after a change of the plan's settings. */
 export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
-  const { today, baseVolumeMinutes, recoveryRhythm, rampBaseMinutes } = options
+  const { today, baseVolumeMinutes, recoveryRhythm, rampBaseMinutes, chosenVolumeMinutes } = options
   const weeks = [...options.blocks]
     .sort((a, b) => a.order - b.order)
     .flatMap((block) =>
       [...block.weeks].sort((a, b) => a.weekNumber - b.weekNumber).map((week) => ({ block, week }))
     )
 
-  const isLoadingWeek = ({ week }: (typeof weeks)[number]) => !week.isRecovery && !isRestWeek(week)
+  // A week that is over can have the volume from before a break or an earlier choice.
+  const isComingLoadingWeek = ({ block, week }: (typeof weeks)[number]) =>
+    !week.isRecovery && !isRestWeek(week) && !isTaperBlock(block.type) && week.endDate >= today
 
   let loadingWeekOrdinal = 0
   const before: RhythmWeek[] = []
@@ -469,16 +473,21 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
     // Only the rhythm changed: stay at the level the plan has built up to around this week.
     const loadingWeek = isRecovery
       ? week
-      : (weeks.slice(0, index).findLast(isLoadingWeek) ?? weeks.slice(index).find(isLoadingWeek))
-          ?.week
+      : (
+          weeks.slice(0, index).findLast(isComingLoadingWeek) ??
+          weeks.slice(index).find(isComingLoadingWeek)
+        )?.week
+    const loadingMinutes =
+      loadingWeek?.volumeTargetMinutes ||
+      Math.round(week.volumeTargetMinutes / RECOVERY_WEEK_FACTOR)
     return {
       id: week.id,
       isRecovery,
       ...calculateWeekTargets({
         ...targets,
-        baseVolumeMinutes:
-          loadingWeek?.volumeTargetMinutes ||
-          Math.round(week.volumeTargetMinutes / RECOVERY_WEEK_FACTOR)
+        baseVolumeMinutes: isRecovery
+          ? loadingMinutes
+          : Math.min(loadingMinutes, chosenVolumeMinutes || Infinity)
       })
     }
   })

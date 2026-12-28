@@ -19,6 +19,9 @@ const { prisma, repo } = vi.hoisted(() => ({
 }))
 vi.stubGlobal('prisma', prisma)
 
+vi.mock('../../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../../server/utils/db', () => ({ prisma }))
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({

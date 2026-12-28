@@ -4,6 +4,8 @@ import { formatStoredDay, getUserTimezone } from './date'
 import { addUtcDays } from './plans/insert-weeks'
 import { lockUser } from './user-lock'
 
+const eventFirstDay = (event: EventDates) => eventDays(event)[0]!
+
 function latestEventDay(events: EventDates[]) {
   return events.map(eventLastDay).sort().at(-1)!
 }
@@ -57,7 +59,7 @@ async function forgetRaceDays(
 
 /**
  * Runs a change that can move, delete, link or unlink an event, and moves the goal deadlines that
- * were derived from the goal's events along with it. A deadline the athlete set to another day
+ * were derived from the first or last day of the goal's events along with it. A deadline the athlete set to another day
  * stays. An event goal left without events loses their days, see `forgetRaceDays`; other goals keep
  * their deadline. A plan that ends on the old deadline or on the day of a moved event follows too,
  * unless it has ended. `where` finds the changed event, if it exists already, and `linkedGoalIds`
@@ -114,24 +116,31 @@ export async function keepGoalDeadlines<T>(
     if (!oldDay) continue
     const newDay = latestEventDay(events)
 
+    // A date can also be on an earlier race of the goal. The mobile app stores the first day of a race.
+    const movedDays = new Map<string, string>()
+    for (const dayOf of [eventFirstDay, eventLastDay]) {
+      for (const event of goal.events) {
+        const day = dayOf(event)
+        const moved = events.find(({ id }) => id === event.id)
+        // Its own other end can come to lie on this day; another race there keeps the date.
+        const hasOtherEvent = events.some(
+          (other) =>
+            other.id !== event.id && [eventFirstDay, eventLastDay].some((d) => d(other) === day)
+        )
+        if (moved && !hasOtherEvent) movedDays.set(day, dayOf(moved))
+      }
+    }
+    if (oldDay !== newDay) movedDays.set(oldDay, newDay)
+    for (const [from, to] of movedDays) if (from === to) movedDays.delete(from)
+
     const data: Prisma.GoalUpdateInput = {}
     for (const field of ['targetDate', 'eventDate'] as const) {
       const stored = goal[field]
-      if (oldDay !== newDay && stored && formatStoredDay(stored, timezone) === oldDay) {
-        data[field] = new Date(newDay)
-      }
+      const day = stored && movedDays.get(formatStoredDay(stored, timezone))
+      if (day) data[field] = new Date(day)
     }
     if (Object.keys(data).length) await tx.goal.update({ where: { id: goal.id }, data })
 
-    // A plan can also end on an earlier race of the goal.
-    const daysWithEvents = new Set(events.map(eventLastDay))
-    const movedDays = new Map<string, string>()
-    for (const event of goal.events) {
-      const day = eventLastDay(event)
-      const moved = events.find(({ id }) => id === event.id)
-      if (moved && !daysWithEvents.has(day)) movedDays.set(day, eventLastDay(moved))
-    }
-    if (oldDay !== newDay) movedDays.set(oldDay, newDay)
     if (movedDays.size === 0) continue
 
     const plans = await tx.trainingPlan.findMany({

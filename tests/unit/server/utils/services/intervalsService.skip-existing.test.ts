@@ -18,6 +18,9 @@ import {
 } from '../../../../../shared/structured-workout-contract'
 import { persistIntervalsPlannedWorkoutImport } from '../../../../../server/utils/canonical-planned-workout-write'
 
+vi.mock('../../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },

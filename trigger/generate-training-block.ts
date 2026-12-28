@@ -81,6 +81,7 @@ import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { goalRaceDate } from '../server/utils/goal-context'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
+import { describePlanRaceGap } from '../server/utils/plans/plan-span'
 import { clearEndedPlans } from '../server/utils/plans/replaced-plans'
 import { endGeneratedWeeks, processQueuedRemovals } from '../server/utils/planned-workout-service'
 import { isBeingAdjusted, RUNNING_ADJUSTMENTS } from '../server/utils/structure-generation-run'
@@ -217,6 +218,7 @@ export async function runGenerateTrainingBlock(
               order: true,
               name: true,
               type: true,
+              startDate: true,
               durationWeeks: true,
               primaryFocus: true
             }
@@ -596,12 +598,13 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       availability,
       profile: { ftp: user?.ftp, weight: effectiveWeight.value }
     })
+  const raceGap = describePlanRaceGap(block.plan, goal, timezone, userLocalToday)
   const goalContext = goal
     ? `TRAINING GOAL:
 - Goal Title: ${goal.title}
 - Goal Type: ${goal.type}${goalTarget && `\n- ${goalTarget}`}
 - Events:
-${eventsList}
+${eventsList}${raceGap && `\n- ${raceGap}`}
 ${multiDayEventGuidance(events)}`
     : `TRAINING PLAN (no goal or event is set, so follow the plan itself):
 - Plan Name: ${block.plan.name || 'Training Plan'}

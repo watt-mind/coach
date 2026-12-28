@@ -18,6 +18,9 @@ const update = vi.fn()
 const findFirst = vi.fn()
 const syncEventToIntervals = vi.fn()
 
+vi.mock('../../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth
 }))

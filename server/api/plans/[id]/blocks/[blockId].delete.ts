@@ -1,3 +1,5 @@
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
+import { updatePlanEnd } from '../../../../utils/plans/goal-days'
 import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
@@ -9,11 +11,13 @@ import {
   trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { laterDay } from '../../../../utils/plans/insert-weeks'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
@@ -37,7 +41,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
-  const today = getUserLocalDate(await getUserTimezone(user.id))
+  const timezone = await getUserTimezone(user.id)
+  const today = getUserLocalDate(timezone)
 
   let movedPublishedIds: string[] = []
   let queuedRemovals = 0
@@ -50,14 +55,21 @@ export default defineEventHandler(async (event) => {
 
     const block = await trainingBlockRepository.getById(
       blockId!,
-      { include: { weeks: { select: { id: true } } } },
+      {
+        include: {
+          plan: { select: { status: true, isTemplate: true } },
+          weeks: { select: { id: true } }
+        }
+      },
       tx
     )
     if (!block) throw createError({ statusCode: 404, message: 'Block not found' })
+    assertPlanEditable(block.plan as any)
 
     const deltaDays = -block.durationWeeks * 7
 
     const linkedIds = await findPlanWorkoutIds(tx, planId!)
+    await endGeneratedWeeks(tx, user.id, planId!, laterDay(block.startDate, today))
 
     // 1. Delete AI workouts in this block; past, completed and USER ones are only unlinked
     queuedRemovals = await removeGeneratedPlannedWorkouts(
@@ -88,6 +100,7 @@ export default defineEventHandler(async (event) => {
     // 4. Delete the block
     await trainingBlockRepository.delete(blockId!, tx)
     await relinkPlanWorkouts(tx, planId!, linkedIds)
+    await updatePlanEnd(tx, user.id, planId!, timezone)
     queuedRemovals += await clearDaysTakenOver(tx, user.id, planId!, today)
 
     return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }

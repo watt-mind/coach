@@ -13,6 +13,7 @@ import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stor
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { loadRaceFilters } from '../../../utils/planned-sessions'
 import { NOT_COMPLETED } from '../../../utils/plan-logic'
+import { findUpcomingPlanStart } from '../../../utils/plans/plan-of-day'
 import { beingAdjustedWhere } from '../../../utils/structure-generation-run'
 import {
   COMPLETION_FIELDS,
@@ -198,13 +199,23 @@ export default defineEventHandler(async (event) => {
   const removal = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
     const { isNoRace: isStillNoRace } = await loadRaceFilters(tx, userId)
+    const nextPlanStart = await findUpcomingPlanStart(tx, userId, today)
     return deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
       id: { in: [...orphans.keys()] },
       managedBy: 'COACH_WATTS',
       OR: [
         // The athlete's day can have changed during the scan: today's recommendation stays.
         { trainingWeekId: null, date: { not: getUserLocalDate(timezone) } },
-        { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
+        {
+          trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } },
+          // A replaced plan runs until the next one starts.
+          ...(nextPlanStart && {
+            NOT: {
+              date: { gte: today, lt: nextPlanStart },
+              trainingWeek: { block: { plan: { status: 'ARCHIVED' } } }
+            }
+          })
+        }
       ],
       AND: [NOT_COMPLETED, isStillNoRace],
       // An adjusted session becomes the athlete's own once it is saved.

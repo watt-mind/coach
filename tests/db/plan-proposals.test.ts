@@ -198,6 +198,38 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toBeNull()
   })
 
+  it('covers the sessions that a replaced plan keeps until the next one starts (CW-1562)', async () => {
+    const userId = await athlete('replaced', { plan: { status: 'ARCHIVED' } })
+    await planned(userId, '2026-06-09')
+    const next = (startDate: Date) =>
+      prisma.trainingPlan.create({
+        data: {
+          userId,
+          blocks: {
+            create: {
+              order: 1,
+              name: 'Next',
+              type: 'BASE',
+              primaryFocus: 'AEROBIC_ENDURANCE',
+              startDate,
+              durationWeeks: 4
+            }
+          }
+        }
+      })
+    const started = await next(day('2026-06-08'))
+    await expect(tick()).resolves.toMatchObject({ created: 0, failed: 0 })
+
+    // Starts tomorrow, so today is the last day for the missed session.
+    await prisma.trainingPlan.delete({ where: { id: started.id } })
+    await next(day('2026-06-11'))
+    await expect(tick()).resolves.toMatchObject({ created: 1, failed: 0 })
+    expect(await current(userId)).toMatchObject({
+      kind: 'MISSED',
+      changes: [{ action: 'MOVE', date: '2026-06-09', to: '2026-06-10' }]
+    })
+  })
+
   it('keeps a missed session clear of a hard one that was only marked as done', async () => {
     const userId = await athlete('done-by-hand')
     await planned(userId, '2026-06-09')

@@ -48,7 +48,10 @@ vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getForActivityType: vi.fn() }
 }))
-vi.mock('../../../server/utils/workout-ftp', () => ({ findWorkoutFtp: vi.fn(async () => null) }))
+vi.mock('../../../server/utils/workout-ftp', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  findWorkoutFtp: vi.fn(async () => null)
+}))
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../server/utils/quotas/run-usage', async (importOriginal) => ({
   ...(await importOriginal<object>()),

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createFetch } from 'ofetch'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ref, computed, watch, nextTick } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -108,6 +109,7 @@ it.each([
   await click('Scan again')
   expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
     method: 'POST',
+    timeout: 60_000,
     body: { dryRun: true }
   })
   expect(wrapper.text()).not.toContain('old')
@@ -135,6 +137,7 @@ it('confirms the members of each group that were on the screen (CW-1441)', async
 
   expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
     method: 'POST',
+    timeout: 60_000,
     body: {
       dryRun: false,
       targetBestWorkoutIds: ['kept'],
@@ -197,4 +200,33 @@ it('names only the skipped groups with their numbers from the review', async () 
   expect(wrapper.text()).toContain('Group 2')
   expect(wrapper.text()).toContain('Sunday ride')
   expect(wrapper.text()).not.toContain('Race')
+})
+
+it.each(['scan', 'merge'])('releases the dialog if the %s request never answers', async (step) => {
+  if (step === 'merge') {
+    await click('Scan for duplicates')
+    await complete('scan', { duplicateGroups: [group('ride')] })
+  }
+  vi.useFakeTimers()
+  try {
+    vi.stubGlobal(
+      '$fetch',
+      createFetch({
+        fetch: (_url, init) =>
+          new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+          })
+      })
+    )
+    const vm = wrapper.vm as any
+    if (step === 'merge') void vm.confirmDeduplication()
+    else void vm.startScan()
+    expect(vm.submitting).toBe(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(vm.submitting).toBe(false)
+    expect(vm.state).toBe(step === 'merge' ? 'review' : 'idle')
+    if (step === 'merge') expect(vm.selectedGroups.has('ride')).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -1,3 +1,5 @@
+import { createRepeatable } from './repeatable-create'
+
 /** A saved chart as an entry of the chart library. */
 export function toLibraryWidget(widget: any) {
   const config = widget.config || {}
@@ -35,15 +37,32 @@ export function withSavedDefinition(widget: any, savedWidgets: any[] | null | un
   }
 }
 
-/** Only pinning needs the current dashboard, so browsing charts doesn't wait for its layout. */
-export async function dashboardForPin(
-  name: string,
-  scope: Record<string, unknown> = { target: 'self' }
-) {
-  const [first] = await $fetch<{ id: string }[]>('/api/analytics/dashboards')
-  if (first) return first
-  return $fetch<{ id: string }>('/api/analytics/dashboards', {
-    method: 'POST',
-    body: { name, layout: [], scope }
-  })
+export function createChartPinner() {
+  const createDashboard = createRepeatable()
+  const pin = createRepeatable()
+
+  return async (name: string, config: Record<string, unknown>, scope = { target: 'self' }) => {
+    const url = '/api/analytics/dashboards'
+    const [first] = await $fetch<{ id: string }[]>(url, { timeout: 60_000 })
+    const dashboard =
+      first ??
+      (await createDashboard(JSON.stringify(scope), (creationId) =>
+        $fetch<{ id: string }>(url, {
+          method: 'POST',
+          timeout: 60_000,
+          body: { creationId, name, layout: [], scope }
+        })
+      ))
+    const id = dashboard.id
+    return pin(JSON.stringify([id, config]), (instanceId) =>
+      $fetch(url, {
+        method: 'POST',
+        timeout: 60_000,
+        body: {
+          id,
+          addWidgets: [{ ...config, instanceId, scopeMode: 'override', timeRangeMode: 'override' }]
+        }
+      })
+    )
+  }
 }

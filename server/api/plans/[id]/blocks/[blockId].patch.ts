@@ -1,3 +1,5 @@
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
+import { updatePlanEnd } from '../../../../utils/plans/goal-days'
 import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
@@ -9,11 +11,13 @@ import {
   trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { addUtcDays, laterDay } from '../../../../utils/plans/insert-weeks'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
 import {
   calculateWeekTargets,
@@ -67,7 +71,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
-  const today = getUserLocalDate(await getUserTimezone(user.id))
+  const timezone = await getUserTimezone(user.id)
+  const today = getUserLocalDate(timezone)
 
   const rampBaseMinutes = durationWeeks === undefined ? null : await getRampBaseMinutes(user.id)
 
@@ -86,6 +91,8 @@ export default defineEventHandler(async (event) => {
         include: {
           plan: {
             select: {
+              status: true,
+              isTemplate: true,
               recoveryRhythm: true,
               weeklyVolumeMinutes: true,
               blocks: {
@@ -103,6 +110,7 @@ export default defineEventHandler(async (event) => {
       tx
     )
     if (!block) throw createError({ statusCode: 404, message: 'Block not found' })
+    assertPlanEditable(block.plan as any)
 
     let finalDuration = block.durationWeeks
 
@@ -135,6 +143,12 @@ export default defineEventHandler(async (event) => {
       const deltaDays = deltaWeeks * 7
       finalDuration = durationWeeks
       const linkedIds = await findPlanWorkoutIds(tx, planId!)
+      // From here on the weeks go away or get other dates.
+      const firstChangedDay = addUtcDays(
+        block.startDate,
+        Math.min(durationWeeks, block.durationWeeks) * 7
+      )
+      await endGeneratedWeeks(tx, user.id, planId!, laterDay(firstChangedDay, today))
 
       if (deltaWeeks > 0) {
         // 1. Add new weeks
@@ -243,6 +257,7 @@ export default defineEventHandler(async (event) => {
       tx
     )
     if (finalDuration !== block.durationWeeks) {
+      await updatePlanEnd(tx, user.id, planId!, timezone)
       queuedRemovals += await clearDaysTakenOver(tx, user.id, planId!, today)
     }
 

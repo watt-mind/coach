@@ -346,6 +346,15 @@ describe('a session that the athlete is having adjusted (CW-1552)', () => {
     expect((await left()).map(({ title }) => title)).toEqual(['running'])
   })
 
+  it('is no orphan of a replaced plan either, while the next one has not started (CW-1562)', async () => {
+    const { plan } = await seed()
+    await prisma.trainingPlan.update({ where: { id: plan.id }, data: { status: 'ARCHIVED' } })
+    const before = (await left()).map(({ title }) => title)
+    await seedPlan([2], {}, '2027-03-01')
+    await ((await import('../../server/api/plans/workouts/orphaned.delete')).default as any)({})
+    expect((await left()).map(({ title }) => title)).toEqual(before)
+  })
+
   it('goes with a template, which is on no calendar', async () => {
     const { plan, week } = await seed()
     await prisma.trainingPlan.update({ where: { id: plan.id }, data: { isTemplate: true } })

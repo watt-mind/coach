@@ -170,13 +170,18 @@ export function createDashboardSaveQueue({
 
   /** Sends only the name, apart from other saves, so neither request can undo the other. */
   function rename(id: string, name: string) {
-    return runExclusive(async () => {
+    const saved = runExclusive(async () => {
       await save({ id, name })
+    })
+    // Later edits need the refresh in order. The dialog only needs the confirmed write.
+    void runExclusive(async () => {
+      await saved
       await refresh()
 
       const draft = drafts.get(id)
       if (draft) draft.name = name
     })
+    return saved
   }
 
   return {

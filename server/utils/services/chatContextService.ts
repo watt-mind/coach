@@ -10,6 +10,7 @@ import {
 import { describeGoalRaces, goalContextText, goalRaces } from '../event-schedule'
 import { prisma } from '../db'
 import { readCurrentPlan } from '../plans/live-week'
+import { describePlanOfDay } from '../plans/plan-of-day'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
   getUserLocalDate,
@@ -679,15 +680,25 @@ export async function buildAthleteContext(
   athleteContext += '\n\n## Training Plan & Schedule\n'
 
   // Current Training Plan
-  const { weeklyPlan, endedWeeklyPlan, trainingPlan, trainingBlock, trainingWeek, week } = planState
+  const {
+    weeklyPlan,
+    endedWeeklyPlan,
+    planOfDay,
+    trainingPlan,
+    trainingBlock,
+    trainingWeek,
+    week
+  } = planState
   athleteContext += `\n### Current Training Plan\n`
   if (week) {
-    if (trainingPlan?.name) athleteContext += `- **Plan**: ${trainingPlan.name}\n`
+    if (trainingPlan?.name && !planOfDay.endedOn && (trainingWeek || !planOfDay.startsOn)) {
+      athleteContext += `- **Plan**: ${trainingPlan.name}\n`
+    }
     if (trainingBlock && trainingWeek) {
       athleteContext += `- **Block**: ${trainingBlock.name} (week ${trainingWeek.weekNumber} of ${trainingBlock.durationWeeks}, focus ${trainingWeek.focusLabel || trainingWeek.focus || trainingBlock.primaryFocus})\n`
     }
     athleteContext += `- **Week**: ${formatDateUTC(week.weekStartDate)} - ${formatDateUTC(week.weekEndDate)}\n`
-    athleteContext += `- **Status**: ${weeklyPlan?.status ?? trainingPlan?.status}\n`
+    athleteContext += `- **Status**: ${weeklyPlan?.status ?? (planOfDay.nextPlan ?? trainingPlan)?.status}\n`
     if (week.targetTss) athleteContext += `- **Weekly TSS Target**: ${Math.round(week.targetTss)}\n`
     if (week.targetMinutes)
       athleteContext += `- **Weekly Volume Target**: ${week.targetMinutes} minutes\n`
@@ -697,12 +708,17 @@ export async function buildAthleteContext(
       athleteContext += `\n*Plan generated: ${formatUserDate(weeklyPlan.createdAt, userTimezone)}*\n`
     }
   } else {
-    athleteContext += trainingPlan
-      ? `Active training plan${trainingPlan.name ? ` "${trainingPlan.name}"` : ''}, but none of its weeks covers today\n`
-      : 'No active training plan\n'
+    athleteContext += planOfDay.endedOn
+      ? 'No current training plan\n'
+      : trainingPlan
+        ? `Active training plan${trainingPlan.name ? ` "${trainingPlan.name}"` : ''}, but none of its weeks covers today\n`
+        : 'No active training plan\n'
     if (endedWeeklyPlan) {
       athleteContext += `The last weekly plan has ended: ${formatDateUTC(endedWeeklyPlan.weekStartDate)} - ${formatDateUTC(endedWeeklyPlan.weekEndDate)}\n`
     }
+  }
+  for (const line of describePlanOfDay(planOfDay, userTimezone, todayDate)) {
+    athleteContext += `${line}\n`
   }
 
   // Training Availability

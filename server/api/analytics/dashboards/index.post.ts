@@ -85,13 +85,18 @@ export default defineEventHandler(async (event) => {
 
         // A rename sends only the name and a pin only the layout, so keep what they leave out
         const stored = decodeDashboardLayout(existingDashboard.layout)
+        const widgets = layout ?? stored.layout
+        const pinned = new Set(widgets.map((widget) => widget?.instanceId))
+        const additions = addWidgets.filter(
+          (widget) => !widget.instanceId || !pinned.has(widget.instanceId)
+        )
 
         return tx.dashboard.update({
           where: { id },
           data: {
             name,
             layout: encodeDashboardLayout(
-              [...(layout ?? stored.layout), ...addWidgets],
+              [...widgets, ...additions],
               scope ?? stored.scope,
               dateRange === undefined ? stored.dateRange : dateRange
             ),
