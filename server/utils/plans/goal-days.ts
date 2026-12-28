@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client'
 import { eventLastDay } from '../../../shared/event-dates'
+import { addUtcDays } from './insert-weeks'
 import { parsePlanStartDate } from './start-date'
 
 export interface GoalDates {
@@ -27,4 +29,36 @@ export function isGoalDay(date: Date, goal: GoalDates, timezone: string): boolea
     ...[goal.targetDate, goal.eventDate].flatMap((day) => (day ? [dayTime(day)] : [])),
     ...goal.events.map((event) => new Date(eventLastDay(event)).getTime())
   ].includes(dayTime(date))
+}
+
+/** Sets the end of a plan after a change of its length. One that ends on a day of its goal keeps it. */
+export async function updatePlanEnd(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  timezone: string
+) {
+  const plan = await tx.trainingPlan.findFirst({
+    where: { id: planId, userId },
+    select: {
+      startDate: true,
+      targetDate: true,
+      isTemplate: true,
+      blocks: { select: { durationWeeks: true } },
+      goal: {
+        select: {
+          targetDate: true,
+          eventDate: true,
+          events: { where: { userId }, select: { date: true, endDate: true } }
+        }
+      }
+    }
+  })
+  if (!plan?.startDate || plan.isTemplate) return
+  if (plan.targetDate && plan.goal && isGoalDay(plan.targetDate, plan.goal, timezone)) return
+  const weeks = plan.blocks.reduce((sum, block) => sum + block.durationWeeks, 0)
+  await tx.trainingPlan.update({
+    where: { id: planId },
+    data: { targetDate: addUtcDays(plan.startDate, weeks * 7) }
+  })
 }

@@ -51,6 +51,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
         }))
       )
     },
+    weeklyTrainingPlan: { updateMany: vi.fn(), findMany: vi.fn(async (): Promise<any> => []) },
     integration: { findFirst: vi.fn(async (): Promise<any> => null) },
     workoutStructureGenerationRun: {
       findFirst: vi.fn(async (): Promise<any> => null),

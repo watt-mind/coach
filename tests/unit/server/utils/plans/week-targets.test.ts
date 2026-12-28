@@ -330,6 +330,33 @@ describe('recalculateUpcomingWeeks (CW-1218)', () => {
     ])
   })
 
+  it('does not bring back the volume from before a break with a new rhythm', () => {
+    const volumes = [600, 0, 0, 144, 240, 240]
+    const plan = {
+      type: 'BASE',
+      order: 1,
+      durationWeeks: 6,
+      weeks: volumes.map((volumeTargetMinutes, i) =>
+        week(i + 1, {
+          volumeTargetMinutes,
+          tssTarget: Math.round((volumeTargetMinutes / 60) * 50),
+          isRecovery: i === 3
+        })
+      )
+    }
+    const change = (weeks: number) =>
+      recalculateUpcomingWeeks({
+        blocks: [{ ...plan, weeks: plan.weeks.slice(0, weeks) }],
+        today: day(16),
+        recoveryRhythm: 5,
+        chosenVolumeMinutes: 240
+      })
+    const comeback = { id: 'w4', isRecovery: false, volumeTargetMinutes: 240, tssTarget: 200 }
+    expect(change(6)[0]).toEqual(comeback)
+    // Also as the last week, where no later one tells the volume
+    expect(change(4)).toEqual([comeback])
+  })
+
   it('does not put a recovery week right after the current one', () => {
     const inWeek3 = blocks.map((b) => ({
       ...b,

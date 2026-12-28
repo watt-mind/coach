@@ -44,6 +44,7 @@ import {
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts,
   processQueuedRemovals
@@ -56,7 +57,8 @@ import {
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
-import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
+import { addUtcDays, laterDay, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
 import { findRaceIds, isAthleteRace } from '../../../../utils/planned-sessions'
 import { lockUser } from '../../../../utils/user-lock'
 
@@ -430,6 +432,14 @@ export default defineEventHandler(async (event) => {
           )
         )
       )
+
+      if (hasNewWeeks) assertPlanEditable(plan)
+      // The weeks generated for days whose week goes away or moves no longer count as current.
+      for (const weekId of isActivePlan ? [...weeksToDelete, ...shiftedWeekIds] : []) {
+        const dates = weekDates(existingWeeksById.get(weekId))
+        if (!dates || dates.end < today) continue
+        await endGeneratedWeeks(tx, planOwnerId, id!, laterDay(dates.start, today), dates.end)
+      }
 
       const lastWeek = (weeks: Array<{ start: Date; end: Date }>) =>
         weeks.reduce<{ start: Date; end: Date } | null>(
