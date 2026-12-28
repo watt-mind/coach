@@ -6,6 +6,7 @@ import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-
 import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
+import { withdrawDetectedThresholds } from '../../utils/detected-thresholds'
 import { Prisma } from '@prisma/client'
 
 defineRouteMeta({
@@ -102,6 +103,17 @@ export default defineEventHandler(async (event) => {
           orderBy: { date: 'asc' },
           select: { date: true }
         })
+        // Before the delete, which clears their link to the workout.
+        const detected = await tx.metricHistory.findMany({
+          where: { userId, source: 'AUTOMATIC', workout: imported },
+          select: { workoutId: true },
+          distinct: ['workoutId']
+        })
+        await withdrawDetectedThresholds(
+          tx,
+          userId,
+          detected.map((milestone) => milestone.workoutId!)
+        )
         const deleted = await tx.workout.deleteMany({ where: imported })
         // Their records have no workout any more. Only now: a running detection can store one until
         // its workout is gone.
