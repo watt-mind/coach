@@ -294,16 +294,20 @@
 
   function calculatePlannedZones() {
     const zones = props.userZones.powerZones
+    const settingsOf = (workout: any) =>
+      zoneWorkoutSettings(workout, {
+        sportSettings: userStore.profile?.sportSettings,
+        userFtp: props.ftp
+      })
     return plannedZoneSeconds(
-      props.weekData?.plannedActivities ?? [],
+      // As for recordings: another sport counts only with power zones of its own
+      (props.weekData?.plannedActivities ?? []).filter(
+        (workout) => usesGeneralFtp(workout.type) || settingsOf(workout).powerZones?.length
+      ),
       (workout) => {
-        const { ftp, powerZones } = zoneWorkoutSettings(workout, {
-          sportSettings: userStore.profile?.sportSettings,
-          userFtp: props.ftp
-        })
-        // The rows are cycling zones, which only a ride without zones of its own can take
-        const takesRows = !powerZones?.length && usesGeneralFtp(workout.type)
-        return { ftp, powerZones: takesRows ? undefined : powerZones }
+        const { ftp, powerZones } = settingsOf(workout)
+        // The rows are cycling zones, which a ride without zones of its own takes
+        return { ftp, powerZones: powerZones?.length ? powerZones : undefined }
       },
       (watts) => plannedPowerZone(watts, zones),
       zones

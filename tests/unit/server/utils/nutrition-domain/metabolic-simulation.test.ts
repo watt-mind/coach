@@ -240,3 +240,21 @@ it.each([
   expect(points[0]).toMatchObject({ time: '01:00', eventType: 'workout', event: 'Ride' })
   expect(points[4]!.kcalBalance).toBe(timeline('01:00')[4]!.kcalBalance)
 })
+
+describe('planned sessions in the tank breakdown', () => {
+  it('marks only an uncompleted plan as projected', () => {
+    const workout = { title: 'Ride', type: 'Ride', durationSec: 3600, intensity: 0.7 }
+    const start = new Date('2026-05-01T10:00:00Z')
+    const { breakdown } = calculateGlycogenState(
+      { date: '2026-05-01' },
+      [
+        { ...workout, date: start, startTime: start, completed: false },
+        { ...workout, date: start }
+      ],
+      { weight: 70 },
+      'UTC',
+      new Date('2026-05-01T10:30:00Z')
+    )
+    expect(breakdown.depletion.map((event) => event.projected)).toEqual([true, false])
+  })
+})

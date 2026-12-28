@@ -282,6 +282,7 @@
   "overview_rhr_bpm": "Пульс покоя (уд/мин)",
   "overview_systolic": "Систолическое",
   "overview_target": "Цель",
+  "overview_median": "Медиана",
   "table_date": "Дата",
   "table_recovery": "Восст.",
   "table_readiness": "Готовность",

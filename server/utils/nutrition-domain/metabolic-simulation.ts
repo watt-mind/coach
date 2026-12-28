@@ -499,7 +499,9 @@ export function calculateGlycogenState(
           title: workout.title,
           value: Math.round((partialDrain / C_cap) * 100),
           intensity,
-          durationMin: Math.round(effectiveMins)
+          durationMin: Math.round(effectiveMins),
+          // Only planned rows have `completed`; a recording has none
+          projected: workout.completed === false
         })
       }
     }

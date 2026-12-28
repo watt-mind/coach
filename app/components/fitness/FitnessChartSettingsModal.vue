@@ -309,6 +309,7 @@
     if (props.metricKey === 'hrv') return 'ms'
     if (props.metricKey === 'restingHr') return 'bpm'
     if (props.metricKey === 'weight') return userStore.weightUnitLabel || 'kg'
+    if (props.metricKey === 'bp') return 'mmHg'
     return ''
   })
 

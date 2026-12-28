@@ -302,3 +302,45 @@ it('counts no running power zone in the cycling zones', async () => {
   expect(planned('Low')).toBe(false)
   expect(planned('High')).toBe(false)
 })
+
+it('leaves a run without power zones of its own out of the planned cycling rows', async () => {
+  useUserStore().user = {} as any
+  const powerZones = [
+    { name: 'Easy', min: 0, max: 150 },
+    { name: 'Hard', min: 151, max: 250 }
+  ]
+  ;(useUserStore() as any).profile = {
+    sportSettings: [{ isDefault: true, types: [], ftp: 250, powerZones }]
+  }
+  const plan = (type: string) => ({
+    type,
+    structuredWorkout: {
+      steps: [{ durationSeconds: 1800, power: { value: 200, units: 'W' } }]
+    }
+  })
+  const modal = await openWeek()
+  const week = (type: string) => ({
+    weekData: {
+      weekNumber: 1,
+      completedWorkouts: 0,
+      totalDuration: 0,
+      plannedDuration: 1800,
+      totalDistance: 0,
+      totalTSS: 0,
+      workoutIds: [],
+      activities: [],
+      plannedActivities: [plan(type)]
+    },
+    userZones: { powerZones, hrZones: [{ name: 'Aerobic', min: 0, max: 200 }] },
+    streamsLoading: false
+  })
+  await modal.setProps(week('Ride'))
+  expect(modal.find('[aria-label^="Hard:"]').attributes('aria-label')).toContain(
+    'week_zones_planned'
+  )
+  expect(modal.text()).toContain('week_zones_power_distribution')
+  await modal.setProps(week('Run'))
+  // No planned power, and no heart rate target either: nothing planned is shown
+  expect(modal.text()).toContain('week_zones_hr_distribution')
+  expect(modal.html()).not.toContain('bg-accented')
+})
