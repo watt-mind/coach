@@ -6,6 +6,8 @@ export interface AppNavPage {
   to: string
   /** Opens a dialog on the dashboard instead of a page of its own. */
   focus?: 'checkin' | 'wellness'
+  /** A second link to a page of another section, which is the one marked as open. */
+  shortcut?: boolean
   /** Other paths that belong to this page. */
   match?: string[]
 }
@@ -78,6 +80,13 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
           label: 'Training plan',
           icon: 'i-ph-calendar-check-bold',
           to: '/plan'
+        },
+        {
+          labelKey: 'navigation_coaching_calendar',
+          label: 'Calendar',
+          icon: 'i-ph-calendar-dots-bold',
+          to: '/activities',
+          shortcut: true
         },
         {
           labelKey: 'navigation_goals',
@@ -258,7 +267,7 @@ export function findActiveNavPage(
   let bestLength = 0
   for (const section of sections) {
     for (const page of section.pages) {
-      if (page.focus && page.focus !== focus) continue
+      if (page.shortcut || (page.focus && page.focus !== focus)) continue
       for (const prefix of [page.to, ...(page.match ?? [])]) {
         if (!isUnderPath(path, prefix)) continue
         const length = prefix.length + (page.focus ? 1 : 0)
