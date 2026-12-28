@@ -16,20 +16,11 @@ export default defineEventHandler(async (event) => {
   const context = getLibraryAccessContext(session.user)
   const scope = parseLibraryScope(getQuery(event).scope, context.isCoaching ? 'all' : 'athlete')
 
-  const template = await (prisma as any).workoutTemplate.findFirst({
-    where: {
-      id,
-      userId: { in: getReadableLibraryOwnerIds(context, scope) }
-    }
+  if (!id) throw createError({ statusCode: 404, message: 'Template not found' })
+  const { count } = await prisma.workoutTemplate.deleteMany({
+    where: { id, userId: { in: getReadableLibraryOwnerIds(context, scope) } }
   })
-
-  if (!template) {
-    throw createError({ statusCode: 404, message: 'Template not found' })
-  }
-
-  await (prisma as any).workoutTemplate.delete({
-    where: { id: template.id }
-  })
+  if (!count) throw createError({ statusCode: 404, message: 'Template not found' })
 
   return { success: true }
 })
