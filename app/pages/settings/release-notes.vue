@@ -100,9 +100,11 @@
     }))
   )
 
+  const { formatLocalizedDate } = useLocalizedDate()
+
   function formatDate(date: string | null) {
     if (!date) return ''
-    return new Date(date).toLocaleDateString(undefined, {
+    return formatLocalizedDate(date, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

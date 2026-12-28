@@ -106,6 +106,7 @@
     return !datasets.some((dataset: any) => dataset.data?.some(hasValue))
   })
   const lastFetchedConfig = ref<string | null>(null)
+  let pendingConfig: string | null = null
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
 
@@ -672,6 +673,8 @@
     // While another request runs, or after it failed, the chart is not the one of the last config.
     const isShown = !loading.value && !error.value
     if (!force && isShown && lastFetchedConfig.value === currentConfigStr) return
+    if (!force && pendingConfig === currentConfigStr) return
+    pendingConfig = currentConfigStr
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
@@ -717,16 +720,15 @@
       const endpoint = props.config.endpoint || '/api/analytics/query'
       const { _meta, instanceId, ...savedConfig } = props.config
       const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
-      const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
-      if (requestId !== activeRequestId.value) return
-
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
         ? resolvePreviousTimeRange(timeRange, resolveChartGrouping(props.config))
         : null
-      const previousResponse =
+      const [response, previousResponse] = await Promise.all([
+        fetchChartResponse(endpoint, requestConfig, timeRange),
         previousRange && !isHeatmap.value
-          ? await fetchChartResponse(endpoint, requestConfig, previousRange)
+          ? fetchChartResponse(endpoint, requestConfig, previousRange)
           : null
+      ])
       if (requestId !== activeRequestId.value) return
 
       const overlayEvents = await fetchWellnessEventOverlays(timeRange)
@@ -803,6 +805,7 @@
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {
+        pendingConfig = null
         loading.value = false
       }
     }
