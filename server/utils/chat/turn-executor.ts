@@ -1631,7 +1631,12 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             answerLocale
           )
         }
-        if ((isMutatingChatTool(approvedContinuation.toolName) && !isRefused) || quotaError) {
+        // Only the model can put the warning into the athlete's words and language.
+        const hasLoadWarning = Boolean((directResult as any)?.training_load_warning)
+        if (
+          (isMutatingChatTool(approvedContinuation.toolName) && !isRefused && !hasLoadWarning) ||
+          quotaError
+        ) {
           return await completeWithoutModel(
             buildApprovedContinuationConfirmation(
               approvedContinuation.toolName,
