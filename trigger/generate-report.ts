@@ -5,7 +5,6 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { checkQuota } from '../server/utils/quotas/engine'
-import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import {
   fetchReportContext,
   renderPrompt,
@@ -17,14 +16,11 @@ import { loadWeekPlan, withoutConsistencyScore } from '../server/utils/report-sc
 
 import { withRecordFigures } from '../server/utils/report-records'
 import { registerTaskHandler } from '../server/utils/task-registry'
-import {
-  BACKGROUND_AI_RETRY,
-  isRetryAttempt,
-  type TaskAttemptContext
-} from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
 import {
   assertReportHasContent,
   failReportAttempt,
+  startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
 
@@ -51,27 +47,6 @@ export async function runGenerateReport(
   })
 
   if (!report) throw new AbortTaskRunError(`Report not found: ${reportId}`)
-  if (isRetryAttempt(context)) {
-    if (report.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
-    // An attempt that died after the model had answered could not do this itself.
-    await releaseReportUsage(reportId)
-  }
-
-  // Check Quota
-  try {
-    await checkQuota(userId, 'unified_report_generation')
-  } catch (quotaError: any) {
-    if (quotaError.statusCode === 429) {
-      logger.warn('Unified report generation quota exceeded', { userId, reportId })
-      await prisma.report.update({
-        where: { id: reportId },
-        data: { status: 'FAILED' }
-      })
-      return { success: false, reason: 'QUOTA_EXCEEDED' }
-    }
-    throw quotaError
-  }
-
   // Use template from relation or from payload only when it is a system template or owned by the user
   const accessibleReportTemplate =
     report.template && (report.template.isSystem || report.template.userId === userId)
@@ -95,16 +70,25 @@ export async function runGenerateReport(
   }
   const template = withCurrentDefinition(storedTemplate)
 
-  // Update report status to PROCESSING and ensure templateId is set
-  await prisma.report.update({
-    where: { id: reportId },
-    data: {
-      status: 'PROCESSING',
-      templateId: template.id
-    }
-  })
+  const attempt = await startReportAttempt(reportId, context, template.id)
+  if (!attempt) return SUPERSEDED_RUN_RESULT
 
   try {
+    // Check Quota
+    try {
+      await checkQuota(userId, 'unified_report_generation')
+    } catch (quotaError: any) {
+      if (quotaError.statusCode === 429) {
+        logger.warn('Unified report generation quota exceeded', { userId, reportId })
+        await prisma.report.update({
+          where: attempt.where,
+          data: { status: 'FAILED' }
+        })
+        return { success: false, reason: 'QUOTA_EXCEEDED' }
+      }
+      throw quotaError
+    }
+
     // 2. Fetch Context Data based on template configuration
     const context = await fetchReportContext(
       userId,
@@ -121,7 +105,7 @@ export async function runGenerateReport(
         reportId
       })
       await prisma.report.update({
-        where: { id: reportId },
+        where: attempt.where,
         data: {
           status: 'COMPLETED', // Mark as complete to avoid re-runs
           markdown: 'Nutrition tracking is disabled. This report cannot be generated.'
@@ -133,7 +117,7 @@ export async function runGenerateReport(
     if (isReportContextEmpty(template.inputConfig, context)) {
       // Expected, so no throw: it would be retried and reported.
       logger.warn('No data available for report', { userId, reportId })
-      await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+      await prisma.report.update({ where: attempt.where, data: { status: 'FAILED' } })
       return { success: false, reportId, userId, reason: 'NO_DATA' }
     }
 
@@ -167,6 +151,7 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
         userId,
         operation: 'unified_report_generation',
         entityType: 'Report',
+        onUsageLogged: attempt.onUsageLogged,
         entityId: reportId
       }
     )
@@ -194,7 +179,7 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
     await prisma.$transaction(async (tx) => {
       // Update the report record
       await tx.report.update({
-        where: { id: reportId },
+        where: attempt.where,
         data: {
           status: 'COMPLETED',
           markdown: markdownAnalysis,
@@ -258,9 +243,8 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
       templateName: template.name
     }
   } catch (error) {
+    if (!(await failReportAttempt(reportId, error, context, attempt))) return SUPERSEDED_RUN_RESULT
     logger.error('Error in unified report generation', { error })
-
-    await failReportAttempt(reportId, error, context)
 
     throw error
   }
