@@ -1718,23 +1718,32 @@
     isPreviewOpen.value = true
   }
 
+  const createExercise = createRepeatable()
+  watch(exercises, (items) => createExercise.forgetShown(items))
+
   async function saveExercise() {
+    if (saving.value) return
     saving.value = true
     try {
       const body = buildPayload()
-      await $fetch<any, string & {}>(
-        editorMode.value === 'edit' && editingExerciseId.value
-          ? `/api/library/strength-exercises/${editingExerciseId.value}`
-          : '/api/library/strength-exercises',
-        {
-          method: editorMode.value === 'edit' ? 'PATCH' : 'POST',
+      if (editorMode.value === 'edit') {
+        await $fetch<any, string>(`/api/library/strength-exercises/${editingExerciseId.value}`, {
+          method: 'PATCH',
           timeout: 60_000,
           body
-        }
-      )
+        })
+      } else {
+        await createExercise(JSON.stringify(body), (creationId) =>
+          $fetch<any, string>('/api/library/strength-exercises', {
+            method: 'POST',
+            timeout: 60_000,
+            body: { ...body, creationId }
+          })
+        )
+      }
 
-      await refresh()
       isEditorOpen.value = false
+      void refresh()
       toast.add({
         title:
           editorMode.value === 'edit'

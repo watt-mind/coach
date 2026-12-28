@@ -491,6 +491,7 @@ export const coachingRepository = {
           userId: athleteIdStr,
           date: today,
           AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' },
           ...nonTemplateWhere
         }
       })

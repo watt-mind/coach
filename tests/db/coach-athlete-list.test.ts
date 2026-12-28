@@ -103,6 +103,7 @@ describe("a coach's list of athletes", () => {
         plan('note', 1, 'Note'),
         { ...plan('rest', 1, null), type: 'Rest' },
         { ...plan('skipped', 0, null), type: 'Ride', completionStatus: 'SKIPPED' },
+        { ...plan('open', 0, null), userId: 'list-recent-only' },
         plan('done-today', 0, 'WORKOUT', true),
         plan('next', -1, null),
         plan('later', -2, 'WORKOUT')
@@ -164,8 +165,12 @@ describe("a coach's list of athletes", () => {
       plannedWorkouts: [{ title: 'next' }],
       events: [{ title: 'Main' }],
       recommendations: [{ recommendation: 'rest' }],
-      // What is still open today isn't due yet.
-      stats: { plannedCount: 3, completedCount: 2, adherence7d: 67, openTodayCount: 1 }
+      stats: { plannedCount: 3, completedCount: 2, adherence7d: 67, openTodayCount: 0 }
+    })
+    expect(athlete('list-recent-only').stats).toMatchObject({
+      plannedCount: 0,
+      completedCount: 0,
+      openTodayCount: 1
     })
     expect(athlete('list-no-loads')).toMatchObject({
       plannedWorkouts: [],
@@ -194,6 +199,7 @@ describe("a coach's list of athletes", () => {
       expect(athlete.fullData.stats.adherence7d).toBe(67)
       const detail = await coachingRepository.getEnrichedAthleteForCoach(coachId, athlete.id)
       expect(detail?.stats.adherence7d).toBe(67)
+      expect(detail?.stats.openTodayCount).toBe(0)
     } finally {
       vi.unstubAllGlobals()
       vi.doUnmock('../../server/utils/auth-guard')

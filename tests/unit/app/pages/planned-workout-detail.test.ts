@@ -223,6 +223,17 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(wrapper.get('u-textarea-stub').element.closest('[inert]')).toBeNull()
   })
 
+  it('reuses the library creation id after a lost response', async () => {
+    const vm = (await mountPage()).vm as any
+    fetchMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+    await vm.saveToLibrary()
+    await vm.saveToLibrary()
+    const ids = fetchMock.mock.calls
+      .filter(([url]) => url === '/api/library/workouts/save')
+      .map(([, options]) => options.body.creationId)
+    expect(ids).toEqual([expect.any(String), ids[0]])
+  })
+
   it('saves to the library once while the request runs', async () => {
     const answered = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (url: string) =>

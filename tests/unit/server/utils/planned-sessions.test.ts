@@ -22,6 +22,20 @@ describe('countDueSessions', () => {
     })
   })
 
+  it('leaves skipped sessions out of both open and due counts', () => {
+    const rows = [
+      { ...row('2026-03-09', false), completionStatus: 'SKIPPED' },
+      { ...row('2026-03-10', false, 2), completionStatus: 'SKIPPED' },
+      row('2026-03-10', false),
+      row('2026-03-10', true)
+    ]
+    expect(countDueSessions(rows, today, since)).toEqual({
+      plannedCount: 1,
+      completedCount: 1,
+      openTodayCount: 1
+    })
+  })
+
   it('counts past sessions, and today once done', () => {
     const rows = [
       row('2026-03-02', true),

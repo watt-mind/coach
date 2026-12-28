@@ -1,3 +1,5 @@
+import { lockLibraryFolder } from '../../../../utils/library-folder'
+import { USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 import { z } from 'zod/v3'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
@@ -78,18 +80,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (body.folderId) {
-    const folder = await prisma.trainingPlanFolder.findFirst({
-      where: { id: body.folderId, userId },
-      select: { id: true }
-    })
-    if (!folder) {
-      throw createError({ statusCode: 404, message: 'Folder not found' })
-    }
-  }
-
   const copyPlan = (planId: string | undefined) =>
     prisma.$transaction(async (tx) => {
+      if (body.folderId) await lockLibraryFolder(tx, 'plan', userId, body.folderId)
       const createdPlan = await tx.trainingPlan.create({
         data: {
           ...(planId && { id: planId }),
@@ -227,7 +220,7 @@ export default defineEventHandler(async (event) => {
       }
 
       return createdPlan
-    })
+    }, USER_LOCK_TRANSACTION)
 
   const importedPlan = await createOnce<{ id: string; userId: string }>(
     rawBody.creationId,

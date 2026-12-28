@@ -80,3 +80,28 @@ it.each(Object.entries(jobs))(
     expect(current?.aiAnalysisStatus).toBe('PENDING')
   }
 )
+
+it.each(['worker', 'trigger'] as const)(
+  'a skipped %s analysis leaves a fresh request pending',
+  async (name) => {
+    const { bodyMetricResolver } = await import('../../server/utils/services/bodyMetricResolver')
+    await prisma.workout.update({ where: { id }, data: { durationSec: 0 } })
+    const resolveWeight = bodyMetricResolver.resolveEffectiveWeight.bind(bodyMetricResolver)
+    const weight = vi.spyOn(bodyMetricResolver, 'resolveEffectiveWeight')
+    weight.mockImplementationOnce(async (...args) => {
+      await prisma.workout.update({
+        where: { id },
+        data: { durationSec: 3600, aiAnalysisStatus: 'PENDING' }
+      })
+      return resolveWeight(...args)
+    })
+    try {
+      await expect(jobs[name]()).resolves.toMatchObject({ reason: 'EMPTY_SESSION' })
+      expect((await prisma.workout.findUniqueOrThrow({ where: { id } })).aiAnalysisStatus).toBe(
+        'PENDING'
+      )
+    } finally {
+      weight.mockRestore()
+    }
+  }
+)

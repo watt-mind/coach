@@ -1,3 +1,5 @@
+import { lockLibraryFolder } from '../../../utils/library-folder'
+import { USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { createOnce } from '../../../utils/create-once'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
@@ -30,34 +32,19 @@ export default defineEventHandler(async (event) => {
   const { name, parentId = null, ownerScope } = validation.data
   const ownerUserId = getWritableLibraryOwnerId(context, parseLibraryScope(ownerScope, 'coach'))
 
-  if (parentId) {
-    const parent = await prisma.trainingPlanFolder.findFirst({
-      where: { id: parentId, userId: ownerUserId }
-    })
-
-    if (!parent) {
-      throw createError({ statusCode: 404, message: 'Parent folder not found' })
-    }
-  }
-
-  return createOnce<any>(
+  return createOnce(
     body?.creationId,
     ownerUserId,
     (id) => prisma.trainingPlanFolder.findUnique({ where: { id } }),
-    async (id) => {
-      const siblingCount = await prisma.trainingPlanFolder.count({
-        where: { userId: ownerUserId, parentId }
-      })
-
-      return prisma.trainingPlanFolder.create({
-        data: {
-          ...(id && { id }),
-          userId: ownerUserId,
-          name,
-          parentId,
-          order: siblingCount
-        }
-      })
-    }
+    (id) =>
+      prisma.$transaction(async (tx) => {
+        await lockLibraryFolder(tx, 'plan', ownerUserId, parentId, 'Parent folder not found')
+        const order = await tx.trainingPlanFolder.count({
+          where: { userId: ownerUserId, parentId }
+        })
+        return tx.trainingPlanFolder.create({
+          data: { id, userId: ownerUserId, name, parentId, order }
+        })
+      }, USER_LOCK_TRANSACTION)
   )
 })

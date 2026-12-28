@@ -7,7 +7,7 @@
     type AnalyticsOverlayOption,
     type AnalyticsPresetCategory
   } from '~/utils/analytics-presets'
-  import { dashboardForPin, toLibraryWidget } from '~/utils/saved-charts'
+  import { createChartPinner, toLibraryWidget } from '~/utils/saved-charts'
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
@@ -281,7 +281,10 @@
       : presetText(widget.description)
   }
 
+  const pinChart = createChartPinner()
+
   async function pinToDashboard() {
+    if (saving.value) return
     if (requiresAthleteSelection.value) {
       toast.add({
         title: t.value('browse_toast_select_athlete'),
@@ -295,30 +298,11 @@
     const config = JSON.parse(JSON.stringify(previewConfig.value ?? null))
     saving.value = true
     try {
-      const dashboard = await dashboardForPin(
-        t.value('default_dashboard_name'),
-        config?.scope ?? undefined
-      )
-
-      if (!dashboard || !config) {
+      if (!config) {
         toast.add({ title: t.value('browse_toast_no_dashboard'), color: 'error' })
         return
       }
-
-      const widget = {
-        ...config,
-        instanceId: crypto.randomUUID(),
-        scopeMode: 'override',
-        timeRangeMode: 'override'
-      }
-
-      await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          id: dashboard.id,
-          addWidgets: [widget]
-        }
-      })
+      await pinChart(t.value('default_dashboard_name'), config, config.scope ?? undefined)
 
       toast.add({ title: t.value('browse_toast_pinned'), color: 'success' })
     } catch {
