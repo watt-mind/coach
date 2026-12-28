@@ -181,17 +181,19 @@ export function buildRemoteImportAcceptedWriteData(options: {
   }
 }
 
-/** Only the source snapshot can rate an absolute target missing a receiver threshold. */
+/** Use the last rating before the original snapshot when the receiver lacks a threshold. */
 export function sourceRating(source: any) {
   const { tss, workIntensity } = source
   if (!(Number.isFinite(tss) && tss > 0)) {
     return undefined
   }
   const snapshot = source.structuredWorkout?.zoneProfileSnapshot
+  const rated = source.structuredWorkout?.loadRating?.refs
   const { refs } = resolveSportLoadTargeting({
-    ftp: snapshot?.power?.thresholdWatts,
-    lthr: snapshot?.heartRate?.thresholdBpm,
-    thresholdPace: snapshot?.pace?.thresholdMps
+    ftp: rated?.ftp || snapshot?.power?.thresholdWatts,
+    lthr: rated?.lthr || snapshot?.heartRate?.thresholdBpm,
+    maxHr: rated?.maxHr,
+    thresholdPace: rated?.thresholdPace || snapshot?.pace?.thresholdMps
   })
   return {
     tss,
@@ -296,6 +298,7 @@ function hasSameThresholds(structure: any, refs: LoadRefs) {
       thresholdPace: snapshot.pace?.thresholdMps
     })
   if (!rated) return true
+  if (rated.maxHr != null && rated.maxHr !== refs.maxHr) return false
   return (['ftp', 'lthr', 'thresholdPace'] as const).every(
     (field) => (rated[field] || 0) === (refs[field] || 0)
   )

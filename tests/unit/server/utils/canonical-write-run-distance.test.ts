@@ -300,6 +300,39 @@ describe('distance of a time-based structure', () => {
       }
     )
 
+    it('copies a mixed ride using the thresholds of the last calculation', () => {
+      const source = {
+        tss: 82,
+        workIntensity: 0.91,
+        structuredWorkout: {
+          steps: [watts(200, 1800), { ...share, durationSeconds: 1800 }],
+          zoneProfileSnapshot: { power: { thresholdWatts: 250 } },
+          loadRating: { tss: 82, refs: { ...none, ftp: 200 } }
+        }
+      }
+      const { data } = buildTemplateStructureWriteData({
+        structure: source.structuredWorkout,
+        sourceRating: sourceRating(source),
+        workoutType: 'Ride'
+      })
+      expect(data).toMatchObject({ tss: 82, workIntensity: 0.91 })
+    })
+
+    it('recalculates the heart rate steps when only maximum heart rate changes', async () => {
+      const steps = [watts(200, 1800), { ...bpm, durationSeconds: 1800 }]
+      const data = await save(
+        'Ride',
+        steps,
+        steps,
+        { tss: 56, workIntensity: 0.75 },
+        {
+          previous: { loadRating: { tss: 56, refs: { ...none, maxHr: 200 } } },
+          write: { refs: { ...none, maxHr: 160 } }
+        }
+      )
+      expect(data).toMatchObject({ tss: 72, workIntensity: 0.85 })
+    })
+
     it('calculates a load again once the athlete has the threshold', async () => {
       const snapshot = (thresholdWatts: number | null) => ({ power: { thresholdWatts } })
       const data = await save(
