@@ -102,3 +102,13 @@ it.each(['Hike', 'Walk', 'Treadmill walk'])(
     expect(await isHandSetLoad(62, null, withWarmup, type, ['athlete'])).toBe(false)
   }
 )
+
+it('keeps a strength load entered one point above its saved rating', async () => {
+  const session = {
+    type: 'WeightTraining',
+    durationSec: 2700,
+    tss: 31,
+    structuredWorkout: { exercises: [{ name: 'Squat', sets: 2 }], loadRating: { tss: 30 } }
+  }
+  expect(await findHandSetLoad(session, ['athlete'])).toBe(31)
+})

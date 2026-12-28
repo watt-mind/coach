@@ -224,6 +224,7 @@ function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   if (
     isStrength &&
     !structure.isLoadHandSet &&
+    typeof structure.loadRating?.tss !== 'number' &&
     Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
   )
     return null

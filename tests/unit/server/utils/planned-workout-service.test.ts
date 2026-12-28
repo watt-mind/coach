@@ -585,6 +585,38 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect((await edit({ durationSec: 1800, tss: 45 })).tss).toBe(45)
   })
 
+  it('updates the strength rating when a calculated session is lengthened', async () => {
+    const loadRating = { tss: 30, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+    const data = await edit(
+      { durationSec: 3600 },
+      {
+        type: 'WeightTraining',
+        structuredWorkout: { exercises: [{ name: 'Squat', sets: 2, reps: 10 }], loadRating },
+        durationSec: 2700,
+        tss: 30
+      }
+    )
+    expect(data.tss).toBe(40)
+    expect(data.structuredWorkout.loadRating).toEqual({ ...loadRating, tss: 40 })
+  })
+
+  it('keeps an override that happens to match the old sets-only estimate', async () => {
+    const data = await edit(
+      { durationSec: 3600 },
+      {
+        type: 'WeightTraining',
+        structuredWorkout: {
+          exercises: [{ name: 'Squat', sets: 2, reps: 10 }],
+          loadRating: { tss: 30 }
+        },
+        durationSec: 2700,
+        tss: 3
+      }
+    )
+    expect(data).not.toHaveProperty('tss')
+    expect(data.structuredWorkout.loadRating.tss).toBe(40)
+  })
+
   it('rates a strength session by its new duration unless its load was chosen', async () => {
     const strength = { exercises: [{ name: 'Squat', sets: 2, reps: 10 }] }
     const session = { type: 'WeightTraining', structuredWorkout: strength, durationSec: 2700 }

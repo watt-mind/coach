@@ -960,11 +960,18 @@ function strengthLoadAfterEdit(existing: any, durationSec: number) {
       fallbackOrder: [],
       sessionDurationSec
     })
-  // It used to be the load of the sets alone.
-  const isCalculated = [rate(existing.durationSec), rate()].some(({ tss }) => tss === existing.tss)
-  if (!isCalculated) return {}
+  const rating = structure.loadRating
+  // Before ratings, the load could also come from the sets alone.
+  const isCalculated =
+    !structure.isLoadHandSet &&
+    (typeof rating?.tss === 'number'
+      ? rating.tss === existing.tss
+      : [rate(existing.durationSec), rate()].some(({ tss }) => tss === existing.tss))
   const { tss, workIntensity } = rate(durationSec)
-  return { tss, workIntensity }
+  return {
+    ...(isCalculated && { tss, workIntensity }),
+    ...(rating && { structuredWorkout: { ...structure, loadRating: { ...rating, tss } } })
+  }
 }
 
 /**
