@@ -3,6 +3,7 @@ import { acquireExclusiveLock } from './exclusive-lock'
 import { getRedisRetryDelay } from './redis-connection'
 
 const POLL_MS = 250
+const localLocks = new Set<string>()
 
 let client: IORedis | null = null
 let connecting: Promise<void> | null = null
@@ -43,24 +44,36 @@ export async function getFailFastRedis(): Promise<IORedis | null> {
 /**
  * Waits for a lock across all processes and returns the function that gives it back, or null when
  * there is no Redis to hold it: a missing lock must not stop the work. Throws `busyError` when
- * another run holds it for longer than `waitMs`.
+ * another run holds it for longer than `waitMs`. With `localFallback`, inline jobs in this process
+ * still wait for each other without Redis.
  */
 export async function waitForSharedLock(
   key: string,
-  { waitMs, busyError }: { waitMs: number; busyError: () => Error }
+  {
+    waitMs,
+    busyError,
+    localFallback
+  }: { waitMs: number; busyError: () => Error; localFallback?: boolean }
 ): Promise<(() => Promise<void>) | null> {
   const deadline = Date.now() + waitMs
   while (true) {
-    let release: (() => Promise<void>) | null
     try {
       const redis = await getFailFastRedis()
-      if (!redis) return null
-      release = await acquireExclusiveLock(redis, key)
+      if (redis) {
+        const release = await acquireExclusiveLock(redis, key)
+        if (release) return release
+      } else if (!localFallback) {
+        return null
+      } else if (!localLocks.has(key)) {
+        localLocks.add(key)
+        return async () => {
+          localLocks.delete(key)
+        }
+      }
     } catch (error) {
       console.warn(`[SharedLock] Continuing without the lock ${key}:`, error)
       return null
     }
-    if (release) return release
     if (Date.now() >= deadline) throw busyError()
     await new Promise((resolve) => setTimeout(resolve, POLL_MS))
   }
