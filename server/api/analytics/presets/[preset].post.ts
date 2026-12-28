@@ -1,5 +1,6 @@
 import { knownIntake } from '../../../../shared/nutrition-intake'
 import { measuredPower } from '../../../../shared/power-gaps'
+import { hasReadings } from '../../../../shared/zone-times'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { NOT_TEMPLATE_WHERE, PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
@@ -1111,7 +1112,7 @@ async function buildPowerDurationChart(
             ? (workout.streams?.heartrate as number[] | undefined) || []
             : (workout.streams?.velocity as number[] | undefined) || []
 
-      if (time.length > 1 && values.length > 1) {
+      if (time.length > 1 && values.length > 1 && hasReadings(values)) {
         const covered = sampleCoverageSeconds(time)
         for (let index = 0; index < time.length; index++) {
           const delta = covered[index]!
@@ -1174,7 +1175,7 @@ async function buildPowerDurationChart(
       let seconds = 0
       const watts = (workout.streams?.watts as number[] | undefined) || []
       const time = (workout.streams?.time as number[] | undefined) || []
-      const hasPower = time.length > 1 && watts.length > 1
+      const hasPower = time.length > 1 && watts.length > 1 && hasReadings(watts)
       const ftp = !hasPower
         ? 0
         : Number(

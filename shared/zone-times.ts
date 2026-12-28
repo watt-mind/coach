@@ -12,6 +12,11 @@ export function isValidHeartRate(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
+/** A channel of zeros and gaps alone measured nothing. */
+export function hasReadings(values: unknown): values is (number | null)[] {
+  return Array.isArray(values) && values.some((value) => typeof value === 'number' && value > 0)
+}
+
 /**
  * Get zone index for a value given zone definitions
  */
@@ -77,7 +82,7 @@ export function currentZoneTimes(
     stored: unknown,
     isReading?: (value: number) => boolean
   ) =>
-    Array.isArray(readings) && readings.length > 0 && Array.isArray(zones) && zones.length > 0
+    hasReadings(readings) && Array.isArray(zones) && zones.length > 0
       ? calculateZoneSeconds(stream.time, readings, zones, isReading)
       : stored
 

@@ -181,7 +181,12 @@
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
   import { measuredPower } from '../../shared/power-gaps'
-  import { calculateZoneSeconds, getZoneIndex, isValidHeartRate } from '../../shared/zone-times'
+  import {
+    calculateZoneSeconds,
+    getZoneIndex,
+    hasReadings,
+    isValidHeartRate
+  } from '../../shared/zone-times'
   import { hasPowerZonesOfItsSport } from '../../shared/workout-support-matrix'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
@@ -220,14 +225,15 @@
 
   const hasHrData = computed(() => {
     return !!(
-      localStreamData.value?.heartrate?.length > 0 || localStreamData.value?.hrZoneTimes?.length > 0
+      hasReadings(localStreamData.value?.heartrate) ||
+      localStreamData.value?.hrZoneTimes?.length > 0
     )
   })
 
   const hasPowerData = computed(() => {
     return !!(
       userZones.value?.powerZones?.length > 0 &&
-      (localStreamData.value?.watts?.length > 0 ||
+      (hasReadings(localStreamData.value?.watts) ||
         localStreamData.value?.powerZoneTimes?.length > 0)
     )
   })
@@ -417,7 +423,7 @@
 
       // Stored zone times are from the boundaries of their day, so they only stand in without
       // the readings to count against the boundaries shown here.
-      if (!values?.length || !time.length) {
+      if (!hasReadings(values) || !time.length) {
         const stored =
           selectedZoneType.value === 'hr'
             ? localStreamData.value.hrZoneTimes

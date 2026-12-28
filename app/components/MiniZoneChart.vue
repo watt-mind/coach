@@ -29,6 +29,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
+  import { hasReadings } from '../../shared/zone-times'
 
   const { t } = useTranslate('workout')
   const zoneLabel = useZoneLabel()
@@ -183,12 +184,12 @@
       const hasWatts =
         props.streamData.watts &&
         Array.isArray(props.streamData.watts) &&
-        props.streamData.watts.length > 0 &&
+        hasReadings(props.streamData.watts) &&
         !hasNoPowerZones(props.streamData)
       const hasHr =
         props.streamData.heartrate &&
         Array.isArray(props.streamData.heartrate) &&
-        props.streamData.heartrate.length > 0
+        hasReadings(props.streamData.heartrate)
       const hasCachedHr =
         props.streamData.hrZoneTimes &&
         Array.isArray(props.streamData.hrZoneTimes) &&
@@ -255,14 +256,14 @@
         'watts' in streams &&
         streams.watts &&
         Array.isArray(streams.watts) &&
-        streams.watts.length > 0 &&
+        hasReadings(streams.watts) &&
         !hasNoPowerZones(streams)
       const hasHr =
         streams &&
         'heartrate' in streams &&
         streams.heartrate &&
         Array.isArray(streams.heartrate) &&
-        streams.heartrate.length > 0
+        hasReadings(streams.heartrate)
       const hasCachedHr =
         streams &&
         'hrZoneTimes' in streams &&

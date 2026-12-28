@@ -13,6 +13,7 @@ import { hasOwnFtp } from './workout-ftp'
 import { measuredPower } from '../../shared/power-gaps'
 import {
   calculateZoneSeconds,
+  hasReadings,
   currentZoneTimes,
   getZoneIndex,
   isValidHeartRate,
@@ -247,7 +248,7 @@ async function zonesForWorkouts(
   ) => {
     if (zones.length === 0) return
     let seconds: number[] | null = null
-    if (Array.isArray(readings) && readings.length > 0) {
+    if (hasReadings(readings)) {
       seconds = calculateZoneSeconds(time, readings, zones, isReading)
     } else if (Array.isArray(cached) && (cached.length === zones.length || cached.length >= 5)) {
       seconds = cached as number[]
