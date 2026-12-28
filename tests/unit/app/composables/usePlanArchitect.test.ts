@@ -710,6 +710,22 @@ describe('usePlanArchitect saving new items', () => {
     expect(request.body.tss).toBeUndefined()
   })
 
+  it('retries a library copy without duplicating it or conflating two sessions', async () => {
+    const ids: string[] = []
+    vi.mocked(globalThis.$fetch).mockImplementation((async (url: string, opts: any) => {
+      if (url === '/api/library/workouts' && opts?.method === 'POST') {
+        ids.push(opts.body.creationId)
+        throw new Error('offline')
+      }
+      return []
+    }) as any)
+    for (const id of ['a', 'b', 'a'])
+      await architect.copyWorkoutToLibrary({ id, type: 'Ride', title: 'Ride' })
+    expect(ids[0]).toBeTruthy()
+    expect(ids[1]).not.toBe(ids[0])
+    expect(ids[2]).toBe(ids[0])
+  })
+
   it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
     const plan = architect.draftPlan.value
     plan.isTemplate = false

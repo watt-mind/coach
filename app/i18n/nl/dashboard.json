@@ -435,6 +435,7 @@
   "sync_toast_title": "Sync voltooid",
   "sync_toast_partial_title": "Synchronisatie gedeeltelijk voltooid",
   "sync_toast_partial_description": "{count, plural, one {Je gegevens zijn vernieuwd, maar # gekoppelde app kon niet synchroniseren. Bekijk de integraties.} other {Je gegevens zijn vernieuwd, maar # gekoppelde apps konden niet synchroniseren. Bekijk de integraties.}}",
+  "system_message_dismiss_failed": "Dit bericht kon niet worden verborgen. Probeer het opnieuw.",
   "system_message_no_commitment": "Geen verplichtingen • Altijd opzegbaar",
   "system_message_reward": "Eenmalige beloning • +3 dagen",
   "threshold_pace_notice_button": "Sportinstellingen openen",

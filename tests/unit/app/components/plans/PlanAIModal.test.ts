@@ -93,3 +93,16 @@ it('plans no week whose workouts could not be loaded (CW-1521)', async () => {
   expect(wrapper.text()).not.toContain('ai_workouts_load_failed')
   expect(generateButton(wrapper).attributes('disabled')).toBeUndefined()
 })
+
+it('protects the instructions and chosen sessions while submitting the plan', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(plannedOn('2027-01-05')))
+  const wrapper = await mountModal()
+  await flushPromises()
+  const instructions = wrapper.get('textarea')
+  await instructions.setValue('Easy week')
+  await wrapper.setProps({ loading: true })
+  expect(instructions.element.closest('[inert]')).toBeTruthy()
+  await wrapper.setProps({ loading: false })
+  expect(instructions.element.closest('[inert]')).toBeNull()
+  expect(instructions.element.value).toBe('Easy week')
+})
