@@ -7,17 +7,16 @@ import {
 } from '../strength-exercise-library'
 import { parseEventStartTime, invalidStartTime } from '../event-schedule'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
-import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
+import { COMPLETION_FIELDS } from '../published-event-removal'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
-import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { completionField, readCurrentPlan, readLiveWeek, sessionStatus } from '../plans/live-week'
 import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
 import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
-import { isPlannedNote } from '../../../shared/planned-note'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
@@ -281,90 +280,6 @@ async function moveUnlessMovedMeanwhile(
     return {
       refused: refuseWrite({ success: false, error: `${error.message} Nothing was changed.` })
     }
-  }
-}
-
-/** Names a skipped or completed workout, which would otherwise read as one still to come. */
-function sessionStatus(row: {
-  completed?: boolean | null
-  completionStatus?: string | null
-  completedWorkouts?: unknown[]
-}) {
-  return isCompletedPlannedWorkout({
-    completed: row.completed ?? null,
-    completionStatus: row.completionStatus ?? null,
-    completedWorkouts: row.completedWorkouts ?? []
-  })
-    ? 'COMPLETED'
-    : row.completionStatus
-}
-function completionField(row: Parameters<typeof sessionStatus>[0]) {
-  const status = sessionStatus(row)
-  return status && status !== 'PENDING' ? { completion_status: status } : {}
-}
-
-/**
- * The sessions of a plan's week as the calendar has them now. The plan record keeps the week as
- * it was generated; only its explanation of a session comes from there.
- */
-async function readLiveWeek(
-  userId: string,
-  plan: { weekStartDate: Date; weekEndDate: Date; planJson: unknown }
-) {
-  const rows = await prisma.plannedWorkout.findMany({
-    where: { userId, date: { gte: plan.weekStartDate, lte: plan.weekEndDate } },
-    orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-    select: {
-      id: true,
-      date: true,
-      startTime: true,
-      title: true,
-      type: true,
-      category: true,
-      durationSec: true,
-      tss: true,
-      description: true,
-      ...COMPLETION_FIELDS
-    }
-  })
-  const sessions = rows.filter((row) => !isPlannedNote(row))
-
-  const planDays: any[] = [...((plan.planJson as any)?.days || [])]
-  const reasons = new Map<string, string>()
-  // The same day first, so that a repeated title does not take the reason of a moved session.
-  for (const sameDay of [true, false]) {
-    for (const session of sessions) {
-      if (reasons.has(session.id)) continue
-      const index = planDays.findIndex(
-        (day) =>
-          day.title === session.title &&
-          (!sameDay || String(day.date).startsWith(formatDateUTC(session.date)))
-      )
-      if (index === -1) continue
-      const [day] = planDays.splice(index, 1)
-      if (day.reasoningText) reasons.set(session.id, day.reasoningText)
-    }
-  }
-
-  // A skipped session stays in the list, but is no training load any more.
-  const live = sessions.filter((session) => sessionStatus(session) !== 'SKIPPED')
-
-  return {
-    totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
-    workoutCount: live.filter((session) => session.type !== 'Rest').length,
-    days: sessions.map((session) => ({
-      workout_id: session.id,
-      date: formatDateUTC(session.date),
-      dayOfWeek: session.date.getUTCDay(),
-      startTime: session.startTime,
-      workoutType: session.type,
-      title: session.title,
-      description: session.description,
-      durationMinutes: Math.round((session.durationSec || 0) / 60),
-      targetTSS: session.tss,
-      reasoningText: reasons.get(session.id),
-      ...completionField(session)
-    }))
   }
 }
 
@@ -1102,27 +1017,6 @@ async function finishStructureEdit(
   }
 }
 
-/** The multi-week plan, whose IDs the structure editor takes. A weekly plan has other ones. */
-async function readActiveTrainingPlan(userId: string) {
-  const plan = await trainingPlanRepository.getActive(userId, {
-    include: { blocks: { orderBy: { order: 'asc' } } }
-  })
-  if (!plan) return null
-
-  return {
-    id: plan.id,
-    name: plan.name || undefined,
-    blocks: plan.blocks.map((block) => ({
-      id: block.id,
-      name: block.name,
-      type: block.type,
-      order: block.order,
-      duration_weeks: block.durationWeeks,
-      primary_focus: block.primaryFocus
-    }))
-  }
-}
-
 export const planningTools = (
   userId: string,
   timezone: string,
@@ -1261,13 +1155,50 @@ export const planningTools = (
       'Get the current plan: this week with its daily workouts and summary (`plan`), and the active multi-week training plan with its blocks (`training_plan`).',
     inputSchema: z.object({}),
     execute: async () => {
-      const [{ plan, isCurrent }, trainingPlan] = await Promise.all([
-        findWeeklyPlan(userId, getUserLocalDate(timezone)),
-        readActiveTrainingPlan(userId)
-      ])
-      const training = trainingPlan ? { training_plan: trainingPlan } : {}
+      const current = await readCurrentPlan(userId, getUserLocalDate(timezone))
+      const { weeklyPlan, endedWeeklyPlan, trainingPlan, trainingWeek, week } = current
+      const training = trainingPlan
+        ? {
+            training_plan: {
+              id: trainingPlan.id,
+              name: trainingPlan.name || undefined,
+              blocks: trainingPlan.blocks.map((block) => ({
+                id: block.id,
+                name: block.name,
+                type: block.type,
+                order: block.order,
+                duration_weeks: block.durationWeeks,
+                primary_focus: block.primaryFocus
+              }))
+            }
+          }
+        : {}
 
-      if (!plan) {
+      if (week) {
+        const planJson = weeklyPlan?.planJson as any
+        return {
+          ...training,
+          plan: {
+            id: weeklyPlan?.id,
+            week_id: trainingWeek?.id,
+            week_start: formatDateUTC(week.weekStartDate),
+            week_end: formatDateUTC(week.weekEndDate),
+            days_planned: weeklyPlan?.daysPlanned,
+            status: weeklyPlan?.status,
+            target_tss: week.targetTss,
+            target_minutes: week.targetMinutes,
+            total_tss: week.totalTss,
+            total_minutes: week.totalMinutes,
+            workout_count: week.workoutCount,
+            summary: planJson?.weekSummary,
+            days: week.days,
+            generated_at: weeklyPlan ? formatUserDate(weeklyPlan.createdAt, timezone) : undefined,
+            model_version: weeklyPlan?.modelVersion
+          }
+        }
+      }
+
+      if (!endedWeeklyPlan) {
         return {
           ...training,
           message: trainingPlan ? 'No weekly plan found' : 'No training plan found',
@@ -1275,40 +1206,18 @@ export const planningTools = (
         }
       }
 
-      if (!isCurrent) {
-        const week = await readLiveWeek(userId, plan)
-        return {
-          ...training,
-          message: `No weekly plan covers today. The last one ended on ${formatDateUTC(plan.weekEndDate)}.`,
-          suggestion: 'Ask me to plan your week',
-          last_plan: {
-            id: plan.id,
-            week_start: formatDateUTC(plan.weekStartDate),
-            week_end: formatDateUTC(plan.weekEndDate),
-            total_tss: week.totalTss,
-            workout_count: week.workoutCount,
-            summary: (plan.planJson as any)?.weekSummary
-          }
-        }
-      }
-
-      const planJson = plan.planJson as any
-      const week = await readLiveWeek(userId, plan)
-
+      const last = await readLiveWeek(userId, endedWeeklyPlan)
       return {
         ...training,
-        plan: {
-          id: plan.id,
-          week_start: formatDateUTC(plan.weekStartDate),
-          week_end: formatDateUTC(plan.weekEndDate),
-          days_planned: plan.daysPlanned,
-          status: plan.status,
-          total_tss: week.totalTss,
-          workout_count: week.workoutCount,
-          summary: planJson?.weekSummary,
-          days: week.days,
-          generated_at: formatUserDate(plan.createdAt, timezone),
-          model_version: plan.modelVersion
+        message: `No weekly plan covers today. The last one ended on ${formatDateUTC(endedWeeklyPlan.weekEndDate)}.`,
+        suggestion: 'Ask me to plan your week',
+        last_plan: {
+          id: endedWeeklyPlan.id,
+          week_start: formatDateUTC(endedWeeklyPlan.weekStartDate),
+          week_end: formatDateUTC(endedWeeklyPlan.weekEndDate),
+          total_tss: last.totalTss,
+          workout_count: last.workoutCount,
+          summary: (endedWeeklyPlan.planJson as any)?.weekSummary
         }
       }
     }

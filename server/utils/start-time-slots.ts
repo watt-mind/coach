@@ -298,7 +298,9 @@ export function createStartTimePicker(options: {
       }
       if (earliest > 0) {
         const start = toMinutes(startTime)
-        const isTooLate = start === earliest && start + minutes > DAY_MINUTES
+        // The athlete's own default time stays, as on the other days, unless it was moved.
+        const isOwnTime = start !== earliest && start === toMinutes(options.defaultStartTime)
+        const isTooLate = !isOwnTime && start !== null && start + minutes > DAY_MINUTES
         if (start !== null && (start < earliest || isTooLate)) startTime = null
       }
     }

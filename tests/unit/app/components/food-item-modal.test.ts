@@ -157,6 +157,30 @@ describe('FoodItemModal conflicting edit', () => {
     })
   })
 
+  it('deletes from the meal that the conflict reported (CW-1527)', async () => {
+    const item = { id: 'a', name: 'Oats', meal: 'breakfast', amount: 100, unit: 'g' }
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce({
+        statusCode: 409,
+        data: { data: { reload: true, stored: item, mealType: 'lunch' } }
+      })
+      .mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetchMock)
+    vi.stubGlobal('confirm', () => true)
+    const wrapper = await open(item)
+    const vm = wrapper.vm as any
+    vm.state.mealType = 'dinner'
+    await vm.onSubmit()
+    await vm.onDelete()
+
+    expect(fetchMock.mock.calls[1]![1].body).toEqual({
+      action: 'delete',
+      mealType: 'lunch',
+      itemId: 'a'
+    })
+  })
+
   it('keeps the draft and saves it against the stored food the second time', async () => {
     toast.mockReset()
     const item = { id: 'a', name: 'Oats', meal: 'breakfast', amount: 100, unit: 'g', protein: 10 }

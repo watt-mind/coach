@@ -193,3 +193,62 @@ it('counts no power of a sport that has no zones for it', async () => {
     '20m'
   )
 })
+
+const plannedIn = async (props: Record<string, any>, sport: Record<string, any>, type: string) => {
+  const modal = await openWeek()
+  useUserStore().profile = { sportSettings: [sport] } as any
+  const rows = [
+    { name: 'Low', min: 0, max: 188 },
+    { name: 'High', min: 189, max: 400 }
+  ]
+  await modal.setProps({
+    ftp: 250,
+    streamsLoading: false,
+    userZones: {
+      powerZones: rows,
+      hrZones: [
+        { name: 'Easy', min: 0, max: 130 },
+        { name: 'Hard', min: 131, max: 200 }
+      ],
+      loadPreference: props.loadPreference
+    },
+    weekData: {
+      ...modal.props('weekData')!,
+      plannedActivities: [{ type, structuredWorkout: { steps: [props.step] } }]
+    },
+    streams: props.streams
+  })
+  return (name: string) => modal.find(`[aria-label^="${name}:"]`).html().includes('bg-accented')
+}
+
+it('counts the planned power of an indoor ride with the indoor FTP (CW-1527)', async () => {
+  const planned = await plannedIn(
+    {
+      step: { durationSeconds: 3600, power: { value: 0.8 } },
+      streams: [{ workoutId: 'a', powerZoneTimes: [1200] }]
+    },
+    { id: 'all', isDefault: true, types: [], ftp: 250, indoorFtp: 200 },
+    'VirtualRide'
+  )
+  expect(planned('Low')).toBe(true)
+  expect(planned('High')).toBe(false)
+})
+
+it('counts a step by its heart rate target in the heart rate rows (CW-1527)', async () => {
+  const planned = await plannedIn(
+    {
+      loadPreference: 'HR',
+      step: {
+        durationSeconds: 600,
+        primaryTarget: 'power',
+        power: { value: 1, units: '%' },
+        heartRate: { value: 120, units: 'bpm' }
+      },
+      streams: [{ workoutId: 'a', hrZoneTimes: [1200] }]
+    },
+    { id: 'all', isDefault: true, types: [], ftp: 250, lthr: 170 },
+    'Ride'
+  )
+  expect(planned('Easy')).toBe(true)
+  expect(planned('Hard')).toBe(false)
+})

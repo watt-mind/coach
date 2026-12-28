@@ -166,7 +166,7 @@
   import CalendarRecordingError from './activities/CalendarRecordingError.vue'
   import { plannedPowerZone, plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
-  import { useZoneDistribution } from '~/composables/useZoneDistribution'
+  import { useZoneDistribution, zoneWorkoutSettings } from '~/composables/useZoneDistribution'
   import { getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
 
@@ -295,7 +295,11 @@
     const zones = props.userZones.powerZones
     return plannedZoneSeconds(
       props.weekData?.plannedActivities ?? [],
-      props.ftp,
+      (workout) =>
+        zoneWorkoutSettings(workout, {
+          sportSettings: userStore.profile?.sportSettings,
+          userFtp: props.ftp
+        }),
       (watts) => plannedPowerZone(watts, zones),
       zones
     )
@@ -311,7 +315,8 @@
     }))
     const zones = useZoneDistribution(
       (props.weekData?.plannedActivities ?? []).filter((workout) => workout.status !== 'skipped'),
-      { sportSettings, userFtp: props.ftp }
+      { sportSettings, userFtp: props.ftp },
+      'heartRate'
     ).filter((zone) => zone.name !== 'Strength')
     const last = Math.min(result.length, hrZones?.length || result.length) - 1
     zones.forEach(({ duration }, index) => (result[Math.min(index, last)]! += duration))

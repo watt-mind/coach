@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import deleteHandler from '../../../../../server/api/workouts/[id].delete'
-import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshCompletedDays,
+  refreshReopenedPlanDay
+} from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
@@ -38,7 +41,8 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
-  refreshCompletedDays: vi.fn()
+  refreshCompletedDays: vi.fn(),
+  refreshReopenedPlanDay: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
@@ -135,6 +139,18 @@ describe('DELETE /api/workouts/:id', () => {
     db.user = { personalBestsBackfilledAt: null }
     db.planned = { ...completed }
     db.workouts = [workout('a', 'plan-1'), workout('copy', 'plan-1', true)]
+  })
+
+  it('also refreshes the day of the reopened session', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+    await remove('a')
+
+    expect(refreshReopenedPlanDay).toHaveBeenCalledWith(
+      'user-1',
+      'plan-1',
+      new Date('2026-03-10T08:00:00.000Z'),
+      'WorkoutDelete'
+    )
   })
 
   it('returns the plan to pending when its last linked activity is deleted', async () => {

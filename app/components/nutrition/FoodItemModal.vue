@@ -503,7 +503,8 @@
 
   async function onDelete() {
     if (!confirm(t.value('delete_item_confirm'))) return
-    const original = props.initialData || {}
+    // The stored item as known now: after a conflict it can be in another meal than at opening
+    const original = openedItem.value || props.initialData || {}
     const submitted = session
     const isSameDialog = () => session === submitted
     loading.value = true

@@ -4,6 +4,7 @@ import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
 import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
+import { dispatchTask } from '../task-dispatcher'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
@@ -238,6 +239,20 @@ export const profileUpdateService = {
     const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
     if (timezoneChanged && !isRecalculated) {
       await athleteMetricsService.updateFuelingPlans(userId, true)
+    }
+    // Past days are not part of that
+    if (timezoneChanged) {
+      await dispatchTask(
+        'refresh-timezone-days',
+        {
+          userId,
+          oldTimezone: currentUser?.timezone || DEFAULT_TIMEZONE,
+          newTimezone: fields.timezone || DEFAULT_TIMEZONE
+        },
+        { concurrencyKey: userId, tags: [`user:${userId}`] }
+      ).catch((err) => {
+        console.error('[ProfileUpdate] Failed to queue the days moved by the time zone:', err)
+      })
     }
   },
 

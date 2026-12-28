@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
+import { refreshReopenedPlanDay } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import unlinkHandler from '../../../../../server/api/workouts/[id]/unlink.post'
 import linkHandler from '../../../../../server/api/workouts/[id]/link.post'
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
@@ -131,6 +132,11 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
 
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  refreshReopenedPlanDay: vi.fn()
+}))
+
 const workout = (id: string, plannedWorkoutId: string | null) => ({
   id,
   userId: 'user-1',
@@ -152,6 +158,20 @@ describe('POST /api/workouts/[id]/unlink', () => {
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
     db.planned = { id: 'plan-1', completed: true, completionStatus: 'COMPLETED' }
+  })
+
+  it('also refreshes the day of the reopened session', async () => {
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+    db.workouts = [workout('a', 'plan-1')]
+
+    await unlink('a')
+
+    expect(refreshReopenedPlanDay).toHaveBeenCalledWith(
+      'user-1',
+      'plan-1',
+      db.workouts[0].date,
+      'WorkoutUnlink'
+    )
   })
 
   it('protects a manual pairing until its plan is deleted and allows subsequent provider changes', async () => {

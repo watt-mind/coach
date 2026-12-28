@@ -202,6 +202,15 @@ describe('nutritionRepository', () => {
       )
     })
 
+    it('offers a day skipped as empty again, so that later notes count', async () => {
+      vi.mocked(prisma.nutrition.findMany).mockResolvedValue([])
+
+      await nutritionRepository.getPendingAnalysis(userId)
+
+      const where: any = vi.mocked(prisma.nutrition.findMany).mock.calls.at(-1)![0]!.where
+      expect(where.OR).toContainEqual({ aiAnalysisStatus: 'SKIPPED_EMPTY' })
+    })
+
     it('scopes to an end date when provided', async () => {
       vi.mocked(prisma.nutrition.findMany).mockResolvedValue([])
       const endDate = new Date('2026-01-01')

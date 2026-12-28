@@ -2388,6 +2388,67 @@ describe('changes from the chat (CW-1411)', () => {
       expect(result.message).toBe('No weekly plan found')
     })
 
+    it('keeps the reason with a session that swapped days with one of the same title', async () => {
+      findPlan.mockReset().mockResolvedValueOnce({
+        ...plan,
+        planJson: {
+          days: [
+            { date: '2026-12-29', title: 'Ride', reasoningText: 'Recover' },
+            { date: '2027-01-02', title: 'Ride', reasoningText: 'Build' }
+          ],
+          generatedWorkouts: { short: '2026-12-29', long: '2027-01-02' }
+        }
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+        { id: 'long', date: day('2026-12-29'), title: 'Ride' },
+        { id: 'short', date: day('2027-01-02'), title: 'Ride' }
+      ] as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.plan.days.map((d: any) => [d.workout_id, d.reasoningText])).toEqual([
+        ['long', 'Build'],
+        ['short', 'Recover']
+      ])
+    })
+
+    it('reads the week of an active plan without a weekly plan, apart from its target', async () => {
+      findPlan.mockReset().mockResolvedValue(null)
+      vi.mocked(trainingPlanRepository.getActive).mockResolvedValueOnce({
+        id: 'tp-1',
+        blocks: [
+          {
+            id: 'block-1',
+            weeks: [
+              {
+                id: 'tw-1',
+                startDate: day('2026-12-28'),
+                endDate: day('2027-01-03'),
+                tssTarget: 150,
+                volumeTargetMinutes: 180
+              }
+            ]
+          }
+        ]
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+        { id: 'pw-1', date: day('2027-01-01'), type: 'Run', tss: 50, durationSec: 3600 },
+        { id: 'pw-2', date: day('2027-01-02'), type: 'Run', tss: 50, durationSec: 3600 }
+      ] as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.plan).toMatchObject({
+        week_id: 'tw-1',
+        week_start: '2026-12-28',
+        target_tss: 150,
+        target_minutes: 180,
+        total_tss: 100,
+        total_minutes: 120,
+        workout_count: 2
+      })
+    })
+
     it('does not call an ended plan the current one', async () => {
       findPlan
         .mockReset()

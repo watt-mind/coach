@@ -60,11 +60,14 @@ const METRICS = [
 ] as const satisfies { key: TargetMetric; metric: string; zones: string }[]
 
 /** Index of the zone a step is planned in. A step without a target counts as easy. */
-function getStepZoneIndex(step: any, settings: any): number {
+function getStepZoneIndex(step: any, settings: any, metric?: TargetMetric): number {
   const hasTarget = (target: any) =>
     typeof target === 'number' || typeof target?.value === 'number' || Boolean(target?.range)
   const targeted = METRICS.filter(({ key }) => hasTarget(step[key]))
-  const chosen = targeted.find(({ key }) => key === step.primaryTarget) ?? targeted[0]
+  const chosen =
+    targeted.find(({ key }) => key === metric) ??
+    targeted.find(({ key }) => key === step.primaryTarget) ??
+    targeted[0]
   if (!chosen) return 0
 
   const target = step[chosen.key]
@@ -90,7 +93,11 @@ export interface ZoneDistributionAthlete {
   userFtp?: number | null
 }
 
-function workoutSettings(workout: ZoneDistributionWorkout, athlete: ZoneDistributionAthlete) {
+/** The thresholds and zones that the targets of this workout are prescribed in. */
+export function zoneWorkoutSettings(
+  workout: ZoneDistributionWorkout,
+  athlete: ZoneDistributionAthlete
+) {
   const userFtp = athlete.userFtp ?? undefined
   const live = withIndoorFtp(
     getSportSettingsForActivity(athlete.sportSettings ?? [], workout.type || ''),
@@ -103,7 +110,9 @@ function workoutSettings(workout: ZoneDistributionWorkout, athlete: ZoneDistribu
 
 export function useZoneDistribution(
   workouts: ZoneDistributionWorkout[] | undefined | null,
-  athlete: ZoneDistributionAthlete = {}
+  athlete: ZoneDistributionAthlete = {},
+  // For rows of one kind of zone: a step with a target of this kind counts by it
+  metric?: TargetMetric
 ) {
   const distribution: Zone[] = [
     { name: 'Strength', min: -1, max: -1, duration: 0, color: chartColors.gray },
@@ -163,7 +172,7 @@ export function useZoneDistribution(
 
     // Existing Cardio Logic
     if (w.structuredWorkout?.steps && Array.isArray(w.structuredWorkout.steps)) {
-      const settings = workoutSettings(w, athlete)
+      const settings = zoneWorkoutSettings(w, athlete)
       const intensityZones = [...distribution.filter((z) => z.name !== 'Strength'), seventh]
       const steps = readPlannedSteps(
         expandWallRests(w.structuredWorkout.steps, { thresholdPace: settings.thresholdPace }),
@@ -177,7 +186,7 @@ export function useZoneDistribution(
             refs: { thresholdPace: settings.thresholdPace },
             workoutType: w.type
           })
-        const index = getStepZoneIndex(step, settings)
+        const index = getStepZoneIndex(step, settings, metric)
         const zone = intensityZones[Math.min(index, intensityZones.length - 1)]
         if (zone) zone.duration += duration
       })
