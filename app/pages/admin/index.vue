@@ -53,29 +53,25 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-8">
+      <div class="space-y-8">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
           <NuxtLink to="/admin/stats/users" class="block">
-            <UCard
-              class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer relative overflow-hidden group"
-            >
+            <UCard class="hover:bg-muted transition-colors cursor-pointer">
               <template #header>
-                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">
-                  Total Users
-                </h3>
+                <h3 class="text-sm font-medium text-muted">Total Users</h3>
               </template>
-              <p class="text-3xl font-bold text-gray-900 dark:text-white relative z-10">
+              <p class="text-3xl font-semibold text-highlighted">
                 {{ stats?.totalUsers || 0 }}
               </p>
               <!-- Chart -->
               <div
                 v-if="stats?.usersByDay"
-                class="absolute bottom-0 left-0 right-0 h-12 flex items-end justify-between px-1 gap-0.5 opacity-20 group-hover:opacity-40 transition-opacity"
+                class="mt-4 flex h-12 items-end justify-between gap-0.5"
               >
                 <div
                   v-for="(day, idx) in stats.usersByDay"
                   :key="idx"
-                  class="flex-1 bg-blue-500 rounded-t-sm transition-all duration-300"
+                  class="flex-1 bg-data-blue rounded-t-sm transition-all duration-300"
                   :style="{ height: getBarHeight(day.count ?? 0, maxUsers) }"
                   :title="`${day.date}: ${day.count} users`"
                 />
@@ -84,26 +80,22 @@
           </NuxtLink>
 
           <NuxtLink to="/admin/stats/workouts" class="block">
-            <UCard
-              class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer relative overflow-hidden group"
-            >
+            <UCard class="hover:bg-muted transition-colors cursor-pointer">
               <template #header>
-                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">
-                  Total Workouts
-                </h3>
+                <h3 class="text-sm font-medium text-muted">Total Workouts</h3>
               </template>
-              <p class="text-3xl font-bold text-gray-900 dark:text-white relative z-10">
+              <p class="text-3xl font-semibold text-highlighted">
                 {{ stats?.totalWorkouts || 0 }}
               </p>
               <!-- Chart -->
               <div
                 v-if="stats?.workoutsByDay"
-                class="absolute bottom-0 left-0 right-0 h-12 flex items-end justify-between px-1 gap-0.5 opacity-20 group-hover:opacity-40 transition-opacity"
+                class="mt-4 flex h-12 items-end justify-between gap-0.5"
               >
                 <div
                   v-for="(day, idx) in stats.workoutsByDay"
                   :key="idx"
-                  class="flex-1 bg-green-500 rounded-t-sm transition-all duration-300"
+                  class="flex-1 bg-data-green rounded-t-sm transition-all duration-300"
                   :style="{ height: getBarHeight(day.count ?? 0, maxWorkouts) }"
                   :title="`${day.date}: ${day.count} workouts`"
                 />
@@ -112,26 +104,22 @@
           </NuxtLink>
 
           <NuxtLink to="/admin/stats/llm" class="block">
-            <UCard
-              class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer relative overflow-hidden group"
-            >
+            <UCard class="hover:bg-muted transition-colors cursor-pointer">
               <template #header>
-                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">
-                  AI Cost (30d)
-                </h3>
+                <h3 class="text-sm font-medium text-muted">AI Cost (30d)</h3>
               </template>
-              <p class="text-3xl font-bold text-gray-900 dark:text-white relative z-10">
+              <p class="text-3xl font-semibold text-highlighted">
                 ${{ stats?.totalAiCost30d?.toFixed(2) || '0.00' }}
               </p>
               <!-- Chart -->
               <div
                 v-if="stats?.aiCostHistory"
-                class="absolute bottom-0 left-0 right-0 h-12 flex items-end justify-between px-1 gap-0.5 opacity-20 group-hover:opacity-40 transition-opacity"
+                class="mt-4 flex h-12 items-end justify-between gap-0.5"
               >
                 <div
                   v-for="(day, idx) in stats.aiCostHistory"
                   :key="idx"
-                  class="flex-1 bg-purple-500 rounded-t-sm transition-all duration-300"
+                  class="flex-1 bg-data-purple rounded-t-sm transition-all duration-300"
                   :style="{ height: getBarHeight(day.cost ?? 0, maxAiCost) }"
                   :title="`${day.date}: $${(day.cost ?? 0).toFixed(4)}`"
                 />
@@ -141,42 +129,34 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <UCard class="bg-gray-50/50 dark:bg-gray-800/50">
+          <UCard>
             <div class="text-center">
-              <div class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
-                AI Yesterday
-              </div>
-              <div class="text-xl font-bold font-mono">
+              <div class="text-xs font-medium text-muted mb-1">AI Yesterday</div>
+              <div class="text-xl font-semibold font-mono">
                 ${{ stats?.aiCostYesterday?.toFixed(3) || '0.000' }}
               </div>
             </div>
           </UCard>
-          <UCard class="bg-blue-50/50 dark:bg-blue-900/10">
+          <UCard>
             <div class="text-center">
-              <div class="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-1">
-                AI Today
-              </div>
-              <div class="text-xl font-bold font-mono">
+              <div class="text-xs font-medium text-muted mb-1">AI Today</div>
+              <div class="text-xl font-semibold font-mono">
                 ${{ stats?.aiCostToday?.toFixed(3) || '0.000' }}
               </div>
             </div>
           </UCard>
-          <UCard class="bg-indigo-50/50 dark:bg-indigo-900/10">
+          <UCard>
             <div class="text-center">
-              <div class="text-[10px] font-bold text-indigo-500 uppercase tracking-widest mb-1">
-                AI Forecast
-              </div>
-              <div class="text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
+              <div class="text-xs font-medium text-muted mb-1">AI Forecast</div>
+              <div class="text-xl font-semibold font-mono text-highlighted">
                 ${{ stats?.aiCostForecastToday?.toFixed(3) || '0.000' }}
               </div>
             </div>
           </UCard>
-          <UCard class="bg-purple-50/50 dark:bg-purple-900/10">
+          <UCard>
             <div class="text-center">
-              <div class="text-[10px] font-bold text-purple-500 uppercase tracking-widest mb-1">
-                AI MTD
-              </div>
-              <div class="text-xl font-bold font-mono text-purple-600 dark:text-purple-400">
+              <div class="text-xs font-medium text-muted mb-1">AI MTD</div>
+              <div class="text-xl font-semibold font-mono text-highlighted">
                 ${{ stats?.aiCostMTD?.toFixed(2) || '0.00' }}
               </div>
             </div>
@@ -185,16 +165,14 @@
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <NuxtLink to="/admin/subscriptions" class="block">
-            <UCard class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+            <UCard class="hover:bg-muted transition-colors">
               <template #header>
-                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">
-                  Est. Monthly Revenue
-                </h3>
+                <h3 class="text-sm font-medium text-muted">Est. Monthly Revenue</h3>
               </template>
-              <p class="text-3xl font-bold text-emerald-600 dark:text-emerald-400">
+              <p class="text-3xl font-semibold text-highlighted">
                 ${{ stats?.estimatedMRR?.toFixed(2) || '0.00' }}
               </p>
-              <p class="text-xs text-gray-500 mt-2">
+              <p class="text-xs text-muted mt-2">
                 Based on {{ stats?.activeSubscribers || 0 }} active subscribers
               </p>
             </UCard>
@@ -202,11 +180,9 @@
 
           <UCard>
             <template #header>
-              <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest">
-                Active Subscribers
-              </h3>
+              <h3 class="text-sm font-medium text-muted">Active Subscribers</h3>
             </template>
-            <p class="text-3xl font-bold text-gray-900 dark:text-white">
+            <p class="text-3xl font-semibold text-highlighted">
               {{ stats?.activeSubscribers || 0 }}
             </p>
             <div class="mt-2 flex gap-2">
@@ -218,19 +194,19 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <UCard>
             <template #header>
-              <h2 class="text-xl font-bold uppercase tracking-tight">Recent Premium Users</h2>
+              <h2 class="text-xl font-semibold tracking-tight">Recent Premium Users</h2>
             </template>
             <div class="space-y-3">
               <div
                 v-for="user in stats?.recentPremiumUsers"
                 :key="user.id"
-                class="flex items-center justify-between text-sm border-b border-gray-100 dark:border-gray-800 pb-2 last:border-0 last:pb-0"
+                class="flex items-center justify-between text-sm border-b border-default pb-2 last:border-0 last:pb-0"
               >
                 <div>
-                  <div class="font-medium text-gray-900 dark:text-white">
+                  <div class="font-medium text-highlighted">
                     {{ user.name || 'Unknown' }}
                   </div>
-                  <div class="text-xs text-gray-500">{{ user.email }}</div>
+                  <div class="text-xs text-muted">{{ user.email }}</div>
                 </div>
                 <div class="text-right">
                   <UBadge
@@ -240,13 +216,10 @@
                   >
                     {{ user.subscriptionTier }}
                   </UBadge>
-                  <div class="text-[10px] text-gray-400 mt-0.5">{{ user.subscriptionStatus }}</div>
+                  <div class="text-2xs text-muted mt-0.5">{{ user.subscriptionStatus }}</div>
                 </div>
               </div>
-              <div
-                v-if="!stats?.recentPremiumUsers?.length"
-                class="text-center text-gray-500 italic py-4"
-              >
+              <div v-if="!stats?.recentPremiumUsers?.length" class="text-center text-muted py-4">
                 No premium users found
               </div>
             </div>
@@ -255,7 +228,7 @@
           <UCard>
             <template #header>
               <div class="flex justify-between items-center">
-                <h2 class="text-xl font-bold uppercase tracking-tight">System Status</h2>
+                <h2 class="text-xl font-semibold tracking-tight">System Status</h2>
                 <UButton
                   to="/admin/debug/env"
                   label="Debug Info"
@@ -268,7 +241,7 @@
             <div class="space-y-4">
               <NuxtLink
                 to="/admin/debug/database"
-                class="flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-800/50 -mx-2 px-2 py-1 rounded transition-colors group"
+                class="flex justify-between items-center hover:bg-muted -mx-2 px-2 py-1 rounded transition-colors group"
               >
                 <span class="text-sm">Database</span>
                 <div class="flex items-center gap-2">
@@ -276,21 +249,21 @@
                     class="px-2 py-1 rounded text-xs font-semibold"
                     :class="
                       stats?.systemStatus?.database === 'Online'
-                        ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                        : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                        ? 'bg-success/10 text-success'
+                        : 'bg-error/10 text-error'
                     "
                   >
                     {{ stats?.systemStatus?.database || 'Checking...' }}
                   </span>
                   <UIcon
                     name="i-ph-caret-right-bold"
-                    class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
+                    class="w-4 h-4 text-muted group-hover:text-toned"
                   />
                 </div>
               </NuxtLink>
               <NuxtLink
                 to="/admin/debug/trigger"
-                class="flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-800/50 -mx-2 px-2 py-1 rounded transition-colors group"
+                class="flex justify-between items-center hover:bg-muted -mx-2 px-2 py-1 rounded transition-colors group"
               >
                 <span class="text-sm">Trigger.dev</span>
                 <div class="flex items-center gap-2">
@@ -298,21 +271,21 @@
                     class="px-2 py-1 rounded text-xs font-semibold"
                     :class="
                       stats?.systemStatus?.trigger === 'Connected'
-                        ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                        : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                        ? 'bg-success/10 text-success'
+                        : 'bg-warning/10 text-warning'
                     "
                   >
                     {{ stats?.systemStatus?.trigger || 'Checking...' }}
                   </span>
                   <UIcon
                     name="i-ph-caret-right-bold"
-                    class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
+                    class="w-4 h-4 text-muted group-hover:text-toned"
                   />
                 </div>
               </NuxtLink>
               <NuxtLink
                 to="/admin/queues"
-                class="flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-800/50 -mx-2 px-2 py-1 rounded transition-colors group"
+                class="flex justify-between items-center hover:bg-muted -mx-2 px-2 py-1 rounded transition-colors group"
               >
                 <span class="text-sm">BullMQ Queues</span>
                 <div class="flex items-center gap-2">
@@ -320,21 +293,21 @@
                     class="px-2 py-1 rounded text-xs font-semibold"
                     :class="
                       stats?.systemStatus?.queues === 'Running'
-                        ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                        : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                        ? 'bg-success/10 text-success'
+                        : 'bg-error/10 text-error'
                     "
                   >
                     {{ stats?.systemStatus?.queues || 'Checking...' }}
                   </span>
                   <UIcon
                     name="i-ph-caret-right-bold"
-                    class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
+                    class="w-4 h-4 text-muted group-hover:text-toned"
                   />
                 </div>
               </NuxtLink>
               <NuxtLink
                 to="/admin/stats/llm/quotas"
-                class="flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-800/50 -mx-2 px-2 py-1 rounded transition-colors group"
+                class="flex justify-between items-center hover:bg-muted -mx-2 px-2 py-1 rounded transition-colors group"
               >
                 <span class="text-sm">LLM Quotas</span>
                 <div class="flex items-center gap-2">
@@ -342,15 +315,15 @@
                     class="px-2 py-1 rounded text-xs font-semibold"
                     :class="
                       (stats?.systemStatus?.nearLimitUsers ?? 0) > 0
-                        ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                        : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                        ? 'bg-warning/10 text-warning'
+                        : 'bg-success/10 text-success'
                     "
                   >
                     {{ stats?.systemStatus?.nearLimitUsers ?? 0 }} near limit
                   </span>
                   <UIcon
                     name="i-ph-caret-right-bold"
-                    class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
+                    class="w-4 h-4 text-muted group-hover:text-toned"
                   />
                 </div>
               </NuxtLink>

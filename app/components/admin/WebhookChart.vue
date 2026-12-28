@@ -30,22 +30,11 @@
     const eventTypes = Array.from(new Set(props.data.map((d) => d.eventType))).sort()
 
     // 3. Create datasets
-    // Define some colors for different event types
-    const colors = [
-      '#3b82f6', // blue
-      '#10b981', // emerald
-      '#8b5cf6', // violet
-      '#f59e0b', // amber
-      '#ef4444', // red
-      '#6366f1', // indigo
-      '#ec4899', // pink
-      '#14b8a6' // teal
-    ]
-
-    const datasets = eventTypes.map((type, index) => {
+    const colorOf = createSeriesColors()
+    const datasets = eventTypes.map((type) => {
       return {
         label: type,
-        backgroundColor: colors[index % colors.length],
+        backgroundColor: colorOf(type),
         data: timestamps.map((t) => {
           const entry = props.data.find((d) => d.timestamp === t && d.eventType === type)
           return entry ? entry.count : 0
@@ -96,7 +85,7 @@
 <template>
   <div class="h-64">
     <Bar v-if="chartData.labels.length > 0" :data="chartData" :options="chartOptions" />
-    <div v-else class="h-full flex items-center justify-center text-gray-500">
+    <div v-else class="h-full flex items-center justify-center text-muted">
       No data available for this period
     </div>
   </div>

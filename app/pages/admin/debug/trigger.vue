@@ -55,41 +55,29 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Configuration
-            </h3>
+            <h3 class="text-base font-semibold leading-6 text-highlighted">Configuration</h3>
           </template>
 
-          <dl class="divide-y divide-gray-100 dark:divide-gray-800">
+          <dl class="divide-y divide-default">
             <div class="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
-              <dt class="text-sm font-medium leading-6 text-gray-900 dark:text-white">API URL</dt>
-              <dd
-                class="mt-1 text-sm leading-6 text-gray-700 dark:text-gray-400 sm:col-span-2 sm:mt-0 font-mono"
-              >
-                <span
-                  v-if="triggerConfig.apiUrl"
-                  class="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded"
-                  >{{ triggerConfig.apiUrl }}</span
-                >
-                <span v-else class="text-gray-500 italic">Not Set (Defaults to Cloud)</span>
+              <dt class="text-sm font-medium leading-6 text-highlighted">API URL</dt>
+              <dd class="mt-1 text-sm leading-6 text-toned sm:col-span-2 sm:mt-0 font-mono">
+                <span v-if="triggerConfig.apiUrl" class="bg-elevated px-2 py-1 rounded">{{
+                  triggerConfig.apiUrl
+                }}</span>
+                <span v-else class="text-muted">Not Set (Defaults to Cloud)</span>
               </dd>
             </div>
             <div class="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
-              <dt class="text-sm font-medium leading-6 text-gray-900 dark:text-white">
-                Project Ref
-              </dt>
-              <dd
-                class="mt-1 text-sm leading-6 text-gray-700 dark:text-gray-400 sm:col-span-2 sm:mt-0 font-mono"
-              >
-                <span
-                  v-if="triggerConfig.projectRef"
-                  class="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded"
-                  >{{ triggerConfig.projectRef }}</span
-                >
-                <span v-else class="text-red-500 italic">Not Set</span>
+              <dt class="text-sm font-medium leading-6 text-highlighted">Project Ref</dt>
+              <dd class="mt-1 text-sm leading-6 text-toned sm:col-span-2 sm:mt-0 font-mono">
+                <span v-if="triggerConfig.projectRef" class="bg-elevated px-2 py-1 rounded">{{
+                  triggerConfig.projectRef
+                }}</span>
+                <span v-else class="text-error">Not Set</span>
               </dd>
             </div>
           </dl>
@@ -97,13 +85,11 @@
 
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Trigger Control
-            </h3>
+            <h3 class="text-base font-semibold leading-6 text-highlighted">Trigger Control</h3>
           </template>
 
           <div class="space-y-4">
-            <p class="text-sm text-gray-500 dark:text-gray-400">
+            <p class="text-sm text-muted">
               Manually trigger tasks to verify the integration and error reporting.
             </p>
 
@@ -137,11 +123,7 @@
           <template #header>
             <h3
               class="text-base font-semibold leading-6"
-              :class="
-                result.success
-                  ? 'text-green-600 dark:text-green-400'
-                  : 'text-red-600 dark:text-red-400'
-              "
+              :class="result.success ? 'text-success' : 'text-error'"
             >
               {{ result.success ? 'Trigger Successful' : 'Trigger Failed' }}
             </h3>
@@ -149,9 +131,9 @@
 
           <div v-if="result.success" class="space-y-3">
             <div class="flex items-center gap-2">
-              <span class="text-sm text-gray-600 dark:text-gray-300">Run ID:</span>
+              <span class="text-sm text-toned">Run ID:</span>
               <span
-                class="font-mono font-bold text-sm bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded select-all"
+                class="font-mono font-semibold text-sm bg-elevated px-2 py-1 rounded select-all"
                 >{{ result.runId }}</span
               >
             </div>
@@ -172,16 +154,14 @@
           <div v-else class="space-y-2">
             <p class="text-sm font-medium">Error Details:</p>
             <pre
-              class="bg-gray-100 dark:bg-gray-900 p-4 rounded text-xs overflow-x-auto text-red-600 whitespace-pre-wrap"
+              class="bg-elevated p-4 rounded text-xs overflow-x-auto text-error whitespace-pre-wrap"
               >{{ result.error }}</pre>
           </div>
         </UCard>
 
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Additional Info
-            </h3>
+            <h3 class="text-base font-semibold leading-6 text-highlighted">Additional Info</h3>
           </template>
           <div class="prose dark:prose-invert text-sm max-w-none">
             <p>

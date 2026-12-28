@@ -67,6 +67,19 @@ export class EmailNotSendableError extends Error {
   }
 }
 
+/**
+ * The athlete changed the planned workout while the model wrote the advice about it. The next attempt
+ * reads the new plan, so only the last one is worth a report.
+ */
+export class PlanChangedMeanwhileError extends Error {
+  readonly retryable = true
+
+  constructor() {
+    super('The planned workout changed while the advice was generated')
+    this.name = 'PlanChangedMeanwhileError'
+  }
+}
+
 export function isIntegrationAuthError(error: unknown): error is IntegrationAuthError {
   return error instanceof IntegrationAuthError
 }
@@ -87,7 +100,8 @@ export function shouldReportIntegrationErrorToSentry(
   if (
     isIntegrationProviderError(error) ||
     error instanceof DeliveryNotYetRecordedError ||
-    error instanceof EmailNotSendableError
+    error instanceof EmailNotSendableError ||
+    error instanceof PlanChangedMeanwhileError
   ) {
     if (!attemptNumber || !maxAttempts) {
       return true

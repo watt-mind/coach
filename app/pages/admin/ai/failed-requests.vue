@@ -120,7 +120,7 @@
     </template>
 
     <template #body>
-      <div class="p-6">
+      <div>
         <UDashboardToolbar class="mb-4">
           <template #left>
             <div class="flex flex-wrap gap-4">
@@ -158,15 +158,15 @@
           </template>
         </UDashboardToolbar>
 
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-900">
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted">
                 <tr>
                   <th
                     v-for="col in columns"
                     :key="col.key"
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+                    class="px-4 py-3 text-left text-xs font-medium text-muted"
                     :class="{
                       'text-right': col.key === 'cost' || col.key === 'actions'
                     }"
@@ -175,27 +175,23 @@
                   </th>
                 </tr>
               </thead>
-              <tbody
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody class="bg-default divide-y divide-default">
                 <template v-for="log in data?.logs" :key="log.id">
                   <tr
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @click="
                       () => {
                         void toggleExpand(log.id)
                       }
                     "
                   >
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                       <div class="flex flex-col">
                         <span>{{ formatDate(log.createdAt) }}</span>
                         <span class="text-xs">{{ formatTime(log.createdAt) }}</span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="flex items-center gap-2">
                         <UAvatar
                           :src="log.user?.image || undefined"
@@ -203,42 +199,40 @@
                           size="xs"
                         />
                         <div class="flex flex-col">
-                          <span class="text-sm font-medium text-gray-900 dark:text-white">{{
+                          <span class="text-sm font-medium text-highlighted">{{
                             log.user?.name || 'Unknown'
                           }}</span>
-                          <span class="text-xs text-gray-500">{{ log.user?.email }}</span>
+                          <span class="text-xs text-muted">{{ log.user?.email }}</span>
                         </div>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <UBadge color="neutral" variant="soft" size="xs" class="capitalize">
                         {{ log.operation.replace(/_/g, ' ') }}
                       </UBadge>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-xs font-mono text-gray-500">
+                    <td class="px-4 py-4 whitespace-nowrap text-xs font-mono text-muted">
                       {{ log.model }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="flex flex-col max-w-xs overflow-hidden">
-                        <span class="text-xs font-bold text-red-600 dark:text-red-400 truncate">{{
+                        <span class="text-xs font-semibold text-error truncate">{{
                           log.errorType
                         }}</span>
-                        <span class="text-xs text-gray-500 truncate italic">{{
-                          log.errorMessage
-                        }}</span>
+                        <span class="text-xs text-muted truncate">{{ log.errorMessage }}</span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right">
+                    <td class="px-4 py-4 whitespace-nowrap text-right">
                       <div class="flex flex-col items-end">
-                        <span class="font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                        <span class="font-mono font-medium text-highlighted">
                           ${{ (log.estimatedCost || 0).toFixed(5) }}
                         </span>
-                        <span class="text-xs text-gray-500 font-mono">
+                        <span class="text-xs text-muted font-mono">
                           {{ log.totalTokens?.toLocaleString() || 0 }} toks
                         </span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right">
+                    <td class="px-4 py-4 whitespace-nowrap text-right">
                       <UButton
                         aria-label="Show or hide details"
                         :icon="
@@ -252,42 +246,36 @@
                     </td>
                   </tr>
                   <!-- Details Row -->
-                  <tr v-if="expandedRows.has(log.id)" class="bg-gray-50 dark:bg-gray-800/50">
+                  <tr v-if="expandedRows.has(log.id)" class="bg-muted">
                     <td colspan="7" class="p-4">
                       <div class="space-y-4">
-                        <div
-                          class="bg-red-50 dark:bg-red-900/10 p-4 rounded-lg border border-red-200 dark:border-red-800"
-                        >
-                          <h4
-                            class="font-bold text-red-700 dark:text-red-400 text-sm mb-1 uppercase tracking-tight"
-                          >
+                        <div class="bg-error/10 p-4 rounded-lg border border-error/30">
+                          <h4 class="font-semibold text-error text-sm mb-1 tracking-tight">
                             Full Error Message
                           </h4>
-                          <pre
-                            class="whitespace-pre-wrap text-xs font-mono text-red-800 dark:text-red-300"
-                            >{{ log.errorMessage }}</pre>
+                          <pre class="whitespace-pre-wrap text-xs font-mono text-error">{{
+                            log.errorMessage
+                          }}</pre>
                         </div>
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                           <div>
-                            <h4 class="font-semibold mb-2 text-gray-700 dark:text-gray-300">
-                              Request Context
-                            </h4>
+                            <h4 class="font-semibold mb-2 text-toned">Request Context</h4>
                             <dl class="space-y-1">
                               <div class="flex justify-between">
-                                <dt class="text-gray-500">Operation:</dt>
+                                <dt class="text-muted">Operation:</dt>
                                 <dd class="capitalize">{{ log.operation.replace(/_/g, ' ') }}</dd>
                               </div>
                               <div class="flex justify-between">
-                                <dt class="text-gray-500">Model:</dt>
+                                <dt class="text-muted">Model:</dt>
                                 <dd class="font-mono">{{ log.model }}</dd>
                               </div>
                               <div class="flex justify-between">
-                                <dt class="text-gray-500">Duration:</dt>
+                                <dt class="text-muted">Duration:</dt>
                                 <dd class="font-mono">{{ log.durationMs }}ms</dd>
                               </div>
                               <div class="flex justify-between">
-                                <dt class="text-gray-500">Log ID:</dt>
+                                <dt class="text-muted">Log ID:</dt>
                                 <dd class="font-mono text-xs">{{ log.id }}</dd>
                               </div>
                             </dl>
@@ -322,10 +310,10 @@
                   </td>
                 </tr>
                 <tr v-else-if="!data?.logs.length && !pending">
-                  <td colspan="7" class="p-8 text-center text-gray-500">
+                  <td colspan="7" class="p-8 text-center text-muted">
                     <UIcon
                       name="i-ph-magnifying-glass-bold"
-                      class="w-8 h-8 mx-auto mb-2 text-gray-400"
+                      class="w-8 h-8 mx-auto mb-2 text-muted"
                     />
                     No failed requests found.
                   </td>

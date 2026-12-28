@@ -102,6 +102,220 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
       for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
       return groups.length
     }
+    const entered = {
+      title: 'Hill repeats',
+      description: null,
+      rpe: 8,
+      feel: 2,
+      sessionRpe: 480,
+      notes: 'Left knee hurt',
+      notesUpdatedAt: new Date('2026-11-20T12:00:00Z')
+    }
+    const imported = {
+      title: 'Morning Ride',
+      description: 'Sent by the device',
+      rpe: 3,
+      feel: 4,
+      sessionRpe: 180
+    }
+    const select = {
+      title: true,
+      description: true,
+      rpe: true,
+      feel: true,
+      sessionRpe: true,
+      notes: true,
+      notesUpdatedAt: true
+    }
+    const entriesOf = (id: string) => prisma.workout.findUniqueOrThrow({ where: { id }, select })
+    const enterOn = async (id: string) => {
+      await prisma.workout.updateMany({ where: { userId }, data: imported })
+      const manuallyEditedFields = ['title', 'description', 'rpe', 'feel']
+      await prisma.workout.update({ where: { id }, data: { ...entered, manuallyEditedFields } })
+    }
+
+    it.each([
+      ['a sync', sync],
+      ['a merge by hand', () => merge(a, b)]
+    ])('takes over what the athlete entered on the copy, by %s (CW-1301)', async (_, run) => {
+      await prisma.workout.delete({ where: { id: c } })
+      await enterOn(b)
+      await run()
+      expect(await visible()).toEqual([a])
+      expect(await entriesOf(a)).toEqual(entered)
+
+      await separateHandler({ context: { params: { id: b } } })
+      expect(await entriesOf(a)).toEqual({ ...imported, notes: null, notesUpdatedAt: null })
+      expect(await entriesOf(b)).toEqual(entered)
+      const row = await prisma.workout.findUniqueOrThrow({ where: { id: a } })
+      expect(row.manuallyEditedFields).not.toContain('title')
+      expect(row.customMetrics).toEqual({})
+    })
+
+    it('takes over the entries when another copy is chosen, but not over its own (CW-1301)', async () => {
+      await sync()
+      await enterOn(a)
+      await prisma.workout.update({
+        where: { id: b },
+        data: { title: 'Mine', notes: 'Own note', manuallyEditedFields: ['title'] }
+      })
+      await promoteHandler({ context: { params: { id: b } } })
+      expect(await entriesOf(b)).toMatchObject({
+        title: 'Mine',
+        notes: 'Own note',
+        rpe: 8,
+        feel: 2
+      })
+    })
+
+    const promote = (id: string) => promoteHandler({ context: { params: { id } } })
+    const newer = { title: 'Easy spin', rpe: 5, notes: 'Knee fine again' }
+    const edit = (id: string) =>
+      prisma.workout.update({
+        where: { id },
+        data: { ...newer, sessionRpe: 300, notesUpdatedAt: new Date('2026-11-21T12:00:00Z') }
+      })
+
+    it('keeps its own entries when both copies were visible (CW-1301)', async () => {
+      await enterOn(a)
+      await prisma.workout.update({
+        where: { id: b },
+        data: { ...newer, manuallyEditedFields: ['title', 'rpe'] }
+      })
+      await merge(a, b)
+      expect(await entriesOf(a)).toEqual(entered)
+    })
+
+    it.each(['deleted', 'replaced'])(
+      'keeps the newest entries when a workout that was switched to is %s (CW-1301)',
+      async (end) => {
+        await prisma.workout.delete({ where: { id: c } })
+        await enterOn(a)
+        await merge(a, b)
+        await promote(b)
+        await promote(a)
+        await edit(a)
+        if (end === 'deleted') await workoutRepository.delete(a, userId)
+        else await promote(b)
+        expect(await entriesOf(b)).toMatchObject({ ...newer, feel: 2 })
+        if (end === 'deleted') return
+
+        // The other way round
+        await prisma.workout.update({ where: { id: b }, data: { title: 'Newest' } })
+        await promote(a)
+        expect(await entriesOf(a)).toMatchObject({ ...newer, title: 'Newest' })
+        await separateHandler({ context: { params: { id: b } } })
+        expect(await entriesOf(a)).toMatchObject(newer)
+        const row = await prisma.workout.findUniqueOrThrow({ where: { id: a } })
+        expect(row.manuallyEditedFields).toContain('title')
+      }
+    )
+
+    it('keeps the newest entries when syncs show one copy and then the other (CW-1301)', async () => {
+      await prisma.workout.delete({ where: { id: c } })
+      await enterOn(b)
+      await sync()
+      expect(await entriesOf(a)).toEqual(entered)
+      await edit(a)
+      await prisma.workout.update({
+        where: { id: b },
+        data: {
+          ...{ averageHr: 130, averageWatts: 210, maxHr: 170, maxWatts: 600, tss: 70 },
+          ...{ distanceMeters: 30000, elevationGain: 300, averageCadence: 88, kilojoules: 700 }
+        }
+      })
+      await sync()
+      expect(await visible()).toEqual([b])
+      expect(await entriesOf(b)).toMatchObject(newer)
+    })
+
+    it('keeps the newest entries when switching between three copies (CW-1301)', async () => {
+      await enterOn(a)
+      await merge(a, b)
+      await merge(a, c)
+      await promote(b)
+      await edit(b)
+      await promote(c)
+      await promote(a)
+      expect(await entriesOf(a)).toMatchObject(newer)
+    })
+
+    it('marks an analysis that read another note as outdated after a deletion (CW-1301)', async () => {
+      await prisma.workout.delete({ where: { id: c } })
+      await enterOn(a)
+      await merge(a, b)
+      await promote(b)
+      await prisma.workout.update({
+        where: { id: b },
+        data: {
+          aiAnalysis: 'Text',
+          aiAnalysisStatus: 'COMPLETED',
+          aiAnalyzedAt: new Date()
+        }
+      })
+      await promote(a)
+      await prisma.workout.update({ where: { id: a }, data: { notes: 'New note' } })
+      await workoutRepository.delete(a, userId)
+      const row = await prisma.workout.findUniqueOrThrow({ where: { id: b } })
+      expect([row.notes, row.aiAnalysisStatus]).toEqual(['New note', 'OUTDATED'])
+    })
+
+    it('gives entries back that were changed on a workout which got them (CW-1301)', async () => {
+      await enterOn(b)
+      await merge(a, b)
+      await edit(a)
+      await merge(c, a)
+      expect(await entriesOf(c)).toMatchObject({ ...newer, feel: 2 })
+      await separateHandler({ context: { params: { id: a } } })
+      expect(await entriesOf(c)).toMatchObject({ title: imported.title, rpe: 3, notes: null })
+      expect(await entriesOf(a)).toMatchObject(newer)
+    })
+
+    it('shows the entries of a copy that is hidden behind a hidden one (CW-1301)', async () => {
+      await merge(a, b)
+      await enterOn(c)
+      const workouts = await loadWorkoutsToDeduplicate(prisma, userId)
+      await deduplicationService.mergeDuplicateGroup({
+        workouts: workouts.filter(({ id }) => id !== a),
+        bestWorkoutId: b,
+        toDelete: [c],
+        keepWinnerHidden: true
+      } as any)
+      expect(await visible()).toEqual([a])
+      expect(await entriesOf(a)).toEqual(entered)
+      expect(await entriesOf(b)).toMatchObject(imported)
+    })
+
+    it('leaves a title that was changed after the merge, and one of a deleted copy (CW-1301)', async () => {
+      await enterOn(b)
+      await merge(a, b)
+      await prisma.workout.update({ where: { id: a }, data: { title: 'Changed later' } })
+      await separateHandler({ context: { params: { id: b } } })
+      expect(await entriesOf(a)).toMatchObject({ title: 'Changed later', rpe: 3, notes: null })
+
+      await merge(a, c)
+      await merge(a, b)
+      await workoutRepository.delete(b, userId)
+      await separateHandler({ context: { params: { id: c } } })
+      expect(await entriesOf(a)).toMatchObject({
+        title: 'Changed later',
+        rpe: 8,
+        notes: entered.notes
+      })
+    })
+
+    it('gives the entries of a third copy back after the visible one was deleted (CW-1301)', async () => {
+      await enterOn(b)
+      await merge(a, b)
+      await prisma.workout.update({ where: { id: c }, data: { averageHr: 130, averageWatts: 210 } })
+      await merge(a, c)
+      await workoutRepository.delete(a, userId)
+      expect(await visible()).toEqual([c])
+      expect(await entriesOf(c)).toEqual(entered)
+      await separateHandler({ context: { params: { id: b } } })
+      expect(await entriesOf(c)).toEqual({ ...imported, notes: null, notesUpdatedAt: null })
+    })
+
     const addStreams = (workoutId: string) =>
       prisma.workoutStreamV2.create({ data: { workoutId, time: [0, 1], heartrate: [100, 101] } })
     const markers = async () =>

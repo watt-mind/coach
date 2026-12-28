@@ -39,15 +39,15 @@
       datasets: [
         {
           label: 'Today',
-          borderColor: '#3b82f6', // blue-500
-          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.12),
           data: props.data.today,
           fill: true,
           tension: 0.4
         },
         {
           label: '3-Day Average',
-          borderColor: '#9ca3af', // gray-400
+          borderColor: chartColors.gray,
           backgroundColor: 'transparent',
           data: props.data.average,
           borderDash: [5, 5],
@@ -57,6 +57,8 @@
       ]
     }
   })
+
+  const { colors } = useTheme()
 
   const chartOptions = computed<ChartOptions<'line'>>(() => {
     return {
@@ -74,9 +76,7 @@
         },
         y: {
           beginAtZero: true,
-          grid: {
-            color: 'rgba(0, 0, 0, 0.05)'
-          }
+          grid: { color: colors.value.chartGrid }
         }
       },
       plugins: {
