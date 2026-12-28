@@ -106,6 +106,7 @@
     return !datasets.some((dataset: any) => dataset.data?.some(hasValue))
   })
   const lastFetchedConfig = ref<string | null>(null)
+  let pendingConfig: string | null = null
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
 
@@ -672,6 +673,8 @@
     // While another request runs, or after it failed, the chart is not the one of the last config.
     const isShown = !loading.value && !error.value
     if (!force && isShown && lastFetchedConfig.value === currentConfigStr) return
+    if (!force && pendingConfig === currentConfigStr) return
+    pendingConfig = currentConfigStr
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
@@ -803,6 +806,7 @@
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {
+        pendingConfig = null
         loading.value = false
       }
     }

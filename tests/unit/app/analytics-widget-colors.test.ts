@@ -612,3 +612,17 @@ describe('difference overlay of a saved chart', () => {
     expect(chart.datasets).toHaveLength(series)
   })
 })
+
+it('keeps one pending query when the dashboard rebuilds an equivalent widget', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  const fetch = vi.fn().mockReturnValue(pending.promise)
+  vi.stubGlobal('$fetch', fetch)
+  const config = { name: 'Form', type: 'line', metrics: [{ field: 'tsb' }] }
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config } })
+  await wrapper.setProps({ config: { ...config } })
+  await wrapper.setProps({ config: { ...config } })
+  pending.resolve({ labels: ['Mon'], datasets: [{ label: 'Form', data: [1] }] })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(wrapper.findComponent({ name: 'ChartRenderer' }).props('data').labels).toEqual(['Mon'])
+})
