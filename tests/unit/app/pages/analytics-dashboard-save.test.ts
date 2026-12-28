@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clearNuxtData } from '#imports'
 import Page from '../../../../app/pages/analytics/index.vue'
 
@@ -82,6 +82,37 @@ describe('analytics dashboard autosave', () => {
     expect(ids[2]).not.toEqual(ids[0])
     wrapper.unmount()
   })
+
+  it.each(['add', 'remove', 'rename', 'pin'])(
+    'reports a failed widget %s once and retries the same draft on request',
+    async (operation) => {
+      let offline = true
+      const { wrapper, page, saves } = await openPage((_url, options) => {
+        if (options?.method === 'POST' && offline) throw new Error('offline')
+      })
+      onTestFinished(() => wrapper.unmount())
+      toast.mockClear()
+      vi.useFakeTimers()
+      if (operation === 'add') page.addWidget({ name: 'Load' })
+      if (operation === 'remove') page.removeWidget('w1')
+      if (operation === 'rename') {
+        page.openRenameWidget({ instanceId: 'w1', name: 'Training' })
+        page.renameWidgetName = 'New name'
+        page.saveWidgetRename()
+      }
+      if (operation === 'pin') page.pinCurrentScopeToWidget('w1')
+      await vi.advanceTimersByTimeAsync(1500)
+
+      expect(saves()).toHaveLength(1)
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ title: 'hub_toast_save_failed', color: 'error' })
+      )
+      offline = false
+      await toast.mock.calls[0]![0].actions[0].onClick()
+      expect(saves()).toHaveLength(2)
+      expect(saves()[1].body).toEqual(saves()[0].body)
+    }
+  )
 
   it('sends a new chart at once, in a request that outlives the page', async () => {
     const { wrapper, page, saves } = await openPage(() => undefined)

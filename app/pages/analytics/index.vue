@@ -238,6 +238,7 @@
       toast.add({
         title: t.value('hub_toast_save_failed'),
         description: serverError(error as any) || t.value('hub_toast_save_failed_description'),
+        actions: [{ label: tc.value('retry'), onClick: saveDashboard }],
         color: 'error'
       })
     }
@@ -382,7 +383,7 @@
 
   /** For an edit that is complete with one click: the watcher queues it, and it is sent at once. */
   function saveSoon() {
-    void nextTick(saveDashboard)
+    void nextTick(() => debouncedSave.flush())
   }
 
   // Closing or reloading the page must not lose what still waits for the delay.
@@ -467,13 +468,11 @@
     dashboardWidgets.value.push(newWidget)
     isWidgetLibraryOpen.value = false
     saveSoon()
-    toast.add({ title: t.value('hub_toast_widget_added'), color: 'success' })
   }
 
   function removeWidget(instanceId: string) {
     dashboardWidgets.value = dashboardWidgets.value.filter((w) => w.instanceId !== instanceId)
     saveSoon()
-    toast.add({ title: t.value('hub_toast_widget_removed'), color: 'neutral' })
   }
 
   function openRenameWidget(widget: any) {
@@ -495,7 +494,6 @@
     )
 
     isRenameWidgetModalOpen.value = false
-    toast.add({ title: t.value('hub_toast_widget_renamed'), color: 'success' })
   }
 
   function openRenameDashboard(dashboardId: string) {
@@ -676,7 +674,6 @@
           }
         : widget
     )
-    toast.add({ title: t.value('hub_toast_own_scope'), color: 'success' })
   }
 
   function resetWidgetScope(instanceId: string) {
@@ -688,7 +685,6 @@
           }
         : widget
     )
-    toast.add({ title: t.value('hub_toast_tab_scope'), color: 'neutral' })
   }
 
   function moveMenuItems(
