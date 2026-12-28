@@ -2901,11 +2901,23 @@ export const metabolicService = {
     userId: string,
     startDate: Date,
     endDate: Date,
-    options: { persist?: boolean; preloaded?: PreloadedMetabolicRangeData } = {}
+    options: {
+      persist?: boolean
+      preloaded?: PreloadedMetabolicRangeData
+      /** The days (`yyyy-MM-dd`) to store. The others only count for carb loading. */
+      onlyDays?: Set<string>
+    } = {}
   ): Promise<Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>> {
     const persist = options.persist ?? true
     const calculate = () =>
-      this.calculateRangeFuelingPlans(userId, startDate, endDate, persist, options.preloaded)
+      this.calculateRangeFuelingPlans(
+        userId,
+        startDate,
+        endDate,
+        persist,
+        options.preloaded,
+        options.onlyDays
+      )
     return persist ? withFuelingPlanLock(userId, calculate) : calculate()
   },
 
@@ -2915,7 +2927,8 @@ export const metabolicService = {
     startDate: Date,
     endDate: Date,
     persist: boolean,
-    preloaded?: PreloadedMetabolicRangeData
+    preloaded?: PreloadedMetabolicRangeData,
+    onlyDays?: Set<string>
   ): Promise<Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>> {
     const now = new Date()
 
@@ -3097,6 +3110,7 @@ export const metabolicService = {
     }
 
     for (const [dateKey, dayPlan] of [...dayPlans]) {
+      if (onlyDays && !onlyDays.has(dateKey)) continue
       const date = new Date(`${dateKey}T00:00:00Z`)
       const finalPlan = nutritionByDate.get(dateKey)?.isManualLock
         ? dayPlan

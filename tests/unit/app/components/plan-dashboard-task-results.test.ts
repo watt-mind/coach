@@ -282,7 +282,7 @@ describe('a week without sessions, and one with a skipped session (CW-1430)', ()
     expect(request.mock.calls).toEqual([
       [
         '/api/plans/generate-ai-week',
-        { method: 'POST', body: { blockId: 'block-1', weekId: 'empty' } }
+        { method: 'POST', timeout: 60_000, body: { blockId: 'block-1', weekId: 'empty' } }
       ]
     ])
   })
@@ -355,6 +355,32 @@ describe('generating a whole week and late answers', () => {
     request.mock.calls
       .map(([url]) => String(url).match(/planned\/(.+)\/generate-structure/)?.[1])
       .filter(Boolean)
+
+  it('keeps the selected workouts in the planning dialog until the week request succeeds', async () => {
+    const request = vi.fn().mockResolvedValue([])
+    const { vm } = await open([week('a')], request)
+    vm.showAIPlanModal = true
+    const pending = Promise.withResolvers<never>()
+    request.mockReturnValueOnce(pending.promise)
+    const sending = vm.generatePlanWithAI('Easy', ['ride'])
+    expect(vm.showAIPlanModal).toBe(true)
+    pending.reject(new Error('offline'))
+    await sending
+    expect(vm.showAIPlanModal).toBe(true)
+    expect(vm.generatingWorkouts).toBe(false)
+    await vm.generatePlanWithAI('Easy', ['ride'])
+    expect(vm.showAIPlanModal).toBe(false)
+  })
+
+  it('makes room for the paywall when the quota is used up', async () => {
+    const request = vi.fn().mockResolvedValue([])
+    const { vm } = await open([week('a')], request)
+    vm.showAIPlanModal = true
+    request.mockRejectedValueOnce(Object.assign(new Error('Quota'), { statusCode: 429 }))
+    await vm.generatePlanWithAI('Easy')
+    expect(vm.showAIPlanModal).toBe(false)
+    expect(vm.generatingWorkouts).toBe(false)
+  })
 
   it('loads the independent sessions again after the week was generated', async () => {
     let rows = [session('old')]

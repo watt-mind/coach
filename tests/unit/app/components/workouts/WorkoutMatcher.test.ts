@@ -65,6 +65,7 @@ it('links a workout with keyboard-focusable choices (CW-1224)', async () => {
 
   expect(fetch).toHaveBeenCalledWith('/api/workouts/done/link', {
     method: 'POST',
+    timeout: 60_000,
     body: { plannedWorkoutId: 'plan', expectUnlinked: true }
   })
 })

@@ -708,9 +708,10 @@
     </template>
   </UModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showMessageModal"
     v-model:open="showMessageModal"
+    :saving="submittingMessages"
     :title="t('detail_messages_title')"
     :description="t('detail_messages_desc')"
   >
@@ -765,7 +766,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-if="showDownloadModal"
@@ -1381,6 +1382,8 @@
   const generating = ref(false)
   const adjusting = ref(false)
   const generatingMessages = ref(false)
+  /** Only while the request runs: the job behind it must not lock a dialog that is opened again. */
+  const submittingMessages = ref(false)
   const showDeleteModal = ref(false)
   const deleting = ref(false)
   const showViewModal = ref(false)
@@ -3142,9 +3145,11 @@
 
   async function submitMessages() {
     generatingMessages.value = true
+    submittingMessages.value = true
     try {
       await ($fetch as any)(`/api/workouts/planned/${route.params.id}/messages`, {
         method: 'POST',
+        timeout: 60_000,
         body: messageForm
       })
       refreshRuns()
@@ -3163,6 +3168,8 @@
         return
       }
       showMessagesFailure(serverError(error))
+    } finally {
+      submittingMessages.value = false
     }
   }
 

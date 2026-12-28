@@ -435,6 +435,7 @@
   "sync_toast_partial_title": "Synchronisation partiellement terminée",
   "sync_toast_partial_description": "{count, plural, one {Vos données ont été actualisées, mais # application connectée n’a pas pu être synchronisée. Consultez les intégrations.} other {Vos données ont été actualisées, mais # applications connectées n’ont pas pu être synchronisées. Consultez les intégrations.}}",
   "sync_toast_title": "Synchronisation terminée",
+  "system_message_dismiss_failed": "Impossible de masquer ce message. Réessayez.",
   "system_message_no_commitment": "Sans engagement • Annulez à tout moment",
   "system_message_reward": "Récompense unique • +3 jours",
   "threshold_pace_notice_button": "Ouvrir les paramètres sportifs",

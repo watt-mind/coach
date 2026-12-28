@@ -1113,6 +1113,7 @@
         : [
             {
               label: t.value('dashboard_plan_with_ai'),
+              disabled: generatingWorkouts.value,
               icon: 'i-ph-sparkle-bold',
               onSelect: () => {
                 showAIPlanModal.value = true
@@ -1593,13 +1594,13 @@
   async function generatePlanWithAI(instructions?: string, anchorWorkoutIds?: string[]) {
     if (!selectedBlockId.value || !selectedWeekId.value) return
 
-    showAIPlanModal.value = false
     generatingWorkouts.value = true
 
     try {
       console.log('[Dashboard] Starting generate-ai-week', { weekId: selectedWeekId.value })
       await $fetch<any, string & {}>('/api/plans/generate-ai-week', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           blockId: selectedBlockId.value,
           weekId: selectedWeekId.value,
@@ -1607,6 +1608,7 @@
           anchorWorkoutIds
         }
       })
+      showAIPlanModal.value = false
       refreshRuns()
 
       toast.add({
@@ -1626,6 +1628,7 @@
           t.value('dashboard_week_planning_upgrade')
         )
       ) {
+        showAIPlanModal.value = false
         generatingWorkouts.value = false
         return
       }

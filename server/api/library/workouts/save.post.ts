@@ -1,3 +1,4 @@
+import { createOnce } from '../../../utils/create-once'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { hasRenderableStructure } from '../../../utils/structured-workout-persistence'
@@ -87,47 +88,38 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (!sourceData.structuredWorkout) {
-    // We could potentially still save it as a "Text Only" template,
-    // but the objective mentioned structure specifically.
-    // For now we allow it but it's less useful.
+  const include = { folder: { select: { id: true, name: true, parentId: true } } }
+  const template = await createOnce(
+    body?.creationId,
+    ownerUserId,
+    (id) => prisma.workoutTemplate.findUnique({ where: { id }, include }),
+    (id) =>
+      prisma.workoutTemplate.create({
+        data: {
+          ...(id && { id }),
+          userId: ownerUserId,
+          title: sourceData.title,
+          description: sourceData.description,
+          type: sourceData.type || 'Ride',
+          sport: sportOfType(sourceData.type || 'Ride'),
+          category: sourceData.category,
+          durationSec: sourceData.durationSec || 0,
+          tss: sourceData.tss,
+          workIntensity: sourceData.workIntensity,
+          // The mark is about the load of the template that the session was scheduled from. A zero
+          // is only a load with it.
+          structuredWorkout: markHandSetLoad(
+            sourceData.structuredWorkout,
+            sourceData.tss === 0 && Boolean((sourceData.structuredWorkout as any)?.isLoadHandSet)
+          ),
+          tags: tags || []
+        },
+        include
+      })
+  )
+  return {
+    success: true,
+    templateId: template.id,
+    template: annotateLibraryOwner(context, template)
   }
-
-  return await prisma.$transaction(async (tx) => {
-    const template = await (tx as any).workoutTemplate.create({
-      data: {
-        userId: ownerUserId,
-        title: sourceData.title,
-        description: sourceData.description,
-        type: sourceData.type || 'Ride',
-        sport: sportOfType(sourceData.type || 'Ride'),
-        category: sourceData.category,
-        durationSec: sourceData.durationSec || 0,
-        tss: sourceData.tss,
-        workIntensity: sourceData.workIntensity,
-        // The mark is about the load of the template that the session was scheduled from. A zero
-        // is only a load with it.
-        structuredWorkout: markHandSetLoad(
-          sourceData.structuredWorkout,
-          sourceData.tss === 0 && Boolean((sourceData.structuredWorkout as any)?.isLoadHandSet)
-        ),
-        tags: tags || []
-      },
-      include: {
-        folder: {
-          select: {
-            id: true,
-            name: true,
-            parentId: true
-          }
-        }
-      }
-    })
-
-    return {
-      success: true,
-      templateId: template.id,
-      template: annotateLibraryOwner(context, template)
-    }
-  })
 })

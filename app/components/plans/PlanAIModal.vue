@@ -1,5 +1,6 @@
 <template>
-  <UModal
+  <UiSaveModal
+    :saving="!!loading"
     :open="modelValue"
     :title="t('ai_title')"
     :description="t('ai_description')"
@@ -112,7 +113,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">

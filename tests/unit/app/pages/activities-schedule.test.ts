@@ -77,6 +77,62 @@ describe('calendar page (CW-1410)', () => {
     }
   })
 
+  it('retries the same library copy after a lost reply', async () => {
+    const vm = await mountPage()
+    const ride = { id: 'w1', source: 'completed', title: 'Ride' }
+    respond = () => {
+      throw new Error('offline')
+    }
+    await vm.saveActivityToLibrary(ride)
+    respond = () => ({})
+    await vm.saveActivityToLibrary(ride)
+    await vm.saveActivityToLibrary(ride)
+    const [first, retry, fresh] = calls('POST').map(([, request]: any) => request.body.creationId)
+    expect(first).toBeTruthy()
+    expect(retry).toBe(first)
+    expect(fresh).not.toBe(first)
+  })
+
+  it.each(['link', 'merge', 'match'])('locks the calendar confirmation during %s', async (kind) => {
+    const wrapper = await mountSuspended(ActivitiesPage, {
+      shallow: true,
+      global: {
+        stubs: {
+          UiSaveModal: false,
+          UModal: {
+            props: ['open', 'dismissible', 'close'],
+            template:
+              '<div v-if="open" data-dialog :data-locked="dismissible === false && close === false"><slot name="body"/></div>'
+          }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    const request = Promise.withResolvers<never>()
+    respond = () => request.promise
+    const done = { id: 'done', source: 'completed', title: 'Ride' }
+    let sending
+    if (kind === 'link') {
+      vm.onLinkActivity({ planned: { id: 'plan' }, completed: done })
+      sending = vm.confirmLink()
+    } else if (kind === 'merge') {
+      vm.onMergeActivity({ source: done, target: { ...done, id: 'other' } })
+      sending = vm.confirmMerge()
+    } else {
+      vm.showMatcherModal = true
+      await flushPromises()
+      wrapper.getComponent({ name: 'WorkoutMatcher' }).vm.$emit('update:matching', true)
+    }
+    await flushPromises()
+    expect(wrapper.get('[data-dialog]').attributes('data-locked')).toBe('true')
+    if (kind !== 'match') {
+      request.reject(new Error('offline'))
+      await sending
+      await flushPromises()
+      expect(wrapper.get('[data-dialog]').attributes('data-locked')).toBe('false')
+    }
+  })
+
   it('saves one library template for a double tap', async () => {
     const vm = await mountPage()
     const ride = { id: 'w1', source: 'completed', title: 'Ride' }
