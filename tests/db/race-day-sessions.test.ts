@@ -95,11 +95,11 @@ it('leaves a day alone on which a session is completed or skipped', async () => 
   expect(await left()).toEqual(['done', 'open'])
 })
 
-it('keeps training during a long event without a priority, as the generators do', async () => {
+it.each([null, 'B'])('keeps the sessions during a long event (priority %s)', async (priority) => {
   await session('camp', inDays(12))
   await createEventForUser(userId, {
     title: 'Camp',
-    priority: null,
+    priority,
     date: inDays(10),
     endDate: inDays(40)
   } as any)

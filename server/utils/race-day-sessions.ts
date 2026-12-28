@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
-import { eventDays, type EventDates } from '../../shared/event-dates'
+import { eventDayCount, eventDays, type EventDates } from '../../shared/event-dates'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from './date'
-import { isRacing } from './event-schedule'
+import { isRacing, MAX_STAGE_RACE_DAYS } from './event-schedule'
 import { NOT_COMPLETED } from './plan-logic'
 import {
   loadRaceFilters,
@@ -14,7 +14,9 @@ import { beingAdjustedWhere } from './structure-generation-run'
 
 type RaceDates = EventDates & { priority?: string | null }
 
-const raceDaysOf = (event: RaceDates | null) => (event && isRacing(event) ? eventDays(event) : [])
+/** Deleted sessions don't come back, so a camp or a mistyped end must not clear whole months. */
+const raceDaysOf = (event: RaceDates | null) =>
+  event && isRacing(event) && eventDayCount(event) <= MAX_STAGE_RACE_DAYS ? eventDays(event) : []
 
 /**
  * Deletes the open generated sessions on the days that became race days with a change of an event:
