@@ -74,7 +74,7 @@
   "pmc_form": "Estado de forma",
   "pmc_form_description": "El balance de estrés de entrenamiento (TSB) representa tu disposición para rendir. Es la diferencia entre tu forma física a largo plazo y tu fatiga a corto plazo.",
   "pmc_form_formula": "Estado de forma (TSB) = CTL - ATL del mismo día",
-  "pmc_form_tip": "El rango de forma «óptimo» para competir suele estar entre +5 y +25. Un TSB muy negativo (menor que -20) indica mucha fatiga y necesidad de recuperar.",
+  "pmc_form_tip": "Para competir suele ser mejor entre +5 y +25, salvo tras un parón largo. Por debajo de -25 indica mucha fatiga y necesidad de recuperar.",
   "pmc_load_error": "No se pudieron cargar las métricas de rendimiento",
   "pmc_modal_tip": "Consejo",
   "pmc_modal_formula": "Método de cálculo",

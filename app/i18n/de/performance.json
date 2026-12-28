@@ -74,7 +74,7 @@
   "pmc_form": "Form",
   "pmc_form_description": "Die Training Stress Balance (TSB) steht für deine Leistungsbereitschaft. Sie ist die Differenz zwischen langfristiger Fitness und kurzfristiger Ermüdung.",
   "pmc_form_formula": "Form (TSB) = CTL - ATL desselben Tages",
-  "pmc_form_tip": "Der „optimale“ Formbereich für Wettkämpfe liegt meist zwischen +5 und +25. Ein stark negativer TSB (unter -20) zeigt hohe Ermüdung und Erholungsbedarf an.",
+  "pmc_form_tip": "Für Wettkämpfe sind meist +5 bis +25 am besten, außer nach einer langen Pause. Unter -25 bedeutet hohe Ermüdung und Erholungsbedarf.",
   "pmc_load_error": "Leistungskennzahlen konnten nicht geladen werden",
   "pmc_modal_tip": "Tipp",
   "pmc_modal_formula": "Berechnung",

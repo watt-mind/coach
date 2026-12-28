@@ -74,7 +74,7 @@
   "pmc_form": "Form",
   "pmc_form_description": "Training Stress Balance (TSB) represents your readiness to perform. It is the difference between your long-term fitness and short-term fatigue.",
   "pmc_form_formula": "Form (TSB) = CTL - ATL of the same day",
-  "pmc_form_tip": "An \"Optimal\" form range for racing is usually between +5 and +25. A very negative TSB (below -20) indicates high fatigue and a need for recovery.",
+  "pmc_form_tip": "Between +5 and +25 is usually best for racing, unless it comes from a long break. Below -25 means high fatigue and a need for recovery.",
   "pmc_load_error": "Failed to load performance metrics",
   "pmc_modal_tip": "Tip",
   "pmc_modal_formula": "Calculation method",

@@ -1,4 +1,5 @@
 import type { Prisma, Workout } from '@prisma/client'
+import { isPlanLeg } from '../../shared/multisport'
 import { discardPlanAdherence } from './outdated-adherence'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -22,6 +23,8 @@ interface MovedPlan {
   autoLinkDisabledAt: string | null
   /** The planned workout that the moved one took the place of. */
   displacedPlanId?: string
+  /** The record of that one, where a merge had moved it here as well. */
+  displaced?: MovedPlan
 }
 interface MergeRecord {
   load?: MovedLoad
@@ -72,6 +75,7 @@ export function mergeRecord(
   }
   if (plan && update.plannedWorkoutId) {
     const earlier = readRecord(plan).plan
+    const own = readRecord(receiver).plan
     record.plan = {
       from: earlier?.planId === update.plannedWorkoutId ? earlier!.from : plan.id,
       planId: update.plannedWorkoutId,
@@ -82,7 +86,8 @@ export function mergeRecord(
         : null,
       ...(receiver.plannedWorkoutId &&
         receiver.plannedWorkoutId !== update.plannedWorkoutId && {
-          displacedPlanId: receiver.plannedWorkoutId
+          displacedPlanId: receiver.plannedWorkoutId,
+          ...(own?.planId === receiver.plannedWorkoutId && { displaced: own })
         })
     }
   }
@@ -90,23 +95,24 @@ export function mergeRecord(
   return { customMetrics: withRecord(receiver, record) }
 }
 
-/** The plan, unless it is deleted or another activity has taken it since. */
-async function findFreePlan(
+/** Whether the plan still exists and no other activity has taken it since. */
+async function isFreePlan(
   tx: Prisma.TransactionClient,
   userId: string,
   planId: string,
-  workoutId: string
+  workout: Pick<Workout, 'id' | 'type'>
 ) {
   const plan = await tx.plannedWorkout.findFirst({
     where: { id: planId, userId },
-    select: { id: true }
+    select: { type: true, title: true }
   })
-  if (!plan) return null
-  const taken = await tx.workout.findFirst({
-    where: { userId, plannedWorkoutId: planId, isDuplicate: false, id: { not: workoutId } },
-    select: { id: true }
+  if (!plan) return false
+  const others = await tx.workout.findMany({
+    where: { userId, plannedWorkoutId: planId, isDuplicate: false, id: { not: workout.id } },
+    select: { type: true }
   })
-  return taken ? null : planId
+  // The legs of a triathlon share their plan
+  return others.length === 0 || [workout, ...others].every(({ type }) => isPlanLeg(plan, type))
 }
 
 /**
@@ -149,18 +155,31 @@ export async function returnMovedValues(
       isManualPlan(fields) === plan!.manual &&
       rows.some((other) => other.id === plan!.from && other.plannedWorkoutId === plan!.planId)
     let displacedPlanId: string | null = null
-    if (isPlanReturned && plan!.displacedPlanId) {
-      displacedPlanId = await findFreePlan(tx, userId, plan!.displacedPlanId, row.id)
-    }
+    let displaced: MovedPlan | undefined
     if (isPlanReturned) {
+      // The last merge goes first: what it displaced can itself belong to a copy that is parted
+      let undone = plan!
+      displaced = undone.displaced
+      while (
+        displaced &&
+        (isParted(row, displaced.from) || !(await isFreePlan(tx, userId, displaced.planId, row)))
+      ) {
+        undone = displaced
+        displaced = undone.displaced
+      }
+      const planId = undone.displacedPlanId
+      if (planId && (displaced || (await isFreePlan(tx, userId, planId, row)))) {
+        displacedPlanId = planId
+      }
       fields = fields.filter((field) => field !== 'plannedWorkoutId')
-      if (plan!.wasManual) fields.push('plannedWorkoutId')
+      // A mark without its plan would make the next plan look chosen by hand
+      if (undone.wasManual && (displacedPlanId || !planId)) fields.push('plannedWorkoutId')
       Object.assign(data, {
         plannedWorkoutId: displacedPlanId,
         manuallyEditedFields: fields,
         autoLinkDisabledAt:
           row.autoLinkDisabledAt ??
-          (plan!.autoLinkDisabledAt ? new Date(plan!.autoLinkDisabledAt) : null)
+          (undone.autoLinkDisabledAt ? new Date(undone.autoLinkDisabledAt) : null)
       })
     }
 
@@ -170,7 +189,7 @@ export async function returnMovedValues(
         ...data,
         customMetrics: withRecord(row, {
           load: isLoadParted ? undefined : load,
-          plan: isPlanParted ? undefined : plan
+          plan: isPlanParted ? displaced : plan
         })
       }
     })

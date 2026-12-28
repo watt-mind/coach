@@ -74,7 +74,7 @@
   "pmc_form": "Forma",
   "pmc_form_description": "Il Training Stress Balance (TSB) rappresenta quanto sei pronto a rendere. È la differenza tra fitness a lungo termine e fatica a breve termine.",
   "pmc_form_formula": "Forma (TSB) = CTL - ATL dello stesso giorno",
-  "pmc_form_tip": "L'intervallo di forma \"ottimale\" per gareggiare è di solito tra +5 e +25. Un TSB molto negativo (sotto -20) indica molta fatica e bisogno di recupero.",
+  "pmc_form_tip": "Per gareggiare di solito è meglio tra +5 e +25, tranne dopo una lunga pausa. Sotto -25 indica molta fatica e bisogno di recupero.",
   "pmc_load_error": "Impossibile caricare le metriche di prestazione",
   "pmc_modal_tip": "Suggerimento",
   "pmc_modal_formula": "Metodo di calcolo",

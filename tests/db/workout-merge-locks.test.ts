@@ -541,4 +541,83 @@ describe('separating a workout that was promoted after a merge (CW-1535)', () =>
     expect([await linkOf(a), await linkOf(b)]).toEqual([p, q])
     expect(await plans()).toEqual({ [p]: 'COMPLETED', [q]: 'COMPLETED' })
   })
+
+  const [c, r] = ['c', 'r'].map((name) => `merge-locks-${name}`) as [string, string]
+  /** A third recording with a plan chosen by hand, which b then takes over as well. */
+  const takeOverThird = async () => {
+    const [plan, workout] = await Promise.all([
+      prisma.plannedWorkout.findUniqueOrThrow({ where: { id: q } }),
+      prisma.workout.findUniqueOrThrow({ where: { id: b } })
+    ])
+    const { lastSyncedAt: _, ...rest } = plan as any
+    await prisma.plannedWorkout.create({
+      data: { ...withoutNulls(rest), id: r, externalId: r, title: r }
+    })
+    await prisma.workout.create({
+      data: { ...withoutNulls(workout), id: c, externalId: c, title: c, plannedWorkoutId: r } as any
+    })
+    await merge(a, b)
+    await promoteHandler(event(b))
+    await merge(c, b)
+    await promoteHandler(event(b))
+    expect(await linkOf(b)).toBe(r)
+  }
+  const withoutNulls = (row: object) =>
+    Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as any
+
+  it.each([
+    ['the last one first', [c, a]],
+    ['the first one first', [a, c]]
+  ])('gives the own plan back after two take-overs, %s', async (_, order) => {
+    await takeOverThird()
+    for (const id of order) await separateHandler(event(id))
+
+    expect([await linkOf(a), await linkOf(b), await linkOf(c)]).toEqual([p, q, r])
+  })
+
+  it('leaves no manual mark when the own plan was deleted', async () => {
+    await merge(a, b)
+    await promoteHandler(event(b))
+    await prisma.plannedWorkout.delete({ where: { id: q } })
+    await separateHandler(event(a))
+
+    const row = await prisma.workout.findUniqueOrThrow({ where: { id: b } })
+    expect(row.plannedWorkoutId).toBeNull()
+    expect(row.manuallyEditedFields).not.toContain('plannedWorkoutId')
+  })
+
+  it('leaves the own plan with the recording that took it since', async () => {
+    await merge(a, b)
+    await promoteHandler(event(b))
+    const workout = await prisma.workout.findUniqueOrThrow({ where: { id: a } })
+    await prisma.workout.create({
+      data: {
+        ...withoutNulls(workout),
+        id: c,
+        externalId: c,
+        isDuplicate: false,
+        duplicateOf: null,
+        plannedWorkoutId: q
+      } as any
+    })
+    await separateHandler(event(a))
+    expect(await linkOf(b)).toBeNull()
+
+    // Legs of a triathlon share their plan
+    await prisma.workout.updateMany({ where: { id: c }, data: { type: 'Run' } })
+    await prisma.workout.update({
+      where: { id: b },
+      data: { plannedWorkoutId: q, separatedFromIds: [] }
+    })
+    await prisma.plannedWorkout.update({ where: { id: q }, data: { type: 'Triathlon' } })
+    await merge(a, b)
+    await prisma.workout.update({
+      where: { id: b },
+      data: { manuallyEditedFields: [], separatedFromIds: [] }
+    })
+    await promoteHandler(event(b))
+    expect(await linkOf(b)).toBe(p)
+    await separateHandler(event(a))
+    expect(await linkOf(b)).toBe(q)
+  })
 })

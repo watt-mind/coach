@@ -165,7 +165,7 @@
   "page_commute": "Ingázás",
   "page_cancel": "Mégse",
   "page_merge_title": "Egyesíted az edzéseket?",
-  "page_merge_description": "A duplikátumot később újra leválaszthatod.",
+  "page_merge_description": "A duplikátumot később leválaszthatod.",
   "page_merge_confirm": "Beolvasztod a(z) „{source}” edzést ebbe: „{target}”?",
   "page_merge_note": "Az első edzés duplikátumként lesz megjelölve, a céledzés marad az elsődleges változat. A javított terhelés vagy a tervezett edzéshez való kapcsolás átkerülhet a megtartott edzésre.",
   "page_merge_submit": "Egyesítés",

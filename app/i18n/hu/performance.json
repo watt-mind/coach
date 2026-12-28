@@ -74,7 +74,7 @@
   "pmc_form": "Forma",
   "pmc_form_description": "Az edzésstressz-egyensúly (TSB) azt mutatja, mennyire állsz készen a teljesítményre: a hosszú távú fittség és a rövid távú fáradtság különbsége.",
   "pmc_form_formula": "Forma (TSB) = ugyanazon nap CTL – ATL értéke",
-  "pmc_form_tip": "Versenyhez az „optimális” formatartomány általában +5 és +25 között van. Az erősen negatív TSB (-20 alatt) nagy fáradtságot és regenerációs igényt jelez.",
+  "pmc_form_tip": "Versenyhez általában a +5 és +25 közötti érték a legjobb, kivéve hosszú kihagyás után. A -25 alatti érték nagy fáradtságot és regenerációs igényt jelez.",
   "pmc_load_error": "Nem sikerült betölteni a teljesítménymutatókat",
   "pmc_modal_tip": "Tipp",
   "pmc_modal_formula": "Számítási mód",

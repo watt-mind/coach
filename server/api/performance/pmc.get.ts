@@ -1,10 +1,11 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
-import type { PMCMetrics } from '../../utils/training-stress'
+import type { Loads, PMCMetrics } from '../../utils/training-stress'
 import {
   addDays,
   calculatePMCForDateRange,
+  FIRST_DAY_LOAD_RATIO,
   getInitialPMCValues,
   getCurrentFitnessSummary,
   getFormStatus,
@@ -185,7 +186,12 @@ export default defineEventHandler(async (event) => {
   const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + tssOf(m), 0)
   const metrics = allDays.filter((m) => m.date >= startDate)
   // The change of the period is measured from here: the first day already holds its own training.
-  const before = allDays.findLast((m) => m.date < startDate) ?? initialValues
+  let before: Loads = allDays.findLast((m) => m.date < startDate) ?? initialValues
+  const first = metrics[0]
+  if (first && before.ctl === 0 && first.atl < FIRST_DAY_LOAD_RATIO * first.ctl) {
+    // The provider knows training from before our data, so its first loads are no gain of that day.
+    before = { ctl: first.ctl, atl: first.atl }
+  }
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
   const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())

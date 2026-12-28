@@ -276,6 +276,31 @@ describe('separating what a merge moved', () => {
     expect(row('b')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
   })
 
+  it('leaves a planned workout open that goes back to a hidden copy', async () => {
+    const movedByMerge = {
+      plan: {
+        from: 'b',
+        planId: 'plan-1',
+        manual: false,
+        wasManual: false,
+        autoLinkDisabledAt: null
+      }
+    }
+    Object.assign(row('a'), {
+      plannedWorkoutId: 'plan-1',
+      isDuplicate: true,
+      duplicateOf: 'c',
+      customMetrics: { movedByMerge }
+    })
+    Object.assign(row('b'), { isDuplicate: true, duplicateOf: 'c' })
+    db.workouts.push({ ...copy('c', 'whoop'), plannedWorkoutId: 'plan-2' })
+
+    await separate('a')
+
+    expect(row('a')).toMatchObject({ isDuplicate: false, plannedWorkoutId: null })
+    expect(db.plans).toEqual({})
+  })
+
   it('gives back a planned workout that a promotion moved', async () => {
     Object.assign(row('a'), { plannedWorkoutId: 'plan-1' })
     Object.assign(row('b'), { plannedWorkoutId: null, isDuplicate: true, duplicateOf: 'a' })

@@ -74,7 +74,7 @@
   "pmc_form": "Forme",
   "pmc_form_description": "La balance de stress d'entraînement (TSB) représente votre capacité à performer. C'est la différence entre votre condition à long terme et votre fatigue à court terme.",
   "pmc_form_formula": "Forme (TSB) = CTL - ATL du même jour",
-  "pmc_form_tip": "La plage de forme « optimale » en compétition se situe généralement entre +5 et +25. Un TSB très négatif (sous -20) indique une grande fatigue et un besoin de récupération.",
+  "pmc_form_tip": "Pour la compétition, l'idéal se situe généralement entre +5 et +25, sauf après une longue coupure. Sous -25, la fatigue est élevée et il faut récupérer.",
   "pmc_load_error": "Impossible de charger les indicateurs de performance",
   "pmc_modal_tip": "Conseil",
   "pmc_modal_formula": "Méthode de calcul",

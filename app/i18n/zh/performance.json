@@ -74,7 +74,7 @@
   "pmc_form": "状态",
   "pmc_form_description": "训练压力平衡（TSB）代表你的竞技准备度，是长期体能与短期疲劳之差。",
   "pmc_form_formula": "状态（TSB）= 同一天的 CTL - ATL",
-  "pmc_form_tip": "比赛的“最佳”状态区间通常为 +5 至 +25。TSB 为很大的负值（低于-20）表示疲劳高、需要恢复。",
+  "pmc_form_tip": "比赛时通常以 +5 至 +25 为佳，长时间停训后除外。低于 -25 表示疲劳高、需要恢复。",
   "pmc_load_error": "无法加载表现指标",
   "pmc_modal_tip": "提示",
   "pmc_modal_formula": "计算方法",

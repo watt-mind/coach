@@ -74,7 +74,7 @@
   "pmc_form": "Vorm",
   "pmc_form_description": "Training Stress Balance (TSB) geeft aan hoe klaar je bent om te presteren. Het is het verschil tussen je fitheid op lange termijn en je vermoeidheid op korte termijn.",
   "pmc_form_formula": "Vorm (TSB) = CTL - ATL van dezelfde dag",
-  "pmc_form_tip": "Het ‘optimale’ vormbereik voor wedstrijden ligt meestal tussen +5 en +25. Een sterk negatieve TSB (onder -20) wijst op hoge vermoeidheid en behoefte aan herstel.",
+  "pmc_form_tip": "Voor wedstrijden is +5 tot +25 meestal het best, behalve na een lange pauze. Onder -25 wijst op hoge vermoeidheid en behoefte aan herstel.",
   "pmc_load_error": "Prestatiewaarden konden niet worden geladen",
   "pmc_modal_tip": "Tip",
   "pmc_modal_formula": "Berekening",
