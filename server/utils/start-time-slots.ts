@@ -212,7 +212,7 @@ export function createStartTimePicker(options: {
       const slots = slotIntervals(
         options.availability.find((day) => day.dayOfWeek === date.getUTCDay())?.slots
       )
-      const minutes = Math.ceil((durationSec || 0) / 60)
+      const minutes = Math.max(1, Math.ceil((durationSec || 0) / 60))
       const timeOfDay = TIMES_OF_DAY[requestedTimeOfDay ?? '']
       const candidates = timeOfDay
         ? slotsAtTimeOfDay(slots, timeOfDay, options.defaultStartTime, minutes)

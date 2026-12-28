@@ -89,6 +89,11 @@ describe('start times from availability (CW-1381)', () => {
     expect(pick(date, 'Gym', 3600)).toBe('08:00')
   })
 
+  it('leaves a free minute for a workout without a duration', () => {
+    const pick = picker([], '18:00', [{ date, startTime: '18:00', durationSec: 3600 }])
+    expect(pick(date, 'Run', null)).toBe('17:59')
+  })
+
   it('reserves the final partial minute of a structured workout', () => {
     const pick = picker([slot('07:00', 150)], '07:00', [
       { date, startTime: '07:00', durationSec: 3615 }
