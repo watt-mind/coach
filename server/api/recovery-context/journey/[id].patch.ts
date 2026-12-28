@@ -11,22 +11,24 @@ import {
   refreshFuelingAfterSymptom
 } from '../../../utils/services/journeyService'
 
-const bodySchema = z.object({
-  timestamp: z.string().datetime(),
-  eventType: z.enum(['SYMPTOM', 'WELLNESS_CHECK', 'RECOVERY_NOTE']),
-  category: z.enum([
-    'GI_DISTRESS',
-    'MUSCLE_PAIN',
-    'FATIGUE',
-    'SLEEP',
-    'MOOD',
-    'CRAMPING',
-    'DIZZINESS',
-    'HUNGER'
-  ]),
-  severity: z.number().int().min(1).max(10),
-  description: z.string().trim().max(500).nullable().optional()
-})
+const bodySchema = z
+  .object({
+    timestamp: z.string().datetime(),
+    eventType: z.enum(['SYMPTOM', 'WELLNESS_CHECK', 'RECOVERY_NOTE']),
+    category: z.enum([
+      'GI_DISTRESS',
+      'MUSCLE_PAIN',
+      'FATIGUE',
+      'SLEEP',
+      'MOOD',
+      'CRAMPING',
+      'DIZZINESS',
+      'HUNGER'
+    ]),
+    severity: z.number().int().min(1).max(10),
+    description: z.string().trim().max(500).nullable().optional()
+  })
+  .partial()
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
@@ -36,8 +38,6 @@ export default defineEventHandler(async (event) => {
   if (!id) {
     throw createError({ statusCode: 400, message: 'Missing journey event id' })
   }
-
-  const timestamp = new Date(body.timestamp)
 
   for (let attempt = 0; attempt < JOURNEY_EVENT_EDIT_ATTEMPTS; attempt += 1) {
     const existing = await prisma.athleteJourneyEvent.findUnique({
@@ -52,16 +52,17 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 403, message: 'Forbidden' })
     }
 
-    await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
+    const timestamp = body.timestamp ? new Date(body.timestamp) : existing.timestamp
+    if (body.timestamp) await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
 
     const explained = await reexplainedFields(user.id, existing, {
       timestamp,
-      category: body.category,
-      eventType: body.eventType
+      category: body.category ?? existing.category,
+      eventType: body.eventType ?? existing.eventType
     })
 
     const updated = await updateJourneyEventAsRead(existing, {
-      timestamp,
+      timestamp: body.timestamp ? timestamp : undefined,
       eventType: body.eventType,
       category: body.category,
       severity: body.severity,
