@@ -61,7 +61,10 @@ deduplicateCommand
 
       const since = options.allHistory && dryRun ? undefined : compareAgainSince()
       const groups = await groupByRecording(prisma, workouts, (all) =>
-        deduplicationService.findDuplicateGroups(all, { compareAgainSince: since })
+        deduplicationService.findDuplicateGroups(all, {
+          compareAgainSince: since,
+          leaveSettled: true
+        })
       )
       console.log(`Found ${groups.length} duplicate groups`)
 
