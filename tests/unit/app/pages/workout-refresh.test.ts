@@ -4,6 +4,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import WorkoutTable from '../../../../app/components/workouts/WorkoutTable.vue'
 import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
 
 const { toast, navigate, listeners } = vi.hoisted(() => ({
@@ -252,4 +253,31 @@ it('keeps the delete confirmation open on a rejected activity deletion', async (
   await page.deleteWorkout()
   expect(page.isDeleteModalOpen).toBe(true)
   expect(page.deleting).toBe(false)
+})
+
+it.each(['table', 'detail'])('reuses the library creation id on a %s retry', async (view) => {
+  const page =
+    view === 'detail'
+      ? await open(() => ride())
+      : ((
+          await mountSuspended(WorkoutTable, {
+            shallow: true,
+            props: {
+              workouts: [],
+              loading: false,
+              currentPage: 1,
+              totalWorkouts: 0
+            }
+          })
+        ).vm as any)
+  const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  vi.stubGlobal('$fetch', send)
+  await page.saveToLibrary(ride())
+  await page.saveToLibrary(ride())
+  await page.saveToLibrary(ride())
+  const ids = send.mock.calls.map(([, options]) => options.body.creationId)
+  expect(ids).toHaveLength(3)
+  expect(ids[0]).toEqual(expect.any(String))
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[2]).not.toBe(ids[0])
 })
