@@ -140,6 +140,15 @@ describe('POST /api/analytics/dashboards', () => {
     ])
   })
 
+  it('keeps an edited pin once on retry and allows another instance of the same chart', async () => {
+    const edited = { id: 'pmc', instanceId: 'original', name: 'Edited' }
+    mocks.findFirst.mockResolvedValue({ id, layout: [edited] })
+    const another = { id: 'pmc', instanceId: 'second' }
+    mocks.body.mockResolvedValue({ id, addWidgets: [{ ...edited, name: 'Old' }, another] })
+    const saved = await handler({})
+    expect(saved.layout.slice(1)).toEqual([edited, another])
+  })
+
   it('does not create a dashboard without a name', async () => {
     mocks.body.mockResolvedValue({ layout: [] })
 
