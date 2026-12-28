@@ -918,6 +918,17 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.generate.mock.calls[0]![0]).toContain(expected)
   })
 
+  it('counts missing estimates when saving the load of a week without a target', async () => {
+    const answer = await mocks.generate()
+    delete answer.weeks[0].workouts[1].tssEstimate
+    answer.weeks[1].workouts[1].tssEstimate = 0
+    mocks.generate.mockClear()
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    expect(mocks.tx.trainingWeek.create.mock.calls.map(([{ data }]) => data.tssTarget)).toEqual([
+      90, 40
+    ])
+  })
+
   it('keeps a week target of zero', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].tssTarget = 0

@@ -77,6 +77,7 @@ import {
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
   staysOverLoaded,
+  weekScheduledTss,
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
@@ -1310,8 +1311,7 @@ Return valid JSON matching the schema provided.`
               tssTarget:
                 (originalWeek && ownTssTarget(originalWeek)) ??
                 originalWeek?.tssTarget ??
-                weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ??
-                0,
+                (weekData ? weekScheduledTss(weekData, currentTargets[i]!) : 0),
               isRecovery:
                 originalWeek?.isRecovery ?? (focusKey === 'RECOVERY' || focusKey === 'TAPER')
             }
