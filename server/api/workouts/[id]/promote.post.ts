@@ -3,7 +3,7 @@ import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { promotedPlan } from '../../../utils/duplicate-promotion'
-import { mergeRecord, releaseTakenPlan } from '../../../utils/merge-record'
+import { findOwnEntries, mergeRecord, releaseTakenPlan } from '../../../utils/merge-record'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import {
   completeLinkedPlan,
@@ -117,9 +117,15 @@ export default defineEventHandler(async (event) => {
       )
       const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
       const isPlanTaken = link.plannedWorkoutId !== workoutToPromote.plannedWorkoutId
-      const record = isPlanTaken
-        ? mergeRecord(workoutToPromote, link, { plan: oldPrimaryWorkout })
-        : {}
+      const ownEntries = findOwnEntries(
+        workoutToPromote,
+        [oldPrimaryWorkout],
+        link.manuallyEditedFields ?? workoutToPromote.manuallyEditedFields
+      )
+      const record = mergeRecord(workoutToPromote, link, {
+        plan: isPlanTaken ? oldPrimaryWorkout : undefined,
+        entries: ownEntries.donors
+      })
 
       await tx.workout.update({
         where: { id },
@@ -127,6 +133,7 @@ export default defineEventHandler(async (event) => {
           isDuplicate: false,
           duplicateOf: null,
           ...link,
+          ...ownEntries.data,
           ...record
         }
       })
@@ -141,6 +148,7 @@ export default defineEventHandler(async (event) => {
         await discardPlanAdherence(id, tx)
         await workoutRepository.markAnalysisOutdated(id, undefined, tx)
       }
+      if (ownEntries.isAnalyzed) await workoutRepository.markAnalysisOutdated(id, undefined, tx)
       return {
         workoutToPromote,
         oldPrimaryWorkout,

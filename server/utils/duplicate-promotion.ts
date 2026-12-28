@@ -1,6 +1,7 @@
 import type { Prisma, Workout } from '@prisma/client'
+import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
-import { handOverOrigin, mergeRecord, releaseTakenPlan } from './merge-record'
+import { findOwnEntries, handOverOrigin, mergeRecord, releaseTakenPlan } from './merge-record'
 import { withdrawDetectedThresholds } from './detected-thresholds'
 import { completeLinkedPlan } from './planned-workout-linking'
 import {
@@ -35,10 +36,12 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
 function survivingEdits(copy: Workout, original: Workout) {
   const load = findCorrectedLoad(copy, [original])
   const fields = load?.manuallyEditedFields ?? copy.manuallyEditedFields ?? []
+  const { data: entries, donors, isAnalyzed } = findOwnEntries(copy, [original])
   const keys = [...EDITABLE_FIELDS, 'rpe', 'feel'] as const
   const edits: Partial<Pick<Workout, (typeof keys)[number] | 'averageSpeed' | 'sessionRpe'>> = {}
   for (const key of keys) {
-    if (fields.includes(key) || !original.manuallyEditedFields?.includes(key)) continue
+    if (!(key in donors) && fields.includes(key)) continue
+    if (!original.manuallyEditedFields?.includes(key)) continue
     if (original[key] !== undefined) Object.assign(edits, { [key]: original[key] })
   }
   let seconds = edits.durationSec ?? copy.durationSec
@@ -60,9 +63,11 @@ function survivingEdits(copy: Workout, original: Workout) {
   const changed = Boolean(load) || inherited.some((key) => key !== 'title' && key !== 'description')
   const data =
     load || inherited.length
-      ? { ...edits, ...load, manuallyEditedFields: [...fields, ...inherited] }
+      ? { ...edits, ...load, manuallyEditedFields: [...new Set([...fields, ...inherited])] }
       : {}
-  return { data, changed, hasLoad: Boolean(load) }
+  const { notes, notesUpdatedAt } = entries
+  if (donors.notes) Object.assign(data, { notes, notesUpdatedAt })
+  return { data, changed, hasLoad: Boolean(load), donors, isAnalyzed }
 }
 
 /**
@@ -173,13 +178,14 @@ export async function promoteBestDuplicate(
     ranked.map((copy) => copy.id)
   )
   Object.assign(survivor, await releaseTakenPlan(tx, userId, survivor, [workout.id]))
-  const { data: edits, changed, hasLoad } = survivingEdits(survivor, workout)
+  const { data: edits, changed, hasLoad, donors, isAnalyzed } = survivingEdits(survivor, workout)
   const link = promotedPlan({ ...survivor, ...edits }, workout)
   const written = { ...edits, ...link }
   // The deleted workout can have got these from another copy, which can still be separated
   const record = mergeRecord(survivor, written, {
     load: hasLoad ? workout : undefined,
-    plan: link.plannedWorkoutId !== survivor.plannedWorkoutId ? workout : undefined
+    plan: link.plannedWorkoutId !== survivor.plannedWorkoutId ? workout : undefined,
+    entries: donors
   })
   if (changed) await discardResultsWithoutRecording(tx, [survivor.id])
   await tx.workout.update({
@@ -191,6 +197,7 @@ export async function promoteBestDuplicate(
       ...record
     }
   })
+  if (isAnalyzed) await workoutRepository.markAnalysisOutdated(survivor.id, undefined, tx)
   await completeLinkedPlan(tx, link.plannedWorkoutId)
   await tx.workout.updateMany({
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },

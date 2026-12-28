@@ -31,6 +31,13 @@ export async function findDuplicateGroup(
         tss: true,
         tssEstimate: true,
         trainingLoad: true,
+        title: true,
+        description: true,
+        rpe: true,
+        sessionRpe: true,
+        feel: true,
+        notes: true,
+        notesUpdatedAt: true,
         manuallyEditedFields: true,
         customMetrics: true
       }

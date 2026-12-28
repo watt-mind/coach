@@ -1131,7 +1131,8 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
       update: workoutUpdate,
       // Another visible workout still completes the plan.
       count: vi.fn(async () => 1),
-      findUnique: vi.fn(async (_args: any) => null as any)
+      findUnique: vi.fn(async (_args: any) => null as any),
+      findUniqueOrThrow: vi.fn(async ({ where }: any) => ({ id: where.id }))
     }
   }
 
