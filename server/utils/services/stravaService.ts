@@ -189,7 +189,7 @@ export async function runIngestStrava(payload: {
         await new Promise((resolve) => setTimeout(resolve, 500))
       }
 
-      if (await recheck()) {
+      if (!detailedActivity || (await recheck())) {
         workoutsSkipped++
         continue
       }
