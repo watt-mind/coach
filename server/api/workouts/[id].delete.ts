@@ -15,7 +15,7 @@ import {
   refreshReopenedPlanDay
 } from '../../utils/nutrition/refresh-stored-fueling'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -63,21 +63,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Ensure workout belongs to user
-  const workout = await prisma.workout.findFirst({
-    where: {
-      id,
-      userId: userId
-    }
-  })
-
-  if (!workout) {
-    throw createError({
-      statusCode: 404,
-      message: 'Workout not found or access denied'
-    })
-  }
-
   try {
     // For now, we are doing a hard delete.
     // IMPLICATION: If the activity exists on the external provider (Strava, etc.),
@@ -88,7 +73,16 @@ export default defineEventHandler(async (event) => {
     let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     let reopenedPlanId: string | null = null
-    await prisma.$transaction(async (tx) => {
+    const workout = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workout = await tx.workout.findFirst({ where: { id, userId } })
+      if (!workout) {
+        throw createError({
+          statusCode: 404,
+          message: 'Workout not found or access denied'
+        })
+      }
+
       recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
         promotedId = promoted
         promotedDate = shownOn
@@ -110,6 +104,7 @@ export default defineEventHandler(async (event) => {
       if (pbTypes.length > 0 || promotedId) {
         clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
       }
+      return workout
     }, USER_LOCK_TRANSACTION)
 
     if (pbTypes.length > 0 || promotedId) {
@@ -162,6 +157,7 @@ export default defineEventHandler(async (event) => {
 
     return { success: true }
   } catch (error) {
+    if (error instanceof Error && 'statusCode' in error && error.statusCode === 404) throw error
     console.error('Error deleting workout:', error)
     throw createError({
       statusCode: 500,

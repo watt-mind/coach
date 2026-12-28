@@ -519,24 +519,25 @@ export async function runGenerateAthleteProfile(
 
   // Before the quota: a restarted job may have finished its report already, or has to give back what
   // the attempt that died took.
-  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+  const attempt = await startReportAttempt(reportId, context)
+  if (!attempt) return SUPERSEDED_RUN_RESULT
 
-  // Check Quota
   try {
-    await checkQuota(userId, 'athlete_profile_generation')
-  } catch (quotaError: any) {
-    if (quotaError.statusCode === 429) {
-      logger.warn('Athlete profile generation quota exceeded', { userId, reportId })
-      await prisma.report.update({
-        where: { id: reportId },
-        data: { status: 'FAILED' } // We could add a statusReason field later
-      })
-      return { success: false, reason: 'QUOTA_EXCEEDED' }
+    // Check Quota
+    try {
+      await checkQuota(userId, 'athlete_profile_generation')
+    } catch (quotaError: any) {
+      if (quotaError.statusCode === 429) {
+        logger.warn('Athlete profile generation quota exceeded', { userId, reportId })
+        await prisma.report.update({
+          where: attempt.where,
+          data: { status: 'FAILED' } // We could add a statusReason field later
+        })
+        return { success: false, reason: 'QUOTA_EXCEEDED' }
+      }
+      throw quotaError
     }
-    throw quotaError
-  }
 
-  try {
     const aiSettings = await getUserAiSettings(userId)
     const timezone = await getUserTimezone(userId)
     const now = new Date() // Current system time for "now" queries if needed, but better to use range end
@@ -1027,6 +1028,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
+        onUsageLogged: attempt.onUsageLogged,
         entityId: reportId,
         // Two of these must fit in the task's 600s limit.
         timeoutMs: ATHLETE_PROFILE_AI_TIMEOUT_MS
@@ -1059,7 +1061,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
       // Update the report with profile data
       await tx.report.update({
-        where: { id: reportId },
+        where: attempt.where,
         data: {
           status: 'COMPLETED',
           type: 'ATHLETE_PROFILE',
@@ -1139,9 +1141,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       userId
     }
   } catch (error) {
+    if (!(await failReportAttempt(reportId, error, context, attempt))) return SUPERSEDED_RUN_RESULT
     logger.error('Error generating athlete profile', { error })
-
-    await failReportAttempt(reportId, error, context)
 
     throw error
   }

@@ -1,8 +1,9 @@
+import { writeSyncStatus, integrationDisconnectedResult } from '../integration-sync-status'
 import { withStravaOverlaps } from '../repositories/workoutOverlapRepository'
 import { prisma } from '../db'
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { USER_LOCK_TRANSACTION } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
@@ -111,16 +112,13 @@ export async function runIngestStrava(payload: {
   })
 
   if (!integration) {
-    throw new Error('Strava integration not found for user')
+    return integrationDisconnectedResult('Strava', payload)
   }
 
-  await prisma.integration.update({
-    where: { id: integration.id },
-    data: { syncStatus: 'SYNCING' }
-  })
+  if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' })))
+    return integrationDisconnectedResult('Strava', payload)
 
   let syncSucceeded = false
-  let syncErrorMessage: string | null = null
 
   try {
     const settings = (integration.settings as Record<string, any> | null) || {}
@@ -145,7 +143,7 @@ export async function runIngestStrava(payload: {
     })
 
     if (!updatedIntegration) {
-      throw new Error('Integration not found after activities fetch')
+      return integrationDisconnectedResult('Strava', payload)
     }
 
     let workoutsUpserted = 0
@@ -282,17 +280,23 @@ export async function runIngestStrava(payload: {
       endDate
     }
   } catch (error) {
-    syncErrorMessage = error instanceof Error ? error.message : 'Unknown error'
+    const recorded = await writeSyncStatus(
+      integration.id,
+      {
+        syncStatus: 'FAILED',
+        errorMessage: error instanceof Error ? error.message : 'Unknown error'
+      },
+      { ingestionFailed: true }
+    )
+    if (!recorded) return integrationDisconnectedResult('Strava', payload)
     throw error
   } finally {
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: {
-        syncStatus: syncSucceeded ? 'SUCCESS' : 'FAILED',
-        lastSyncAt: syncSucceeded ? new Date() : undefined,
-        errorMessage: syncSucceeded ? null : syncErrorMessage
-      }
-    })
+    if (syncSucceeded)
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
+      })
   }
 }
 
@@ -379,6 +383,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       let clearedMarker: ClearedBackfillMarker | undefined
       let changedDays: Date[] = []
       const result = await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
         const workout = await tx.workout.findUnique({
           where: {
             userId_source_externalId: {

@@ -1780,11 +1780,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
                 weekStartDate: { lte: calendarEnd },
                 weekEndDate: { gte: calendarStart }
               },
-          select: { planJson: true }
+          select: { id: true, planJson: true, totalTSS: true, workoutCount: true }
         })
-        const isNewer = ({ planJson }: { planJson: unknown }) =>
-          ((planJson as { requestedAt?: string } | null)?.requestedAt ?? '') > payload.requestedAt!
-        if (savedPlans.some(isNewer)) return SUPERSEDED_RESULT
+        const requestedAt = ({ planJson }: { planJson: unknown }) =>
+          (planJson as { requestedAt?: string } | null)?.requestedAt ?? ''
+        if (savedPlans.some((plan) => requestedAt(plan) > payload.requestedAt!))
+          return SUPERSEDED_RESULT
+        // Another attempt already committed these sessions. Keep their ids and any later edits.
+        const previous = savedPlans.find((plan) => requestedAt(plan) === payload.requestedAt)
+        if (previous) return { previous }
       }
 
       // The day can have changed while the model answered. What is past by now stays.
@@ -2084,6 +2088,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     totalTSS: weeklyPlan.totalTSS,
     workoutCount: weeklyPlan.workoutCount
   })
+  if (saved.previous) return buildResult(saved.previous)
   if (saved.preview) {
     logger.log('Draft week preview saved', { planId: saved.preview.id })
     return buildResult(saved.preview)

@@ -94,10 +94,11 @@ export async function runWorkoutAnalysis(
 
   logger.log('Starting workout analysis', { workoutId, source })
 
+  let claimed = false
   try {
     // A queued run is claimed before the workout is read: an edit from here on marks the row
     // OUTDATED, and no later write of this run replaces that.
-    const claimed = await workoutRepository.updateAnalysis(
+    claimed = await workoutRepository.updateAnalysis(
       workoutId,
       isRetryAttempt(context)
         ? getStartableAnalysisStatuses(context)
@@ -408,7 +409,7 @@ export async function runWorkoutAnalysis(
     }
   } catch (error) {
     logger.error('Error generating workout analysis', { error })
-    await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context), {
+    await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context, claimed), {
       aiAnalysisStatus: getFailedAttemptStatus(error, context)
     })
     throw error

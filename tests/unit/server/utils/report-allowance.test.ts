@@ -235,7 +235,9 @@ describe('report allowance of a free athlete: one a month', () => {
     const { id } = await request()
     answer(id)
 
-    await expect(startReportAttempt(id, { ...attempt(1), isRestart: true })).resolves.toBe(true)
+    await expect(startReportAttempt(id, { ...attempt(1), isRestart: true })).resolves.toMatchObject(
+      { where: { id, status: 'PROCESSING', updatedAt: expect.any(Date) } }
+    )
 
     expect(state.usage[0].counted).toBe(false)
   })

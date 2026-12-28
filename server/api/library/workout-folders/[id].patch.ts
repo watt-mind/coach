@@ -54,31 +54,24 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (parentId) {
-    const parent = await (prisma as any).workoutTemplateFolder.findFirst({
-      where: { id: parentId, userId: ownerUserId }
-    })
-
-    if (!parent) {
-      throw createError({ statusCode: 404, message: 'Target parent folder not found' })
-    }
-  }
-
   const updated = await prisma.$transaction(async (tx) => {
     const model = tx.workoutTemplateFolder
-    if (parentId === undefined && beforeId === undefined)
-      return model.update({ where: { id: existing.id }, data: { name } })
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
     const current = await model.findFirst({ where: { id, userId: ownerUserId } })
     if (!current) throw createError({ statusCode: 404, message: 'Folder not found' })
+    if (parentId === undefined && beforeId === undefined)
+      return model.update({ where: { id: existing.id }, data: { name } })
     const previousParent = current.parentId
     const nextParentId = parentId === undefined ? previousParent : parentId
     if (parentId) {
-      const allFolders = await (tx as any).workoutTemplateFolder.findMany({
+      const allFolders = await model.findMany({
         where: { userId: ownerUserId },
         select: { id: true, parentId: true }
       })
 
+      if (!allFolders.some((folder) => folder.id === parentId)) {
+        throw createError({ statusCode: 404, message: 'Target parent folder not found' })
+      }
       if (isWorkoutTemplateFolderDescendant(parentId, id, allFolders)) {
         throw createError({
           statusCode: 400,

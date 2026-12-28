@@ -92,7 +92,7 @@ describe('generateCustomReportTask', () => {
     await expect(run()).resolves.toMatchObject({ success: false, reason: 'NO_DATA' })
 
     expect(reportUpdate).toHaveBeenLastCalledWith({
-      where: { id: 'report-1' },
+      where: { id: 'report-1', status: 'PROCESSING', updatedAt: expect.any(Date) },
       data: { status: 'FAILED' }
     })
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
@@ -147,7 +147,7 @@ describe('generateCustomReportTask', () => {
     await expect(run()).rejects.toThrow('Gemini unavailable')
 
     expect(reportUpdate).toHaveBeenLastCalledWith({
-      where: { id: 'report-1', status: { not: 'COMPLETED' } },
+      where: { id: 'report-1', status: 'PROCESSING', updatedAt: expect.any(Date) },
       data: { status: 'FAILED' }
     })
   })
@@ -181,6 +181,7 @@ describe('generateCustomReportTask', () => {
   })
 
   it('aborts at once when the report is gone', async () => {
+    reportFindUnique.mockResolvedValueOnce(null)
     reportUpdate.mockRejectedValue(Object.assign(new Error('no record'), { code: 'P2025' }))
 
     await expect(run(attempt(1))).rejects.toMatchObject({ name: 'AbortTaskRunError' })
