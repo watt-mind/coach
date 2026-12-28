@@ -1,0 +1,64 @@
+import { allowsAutomaticAi } from './ai-consent'
+import { getDecisionLabel } from './daily-recommendation-email'
+import { formatDateUTC, getUserLocalDate } from './date'
+import { prisma } from './db'
+import { findTodaysRecommendationRun } from './recommendation-inputs'
+import { renewRecommendationAfterSync } from './recommendation-renewal'
+
+type Athlete = {
+  id: string
+  timezone: string | null
+  aiAutoAnalyzeReadiness: boolean
+  aiConsentGranted: boolean | null
+}
+
+/**
+ * Whether what the advice was made for has changed so much that it would mislead, such as by an
+ * illness. It is not sent then; a new one is started instead, within the daily limit, and emails
+ * itself. `today` is the athlete's calendar day.
+ */
+export async function withholdMisleadingAdvice(athlete: Athlete, today: Date) {
+  const { isMisleading } = await findTodaysRecommendationRun(athlete.id, today)
+  if (!isMisleading) return false
+  if (athlete.aiAutoAnalyzeReadiness && allowsAutomaticAi(athlete)) {
+    const day = today.toISOString().slice(0, 10)
+    await renewRecommendationAfterSync(athlete.id, athlete.timezone || 'UTC', false, day)
+  }
+  return true
+}
+
+const EVENT_PREFIX = 'DAILY_RECOMMENDATION_'
+
+/**
+ * What a daily recommendation email that waited may still say: the latest advice of its day, or why
+ * nothing is to be sent. Null when its event names no recommendation.
+ */
+export async function findAdviceToSend(athlete: Athlete, eventKey: string) {
+  if (!eventKey?.startsWith(EVENT_PREFIX)) return null
+  const queued = await prisma.activityRecommendation.findFirst({
+    where: { id: eventKey.slice(EVENT_PREFIX.length), userId: athlete.id },
+    select: { date: true }
+  })
+  if (!queued) return null
+  const today = getUserLocalDate(athlete.timezone || 'UTC')
+  if (formatDateUTC(queued.date) !== formatDateUTC(today)) {
+    return { withheld: 'Daily recommendation expired' }
+  }
+  const latest = await prisma.activityRecommendation.findFirst({
+    where: { userId: athlete.id, date: queued.date, status: 'COMPLETED' },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, recommendation: true, reasoning: true, analysisJson: true }
+  })
+  if (!latest) return null
+  if (await withholdMisleadingAdvice(athlete, today)) {
+    return { withheld: 'Daily recommendation is out of date' }
+  }
+  const { guardrails } = (latest.analysisJson ?? {}) as {
+    guardrails?: { targetPlannedWorkout?: unknown }
+  }
+  return {
+    eventKey: `${EVENT_PREFIX}${latest.id}`,
+    decision: getDecisionLabel(latest.recommendation, !!guardrails?.targetPlannedWorkout),
+    reasoning: latest.reasoning
+  }
+}

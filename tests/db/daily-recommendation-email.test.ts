@@ -441,7 +441,7 @@ describe('what the job sends or starts', () => {
     expect(names('send-email')).toEqual([])
   })
 
-  it('still sends advice after a race was added (CW-1451)', async () => {
+  it('does not send advice from before a race was added (CW-1540)', async () => {
     const id = await athlete('entered')
     await logManualRecommendation(id, today)
     await prisma.auditLog.updateMany({
@@ -455,7 +455,7 @@ describe('what the job sends or starts', () => {
 
     await tick()
 
-    expect(names('send-email')).toEqual(['entered'])
+    expect(names('send-email')).toEqual([])
   })
 
   describe('advice made before the plan or the health changed (CW-1503)', () => {
@@ -676,6 +676,161 @@ describe('one email a day', () => {
     await fromSync(id, recommendationId)
 
     const ids = vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.id)
-    expect(ids).toEqual(Array(2).fill(`daily-recommendation:${id}:2026-11-09`))
+    expect(ids).toEqual(
+      Array(2).fill(
+        `daily-recommendation:${id}:2026-11-09:DAILY_RECOMMENDATION_${recommendationId}`
+      )
+    )
+  })
+})
+
+describe('advice that changed before its email went out (CW-1540)', () => {
+  beforeEach(() => {
+    vi.stubEnv('INTERNAL_API_TOKEN', 'test')
+    vi.stubEnv('NUXT_AUTH_SECRET', 'test')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ html: '<p>ok</p>', text: 'ok' }))
+    )
+    h.send.mockResolvedValue({ data: { id: 'provider' } })
+  })
+
+  const deliver = (payload: any, runId: string) =>
+    EmailDeliveryService.runSendEmail(payload, { runId })
+  const deliveries = (userId: string) => prisma.emailDelivery.findMany({ where: { userId } })
+  const logged = async (userId: string) => {
+    await logManualRecommendation(userId, today)
+    // The database sets the time of the audit entry.
+    await prisma.auditLog.updateMany({
+      where: { userId },
+      data: { createdAt: new Date('2026-11-09T05:00:00Z') }
+    })
+  }
+  const advise = (userId: string, data: object = {}) =>
+    recommend(userId, {
+      createdAt: new Date('2026-11-09T05:05:00Z'),
+      recommendation: 'proceed',
+      reasoning: 'Fresh',
+      ...data
+    })
+
+  /** Advice that the job queued, before anything changed. */
+  const queued = async (name: string, user: object = {}) => {
+    const id = await athlete(name, { user })
+    await logged(id)
+    await advise(id)
+    await tick()
+    const [payload] = dispatched('send-email')
+    vi.mocked(dispatchTask).mockClear()
+    return { id, payload }
+  }
+  const flu = (userId: string) =>
+    prisma.calendarNote.create({
+      data: { userId, title: 'Flu', category: 'SICK', externalId: 'flu', startDate: today }
+    })
+
+  it('sends the advice that replaced the queued one', async () => {
+    const { id, payload } = await queued('replaced')
+    const newer = await advise(id, {
+      createdAt: new Date('2026-11-09T06:00:00Z'),
+      recommendation: 'rest',
+      reasoning: 'Rest now'
+    })
+
+    await deliver(payload, 'run-1')
+
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(await deliveries(id)).toMatchObject([
+      {
+        eventKey: `DAILY_RECOMMENDATION_${newer.id}`,
+        metadata: { recommendation: 'REST', reasoning: 'Rest now' }
+      }
+    ])
+  })
+
+  it('sends nothing that turned misleading and keeps the day open', async () => {
+    const { id, payload } = await queued('ill', { aiAutoAnalyzeReadiness: false })
+    await flu(id)
+
+    await deliver(payload, 'run-1')
+
+    expect(h.send).not.toHaveBeenCalled()
+    expect(await deliveries(id)).toEqual([])
+  })
+
+  it('frees the day of a stored email that turned misleading before it went out', async () => {
+    const { id, payload } = await queued('stored', { aiAutoAnalyzeReadiness: false })
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    await deliver(payload, 'run-1')
+    const [stored] = await deliveries(id)
+    await flu(id)
+
+    await EmailDeliveryService.dispatch(stored!.id)
+
+    expect(h.send).not.toHaveBeenCalled()
+    expect(await deliveries(id)).toMatchObject([{ status: 'SUPPRESSED', idempotencyKey: null }])
+  })
+
+  it('does not send a queued email of an earlier day that names no day', async () => {
+    const { id, payload } = await queued('yesterday')
+    const { localDay: _localDay, ...props } = payload.props
+    vi.setSystemTime(new Date('2026-11-10T07:00:00Z'))
+
+    await deliver({ ...payload, props }, 'run-1')
+
+    expect(h.send).not.toHaveBeenCalled()
+    expect(await deliveries(id)).toEqual([])
+  })
+
+  const session = { externalId: 'due', date: today, title: 'VO2max', type: 'Ride', tss: 90 }
+
+  it.each([
+    ['done', { completed: true, completionStatus: 'COMPLETED' }],
+    ['skipped', { completionStatus: 'SKIPPED' }]
+  ])('does not email advice on a session that is %s', async (name, change) => {
+    const id = await athlete(name, {
+      user: { aiAutoAnalyzeReadiness: false, plannedWorkouts: { create: session } }
+    })
+    const planned = await prisma.plannedWorkout.findFirstOrThrow({ where: { userId: id } })
+    await advise(id, {
+      analysisJson: { guardrails: { targetPlannedWorkout: { id: planned.id } } }
+    })
+    await prisma.plannedWorkout.update({ where: { id: planned.id }, data: change })
+
+    await tick()
+
+    expect(names('send-email')).toEqual([])
+  })
+
+  it.each([
+    ['a note added later', { userNotes: 'Fever, feeling terrible' }, []],
+    ['an answer given later', { questions: [{ id: 'q', text: 'Ill?', answer: 'YES' }] }, []],
+    ['nothing new', {}, ['checked']]
+  ])('compares the check-in with the one of the advice: %s', async (_name, change, sent) => {
+    const id = await athlete('checked', { user: { aiAutoAnalyzeReadiness: false } })
+    const { id: checkin } = await prisma.dailyCheckin.create({
+      data: { userId: id, date: today, questions: [], userNotes: 'Slept well' }
+    })
+    await logged(id)
+    await advise(id)
+    await prisma.dailyCheckin.update({ where: { id: checkin }, data: change })
+
+    await tick()
+
+    expect(names('send-email')).toEqual(sent)
+  })
+
+  const idle = { workoutAt: null, user: { aiAutoAnalyzeReadiness: true } }
+
+  it('emails a returning athlete the recommendation of today, and starts none', async () => {
+    const own = await athlete('returning', idle)
+    await advise(own)
+    const old = await athlete('yesterdays', idle)
+    await advise(old, { date: new Date('2026-11-08') })
+
+    await tick()
+
+    expect(names('send-email')).toEqual(['returning'])
+    expect(names('recommend-today-activity')).toEqual([])
   })
 })

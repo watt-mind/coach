@@ -1,4 +1,5 @@
 import { getUserLocalDate, formatDateUTC } from '../date'
+import type { findAdviceToSend } from '../daily-recommendation-delivery'
 import { dailyEmailProps, dailyRecommendationLocale } from '../daily-recommendation-i18n'
 import { prisma } from '../db'
 import { isUniqueConflict } from '../unique-conflict'
@@ -48,6 +49,18 @@ const STALE_RECOVERY_BATCH_SIZE = 50
 
 /** Pause between recovered emails: Resend accepts two requests per second by default. */
 const STALE_RECOVERY_SEND_INTERVAL_MS = 600
+
+/** A daily recommendation may have been replaced, or turned misleading, while its email waited. */
+async function findCurrentAdvice(
+  user: Parameters<typeof findAdviceToSend>[0] | null,
+  templateKey: string,
+  eventKey: string
+) {
+  if (templateKey !== 'DailyRecommendation' || !user) return null
+  // Loaded late: it reads much of the app, which no other email needs.
+  const { findAdviceToSend } = await import('../daily-recommendation-delivery')
+  return findAdviceToSend(user, eventKey)
+}
 
 /**
  * Resend error codes that indicate a permanent, non-retryable failure
@@ -159,7 +172,13 @@ async function getOptOutReason(delivery: EmailDelivery) {
   const suppression = await prisma.emailSuppression.findFirst({
     where: { email: delivery.toEmail, active: true }
   })
-  return suppression ? 'Destination email is suppressed' : null
+  if (suppression) return 'Destination email is suppressed'
+
+  const advice = await findCurrentAdvice(user, delivery.templateKey, delivery.eventKey)
+  if (advice?.withheld) return advice.withheld
+  return advice && advice.eventKey !== delivery.eventKey
+    ? 'Daily recommendation was replaced'
+    : null
 }
 
 /**
@@ -169,14 +188,21 @@ async function getOptOutReason(delivery: EmailDelivery) {
 async function sendClaimedDelivery(
   resend: NonNullable<ReturnType<typeof getResend>>,
   delivery: EmailDelivery,
-  { keepRetryable = false } = {}
+  { keepRetryable = false, neverSent = false } = {}
 ) {
   try {
     const optOutReason = await getOptOutReason(delivery)
     if (optOutReason) {
       return await prisma.emailDelivery.update({
         where: { id: delivery.id },
-        data: { status: 'SUPPRESSED', errorCode: null, errorMessage: optOutReason }
+        data: {
+          status: 'SUPPRESSED',
+          errorCode: null,
+          errorMessage: optOutReason,
+          // Nothing went out, so the day stays open for current advice.
+          ...(neverSent &&
+            delivery.templateKey === 'DailyRecommendation' && { idempotencyKey: null })
+        }
       })
     }
 
@@ -276,7 +302,9 @@ export const EmailDeliveryService = {
       throw new EmailNotSendableError('Email is already being sent or state changed')
     }
 
-    return await sendClaimedDelivery(resend, delivery)
+    return await sendClaimedDelivery(resend, delivery, {
+      neverSent: delivery.status === 'QUEUED'
+    })
   },
 
   /**
@@ -355,16 +383,8 @@ export const EmailDeliveryService = {
     },
     options?: { runId?: string }
   ) {
-    const {
-      userId,
-      toEmail,
-      templateKey,
-      eventKey,
-      audience,
-      subject,
-      props = {},
-      idempotencyKey
-    } = payload
+    const { userId, toEmail, templateKey, audience, idempotencyKey } = payload
+    let { eventKey, subject, props = {} } = payload
 
     // When the caller doesn't supply its own dedup key, fall back to one
     // scoped to this specific trigger run. That keeps every retry of the
@@ -415,6 +435,15 @@ export const EmailDeliveryService = {
     })
 
     if (isSuppressed && audience !== 'TRANSACTIONAL') return
+
+    // Before the delivery is stored, so that nothing uses up the day's key when nothing is sent.
+    const advice = await findCurrentAdvice(user, templateKey, eventKey)
+    if (advice?.withheld) return
+    if (advice && advice.eventKey !== eventKey) {
+      eventKey = advice.eventKey!
+      subject = `Today's Training: ${advice.decision}`
+      props = { ...props, recommendation: advice.decision, reasoning: advice.reasoning }
+    }
 
     const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'
     const unsubToken = user ? generateUnsubscribeToken(user.id) : ''
