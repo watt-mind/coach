@@ -196,7 +196,7 @@ move_visitors() {
 # Images in use stay, also those of stopped copies. The label limits this to our own. There can be
 # dozens of releases a day, and all of them can be downloaded again.
 remove_old_images() {
-  docker image prune -af --filter until=12h \
+  timeout 300 docker image prune -af --filter until=12h \
     --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >>.deploy.log 2>&1 || true
 }
 
@@ -211,8 +211,6 @@ deploy() {
 
   log "$active serves $old. Starting $new as $idle."
   set_setting "${idle^^}_TAG" "$new"
-  # Also before the download, so that a full disk does not stop every later release.
-  remove_old_images
   compose_quietly pull -q "app-$idle" || fail "The image could not be downloaded. Nothing was changed."
   if ! { compose_quietly up -d --no-deps --pull never "app-$idle" &&
     wait_for_copy "$idle" "$new" && smoke_test "$idle"; }; then
@@ -256,6 +254,9 @@ case "$action" in
   release)
     [[ "${tag:-}" =~ ^sha-[0-9a-f]{40}$ ]] || { echo "Expected sha-<commit>." >&2 && exit 2; }
     lock
+    # Also before the download, so that a full disk does not stop every later release. A rollback
+    # does not wait for this, and it may need one of the old images.
+    remove_old_images
     deploy "$tag"
     ;;
   rollback)
