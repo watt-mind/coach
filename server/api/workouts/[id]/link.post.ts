@@ -12,6 +12,7 @@ import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 import { lockUser } from '../../../utils/user-lock'
+import { assertExpectedLink } from '../../../utils/expected-link'
 
 defineRouteMeta({
   openAPI: {
@@ -129,17 +130,10 @@ export default defineEventHandler(async (event) => {
       }
       const currentWorkout = await findVisibleWorkout(tx, selected)
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
-      const linked = currentWorkout.plannedWorkoutId
-      if (
-        linked !== plannedWorkoutId &&
-        ((expectUnlinked && linked) ||
-          (expectedPlannedWorkoutId && linked !== expectedPlannedWorkoutId))
-      ) {
-        throw createError({
-          statusCode: 409,
-          message: 'This workout was linked to another planned workout in the meantime.'
-        })
-      }
+      assertExpectedLink(currentWorkout.plannedWorkoutId, plannedWorkoutId, {
+        expectUnlinked,
+        expectedPlannedWorkoutId
+      })
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
       // An analysis from before the first link says nothing about another plan
       return {

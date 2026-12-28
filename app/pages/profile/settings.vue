@@ -47,6 +47,7 @@
               :model-value="profile"
               :email="user?.email || ''"
               :loading="savingProfile"
+              :unconfirmed="unconfirmedProfileFields"
               :highlight-sections="highlightedSections"
               :focus-section="focusSection"
               :focus-request-id="focusRequestId"
@@ -348,6 +349,8 @@
   const sportSettings = ref<any[]>([])
   /** As the server returned them; a save sends only what differs. */
   let loadedSportSettings: any[] = []
+  // Sent in a save whose answer never came, per profile ID
+  const unconfirmedSportFields = new Map<string, Set<string>>()
   const sportSettingsBeforePendingSave = ref<any[] | null>(null)
   const pendingSportSettingsSave = ref<any[] | null>(null)
   const deletedSportSettingIds = ref<string[]>([])
@@ -572,6 +575,11 @@
     return { ...update, weight: update.weight * LBS_TO_KG }
   }
 
+  const isRefusal = (error: any) => error?.statusCode >= 400 && error.statusCode < 500
+
+  // Sent in a save whose answer never came
+  const unconfirmedProfileFields = ref<string[]>([])
+
   async function handleProfileUpdate(newProfile: any) {
     const payload = snapshotState(newProfile)
     savingProfile.value = true
@@ -581,6 +589,9 @@
         method: 'PATCH',
         body: payload
       })
+      unconfirmedProfileFields.value = unconfirmedProfileFields.value.filter(
+        (key) => !(key in payload)
+      )
       // Before applying the response, so the form reads the new locale
       // It stays that of the person at the screen while they act as someone else.
       if (!coachingStore.isCoachingMode && !impersonation.value?.impersonatedUserId) {
@@ -608,6 +619,12 @@
         data: error.data,
         payload
       })
+      // A refusal stored nothing; anything else may have
+      if (!isRefusal(error)) {
+        unconfirmedProfileFields.value = [
+          ...new Set([...unconfirmedProfileFields.value, ...Object.keys(payload)])
+        ]
+      }
 
       const errorMessage = errorText(error) || t.value('settings_page_toast_profile_failed')
       // An array holds validation issues, an object the code of the message.
@@ -1000,16 +1017,18 @@
     const deletedIds = deletedSportSettingIds.value.filter(
       (id) => !list.some((setting: any) => setting.id === id)
     )
+    const changes = sportSettingsChanges(loadedSportSettings, list, unconfirmedSportFields)
     try {
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
         // Later saves wait for this one
         timeout: 60_000,
         body: {
-          sportSettings: sportSettingsChanges(loadedSportSettings, list),
+          sportSettings: changes,
           deletedSportSettingIds: deletedIds
         }
       })
+      for (const { id } of changes) unconfirmedSportFields.delete(id)
       deletedSportSettingIds.value = deletedSportSettingIds.value.filter(
         (id) => !deletedIds.includes(id)
       )
@@ -1039,6 +1058,15 @@
         data: error.data,
         payload: { sportSettings: updatedSettings }
       })
+      // A refusal stored nothing; anything else may have
+      if (!isRefusal(error)) {
+        for (const { id, ...fields } of changes) {
+          if (!id) continue
+          const sent = unconfirmedSportFields.get(id) ?? new Set<string>()
+          Object.keys(fields).forEach((key) => sent.add(key))
+          unconfirmedSportFields.set(id, sent)
+        }
+      }
       toast.add({
         title: t.value('settings_page_toast_update_failed'),
         description: serverError(error) || t.value('settings_page_toast_sports_failed'),

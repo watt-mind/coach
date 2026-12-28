@@ -594,6 +594,8 @@
     highlightSections?: string[]
     focusSection?: string | null
     focusRequestId?: number
+    /** Sent in a save whose answer never came: the server may hold either value. */
+    unconfirmed?: string[]
   }>()
 
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
@@ -1077,6 +1079,7 @@
     const changes = Object.fromEntries(
       Object.entries(current).filter(
         ([key, value]) =>
+          props.unconfirmed?.includes(key) ||
           value !== (key === 'weight' ? loadedWeight(current.weightUnits) : baseline[key])
       )
     )

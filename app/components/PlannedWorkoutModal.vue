@@ -1173,11 +1173,16 @@
 
     loading.value = true
     const id = props.plannedWorkout.id
+    const selected = availableWorkouts.value.find((w) => w.id === selectedWorkoutId.value)
     try {
       await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
         body: {
-          workoutId: selectedWorkoutId.value
+          workoutId: selectedWorkoutId.value,
+          // The link the list showed: one made elsewhere since must not be replaced unseen
+          ...(selected?.plannedWorkoutId
+            ? { expectedPlannedWorkoutId: selected.plannedWorkoutId }
+            : { expectUnlinked: true })
         }
       })
 
@@ -1190,6 +1195,11 @@
         description: serverError(error) || t.value('modal_complete_failed'),
         color: 'error'
       })
+      // The list is out of date: show the links as they are now before another try
+      if (error?.statusCode === 409 && props.plannedWorkout?.id === id) {
+        selectedWorkoutId.value = null
+        await fetchAvailableWorkouts()
+      }
     } finally {
       loading.value = false
     }

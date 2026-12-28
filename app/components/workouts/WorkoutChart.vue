@@ -362,7 +362,7 @@
                 pace: { value: avgPower }
               })
             }}
-            {{ absUnit }}
+            {{ chartPreference === 'pace' ? paceUnit : absUnit }}
           </div>
         </div>
       </div>
@@ -383,7 +383,7 @@
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { findMainSet } from '~/utils/main-set'
-  import { stepPaceTime } from '~/utils/step-pace'
+  import { stepPaceTime, stepPaceUnit } from '~/utils/step-pace'
   import { isOpenStep } from '~/utils/open-step'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -411,6 +411,7 @@
   const zoneLabel = useZoneLabel()
 
   const { t } = useTranslate('workout')
+  const { units: distanceUnits } = useDistanceUnits()
 
   const props = defineProps<{
     workout: any // structuredWorkout JSON
@@ -735,7 +736,8 @@
     const target = (step: any) => {
       const value = getAvgValue(step)
       if (value === '-') return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
-      return chartPreference.value === 'pace' ? `${value} /km` : `${value} ${absUnit.value}`
+      const unit = chartPreference.value === 'pace' ? paceUnit.value : absUnit.value
+      return `${value} ${unit}`
     }
     const set = findMainSet<any>(normalizedSteps.value, (step) => ({
       seconds: seconds(step),
@@ -1110,6 +1112,12 @@
     return 'W'
   })
 
+  const paceContext = computed(() => ({
+    workoutType: props.workout?.type,
+    distanceUnits: distanceUnits.value
+  }))
+  const paceUnit = computed(() => stepPaceUnit(paceContext.value).label)
+
   const hasRefValue = computed(() => {
     if (chartPreference.value === 'hr') return !!effectiveSportSettings.value?.lthr
     if (chartPreference.value === 'pace') return !!effectiveSportSettings.value?.thresholdPace
@@ -1143,7 +1151,7 @@
     if (chartPreference.value === 'pace') {
       const speedMps = intensity * refValue
       if (!speedMps) return '-'
-      return stepPaceTime(speedMps, {})!
+      return stepPaceTime(speedMps, paceContext.value)!
     }
 
     return Math.round(intensity * refValue)

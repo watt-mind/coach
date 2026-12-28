@@ -105,6 +105,21 @@ describe('FTP stream storage compatibility', () => {
     }
   })
 
+  it('leaves a cleared FTP unset and keeps the recorded history (CW-1527)', async () => {
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: 'user', ftp: null, timezone: 'UTC' } as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { id: 'ride', type: 'Ride', date: new Date(), ftp: 250, durationSec: 60 }
+    ] as any)
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default as any
+
+    const result = await handler({})
+
+    expect(result.summary.currentFTP).toBeNull()
+    expect(result.data.map((point: any) => point.ftp)).toEqual([250])
+    expect(result.freshness.state).toBe('unknown')
+  })
+
   it('leaves runs out unless they are asked for (CW-1406)', async () => {
     const date = new Date()
     date.setMonth(date.getMonth() - 2)
