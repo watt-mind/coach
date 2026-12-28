@@ -9,7 +9,8 @@ const { tx, prisma, rebuildPBs, clearBackfillMarker, recalculate } = vi.hoisted(
       deleteMany: vi.fn(async (_args: unknown) => ({ count: 1 }))
     },
     plannedWorkout: { updateMany: vi.fn() },
-    userNotification: { deleteMany: vi.fn() }
+    userNotification: { deleteMany: vi.fn() },
+    metricHistory: { findMany: vi.fn(async () => []) }
   }
   return {
     tx,

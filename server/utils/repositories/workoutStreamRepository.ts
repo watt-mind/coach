@@ -1580,10 +1580,11 @@ export const workoutStreamRepository = {
       })
     }
 
-    if (hasNewChannel) {
-      const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
-      await thresholdDetectionService.detectFromLateStreams(workoutId)
+    const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
+    if (['time', ...THRESHOLD_CHANNELS].some((column) => column in updateData)) {
+      await thresholdDetectionService.recheckAfterCorrection(workoutId)
     }
+    if (hasNewChannel) await thresholdDetectionService.detectFromLateStreams(workoutId)
 
     return saved
   }

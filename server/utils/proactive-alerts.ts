@@ -65,6 +65,7 @@ const MIN_HRV_DROP = 0.1
 const SHORT_NIGHT_HOURS = 6
 const MIN_SLEEP_LOSS_HOURS = 1
 
+/** On different days. */
 const MIN_MISSED = 2
 export const KEY_TSS = 70
 const KEY_INTENSITY = 0.85
@@ -144,7 +145,7 @@ const NO_INJURY =
   /^\s*([0-2]|healthy|normal|ok|n\/?a|-+|(none|no|not|nope|nothing|kein\w*|nein|ning\S*|nada|nessun\w*|aucun\w*|non|geen|nee|nincs\w*|nem|нет|без|なし|无|没有)(\s.*)?)?[\s.!]*$/i
 export const isInjured = (injury: string | null | undefined) => !NO_INJURY.test(injury ?? '')
 const UNWELL_TAGS = /\b(sick|ill|injur)/i
-const SICK_TAGS = /\b(sick|ill|injur|travel|holiday|vacation)/i
+const AWAY_TAGS = /\b(travel|holiday|vacation)/i
 
 const sportOf = (type: string | null) => sportFamily(type) ?? type?.toLowerCase()
 const isSameSport = (session: OpenSession, workout: UnplannedWorkout) =>
@@ -194,25 +195,32 @@ export function sessionsDoneUnlinked<T extends OpenSession>(
   return takeDone(new Set(byImportance(openSessions)), new Set(unplannedWorkouts), [0], isSameSport)
 }
 
-/** The open key sessions that no workout stands in for, oldest first. */
-export function missedKeySessions<T extends OpenSession>(
+/** The open sessions that no workout stands in for: the key ones first, then the oldest. */
+export function missedSessions<T extends OpenSession>(
   openSessions: T[],
   unplannedWorkouts: UnplannedWorkout[]
 ): T[] {
   const workouts = new Set(unplannedWorkouts)
   const sessions = new Set(byImportance(openSessions))
   takeDone(sessions, workouts, [0], isSameSport)
-  const missed = new Set([...sessions].filter(isKeySession))
-  takeDone(missed, workouts, [0], isSimilarEffort)
-  // Or the athlete moved it by a day.
-  takeDone(missed, workouts, [-1, 1], isSameSport)
-  takeDone(missed, workouts, [-1, 1], isSimilarEffort)
-  return [...missed]
+  const isKey = (session: T) => isKeySession(session)
+  const groups = [[...sessions].filter(isKey), [...sessions].filter((s) => !isKey(s))]
+  return groups.flatMap((group) => {
+    const missed = new Set(group)
+    takeDone(missed, workouts, [0], isSimilarEffort)
+    // Or the athlete moved it by a day.
+    takeDone(missed, workouts, [-1, 1], isSameSport)
+    takeDone(missed, workouts, [-1, 1], isSimilarEffort)
+    return [...missed]
+  })
 }
 
 /** Whether the athlete logged an illness or injury on this day. */
 export const isUnwellDay = ({ tags, injury }: { tags: string | null; injury: string | null }) =>
   UNWELL_TAGS.test(tags ?? '') || isInjured(injury)
+
+/** Whether the athlete logged a holiday or a trip on this day. */
+export const isAwayDay = ({ tags }: { tags: string | null }) => AWAY_TAGS.test(tags ?? '')
 
 function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
   // Without any workout the athlete has stopped, or the sync has. Someone who is ill or away knows
@@ -220,18 +228,14 @@ function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
   if (inputs.trainedDays.size === 0 || inputs.activitySyncFailed) return null
   const from = inputs.today.getTime() - SESSION_DAYS * DAY_MS
   if (inputs.daysOff.size > 0) return null
-  const unwell = inputs.wellness.some(
-    ({ date, tags, injury }) =>
-      date.getTime() >= from && (SICK_TAGS.test(tags ?? '') || isInjured(injury))
+  const isUnavailable = inputs.wellness.some(
+    (day) => day.date.getTime() >= from && (isUnwellDay(day) || isAwayDay(day))
   )
-  if (unwell) return null
+  if (isUnavailable) return null
 
-  const missedDays = new Set(
-    missedKeySessions(inputs.openSessions, inputs.unplannedWorkouts).map(({ date }) =>
-      formatDateUTC(date)
-    )
-  )
-  return missedDays.size >= MIN_MISSED ? { kind: 'missed', count: missedDays.size } : null
+  const missed = missedSessions(inputs.openSessions, inputs.unplannedWorkouts).filter(isKeySession)
+  const missedDays = new Set(missed.map(({ date }) => formatDateUTC(date)))
+  return missedDays.size >= MIN_MISSED ? { kind: 'missed', count: missed.length } : null
 }
 
 /** What the athlete should hear about today, the most important first. Fixed rules, no AI. */

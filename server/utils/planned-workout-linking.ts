@@ -5,7 +5,7 @@ import { isPlannedNote } from '../../shared/planned-note'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { raceFormat, raceSports, sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { NOT_NOTE_WHERE, RACE_CATEGORIES } from './planned-sessions'
+import { COMPLETED_WITHOUT_RECORDING, NOT_NOTE_WHERE, RACE_CATEGORIES } from './planned-sessions'
 import { runSerializable } from './serializable-transaction'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 import { formatDateUTC, formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
@@ -21,7 +21,7 @@ type WorkoutForPlannedLink = Pick<
   Workout,
   'id' | 'userId' | 'date' | 'type' | 'durationSec' | 'plannedWorkoutId' | 'autoLinkDisabledAt'
 > &
-  Partial<Pick<Workout, 'isDuplicate' | 'rawJson'>>
+  Partial<Pick<Workout, 'isDuplicate' | 'rawJson' | 'distanceMeters'>>
 
 type PlannedWorkoutMatch = Pick<
   PlannedWorkout,
@@ -48,12 +48,6 @@ export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
 /** Only the athlete completes a session they skipped, by linking an activity to it by hand. */
 const NOT_SKIPPED = {
   completionStatus: { not: 'SKIPPED' }
-} satisfies Prisma.PlannedWorkoutWhereInput
-
-// A reopened plan may still have the recording from its previous date.
-const COMPLETED_WITHOUT_RECORDING = {
-  completed: true,
-  completedWorkouts: { none: { isDuplicate: false } }
 } satisfies Prisma.PlannedWorkoutWhereInput
 
 // Deleting a plan clears the foreign key but leaves the edit list intact. Remove only
@@ -177,6 +171,22 @@ function startAtVenue(workout: { date: Date; rawJson?: unknown }): Date | null {
 
 const isRace = (plan: { category?: string | null }) => RACE_CATEGORIES.includes(plan.category ?? '')
 
+const MIN_RACE_SHARE = 0.5
+
+/**
+ * Whether the activity can only be a part of the planned race, as a warm-up is that the athlete
+ * recorded on its own. A planned time can be a rough guess, so a matching distance is enough.
+ */
+function isTooShortForRace(
+  workout: { durationSec: number | null; distanceMeters?: number | null },
+  plan: Pick<PlannedWorkout, 'category' | 'durationSec' | 'distanceMeters'>
+) {
+  if (!isRace(plan) || !plan.durationSec || !workout.durationSec) return false
+  if (workout.durationSec >= plan.durationSec * MIN_RACE_SHARE) return false
+  if (!plan.distanceMeters || !workout.distanceMeters) return true
+  return workout.distanceMeters < plan.distanceMeters * MIN_RACE_SHARE
+}
+
 /**
  * Whether the activity was done on the day of the plan. A race keeps the day of its venue, which can
  * differ from the day in the athlete's own time zone.
@@ -218,6 +228,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
         type: true,
         category: true,
         durationSec: true,
+        distanceMeters: true,
         startTime: true,
         date: true,
         completed: true,
@@ -261,6 +272,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
     .filter(
       (plan) =>
         plan.completed !== null &&
+        !isTooShortForRace(workout, plan) &&
         workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
     )
     .map((plan) => {
@@ -315,7 +327,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
   // activity itself was edited.
   const current = await prisma.workout.findFirst({
     where: { id: workout.id, userId: workout.userId },
-    select: { date: true, type: true, durationSec: true }
+    select: { date: true, type: true, durationSec: true, distanceMeters: true }
   })
   const second = await tryMatchingPlan({ ...workout, ...current })
   return !second.linked && second.reason === 'no_match' ? result : second
@@ -356,6 +368,14 @@ function findLegsAround(workoutId: string, nearby: NearbyWorkout[]) {
   return legs
 }
 
+function sumOfLegs(legs: NearbyWorkout[]) {
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+  return {
+    durationSec: sum(legs.map(({ durationSec }) => durationSec)),
+    distanceMeters: sum(legs.map(({ distanceMeters }) => distanceMeters ?? 0))
+  }
+}
+
 /**
  * Completes a planned triathlon, duathlon or brick session with its separately recorded legs, once
  * the last of them is stored. All of them get the plan, so that it counts once and next to all legs.
@@ -379,6 +399,8 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
         title: true,
         type: true,
         category: true,
+        durationSec: true,
+        distanceMeters: true,
         date: true,
         completed: true,
         completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
@@ -408,6 +430,8 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
         if (!isOnPlanDay(parts[0]!, plan, timezone)) continue
         const sports = new Set(parts.map((leg) => legSport(leg.type)))
         if (sports.size < (required?.length ?? 2)) continue
+        // In a relay others do the rest.
+        if (required && isTooShortForRace(sumOfLegs(parts), plan)) continue
       }
       const newLegs = isLaterLeg ? parts.filter(({ id }) => id === workout.id) : parts
       if (

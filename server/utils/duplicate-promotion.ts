@@ -1,6 +1,7 @@
 import type { Prisma, Workout } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { handOverOrigin, mergeRecord, releaseTakenPlan } from './merge-record'
+import { withdrawDetectedThresholds } from './detected-thresholds'
 import { completeLinkedPlan } from './planned-workout-linking'
 import {
   deduplicationService,
@@ -114,7 +115,7 @@ async function handOverRecordings(
  * the other copies to that one. A hidden workout can have copies of its own (CW-1397): these stay
  * hidden behind the visible workout at the end of its links. Where there is none, as in older data,
  * the best of them becomes visible. Returns the earliest date whose training load changes, or null
- * when it stays the same. The recording and the exercises stay with a copy that has none.
+ * when it stays the same. What was detected in the workout and not accepted goes. The recording and the exercises stay with a copy that has none.
  * `onPromoted` gets the copy that became visible, or the visible one that got a recording: it can
  * hold records that the deleted workout did not, so the caller checks it for personal bests after
  * the commit, with the date of a copy that became visible. Call it before the transaction changes anything else.
@@ -129,6 +130,7 @@ export async function promoteBestDuplicate(
   const workout = await tx.workout.findFirst({ where: { id, userId } })
   if (!workout) return null
   await removeWorkoutAnalysisNotices(tx, userId, [workout.id])
+  await withdrawDetectedThresholds(tx, userId, [id])
   if (workout.isDuplicate) {
     // Deleting it would clear their link, and then nothing would show them again.
     const primaryId = await findStoredPrimary(tx, workout.id)
