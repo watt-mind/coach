@@ -6,6 +6,7 @@ import {
   noPredictionReason,
   predictRace,
   longestRunMeters,
+  hasMotor,
   raceDistance,
   raceFueling,
   racePower,
@@ -113,8 +114,8 @@ async function recentRunEfforts(userId: string, now: Date, timezone: string) {
 }
 
 /** What a power target is worked out from; null for athletes without a power meter or an FTP. */
-async function ridingPower(userId: string, now: Date, timezone: string) {
-  const settings = await sportSettingsRepository.getForActivityType(userId, 'Ride', undefined, {
+async function ridingPower(userId: string, type: string, now: Date, timezone: string) {
+  const settings = await sportSettingsRepository.getForActivityType(userId, type, undefined, {
     createDefault: false
   })
   const ftp: number | null | undefined = settings?.ftp
@@ -122,7 +123,6 @@ async function ridingPower(userId: string, now: Date, timezone: string) {
 
   const recent = {
     userId,
-    isDuplicate: false,
     date: {
       gte: new Date(now.getTime() - RACE_EFFORT_WINDOW_DAYS * DAY_MS),
       lte: getEndOfDayUTC(timezone, now)
@@ -130,20 +130,29 @@ async function ridingPower(userId: string, now: Date, timezone: string) {
   }
   const [workouts, estimated] = await Promise.all([
     prisma.workout.findMany({
-      where: recent,
+      where: { ...recent, isDuplicate: false },
       select: { id: true, type: true, durationSec: true, averageWatts: true }
     }),
-    // Strava works out watts for rides without a power meter as well.
+    // Strava works out watts for rides without a power meter as well, and the visible copy of a ride
+    // can have taken them over from a hidden one.
     prisma.workout.findMany({
-      where: { ...recent, rawJson: { path: ['device_watts'], equals: false } },
-      select: { id: true }
+      where: {
+        ...recent,
+        OR: [
+          { rawJson: { path: ['device_watts'], equals: false } },
+          { rawJson: { path: ['laps', '0', 'device_watts'], equals: false } }
+        ]
+      },
+      select: { id: true, duplicateOf: true, averageWatts: true }
     })
   ])
-  const rides = workouts.filter((workout) => sportFamily(workout.type) === 'Ride')
-  const estimatedIds = new Set(estimated.map(({ id }) => id))
-  const hasPowerMeter = rides.some(
-    ({ id, averageWatts }) => (averageWatts ?? 0) > 0 && !estimatedIds.has(id)
-  )
+  const rides = workouts.filter(({ type }) => sportFamily(type) === 'Ride' && !hasMotor(type))
+  const isEstimated = (ride: { id: string; averageWatts: number | null }) =>
+    estimated.some(
+      ({ id, duplicateOf, averageWatts }) =>
+        id === ride.id || (duplicateOf === ride.id && averageWatts === ride.averageWatts)
+    )
+  const hasPowerMeter = rides.some((ride) => (ride.averageWatts ?? 0) > 0 && !isEstimated(ride))
   if (!hasPowerMeter) return null
   return { ftp, longestRideSec: Math.max(0, ...rides.map((ride) => ride.durationSec)) }
 }
@@ -218,7 +227,8 @@ export async function buildRacePlan(
   }
 
   const bikeShare = steadyBikeShare(event)
-  const riding = bikeShare ? await ridingPower(user.id, now, timezone) : null
+  const rideType = (bikeShare === 1 && event.type) || 'Ride'
+  const riding = bikeShare ? await ridingPower(user.id, rideType, now, timezone) : null
   plan.powerNeedsDuration = Boolean(riding && !plan.target)
   if (bikeShare && riding && plan.target) {
     const format = raceFormat(event.subType) ?? raceFormat(event.type)

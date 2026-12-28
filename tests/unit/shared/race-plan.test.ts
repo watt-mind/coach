@@ -350,35 +350,36 @@ describe('racePower', () => {
       ...more
     })
 
-  it('asks for less the longer the ride is, and never for more than an hour allows', () => {
+  it('asks for less the longer the ride is, up to a day', () => {
     expect(power(3600)).toMatchObject({
       watts: { low: 235, high: 250 },
       percent: { low: 94, high: 100 }
     })
-    expect(power(5 * 3600).watts).toEqual({ low: 185, high: 205 })
-    const highs = [0.1, 0.5, 1, 1.5, 2.5, 5, 7, 11, 24].map((h) => power(h * 3600).watts.high)
+    expect(power(5 * 3600)!.watts).toEqual({ low: 185, high: 205 })
+    const highs = [0.1, 0.5, 1, 1.5, 2.5, 5, 7, 11, 24].map((h) => power(h * 3600)!.watts.high)
     expect(highs).toEqual([...highs].sort((a, b) => b - a))
-    expect(power(24 * 3600).watts).toEqual(power(12 * 3600).watts)
+    expect(power(24 * 3600)!.watts.high).toBeLessThan(150)
+    expect(power(30 * 3600)).toBeNull()
   })
 
   it('keeps something for the run of a triathlon', () => {
-    const leg = power(11 * 3600, { bikeShare: 0.5, hasRunAfter: true })
+    const leg = power(11 * 3600, { bikeShare: 0.5, hasRunAfter: true })!
     expect(leg).toMatchObject({ seconds: 5.5 * 3600, isLeg: true })
     expect(leg.percent.low).toBe(65)
     expect(leg.percent.high).toBe(73)
   })
 
   it('caps climbs at the threshold power on hilly long rides only', () => {
-    expect(power(5 * 3600, { hasClimbs: true }).climbWatts).toBe(225)
-    expect(power(1.5 * 3600, { hasClimbs: true }).climbWatts).toBe(250)
-    expect(power(3600, { hasClimbs: true }).climbWatts).toBeNull()
-    expect(power(5 * 3600).climbWatts).toBeNull()
+    expect(power(5 * 3600, { hasClimbs: true })!.climbWatts).toBe(225)
+    expect(power(1.5 * 3600, { hasClimbs: true })!.climbWatts).toBe(250)
+    expect(power(3600, { hasClimbs: true })!.climbWatts).toBeNull()
+    expect(power(5 * 3600)!.climbWatts).toBeNull()
   })
 
   it('warns when the longest ride is far shorter', () => {
-    expect(power(5 * 3600, { longestRideSec: 7200 }).shortLongestRideSec).toBe(7200)
-    expect(power(5 * 3600, { longestRideSec: 4 * 3600 }).shortLongestRideSec).toBeNull()
-    expect(power(3600, { longestRideSec: 600 }).shortLongestRideSec).toBeNull()
+    expect(power(5 * 3600, { longestRideSec: 7200 })!.shortLongestRideSec).toBe(7200)
+    expect(power(5 * 3600, { longestRideSec: 4 * 3600 })!.shortLongestRideSec).toBeNull()
+    expect(power(3600, { longestRideSec: 600 })!.shortLongestRideSec).toBeNull()
   })
 })
 
@@ -390,6 +391,9 @@ it.each([
   ['Ride', 'Road Race', null],
   ['Ride', 'MTB (XC)', null],
   ['EBikeRide', null, null],
+  ['EMountainBikeRide', null, null],
+  ['MountainBikeRide', 'MTB (Marathon)', 1],
+  ['Ride', 'Cyclo-cross', null],
   ['Handcycle', null, null],
   ['Run', 'Marathon', null],
   ['Triathlon', 'Triathlon (70.3)', 0.5],
@@ -397,4 +401,10 @@ it.each([
   ['Triathlon', 'Aquathlon', null]
 ])('knows the steady riding of a %s, %s', (type, subType, share) => {
   expect(steadyBikeShare({ type, subType })).toBe(share)
+})
+
+it('goes by the title of an event without a race type', () => {
+  expect(steadyBikeShare({ type: 'Ride', title: 'Town Crit' })).toBeNull()
+  expect(steadyBikeShare({ type: 'Ride', title: 'Critical Mass 200' })).toBe(1)
+  expect(steadyBikeShare({ type: 'Ride', subType: 'Gravel', title: 'Road race' })).toBe(1)
 })

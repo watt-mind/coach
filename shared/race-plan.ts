@@ -403,9 +403,12 @@ export function raceFueling(options: {
 }
 
 /** Races that are decided at the front from the first minute. */
-const FAST_START = /criterium|cyclocross|road race|xc/i
+const FAST_START = /\bcrit(erium)?\b|cyclo[- ]?cross|road ?race|\bxco?\b/i
 /** Races without a steady effort, and those where a motor helps. */
-const UNSTEADY_RIDE = /downhill|enduro|bmx|track|e-?bike|electric/i
+const UNSTEADY_RIDE = /downhill|enduro|bmx|track/i
+const MOTOR_RIDE = /e-?(mountain-?)?bik|electric/i
+
+export const hasMotor = (type?: string | null) => MOTOR_RIDE.test(type ?? '')
 
 /**
  * What a trained amateur holds, as normalized power by threshold power, for hours of riding. The
@@ -419,7 +422,8 @@ const RIDE_INTENSITY = [
   { hours: 4, low: 0.77, high: 0.84 },
   { hours: 6, low: 0.7, high: 0.78 },
   { hours: 8, low: 0.65, high: 0.73 },
-  { hours: 12, low: 0.58, high: 0.67 }
+  { hours: 12, low: 0.58, high: 0.67 },
+  { hours: 24, low: 0.48, high: 0.57 }
 ]
 /** What a triathlete keeps for the run, as a share of the threshold power. */
 const RUN_RESERVE = 0.07
@@ -431,7 +435,7 @@ function rideIntensity(seconds: number) {
   const hours = seconds / HOUR
   const next = RIDE_INTENSITY.findIndex((point) => point.hours >= hours)
   if (next === 0) return RIDE_INTENSITY[0]!
-  if (next < 0) return RIDE_INTENSITY.at(-1)!
+  if (next < 0) return null
   const from = RIDE_INTENSITY[next - 1]!
   const to = RIDE_INTENSITY[next]!
   const share = (hours - from.hours) / (to.hours - from.hours)
@@ -442,9 +446,12 @@ function rideIntensity(seconds: number) {
 }
 
 /** The part of a race that is ridden at a steady power; null for a race without one. */
-export function steadyBikeShare(event: Pick<RaceEvent, 'type' | 'subType'>): number | null {
-  const kind = `${event.type ?? ''} ${event.subType ?? ''}`.replaceAll('_', ' ')
-  if (adaptiveSport(kind) || UNSTEADY_RIDE.test(kind)) return null
+export function steadyBikeShare(
+  event: Pick<RaceEvent, 'type' | 'subType'> & { title?: string | null }
+): number | null {
+  // Synced events have no race type, but often a title that tells.
+  const kind = `${event.type ?? ''} ${event.subType || event.title || ''}`.replaceAll('_', ' ')
+  if (adaptiveSport(kind) || UNSTEADY_RIDE.test(kind) || hasMotor(kind)) return null
   const sport = raceSport(event)
   if (sport === 'RIDE') return FAST_START.test(kind) ? null : 1
   // The race type tells a duathlon from a triathlon, both have the sport Triathlon.
@@ -452,6 +459,7 @@ export function steadyBikeShare(event: Pick<RaceEvent, 'type' | 'subType'>): num
   return sport === 'TRIATHLON' ? (BIKE_SHARE[format ?? ''] ?? null) : null
 }
 
+/** Null for more hours than there is a guideline for. */
 export function racePower(options: {
   raceSec: number
   /** See `steadyBikeShare`. */
@@ -461,11 +469,13 @@ export function racePower(options: {
   ftp: number
   hasClimbs: boolean
   longestRideSec: number
-}): RacePower {
+}): RacePower | null {
   const { bikeShare, ftp, longestRideSec } = options
   const isLeg = bikeShare < 1
   const seconds = isLeg ? roundTo(options.raceSec * bikeShare, 300) : options.raceSec
-  const { low, high } = rideIntensity(seconds)
+  const intensity = rideIntensity(seconds)
+  if (!intensity) return null
+  const { low, high } = intensity
   const reserve = options.hasRunAfter ? RUN_RESERVE : 0
   const watts = { low: roundTo((low - reserve) * ftp, 5), high: roundTo((high - reserve) * ftp, 5) }
   const isLongRideShort = seconds > 2 * HOUR && longestRideSec < seconds * 0.6

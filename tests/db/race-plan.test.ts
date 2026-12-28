@@ -176,6 +176,16 @@ describe('buildRacePlan', () => {
 
     // Watts that Strava worked out, and a run with power
     await addRun('estimated', 5, 40000, 9000, { ...watts, rawJson: { device_watts: false } })
+    await addRun('laps', 5, 40000, 9000, { ...watts, rawJson: { laps: [{ device_watts: false }] } })
+    // The visible copy of a ride has the watts of its hidden one
+    await addRun('visible', 5, 40000, 9000, watts)
+    await addRun('hidden', 5, 40000, 9000, {
+      ...watts,
+      isDuplicate: true,
+      duplicateOf: 'visible',
+      rawJson: { device_watts: false }
+    })
+    await addRun('motor', 5, 40000, 9000, { type: 'EMountainBikeRide', averageWatts: 200 })
     await addRun('run', 5, 10000, 20000, { averageWatts: 300 })
     await addRun('old', 120, 40000, 9000, watts)
     expect(await buildRacePlan(user, ride, now)).toMatchObject({
