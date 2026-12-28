@@ -70,7 +70,12 @@ import {
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
-import { isHandSetLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
+import {
+  isHandSetLoad,
+  isZeroLoadHandSet,
+  legacySessionLoad,
+  markHandSetLoad
+} from './template-load'
 import { workoutValueError } from './workout-values'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
@@ -965,11 +970,18 @@ function strengthLoadAfterEdit(existing: any, durationSec: number) {
       fallbackOrder: [],
       sessionDurationSec
     })
-  // It used to be the load of the sets alone.
-  const isCalculated = [rate(existing.durationSec), rate()].some(({ tss }) => tss === existing.tss)
-  if (!isCalculated) return {}
+  const rating = structure.loadRating
+  // Before ratings, the load could also come from the sets alone.
+  const isCalculated =
+    !structure.isLoadHandSet &&
+    (typeof rating?.tss === 'number'
+      ? rating.tss === existing.tss
+      : [rate(existing.durationSec), rate()].some(({ tss }) => tss === existing.tss))
   const { tss, workIntensity } = rate(durationSec)
-  return { tss, workIntensity }
+  return {
+    ...(isCalculated && { tss, workIntensity }),
+    ...(rating && { structuredWorkout: { ...structure, loadRating: { ...rating, tss } } })
+  }
 }
 
 /**
@@ -979,6 +991,7 @@ function strengthLoadAfterEdit(existing: any, durationSec: number) {
  * again once the edit is saved.
  */
 async function structureFieldsAfterEdit(
+  userId: string,
   existing: any,
   edit: { type?: string; durationSec?: number }
 ) {
@@ -1002,6 +1015,12 @@ async function structureFieldsAfterEdit(
     }
   }
 
+  const previous = existing.structuredWorkout
+  const stepsOnly = hasOnlySteps(previous)
+  const legacy =
+    stepsOnly && existing.tss > 0 && !previous.loadRating && !previous.isLoadHandSet
+      ? await legacySessionLoad(existing, userId)
+      : undefined
   const scaled = scaleStructureToDuration(
     existing.structuredWorkout,
     existing.durationSec,
@@ -1014,12 +1033,12 @@ async function structureFieldsAfterEdit(
   const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
   // The calculated load follows along, or the stretched one would count as entered by hand.
   const structure: any = scaled ?? existing.structuredWorkout
-  const loadRating = hasOnlySteps(structure) &&
-    structure?.loadRating && {
-      ...structure.loadRating,
-      tss: stretch(structure.loadRating.tss)
-    }
-  const rated = loadRating ? { ...structure, loadRating } : structure
+  const rating = stepsOnly && (structure?.loadRating ?? legacy?.loadRating)
+  const rated = rating
+    ? { ...structure, loadRating: { ...rating, tss: stretch(rating.tss) } }
+    : legacy?.isLoadHandSet
+      ? markHandSetLoad(structure, true)
+      : structure
   return {
     fields: {
       ...superseded,
@@ -1028,8 +1047,8 @@ async function structureFieldsAfterEdit(
             ...buildStructureEditFields(rated, 'USER'),
             structureRevision: { increment: 1 }
           }
-        : loadRating && { structuredWorkout: rated }),
-      ...(hasOnlySteps(existing.structuredWorkout) && {
+        : rating && { structuredWorkout: rated }),
+      ...(stepsOnly && {
         distanceMeters: stretch(existing.distanceMeters),
         tss: stretch(existing.tss)
       }),
@@ -1151,7 +1170,7 @@ export async function updatePlannedWorkoutForUser(
 
   const structureEdit: Awaited<ReturnType<typeof structureFieldsAfterEdit>> =
     body.structuredWorkout === undefined
-      ? await structureFieldsAfterEdit(existing, {
+      ? await structureFieldsAfterEdit(userId, existing, {
           type: body.type,
           durationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
         })
@@ -1190,6 +1209,12 @@ export async function updatePlannedWorkoutForUser(
     ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
+  }
+  if (body.tss === 0 && existing.tss !== 0 && body.structuredWorkout === undefined) {
+    const structure = changes.structuredWorkout ?? existing.structuredWorkout
+    if (hasRenderableStructure(structure)) {
+      changes.structuredWorkout = markHandSetLoad(structure, true)
+    }
   }
   // Before the update of the other fields. With something to check, in the same transaction, so
   // that a refused edit changes nothing.

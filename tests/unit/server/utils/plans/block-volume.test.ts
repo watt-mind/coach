@@ -5,6 +5,7 @@ import {
   formatViolationsFeedback,
   resolveGeneratedWeeks,
   weekScheduledMinutes,
+  weekScheduledTss,
   VOLUME_TOLERANCE,
   CLAMP_RATIO,
   MIN_WORKOUT_MINUTES,
@@ -256,6 +257,15 @@ describe('TSS target', () => {
 
   it('is not checked when the week has none', () => {
     expect(validateGeneratedBlockWeeks(weeks, [target(1, 200)])).toEqual([])
+  })
+
+  it('counts workouts without a model estimate against the same target as saved sessions', () => {
+    const budget = target(1, 0, { tssTarget: 50 })
+    const week = { weekNumber: 1, workouts: [ride(1, 120), ride(2, 60), ride(3, 60, 0)] }
+    expect(weekScheduledTss(week, budget)).toBe(150)
+    expect(validateGeneratedBlockWeeks([week], [budget]).map((v) => v.kind)).toEqual(['over_tss'])
+    const [clamped] = clampGeneratedBlockWeeks([week], [budget]).weeks
+    expect(weekScheduledTss(clamped!, budget)).toBe(75)
   })
 
   it('accepts an intense week but rejects and scales one far over it', () => {

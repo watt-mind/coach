@@ -225,7 +225,7 @@ export function createStartTimePicker(options: {
     // Notes and skipped sessions take no time.
     if (start === null || isPlannedNote(workout) || workout.completionStatus === 'SKIPPED') return
     const day = date.toISOString().slice(0, 10)
-    const end = start + Math.max(1, Math.round((durationSec || 0) / 60))
+    const end = start + Math.max(1, Math.ceil((durationSec || 0) / 60))
     booked.set(day, [...(booked.get(day) ?? []), { start, end }])
   }
   options.booked?.forEach(book)
@@ -244,7 +244,7 @@ export function createStartTimePicker(options: {
       const slots = slotIntervals(
         options.availability.find((day) => day.dayOfWeek === date.getUTCDay())?.slots
       )
-      const minutes = Math.round((durationSec || 0) / 60)
+      const minutes = Math.max(1, Math.ceil((durationSec || 0) / 60))
       const day = date.toISOString().slice(0, 10)
       const earliest = day === today ? earliestToday : 0
       const taken = [...(booked.get(day) ?? [])]
