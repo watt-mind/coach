@@ -75,6 +75,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { sportFamily } from '#shared/sport-family'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -117,14 +118,13 @@
 
   const meta = computed(() => {
     const { workout } = props
+    const family = sportFamily(workout.type)
     if (workout.type === 'Rest') return t.value('dashboard_rest_day')
     return [
       activityTypeLabel(workout.type),
       workout.durationSec ? formatDuration(workout.durationSec) : null,
-      workout.type === 'Run' && workout.distanceMeters
-        ? distanceText(workout.distanceMeters)
-        : null,
-      workout.type === 'Swim' && workout.distanceMeters
+      family === 'Run' && workout.distanceMeters ? distanceText(workout.distanceMeters) : null,
+      family === 'Swim' && workout.distanceMeters
         ? `${Math.round(workout.distanceMeters)} m`
         : null,
       workout.tss ? `${Math.round(workout.tss)} TSS` : null,

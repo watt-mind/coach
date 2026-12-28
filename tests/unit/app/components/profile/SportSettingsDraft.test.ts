@@ -62,3 +62,18 @@ describe('zone editor', () => {
     expect((wrapper.emitted('update:modelValue') as any)[0][0][0].max).toBeNull()
   })
 })
+
+it('opens a copied profile with editable zones and target formats even when unset', async () => {
+  const { vm } = await mount()
+  vm.copySettings(0, {
+    name: 'Trail',
+    ftp: 230,
+    powerZones: null,
+    targetPolicy: null,
+    targetFormatPolicy: null
+  })
+  expect(vm.editForm.name).toBe('Run')
+  expect(vm.editForm.ftp).toBe(230)
+  expect(vm.editForm.targetFormatPolicy.power.mode).toBe('percentFtp')
+  expect(vm.editForm.powerZones).toEqual([])
+})

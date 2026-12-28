@@ -1441,7 +1441,8 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
               start: Number(target.range.start) || 0,
               end: Number(target.range.end) || 0
             },
-            units: target.units
+            units: target.units,
+            ...(typeof target.ramp === 'boolean' && { ramp: target.ramp })
           }
         }
         if (target.start !== undefined && target.end !== undefined) {
@@ -1450,7 +1451,8 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
               start: Number(target.start) || 0,
               end: Number(target.end) || 0
             },
-            units: target.units
+            units: target.units,
+            ...(typeof target.ramp === 'boolean' && { ramp: target.ramp })
           }
         }
         if (target.value !== undefined) {
@@ -1511,12 +1513,15 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
         units.includes('%') || (!units && (step.power.value > 5 || step.power.range?.start > 5))
 
       if (isPercent) {
-        if (step.power.value !== undefined && step.power.value > 2) step.power.value /= 100
-        if (step.power.range) {
-          if (step.power.range.start !== undefined && step.power.range.start > 2)
-            step.power.range.start /= 100
-          if (step.power.range.end !== undefined && step.power.range.end > 2)
-            step.power.range.end /= 100
+        const { range, value } = step.power
+        const highest = range ? Math.max(range.start, range.end) : value
+        if (highest > 3 && highest <= 300) {
+          if (range) {
+            range.start /= 100
+            range.end /= 100
+          } else {
+            step.power.value /= 100
+          }
         }
       }
     }
@@ -1565,11 +1570,12 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
     // Cadence
     // Intervals often returns { value: 90, units: 'rpm' } or { start: 80, end: 90, units: 'rpm' }
     if (step.cadence && typeof step.cadence === 'object') {
-      if (step.cadence.value !== undefined) {
+      const { start, end } = step.cadence.range ?? step.cadence
+      if (Number(start) > 0 && Number(end) > 0) {
+        step.cadenceRange = { start: Number(start), end: Number(end) }
+        step.cadence = Math.round((Number(start) + Number(end)) / 2)
+      } else if (step.cadence.value !== undefined) {
         step.cadence = step.cadence.value
-      } else if (step.cadence.start !== undefined && step.cadence.end !== undefined) {
-        // Average the range for a single value representation
-        step.cadence = Math.round((step.cadence.start + step.cadence.end) / 2)
       } else {
         // Fallback: If we can't parse it, better to delete it than crash UI with object
         delete step.cadence
@@ -1634,7 +1640,9 @@ export function normalizeIntervalsPlannedWorkout(
   const distance = event.distance ?? event.icu_distance ?? null
 
   // Structured workout data
-  let structuredWorkout = event.workout_doc ?? (event.steps ? { steps: event.steps } : undefined)
+  let structuredWorkout = structuredClone(
+    event.workout_doc ?? (event.steps ? { steps: event.steps } : undefined)
+  )
 
   // Normalize steps recursively
   if (structuredWorkout && Array.isArray(structuredWorkout.steps)) {

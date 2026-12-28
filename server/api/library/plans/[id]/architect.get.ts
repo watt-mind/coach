@@ -92,25 +92,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (!plan.isTemplate) {
-    for (const block of plan.blocks) {
-      for (const week of block.weeks) {
-        for (const workout of week.workouts) workout.dayIndex = planWeekday(plan, workout)
-      }
-    }
-  }
-
   // Fallback: Compute indices if missing (for legacy templates not yet backfilled)
   let globalWeekCounter = 1
   for (const block of plan.blocks) {
     for (const week of block.weeks) {
       for (const workout of week.workouts) {
-        if (workout.dayIndex === null || workout.weekIndex === null) {
-          const date = new Date(workout.date)
-          const jsDay = date.getUTCDay()
-          workout.dayIndex = jsDay === 0 ? 6 : jsDay - 1
-          workout.weekIndex = globalWeekCounter
-        }
+        workout.dayIndex = planWeekday(plan, workout)
+        workout.weekIndex ??= globalWeekCounter
       }
       globalWeekCounter++
       if (!isOwned && !isTeamShared) {

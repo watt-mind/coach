@@ -225,7 +225,11 @@ export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
   const shared = pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
   const structure = shared.structuredWorkout
   if (structure && typeof structure === 'object') {
-    const { zoneProfileSnapshot: _zoneProfileSnapshot, ...rest } = structure as any
+    const {
+      zoneProfileSnapshot: _zoneProfileSnapshot,
+      loadRating: _loadRating,
+      ...rest
+    } = structure as any
     shared.structuredWorkout = rest
   }
   return shared

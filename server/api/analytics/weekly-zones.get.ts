@@ -1,3 +1,5 @@
+import { usesGeneralFtp } from '../../../shared/workout-support-matrix'
+import { hasOwnFtp } from '../../utils/workout-ftp'
 import { measuredPower } from '../../../shared/power-gaps'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
@@ -97,7 +99,12 @@ export default defineEventHandler(async (event) => {
   // zones (for example, running and cycling Z3) into the same bar segment.
   const displaySettings =
     findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
-  const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
+  const generalPower = usesGeneralFtp(sport)
+  const { power, hr: hrZones } = resolveDisplayZones(
+    displaySettings,
+    generalPower ? user : { ...user, ftp: null }
+  )
+  const powerZones = generalPower || hasOwnFtp(displaySettings) ? power : []
 
   // 2. Initialize buckets
   const weeklyData = new Map<
@@ -158,9 +165,12 @@ export default defineEventHandler(async (event) => {
       const watts = measuredPower(streams)
       const hr = (streams.heartrate as number[]) || []
 
-      const powerSeconds = watts.length
-        ? calculateZoneSeconds(time, watts, powerZones)
-        : storedZoneSeconds(streams.powerZoneTimes, powerZones.length)
+      const measuresPower = sport || usesGeneralFtp(workout.type)
+      const powerSeconds = !measuresPower
+        ? []
+        : watts.length
+          ? calculateZoneSeconds(time, watts, powerZones)
+          : storedZoneSeconds(streams.powerZoneTimes, powerZones.length)
       const hrSeconds = hr.length
         ? calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
         : storedZoneSeconds(streams.hrZoneTimes, hrZones.length)

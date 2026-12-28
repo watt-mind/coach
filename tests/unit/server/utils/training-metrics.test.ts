@@ -776,3 +776,25 @@ describe('generateTrainingContext workout query reuse (Finding 16)', () => {
     expect(distribution.vo2max).toBe(100)
   })
 })
+
+it('excludes cycling power zones from a runner’s training context', async () => {
+  const bike = { isDefault: true, ftp: 200, powerZones: [{ name: 'Bike', min: 0, max: 400 }] }
+  vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(bike as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValue(bike as any)
+  vi.mocked(prisma.workout.findMany).mockResolvedValue([{ id: 'w', type: 'TrailRun' }] as any)
+  vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+    { workoutId: 'w', watts: [240, 240], heartrate: [150, 150] }
+  ] as any)
+  const run = { types: ['Run'], lthr: 170 }
+  vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(run as any)
+  const noFtp = await calculateZoneDistribution(['w'], 'athlete')
+  expect(noFtp.hr?.totalTime).toBe(2)
+  expect(noFtp.power).toBeUndefined()
+
+  vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+    ...run,
+    ftp: 300
+  } as any)
+  const ownFtp = await calculateZoneDistribution(['w'], 'athlete')
+  expect(ownFtp.power?.zones[2]?.percentage).toBe(100)
+})

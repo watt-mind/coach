@@ -73,6 +73,7 @@
 </template>
 
 <script setup lang="ts">
+  import { sportFamily } from '#shared/sport-family'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { useZoneDistribution } from '~/composables/useZoneDistribution'
@@ -99,9 +100,7 @@
   const emit = defineEmits(['generate'])
 
   const hasData = computed(() =>
-    props.workouts?.some(
-      (w) => w.structuredWorkout || w.type === 'WeightTraining' || w.type === 'Gym'
-    )
+    props.workouts?.some((w) => w.structuredWorkout || sportFamily(w.type) === 'Strength')
   )
 
   const zones = computed(() =>

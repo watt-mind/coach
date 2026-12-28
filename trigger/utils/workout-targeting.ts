@@ -575,6 +575,10 @@ export function resolveWorkoutTargeting(
   return { targetPolicy, targetFormatPolicy, loadPreference, loadOrderTokens, priorityText }
 }
 
+export function requiresPaceOrRpe(policy: { strictPrimary?: boolean; primaryMetric: string }) {
+  return policy.strictPrimary && (policy.primaryMetric === 'pace' || policy.primaryMetric === 'rpe')
+}
+
 export function formatCompactTargetingBlock(
   targetPolicy: TargetPolicy,
   targetFormatPolicy: TargetFormatPolicy,
@@ -592,9 +596,11 @@ export function formatCompactTargetingBlock(
         ? 'prefer range'
         : 'single value'
 
+  const includePower = !requiresPaceOrRpe(targetPolicy)
+
   return `- **TARGETING**: primary=${primaryMetric}, order=${priorityText}, fallback=${fallbackOrder}, strict=${targetPolicy.strictPrimary ? 'yes' : 'no'}, mixed=${targetPolicy.allowMixedTargetsPerStep ? 'allowed' : 'not allowed'}.
-- **FORMAT**: HR=${targetFormatPolicy.heartRate.mode} (${hrFormat}), power=${targetFormatPolicy.power.mode} (${powerFormat}), pace=${paceFormat}.
-- **UNITS**: HR=LTHR fractions (0.80), power=% FTP (0.95), pace per format above. ${steadyRangeRule}
+- **FORMAT**: HR=${targetFormatPolicy.heartRate.mode} (${hrFormat}), ${includePower ? `power=${targetFormatPolicy.power.mode} (${powerFormat}), ` : ''}pace=${paceFormat}.
+- **UNITS**: HR=LTHR fractions (0.80), ${includePower ? 'power=% FTP (0.95), ' : ''}pace per format above. ${steadyRangeRule}
 - Use one primary metric per step unless mixed targets are allowed.`
 }
 
@@ -926,6 +932,12 @@ function normalizePowerTarget(
 
   // percentFtp. Watts stay watts when there is no FTP to relate them to.
   if (writeAs(toFraction, '%')) {
+    // A fraction above 3 would be read as a whole percentage on the next save or export.
+    if (target.range && Math.max(target.range.start, target.range.end) > 3) {
+      target.range = { start: target.range.start * 100, end: target.range.end * 100 }
+    } else if (target.value > 3) {
+      target.value *= 100
+    }
     step.power = applyPreferRange(target, targetFormatPolicy.power.preferRange)
   } else {
     target.units = 'w'

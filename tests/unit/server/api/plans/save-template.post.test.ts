@@ -48,6 +48,51 @@ describe('POST /api/plans/:id/save-template', () => {
     )
   })
 
+  it('keeps plan notes and difficulty in a personal template', async () => {
+    const details = { coachNotes: 'Build\n& hold', athleteNotes: 'Easy 🚴', difficulty: 8 }
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [],
+      ...details
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(createPlan).toHaveBeenCalledWith({ data: expect.objectContaining(details) })
+  })
+
+  it('marks a plain template workout as local even if its source was synced', async () => {
+    const ride = workout('steady', { syncStatus: 'SYNCED', externalId: '123' })
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [{ weeks: [{ weekNumber: 1, workouts: [ride] }] }]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(create.mock.calls[0]![0].data.syncStatus).toBe('LOCAL_ONLY')
+  })
+
+  it('preserves planned distance when timed steps give no distance', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockImplementationOnce(
+      actual.buildTemplateStructureWriteData
+    )
+    const session = workout('steady', {
+      distanceMeters: 31000,
+      structuredWorkout: {
+        steps: [{ type: 'Active', durationSeconds: 3600, heartRate: { value: 140, units: 'bpm' } }]
+      }
+    })
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [{ weeks: [{ weekNumber: 1, workouts: [session] }] }]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(create.mock.calls[0]![0].data.distanceMeters).toBe(31000)
+  })
+
   it('copies the targets of workouts without structure', async () => {
     vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
       userId: 'user-1',
@@ -165,6 +210,31 @@ describe('POST /api/plans/:id/save-template', () => {
       data: expect.objectContaining({ activityTypes: ['Run'], recoveryRhythm: 3 })
     })
     expect(create.mock.calls[0]![0].data.fuelingStrategy).toBe('TRAIN_LOW')
+  })
+
+  it('keeps the load of steps that the thresholds of the athlete cannot rate', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockImplementation(
+      actual.buildTemplateStructureWriteData
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({} as any)
+    const loadRating = { tss: 81, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+    const structuredWorkout = {
+      steps: [{ type: 'Active', durationSeconds: 3600, pace: { value: 3.6, units: 'm/s' } }],
+      loadRating
+    }
+    const run = { type: 'Run', durationSec: 3600, tss: 81, workIntensity: 0.9, structuredWorkout }
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [{ weeks: [{ weekNumber: 1, workouts: [workout('tempo', run)] }] }]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(create.mock.calls[0]![0].data).toMatchObject({
+      tss: 81,
+      workIntensity: 0.9,
+      structuredWorkout: { loadRating }
+    })
   })
 
   it('keeps a load that was entered by hand and calculates the others', async () => {

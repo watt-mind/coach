@@ -9,6 +9,7 @@ import {
 import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { assertTemplateHasWorkouts } from '../../../../utils/plans/template-content'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
+import { isHandSetLoad } from '../../../../utils/template-load'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import {
   preparePlannedWorkoutForUser,
@@ -127,6 +128,7 @@ export default defineEventHandler(async (event) => {
             type: workout.type || 'Ride',
             category: workout.category || 'Workout',
             durationSec: workout.durationSec || 0,
+            distanceMeters: workout.distanceMeters,
             tss: workout.tss,
             workIntensity: workout.workIntensity,
             structuredWorkout: workout.structuredWorkout || undefined,
@@ -144,7 +146,16 @@ export default defineEventHandler(async (event) => {
       prepared.push(
         await preparePlannedWorkoutForUser(targetUserId, data, {
           publish: !hasNoDuration(data),
-          keepTss: true
+          keepTss:
+            !data.structuredWorkout ||
+            (await isHandSetLoad(
+              data.tss,
+              data.workIntensity,
+              data.structuredWorkout,
+              data.type,
+              [template.userId, targetUserId],
+              data.durationSec
+            ))
         })
       )
     } catch (error: any) {

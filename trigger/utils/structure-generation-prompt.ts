@@ -1,8 +1,10 @@
+import { swimPaceText } from '../../shared/swim-pace'
+import { formatPromptPace } from '../../server/utils/ai-prompt-format'
+import { sportFamily } from '../../shared/sport-family'
 import type { LlmTrackingContext } from '../../server/utils/gemini'
 import type { TargetFormatPolicy } from '../../server/utils/workout-target-format-policy'
 import type { TargetPolicy } from '../../server/utils/workout-target-policy'
-import { formatPromptPace } from '../../server/utils/ai-prompt-format'
-import { formatCompactTargetingBlock } from './workout-targeting'
+import { formatCompactTargetingBlock, requiresPaceOrRpe } from './workout-targeting'
 
 const AI_CONTEXT_MAX_CHARS = 500
 const AI_CONTEXT_SKIP_IF_DESCRIPTION_CHARS = 120
@@ -118,6 +120,7 @@ export function buildCompactZoneDefinitions(params: {
   workoutType: string
   sportSettings: any
   primaryMetric: string
+  strictPrimary?: boolean
   loadPreference: string
   ftp: number
   lthr: number
@@ -134,6 +137,7 @@ export function buildCompactZoneDefinitions(params: {
     workout,
     contextProfile = 'standard'
   } = params
+  const includePower = !requiresPaceOrRpe(params)
   const parts: string[] = []
   const primaryLimit = contextProfile === 'minimal' ? 3 : 5
   const secondaryLimit = contextProfile === 'minimal' ? 2 : 3
@@ -162,6 +166,7 @@ export function buildCompactZoneDefinitions(params: {
     addZones(`${workoutType} HR Zones`, sportSettings.hrZones, ' bpm', secondaryLimit)
   }
   if (
+    includePower &&
     primaryMetric !== 'power' &&
     Array.isArray(sportSettings?.powerZones) &&
     sportSettings.powerZones.length > 0
@@ -177,13 +182,17 @@ export function buildCompactZoneDefinitions(params: {
   }
 
   if (lthr) parts.push(`Reference LTHR: ${lthr} bpm`)
-  if (ftp) parts.push(`Reference FTP: ${ftp} W`)
+  if (includePower && ftp) parts.push(`Reference FTP: ${ftp} W`)
   if (sportSettings?.thresholdPace) {
     const metersPerSecond = Number(sportSettings.thresholdPace)
     if (metersPerSecond > 0) {
-      parts.push(
-        `Reference Threshold Pace: ${metersPerSecond} m/s (${formatPromptPace(1000 / metersPerSecond)})`
-      )
+      const secondsPerKm = 1000 / metersPerSecond
+      const family = sportFamily(workoutType)
+      const pace =
+        family === 'Swim'
+          ? swimPaceText(secondsPerKm)
+          : formatPromptPace(secondsPerKm, family === 'Rowing' ? '500m' : null)
+      parts.push(`Reference Threshold Pace: ${metersPerSecond} m/s (${pace})`)
     }
   }
   parts.push(`Preferred Load Metric: ${loadPreference}`)
@@ -200,10 +209,7 @@ export function buildRunPaceUnitInstruction(targetFormatPolicy: TargetFormatPoli
 }
 
 export function isStrengthWorkoutType(workoutType: unknown): boolean {
-  const normalized = String(workoutType || '')
-    .trim()
-    .toLowerCase()
-  return normalized.includes('gym') || normalized.includes('weight')
+  return sportFamily(String(workoutType || '')) === 'Strength'
 }
 
 export function buildLegacyStructureJsonRules(workoutType: unknown): string {
@@ -214,9 +220,11 @@ export function buildLegacyStructureJsonRules(workoutType: unknown): string {
 - Output valid JSON only.`
   }
 
-  const lengthRule = /run|swim/i.test(String(workoutType || ''))
-    ? "Every step must have a non-zero durationSeconds, or a distance when that is the step's length."
-    : 'Every step must have non-zero durationSeconds.'
+  const family = sportFamily(String(workoutType || ''))
+  const lengthRule =
+    family === 'Run' || family === 'Swim'
+      ? "Every step must have a non-zero durationSeconds, or a distance when that is the step's length."
+      : 'Every step must have non-zero durationSeconds.'
   return `JSON RULES:
 - Omit null/empty properties.
 - ${lengthRule}
@@ -281,25 +289,30 @@ export function buildLegacyStructureInstructions(params: {
 export function buildSportSpecificInstructions(params: {
   workoutType: string
   targetFormatPolicy: TargetFormatPolicy
+  primaryMetric?: TargetPolicy['primaryMetric']
   steadyTargetStyleRule: string
 }): string {
-  const workoutType = String(params.workoutType || '').toLowerCase()
-  const isCycling = workoutType.includes('ride')
-  const isRun = workoutType.includes('run')
-  const isSwim = workoutType.includes('swim')
+  const family = sportFamily(params.workoutType)
   const isStrength = isStrengthWorkoutType(params.workoutType)
   const runPaceUnitInstruction = buildRunPaceUnitInstruction(params.targetFormatPolicy)
 
-  if (isCycling) {
+  if (family === 'Ride') {
+    const targets =
+      params.primaryMetric === 'heartRate'
+        ? 'Use heart rate targets for work and recovery. Do not require a power meter.'
+        : params.primaryMetric === 'rpe'
+          ? 'Use RPE targets for work and recovery.'
+          : params.primaryMetric === 'pace'
+            ? 'Use pace targets for work and recovery.'
+            : 'Use % FTP for power (0.95 = 95%), power.units="%". Use power ramps (start/end) for warmup/cooldown when appropriate.'
     return `FOR CYCLING:
-- Use % FTP for power (0.95 = 95%), power.units="%".
+- ${targets}
 - Include cadence (RPM) on every step; vary cadence on focus steps.
-- Use power ramps (start/end) for warmup/cooldown when appropriate.
 - Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work intervals.
 - Avoid repeated identical 20+ minute blocks unless repeats are requested.`
   }
 
-  if (isRun) {
+  if (family === 'Run') {
     return `FOR RUNNING:
 - Give each step one length: a distance (meters) when it is meant as a distance (400 m repeats), otherwise a duration. Never estimate the other.
 - ${runPaceUnitInstruction}
@@ -309,7 +322,7 @@ export function buildSportSpecificInstructions(params: {
 - Respect quality spacing between hard efforts.`
   }
 
-  if (isSwim) {
+  if (family === 'Swim') {
     return `FOR SWIMMING:
 - Prefer distanceMeters; use stroke, equipment, sendoffSeconds, restSeconds, targetSplit, cssPercent when relevant.
 - One intensity cue per step when possible; drills may omit targets if send-off/rest defines the task.
@@ -400,7 +413,7 @@ export function buildDraftOutputRules(params: { preserveExistingStructure: boole
 - Use ONE \`target\` object per step, never multiple metric objects.
 - \`target.metric\` must be one of: power, heartRate, pace, rpe.
 - Use \`target.units\` from: %, w, bpm, LTHR, Pace, /km.
-- Percentages use decimal fractions (0.80 LTHR, 0.95 FTP).
+- Percentages use decimal fractions (0.80 = 80%).
 - Use \`durationSeconds\` for timed steps; \`distanceMeters\` when distance is central.
 - Use nested \`steps\` plus \`reps\` for repeats. Interval repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work steps (e.g. Rest steps or explicit restSeconds).
 - Every step needs a clear purpose and \`intent\`.

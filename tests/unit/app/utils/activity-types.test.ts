@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  reportActivityTypes,
   storedActivityTypes,
   getCanonicalActivityType,
   getWorkoutBadgeIcon,
@@ -70,4 +71,9 @@ it('looks for e-bike rides under the FIT sport name too', () => {
   expect(storedActivityTypes('EBikeRide')).toEqual(
     expect.arrayContaining(['EBikeRide', 'E_biking'])
   )
+})
+
+it('includes open water in swim reports and keeps a specific open water selection narrow', () => {
+  expect(reportActivityTypes('Swim')).toEqual(expect.arrayContaining(['Swim', 'OpenWaterSwim']))
+  expect(reportActivityTypes('OpenWaterSwim')).not.toContain('Swim')
 })

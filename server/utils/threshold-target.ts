@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { hasOwnFtp } from './workout-ftp'
-import { hasRunningPace, sportProfileMatches } from '../../shared/sport-family'
+import { hasRunningPace, sportProfileMatches, thresholdProfile } from '../../shared/sport-family'
 
 export const THRESHOLD_FIELDS: Record<string, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> = {
   FTP: 'ftp',
@@ -60,7 +60,8 @@ export async function findThresholdTarget(
       })
     : null
   if (!sportProfile && !profileId && workout?.type) {
-    sportProfile = await sportSettingsRepository.getForActivityType(userId, workout.type, client)
+    const selected = await sportSettingsRepository.getForActivityType(userId, workout.type, client)
+    sportProfile = thresholdProfile(selected, THRESHOLD_FIELDS[metric]!)
   }
 
   // The general FTP and LTHR are for cycling, and there is no general pace. The maximum heart

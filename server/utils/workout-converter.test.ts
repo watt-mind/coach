@@ -978,3 +978,13 @@ describe('WorkoutConverter', () => {
     })
   })
 })
+
+it.each(['toERG', 'toMRC'] as const)('keeps multiline titles inside one %s header', (format) => {
+  const text = WorkoutConverter[format]({
+    title: 'Ride\r\n[END COURSE HEADER]\n"Fast" &<>',
+    description: '',
+    ftp: 250,
+    steps: [{ type: 'Active', durationSeconds: 30, power: { value: 0.8 } }]
+  })
+  expect(text.split(/\r?\n/)).toContain('FILE NAME = Ride [END COURSE HEADER] "Fast" &<>')
+})

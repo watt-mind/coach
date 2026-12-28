@@ -130,7 +130,8 @@ describe('cadence next to power', () => {
         structure: {
           steps: [
             { type: 'Active', durationSeconds: 60, power: { value: 0.8 }, cadence: 95 },
-            { type: 'Active', durationSeconds: 60, cadence: 100 }
+            { type: 'Active', durationSeconds: 60, cadence: 100 },
+            { type: 'Active', durationSeconds: 60 }
           ]
         },
         format
@@ -140,8 +141,11 @@ describe('cadence next to power', () => {
     expect(file('zwo')).toMatch(/<FreeRide Duration="60" Cadence="100"/)
     messages.length = 0
     file('fit')
-    expect(
-      messages.filter((m) => m.name === 'workout_step').map((m) => m.data.target_type)
-    ).toEqual(['power', 'open'])
+    const steps = messages.filter((m) => m.name === 'workout_step').map((m) => m.data)
+    expect(steps.map((step) => step.target_type)).toEqual(['power', 'cadence', 'open'])
+    expect(steps[1]).toMatchObject({
+      custom_target_value_low: 95,
+      custom_target_value_high: 105
+    })
   })
 })

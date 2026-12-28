@@ -147,3 +147,12 @@ describe('useZoneDistribution', () => {
     expect(useZoneDistribution([]).map((zone) => zone.name)).not.toContain('Z7')
   })
 })
+
+it('counts strength sessions by their display names in the planned week', () => {
+  const workouts = ['Strength Training', 'Resistance Training'].map((type) => ({
+    type,
+    durationSec: 1800
+  }))
+  const zones = useZoneDistribution(workouts)
+  expect(zones.find((zone) => zone.name === 'Strength')?.duration).toBe(3600)
+})

@@ -1,3 +1,4 @@
+import { sportFamily } from '#shared/sport-family'
 import { chartColors } from '~/utils/chart-colors'
 import { ZONE_COLORS } from '~/utils/zone-colors'
 import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
@@ -121,7 +122,7 @@ export function useZoneDistribution(
 
   workouts.forEach((w) => {
     // Strength Logic
-    if (w.type === 'WeightTraining' || w.type === 'Gym') {
+    if (sportFamily(w.type) === 'Strength') {
       let duration = w.durationSec || 0
 
       if (duration === 0 && w.structuredWorkout) {

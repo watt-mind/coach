@@ -308,6 +308,17 @@ describe('carb loading for a big day (CW-1391)', () => {
     expect((await planFor(DAY)).dailyTotals.carbs).toBe(plan.dailyTotals.carbs)
   })
 
+  it.each(['Wheelchair', 'Handcycle'])('loads for a planned %s race', async (type) => {
+    const meals = ['07:00', '11:00', '15:00', '19:00']
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({
+      bmr: 1600,
+      currentCarbMax: 60,
+      mealPattern: meals.map((time, index) => ({ name: `Meal ${index}`, time }))
+    } as any)
+    storePlanned({ ...race, type, durationSec: 2 * 3600, category: 'RACE_A' })
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(raceLoadingCarbs(2 * 3600, 70)!.low)
+  })
+
   it('loads for a race that fits into its own day, and says the same as the race plan', async () => {
     const meals = ['07:00', '11:00', '15:00', '19:00']
     vi.mocked(getUserNutritionSettings).mockResolvedValue({

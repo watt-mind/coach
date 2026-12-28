@@ -130,3 +130,28 @@ it('identifies both years of a week spanning New Year in the toolbar', async () 
   state.setPanelDate('primary', new Date('2027-01-01'))
   expect(state.toolbarLabel).toMatch(/2026.*2027/)
 })
+
+it('copies the fueling plan between athletes without carrying completion or sync state', async () => {
+  const state = await mountCalendar()
+  fetchMock.mockResolvedValue({
+    ...template,
+    fuelingStrategy: 'TRAIN_LOW',
+    distanceMeters: 2400,
+    completed: true,
+    externalId: '42',
+    shareToken: 'source',
+    syncStatus: 'SYNCED'
+  })
+  await state.onDuplicatePlannedWorkout({
+    sourceAthleteId: 'b',
+    targetAthleteId: 'a',
+    workoutId: 'w',
+    date: new Date(date)
+  })
+  const [, { body }] = fetchMock.mock.calls.find(([, options]) => options?.method === 'POST')!
+  expect(body.fuelingStrategy).toBe('TRAIN_LOW')
+  expect(body.distanceMeters).toBe(2400)
+  for (const field of ['completed', 'externalId', 'shareToken', 'syncStatus']) {
+    expect(body).not.toHaveProperty(field)
+  }
+})

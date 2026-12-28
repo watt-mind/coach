@@ -9,7 +9,7 @@ import {
   raceDistance,
   raceFueling,
   raceSections,
-  raceSport,
+  enduranceRaceSport,
   raceTarget,
   raceWeek,
   thresholdEffort,
@@ -120,7 +120,7 @@ export async function buildRacePlan(
   event: Event,
   now = new Date()
 ): Promise<RacePlan | null> {
-  const sport = raceSport(event)
+  const sport = enduranceRaceSport(event)
   const timezone = user.timezone || (await getUserTimezone(user.id))
   const today = getUserLocalDate(timezone, now)
   const isMultiDay = Boolean(event.endDate && event.endDate > event.date)

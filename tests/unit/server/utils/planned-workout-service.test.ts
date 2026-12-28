@@ -1096,6 +1096,137 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     })
   })
 
+  it.each([
+    [220, 94],
+    [0, 96]
+  ])('rates the known 55 minutes at the receiver’s FTP with source LTHR %i', async (lthr, tss) => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const structuredWorkout = adaptStructuredWorkout(
+      {
+        steps: [
+          { type: 'Active', durationSeconds: 3300, power: { value: 200, units: 'w' } },
+          {
+            reps: 5,
+            steps: [
+              { type: 'Active', durationSeconds: 60, heartRate: { value: 110, units: 'bpm' } }
+            ]
+          }
+        ]
+      },
+      { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ ftp: 250, lthr }) }
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 200 } as any)
+    const result = await create(
+      { type: 'Ride', tss: 62, workIntensity: 0.79, structuredWorkout },
+      { publish: false }
+    )
+    expect(result).toMatchObject({ tss, workIntensity: Number(Math.sqrt(tss! / 100).toFixed(2)) })
+  })
+
+  it('derives intensity from a TSS without an intensity or receiver thresholds', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = { power: { value: 225, units: 'w' }, type: 'Active', durationSeconds: 2750 }
+    const result = await create(
+      {
+        type: 'Ride',
+        durationSec: 2750,
+        tss: 101,
+        workIntensity: null,
+        structuredWorkout: { steps: [target] }
+      },
+      { publish: false }
+    )
+    expect(result).toMatchObject({ tss: 101, workIntensity: 1.15 })
+  })
+
+  it('keeps a known load when the absolute target also has an RPE cue', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = {
+      power: { value: 200, units: 'w' },
+      rpe: 5,
+      type: 'Active',
+      durationSeconds: 3600
+    }
+    const result = await create(
+      { type: 'Ride', tss: 64, workIntensity: 0.8, structuredWorkout: { steps: [target] } },
+      { publish: false }
+    )
+    expect(result).toMatchObject({ tss: 64, workIntensity: 0.8 })
+  })
+
+  it('keeps the rated load for a coach assignment or applied plan without an FTP', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = { power: { value: 200, units: 'w' }, type: 'Active', durationSeconds: 3600 }
+    const ride = {
+      type: 'Ride',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: { steps: [target] }
+    }
+    for (const keepTss of [true, false]) {
+      const result = await create(ride, { keepTss, publish: false })
+      expect(result).toMatchObject({ tss: 64, workIntensity: 0.8 })
+    }
+  })
+
+  it('schedules nested pace targets with the receiving athlete’s threshold and zones', async () => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const pace = (value: number, units: string) => ({
+      type: 'Active',
+      durationSeconds: 120,
+      pace: { value, units }
+    })
+    const steps = [pace(0.8, 'Pace'), pace(1, 'pace_zone'), pace(3, 'm/s')]
+    const source = adaptStructuredWorkout(
+      { steps: [{ reps: 2, steps }] },
+      {
+        source: 'TEMPLATE',
+        zoneProfileSnapshot: createZoneProfileSnapshot({
+          thresholdPace: 5,
+          paceZones: [{ min: 3, max: 4 }]
+        })
+      }
+    )!
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      thresholdPace: 4,
+      paceZones: [{ min: 2, max: 3 }]
+    } as any)
+    const saved = await create({ type: 'Run', structuredWorkout: source }, { publish: false })
+    expect(saved.structuredWorkout.steps[0].steps.map((s: any) => s.pace.rangeMps)).toEqual([
+      { min: 3.2, max: 3.2 },
+      { min: 2, max: 3 },
+      { min: 3, max: 3 }
+    ])
+    expect(saved.structuredWorkout.zoneProfileSnapshot.pace.thresholdMps).toBe(4)
+    expect(source.steps[0].steps[0].pace.rangeMps.min).toBe(4)
+  })
+
+  it('keeps a copied distance unless the steps prescribe their own', async () => {
+    const ride = { type: 'Ride', durationSec: 3600, distanceMeters: 31000 }
+    const schedule = (step?: object) =>
+      create(
+        { ...ride, structuredWorkout: step && { steps: [{ type: 'Active', ...step }] } },
+        { publish: false }
+      )
+    expect((await schedule()).distanceMeters).toBe(31000)
+    expect((await schedule({ durationSeconds: 3600 })).distanceMeters).toBe(31000)
+    expect((await schedule({ distance: 30000 })).distanceMeters).toBe(30000)
+  })
+
+  it('keeps an explicit zero when applying a plan with structured steps', async () => {
+    const structuredWorkout = {
+      isLoadHandSet: true,
+      steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' } }]
+    }
+    const saved = await create(
+      { type: 'Ride', tss: 0, structuredWorkout },
+      { keepTss: true, publish: false }
+    )
+    expect(saved).toMatchObject({ tss: 0, structuredWorkout: { isLoadHandSet: true } })
+  })
+
   it('keeps a workout off Intervals.icu when asked to', async () => {
     const saved = await create({ type: 'Rest', durationSec: 0 }, { publish: false })
 

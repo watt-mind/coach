@@ -1,4 +1,4 @@
-import { paceToMps } from '../../shared/structured-workout-contract'
+import { isLegacyPaceSpeed, paceToMps } from '../../shared/pace-units'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
@@ -40,6 +40,7 @@ import {
   type MetricUsability,
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
+import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
 import { formatPromptPace } from './ai-prompt-format'
 import {
   estimateDistanceStepSeconds,
@@ -2072,9 +2073,7 @@ function resolveComparableTargetBounds(
   return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
 }
 
-export function isLegacyPaceSpeed(value: number, units: string | null): boolean {
-  return (!units || units.toLowerCase() === 'pace') && value > 1.5 && value < 8
-}
+export { isLegacyPaceSpeed }
 
 function resolveComparableTargetValue(
   planned: FlattenedPlannedStep,
@@ -2823,7 +2822,9 @@ export function formatActualIntervalsForPrompt(
       const avgPace = paceCapable
         ? ` | ${
             interval.avgSpeed != null && Number.isFinite(interval.avgSpeed) && interval.avgSpeed > 0
-              ? formatPromptPace(1000 / interval.avgSpeed)
+              ? isSwimActivity(workoutType)
+                ? swimPaceText(1000 / interval.avgSpeed)
+                : formatPromptPace(1000 / interval.avgSpeed)
               : 'N/A'
           }`
         : ''
