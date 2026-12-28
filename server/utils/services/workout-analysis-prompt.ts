@@ -7,6 +7,12 @@
  * from here. Historically each file carried its own copy of these builders, which
  * drifted apart (CW-392).
  */
+import {
+  hasFtpOfItsSport,
+  hasOwnFtp,
+  hasPowerZonesOfItsSport,
+  usesGeneralFtp
+} from '../../../shared/workout-support-matrix'
 import { workoutCadence, getCadenceStreamScale, getWorkoutFamily } from '../../../shared/cadence'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
@@ -402,9 +408,11 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     measuredPower(workout.streams ?? {}),
     workout.streams?.time
   )
-  const powerZoneTimes = Array.isArray(workout.streams?.powerZoneTimes)
-    ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
-    : []
+  const powerZoneTimes =
+    hasPowerZonesOfItsSport(workout.type, options.sportSettings) &&
+    Array.isArray(workout.streams?.powerZoneTimes)
+      ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
+      : []
 
   // Power metrics
   if (workout.averageWatts) data.avg_power = workout.averageWatts
@@ -415,7 +423,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   else if (streamPowerSummary?.normalizedPower)
     data.normalized_power = streamPowerSummary.normalizedPower
   if (workout.weightedAvgWatts) data.weighted_avg_power = workout.weightedAvgWatts
-  if (workout.ftp) data.ftp = workout.ftp
+  if (workout.ftp && hasFtpOfItsSport(workout)) data.ftp = workout.ftp
   if (Array.isArray(workout.streams?.watts) && workout.streams.watts.length > 0) {
     data.has_power_stream = true
   }
@@ -1298,12 +1306,15 @@ export function buildWorkoutAnalysisPrompt(
     coachType = 'strength and conditioning coach'
   }
 
+  // The general profile holds the one of cycling
+  const sportFtp =
+    usesGeneralFtp(workoutData.type) || hasOwnFtp(sportSettings) ? sportSettings?.ftp : null
   let zoneDefinitions = ''
 
   if (sportSettings) {
     zoneDefinitions += `\n## Defined Training Zones (Reference)\n`
 
-    if (sportSettings.ftp) zoneDefinitions += `- **FTP**: ${sportSettings.ftp} W\n`
+    if (sportFtp) zoneDefinitions += `- **FTP**: ${sportFtp} W\n`
 
     if (sportSettings.lthr) zoneDefinitions += `- **LTHR**: ${sportSettings.lthr} bpm\n`
 
@@ -1320,7 +1331,10 @@ export function buildWorkoutAnalysisPrompt(
       })
     }
 
-    if (sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
+    if (
+      hasPowerZonesOfItsSport(workoutData.type, sportSettings) &&
+      Array.isArray(sportSettings.powerZones)
+    ) {
       zoneDefinitions += '- **Power Zones**:\n'
 
       sportSettings.powerZones.forEach((z: any) => {
@@ -1412,7 +1426,7 @@ This workout was linked to a planned training session. Compare the actual execut
 
     // Extract detailed structured plan if available (from numeric target fields, not step title text)
     const formattedPlan = formatStructuredPlanForPrompt(plannedWorkout.structuredWorkout, {
-      ftp: workoutData.ftp || sportSettings?.ftp || null,
+      ftp: workoutData.ftp || sportFtp || null,
       thresholdPace: sportSettings?.thresholdPace,
       workoutType: plannedWorkout.type || workoutData.type
     })

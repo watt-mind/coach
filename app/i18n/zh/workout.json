@@ -51,7 +51,7 @@
   "advanced_wprime_title": "无氧能力（W'）",
   "advanced_wprime_balance": "W’ 余量",
   "advanced_wprime_balance_j": "W' 余量（J）",
-  "advanced_wprime_empty": "需要功率数据和你的 FTP。",
+  "advanced_wprime_empty": "需要功率数据和该运动项目的 FTP。",
   "advanced_coasting_title": "滑行效率",
   "advanced_coasting_info": "移动但不踩踏的时间。在团骑或下坡中比例越高，说明体能分配越好。",
   "advanced_coasting_events": "检测到 {count} 次短暂休息",

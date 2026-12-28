@@ -1,5 +1,6 @@
 import { measuredPower } from './power-gaps'
 import { hasUsableClock, sampleCoverageSeconds } from './sample-clock'
+import { hasPowerZonesOfItsSport } from './workout-support-matrix'
 
 export interface Zone {
   name: string
@@ -52,7 +53,8 @@ export function calculateZoneSeconds(
 
 /**
  * A workout's times in zones by the athlete's current boundaries. The stored times were counted
- * against older ones, so they only stand in for a channel without readings or without zones.
+ * against older ones, so they only stand in for a channel without readings or without zones. An
+ * empty list of power times says that the athlete has no power zones for this sport.
  */
 export function currentZoneTimes(
   stream: {
@@ -63,7 +65,11 @@ export function currentZoneTimes(
     powerZoneTimes?: unknown
     extrasMeta?: unknown
   },
-  settings: { hrZones?: unknown; powerZones?: unknown } | null | undefined
+  settings:
+    | { hrZones?: unknown; powerZones?: unknown; isDefault?: boolean; types?: string[] }
+    | null
+    | undefined,
+  type: string | null | undefined
 ) {
   const count = (
     readings: unknown,
@@ -77,6 +83,8 @@ export function currentZoneTimes(
 
   return {
     hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
-    powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
+    powerZoneTimes: hasPowerZonesOfItsSport(type, settings)
+      ? count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
+      : []
   }
 }

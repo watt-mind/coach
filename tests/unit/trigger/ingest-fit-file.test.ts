@@ -11,7 +11,12 @@ import { sportSettingsRepository } from '../../../server/utils/repositories/spor
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async (_userId: string, type: string) => ({
+      types: [type],
+      powerZones: (await import('../../../server/utils/training-metrics')).DEFAULT_POWER_ZONES
+    }))
+  }
 }))
 
 const matches = vi.hoisted(
