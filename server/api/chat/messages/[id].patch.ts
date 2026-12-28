@@ -7,8 +7,10 @@ import { checkQuota } from '../../../utils/quotas/engine'
 import { findKeptChanges, keepChanges } from '../../../utils/chat/kept-changes'
 import { findKeptMessages } from '../../../utils/chat/edit-scope'
 import { dropStaleSummary } from '../../../utils/chat/stale-summary'
+import { dispatchTask } from '../../../utils/task-dispatcher'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
 import { chatTurnService } from '../../../utils/services/chatTurnService'
+import { userMemoryService } from '../../../utils/services/userMemoryService'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -170,6 +172,12 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // Before the room lock, as summarize-chat does.
+      await userMemoryService.removeFactsOfMessages(tx, userId, [
+        message.id,
+        ...removed.map(({ id }) => id)
+      ])
+
       // Serialises with summarize-chat, which writes the summary under the same lock.
       await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${message.roomId} FOR UPDATE`
 
@@ -285,19 +293,50 @@ export default defineEventHandler(async (event) => {
     nextMetadata.originalContent = message.content
   }
 
-  const updated = await prisma.chatMessage.update({
-    where: { id: message.id },
-    data: {
-      content,
-      metadata: nextMetadata
-    },
-    select: {
-      id: true,
-      content: true,
-      metadata: true,
-      updatedAt: true
+  const { updated, isSummaryStale } = await prisma.$transaction(async (tx) => {
+    const isRewritten = content !== message.content
+    if (isRewritten) await userMemoryService.removeFactsOfMessages(tx, userId, [message.id])
+
+    await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${message.roomId} FOR UPDATE`
+    const room = await tx.chatRoom.findUnique({
+      where: { id: message.roomId },
+      select: { metadata: true }
+    })
+    const summaryMetadata = isRewritten ? await dropStaleSummary(tx, room?.metadata, message) : null
+    if (summaryMetadata) {
+      await tx.chatRoom.update({
+        where: { id: message.roomId },
+        data: { metadata: summaryMetadata }
+      })
+    }
+
+    return {
+      isSummaryStale: summaryMetadata !== null,
+      updated: await tx.chatMessage.update({
+        where: { id: message.id },
+        data: {
+          content,
+          metadata: nextMetadata
+        },
+        select: {
+          id: true,
+          content: true,
+          metadata: true,
+          updatedAt: true
+        }
+      })
     }
   })
+
+  // No new answer follows this edit, so nothing else would rebuild the summary now.
+  if (isSummaryStale) {
+    await dispatchTask('summarize-chat', { roomId: message.roomId, userId }).catch((error) =>
+      console.error('Failed to schedule the chat summary after an edit', {
+        roomId: message.roomId,
+        error
+      })
+    )
+  }
 
   return {
     success: true,

@@ -935,6 +935,8 @@ function buildRouterPrompt(params: {
   const latestUserText = getLatestUserText(params.messages)
   const fileTypes = getLatestUserFileTypes(params.messages)
   const recentConversation = getRecentConversationSummary(params.messages)
+  const replyNote = getLatestUserMessage(params.messages)?.metadata?.replyNote
+  const pendingToolNames = getPendingApprovalToolNames(params.messages)
   const historySummary =
     typeof params.roomMetadata?.historySummary === 'string'
       ? params.roomMetadata.historySummary.slice(0, 500)
@@ -980,13 +982,12 @@ Rules:
 Context:
 - Tool approval enabled: ${params.requireToolApproval ? 'yes' : 'no'}
 - Nutrition tracking enabled: ${params.nutritionTrackingEnabled === false ? 'no' : 'yes'}
-${historySummary ? `- Room history summary: ${historySummary}` : ''}
-
+${historySummary ? `- Room history summary: ${historySummary}\n` : ''}${pendingToolNames.length > 0 ? `- Prepared, not approved yet: ${pendingToolNames.join(', ')}\n` : ''}
 Recent conversation:
 ${recentConversation || '(none)'}
 
 Latest user message:
-${latestUserText || '(no text)'}${fileTypes.length > 0 ? `\nAttached files: ${fileTypes.join(', ')}` : ''}
+${latestUserText || '(no text)'}${fileTypes.length > 0 ? `\nAttached files: ${fileTypes.join(', ')}` : ''}${typeof replyNote === 'string' ? `\n${shortenText(replyNote, 500)}` : ''}
 
 Guardrails:
 - Do not route to "support" just because the user says things like "why no text back", "why no reply", or similar conversational complaints when the recent conversation already shows the assistant replying normally.
@@ -1124,11 +1125,16 @@ function latestUserMentionsApprovalUiIssue(messages: any[]) {
   const latestUserText = getLatestUserText(messages).toLowerCase()
   if (!latestUserText) return false
 
-  const patterns = [
-    'approve',
-    'approval',
-    'button',
-    'gomb',
+  return ['approve', 'approval', 'button', 'gomb', 'jóváhagy'].some((word) =>
+    latestUserText.includes(word)
+  )
+}
+
+/** Phrases that can be about a prepared action, but also about anything else, such as a lunch. */
+function latestUserMissesSomething(messages: any[]) {
+  const latestUserText = getLatestUserText(messages).toLowerCase()
+
+  return [
     'cannot see',
     "can't see",
     'dont see',
@@ -1138,9 +1144,28 @@ function latestUserMentionsApprovalUiIssue(messages: any[]) {
     'missing',
     'not visible',
     'where is'
-  ]
+  ].some((phrase) => latestUserText.includes(phrase))
+}
 
-  return patterns.some((pattern) => latestUserText.includes(pattern))
+/**
+ * Keeps the tools of a prepared action beside those that the router chose, for a message that may
+ * or may not be about that action.
+ */
+function keepPendingApprovalSkills(
+  selection: ChatSkillSelection,
+  messages: any[]
+): ChatSkillSelection {
+  if (!latestUserMissesSomething(messages)) return selection
+  const pendingSkillIds = getSkillIdsForToolNames(getPendingApprovalToolNames(messages))
+  if (pendingSkillIds.length === 0) return selection
+
+  const routedSkillIds = selection.skillIds.filter((skillId) => skillId !== 'general_chat')
+  return {
+    ...selection,
+    skillIds: sortSkillIds(uniq([...routedSkillIds, ...pendingSkillIds])),
+    useTools: true,
+    source: 'pending_approval'
+  }
 }
 
 function latestUserLooksLikeApprovalContinuation(messages: any[]) {
@@ -1551,8 +1576,8 @@ export async function classifyChatSkills(
         : AbortSignal.timeout(ROUTER_TIMEOUT_MS)
     })
 
-    const selection = addTimeTools(
-      normalizeChatSkillSelection(object as ChatSkillSelection),
+    const selection = keepPendingApprovalSkills(
+      addTimeTools(normalizeChatSkillSelection(object as ChatSkillSelection), params.messages),
       params.messages
     )
 
@@ -1571,16 +1596,19 @@ export async function classifyChatSkills(
     return selection
   } catch (error: any) {
     // Read tools only: without them the answer couldn't use any of the athlete's data.
-    const selection = addTimeTools(
-      {
-        skillIds: ['planning_read', 'workout_read', 'wellness'],
-        confidence: 0,
-        useTools: true,
-        extractMemories: false,
-        reason: 'Router error fallback.',
-        usedFallback: true,
-        source: 'fallback'
-      },
+    const selection = keepPendingApprovalSkills(
+      addTimeTools(
+        {
+          skillIds: ['planning_read', 'workout_read', 'wellness'],
+          confidence: 0,
+          useTools: true,
+          extractMemories: false,
+          reason: 'Router error fallback.',
+          usedFallback: true,
+          source: 'fallback'
+        },
+        params.messages
+      ),
       params.messages
     )
 

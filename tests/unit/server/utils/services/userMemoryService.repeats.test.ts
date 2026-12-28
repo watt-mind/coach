@@ -143,3 +143,52 @@ describe('memories that an extraction finds again (CW-1437)', () => {
     expect(rows[0].category).toBe('CONSTRAINT')
   })
 })
+
+describe('facts that a newer statement makes untrue (CW-1543)', () => {
+  const state = (content: string, statedAt: string, extra: any = {}) =>
+    save(content, {
+      category: 'PROFILE',
+      metadata: { sourceMessageIds: [content], statedAt },
+      ...extra
+    })
+  const contradicts = { contradictsMemoryId: 'm1' }
+
+  it('replaces the older fact, and never the newer one', async () => {
+    await state('Owns an indoor bike', '2026-03-01T10:00:00Z')
+
+    await state('Does not own an indoor bike', '2026-03-05T10:00:00Z', contradicts)
+    // The summary reads the first message once more.
+    await state('Has an indoor bike', '2026-03-01T10:00:00Z', contradicts)
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      content: 'Does not own an indoor bike',
+      metadata: {
+        sourceMessageIds: ['Does not own an indoor bike'],
+        previousContents: ['Owns an indoor bike']
+      }
+    })
+  })
+
+  it.each([
+    ['entered', { source: 'USER_EXPLICIT' }],
+    ['pinned', { pinned: true }]
+  ])('keeps a fact that the athlete %s', async (_label, extra) => {
+    await state('Owns an indoor bike', '2026-03-01T10:00:00Z', extra)
+
+    await state('Does not own an indoor bike', '2026-03-05T10:00:00Z', contradicts)
+
+    expect(rows.map((row) => row.content)).toEqual([
+      'Owns an indoor bike',
+      'Does not own an indoor bike'
+    ])
+  })
+
+  it('keeps a prohibition', async () => {
+    await state('Never suggest runs', '2026-03-01T10:00:00Z', { category: 'PREFERENCE' })
+
+    await state('Runs are fine', '2026-03-05T10:00:00Z', contradicts)
+
+    expect(rows).toHaveLength(2)
+  })
+})

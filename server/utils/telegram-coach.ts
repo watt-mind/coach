@@ -10,6 +10,7 @@ import {
   buildPersistedToolCalls,
   expandStoredChatMessages
 } from './chat/history'
+import { addDraftNotes, addMessageDates } from './chat/history-notes'
 import { classifyChatSkills, expandSkillSelectionForRequest } from './chat/skills'
 import { buildTurnExecutionSkillConfig } from './chat/turn-executor'
 import { signChatMessages } from './chat-files'
@@ -450,7 +451,9 @@ async function answerMessage(
     // `normalizeMessagesForSdk`), covers client-submitted UI messages. Telegram has no
     // such input — messages come only from the DB — so its absence here is deliberate.
     const coreMessages = sanitizeCoreMessagesForToolApprovals(
-      await transformHistoryToCoreMessages(expandedHistory)
+      await transformHistoryToCoreMessages(
+        addMessageDates(addDraftNotes(expandedHistory), prepared.userProfile?.timezone || 'UTC')
+      )
     )
     const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
 

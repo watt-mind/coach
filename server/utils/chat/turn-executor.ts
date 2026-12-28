@@ -46,6 +46,7 @@ import {
   runBesideOtherApprovals
 } from './approval-pins'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
+import { addDraftNotes, addMessageDates } from './history-notes'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
@@ -1659,7 +1660,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         throw quotaError
       }
 
-      historyMessages = boundMessagesForModel(historyMessages)
+      historyMessages = addMessageDates(
+        boundMessagesForModel(addDraftNotes(historyMessages)),
+        timezone
+      )
       Object.assign(skillSelectionMetadata, {
         boundedHistoryMessageCount: historyMessages.length,
         boundedHistoryEstimatedTokens: estimateTokenCount(historyMessages)
@@ -2476,7 +2480,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                   roomId: turn.roomId,
                   turnId: activeTurn.id,
                   messages: [
-                    { role: 'user', content },
+                    { role: 'user', content, id: turn.userMessageId, createdAt: turn.createdAt },
                     ...(assistantText.trim()
                       ? [{ role: 'assistant' as const, content: assistantText.trim() }]
                       : [])

@@ -1118,6 +1118,32 @@ describe('executeChatTurn approval continuation', () => {
     expect(JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)).toContain('Far more.')
   })
 
+  it('gives the model the date and the draft of a reply in words (CW-1543)', async () => {
+    const turn = await prismaMock.chatTurn.findUnique()
+    const { messages } = turn.metadata.request
+    const text = 'Approve it, but only for Friday'
+    messages[2] = {
+      id: 'user-2',
+      role: 'user',
+      content: text,
+      createdAt: '2026-01-01T10:05:00.000Z',
+      parts: [{ type: 'text', text }]
+    }
+
+    await executeChatTurn('turn-2', 'run-1').catch(() => {})
+
+    const sent = JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)
+    expect(sent).toContain(`[Sent Thu 2026-01-01] ${text}`)
+    expect(sent).toContain('NOT carried out')
+    expect(sent).toContain('workout-1')
+    expect(executeToolMock).not.toHaveBeenCalled()
+    // Neither is stored or shown.
+    expect(
+      JSON.stringify(vi.mocked(chatTurnService.updateAssistantDraft).mock.calls)
+    ).not.toContain('[Sent')
+    expect(messages[2].parts).toEqual([{ type: 'text', text }])
+  })
+
   it('checks that the action still applies to what the athlete was shown', async () => {
     prismaMock.chatMessage.findFirst.mockResolvedValue(null)
     const approval = { ...pendingCall, targetHash: 'shown' }

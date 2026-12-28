@@ -8,6 +8,7 @@ import { generateText } from 'ai'
 import { calculateLlmCost } from '../server/utils/ai-config'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../server/utils/chat/turns'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
+import { dispatchTask } from '../server/utils/task-dispatcher'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userMemoryService } from '../server/utils/services/userMemoryService'
 
@@ -38,6 +39,59 @@ function toolOutcomes(message: { senderId: string; metadata?: unknown }): string
   })
 }
 
+const INCREMENTAL_SUMMARY_MIN_MESSAGES = 12
+const INCREMENTAL_SUMMARY_MIN_TOKENS = 1000
+const BATCH_SIZE = 50
+
+/** The next batch of messages after the last summarized one, up to an answer still being written. */
+async function readSettledMessages(roomId: string, lastId?: string) {
+  const cursor = lastId
+    ? await prisma.chatMessage.findUnique({ where: { id: lastId }, select: { createdAt: true } })
+    : null
+  const newMessages = await prisma.chatMessage.findMany({
+    where: {
+      roomId,
+      // Several messages can share a time, so the id decides among them.
+      ...(cursor
+        ? {
+            createdAt: { gte: cursor.createdAt },
+            OR: [{ createdAt: { gt: cursor.createdAt } }, { id: { gt: lastId } }]
+          }
+        : {})
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: BATCH_SIZE,
+    select: {
+      id: true,
+      senderId: true,
+      content: true,
+      turnId: true,
+      createdAt: true,
+      metadata: true
+    }
+  })
+
+  // An answer that is still being written waits for the next run, with everything after it.
+  const openTurns = await prisma.chatTurn.findMany({
+    where: { roomId, status: { in: ACTIVE_CHAT_TURN_STATUSES } },
+    select: { id: true, userMessageId: true }
+  })
+  const firstUnsettled = newMessages.findIndex((message) =>
+    openTurns.some((turn) => turn.id === message.turnId || turn.userMessageId === message.id)
+  )
+  return firstUnsettled === -1 ? newMessages : newMessages.slice(0, firstUnsettled)
+}
+
+const estimateTokens = (messages: { content: string }[]) =>
+  messages.reduce(
+    (sum, m) => sum + (typeof m.content === 'string' ? Math.ceil(m.content.length / 4) : 0),
+    0
+  )
+
+const isEnoughForNextSummary = (messages: { content: string }[]) =>
+  messages.length >= INCREMENTAL_SUMMARY_MIN_MESSAGES ||
+  estimateTokens(messages) >= INCREMENTAL_SUMMARY_MIN_TOKENS
+
 export const summarizeChatTask = task({
   id: 'summarize-chat',
   run: async (payload: { roomId: string; userId: string; forceRename?: boolean }) => {
@@ -46,8 +100,6 @@ export const summarizeChatTask = task({
     const TITLE_MIN_TOKENS = 60
     const INITIAL_SUMMARY_MIN_MESSAGES = 4
     const INITIAL_SUMMARY_MIN_TOKENS = 220
-    const INCREMENTAL_SUMMARY_MIN_MESSAGES = 12
-    const INCREMENTAL_SUMMARY_MIN_TOKENS = 1000
 
     logger.info(`Starting processing for room ${roomId}`)
 
@@ -66,50 +118,13 @@ export const summarizeChatTask = task({
     const lastId = metadata.lastSummarizedMessageId
 
     // 1. Fetch NEW messages for the room (after the last summarized one)
-    const cursor = lastId
-      ? await prisma.chatMessage.findUnique({ where: { id: lastId }, select: { createdAt: true } })
-      : null
-    const newMessages = await prisma.chatMessage.findMany({
-      where: {
-        roomId,
-        // Several messages can share a time, so the id decides among them.
-        ...(cursor
-          ? {
-              createdAt: { gte: cursor.createdAt },
-              OR: [{ createdAt: { gt: cursor.createdAt } }, { id: { gt: lastId } }]
-            }
-          : {})
-      },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: 50, // Process next chunk
-      select: {
-        id: true,
-        senderId: true,
-        content: true,
-        turnId: true,
-        createdAt: true,
-        metadata: true
-      }
-    })
-
-    // An answer that is still being written waits for the next run, with everything after it.
-    const openTurns = await prisma.chatTurn.findMany({
-      where: { roomId, status: { in: ACTIVE_CHAT_TURN_STATUSES } },
-      select: { id: true, userMessageId: true }
-    })
-    const firstUnsettled = newMessages.findIndex((message) =>
-      openTurns.some((turn) => turn.id === message.turnId || turn.userMessageId === message.id)
-    )
-    const messages = firstUnsettled === -1 ? newMessages : newMessages.slice(0, firstUnsettled)
+    const messages = await readSettledMessages(roomId, lastId)
 
     const hasGeneratedTitle = Boolean(metadata.titleGeneratedAt)
     const shouldRename =
       forceRename || ((!roomData.name || roomData.name === 'New Chat') && !hasGeneratedTitle)
 
-    const estimatedNewTokens = messages.reduce(
-      (sum, m) => sum + (typeof m.content === 'string' ? Math.ceil(m.content.length / 4) : 0),
-      0
-    )
+    const estimatedNewTokens = estimateTokens(messages)
 
     if (messages.length < INITIAL_SUMMARY_MIN_MESSAGES && !lastId) {
       if (!shouldRename) {
@@ -176,7 +191,9 @@ export const summarizeChatTask = task({
     const extractionMessages = messages
       .map((message) => ({
         role: message.senderId === 'ai_agent' ? ('assistant' as const) : ('user' as const),
-        content: String(message.content || '').trim()
+        content: String(message.content || '').trim(),
+        id: message.id,
+        createdAt: (message.metadata as Record<string, any> | null)?.editedAt ?? message.createdAt
       }))
       .filter((message) => message.content.length > 0)
 
@@ -191,10 +208,7 @@ export const summarizeChatTask = task({
       !lastId &&
       (messages.length >= INITIAL_SUMMARY_MIN_MESSAGES ||
         estimatedNewTokens >= INITIAL_SUMMARY_MIN_TOKENS)
-    const shouldSummarizeIncrementally =
-      Boolean(lastId) &&
-      (messages.length >= INCREMENTAL_SUMMARY_MIN_MESSAGES ||
-        estimatedNewTokens >= INCREMENTAL_SUMMARY_MIN_TOKENS)
+    const shouldSummarizeIncrementally = Boolean(lastId) && isEnoughForNextSummary(messages)
     const shouldSummarize = shouldSummarizeInitially || shouldSummarizeIncrementally
     const shouldGenerateTitle = shouldRename && hasEnoughContextForRename
 
@@ -393,6 +407,19 @@ export const summarizeChatTask = task({
     if (!written) {
       logger.info(`Conversation in room ${roomId} changed during summarization, discarding result`)
       return { success: false, reason: 'conversation_changed' }
+    }
+
+    // A backlog is worked off batch by batch, because the chat itself only sends its latest messages.
+    // Every run moves the cursor, and the last one leaves too little for another summary.
+    const lastSummarized = messages.at(-1)
+    if (summarizedNewMessages && lastSummarized && messages.length === BATCH_SIZE) {
+      try {
+        if (isEnoughForNextSummary(await readSettledMessages(roomId, lastSummarized.id))) {
+          await dispatchTask('summarize-chat', { roomId, userId })
+        }
+      } catch (error) {
+        logger.error(`Could not continue the summary of room ${roomId}`, { error })
+      }
     }
 
     logger.info(`Successfully processed room ${roomId}`)

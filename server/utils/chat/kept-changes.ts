@@ -3,7 +3,7 @@ import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import { getToolResultError } from './tool-execution'
 import { CHAT_TOOL_EXECUTION_STATUS, isMutatingChatTool } from './turns'
 
-/** A change of an answer that was discarded when the athlete edited their message. */
+/** A change of an answer that was discarded: by an edit of the message, a retry or a resume. */
 type KeptChange = {
   /** The tool execution, and when it started. Missing in changes that were kept before both were stored. */
   id?: string
@@ -73,8 +73,8 @@ const changeKey = ({ id, toolName, args, result }: KeptChange) =>
   id ?? JSON.stringify([toolName, args, result])
 
 /**
- * Adds the changes to the metadata of the edited message, after those of an earlier edit. Messages
- * removed by the edit hand over the changes that they kept themselves.
+ * Adds the changes to the metadata of the message that is answered again, after those it already has.
+ * Messages removed by an edit hand over the changes that they kept themselves.
  */
 export function keepChanges(
   messageMetadata: Record<string, any>,
@@ -117,7 +117,7 @@ const ADDING_TOOLS = new Set([
   'ticket_create'
 ])
 
-/** The adding tools whose entries from before an edit of this message are still saved. */
+/** The adding tools whose entries from an earlier answer to this message are still saved. */
 export function findKeptAdditions(messageMetadata: unknown): string[] {
   const names = readKeptChanges(messageMetadata).map(({ toolName }) => toolName)
   return [...new Set(names)].filter((toolName) => ADDING_TOOLS.has(toolName))
@@ -153,7 +153,7 @@ export function buildKeptChangesNote(messageMetadata: unknown) {
         uncertain ? 'may have been saved, check it first' : `saved, result ${describe(result)}`
       }`
   )
-  return `[Note from the app, not written by the user: the user edited this message. The answer to its earlier version is gone, but the changes it made are still saved, in this order (a later one can have replaced or removed an earlier one):
+  return `[Note from the app, not written by the user: an earlier answer to this message was interrupted or discarded, but the changes it made are still saved, in this order (a later one can have replaced or removed an earlier one):
 ${lines.join('\n')}
-Do not save the same thing again. When the edited message corrects one of these changes, update or remove the saved entry by its id; read the current data first if you don't have the id. When it is unclear whether the user wants an additional entry, ask before you add one.]`
+Do not save the same thing again; do only what is still open. When this message corrects one of these changes, update or remove the saved entry by its id; read the current data first if you don't have the id. When it is unclear whether the user wants an additional entry, ask before you add one.]`
 }

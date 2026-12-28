@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
+import { buildReplyNote } from '../chat/history-notes'
 import { buildKeptChangesNote, findKeptAdditions } from '../chat/kept-changes'
 import {
   dropRetriedAttempts,
@@ -714,6 +715,7 @@ class ChatTurnService {
       senderId: true,
       content: true,
       files: true,
+      replyToId: true,
       turnId: true,
       metadata: true,
       turn: {
@@ -796,19 +798,57 @@ class ChatTurnService {
     const stableMessages = dropRetriedAttempts(finishedMessages)
     const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit), client)
     const messages = [...stableMessages.slice(0, -limit), ...recentMessages]
+    const quotedMessages = await this.findQuotedMessages(
+      roomId,
+      recentMessages,
+      rawMessages,
+      client
+    )
     const history = expandStoredChatMessages(messages).map((expanded, index) => {
-      const storedMetadata = messages[index]!.metadata
-      const note = expanded.role === 'user' && buildKeptChangesNote(storedMetadata)
-      return note
-        ? {
-            ...expanded,
-            parts: [...(expanded.parts || []), { type: 'text', text: note }],
-            // The turn executor asks the athlete before these tools add another entry.
-            metadata: { ...expanded.metadata, keptAdditions: findKeptAdditions(storedMetadata) }
-          }
-        : expanded
+      const { metadata: storedMetadata, replyToId } = messages[index]!
+      const keptAdditions = findKeptAdditions(storedMetadata)
+      const quoted = expanded.role === 'user' && replyToId && quotedMessages.get(replyToId)
+      const replyNote = quoted ? buildReplyNote(quoted) : null
+      const notes = [
+        replyNote,
+        expanded.role === 'user' ? buildKeptChangesNote(storedMetadata) : null
+      ].flatMap((text) => (text ? [{ type: 'text', text }] : []))
+      if (notes.length === 0 && keptAdditions.length === 0) return expanded
+      return {
+        ...expanded,
+        ...(notes.length > 0 ? { parts: [...(expanded.parts || []), ...notes] } : {}),
+        metadata: {
+          ...expanded.metadata,
+          // For the router, which reads only what the athlete wrote.
+          ...(replyNote ? { replyNote } : {}),
+          // The turn executor asks the athlete before these tools add another entry.
+          ...(keptAdditions.length > 0 ? { keptAdditions } : {})
+        }
+      }
     })
     return truncateMessages(history, limit)
+  }
+
+  /** The messages that these ones reply to. `loaded` are messages of the room that were just read. */
+  private async findQuotedMessages(
+    roomId: string,
+    messages: { replyToId: string | null }[],
+    loaded: { id: string; senderId: string; content: string; metadata: Prisma.JsonValue }[],
+    client: Prisma.TransactionClient
+  ) {
+    const ids = new Set(messages.flatMap(({ replyToId }) => (replyToId ? [replyToId] : [])))
+    const quoted = new Map(
+      loaded.filter(({ id }) => ids.has(id)).map((message) => [message.id, message])
+    )
+    const missingIds = [...ids].filter((id) => !quoted.has(id))
+    if (missingIds.length > 0) {
+      const older = await client.chatMessage.findMany({
+        where: { roomId, id: { in: missingIds } },
+        select: { id: true, senderId: true, content: true, metadata: true }
+      })
+      older.forEach((message) => quoted.set(message.id, message))
+    }
+    return quoted
   }
 
   private async recoverTurn(
