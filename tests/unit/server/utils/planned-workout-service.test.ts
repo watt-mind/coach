@@ -70,7 +70,11 @@ vi.mock('../../../../server/utils/repositories/plannedWorkoutRepository', () => 
 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn()
+    calculateFuelingPlanForDate: vi.fn(),
+    // One day after the other, so that the tests see each of them
+    calculateFuelingPlansForRange: vi.fn(async () => {
+      throw new Error('not together')
+    })
   }
 }))
 
@@ -1050,7 +1054,7 @@ describe('updatePlannedWorkoutForUser fueling', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     expect(await update({ date: '2026-07-14' }, tuesday)).toHaveLength(3)
-    expect(logged).toHaveBeenCalledTimes(1)
+    expect(logged).toHaveBeenCalledWith(expect.any(String), new Error('x'))
     logged.mockRestore()
   })
 

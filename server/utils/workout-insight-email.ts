@@ -1189,6 +1189,8 @@ export async function queueThresholdUpdateEmail(options: {
       sportProfileName,
       oldValue: shownValue(oldValue),
       newValue: shownValue(newValue),
+      // Delivery checks that this is still what is recommended
+      thresholdValue: newValue,
       unit: isPace ? (user.distanceUnits === 'Miles' ? '/mi' : '/km') : unit,
       peakValue: shownValue(peakValue),
       peakDurationMinutes: options.peakDurationMinutes,

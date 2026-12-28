@@ -1957,6 +1957,37 @@ describe('generateWeeklyPlan task', () => {
           expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
         })
 
+        it('counts the load that a session gets with its shortest duration', async () => {
+          onCalendar([{ ...lockedOn('2026-03-18', 60), tss: 280 }])
+          const hard = { ...day('2026-03-20', 10, 6), intensity: 'very_hard' }
+          const { result, created } = await run([[hard]], {
+            ...withoutPlan,
+            anchorWorkoutIds: ['locked-2026-03-18']
+          })
+          expect(result.success).toBe(true)
+          // 25 TSS more would be over the limit of 300.
+          expect(created).toEqual([])
+        })
+
+        it.each([
+          ['keeps', 'an ordinary week', null, false],
+          ['replaces', 'a week with a holiday', 'HOLIDAY', true],
+          ['replaces', 'a week with an illness', 'SICK', true]
+        ])(
+          '%s the schedule of %s when the answer only has rest',
+          async (_n, _w, category, saved) => {
+            if (category) {
+              const note = { category, title: '', startDate: new Date('2026-03-18') }
+              vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([note] as any)
+            }
+            const { result, generate } = await run([[restDay]], withoutPlan)
+            vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+            expect(result.success).toBe(saved)
+            expect(generate).toHaveBeenCalledTimes(saved ? 1 : 2)
+            expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledTimes(saved ? 1 : 0)
+          }
+        )
+
         it('names what is left next to finished training', async () => {
           vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
           vi.mocked(prisma.workout.findMany).mockResolvedValue([

@@ -207,3 +207,33 @@ it('progresses through descending ramps without losing seconds', () => {
   expect(steps.reduce((n, s) => n + s.goal.value, 0)).toBe(301)
   expect(steps[0]!.targets[0]!.low).toBeGreaterThan(steps.at(-1)!.targets[0]!.low)
 })
+it('leaves a ramped warm-up whole', () => {
+  const ramp = { power: { units: '%', ramp: true, range: { start: 0.5, end: 0.8 } } }
+  const workout = planned('Ride', [step('Warmup', ramp), step('Active', {})])
+  expect(workout.warmup?.goal).toEqual(
+    planned('Ride', [step('Warmup', {}), step('Active', {})]).warmup?.goal
+  )
+  expect(workout.blocks[0]?.steps).toHaveLength(1)
+})
+it('takes the live pace zones when the workout stored none', () => {
+  const steps = [step('Active', { pace: { value: 2, units: 'pace_zone' } }), step('Rest')]
+  const workout = buildWatchWorkout(
+    {
+      id: 'run',
+      title: 'Run',
+      type: 'Run',
+      date: new Date(),
+      structuredWorkout: { steps, zoneProfileSnapshot: { pace: { ranges: [] } } }
+    },
+    {
+      liveSportSettings: {
+        thresholdPace: 4,
+        paceZones: [
+          { name: 'Z1', min: 2, max: 3 },
+          { name: 'Z2', min: 3, max: 3.5 }
+        ]
+      }
+    }
+  )
+  expect(workout?.blocks[0]?.steps[0]?.targets[0]?.metric).toBe('speed')
+})

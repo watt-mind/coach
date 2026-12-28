@@ -1,3 +1,4 @@
+import { agreeingTss } from '../../../../../server/utils/plans/session-intensity'
 import { describe, it, expect } from 'vitest'
 import {
   validateGeneratedBlockWeeks,
@@ -364,7 +365,9 @@ describe('resolveGeneratedWeeks', () => {
     ['is empty', [], {}],
     ['has only days that do not exist', [ride(7, 60)], { allowedDaysOfWeek: [0, 1, 2] }],
     ['has only a locked day', [ride(1, 60)], { allowedDaysOfWeek: [2, 3], lockedMinutes: 60 }],
-    ['has only rest days', [rest], {}]
+    ['has only rest days', [rest], {}],
+    // Null: nobody set one. A week of 0 hours is a week off.
+    ['has only rest days, without a target', [rest], { volumeTargetMinutes: null }]
   ])('reports a week with a target whose answer %s', (_name, workouts, extra) => {
     const { missing } = resolveGeneratedWeeks(
       [{ weekNumber: 1, workouts }],
@@ -377,7 +380,9 @@ describe('resolveGeneratedWeeks', () => {
   it.each([
     ['the week has no target', [], target(1, 0, { tssTarget: 0 })],
     ['the locked sessions fill it', [], target(1, 240, { lockedMinutes: 230 })],
-    ['rest is a possible answer', [rest], target(1, 240, { allowsRest: true })]
+    ['rest is a possible answer', [rest], target(1, 240, { allowsRest: true })],
+    ['rest is a possible answer and there is no target', [], target(1, null, { allowsRest: true })],
+    ['two days are left and there is no target', [], target(1, null, { allowedDaysOfWeek: [6, 0] })]
   ])('accepts a week without sessions when %s', (_name, workouts, week) => {
     expect(resolveGeneratedWeeks([{ weekNumber: 1, workouts }], [week], 1).missing).toEqual([])
   })
@@ -386,5 +391,34 @@ describe('resolveGeneratedWeeks', () => {
     const ended = [{ ...targets[0]!, allowedDaysOfWeek: [] }, targets[1]!]
 
     expect(resolveGeneratedWeeks([week(2)], ended, 1)).toEqual({ weeks: [week(2)], missing: [] })
+  })
+})
+
+describe('the load of a session with another duration', () => {
+  const clamp = (minutes: number, tssEstimate: number, intensity: string, maxTss = 300) =>
+    clampGeneratedBlockWeeks(
+      [
+        {
+          weekNumber: 1,
+          workouts: [
+            { dayOfWeek: 1, type: 'Ride', durationMinutes: minutes, tssEstimate, intensity }
+          ]
+        }
+      ],
+      [target(1, null, { maxMinutes: 30, maxTss, lockedTss: 280 })]
+    ).weeks[0]!.workouts!
+
+  it('counts against the limit as it is saved', () => {
+    expect(clamp(10, 6, 'very_hard', 310)).toMatchObject([{ durationMinutes: 15, tssEstimate: 25 }])
+    expect(clamp(10, 6, 'very_hard')).toEqual([])
+  })
+
+  it('stays plausible when it is rounded', () => {
+    const [shortened] = clamp(60, 29, 'moderate')
+    expect(shortened!.durationMinutes).toBe(30)
+    expect(shortened!.tssEstimate).toBe(15)
+    expect(agreeingTss({ ...shortened!, tss: shortened!.tssEstimate })).toBe(15)
+    const [short] = clamp(105, 50, 'moderate')
+    expect(agreeingTss({ ...short!, tss: short!.tssEstimate })).toBe(short!.tssEstimate)
   })
 })

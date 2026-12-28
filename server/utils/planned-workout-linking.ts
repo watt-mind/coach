@@ -252,8 +252,10 @@ export async function findMatchingPlannedWorkoutForWorkout(
           })
         ).filter((plan) => workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase()))
       : []
-  const isAtVenue = racesAtVenue.length > 0
-  const candidates = isAtVenue
+  // A race starts by the clock of its venue, also when that shows the same day as the one at home.
+  const isAtVenue = (plan: { date: Date; category: string | null }) =>
+    isRace(plan) && venueDateKey === formatDateUTC(plan.date, 'yyyy-MM-dd')
+  const candidates = racesAtVenue.length
     ? racesAtVenue
     : (await findCandidates({ date: plannedDate })).filter((plan) => !isPlannedNote(plan))
 
@@ -281,11 +283,11 @@ export async function findMatchingPlannedWorkoutForWorkout(
     )
     .map((plan) => {
       const start = plan.startTime
-        ? isAtVenue
+        ? isAtVenue(plan)
           ? parseDateTimeInTimezone(plan.startTime, 'UTC', plan.date)
           : parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
         : null
-      const recordedStart = isAtVenue ? venueStart! : workout.date
+      const recordedStart = isAtVenue(plan) ? venueStart! : workout.date
       return {
         plan,
         startDiff: start ? Math.abs(start.getTime() - recordedStart.getTime()) / 1000 : null,

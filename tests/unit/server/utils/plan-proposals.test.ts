@@ -69,8 +69,8 @@ it('does not shorten a run already recorded when the rest of the week still need
     { date: day(-12), tss: 100 },
     { date: day(0), type: 'Run', tss: 60 }
   ])
-  db.planProposal.updateMany.mockResolvedValue({ count: 1 })
   db.$transaction.mockImplementation((run) => run(db))
+  db.planProposal.updateMany.mockResolvedValue({ count: 1 })
 
   await expect(answerPlanProposal('u', 'UTC', 'old', 'accept')).rejects.toMatchObject({
     statusCode: 409
@@ -103,7 +103,8 @@ it('can offer today before a holiday that starts tomorrow', async () => {
 it('keeps this morning’s ride out of the previous seven and 28 days of training', async () => {
   vi.useFakeTimers().setSystemTime(new Date('2026-06-10T07:00:00Z'))
   db.plannedWorkout.findMany.mockImplementation(({ where }) =>
-    [-3, -2, -1, 2].map(session).filter((s) => !where.id || where.id.in.includes(s.id))
+    // The ride of this morning can be the run of yesterday, so three others were missed.
+    [-4, -3, -2, -1, 2].map(session).filter((s) => !where.id || where.id.in.includes(s.id))
   )
   db.workout.findMany.mockResolvedValue([
     { date: day(-12), tss: 100 },
@@ -146,16 +147,42 @@ it('withdraws a catch-up after an injury but keeps it after ordinary muscle sore
   expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
 })
 
-it('rejects a move whose date still fits but start time changed', async () => {
+it('offers a missed session anew when its start time has passed', async () => {
   vi.useFakeTimers().setSystemTime(day(0))
   db.plannedWorkout.findMany.mockResolvedValue([session(-1)])
   db.workout.findMany.mockResolvedValue([{ date: day(-5), tss: 40 }])
+  const move = { action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }
+  const offered = (id: string, changes: unknown[]) => ({
+    id,
+    userId: 'u',
+    status: 'OPEN',
+    kind: 'MISSED',
+    changes
+  })
+  db.planProposal.findFirst
+    .mockResolvedValueOnce(offered('old', [{ ...move, fromTime: null, startTime: '07:00' }]))
+    .mockResolvedValueOnce(offered('new', [move]))
+  expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({ id: 'new', kind: 'MISSED' })
+  expect(db.$transaction).toHaveBeenCalledTimes(1)
+})
+
+it('still offers the evening run when only the easy morning run was recorded', async () => {
+  vi.useFakeTimers().setSystemTime(day(0))
+  const morning = { ...session(-1), id: 'easy', completed: true, durationSec: 1800, tss: 25 }
+  db.plannedWorkout.findMany.mockResolvedValue([morning, session(-1)])
+  const recorded = (durationSec: number, tss: number) =>
+    db.workout.findMany.mockResolvedValue([
+      { date: day(-1), type: 'Run', durationSec, tss },
+      { date: day(-5), type: 'Ride', tss: 40 }
+    ])
   db.planProposal.findFirst.mockResolvedValue({
     status: 'OPEN',
     kind: 'MISSED',
-    changes: [
-      { action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10', startTime: '18:00' }
-    ]
+    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
   })
+  recorded(1750, 24)
+  expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({ kind: 'MISSED' })
+  // This one is the evening run
+  recorded(3650, 104)
   expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
 })

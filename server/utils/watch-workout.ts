@@ -256,6 +256,8 @@ function watchBlocks(
     return splitWarmupAndCooldown(
       toBlocks(steps, (step) => {
         const original = toRoleStep(step, workout.type, thresholds)
+        // The watch takes one step each to warm up and to cool down.
+        if (original.role === 'warmup' || original.role === 'cooldown') return [original]
         const metric = original.targets[0]?.metric
         const key = metric === 'speed' ? 'pace' : metric
         const target = key && step[key]

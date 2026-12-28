@@ -198,7 +198,12 @@ function canonicalizeForExport(
         zoneProfileSnapshot: {
           ...live,
           ...snapshot,
-          pace: snapshot?.pace ? { ...live.pace, ...snapshot.pace } : live.pace
+          pace: {
+            unit: 'm/s',
+            ...live.pace,
+            ...snapshot?.pace,
+            ranges: (snapshot?.pace?.ranges?.length ? snapshot : live).pace?.ranges ?? []
+          }
         }
       })
     : canonicalizeForProvider(options.structure, { zoneProfileSnapshot: snapshot })

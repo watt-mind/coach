@@ -92,6 +92,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('dashboard')
+  const toast = useToast()
 
   interface DashboardSystemMessage {
     id: string
@@ -176,16 +177,17 @@
   async function dismiss() {
     if (!message.value) return
 
-    const id = message.value.id
+    const dismissed = message.value
     message.value = null
 
     try {
       await $fetch<any, string & {}>('/api/system-messages/dismiss', {
         method: 'POST',
-        body: { messageId: id }
+        body: { messageId: dismissed.id }
       })
-    } catch (e) {
-      console.error('Failed to dismiss message', e)
+    } catch {
+      message.value = dismissed
+      toast.add({ title: t.value('system_message_dismiss_failed'), color: 'error' })
     }
   }
 

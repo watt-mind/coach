@@ -435,6 +435,7 @@
   "sync_toast_partial_title": "Sincronizzazione parzialmente completata",
   "sync_toast_partial_description": "{count, plural, one {I dati sono stati aggiornati, ma # app collegata non è stata sincronizzata. Controlla le integrazioni.} other {I dati sono stati aggiornati, ma # app collegate non sono state sincronizzate. Controlla le integrazioni.}}",
   "sync_toast_title": "Sincronizzazione completata",
+  "system_message_dismiss_failed": "Impossibile nascondere questo messaggio. Riprova.",
   "system_message_no_commitment": "Senza impegno • Annulla in qualsiasi momento",
   "system_message_reward": "Ricompensa una tantum • +3 giorni",
   "threshold_pace_notice_button": "Apri impostazioni sportive",

@@ -164,3 +164,54 @@ it.each([
 ] as const)('turns a load of %s from %s to %s into %s', (load, from, to, expected) => {
   expect(convertStrengthLoad(load, from, to)).toBe(expected)
 })
+
+it('locks the custom exercise fields while saving', async () => {
+  const wrapper = await mountSuspended(StrengthExercisesEditor, {
+    shallow: true,
+    props: { blocks: [], exercises: [] } as any,
+    global: {
+      stubs: {
+        UiSaveModal: false,
+        UModal: { template: '<div><slot name="body"/></div>' },
+        UInput: { template: '<input />' }
+      }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.openCustomExerciseModal()
+  vm.customExerciseForm.title = 'Squat'
+  const sending = vm.createCustomExercise()
+  await nextTick()
+  const input = wrapper.get('input[aria-label="Exercise title"]')
+  expect(input.element.closest('[inert]')).toBeTruthy()
+  await sending
+  wrapper.unmount()
+})
+
+it.each(['custom', 'step'])('reuses the id after a lost %s exercise response', async (kind) => {
+  const wrapper = await mountSuspended(StrengthExercisesEditor, {
+    shallow: true,
+    props: { blocks: [], exercises: [] } as any
+  })
+  const vm = wrapper.vm as any
+  const send = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ id: 'squat', title: 'Squat' })
+  const previousFetch = globalThis.$fetch
+  vi.stubGlobal('$fetch', send)
+  try {
+    vm.customExerciseForm.title = 'Squat'
+    const step = { id: 's', name: 'Squat', setRows: [{ id: 'one', index: 1, value: '5' }] }
+    const save = () => (kind === 'custom' ? vm.createCustomExercise() : vm.saveStepToLibrary(step))
+    await save()
+    await save()
+    expect(send).toHaveBeenCalledTimes(2)
+    const [first, retry] = send.mock.calls.map(([, request]) => request.body.creationId)
+    expect(first).toBeTruthy()
+    expect(retry).toBe(first)
+  } finally {
+    vi.stubGlobal('$fetch', previousFetch)
+    wrapper.unmount()
+  }
+})

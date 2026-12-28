@@ -256,4 +256,15 @@ it('merges only groups with exactly the members the athlete reviewed (CW-1441)',
   })
   expect(mocks.merge).toHaveBeenCalledExactlyOnceWith(same)
   expect(result).toMatchObject({ groupsSkipped: 3, workoutsDeleted: 1, workoutsKept: 1 })
+  expect(result.skippedBestWorkoutIds).toEqual(['b', 'other2', 'gone'])
+})
+
+it('identifies a reviewed group skipped while merging', async () => {
+  mocks.merge
+    .mockResolvedValueOnce({ deletedCount: 1, keptCount: 1 })
+    .mockResolvedValueOnce({ skipped: true, deletedCount: 0, keptCount: 0 })
+  const result = await run({
+    reviewedGroups: ['a', 'b'].map((id) => ({ bestWorkoutId: id, workoutIds: [id] }))
+  })
+  expect(result).toMatchObject({ groupsSkipped: 1, skippedBestWorkoutIds: ['b'] })
 })

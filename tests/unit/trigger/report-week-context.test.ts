@@ -175,6 +175,21 @@ it('says where the data of an automatic report ends', async () => {
   expect(analysisJson.record_figures).toEqual({ w: ['Run', 60, null, null, 0] })
 })
 
+it('notes when a delayed report read its data, without calling the week unfinished', async () => {
+  h.findReport.mockResolvedValue({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-11-09T03:00:00Z')
+  })
+  h.workouts.mockResolvedValue([{ id: 'w', type: 'Run', durationSec: 60, date: new Date() }])
+
+  await runAutomatic('2026-11-09T08:15:00Z')
+
+  expect(h.generate.mock.calls[0]![0]).not.toContain('DATA CUT-OFF')
+  expect(h.update.mock.calls.at(-1)![0].data.analysisJson.data_cutoff).toBe(
+    '2026-11-09T08:15:00.000Z'
+  )
+})
+
 it("takes up what came in after last week's automatic report", async () => {
   h.findReport.mockResolvedValue({
     updatedAt: new Date(),

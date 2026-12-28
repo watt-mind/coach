@@ -42,7 +42,7 @@ export interface AlertInputs {
   openSessions: OpenSession[]
   /** Local days (yyyy-MM-dd) of the visible workouts since the day before the open sessions. */
   trainedDays: Set<string>
-  /** The workouts of those days that are not linked to a session. */
+  /** The workouts of those days that are not linked to a session, nor of one marked as done. */
   unplannedWorkouts: UnplannedWorkout[]
   /** Local days (yyyy-MM-dd) that a calendar note marks as sick, injured or on holiday. */
   daysOff: Set<string>
@@ -186,6 +186,48 @@ const byImportance = <T extends OpenSession>(sessions: T[]) =>
     (a, b) =>
       Number(isKeySession(b)) - Number(isKeySession(a)) || a.date.getTime() - b.date.getTime()
   )
+
+/** How far a workout is from the planned load and time of a session: 0 when it is just as planned. */
+function distanceFromPlan({ tss, durationSec }: OpenSession, workout: UnplannedWorkout) {
+  const factors = [
+    [getStressScore(workout), tss ?? 0],
+    [workout.durationSec ?? 0, durationSec ?? 0]
+  ].flatMap(([done, planned]) =>
+    done! > 0 && planned! > 0 ? [Math.abs(Math.log(done! / planned!))] : []
+  )
+  if (!factors.length) return Number.MAX_VALUE
+  return factors.reduce((sum, factor) => sum + factor, 0) / factors.length
+}
+
+/**
+ * Finds the sessions, such as those marked as done by hand, that have a workout which is just not
+ * linked: one of the same day and sport that fits none of the other sessions better. `left` are the
+ * workouts that can still stand in for another session.
+ */
+export function matchRecordings<T extends OpenSession>(
+  sessions: T[],
+  others: OpenSession[],
+  unplannedWorkouts: UnplannedWorkout[]
+): { recorded: T[]; left: UnplannedWorkout[] } {
+  const pairsOf = (some: OpenSession[]) =>
+    some.flatMap((session) =>
+      unplannedWorkouts
+        .filter((w) => w.day === formatDateUTC(session.date) && isSameSport(session, w))
+        .map((workout) => ({ session, workout, distance: distanceFromPlan(session, workout) }))
+    )
+  const matched = new Map<OpenSession, UnplannedWorkout>()
+  const taken = new Set<UnplannedWorkout>()
+  // Of two that fit as well, one of `sessions` comes first.
+  const pairs = [...pairsOf(sessions), ...pairsOf(others)]
+  for (const { session, workout } of pairs.sort((a, b) => a.distance - b.distance)) {
+    if (matched.has(session) || taken.has(workout)) continue
+    matched.set(session, workout)
+    taken.add(workout)
+  }
+  const recorded = sessions.filter((session) => matched.has(session))
+  const used = new Set(recorded.map((session) => matched.get(session)))
+  return { recorded, left: unplannedWorkouts.filter((workout) => !used.has(workout)) }
+}
 
 /** The open sessions that a workout of the same day and sport stands in for. */
 export function sessionsDoneUnlinked<T extends OpenSession>(

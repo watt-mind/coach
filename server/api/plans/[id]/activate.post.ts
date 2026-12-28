@@ -37,6 +37,7 @@ import {
 import { addUtcDays } from '../../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
 import { findDaysToClear, findEndedPlans, type DayRange } from '../../../utils/plans/replaced-plans'
+import { beingAdjustedWhere } from '../../../utils/structure-generation-run'
 import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
 import { calculateWeekTargets } from '../../../utils/plans/week-targets'
 import { isRestWeek } from '../../../../shared/rest-week'
@@ -331,13 +332,18 @@ const activate = async (event: H3Event): Promise<Activation> => {
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
     const availability = await availabilityRepository.getFullSchedule(userId)
     // What is on the calendar without the replaced plan stays there, and so do the sessions of that
-    // plan before the new start: one can run past midnight.
+    // plan before the new start: one can run past midnight. One that is being adjusted stays too.
     const ownWorkouts = hasStartTimes(availability, defaultStartTime)
       ? await prisma.plannedWorkout.findMany({
           where: {
             userId,
             date: { gte: withNeighbourDays(startDate, startDate).gte },
-            OR: [{ managedBy: 'USER' }, { trainingWeekId: null }, { date: { lt: clearFrom } }]
+            OR: [
+              { managedBy: 'USER' },
+              { trainingWeekId: null },
+              { date: { lt: clearFrom } },
+              beingAdjustedWhere()
+            ]
           },
           select: BOOKED_WORKOUT_FIELDS
         })
