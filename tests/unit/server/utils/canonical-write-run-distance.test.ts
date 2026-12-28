@@ -106,6 +106,22 @@ describe('distance of a time-based structure', () => {
       return vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data
     }
 
+    it.each([
+      [65, 250],
+      [100, 200]
+    ])('keeps an override of %i TSS when editing at an FTP of %i', async (tss, ftp) => {
+      const previous = { loadRating: { tss: 64, refs: { ...none, ftp: 250 } } }
+      const data = await save(
+        'Ride',
+        [watts(200)],
+        [watts(150)],
+        { tss, workIntensity: 0.8 },
+        { previous, write: { refs: { ...none, ftp } } }
+      )
+      expect(data.tss).toBe(tss)
+      expect(data.workIntensity).toBe(150 / ftp)
+    })
+
     it('calculates the load again after a change of the target that rates a step', async () => {
       const both = (primaryTarget: string) => ({
         type: 'Active',

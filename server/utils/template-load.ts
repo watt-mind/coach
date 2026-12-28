@@ -1,8 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   computeStructuredWorkoutMetrics,
-  hasRenderableStructure,
-  hasUnratedSteps
+  hasRenderableStructure
 } from './structured-workout-persistence'
 import {
   getTargetMidpoint,
@@ -144,7 +143,7 @@ function isCalculated(
   if ((structure as any)?.isLoadHandSet) return false
   // A planned workout says what was last calculated for it.
   const rated = (structure as any)?.loadRating?.tss
-  if (typeof rated === 'number' && Math.abs(rated - load) < 0.5) return true
+  if (typeof rated === 'number') return Math.abs(rated - load) < 0.5
   // The load of a strength session used to be that of its sets, whatever its length.
   const metrics = targetings.flatMap((targeting) =>
     [
@@ -163,10 +162,6 @@ function isCalculated(
     return durations.some(
       (duration) => Math.abs(Math.sqrt((36 * load) / duration) - intensity) <= 0.011
     )
-  }
-  // Beside a rating, steps that these thresholds can't rate would match a default by chance.
-  if (typeof rated === 'number' && targetings.some((entry) => hasUnratedSteps(structure, entry))) {
-    return false
   }
   // Steps without targets have no intensity that could contradict the stored one.
   const known = metrics.flatMap(({ workIntensity }) => workIntensity ?? [])
