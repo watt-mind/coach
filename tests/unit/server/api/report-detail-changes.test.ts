@@ -15,6 +15,8 @@ const open = async (changes: { workout?: object; day?: object }, analysisJson?: 
     report: {
       findFirst: async () => ({
         id: 'r',
+        dateRangeStart: new Date('2026-10-26T07:00:00Z'),
+        dateRangeEnd: new Date('2026-11-02T07:59:59.999Z'),
         analysisJson:
           analysisJson ??
           withRecordFigures({ title: 'Week' }, { workouts: [workout], nutrition: [day] }),
@@ -67,4 +69,15 @@ it.each([
     }
   )
   expect((await open({}, analysis)).recordsChanged).toBe(true)
+})
+
+it('flags a ride moved out of the report week, keeping Sunday night in Los Angeles', async () => {
+  const analysis = withRecordFigures(
+    { title: 'Week' },
+    { workouts: [workout], timezone: 'America/Los_Angeles' }
+  )
+  const moved = (date: string) => open({ workout: { date: new Date(date) } }, analysis)
+  expect((await moved('2026-11-02T07:50:00Z')).recordsChanged).toBe(false)
+  expect((await moved('2026-11-02T08:00:00Z')).recordsChanged).toBe(true)
+  expect((await moved('2026-10-26T06:55:00Z')).recordsChanged).toBe(true)
 })

@@ -1,4 +1,5 @@
 import { getStressScore } from '../../shared/training-load'
+import { getTimestampDateKey } from './date'
 
 /** The summary and the file of one activity differ a little, and each sync can write both. */
 const SOURCE_TOLERANCE = 0.03
@@ -59,18 +60,33 @@ function isChanged(before: Figures | undefined, now: Figures, tolerance: number)
  * Reports written without figures only tell about merges.
  */
 export function haveRecordsChanged(report: {
+  dateRangeStart: Date
+  dateRangeEnd: Date
   analysisJson?: unknown
   workouts?: { workout: any }[]
   nutrition?: { nutrition: any }[]
 }) {
-  const figures = (report.analysisJson as { record_figures?: Record<string, Figures> } | null)
-    ?.record_figures
+  const { record_figures: figures, timezone } = (report.analysisJson ?? {}) as {
+    record_figures?: Record<string, Figures>
+    timezone?: string
+  }
   if (figures) {
     const linked = new Set([
       ...(report.workouts ?? []).map(({ workout }) => workout.id),
       ...(report.nutrition ?? []).map(({ nutrition }) => nutrition.id)
     ])
     if (Object.keys(figures).some((id) => !linked.has(id))) return true
+    if (timezone) {
+      const { dateRangeStart, dateRangeEnd } = report
+      for (const { workout } of report.workouts ?? []) {
+        const { date } = workout
+        if (date >= dateRangeStart && date <= dateRangeEnd) continue
+        // A report requested before midnight can still include the rest of its last day.
+        const boundary = date < dateRangeStart ? dateRangeStart : dateRangeEnd
+        if (getTimestampDateKey(date, timezone) !== getTimestampDateKey(boundary, timezone))
+          return true
+      }
+    }
   }
   return (
     Boolean(
