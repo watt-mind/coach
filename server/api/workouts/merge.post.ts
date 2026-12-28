@@ -6,11 +6,12 @@ import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { transferredPlanEdits } from '../../utils/workout-edits'
 import { discardResultsOfOldLoad } from '../../utils/workout-analysis-result'
-import { mergeRecord, releaseTakenPlan } from '../../utils/merge-record'
+import { findOwnEntries, mergeRecord, releaseTakenPlan } from '../../utils/merge-record'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { findCorrectedLoad } from '../../utils/services/deduplicationService'
+import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { thresholdDetectionService } from '../../utils/services/thresholdDetectionService'
 
@@ -154,6 +155,14 @@ export default defineEventHandler(async (event) => {
         others
       )
 
+      const ownEntries = findOwnEntries(
+        primaryWorkout,
+        others,
+        correctedLoad?.manuallyEditedFields ??
+          planEdits.manuallyEditedFields ??
+          primaryWorkout.manuallyEditedFields
+      )
+
       const record = mergeRecord(
         primaryWorkout,
         {
@@ -167,7 +176,8 @@ export default defineEventHandler(async (event) => {
               w.tss === correctedLoad?.tss &&
               w.manuallyEditedFields?.includes('tss')
           ),
-          plan: copiesPlan ? donor : undefined
+          plan: copiesPlan ? donor : undefined,
+          entries: ownEntries.donors
         }
       )
 
@@ -179,10 +189,14 @@ export default defineEventHandler(async (event) => {
           duplicateOf: null,
           autoLinkDisabledAt,
           ...correctedLoad,
+          ...ownEntries.data,
           ...record
         }
       })
       await discardResultsOfOldLoad(primaryWorkout, correctedLoad, tx)
+      if (ownEntries.isAnalyzed) {
+        await workoutRepository.markAnalysisOutdated(primaryWorkoutId, undefined, tx)
+      }
       await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)
 
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that

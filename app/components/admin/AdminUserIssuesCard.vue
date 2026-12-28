@@ -57,7 +57,7 @@
       <USkeleton v-for="i in 3" :key="i" class="h-12 w-full" />
     </div>
 
-    <div v-else-if="otherIssues.length === 0" class="py-4 text-center text-xs text-gray-500 italic">
+    <div v-else-if="otherIssues.length === 0" class="py-4 text-center text-xs text-muted">
       No other issues from this user.
     </div>
 
@@ -65,7 +65,7 @@
       <div
         v-for="ticket in otherIssues"
         :key="ticket.id"
-        class="group cursor-pointer p-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+        class="group cursor-pointer p-2 -mx-2 rounded-lg hover:bg-muted transition-colors"
         @click="
           () => {
             void navigateTo(`/admin/issues/${ticket.id}`)
@@ -74,12 +74,10 @@
       >
         <div class="flex items-start justify-between gap-2">
           <div class="flex-1 min-w-0">
-            <p
-              class="text-xs font-bold text-gray-900 dark:text-white truncate group-hover:text-primary-500"
-            >
+            <p class="text-xs font-semibold text-highlighted truncate group-hover:text-primary">
               {{ ticket.title }}
             </p>
-            <p class="text-[10px] text-gray-500 mt-0.5">
+            <p class="text-2xs text-muted mt-0.5">
               {{ formatDate(ticket.createdAt, 'MMM d, yyyy') }}
             </p>
           </div>

@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { Prisma, Workout } from '@prisma/client'
+import { noteText } from '../../shared/analysis-status'
 import { isPlanLeg } from '../../shared/multisport'
+import { getSessionRpe } from '../../shared/training-load'
 import { discardPlanAdherence } from './outdated-adherence'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -8,6 +11,10 @@ import { discardResultsOfOldLoad } from './workout-analysis-result'
 /** Where `customMetrics` keeps what a merge moved to a workout, so that a separation can undo it. */
 const KEY = 'movedByMerge'
 const LOAD_FIELDS = ['tss', 'trainingLoad']
+
+/** What the athlete says about a workout, as opposed to what was measured. */
+const ENTRY_FIELDS = ['title', 'description', 'rpe', 'feel'] as const
+type EntryField = (typeof ENTRY_FIELDS)[number] | 'notes'
 
 interface MovedLoad {
   from: string
@@ -26,9 +33,21 @@ interface MovedPlan {
   /** The record of that one, where a merge had moved it here as well. */
   displaced?: MovedPlan
 }
+interface MovedEntry {
+  from: string
+  /** The other workouts that it or an earlier value has come through. */
+  via: string[]
+  /** The digest of the moved value. */
+  value: string
+  /** The values that were replaced, and whether the athlete had entered them. */
+  before: Record<string, string | number | null>
+  wasEdited: boolean
+}
+type MovedEntries = Partial<Record<EntryField, MovedEntry>>
 interface MergeRecord {
   load?: MovedLoad
   plan?: MovedPlan
+  entries?: MovedEntries
 }
 
 type Row = Partial<Workout> & { id: string }
@@ -43,19 +62,120 @@ const holdsLoad = (row: Row, load: MovedLoad) =>
 
 function withRecord(row: Row, record: MergeRecord) {
   const { [KEY]: _, ...metrics } = readMetrics(row)
+  const { load, plan, entries } = record
+  const isEmpty = !load && !plan && Object.keys(entries ?? {}).length === 0
+  return (isEmpty ? metrics : { ...metrics, [KEY]: record }) as Prisma.InputJsonValue
+}
+
+const digest = (value: unknown) =>
+  createHash('sha256')
+    .update(JSON.stringify(value ?? null))
+    .digest('hex')
+    .slice(0, 16)
+const entryValue = (row: Row, field: EntryField) =>
+  field === 'notes' ? noteText(row.notes) : (row[field] ?? null)
+/** Whether the workout still has the value that a merge moved there. */
+const holdsEntry = (row: Row, field: EntryField, entry: MovedEntry) =>
+  entry.value === digest(entryValue(row, field)) &&
+  (field === 'notes' || !!row.manuallyEditedFields?.includes(field))
+
+/**
+ * Whether the entry of `donor` followed the one of the hidden `receiver`: a merge had moved either to
+ * the other workout, and the athlete went on from there.
+ */
+function isNewerEntry(donor: Row, receiver: Row, field: EntryField) {
+  const received = readRecord(receiver).entries?.[field]
+  const given = readRecord(donor).entries?.[field]
   return (
-    record.load || record.plan ? { ...metrics, [KEY]: record } : metrics
-  ) as Prisma.InputJsonValue
+    !!receiver.isDuplicate &&
+    (given?.from === receiver.id ||
+      !!given?.via.includes(receiver.id) ||
+      (!!received && holdsEntry(receiver, field, received)))
+  )
 }
 
 /**
- * The record to write with a merge that moves the load or the planned workout of a copy to
+ * The title, description, rating and note that the athlete entered on a copy which was visible
+ * until now, for the workout that takes its place. What the athlete entered on that one itself
+ * stays, unless the entry of the copy followed it. `donors` is for `mergeRecord`.
+ */
+export function findOwnEntries(
+  receiver: Row,
+  copies: Row[],
+  marks = receiver.manuallyEditedFields
+) {
+  const data: Partial<
+    Pick<Workout, EntryField | 'sessionRpe' | 'notesUpdatedAt' | 'manuallyEditedFields'>
+  > = {}
+  const donors: Partial<Record<EntryField, Row>> = {}
+  const visible = copies.filter((copy) => !copy.isDuplicate && copy.id !== receiver.id)
+
+  for (const field of ENTRY_FIELDS) {
+    const isOwn = Boolean(marks?.includes(field))
+    const donor = visible.find(
+      (copy) =>
+        copy.manuallyEditedFields?.includes(field) &&
+        copy[field] !== undefined &&
+        (!isOwn || isNewerEntry(copy, receiver, field))
+    )
+    if (!donor || (isOwn && entryValue(donor, field) === entryValue(receiver, field))) continue
+    donors[field] = donor
+    Object.assign(data, { [field]: donor[field] })
+  }
+  const marked = Object.keys(donors)
+  if (donors.rpe) data.sessionRpe = getSessionRpe(data.rpe, receiver.durationSec ?? 0)
+  if (marked.length) data.manuallyEditedFields = [...new Set([...(marks ?? []), ...marked])]
+
+  // A note that was removed there since is gone here too
+  const ownNote = noteText(receiver.notes)
+  const noted = visible.find((copy) =>
+    ownNote ? isNewerEntry(copy, receiver, 'notes') : noteText(copy.notes)
+  )
+  if (noted && noteText(noted.notes) !== ownNote) {
+    donors.notes = noted
+    data.notes = noted.notes ?? null
+    data.notesUpdatedAt = noted.notesUpdatedAt ?? null
+  }
+  // The analysis reads the rating. A first note changes nothing about it, as when one is written.
+  const isAnalyzed = Boolean(donors.rpe || donors.feel || (donors.notes && ownNote))
+  return { data, donors, isAnalyzed }
+}
+
+function movedEntry(receiver: Row, field: EntryField, donor: Row): MovedEntry | undefined {
+  const passedOn = readRecord(donor).entries?.[field]
+  const from = passedOn && holdsEntry(donor, field, passedOn) ? passedOn.from : donor.id
+  // It comes back to the workout where the athlete entered it
+  if (from === receiver.id) return undefined
+  const replaced = readRecord(receiver).entries?.[field]
+  // What a merge had moved here is not this workout's own
+  const own =
+    replaced && holdsEntry(receiver, field, replaced)
+      ? { before: replaced.before, wasEdited: replaced.wasEdited }
+      : {
+          before: {
+            [field]: receiver[field] ?? null,
+            ...(field === 'rpe' && { sessionRpe: receiver.sessionRpe ?? null }),
+            ...(field === 'notes' && {
+              notesUpdatedAt: receiver.notesUpdatedAt
+                ? new Date(receiver.notesUpdatedAt).toISOString()
+                : null
+            })
+          },
+          wasEdited: !!receiver.manuallyEditedFields?.includes(field)
+        }
+  const path = [...(passedOn ? [...passedOn.via, passedOn.from] : []), donor.id]
+  const via = [...new Set(path)].filter((id) => id !== receiver.id)
+  return { from, via, value: digest(entryValue(donor, field)), ...own }
+}
+
+/**
+ * The record to write with a merge that moves the load, the planned workout or entries of a copy to
  * `receiver`, given the values before the merge and the `update` it writes.
  */
 export function mergeRecord(
   receiver: Row,
   update: Record<string, any>,
-  donors: { load?: Row; plan?: Row }
+  donors: { load?: Row; plan?: Row; entries?: Partial<Record<EntryField, Row>> }
 ): { customMetrics?: Prisma.InputJsonValue } {
   const record = { ...readRecord(receiver) }
   const { load, plan } = donors
@@ -91,12 +211,21 @@ export function mergeRecord(
         })
     }
   }
-  if (!record.load && !record.plan) return {}
+  if (donors.entries && Object.keys(donors.entries).length > 0) {
+    record.entries = { ...record.entries }
+    for (const [key, donor] of Object.entries(donors.entries)) {
+      const field = key as EntryField
+      const entry = movedEntry(receiver, field, donor)
+      if (entry) record.entries[field] = entry
+      else Reflect.deleteProperty(record.entries, field)
+    }
+  }
+  if (!record.load && !record.plan && !record.entries) return {}
   return { customMetrics: withRecord(receiver, record) }
 }
 
 /**
- * Before `deletedId` is deleted, the first of its copies that got a load or plan from it becomes
+ * Before `deletedId` is deleted, the first of its copies that got a value from it becomes
  * where that came from. Else no later separation could tell whose it is.
  */
 export async function handOverOrigin(
@@ -109,7 +238,7 @@ export async function handOverOrigin(
     where: { userId, id: { in: copyIds } },
     orderBy: { id: 'asc' }
   })
-  const heirs: { load?: string; plan?: string } = {}
+  const heirs: { load?: string; plan?: string } & Partial<Record<EntryField, string>> = {}
   for (const row of rows) {
     const record = { ...readRecord(row) }
     const { load, plan } = record
@@ -121,7 +250,20 @@ export async function handOverOrigin(
       record.plan = heirs.plan ? { ...plan, from: heirs.plan } : undefined
       if (row.plannedWorkoutId === plan.planId) heirs.plan ??= row.id
     }
-    if (record.load === load && record.plan === plan) continue
+    const entries = { ...record.entries }
+    let isEntryMoved = false
+    for (const [key, entry] of Object.entries(entries)) {
+      const field = key as EntryField
+      if (entry.from !== deletedId) continue
+      isEntryMoved = true
+      if (heirs[field]) entries[field] = { ...entry, from: heirs[field] }
+      else {
+        Reflect.deleteProperty(entries, field)
+        if (holdsEntry(row, field, entry)) heirs[field] = row.id
+      }
+    }
+    if (record.load === load && record.plan === plan && !isEntryMoved) continue
+    record.entries = entries
     await tx.workout.update({
       where: { id: row.id },
       data: { customMetrics: withRecord(row, record) }
@@ -201,10 +343,11 @@ export async function returnMovedValues(
 
   const dates: Date[] = []
   for (const row of rows) {
-    const { load, plan } = readRecord(row)
+    const { load, plan, entries = {} } = readRecord(row)
     const isLoadParted = !!load && isParted(row, load.from)
     const isPlanParted = !!plan && isParted(row, plan.from)
-    if (!isLoadParted && !isPlanParted) continue
+    const partedEntries = Object.entries(entries).filter(([, entry]) => isParted(row, entry.from))
+    if (!isLoadParted && !isPlanParted && partedEntries.length === 0) continue
 
     const data: Record<string, any> = {}
     let fields = row.manuallyEditedFields ?? []
@@ -250,11 +393,24 @@ export async function returnMovedValues(
       })
     }
 
+    const keptEntries = { ...entries }
+    let isAnalyzedReturned = false
+    for (const [key, entry] of partedEntries) {
+      const field = key as EntryField
+      Reflect.deleteProperty(keptEntries, field)
+      // An entry that the athlete changed since then is this workout's own
+      if (!holdsEntry(row, field, entry)) continue
+      if (!entry.wasEdited) fields = fields.filter((mark) => mark !== field)
+      Object.assign(data, entry.before, { manuallyEditedFields: fields })
+      if (field !== 'title' && field !== 'description') isAnalyzedReturned = true
+    }
+
     await tx.workout.update({
       where: { id: row.id },
       data: {
         ...data,
         customMetrics: withRecord(row, {
+          entries: keptEntries,
           load: isLoadParted ? undefined : load,
           plan: isPlanParted ? displaced : plan
         })
@@ -266,6 +422,7 @@ export async function returnMovedValues(
       await discardPlanAdherence(row.id, tx)
       await workoutRepository.markAnalysisOutdated(row.id, undefined, tx)
     }
+    if (isAnalyzedReturned) await workoutRepository.markAnalysisOutdated(row.id, undefined, tx)
     if (restoredLoad || isPlanReturned) dates.push(row.date)
   }
   return dates

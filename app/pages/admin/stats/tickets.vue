@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import type { ChartColor } from '~/utils/chart-colors'
   import {
     Chart as ChartJS,
     ArcElement,
@@ -67,19 +68,19 @@
     }
   }
 
-  const statusColors: Record<string, string> = {
-    OPEN: '#ef4444', // Red 500
-    IN_PROGRESS: '#3b82f6', // Blue 500
-    NEED_MORE_INFO: '#f59e0b', // Amber 500
-    RESOLVED: '#10b981', // Emerald 500
-    CLOSED: '#64748b' // Slate 500
+  const statusColors: Record<string, ChartColor> = {
+    OPEN: 'red',
+    IN_PROGRESS: 'blue',
+    NEED_MORE_INFO: 'amber',
+    RESOLVED: 'green',
+    CLOSED: 'gray'
   }
 
-  const priorityColors: Record<string, string> = {
-    URGENT: '#7f1d1d', // Dark Red
-    HIGH: '#ef4444', // Red
-    MEDIUM: '#f59e0b', // Amber
-    LOW: '#10b981' // Emerald
+  const priorityColors: Record<string, ChartColor> = {
+    URGENT: 'red',
+    HIGH: 'orange',
+    MEDIUM: 'amber',
+    LOW: 'green'
   }
 
   const statusBreakdownData = computed(() => {
@@ -90,7 +91,7 @@
       datasets: [
         {
           data: labels.map((l) => (stats.value!.totals as any)[l]),
-          backgroundColor: labels.map((l) => statusColors[l] || '#cbd5e1')
+          backgroundColor: labels.map((l) => chartColors[statusColors[l] ?? 'gray'])
         }
       ]
     }
@@ -104,7 +105,7 @@
       datasets: [
         {
           data: labels.map((l) => (stats.value!.priorities as any)[l]),
-          backgroundColor: labels.map((l) => priorityColors[l] || '#cbd5e1')
+          backgroundColor: labels.map((l) => chartColors[priorityColors[l] ?? 'gray'])
         }
       ]
     }
@@ -125,8 +126,8 @@
         {
           label: 'New Tickets',
           data: trends.map((t: any) => t.count),
-          borderColor: '#3b82f6',
-          backgroundColor: '#3b82f633',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.2),
           fill: true,
           tension: 0.3
         }
@@ -161,50 +162,42 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
           <!-- Summary Cards -->
           <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <UCard class="bg-blue-50/50 dark:bg-blue-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-blue-500 uppercase tracking-widest mb-1">
-                  Total Tickets
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Total Tickets</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.summary.total.toLocaleString() || '0' }}
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-emerald-50/50 dark:bg-emerald-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-1">
-                  Resolved (30d)
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Resolved (30d)</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.summary.resolved30d.toLocaleString() || '0' }}
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-amber-50/50 dark:bg-amber-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-amber-500 uppercase tracking-widest mb-1">
-                  Avg Resolution
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Avg Resolution</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.summary.avgResolutionDays }} <span class="text-xs">days</span>
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-red-50/50 dark:bg-red-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-red-500 uppercase tracking-widest mb-1">
-                  Open Tickets
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Open Tickets</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals.OPEN || 0 }}
                 </div>
               </div>

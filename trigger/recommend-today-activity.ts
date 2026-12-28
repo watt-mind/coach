@@ -116,6 +116,7 @@ import {
   willRetryTask,
   type TaskAttemptContext
 } from '../server/utils/task-retry'
+import { PlanChangedMeanwhileError } from '../server/utils/integration-errors'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { findSportProfile } from '../shared/sport-family'
@@ -1357,7 +1358,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         where: { id: target.id, userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE }
       })
       if (!current || isTargetChanged(current, buildRecommendationTargetSnapshot(target)!)) {
-        throw new Error('The planned workout changed while the advice was generated')
+        throw new PlanChangedMeanwhileError()
       }
     }
     const plannedWorkoutLink = target ? { connect: { id: target.id } } : undefined

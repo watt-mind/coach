@@ -4,7 +4,7 @@ The design guidelines of the web app, for signed-in and public pages. A change t
 
 ## Design of the Member Area
 
-Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public pages share its text, surface, colour and icon rules; what differs is under [Public Pages](#public-pages). Admin pages have their own look.
+Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public pages share its text, surface, colour and icon rules; what differs is under [Public Pages](#public-pages). Admin pages follow the same rules, but their texts are in English only and they may show stored values and ids.
 
 ### Where the values live
 
@@ -64,6 +64,7 @@ Change a value there, not in a page.
 - Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`. Weight, text size and corners of a button come from the theme: choose a `size`, add no `font-*`, `text-*` or `rounded-*` (a round button with only an icon may use `rounded-full`).
 - `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
 - Data (charts, zones) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`. An amber line uses `chartLineColor('amber')`, because amber is too pale for a thin line on white.
+- Series whose names are only known at run time, such as AI models, get their colours from `createSeriesColors()`.
 - Data has its own values in dark mode. `chartColors` and `ZONE_COLORS` follow the mode, so read them in a computed, a function or the template. A constant in `setup` keeps the colour it started with.
 - Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`. Leave a small gap between neighbouring blocks and name the zone in text or a tooltip.
 - The page is almost neutral and only hints at green. Dark mode is charcoal, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
