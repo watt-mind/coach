@@ -292,6 +292,57 @@ describe('weekly summaries (CW-1383)', () => {
     expect(sendExpoPushToUser).toHaveBeenCalledOnce()
   })
 
+  it('names what came in after a report once in the next one, also after a flight', async () => {
+    const userId = await athlete('pro', { timezone: 'America/Los_Angeles' })
+    const add = (title: string, date: string) =>
+      prisma.workout.create({
+        data: {
+          userId,
+          externalId: title,
+          source: 'garmin',
+          title,
+          type: 'Ride',
+          durationSec: 3600,
+          date: new Date(date),
+          createdAt: new Date()
+        }
+      })
+    const late = async (now: string, timezone: string) => {
+      vi.setSystemTime(new Date(now))
+      vi.mocked(generateStructuredAnalysis).mockReset().mockResolvedValue(analysis('Solid'))
+      const report = await prisma.report.create({
+        data: {
+          userId,
+          type: 'WEEKLY_ANALYSIS',
+          status: 'PENDING',
+          dateRangeStart: before(now, 7),
+          dateRangeEnd: new Date(now)
+        }
+      })
+      await (generateWeeklyReportTask as any).run(
+        { userId, reportId: report.id, automatic: true, timezone },
+        {}
+      )
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+      const section = prompt.split("AFTER LAST WEEK'S REPORT")[1]?.split('DAILY METRICS')[0] ?? ''
+      return ['Friday', 'Sunday night', 'New York'].filter((title) => section.includes(title))
+    }
+
+    // Sunday, 19:20 in Los Angeles
+    expect(await late('2026-11-09T03:20:00Z', 'America/Los_Angeles')).toEqual([])
+    vi.setSystemTime(new Date('2026-11-10T10:00:00Z'))
+    await add('Friday', '2026-11-06T17:00:00Z')
+    // Monday in UTC, and before the week begins in New York
+    await add('Sunday night', '2026-11-09T04:30:00Z')
+    await add('New York', '2026-11-12T12:00:00Z')
+    expect(await late('2026-11-16T00:20:00Z', 'America/New_York')).toEqual([
+      'Friday',
+      'Sunday night'
+    ])
+    await add('Next', '2026-11-18T12:00:00Z')
+    expect(await late('2026-11-23T00:20:00Z', 'America/New_York')).toEqual([])
+  })
+
   it('keeps the report when the notification fails', async () => {
     const userId = await athlete('pro')
     vi.mocked(sendExpoPushToUser).mockRejectedValueOnce(new Error('no network'))
