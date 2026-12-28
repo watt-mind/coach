@@ -282,6 +282,7 @@
   "overview_rhr_bpm": "安静時心拍数 (bpm)",
   "overview_systolic": "収縮期",
   "overview_target": "目標",
+  "overview_median": "中央値",
   "table_date": "日付",
   "table_recovery": "回復",
   "table_readiness": "レディネス",

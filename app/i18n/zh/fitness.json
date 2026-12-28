@@ -282,6 +282,7 @@
   "overview_rhr_bpm": "静息心率 (bpm)",
   "overview_systolic": "收缩压",
   "overview_target": "目标",
+  "overview_median": "中位数",
   "table_date": "日期",
   "table_recovery": "恢复",
   "table_readiness": "准备度",

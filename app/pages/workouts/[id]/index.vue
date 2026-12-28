@@ -2671,7 +2671,7 @@
         plan?.distanceMeters &&
         planned(`${distanceValue(plan.distanceMeters)} ${distanceUnit.value}`),
       load:
-        plan?.tss &&
+        plan?.tss != null &&
         getStressScoreUnit(workout.value) === 'TSS' &&
         planned(formatNumber(Math.round(plan.tss)))
     }

@@ -124,7 +124,7 @@
               </div>
 
               <div
-                v-if="plannedWorkout.tss"
+                v-if="plannedWorkout.tss != null"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
                 <span class="text-xs font-medium text-muted">{{ t('modal_intensity_tss') }}</span>
