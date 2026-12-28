@@ -28,6 +28,7 @@ function save(data: Record<string, any>) {
 }
 
 const client: any = {
+  $queryRaw: async () => [],
   plannedWorkout: {
     findUnique: async () => row,
     upsert: async ({ create, update }: any) => save(row ? update : create)

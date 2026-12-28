@@ -9,7 +9,7 @@ import {
   normalizeTagList
 } from '../../utils/workout-tags'
 import { workoutValueError } from '../../utils/workout-values'
-import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { getUserTimezone, parseWorkoutInstant, startsWithImpossibleDay } from '../../utils/date'
 import { editWorkout } from '../../utils/services/workoutEditService'
 
 const patchSchema = z.object({
@@ -121,7 +121,12 @@ export default defineEventHandler(async (event) => {
   } = body
 
   const invalidDate = () => createError({ statusCode: 400, message: 'Invalid date' })
-  if (date !== undefined && Number.isNaN(new Date(date).getTime())) throw invalidDate()
+  if (
+    date !== undefined &&
+    (Number.isNaN(new Date(date).getTime()) || startsWithImpossibleDay(date))
+  ) {
+    throw invalidDate()
+  }
 
   // Without an offset it is the clock time of the athlete
   let newDate = date === undefined ? undefined : new Date(date)

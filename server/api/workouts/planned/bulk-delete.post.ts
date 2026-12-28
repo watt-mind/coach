@@ -239,7 +239,7 @@ export default defineEventHandler(async (event) => {
           tx,
           userId,
           plannedDeleteWhere,
-          { keptEventIds: pastRaceIds }
+          { keptEventIds: pastRaceIds, hideImported: true }
         )
         // Or the next import would bring them back. A coming race is removed from Intervals.icu, as
         // when it is deleted on its own. Past ones are the athlete's history there and only stay away.

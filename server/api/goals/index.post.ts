@@ -2,7 +2,7 @@ import { eventLastDay } from '../../../shared/event-dates'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { updateEventForUser } from '../../utils/event-service'
+import { createEventForUser, updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
@@ -299,25 +299,11 @@ export default defineEventHandler(async (event) => {
         )
       } else {
         try {
-          const eventRecord = await prisma.event.create({
-            data: {
-              ...(data.id && { id: data.id }),
-              userId: user.id,
-              title,
-              date: new Date(date),
-              type: details.type,
-              subType: details.subType,
-              distance: details.distance,
-              elevation: details.elevation,
-              expectedDuration: details.expectedDuration,
-              terrain: details.terrain
-            }
-          })
-          await refreshStoredFuelingPlans(user.id, [eventRecord.date], 'GoalEvent')
-          newEventId = eventRecord.id
+          const fields = { ...details, title, date: new Date(date) }
+          newEventId = (await createEventForUser(user.id, fields, data.id)).id
         } catch (error: any) {
-          // The same request arrived twice at once.
-          if (!data.id || error?.code !== 'P2002') throw error
+          // The same request arrived twice at once, and the race was edited since.
+          if (!data.id || error?.statusCode !== 409) throw error
           const existing = await findCreatedEvent(data.id)
           if (!existing) throw error
           newEventId = existing.id

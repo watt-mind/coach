@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   sportSettings: vi.fn(),
   findPlanned: vi.fn(),
   updatePlanned: vi.fn(),
-  sync: vi.fn()
+  sync: vi.fn(),
+  takeOver: vi.fn(async () => {})
 }))
 
 vi.mock('../../../server/utils/intervals-sync', () => ({
@@ -20,6 +21,10 @@ vi.mock('../../../server/utils/intervals-sync', () => ({
 
 vi.mock('../../../server/utils/canonical-planned-workout-write', () => ({
   writeCanonicalPlannedWorkoutStructure: vi.fn(async () => ({ stale: false }))
+}))
+
+vi.mock('../../../server/utils/planned-workout-service', () => ({
+  takeOverPlannedWorkout: mocks.takeOver
 }))
 
 vi.mock('../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
@@ -420,6 +425,7 @@ describe('adjusting a workout the athlete made (CW-1375)', () => {
     mocks.findPlanned.mockReset().mockImplementation(async () => structuredClone(planned))
     mocks.generateStructuredAnalysis.mockReset()
     mocks.sync.mockReset()
+    mocks.takeOver.mockReset().mockResolvedValue(undefined)
     vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
   })
 
@@ -445,6 +451,27 @@ describe('adjusting a workout the athlete made (CW-1375)', () => {
       expect(prompts()[0]).toContain('- Duration: 60 minutes\n- Requested duration: 45 minutes')
     }
   )
+
+  it.each([
+    ['is saved', false, [['user-1', 'planned-1']]],
+    ['came too late', true, []]
+  ])(
+    'makes the session the athlete’s own only when the adjustment %s',
+    async (_c, stale, calls) => {
+      mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(answer))
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({ stale } as any)
+
+      await adjust('legacy_json')
+
+      expect(mocks.takeOver.mock.calls).toEqual(calls)
+    }
+  )
+
+  it('leaves the session as it is when the adjustment fails', async () => {
+    mocks.generateStructuredAnalysis.mockRejectedValue(new Error('no answer'))
+    await expect(adjust('legacy_json')).rejects.toThrow()
+    expect(mocks.takeOver).not.toHaveBeenCalled()
+  })
 
   it('keeps the day and the title, and changes a load entered by hand like the steps', async () => {
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(answer))

@@ -214,6 +214,12 @@ export function parseIsoDateOrTimestamp(value: unknown): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+/** Whether a value starts with a day that does not exist, which `new Date` can roll over. */
+export function startsWithImpossibleDay(value: string): boolean {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0]
+  return day !== undefined && !parseCalendarDate(day)
+}
+
 export function isValidCalendarDate(dateStr: string): boolean {
   return parseCalendarDate(dateStr) !== null
 }
@@ -425,9 +431,11 @@ export function getUserLocalDate(timezone: string = 'UTC', date: Date = new Date
 /**
  * Parse the date of a completed workout, which is stored as an instant. A calendar date
  * (YYYY-MM-DD) has no time, so it becomes noon of that day in the user's timezone. A time
- * without an offset is the user's clock time; with one it stays as it is.
+ * without an offset is the user's clock time; with one it stays as it is. A day that does not exist
+ * gives an invalid date.
  */
 export function parseWorkoutInstant(value: string, timezone: string): Date {
+  if (startsWithImpossibleDay(value)) return new Date(Number.NaN)
   if (ISO_DATE_RE.test(value)) return fromZonedTime(`${value}T12:00:00`, timezone)
   return NAIVE_LOCAL_DATETIME_RE.test(value)
     ? (parseDateTimeInTimezone(value, timezone) ?? new Date(Number.NaN))

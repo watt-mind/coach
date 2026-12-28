@@ -1,6 +1,7 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { trainingWeekRepository } from '../../../utils/repositories/trainingWeekRepository'
 import { recoveryTargets, saveWeekOff } from '../../../utils/plans/change-week'
+import { completeWeekFocus } from '../../../utils/plans/complete-week-focus'
 import { scaleTssTargetToVolume } from '../../../utils/plans/week-targets'
 import { GOAL_MESSAGES } from '../../../utils/goal-errors'
 import { isRestWeek } from '../../../../shared/rest-week'
@@ -51,7 +52,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Week not found' })
   }
 
-  const data = { ...validation.data }
+  const data = { ...validation.data, ...completeWeekFocus(week, validation.data) }
   if (data.volumeTargetMinutes !== undefined && data.tssTarget === undefined) {
     data.tssTarget = scaleTssTargetToVolume(week, data.volumeTargetMinutes)
   }

@@ -70,6 +70,14 @@ const saveIn = (row: any, tx: any) =>
   }) as any)
 const patch = (body: any) => (patchHandler as any)({ context: { params: { id: 'w' } }, body })
 
+it.each(['2026-02-29T10:00:00Z', '2026-02-29T10:00:00', '2026-02-29'])(
+  'refuses %s, which is no day',
+  async (value) => {
+    await expect(patch({ date: value })).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepository.update).not.toHaveBeenCalled()
+  }
+)
+
 describe('fueling after a workout edit', () => {
   beforeEach(() => {
     vi.clearAllMocks()

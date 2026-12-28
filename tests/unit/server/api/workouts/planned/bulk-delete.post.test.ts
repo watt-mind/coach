@@ -64,6 +64,7 @@ type PlannedRow = {
   date: Date
   title: string
   isTemplate?: boolean
+  completedWorkouts?: unknown[]
 }
 
 type EventRow = {
@@ -157,6 +158,7 @@ function seed() {
       title: 'Morning Ride'
     }
   ]
+  for (const row of db.planned) row.completedWorkouts = []
   db.events = [
     {
       id: 'ev-int-1',
@@ -668,7 +670,9 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
 
     expect(result.deleted!.total).toBe(12)
     const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
-    expect(queued).not.toContainEqual(expect.objectContaining({ entityType: 'planned_workout' }))
+    expect(queued).not.toContainEqual(
+      expect.objectContaining({ entityType: 'planned_workout', operation: 'DELETE' })
+    )
   })
 
   it('queues the removal of published events and leaves imported ones', async () => {

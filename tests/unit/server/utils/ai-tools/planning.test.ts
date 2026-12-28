@@ -9,7 +9,10 @@ import { trainingWeekRepository } from '../../../../../server/utils/repositories
 import { trainingPlanRepository } from '../../../../../server/utils/repositories/trainingPlanRepository'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
-import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshReopenedPlanDay,
+  refreshStoredFuelingPlans
+} from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { planService } from '../../../../../server/utils/services/planService'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../server/utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../../server/utils/structure-generation-run'
@@ -19,10 +22,7 @@ import {
   buildPlannedWorkoutOperationalContext,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
-import {
-  updatePlannedWorkoutForUser,
-  takeOverPlannedWorkout
-} from '../../../../../server/utils/planned-workout-service'
+import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -51,6 +51,7 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  refreshReopenedPlanDay: vi.fn(),
   refreshStoredFuelingPlans: vi.fn()
 }))
 
@@ -60,7 +61,6 @@ vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => (
 
 vi.mock('../../../../../server/utils/planned-workout-service', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  takeOverPlannedWorkout: vi.fn(),
   updatePlannedWorkoutForUser: vi.fn()
 }))
 
@@ -1611,6 +1611,20 @@ describe('planningTools', () => {
       expect(result).toEqual({ success: true, message: 'Completed workout deleted.' })
       expect(recalculateStressAfterDate).toHaveBeenCalledWith(userId, date)
     })
+
+    it('refreshes the day of the plan that is open again', async () => {
+      const date = new Date('2026-02-19T23:30:00Z')
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce(null)
+      vi.mocked(workoutRepository.getById).mockResolvedValueOnce({ id: 'w-del', date } as any)
+      vi.mocked(workoutRepository.delete).mockResolvedValueOnce({ plannedWorkoutId: 'pw-1' } as any)
+
+      await tools.delete_workout.execute(
+        { workout_id: 'w-del' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(refreshReopenedPlanDay).toHaveBeenCalledWith(userId, 'pw-1', date, expect.any(String))
+    })
   })
 
   describe('delete_planned_workout', () => {
@@ -2061,7 +2075,6 @@ describe('changes from the chat (CW-1411)', () => {
             }
           }
         })
-        expect(takeOverPlannedWorkout).not.toHaveBeenCalled()
       }
     )
     it('returns the revision with the steps', async () => {

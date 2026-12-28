@@ -79,6 +79,31 @@ describe('PATCH /api/plans/weeks/:id (CW-1196)', () => {
     expect(update).toHaveBeenLastCalledWith('week-1', typed)
   })
 
+  it('changes what follows from another focus, unless it is sent too', async () => {
+    const { default: handler } = await import('../../../../../../server/api/plans/weeks/[id].patch')
+    getById.mockResolvedValue({
+      focusKey: 'AEROBIC_ENDURANCE',
+      focusLabel: 'Aerobic Endurance',
+      isRecovery: false,
+      block: { plan: { id: 'plan-1', userId: 'user-1' } }
+    })
+    recoveryTargets.mockResolvedValue({ volumeTargetMinutes: 180, tssTarget: 150 })
+
+    await handler({ body: { focusKey: 'RECOVERY' } } as any)
+    expect(update).toHaveBeenLastCalledWith('week-1', {
+      focusKey: 'RECOVERY',
+      focusLabel: 'Recovery',
+      isRecovery: true,
+      volumeTargetMinutes: 180,
+      tssTarget: 150
+    })
+
+    recoveryTargets.mockResolvedValue({})
+    const typed = { focusKey: 'RECOVERY', focusLabel: 'Easy days', isRecovery: false }
+    await handler({ body: typed } as any)
+    expect(update).toHaveBeenLastCalledWith('week-1', typed)
+  })
+
   it.each([
     [{ tssTarget: 999999 }, 'The weekly training load must be between 0 and 10,000.'],
     [{ volumeTargetMinutes: 10081 }, 'A week has only 168 hours.']
