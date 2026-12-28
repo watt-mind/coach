@@ -82,7 +82,10 @@ export function findFullestRecording<T>(workouts: T[]): T | undefined {
   return recorded.find((w) => sizeOf(w).track > 1 && coversRecording(w, fullest)) ?? fullest
 }
 
-/** Groups the copies, and reads the sizes of the recordings only where a merge is due. */
+/**
+ * Groups the copies, and reads the sizes of the recordings only where a merge is due. The sizes can
+ * change the groups, so it goes on until they are known for all members.
+ */
 export async function groupByRecording<
   T extends { id: string },
   G extends { workouts: { id: string }[] }
@@ -91,10 +94,26 @@ export async function groupByRecording<
   workouts: T[],
   findGroups: (workouts: T[]) => G[]
 ): Promise<G[]> {
-  const groups = findGroups(workouts)
-  if (groups.length === 0) return groups
-  const ids = groups.flatMap((group) => group.workouts.map((w) => w.id))
-  return findGroups(await attachRecordingSizes(prisma, workouts, ids))
+  const known = new Set<string>()
+  let rows = workouts
+  for (;;) {
+    const groups = findGroups(rows)
+    const members = new Set(groups.flatMap((group) => group.workouts.map((w) => w.id)))
+    const ids = [...members].filter((id) => !known.has(id))
+    if (ids.length === 0) return groups
+    for (const id of ids) known.add(id)
+    rows = await attachRecordingSizes(prisma, rows, ids)
+  }
+}
+
+/** Whether a copy has all of what `first` recorded and `first` lacks some of the copy's. */
+export function hasMore(copy: any, first: any): boolean {
+  return (
+    Boolean(first.recording) &&
+    first.recording !== NO_RECORDING &&
+    coversRecording(copy, first) &&
+    !coversRecording(first, copy)
+  )
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 import { prisma } from '../../server/utils/db'
 import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { attachRecordingSizes } from '../../server/utils/repeated-uploads'
+import { loadWorkoutsToDeduplicate } from '../../server/utils/workouts-to-deduplicate'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
   deduplicationService
@@ -281,12 +282,32 @@ describe('repeated uploads (CW-1367)', () => {
       expect(await findDoubledWorkouts(db, userId)).toEqual({ groups: [], kept: 2 })
     })
 
+    it('leaves both when each has a part of the recording that the other lacks', async () => {
+      await addDoubled()
+      await addSamples('fit', { time: [0, 1], heartrate: [120, 121] })
+      await addSamples('garmin', { time: [0, 1], watts: [200, 210] })
+      expect(await findDoubledWorkouts(db, userId)).toEqual({ groups: [], kept: 2 })
+    })
+
     it('skips a pair that changed since it was read', async () => {
       await addDoubled()
       const { groups } = await findDoubledWorkouts(db, userId)
       await prisma.workout.update({ where: { id: 'fit' }, data: { title: 'Mine' } })
       const result = await hideRepeatedUploads(db, userId, groups, newUndoFile())
       expect(result).toMatchObject({ hidden: 0, skipped: 1 })
+    })
+  })
+
+  it('loads what Garmin says about multisport activities (CW-1541)', async () => {
+    const garmin = { source: 'garmin' }
+    await upload('part', { ...garmin, rawJson: { parentSummaryId: 'whole', more: 1 } })
+    await upload('whole', { ...garmin, rawJson: { isParent: true } })
+    await upload('single', { ...garmin, rawJson: { isParent: false } })
+    const rows: any[] = await loadWorkoutsToDeduplicate(db, userId)
+    expect(Object.fromEntries(rows.map((w) => [w.id, w.rawJson]))).toEqual({
+      part: { parentSummaryId: 'whole', isParent: false },
+      whole: { parentSummaryId: null, isParent: true },
+      single: undefined
     })
   })
 

@@ -343,7 +343,7 @@
     }
   }
 
-  const { formatDateTime, calculateAge } = useFormat()
+  const { formatDate, formatDateTime, calculateAge } = useFormat()
 
   function getStatusColor(status: string) {
     switch (status) {
@@ -611,7 +611,7 @@
                 </h1>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
-                    Reported on {{ new Date(report?.createdAt || '').toLocaleString() }}
+                    Reported on {{ formatDateTime(report.createdAt, 'MMM d, yyyy h:mm:ss a') }}
                   </p>
                   <span class="text-gray-300 dark:text-gray-700">•</span>
                   <span class="text-[11px] font-mono text-gray-500 dark:text-gray-400 break-all">
@@ -1316,7 +1316,7 @@
                   class="flex justify-between text-xs pt-2 border-t border-gray-100 dark:border-gray-800"
                 >
                   <span class="text-gray-500">Last Updated</span>
-                  <span>{{ new Date(report?.updatedAt || '').toLocaleDateString() }}</span>
+                  <span>{{ formatDate(report.updatedAt) }}</span>
                 </div>
               </div>
             </UCard>

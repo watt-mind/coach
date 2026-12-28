@@ -31,6 +31,7 @@
   })
 
   const { tr } = useAdminStatsI18n()
+  const { formatDateTime } = useFormat()
 
   const { data: stats, pending } = await useFetch('/api/admin/stats/llm/overview')
 
@@ -1096,7 +1097,7 @@
                     class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
                   >
                     <td class="py-2 px-4 whitespace-nowrap text-gray-500">
-                      {{ new Date(log.createdAt).toLocaleString() }}
+                      {{ formatDateTime(log.createdAt, 'MMM d, yyyy h:mm:ss a') }}
                     </td>
                     <td class="py-2 px-4 text-gray-900 dark:text-white">
                       {{ log.user?.email || 'System' }}

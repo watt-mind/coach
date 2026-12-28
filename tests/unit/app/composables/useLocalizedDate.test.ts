@@ -26,3 +26,16 @@ it('shares equivalent options across dates and ranges and evicts old formatters'
     spy.mockRestore()
   }
 })
+
+it('renders the same week label when the server uses thin spaces around the range separator', () => {
+  const formatRange = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatRange')
+  try {
+    formatRange.mockReturnValueOnce('Dec 28, 2026\u2009–\u2009Jan 3, 2027')
+    const { formatLocalizedDateRange } = useLocalizedDate()
+    expect(formatLocalizedDateRange('2026-12-28', '2027-01-03', { timeZone: 'UTC' })).toBe(
+      'Dec 28, 2026 – Jan 3, 2027'
+    )
+  } finally {
+    formatRange.mockRestore()
+  }
+})
