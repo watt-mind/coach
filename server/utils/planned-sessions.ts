@@ -111,12 +111,11 @@ export function countDueSessions(
   let completedCount = 0
   let openTodayCount = 0
   for (const { date, completed, completionStatus, _count } of rows) {
-    if (date < since || date > today) continue
+    if (date < since || date > today || completionStatus === 'SKIPPED') continue
     if (!completed && date.getTime() === today.getTime()) {
       openTodayCount += _count._all
       continue
     }
-    if (completionStatus === 'SKIPPED') continue
     plannedCount += _count._all
     if (completed) completedCount += _count._all
   }
