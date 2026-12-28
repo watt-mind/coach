@@ -422,6 +422,21 @@ describe('plan proposals (CW-1384)', () => {
     expect((await workouts(userId)).map(({ durationSec }) => durationSec)).toEqual([3300, 5400])
   })
 
+  it('shortens no session whose steps were edited since they were noted for the undo', async () => {
+    const userId = await athlete('edited-before-shortening')
+    const session = await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    const update = plannedWorkoutRepository.update
+    vi.spyOn(plannedWorkoutRepository, 'update').mockImplementationOnce(async (id, ...args) => {
+      await prisma.plannedWorkout.update({ where: { id }, data: { structureHash: 'edited' } })
+      return update(id, ...args)
+    })
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    expect(await workouts(userId)).toMatchObject([{ durationSec: 5400, managedBy: 'COACH_WATTS' }])
+    expect(await prisma.plannedWorkout.count({ where: { id: session.id, tss: 90 } })).toBe(1)
+  })
+
   it('finishes an undo that stopped midway when Undo is pressed again', async () => {
     const userId = await athlete('interrupted-undo')
     for (const date of ['2026-06-10', '2026-06-11', '2026-06-13', '2026-06-14']) {
