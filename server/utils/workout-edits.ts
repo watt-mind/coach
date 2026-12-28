@@ -11,7 +11,7 @@ export function transferredPlanEdits(fields: string[] = [], manual: boolean) {
 }
 
 /** Imported workout values the athlete can correct. A later sync leaves a corrected one alone. */
-const EDITABLE_FIELDS = [
+export const EDITABLE_FIELDS = [
   'title',
   'type',
   'date',

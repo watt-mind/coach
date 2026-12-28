@@ -21,6 +21,7 @@ mockNuxtImport('useRuntimeConfig', (original) => () => {
 
 it('refreshes once for relevant events and a returned connection', async () => {
   vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   const refresh = vi.fn()
   const scope = effectScope()
   scope.run(() => useActivityRealtime(refresh, (event) => event.entityId === 'shown'))
@@ -35,8 +36,11 @@ it('refreshes once for relevant events and a returned connection', async () => {
   listeners.reconnect()
   await vi.advanceTimersByTimeAsync(500)
   expect(refresh).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS)
+  expect(refresh).toHaveBeenCalledOnce()
 
   scope.stop()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 

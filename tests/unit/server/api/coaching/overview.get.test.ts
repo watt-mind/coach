@@ -71,6 +71,28 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
     })
   })
 
+  it('shows a session that the athlete skipped as skipped, not as missed', async () => {
+    getUserTimezone.mockResolvedValue('UTC')
+    const plan = (day: string, completionStatus: string) => ({
+      userId: 'athlete-1',
+      date: new Date(day),
+      completed: false,
+      completionStatus
+    })
+    plannedFindMany.mockResolvedValue([
+      plan('2026-06-08', 'SKIPPED'),
+      plan('2026-06-09', 'SKIPPED'),
+      plan('2026-06-09', 'PENDING')
+    ])
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const { athletes } = await handler({ context: {} } as any)
+    expect(plannedFindMany.mock.calls.at(-1)![0].select).toHaveProperty('completionStatus')
+    expect(athletes[0]!.compliance.slice(0, 2).map((day) => day.status)).toEqual([
+      'skipped',
+      'missed'
+    ])
+  })
+
   it('matches local workouts and missed days across the date line in the same grid', async () => {
     getUserTimezone.mockResolvedValue('America/New_York')
     getAthletesForCoach.mockResolvedValue([

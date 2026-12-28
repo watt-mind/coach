@@ -1330,6 +1330,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { weekFocus } from '~/utils/week-focus'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
@@ -1602,16 +1603,7 @@
   const pageSetupTime = Date.now()
   const STRUCTURE_POLL_INTERVAL_MS = 3000
   const STRUCTURE_POLL_TIMEOUT_MS = 180_000
-  let structurePollTimer: ReturnType<typeof setInterval> | null = null
-  let structurePollStartedAt = 0
-  let isUnmounted = false
-
-  function stopStructurePolling() {
-    if (structurePollTimer) {
-      clearInterval(structurePollTimer)
-      structurePollTimer = null
-    }
-  }
+  const structurePolling = useVisiblePolling()
 
   function isWaitingForStructure() {
     return Boolean(
@@ -1625,7 +1617,7 @@
 
   /** Shows what a structure job left behind, once it has ended. */
   async function refreshWorkoutAfterStructureJob() {
-    stopStructurePolling()
+    structurePolling.stop()
     generating.value = false
     adjusting.value = false
     structureGenerationInFlight.value = false
@@ -1636,26 +1628,31 @@
   }
 
   function startStructurePolling() {
-    if (structurePollTimer || isUnmounted || !workout.value?.id) return
+    if (structurePolling.isActive() || !workout.value?.id) return
 
-    structurePollStartedAt = Date.now()
-    structurePollTimer = setInterval(async () => {
+    let structurePollStartedAt = Date.now()
+    structurePolling.start(async (resumed) => {
       if (!workout.value?.id) {
-        stopStructurePolling()
+        structurePolling.stop()
         return
       }
 
+      if (resumed) structurePollStartedAt = Date.now()
       if (Date.now() - structurePollStartedAt > STRUCTURE_POLL_TIMEOUT_MS) {
         generating.value = false
         adjusting.value = false
-        stopStructurePolling()
+        structurePolling.stop()
         return
       }
 
       await fetchWorkout({ silent: true })
 
       // The old steps stay until the job has saved new ones, so they say nothing about its end.
-      if (structurePollTimer && !structureGenerationInFlight.value && !activeStructureRun.value) {
+      if (
+        structurePolling.isActive() &&
+        !structureGenerationInFlight.value &&
+        !activeStructureRun.value
+      ) {
         await refreshWorkoutAfterStructureJob()
       }
     }, STRUCTURE_POLL_INTERVAL_MS)
@@ -3503,11 +3500,6 @@
     fetchIntegrationStatus()
   })
 
-  onUnmounted(() => {
-    isUnmounted = true
-    stopStructurePolling()
-  })
-
   watch(
     () => route.params.id,
     (newId, oldId) => {
@@ -3515,7 +3507,7 @@
       activeStepsTab.value = 'view'
       showStructureModal.value = false
       activityToUnlink.value = null
-      stopStructurePolling()
+      structurePolling.stop()
       generating.value = false
       adjusting.value = false
       generatingMessages.value = false

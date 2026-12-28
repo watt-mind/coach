@@ -169,5 +169,5 @@
   "avg_carbs": "Ø Kohlenhydrate",
   "avg_fat": "Ø Fett",
   "data_cutoff_note": "Enthält Aktivitäten, die bis {time} eingegangen sind. Spätere sind nicht in diesem Bericht.",
-  "records_changed_note": "Einige der Einträge unten wurden geändert, nachdem dieser Bericht geschrieben wurde. Die Analyse passt möglicherweise nicht mehr dazu."
+  "records_changed_note": "Einträge aus diesem Bericht wurden geändert oder gelöscht. Die Analyse ist möglicherweise nicht mehr aktuell."
 }
