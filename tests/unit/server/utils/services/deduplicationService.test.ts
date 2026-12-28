@@ -100,6 +100,37 @@ describe('deduplicationService.areDuplicates', () => {
     expect(deduplicationService.areDuplicates(second, first)).toBe(expected)
   })
 
+  it.each([
+    ['WeightTraining', 'VirtualRide', 28, false],
+    ['Walk', 'Run', 28, false],
+    ['Yoga', 'Swimming', 20, false],
+    // One activity under the names of two providers
+    ['WeightTraining', 'VirtualRide', 3, true],
+    ['VirtualRide', 'INDOOR_CYCLING', 28, true],
+    ['Spinning', 'Ride', 28, true],
+    ['Workout', 'Ride', 28, true],
+    ['Other', 'Run', 28, true],
+    ['Triathlon', 'Run', 28, true],
+    ['MultiSport', 'Ride', 28, true],
+    ['Brick', 'Run', 28, true]
+  ])('compares %s and %s that start %i minutes apart', (type1, type2, minute, expected) => {
+    const workout = (source: string, type: string, start: number) => ({
+      id: source,
+      source,
+      externalId: source,
+      title: source,
+      type,
+      durationSec: 1800,
+      date: new Date(Date.UTC(2026, 4, 3, 18, start)),
+      isDuplicate: false,
+      duplicateOf: null
+    })
+    const rows = [workout('garmin', type1, 0), workout('strava', type2, minute)]
+    expect(deduplicationService.areDuplicates(rows[0], rows[1])).toBe(expected)
+    expect(deduplicationService.areDuplicates(rows[1], rows[0])).toBe(expected)
+    expect(deduplicationService.findDuplicateGroups(rows)).toHaveLength(expected ? 1 : 0)
+  })
+
   it('leaves a copy hidden that would count as another activity now', () => {
     const ride = (id: string, source: string, minute: number, distanceMeters: number) => ({
       id,
