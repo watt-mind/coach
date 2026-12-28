@@ -117,3 +117,41 @@ it.each([
     responses.map((r) => (r.status === 'fulfilled' ? 200 : r.reason.statusCode)).sort()
   ).toEqual([200, 404])
 })
+const movePlanFolder = (await import('../../server/api/library/plan-folders/[id].patch')).default
+
+it.each(['plan', 'workout'])(
+  'handles deletion of the destination during a %s folder move',
+  async (kind) => {
+    const model = kind === 'plan' ? prisma.trainingPlanFolder : prisma.workoutTemplateFolder
+    const move = kind === 'plan' ? movePlanFolder : moveFolder
+    const data = ['parent', 'child'].map((id) => ({ id, userId, name: id }))
+    await model.createMany({ data })
+    let pending!: Promise<unknown>
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      pending = Promise.resolve(move(request('PATCH', { parentId: 'parent' }, 'child')))
+      await waitForWriters(1)
+      if (kind === 'plan') await tx.trainingPlanFolder.delete({ where: { id: 'parent' } })
+      else await tx.workoutTemplateFolder.delete({ where: { id: 'parent' } })
+    })
+    await expect(pending).rejects.toMatchObject({ statusCode: 404 })
+  }
+)
+it.each(['plan', 'workout'])(
+  'handles deletion of a %s folder while a rename waits',
+  async (kind) => {
+    const rename = kind === 'plan' ? movePlanFolder : moveFolder
+    const data = { id: userId, userId, name: 'Before' }
+    if (kind === 'plan') await prisma.trainingPlanFolder.create({ data })
+    else await prisma.workoutTemplateFolder.create({ data })
+    let pending!: Promise<unknown>
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      if (kind === 'plan') await tx.trainingPlanFolder.delete({ where: { id: userId } })
+      else await tx.workoutTemplateFolder.delete({ where: { id: userId } })
+      pending = Promise.resolve(rename(request('PATCH', { name: 'After' }, userId)))
+      await waitForWriters(1)
+    })
+    await expect(pending).rejects.toMatchObject({ statusCode: 404 })
+  }
+)
