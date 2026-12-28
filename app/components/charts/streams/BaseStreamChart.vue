@@ -7,7 +7,7 @@
     @touchstart.prevent="handleTouchStart"
     @touchmove.prevent="handleTouchMove"
     @touchend="handleTouchEnd"
-    @touchcancel="handleTouchEnd"
+    @touchcancel="cancelTouch"
   >
     <Line ref="chartRef" :data="chartData" :options="chartOptions" :plugins="[crosshairPlugin]" />
   </div>
@@ -97,6 +97,10 @@
   const isSelecting = ref(false)
   const selectionStart = ref<number | null>(null)
   const selectionEnd = ref<number | null>(null)
+
+  /** A finger that moves less only reads a value */
+  const TOUCH_DRAG_PIXELS = 12
+  let touchStartX = 0
 
   // Custom plugin to draw vertical crosshair line and selection box
   const crosshairPlugin = {
@@ -337,7 +341,7 @@
                 const unit = props.datasets?.[context.datasetIndex]?.unit || props.yAxisLabel || ''
                 label +=
                   formatterOf(context.datasetIndex)?.(context.parsed.y) ??
-                  withUnit(context.parsed.y, unit)
+                  withUnit(Math.round(context.parsed.y * 1000) / 1000, unit)
               }
               return label
             }
@@ -436,7 +440,8 @@
     const x = touch.clientX - rect.left
     const y = touch.clientY - rect.top
     const points = chart.getElementsAtEventForMode(
-      { x, y } as any,
+      // With `native` Chart.js takes the position as it is, instead of looking for a mouse
+      { x, y, native: touch } as any,
       'index',
       { intersect: false },
       false
@@ -467,6 +472,7 @@
 
     chart.update('none')
     emit('chart-hover', index)
+    return index
   }
 
   const clearTouchHover = () => {
@@ -483,16 +489,32 @@
   }
 
   const handleTouchStart = (event: TouchEvent) => {
-    if (event.touches.length !== 1) return
-    updateTouchHover(event.touches[0] || null)
+    // A second finger ends what the first one started
+    if (event.touches.length !== 1) return cancelTouch()
+    const touch = event.touches[0]!
+    touchStartX = touch.clientX
+    selectionStart.value = updateTouchHover(touch) ?? null
   }
 
   const handleTouchMove = (event: TouchEvent) => {
     if (event.touches.length !== 1) return
-    updateTouchHover(event.touches[0] || null)
+    const touch = event.touches[0]!
+    if (props.dragMode === 'select' && Math.abs(touch.clientX - touchStartX) > TOUCH_DRAG_PIXELS) {
+      isSelecting.value = selectionStart.value !== null
+    }
+    const index = updateTouchHover(touch)
+    if (isSelecting.value && index !== undefined) selectionEnd.value = index
+  }
+
+  const cancelTouch = () => {
+    isSelecting.value = false
+    selectionStart.value = null
+    selectionEnd.value = null
+    clearTouchHover()
   }
 
   const handleTouchEnd = () => {
+    handleMouseUp()
     clearTouchHover()
   }
 </script>

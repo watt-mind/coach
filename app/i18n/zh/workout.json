@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "开始保守、后程有力（负分割）",
   "pacing_desc_insufficient_data": "圈数不足，无法分析配速策略",
   "template_step_default_name": "间歇",
-  "upload_nothing_new_hint": "这些文件已在你的历史记录中，没有需要新增的内容。"
+  "upload_nothing_new_hint": "这些文件已在你的历史记录中，没有需要新增的内容。",
+  "section_analysis_open": "分析某一段",
+  "section_analysis_peaks": "查看峰值出现的位置",
+  "map_layout_one_chart": "合并图表",
+  "map_layout_separate_charts": "分开图表"
 }

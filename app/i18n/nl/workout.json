@@ -1400,5 +1400,9 @@
   "pacing_desc_negative_split": "Rustig gestart en sterk geëindigd (negatieve split)",
   "pacing_desc_insufficient_data": "Te weinig ronden om het tempoverloop te analyseren",
   "template_step_default_name": "Interval",
-  "upload_nothing_new_hint": "Deze bestanden staan al in je geschiedenis. Er is niets nieuws om toe te voegen."
+  "upload_nothing_new_hint": "Deze bestanden staan al in je geschiedenis. Er is niets nieuws om toe te voegen.",
+  "section_analysis_open": "Een deel analyseren",
+  "section_analysis_peaks": "Bekijk waar je pieken lagen",
+  "map_layout_one_chart": "Eén grafiek",
+  "map_layout_separate_charts": "Aparte grafieken"
 }

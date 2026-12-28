@@ -69,6 +69,16 @@
       :planned-blocks="plannedBlocks"
       :format-value="formatValue"
     />
+    <UButton
+      icon="i-ph-selection-bold"
+      size="sm"
+      variant="outline"
+      color="neutral"
+      class="mt-3"
+      :to="`/workouts/${workoutId}/map`"
+    >
+      {{ t('section_analysis_open') }}
+    </UButton>
 
     <div v-if="rows.length" class="mt-4 border-t border-default pt-4">
       <table class="w-full text-sm tabular-nums">
