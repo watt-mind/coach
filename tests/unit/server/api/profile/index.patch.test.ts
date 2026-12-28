@@ -33,7 +33,10 @@ vi.stubGlobal('readBody', readBodyMock)
 vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
 vi.stubGlobal('prisma', { user: { findUnique, update: vi.fn() } })
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique, update: vi.fn() } }
+  prisma: {
+    user: { findUnique, update: vi.fn() },
+    $transaction: (run: any) => run({ $queryRaw: vi.fn() })
+  }
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
