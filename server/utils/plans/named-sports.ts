@@ -39,11 +39,17 @@ const SPORT_PATTERNS = Object.entries(SPORT_WORDS).map(([sport, words]) => {
     .map((word) => word.normalize('NFC').replace(/^(.+)\.$/, '(?<![ァ-ヺー])$1(?![ァ-ヺー])'))
   return {
     sport,
+    spaced,
     isIn: (text: string) =>
       new RegExp(spaced.join('|'), 'u').test(plain(text)) ||
       new RegExp(unspaced.join('|'), 'u').test(text.normalize('NFC'))
   }
 })
+
+const FIRST_SPORT = new RegExp(
+  `(?:${SPORT_PATTERNS.flatMap(({ spaced }) => spaced).join('|')})\\p{L}*`,
+  'iu'
+)
 
 /** Words of a negation that refuse no sport: a limit, "not only" and the day of rest. */
 const NO_REFUSAL = new RegExp(
@@ -68,8 +74,11 @@ export function namedPlanSports(instructions: string | null | undefined): string
   const parts = (instructions ?? '')
     .split(/[.!?;,:()\n。！？；，、：]/u)
     .flatMap((part) => part.split(CONTRAST))
-    // "Swim instead of riding" asks for a swim, while "no swimming, ride instead" asks for a ride.
-    .map((part) => part.replace(/(?<!\p{L})(?:instead\s+of|rather\s+than)(?!\p{L}).*$/iu, ''))
+    .flatMap((part) =>
+      part
+        .split(/(?<!\p{L})(?:instead\s+of|rather\s+than)(?!\p{L})/iu)
+        .map((phrase, index) => (index === 0 ? phrase : phrase.replace(FIRST_SPORT, ' ')))
+    )
     .filter((part) => !NEGATION.test(plain(part).replace(NO_REFUSAL, ' ')))
   return SPORT_PATTERNS.filter(({ isIn }) => parts.some(isIn)).map(({ sport }) => sport)
 }
