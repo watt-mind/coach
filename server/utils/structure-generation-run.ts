@@ -120,6 +120,18 @@ export async function beginStructureGenerationRun(
     })
     if (!workout) throw new Error('Planned workout not found')
 
+    // A retry of the same ad-hoc workout can arrive before the queue returns its job id.
+    if (options.source === 'ad-hoc' && !options.restartOf) {
+      const pending = await tx.workoutStructureGenerationRun.findFirst({
+        where: { plannedWorkoutId: options.plannedWorkoutId, source: 'ad-hoc', status: 'PENDING' },
+        select: { id: true, generationRevision: true, idempotencyKey: true }
+      })
+      if (pending) {
+        const { id, ...generation } = pending
+        return { runId: id, ...generation }
+      }
+    }
+
     if (options.restartOf) {
       // A run that begins at the same time has to commit before the check or wait for this one.
       await tx.$queryRaw`

@@ -16,6 +16,10 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $transaction(fn: any) {
+      return fn(this)
+    },
+    $executeRaw: vi.fn(),
     workout: { findUnique: vi.fn(), updateMany: vi.fn() },
     fitFile: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() }
   }

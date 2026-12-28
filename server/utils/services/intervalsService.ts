@@ -1916,6 +1916,7 @@ export const IntervalsService = {
 
     // Before fetching: what is fetched does not know of later edits, published or not.
     const raceVersions = await readRaceVersions(userId)
+    const requestedAt = new Date()
     let plannedWorkouts = await fetchIntervalsPlannedWorkouts(integration, startDate, endDate)
     console.log(
       `[Intervals Sync] Retrieved ${plannedWorkouts.length} planned items for ${startDate.toISOString().split('T')[0]} to ${endDate.toISOString().split('T')[0]}`
@@ -1965,7 +1966,7 @@ export const IntervalsService = {
       )
     }
 
-    // SMART SYNC RECONCILIATION
+    // A response cannot tell us whether items added or changed while waiting for it are gone.
     // Remove local items that no longer exist in Intervals (orphans)
     // This handles deletions/moves that missed webhooks
 
@@ -1975,6 +1976,7 @@ export const IntervalsService = {
     const localWorkouts = await prisma.plannedWorkout.findMany({
       where: {
         userId,
+        updatedAt: { lt: requestedAt },
         date: { gte: startDate, lte: endDate },
         OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
       },
@@ -1990,6 +1992,7 @@ export const IntervalsService = {
     const localNotes = await prisma.calendarNote.findMany({
       where: {
         userId,
+        updatedAt: { lt: requestedAt },
         startDate: { gte: startDate, lte: endDate },
         source: 'intervals'
       },
@@ -2000,6 +2003,7 @@ export const IntervalsService = {
     const localEvents = await prisma.event.findMany({
       where: {
         userId,
+        updatedAt: { lt: requestedAt },
         date: { gte: startDate, lte: endDate },
         source: 'intervals',
         OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
@@ -2192,18 +2196,19 @@ export const IntervalsService = {
    * If the deleted workout was a canonical workout, promote one of its duplicates.
    */
   async deleteActivity(userId: string, activityId: string) {
-    const workoutToDelete = await prisma.workout.findFirst({
-      where: { userId, source: 'intervals', externalId: activityId }
-    })
-
-    if (!workoutToDelete) return
-
     let recalculateFrom: Date | null = null
     let pbTypes: string[] = []
     let promotedId: string | undefined
     let clearedMarker: ClearedBackfillMarker | undefined
 
     await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workoutToDelete = await tx.workout.findFirst({
+        where: { userId, source: 'intervals', externalId: activityId }
+      })
+
+      if (!workoutToDelete) return
+
       recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete, (promoted) => {
         promotedId = promoted
       })
