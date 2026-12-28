@@ -88,7 +88,8 @@ export default defineEventHandler(async (event) => {
         date: true,
         type: true,
         title: true,
-        completed: true
+        completed: true,
+        completionStatus: true
       }
     })
   ])
@@ -119,6 +120,8 @@ export default defineEventHandler(async (event) => {
           status = 'completed'
         } else if (someCompleted || dayWorkouts.length > 0) {
           status = 'partially_completed'
+        } else if (dayPlanned.every((p) => p.completionStatus === 'SKIPPED')) {
+          status = 'skipped'
         } else {
           status = dayKey < todayKey ? 'missed' : 'planned'
         }
