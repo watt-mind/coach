@@ -7,6 +7,7 @@ import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { Prisma } from '@prisma/client'
+import { removeWorkoutAnalysisNotices } from '../../utils/workout-analysis-notification'
 
 defineRouteMeta({
   openAPI: {
@@ -102,6 +103,12 @@ export default defineEventHandler(async (event) => {
           orderBy: { date: 'asc' },
           select: { date: true }
         })
+        const removed = await tx.workout.findMany({ where: imported, select: { id: true } })
+        await removeWorkoutAnalysisNotices(
+          tx,
+          userId,
+          removed.map(({ id }) => id)
+        )
         const deleted = await tx.workout.deleteMany({ where: imported })
         // Their records have no workout any more. Only now: a running detection can store one until
         // its workout is gone.

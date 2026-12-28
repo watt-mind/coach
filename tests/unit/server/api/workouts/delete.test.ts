@@ -11,6 +11,7 @@ import { metabolicService } from '../../../../../server/utils/services/metabolic
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { prisma } from '../../../../../server/utils/db'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { notificationEventId } from '../../../../../server/utils/notifications'
 
 // Hoisted so the globals exist when the handler module is evaluated.
 const db = vi.hoisted(() => {
@@ -67,6 +68,7 @@ vi.mock('../../../../../server/utils/db', () => {
       update: vi.fn(async ({ data }) => Object.assign(db.user, data, { updatedAt: new Date() }))
     },
     fitFile: { deleteMany: vi.fn() },
+    userNotification: { deleteMany: vi.fn() },
     workoutStream: { findMany: vi.fn(async () => []) },
     workoutStreamV2: { findMany: vi.fn(async () => []) },
     workoutExercise: { findMany: vi.fn(async () => []) },
@@ -172,6 +174,19 @@ describe('DELETE /api/workouts/:id', () => {
     await remove('a')
 
     expect(db.planned).toEqual(completed)
+  })
+
+  it('removes the notice of its analysis, which would open nothing (CW-1540)', async () => {
+    db.workouts = [workout('w1', null)]
+
+    await remove('w1')
+
+    expect(prisma.userNotification.deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        id: { in: [notificationEventId('user-1', 'workout-analysis:w1')] }
+      }
+    })
   })
 
   it('leaves plans alone for an unlinked activity', async () => {

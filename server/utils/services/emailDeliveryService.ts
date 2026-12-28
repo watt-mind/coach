@@ -50,6 +50,28 @@ const STALE_RECOVERY_BATCH_SIZE = 50
 /** Pause between recovered emails: Resend accepts two requests per second by default. */
 const STALE_RECOVERY_SEND_INTERVAL_MS = 600
 
+/** The start of the event key of each email about one workout; its ID ends the key. */
+const WORKOUT_EMAIL_EVENTS: Record<string, string> = {
+  WorkoutReceived: 'WORKOUT_RECEIVED_',
+  WorkoutAnalysisReady: 'WORKOUT_INSIGHTS_READY_',
+  ThresholdUpdateDetected: 'THRESHOLD_UPDATE_'
+}
+
+/** The workout may have been deleted, or merged into another one, while its email waited. */
+async function getGoneWorkoutReason(templateKey: string, eventKey: string) {
+  const prefix = WORKOUT_EMAIL_EVENTS[templateKey]
+  if (!prefix || !eventKey?.startsWith(prefix)) return null
+  const workout = await prisma.workout.findUnique({
+    where: { id: eventKey.slice(eventKey.lastIndexOf('_') + 1) },
+    select: { isDuplicate: true }
+  })
+  if (!workout) return 'Workout was deleted'
+  // A new threshold stays one when its recording is merged.
+  return workout.isDuplicate && templateKey !== 'ThresholdUpdateDetected'
+    ? 'Workout was merged into another one'
+    : null
+}
+
 /** A daily recommendation may have been replaced, or turned misleading, while its email waited. */
 async function findCurrentAdvice(
   user: Parameters<typeof findAdviceToSend>[0] | null,
@@ -173,6 +195,9 @@ async function getOptOutReason(delivery: EmailDelivery) {
     where: { email: delivery.toEmail, active: true }
   })
   if (suppression) return 'Destination email is suppressed'
+
+  const goneWorkout = await getGoneWorkoutReason(delivery.templateKey, delivery.eventKey)
+  if (goneWorkout) return goneWorkout
 
   const advice = await findCurrentAdvice(user, delivery.templateKey, delivery.eventKey)
   if (advice?.withheld) return advice.withheld
@@ -435,6 +460,8 @@ export const EmailDeliveryService = {
     })
 
     if (isSuppressed && audience !== 'TRANSACTIONAL') return
+
+    if (await getGoneWorkoutReason(templateKey, eventKey)) return
 
     // Before the delivery is stored, so that nothing uses up the day's key when nothing is sent.
     const advice = await findCurrentAdvice(user, templateKey, eventKey)

@@ -336,14 +336,12 @@ describe('analysis emails that must not be sent', () => {
     await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
   })
 
-  it('sends no analysis email while no preferences are stored', async () => {
-    await expectSkipped(
-      'on-analysis-ready',
-      { date: new Date() },
-      null,
-      'email_preference_disabled'
-    )
-  })
+  it.each(['on-analysis-ready', 'on-adherence-ready'] as const)(
+    'sends no analysis email while no preferences are stored (%s)',
+    async (triggerType) => {
+      await expectSkipped(triggerType, { date: new Date() }, null, 'email_preference_disabled')
+    }
+  )
 
   it('skips workout insight and threshold emails when the user is deactivated', async () => {
     const { prisma } = await import('../../../../server/utils/db')

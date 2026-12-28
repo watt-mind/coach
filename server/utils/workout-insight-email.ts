@@ -773,7 +773,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   }
 
   // Without stored preferences nobody has seen this email's setting, so it stays off until then
-  const neverSetPreferences = !pref && triggerType === 'on-analysis-ready'
+  const neverSetPreferences = !pref && triggerType !== 'on-workout-received'
 
   if (neverSetPreferences || pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
     logWorkoutInsightSkip({

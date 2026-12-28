@@ -8,6 +8,7 @@ import {
   findStoredPrimary
 } from './services/deduplicationService'
 import { lockUser } from './user-lock'
+import { removeWorkoutAnalysisNotices } from './workout-analysis-notification'
 import { discardResultsWithoutRecording } from './workout-analysis-result'
 import { EDITABLE_FIELDS, transferredPlanEdits } from './workout-edits'
 import { getSessionRpe } from '../../shared/training-load'
@@ -127,6 +128,7 @@ export async function promoteBestDuplicate(
   await lockUser(tx, userId)
   const workout = await tx.workout.findFirst({ where: { id, userId } })
   if (!workout) return null
+  await removeWorkoutAnalysisNotices(tx, userId, [workout.id])
   if (workout.isDuplicate) {
     // Deleting it would clear their link, and then nothing would show them again.
     const primaryId = await findStoredPrimary(tx, workout.id)

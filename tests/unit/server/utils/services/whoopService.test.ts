@@ -21,7 +21,8 @@ vi.mock('../../../../../server/utils/db', () => {
     workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), delete: vi.fn() },
     integration: { findUnique: vi.fn(async () => ({ ingestWorkouts: true, settings: {} })) },
     wellness: { findMany: vi.fn(), update: vi.fn() },
-    personalBest: { findMany: vi.fn(async () => []) }
+    personalBest: { findMany: vi.fn(async () => []) },
+    userNotification: { deleteMany: vi.fn() }
   }
   prisma.$transaction = vi.fn(async (run: any) => run(prisma))
   return { prisma }
