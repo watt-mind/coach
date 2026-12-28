@@ -252,7 +252,7 @@
         <div v-if="reports" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-error-50 dark:bg-error-900/20 rounded-lg">
+              <div class="p-2 bg-error/10 rounded-lg">
                 <UIcon name="i-ph-warning-circle-bold" class="size-5 text-error" />
               </div>
               <div>
@@ -263,7 +263,7 @@
           </UCard>
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
+              <div class="p-2 bg-warning/10 rounded-lg">
                 <UIcon name="i-ph-clock-bold" class="size-5 text-warning" />
               </div>
               <div>
@@ -274,7 +274,7 @@
           </UCard>
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
+              <div class="p-2 bg-success/10 rounded-lg">
                 <UIcon name="i-ph-check-circle-bold" class="size-5 text-success" />
               </div>
               <div>

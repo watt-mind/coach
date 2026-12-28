@@ -317,7 +317,7 @@
           <!-- Actionable Queue Stats -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <UCard
-              class="hover:border-primary-500 transition-colors cursor-pointer"
+              class="hover:border-accented transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/emails')
@@ -336,7 +336,7 @@
             </UCard>
 
             <UCard
-              class="hover:border-primary-500 transition-colors cursor-pointer"
+              class="hover:border-accented transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/emails')
@@ -355,7 +355,7 @@
             </UCard>
 
             <UCard
-              class="hover:border-primary-500 transition-colors cursor-pointer"
+              class="hover:border-accented transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/emails')

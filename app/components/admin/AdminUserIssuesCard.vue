@@ -74,7 +74,7 @@
       >
         <div class="flex items-start justify-between gap-2">
           <div class="flex-1 min-w-0">
-            <p class="text-xs font-semibold text-highlighted truncate group-hover:text-primary-500">
+            <p class="text-xs font-semibold text-highlighted truncate group-hover:text-primary">
               {{ ticket.title }}
             </p>
             <p class="text-2xs text-muted mt-0.5">

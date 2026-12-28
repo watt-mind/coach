@@ -602,7 +602,7 @@
           <!-- Main Content (2/3) -->
           <div class="lg:col-span-2 space-y-6">
             <!-- Issue Title Section -->
-            <UCard class="border-primary-100 dark:border-primary-900 overflow-hidden">
+            <UCard class="overflow-hidden">
               <div class="flex flex-col gap-1">
                 <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                   {{ report?.title }}
@@ -743,7 +743,7 @@
                     :src="comment.user.image || undefined"
                     :alt="comment.user.name || comment.user.email || ''"
                     size="sm"
-                    class="shrink-0 ring-2 ring-white"
+                    class="shrink-0 ring-2 ring-(--ui-bg)"
                   />
                   <div class="flex flex-col max-w-[85%]" :class="{ 'items-end': comment.isAdmin }">
                     <div class="flex items-center gap-2 mb-1">
@@ -904,7 +904,7 @@
                     :rows="3"
                     :maxlength="ISSUE_COMMENT_MAX_LENGTH"
                     class="w-full"
-                    :class="{ '': newCommentType === 'NOTE' }"
+                    :ui="{ base: newCommentType === 'NOTE' ? 'bg-warning/10' : '' }"
                     @keydown.meta.enter="addComment"
                   />
                   <URadioGroup
@@ -1186,13 +1186,9 @@
                 </div>
 
                 <div class="pt-2 border-t border-default">
-                  <div
-                    class="flex justify-between items-center bg-primary-50 dark:bg-primary-950/30 p-2 rounded"
-                  >
-                    <span class="text-2xs font-semibold text-primary-600 dark:text-primary-400"
-                      >Total LLM Cost</span
-                    >
-                    <span class="text-sm font-semibold text-primary-700 dark:text-primary-300">
+                  <div class="flex justify-between items-center bg-primary/10 p-2 rounded">
+                    <span class="text-2xs font-semibold text-primary">Total LLM Cost</span>
+                    <span class="text-sm font-semibold text-primary">
                       ${{ (report?.user as any)?.totalLlmCost?.toFixed(4) || '0.0000' }}
                     </span>
                   </div>

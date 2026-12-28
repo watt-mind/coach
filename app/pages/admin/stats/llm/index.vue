@@ -399,7 +399,7 @@
         {
           label: 'Total Unique Users',
           borderColor: chartColors.green,
-          backgroundColor: chartAlpha('green', 0.2), // Emerald with transparency
+          backgroundColor: chartAlpha('green', 0.2),
           fill: true,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)

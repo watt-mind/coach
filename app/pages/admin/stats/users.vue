@@ -41,12 +41,22 @@
 
   const countryChartData = computed(() => {
     if (!stats.value?.usersByCountry) return { labels: [], datasets: [] }
+    // Sorted by count: the largest nine get a slice each, the rest share one.
+    const countries = stats.value.usersByCountry.map((c: any) => ({
+      name: String(c.country),
+      count: Number(c.count)
+    }))
+    const slices = countries.slice(0, 9)
+    const rest = countries.slice(9)
+    if (rest.length) {
+      slices.push({ name: 'Other', count: rest.reduce((sum, c) => sum + c.count, 0) })
+    }
     return {
-      labels: stats.value.usersByCountry.map((c: any) => c.country),
+      labels: slices.map((c) => c.name),
       datasets: [
         {
-          backgroundColor: stats.value.usersByCountry.map((c: any) => getCountryColor(c.country)),
-          data: stats.value.usersByCountry.map((c: any) => c.count)
+          backgroundColor: slices.map((c) => getCountryColor(c.name)),
+          data: slices.map((c) => c.count)
         }
       ]
     }

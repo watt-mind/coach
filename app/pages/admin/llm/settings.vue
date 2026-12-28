@@ -296,11 +296,11 @@
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <!-- Level Default Settings Card -->
-              <UCard class="lg:col-span-1 border-2 border-primary-500/10">
+              <UCard class="lg:col-span-1">
                 <template #header>
                   <div class="flex items-center justify-between">
                     <span class="font-semibold text-sm text-muted">Level Defaults</span>
-                    <UIcon name="i-ph-sliders-horizontal-bold" class="size-4 text-primary-500" />
+                    <UIcon name="i-ph-sliders-horizontal-bold" class="size-4 text-primary" />
                   </div>
                 </template>
 

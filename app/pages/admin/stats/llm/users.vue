@@ -51,7 +51,7 @@
       datasets: [
         {
           label: 'Avg Cost per User',
-          backgroundColor: [chartColors.gray, chartColors.blue, chartColors.pink], // gray, blue, pink
+          backgroundColor: [chartColors.gray, chartColors.blue, chartColors.pink],
           data: stats.value.tierStats.map((t) => t.avgCostPerUser)
         }
       ]
