@@ -72,6 +72,9 @@ export interface WorkoutEvent {
   drainKcalPerInterval: number
   drainFluidPerInterval: number
   title: string
+  intensity: number
+  /** A planned session that nothing is recorded for */
+  projected: boolean
 }
 
 /** What is still going on when a simulated day ends at midnight. */
@@ -84,6 +87,8 @@ export interface DayCarryOver {
   /** Released by meals but above what the gut could take up so far */
   gutCarbs: number
   gutKcal: number
+  /** The part of `gutCarbs` that comes from logged food */
+  gutLoggedCarbs?: number
 }
 
 export interface MetabolicContext {

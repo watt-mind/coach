@@ -98,6 +98,30 @@ const PatchSchema = z.object({
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
+/**
+ * The food that an app which sends no ID means. Of equal ones it is the one of the sent time, else
+ * the last logged one.
+ */
+function findUnidentified(
+  items: any[],
+  wanted: { name: string; calories?: number; logged_at?: string }
+) {
+  const equal = items
+    .map((food, index) => ({ food, index }))
+    .filter(
+      ({ food }) =>
+        food.name === wanted.name && Math.abs((food.calories || 0) - (wanted.calories || 0)) < 1
+    )
+  const timeOf = (food: any) => Date.parse(food.logged_at) || 0
+  const ofSentTime = equal.find(
+    ({ food }) =>
+      wanted.logged_at &&
+      (food.logged_at === wanted.logged_at || timeOf(food) === Date.parse(wanted.logged_at))
+  )
+  const lastLogged = equal.sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
+  return (ofSentTime ?? lastLogged.at(-1))?.index ?? -1
+}
+
 function rejectAmount(): never {
   throw createError({ statusCode: 400, message: 'The amount must be greater than zero' })
 }
@@ -271,9 +295,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
     } else {
       // Fallback matching for items without IDs. A supplied ID is the identity, so
       // a same-named food in this meal must never stand in for it.
-      index = updatedItems.findIndex(
-        (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
-      )
+      index = findUnidentified(updatedItems, item)
     }
 
     // If still not found, search in other meals if ID is provided
@@ -338,15 +360,13 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
         message: 'itemId or item details are required for delete'
       })
 
-    if (itemId) {
+    const targetId = itemId || item?.id
+    if (targetId) {
       // Only this meal matters here: a delete never reaches into another one
-      if (countById(currentItems, itemId) > 1) await rejectAmbiguousId()
-      updatedItems = updatedItems.filter((i) => i.id !== itemId)
+      if (countById(currentItems, targetId) > 1) await rejectAmbiguousId()
+      updatedItems = updatedItems.filter((i) => i.id !== targetId)
     } else if (item) {
-      // Fallback matching for delete
-      const index = updatedItems.findIndex(
-        (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
-      )
+      const index = findUnidentified(updatedItems, item)
       if (index !== -1) {
         updatedItems.splice(index, 1)
       }

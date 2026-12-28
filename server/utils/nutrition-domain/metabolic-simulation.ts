@@ -23,6 +23,7 @@ import {
   PASSIVE_REHYDRATION_START_HOUR,
   NO_EXERCISE_DEBT_DECAY_ML_PER_HOUR
 } from '../nutrition/hydration'
+import { creditedWindowOfItem } from '../nutrition/logged-window'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
 import { assumedMealWater, getItemHydrationContributionMl } from '../nutrition/totals'
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
@@ -137,11 +138,20 @@ export function hasLoggedNutritionData(dayNutrition: any): boolean {
   )
 }
 
+/** The energy of a logged item, from its macros where it states none. */
+const itemKcal = (item: any) =>
+  Number(item?.calories) ||
+  (Number(item?.carbs) || 0) * 4 + (Number(item?.protein) || 0) * 4 + (Number(item?.fat) || 0) * 9
+
 /** What the stored day total of a nutrient holds beyond the logged items, e.g. after an upload. */
 function unitemizedAmount(nutritionRecord: any, field: 'calories' | 'carbs' | 'protein' | 'fat') {
   const itemized = MEAL_COLUMNS.flatMap((meal) =>
     Array.isArray(nutritionRecord[meal]) ? nutritionRecord[meal] : []
-  ).reduce((sum: number, item: any) => sum + (Number(item?.[field]) || 0), 0)
+  ).reduce(
+    (sum: number, item: any) =>
+      sum + (field === 'calories' ? itemKcal(item) : Number(item?.[field]) || 0),
+    0
+  )
   return Math.max(0, (Number(nutritionRecord[field]) || 0) - itemized)
 }
 
@@ -579,7 +589,10 @@ export function toWorkoutEvents(workouts: any[], settings: any, timezone: string
       drainKcalPerInterval:
         ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
       drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
-      title: w.title
+      title: w.title,
+      intensity,
+      // Only planned rows have `completed`; a recording has none
+      projected: w.completed === false
     }
   })
 }
@@ -617,7 +630,12 @@ export function simulateEnergyDay(
   timezone: string,
   ghostMeal?: any,
   options: EnergyTimelineOptions = {}
-): { points: EnergyPoint[]; carryOver: DayCarryOver } {
+): {
+  points: EnergyPoint[]
+  carryOver: DayCarryOver
+  /** What moved the tank from midnight to the point with this index */
+  explain: (index: number) => GlycogenBreakdown
+} {
   const { dateStr, dayStart } = resolveSimulationStartTime(nutritionRecord.date, timezone)
   const dayEnd = resolveSimulationEndTime(dateStr, timezone)
   const now = options.now || new Date()
@@ -664,6 +682,7 @@ export function simulateEnergyDay(
   // forward.
   let carriedGramsIn = options.carryOver?.gutCarbs ?? 0
   let carriedKcalIn = options.carryOver?.gutKcal ?? 0
+  let carriedLoggedIn = options.carryOver?.gutLoggedCarbs ?? 0
 
   const dailyBmr = settings?.bmr || 1600
   // Both lines derive from the same daily resting figure. They used to disagree: grams came off
@@ -703,6 +722,7 @@ export function simulateEnergyDay(
             isEmptyDrink: isEmptyDrink(item),
             time: mealTime,
             mealType: type,
+            mealChosen: item.mealChosen,
             name: item.name || item.product_name,
             totalCarbs: item.carbs || 0,
             totalKcal:
@@ -741,6 +761,7 @@ export function simulateEnergyDay(
       )
       if (targetKcal > 0 || targetFluid > 0) {
         syntheticCandidates.push({
+          window,
           // The meal before a session just after midnight starts on the day before, which knows
           // nothing of this plan
           time: new Date(Math.max(new Date(window.startTime).getTime(), dayStart.getTime())),
@@ -910,13 +931,50 @@ export function simulateEnergyDay(
     })
   }
 
+  const isExpectedSlot = (cand: any) =>
+    Boolean(options.expectOpenMeals) && cand.time.getTime() >= now.getTime() - MEAL_LOG_WINDOW_MS
+
+  const isNearSlot = (meal: any, cand: any) => {
+    const msBefore = cand.time.getTime() - meal.time.getTime()
+    if (Math.abs(msBefore) >= MEAL_LOG_WINDOW_MS) return false
+    const isEarlierMeal = ['breakfast', 'lunch', 'snacks'].includes(meal.mealType)
+    return !(isExpectedSlot(cand) && isEarlierMeal && msBefore > 30 * 60 * 1000)
+  }
+
+  // Food is for one session only: the one it was eaten around, else the closest one near it
+  const planWindows: any[] = nutritionRecord.fuelingPlan?.windows ?? []
+  const sessionSlots = sortedCandidates.filter(
+    (cand) => cand.window && cand.type !== 'DAILY_BASE' && cand.type !== 'INTRA_WORKOUT'
+  )
+  const sessionOfMeal = new Map<any, any>()
+  for (const meal of actualMeals) {
+    const credited = creditedWindowOfItem(planWindows, { ...meal, at: meal.time })
+    if (credited && credited.type !== 'DAILY_BASE') {
+      sessionOfMeal.set(meal, credited)
+      continue
+    }
+    // A meal the athlete named is that meal, also next to a session
+    const isChosen =
+      meal.mealChosen &&
+      meal.mealType !== 'snacks' &&
+      mealTypeForSlotName(credited?.slotName) === meal.mealType
+    if (isChosen) continue
+    const distance = (cand: any) =>
+      Math.max(
+        cand.startTime.getTime() - meal.time.getTime(),
+        meal.time.getTime() - cand.endTime.getTime(),
+        0
+      )
+    const closest = sessionSlots
+      .filter((cand) => isNearSlot(meal, cand))
+      .sort((a, b) => distance(a) - distance(b))[0]
+    if (closest) sessionOfMeal.set(meal, closest.window)
+  }
+
   sortedCandidates.forEach((cand: any) => {
     const windowStartTime = cand.time
     const hasPassed = windowStartTime < now
-
-    const isExpected =
-      Boolean(options.expectOpenMeals) &&
-      windowStartTime.getTime() >= now.getTime() - MEAL_LOG_WINDOW_MS
+    const isExpected = isExpectedSlot(cand)
 
     // A baseline slot that names its meal is filled by a log of that meal only. Where the day has
     // one such main meal, it counts whenever it was eaten.
@@ -936,29 +994,25 @@ export function simulateEnergyDay(
 
     // Food for a session is eaten all through it
     const eatenDuring = (m: any) =>
-      cand.type === 'INTRA_WORKOUT' && m.time >= windowStartTime && m.time <= cand.endTime
+      cand.type === 'INTRA_WORKOUT' && sessionOfMeal.get(m) === cand.window
 
     const hasRealLog = actualMeals.some((m) => {
-      // What was eaten around a session is not the food for during it
-      if (cand.type === 'INTRA_WORKOUT' && !eatenDuring(m)) return false
       // Water says nothing about food. Only a drink logged as breakfast, lunch or dinner fills its
       // own slot.
       if (m.isHydrationEntry) return false
       if (m.isEmptyDrink && (!slotType || slotType === 'snacks')) return false
-      const msBefore = windowStartTime.getTime() - m.time.getTime()
-      const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS || eatenDuring(m)
       // The chat stores a meal for a custom slot under snacks, with the slot's name in front. It
       // fills that slot, whenever it was eaten, and no other one.
       const namedSlot = /^\[(.+?)\]/.exec(m.name || '')?.[1]?.toLowerCase()
       if (namedSlot && baseSlotNames.has(namedSlot)) {
         return cand.slotName?.toLowerCase() === namedSlot
       }
+      if (cand.type !== 'DAILY_BASE') return sessionOfMeal.get(m) === cand.window
       if (slotType && m.mealType) {
+        const isNear = Math.abs(windowStartTime.getTime() - m.time.getTime()) < MEAL_LOG_WINDOW_MS
         return m.mealType === slotType && (isOnlyMainSlot || isNear)
       }
-      if (!isNear) return false
-      const isEarlierMeal = ['breakfast', 'lunch', 'snacks'].includes(m.mealType)
-      return !(isExpected && isEarlierMeal && msBefore > 30 * 60 * 1000)
+      return isNearSlot(m, cand)
     })
 
     // The day builder has already fitted its own baseline windows around the sessions, and shared the
@@ -1126,7 +1180,25 @@ export function simulateEnergyDay(
   )
   const digestingMeals = [...carriedMeals, ...finalMeals]
 
+  // Running totals of what moved the tank, as they stood at each point
+  let restGrams = 0
+  let intakeGrams = 0
+  let loggedGrams = 0
+  const workoutDrains = activeWorkouts.map(() => ({ grams: 0, minutes: 0 }))
+  const ledger: Array<{
+    restGrams: number
+    intakeGrams: number
+    loggedGrams: number
+    workouts: Array<{ grams: number; minutes: number }>
+  }> = []
+
   for (let i = 0; i <= TOTAL_POINTS; i++) {
+    ledger.push({
+      restGrams,
+      intakeGrams,
+      loggedGrams,
+      workouts: workoutDrains.map((drain) => ({ ...drain }))
+    })
     const currentTime = new Date(dayStart.getTime() + i * INTERVAL * 60000)
     const intervalEvents: any[] = []
 
@@ -1198,17 +1270,20 @@ export function simulateEnergyDay(
 
     if (i < TOTAL_POINTS) {
       currentGrams -= intervalRestDrainGrams
+      restGrams += intervalRestDrainGrams
       cumulativeKcalDelta -= intervalRestDrainKcal
       cumulativeCarbDelta -= intervalRestDrainGrams
       currentFluidDeficit += intervalRestFluidLoss
 
-      for (const workout of activeWorkouts) {
+      for (const [index, workout] of activeWorkouts.entries()) {
         const from = currentTime.getTime()
         const share = overlapMs(workout, from, from + INTERVAL_MS) / INTERVAL_MS
         if (share <= 0) continue
 
         const drop = workout.drainGramsPerInterval * WORKOUT_DRAIN_MULTIPLIER * share
         currentGrams -= drop
+        workoutDrains[index]!.grams += drop
+        workoutDrains[index]!.minutes += share * INTERVAL
         cumulativeKcalDelta -= workout.drainKcalPerInterval * WORKOUT_DRAIN_MULTIPLIER * share
         cumulativeCarbDelta -= drop
         currentFluidDeficit += workout.drainFluidPerInterval * share
@@ -1217,6 +1292,7 @@ export function simulateEnergyDay(
       let intervalGramsIn = 0
       let intervalKcalIn = 0
       let intervalFluidIn = 0
+      let intervalLoggedIn = 0
       const hourKey = local.slice(0, -3)
       const localHour = Number(local.slice(-5, -3))
       const isPassiveWindow =
@@ -1235,6 +1311,7 @@ export function simulateEnergyDay(
         if (meal.totalCarbs > 0) {
           intervalGramsIn += meal.totalCarbs * absorbedFraction
           intervalKcalIn += kcal
+          if (!meal.isSynthetic) intervalLoggedIn += meal.totalCarbs * absorbedFraction
         } else {
           // The gut limit below is about carbohydrate, so it does not hold this back
           cumulativeKcalDelta += kcal
@@ -1255,6 +1332,10 @@ export function simulateEnergyDay(
       const cappedGramsIn = Math.min(availableGramsIn, INTERVAL_CARB_ABSORPTION_CAP_G)
       const absorbedRatio = availableGramsIn > 0 ? cappedGramsIn / availableGramsIn : 0
       currentGrams += cappedGramsIn
+      intakeGrams += cappedGramsIn
+      const availableLoggedIn = intervalLoggedIn + carriedLoggedIn
+      loggedGrams += availableLoggedIn * absorbedRatio
+      carriedLoggedIn = availableLoggedIn * (1 - absorbedRatio)
       cumulativeKcalDelta += availableKcalIn * absorbedRatio
       cumulativeCarbDelta += cappedGramsIn
       carriedGramsIn = availableGramsIn - cappedGramsIn
@@ -1275,8 +1356,36 @@ export function simulateEnergyDay(
     }
   }
 
+  const percentOfTank = (grams: number) => Math.round((grams / C_cap) * 100)
+  const explain = (index: number): GlycogenBreakdown => {
+    const at = ledger[index]!
+    return {
+      midnightBaseline: startingPct,
+      replenishment: {
+        value: percentOfTank(at.intakeGrams),
+        actualCarbs: at.loggedGrams,
+        targetCarbs: nutritionRecord.carbsGoal ?? 300
+      },
+      depletion: activeWorkouts.flatMap((workout, i) => {
+        const { grams, minutes } = at.workouts[i]!
+        if (grams <= 0) return []
+        return [
+          {
+            title: workout.title,
+            value: percentOfTank(grams),
+            intensity: workout.intensity,
+            durationMin: Math.round(minutes),
+            projected: workout.projected
+          }
+        ]
+      }),
+      restingMetabolism: percentOfTank(at.restGrams)
+    }
+  }
+
   return {
     points,
+    explain,
     carryOver: {
       meals: digestingMeals
         .filter(
@@ -1302,7 +1411,8 @@ export function simulateEnergyDay(
         .map((m) => m.time)
         .filter((time) => time.getTime() >= dayEnd.getTime() - MAX_WINDOW_LEAD_MS),
       gutCarbs: carriedGramsIn,
-      gutKcal: carriedKcalIn
+      gutKcal: carriedKcalIn,
+      gutLoggedCarbs: carriedLoggedIn
     }
   }
 }

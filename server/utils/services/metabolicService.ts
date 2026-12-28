@@ -606,6 +606,7 @@ export const metabolicService = {
     ghostMeal?: any
   ): Promise<{
     points: any[]
+    explain: ReturnType<typeof simulateEnergyDay>['explain']
     dayNutrition: any
     record: any
     dayWorkouts: any[]
@@ -637,7 +638,7 @@ export const metabolicService = {
       this.getCarryOverInto(userId, date, athlete, currentTime)
     ])
 
-    const { points } = simulateEnergyDay(
+    const { points, explain } = simulateEnergyDay(
       day.record,
       day.dayWorkouts,
       { ...settings, weight: weightKg }, // Inject converted weight
@@ -652,7 +653,7 @@ export const metabolicService = {
       }
     )
 
-    return { points, ...day, timezone, settings, weightKg }
+    return { points, explain, ...day, timezone, settings, weightKg }
   },
 
   /** Reads one day and builds the record it is simulated from. */
@@ -929,11 +930,10 @@ export const metabolicService = {
     const isPast = date < todayLocal
 
     let points: any[]
+    let explain: ReturnType<typeof simulateEnergyDay>['explain']
     let dayNutrition: any
-    let record: any
     let dayWorkouts: any[]
     let settings: any
-    let weightKg: number
 
     if (canUsePreloaded) {
       const preloaded = preloadedWindow!
@@ -989,11 +989,10 @@ export const metabolicService = {
         }
       )
       points = sim.points
+      explain = sim.explain
       dayNutrition = day.dayNutrition
-      record = day.record
       dayWorkouts = day.dayWorkouts
       settings = athlete.settings
-      weightKg = athlete.weightKg
     } else {
       const core = await this.simulateDayCore(
         userId,
@@ -1004,11 +1003,10 @@ export const metabolicService = {
         currentTime
       )
       points = core.points
+      explain = core.explain
       dayNutrition = core.dayNutrition
-      record = core.record
       dayWorkouts = core.dayWorkouts
       settings = core.settings
-      weightKg = core.weightKg
     }
 
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
@@ -1027,24 +1025,16 @@ export const metabolicService = {
 
     // DERIVE LIVE STATUS FROM POINTS (SINGLE SOURCE OF TRUTH)
     const nowTs = currentTime.getTime()
-    const nowIdx = points.findIndex((p) => p.timestamp > nowTs)
+    // Read at the end of the day, it is the midnight point that counts, not the one before
+    const nowIdx = nowTs >= rangeEnd.getTime() ? -1 : points.findIndex((p) => p.timestamp > nowTs)
     // Before the first point, the day has not begun
     const activePoint = nowIdx < 0 ? points[points.length - 1] : points[Math.max(0, nowIdx - 1)]
 
     const percentage =
       activePoint?.level ?? (settings?.metabolicFloor ? settings.metabolicFloor * 100 : 60)
 
-    // Get advice and breakdown using the same data
-    // We still use calculateGlycogenState for the breakdown formatting, but force the percentage
-    const summary = calculateGlycogenState(
-      record,
-      dayWorkouts,
-      { ...settings, weight: weightKg }, // Inject converted weight
-      timezone,
-      currentTime,
-      startingGlycogen
-    )
-
+    // Explains the level of this very point
+    const breakdown = explain(points.indexOf(activePoint))
     const { state, advice } = classifyGlycogenPercentage(percentage)
 
     return {
@@ -1052,12 +1042,7 @@ export const metabolicService = {
       dayNutrition,
       dayWorkouts,
       journeyEvents,
-      liveStatus: {
-        ...summary,
-        percentage, // Force match with chart point
-        state,
-        advice
-      }
+      liveStatus: { percentage, state, advice, breakdown }
     }
   },
 

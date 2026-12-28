@@ -1744,4 +1744,26 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: true })
     expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledTimes(3)
   })
+
+  it('getDailyTimeline explains a day that is over at its last point', async () => {
+    const points = [30, 40, 50].map((level, i) => ({
+      level,
+      timestamp: Date.parse('2026-02-13T23:30:00.000Z') + i * 15 * 60000
+    }))
+    const explain = vi.fn().mockReturnValue({ depletion: [] })
+    vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([] as any)
+    vi.spyOn(metabolicService, 'simulateDayCore').mockResolvedValue({ points, explain } as any)
+
+    const { liveStatus } = await metabolicService.getDailyTimeline(
+      'user-123',
+      new Date('2026-02-13T00:00:00.000Z'),
+      80,
+      0,
+      new Date('2026-02-13T23:59:59.999Z'),
+      null
+    )
+
+    expect(liveStatus).toMatchObject({ percentage: 50, breakdown: { depletion: [] } })
+    expect(explain).toHaveBeenCalledWith(2)
+  })
 })
