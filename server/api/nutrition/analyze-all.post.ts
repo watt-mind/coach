@@ -5,7 +5,7 @@ import { nutritionRepository } from '../../utils/repositories/nutritionRepositor
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { buildUserRunTags } from '../../utils/trigger-run-tags'
 import { withoutEmptyDays } from '../../utils/nutrition/analyzable-days'
-import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { getStatusWithoutRun, isAnalysisInProgress } from '../../../shared/analysis-status'
 
 const MAX_MANUAL_NUTRITION_ANALYSES = 10
 
@@ -108,8 +108,13 @@ export default defineEventHandler(async (event) => {
         return { success: true, queued: true, nutritionId: nutrition.id, jobId: handle.id }
       } catch (error) {
         console.error(`Failed to trigger analysis for nutrition ${nutrition.id}:`, error)
-        // Mark as failed if trigger fails
-        await nutritionRepository.updateStatus(nutrition.id, 'FAILED')
+        const current = await nutritionRepository.getById(nutrition.id, userId)
+        await nutritionRepository.updateAnalysis(nutrition.id, ['PENDING'], {
+          aiAnalysisStatus: getStatusWithoutRun(
+            nutrition.aiAnalysisStatus,
+            !!current?.aiAnalysisJson
+          )
+        })
         return {
           success: false,
           queued: false,

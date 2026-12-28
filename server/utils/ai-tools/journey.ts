@@ -22,6 +22,7 @@ import {
   getEndOfLocalDateUTC
 } from '../date'
 import { resetAnalysesOfLoggedEvent } from '../services/wellnessEventService'
+import { momentOfCall } from './assumed-time'
 import { FUTURE_RECOVERY_EVENT_ERROR, isFutureRecoveryEvent } from '../recovery-event-day'
 import type { AiSettings } from '../ai-user-settings'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
@@ -64,32 +65,39 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
   record_wellness_event: tool({
     description:
       'Record a subjective wellness event, symptom, or recovery note (e.g., GI distress, muscle pain, fatigue). This tool performs a metabolic Root Cause Analysis (RCA) to explain why the user might be feeling this way.',
-    inputSchema: z.object({
-      timestamp: z
-        .string()
-        .transform((value) => withToday(value, timezone))
-        .optional()
-        .describe('ISO timestamp or time string (HH:mm) of the event. Defaults to now.'),
-      event_type: z
-        .nativeEnum(JourneyEventType)
-        .describe(
-          'The type of event (SYMPTOM, WELLNESS_CHECK, RECOVERY_NOTE). With the category FATIGUE it decides the meaning: WELLNESS_CHECK is an illness (cold, fever, flu), SYMPTOM is tiredness, RECOVERY_NOTE is a general note.'
-        ),
-      category: z
-        .nativeEnum(JourneyEventCategory)
-        .describe(
-          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.). Illness is FATIGUE with the event type WELLNESS_CHECK. Use MUSCLE_PAIN with WELLNESS_CHECK only for an explicitly reported injury. Use MUSCLE_PAIN with SYMPTOM for soreness.'
-        ),
-      severity: z
-        .number()
-        .min(1)
-        .max(10)
-        .describe('The severity of the symptom from 1 (mild) to 10 (extreme)'),
-      description: z.string().optional().describe('Raw user description of the feeling')
-    }),
-    execute: async ({ timestamp, event_type, category, severity, description }) => {
-      const eventTime = timestamp
-        ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone))
+    inputSchema: z
+      .object({
+        timestamp: z
+          .string()
+          .transform((value) => withToday(value, timezone))
+          .optional()
+          .describe('ISO timestamp or time string (HH:mm) of the event. Defaults to now.'),
+        event_type: z
+          .nativeEnum(JourneyEventType)
+          .describe(
+            'The type of event (SYMPTOM, WELLNESS_CHECK, RECOVERY_NOTE). With the category FATIGUE it decides the meaning: WELLNESS_CHECK is an illness (cold, fever, flu), SYMPTOM is tiredness, RECOVERY_NOTE is a general note.'
+          ),
+        category: z
+          .nativeEnum(JourneyEventCategory)
+          .describe(
+            'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.). Illness is FATIGUE with the event type WELLNESS_CHECK. Use MUSCLE_PAIN with WELLNESS_CHECK only for an explicitly reported injury. Use MUSCLE_PAIN with SYMPTOM for soreness.'
+          ),
+        severity: z
+          .number()
+          .min(1)
+          .max(10)
+          .describe('The severity of the symptom from 1 (mild) to 10 (extreme)'),
+        description: z.string().optional().describe('Raw user description of the feeling')
+      })
+      .transform((input) =>
+        input.timestamp ? input : { ...input, assumed_time: momentOfCall(timezone) }
+      ),
+    execute: async (input) => {
+      const { timestamp, event_type, category, severity, description, assumed_time } =
+        input as typeof input & { assumed_time?: string }
+      const time = timestamp || assumed_time
+      const eventTime = time
+        ? parseEventTime(time, timezone, getUserLocalDate(timezone))
         : new Date()
       if (!eventTime) return invalidEventTime(timestamp!)
       if (isFutureRecoveryEvent(eventTime, timezone)) return futureEvent

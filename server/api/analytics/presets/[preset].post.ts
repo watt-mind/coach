@@ -1,6 +1,6 @@
 import { knownIntake } from '../../../../shared/nutrition-intake'
 import { measuredPower } from '../../../../shared/power-gaps'
-import { hasReadings } from '../../../../shared/zone-times'
+import { hasReadings, storedPowerZoneTimes } from '../../../../shared/zone-times'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { NOT_TEMPLATE_WHERE, PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
@@ -1129,7 +1129,7 @@ async function buildPowerDurationChart(
         // An average does not tell how the time was spread over the zones
         const stored =
           type === 'power'
-            ? workout.streams?.powerZoneTimes
+            ? storedPowerZoneTimes(values, workout.streams?.powerZoneTimes)
             : type === 'hr'
               ? workout.streams?.hrZoneTimes
               : null

@@ -7,7 +7,12 @@ import { userRepository } from '../../utils/repositories/userRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { calculateZoneSeconds, hasReadings, isValidHeartRate } from '../../../shared/zone-times'
+import {
+  calculateZoneSeconds,
+  hasReadings,
+  isValidHeartRate,
+  storedPowerZoneTimes
+} from '../../../shared/zone-times'
 import { resolveDisplayZones } from '../../utils/analytics/display-zones'
 import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { getServerSession } from '../../utils/session'
@@ -171,7 +176,10 @@ export default defineEventHandler(async (event) => {
         ? []
         : hasReadings(watts)
           ? calculateZoneSeconds(time, watts, powerZones, undefined, coverage)
-          : storedZoneSeconds(streams.powerZoneTimes, powerZones.length)
+          : storedZoneSeconds(
+              storedPowerZoneTimes(watts, streams.powerZoneTimes),
+              powerZones.length
+            )
       const hrSeconds = hasReadings(hr)
         ? calculateZoneSeconds(time, hr, hrZones, isValidHeartRate, coverage)
         : storedZoneSeconds(streams.hrZoneTimes, hrZones.length)

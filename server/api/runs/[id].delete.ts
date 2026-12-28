@@ -6,6 +6,7 @@ import { prisma } from '../../utils/db'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { failCanceledStructureGenerationRun } from '../../utils/structure-generation-run'
+import { getStatusWithoutRun } from '../../../shared/analysis-status'
 
 const UNFINISHED_ANALYSIS = ['PENDING', 'PROCESSING']
 /** Tasks that keep their status on the analyzed record, with the tag that names the record. */
@@ -136,17 +137,24 @@ export default defineEventHandler(async (event) => {
 
     const wellnessId = taggedId(run.tags, 'wellness')
     if (wellnessId && run.taskIdentifier === 'analyze-wellness') {
+      const wellness = await prisma.wellness.findFirst({
+        where: { id: wellnessId, userId: user.id },
+        select: { aiAnalysisJson: true }
+      })
       await prisma.wellness.updateMany({
         where: { id: wellnessId, userId: user.id, aiAnalysisStatus: { in: UNFINISHED_ANALYSIS } },
-        data: { aiAnalysisStatus: 'FAILED' }
+        data: {
+          aiAnalysisStatus: getStatusWithoutRun(undefined, !!wellness?.aiAnalysisJson)
+        }
       })
     }
 
     const nutritionId = taggedId(run.tags, 'nutrition')
     if (nutritionId && run.taskIdentifier === 'analyze-nutrition') {
+      const nutrition = await nutritionRepository.getById(nutritionId, user.id)
       await nutritionRepository.updateMany(
         { id: nutritionId, userId: user.id, aiAnalysisStatus: { in: UNFINISHED_ANALYSIS } },
-        { aiAnalysisStatus: 'FAILED' }
+        { aiAnalysisStatus: getStatusWithoutRun(undefined, !!nutrition?.aiAnalysisJson) }
       )
     }
 

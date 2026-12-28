@@ -87,6 +87,22 @@ describe('POST /api/workouts/analyze-all (CW-1224)', () => {
     expect(queued()).toEqual(['edited'])
   })
 
+  it('takes up the workouts that the quota had left out', async () => {
+    mocks.findMany.mockResolvedValue([workout('skipped', 'QUOTA_EXCEEDED')])
+    await expect(handler({} as H3Event)).resolves.toMatchObject({ triggered: 1 })
+    expect(queued()).toEqual(['skipped'])
+    expect(mocks.findMany.mock.calls[0]![0].where.OR).toContainEqual({
+      aiAnalysisStatus: 'QUOTA_EXCEEDED'
+    })
+  })
+
+  it('leaves the earlier status when a run cannot be started', async () => {
+    mocks.findMany.mockResolvedValue([workout('edited', 'OUTDATED')])
+    mocks.dispatch.mockRejectedValue(new Error('Redis is down'))
+    await expect(handler({} as H3Event)).resolves.toMatchObject({ failed: 1 })
+    expect(mocks.claim.mock.calls.at(-1)![0].data).toEqual({ aiAnalysisStatus: 'OUTDATED' })
+  })
+
   it('reaches the untried workouts before the ones that failed', async () => {
     const failed = Array.from({ length: 10 }, (_, i) => workout(`failed-${i}`, 'FAILED', 10 + i))
     mocks.findMany.mockResolvedValue([...failed, workout('old', 'NOT_STARTED')])

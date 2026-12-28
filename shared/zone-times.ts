@@ -17,6 +17,18 @@ export function hasReadings(values: unknown): values is (number | null)[] {
   return Array.isArray(values) && values.some((value) => typeof value === 'number' && value > 0)
 }
 
+/** Stored times of a power channel of zeros were counted from those zeros, all in zone 1. */
+export function storedPowerZoneTimes(watts: unknown, stored: unknown) {
+  const countedFromZeros =
+    Array.isArray(watts) &&
+    watts.length > 0 &&
+    !hasReadings(watts) &&
+    Array.isArray(stored) &&
+    stored[0] > 0 &&
+    stored.slice(1).every((seconds) => !seconds)
+  return countedFromZeros ? null : stored
+}
+
 /**
  * Get zone index for a value given zone definitions
  */
@@ -86,10 +98,12 @@ export function currentZoneTimes(
       ? calculateZoneSeconds(stream.time, readings, zones, isReading)
       : stored
 
+  const watts = measuredPower(stream)
+
   return {
     hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
     powerZoneTimes: hasPowerZonesOfItsSport(type, settings)
-      ? count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
+      ? count(watts, settings?.powerZones, storedPowerZoneTimes(watts, stream.powerZoneTimes))
       : []
   }
 }

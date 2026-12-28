@@ -321,7 +321,7 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
 })
 
 describe('weekly zones of a channel without readings', () => {
-  it('uses the stored times in zones', async () => {
+  it('uses the stored heart rate times, not power times counted from zeros', async () => {
     mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
     mocks.findSeries.mockResolvedValue(new Map())
     const zoneCount = (await handler(event)).zoneLabels
@@ -344,7 +344,7 @@ describe('weekly zones of a channel without readings', () => {
     const { weeks } = await handler(event)
 
     expect(weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(1 / 6)
-    expect(weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(1 / 6)
+    expect(weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0)
   })
 })
 

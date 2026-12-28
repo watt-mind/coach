@@ -69,6 +69,22 @@ describe('a public plan workout without the captured zones', () => {
     expect(shown).not.toHaveProperty('chartThresholds')
   })
 
+  it('does not draw running power against a captured cycling FTP', () => {
+    const run = (profile: object, extra: object = {}) =>
+      sanitizePublicPlanWorkout(
+        workout([{ power: { value: 200, units: 'w' } }], {
+          type: 'Run',
+          lastGenerationSettingsSnapshot: { thresholds: { ftp: 250 }, profile },
+          ...extra
+        })
+      ) as any
+
+    expect(run({ isDefault: true, types: [] }).chartThresholds?.ftp).toBeUndefined()
+    const done = { completed: true }
+    expect(run({ isDefault: true, types: [] }, done).chartThresholds?.ftp).toBeUndefined()
+    expect(run({ isDefault: false, types: ['Run'] }).chartThresholds?.ftp).toBe(250)
+  })
+
   it('sends them with a shared plan too', () => {
     const shown: any = sanitizeSharedTrainingPlan({
       blocks: [{ weeks: [{ workouts: [workout([{ pace: { value: 3, units: 'm/s' } }])] }] }]
