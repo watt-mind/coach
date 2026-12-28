@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Capacidad anaeróbica (W')",
   "advanced_wprime_balance": "Balance de W'",
   "advanced_wprime_balance_j": "Balance de W' (J)",
-  "advanced_wprime_empty": "Requiere datos de potencia y tu FTP.",
+  "advanced_wprime_empty": "Requiere datos de potencia y un FTP para este deporte.",
   "advanced_coasting_title": "Eficiencia en inercia",
   "advanced_coasting_info": "Tiempo en movimiento sin pedalear. Un porcentaje alto en grupetas o descensos indica mejor gestión de la energía.",
   "advanced_coasting_events": "{count, plural, one {# micropausa detectada} other {# micropausas detectadas}}",

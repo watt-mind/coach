@@ -51,7 +51,7 @@
   "advanced_wprime_title": "無酸素性作業能力（W'）",
   "advanced_wprime_balance": "W'バランス",
   "advanced_wprime_balance_j": "W'バランス（J）",
-  "advanced_wprime_empty": "パワーデータとFTPが必要です。",
+  "advanced_wprime_empty": "パワーデータとこの種目のFTPが必要です。",
   "advanced_coasting_title": "惰性走行の効率",
   "advanced_coasting_info": "ペダルを回さずに進んでいた時間です。集団走行や下りで割合が高いほど、エネルギー管理が上手です。",
   "advanced_coasting_events": "ミニ休息を{count}回検出",

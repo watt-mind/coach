@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Anaerobe Kapazität (W')",
   "advanced_wprime_balance": "W'-Balance",
   "advanced_wprime_balance_j": "W'-Balance (J)",
-  "advanced_wprime_empty": "Benötigt Leistungsdaten und deine FTP.",
+  "advanced_wprime_empty": "Benötigt Leistungsdaten und eine FTP für diese Sportart.",
   "advanced_coasting_title": "Rolleffizienz",
   "advanced_coasting_info": "Zeit in Bewegung ohne zu treten. Höhere Anteile bei Gruppenfahrten oder Abfahrten sprechen für besseres Energiemanagement.",
   "advanced_coasting_events": "{count, plural, one {# Mikropause erkannt} other {# Mikropausen erkannt}}",

@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Capacité anaérobie (W')",
   "advanced_wprime_balance": "Bilan W'",
   "advanced_wprime_balance_j": "Bilan W' (J)",
-  "advanced_wprime_empty": "Nécessite des données de puissance et votre FTP.",
+  "advanced_wprime_empty": "Nécessite des données de puissance et une FTP pour ce sport.",
   "advanced_coasting_title": "Efficacité en roue libre",
   "advanced_coasting_info": "Temps en mouvement sans pédaler. Un pourcentage élevé en groupe ou en descente indique une meilleure gestion de l’énergie.",
   "advanced_coasting_events": "{count, plural, one {# micro-pause détectée} other {# micro-pauses détectées}}",

@@ -7,6 +7,11 @@
  * from here. Historically each file carried its own copy of these builders, which
  * drifted apart (CW-392).
  */
+import {
+  hasOwnFtp,
+  hasPowerZonesOfItsSport,
+  usesGeneralFtp
+} from '../../../shared/workout-support-matrix'
 import { workoutCadence, getCadenceStreamScale, getWorkoutFamily } from '../../../shared/cadence'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
@@ -402,9 +407,11 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     measuredPower(workout.streams ?? {}),
     workout.streams?.time
   )
-  const powerZoneTimes = Array.isArray(workout.streams?.powerZoneTimes)
-    ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
-    : []
+  const powerZoneTimes =
+    hasPowerZonesOfItsSport(workout.type, options.sportSettings) &&
+    Array.isArray(workout.streams?.powerZoneTimes)
+      ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
+      : []
 
   // Power metrics
   if (workout.averageWatts) data.avg_power = workout.averageWatts
@@ -1303,7 +1310,8 @@ export function buildWorkoutAnalysisPrompt(
   if (sportSettings) {
     zoneDefinitions += `\n## Defined Training Zones (Reference)\n`
 
-    if (sportSettings.ftp) zoneDefinitions += `- **FTP**: ${sportSettings.ftp} W\n`
+    if (sportSettings.ftp && (usesGeneralFtp(workoutData.type) || hasOwnFtp(sportSettings)))
+      zoneDefinitions += `- **FTP**: ${sportSettings.ftp} W\n`
 
     if (sportSettings.lthr) zoneDefinitions += `- **LTHR**: ${sportSettings.lthr} bpm\n`
 
@@ -1320,7 +1328,10 @@ export function buildWorkoutAnalysisPrompt(
       })
     }
 
-    if (sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
+    if (
+      hasPowerZonesOfItsSport(workoutData.type, sportSettings) &&
+      Array.isArray(sportSettings.powerZones)
+    ) {
       zoneDefinitions += '- **Power Zones**:\n'
 
       sportSettings.powerZones.forEach((z: any) => {

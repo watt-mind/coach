@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Анаэробная ёмкость (W')",
   "advanced_wprime_balance": "Баланс W'",
   "advanced_wprime_balance_j": "Баланс W' (Дж)",
-  "advanced_wprime_empty": "Нужны данные о мощности и ваш FTP.",
+  "advanced_wprime_empty": "Нужны данные о мощности и FTP для этого вида спорта.",
   "advanced_coasting_title": "Эффективность наката",
   "advanced_coasting_info": "Время в движении без педалирования. Более высокая доля в группе или на спусках говорит о лучшей экономии сил.",
   "advanced_coasting_events": "{count, plural, one {Обнаружена # микропауза} few {Обнаружено # микропаузы} many {Обнаружено # микропауз} other {Обнаружено # микропаузы}}",

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import type { H3Event } from 'h3'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
+import { hasPowerZonesOfItsSport } from '../../shared/workout-support-matrix'
 import { currentZoneTimes, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from './training-metrics'
 
 interface Recording {
@@ -13,14 +14,20 @@ interface Recording {
   /** Tells where the power meter was off. */
   extrasMeta?: unknown
 }
-type Settings = { hrZones?: unknown; powerZones?: unknown } | null | undefined
+type Settings =
+  | { hrZones?: unknown; powerZones?: unknown; isDefault?: boolean; types?: string[] }
+  | null
+  | undefined
 
-function zoneTotals(stream: Recording, settings: Settings) {
+function zoneTotals(stream: Recording, settings: Settings, type: string | null | undefined) {
   const hrZones = Array.isArray(settings?.hrZones) ? settings.hrZones : DEFAULT_HR_ZONES
-  const powerZones = Array.isArray(settings?.powerZones) ? settings.powerZones : DEFAULT_POWER_ZONES
-  const current = currentZoneTimes(stream, { hrZones, powerZones })
+  const ownZones = Array.isArray(settings?.powerZones) ? settings.powerZones : DEFAULT_POWER_ZONES
+  const powerZones = hasPowerZonesOfItsSport(type, settings) ? ownZones : []
+  const current = currentZoneTimes(stream, { ...settings, hrZones, powerZones }, type)
   const updates: { hrZoneTimes?: number[]; powerZoneTimes?: number[] } = {}
   for (const key of ['hrZoneTimes', 'powerZoneTimes'] as const) {
+    // Nothing to clear when there is no power either
+    if (!stream[key] && !(current[key] as unknown[] | null)?.length) continue
     if (JSON.stringify(current[key] ?? null) !== JSON.stringify(stream[key] ?? null))
       updates[key] = current[key] as number[]
   }
@@ -30,11 +37,11 @@ function zoneTotals(stream: Recording, settings: Settings) {
 export function refreshRecordingZones(
   event: H3Event,
   userId: string,
-  workout: { id: string; userId: string },
+  workout: { id: string; userId: string; type?: string | null },
   stream: Recording,
   settings: Settings
 ) {
-  const { hrZones, powerZones, updates } = zoneTotals(stream, settings)
+  const { hrZones, powerZones, updates } = zoneTotals(stream, settings, workout.type)
   const session = event.context?.session?.user
   if (
     workout.userId === userId &&
@@ -60,7 +67,8 @@ export async function importedZoneTimes(userId: string, type: string | null, str
       watts: stream.watts,
       extrasMeta: stream.extrasMeta
     },
-    settings
+    settings,
+    type
   )
   return { ...empty, ...updates }
 }

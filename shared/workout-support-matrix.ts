@@ -505,6 +505,18 @@ export function validateCanonicalForDestination(
   return issues
 }
 
+/**
+ * Whether the power zones of a profile say something about a workout: those of cycling don't fit a
+ * run, which gets the general profile when the athlete has none for running.
+ */
+export function hasPowerZonesOfItsSport(
+  type: string | null | undefined,
+  profile: { isDefault?: boolean; types?: string[]; powerZones?: unknown } | null | undefined
+): boolean {
+  if (usesGeneralFtp(type)) return true
+  return hasOwnFtp(profile) && Array.isArray(profile?.powerZones) && profile.powerZones.length > 0
+}
+
 /** Whether the FTP of a profile is one of another sport: not the general one, nor shared with rides. */
 export function hasOwnFtp(
   profile: { isDefault?: boolean; types?: string[] } | null | undefined

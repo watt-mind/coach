@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Anaerobic capacity (W')",
   "advanced_wprime_balance": "W' balance",
   "advanced_wprime_balance_j": "W' balance (J)",
-  "advanced_wprime_empty": "Needs power data and your FTP.",
+  "advanced_wprime_empty": "Needs power data and an FTP for this sport.",
   "advanced_coasting_title": "Coasting efficiency",
   "advanced_coasting_info": "Time spent moving but not pedaling. Higher percentages in group rides or descents indicate better energy management.",
   "advanced_coasting_events": "{count} micro-rest events detected",

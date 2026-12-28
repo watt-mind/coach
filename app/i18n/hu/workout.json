@@ -51,7 +51,7 @@
   "advanced_wprime_title": "Anaerob kapacitás (W’)",
   "advanced_wprime_balance": "W’-egyenleg",
   "advanced_wprime_balance_j": "W’-egyenleg (J)",
-  "advanced_wprime_empty": "Teljesítményadat és FTP szükséges.",
+  "advanced_wprime_empty": "Teljesítményadat és ehhez a sportághoz megadott FTP szükséges.",
   "advanced_coasting_title": "Gurulási hatékonyság",
   "advanced_coasting_info": "Mozgásban, de pedálozás nélkül töltött idő. Csoportos tekerésen vagy lejtőn a magasabb arány jobb energiagazdálkodást jelez.",
   "advanced_coasting_events": "{count} mikropihenő észlelve",
