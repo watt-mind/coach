@@ -410,7 +410,7 @@ function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
       change.workoutId,
       change.action,
       change.date,
-      ...(change.action === 'MOVE' ? [change.to] : []),
+      ...(change.action === 'MOVE' ? [change.to, change.fromTime, change.startTime] : []),
       ...(change.action === 'SHORTEN' ? [change.fromSec, change.toSec] : [])
     ].join()
   const keys = new Set(current.map(key))

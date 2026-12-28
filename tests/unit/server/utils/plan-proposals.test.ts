@@ -145,3 +145,17 @@ it('withdraws a catch-up after an injury but keeps it after ordinary muscle sore
   db.athleteJourneyEvent.findMany.mockResolvedValue([{ ...logged, eventType: 'WELLNESS_CHECK' }])
   expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
 })
+
+it('rejects a move whose date still fits but start time changed', async () => {
+  vi.useFakeTimers().setSystemTime(day(0))
+  db.plannedWorkout.findMany.mockResolvedValue([session(-1)])
+  db.workout.findMany.mockResolvedValue([{ date: day(-5), tss: 40 }])
+  db.planProposal.findFirst.mockResolvedValue({
+    status: 'OPEN',
+    kind: 'MISSED',
+    changes: [
+      { action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10', startTime: '18:00' }
+    ]
+  })
+  expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
+})
