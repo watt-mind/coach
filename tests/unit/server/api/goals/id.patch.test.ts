@@ -12,6 +12,9 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+vi.mock('../../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))
@@ -45,7 +48,8 @@ vi.mock('../../../../../server/utils/db', () => ({
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
 vi.mock('../../../../../server/utils/goal-live-values', () => ({
-  loadGoalProfile: async () => ({ ftp: 210, weight: 70 })
+  loadGoalProfile: async () => ({ ftp: 210, weight: 70 }),
+  loadGoalWeek: async () => ({ hours: 5.5, workouts: 4, tss: 320 })
 }))
 
 const getHandler = async () => (await import('../../../../../server/api/goals/[id].patch')).default
@@ -520,5 +524,32 @@ describe('PATCH /api/goals/:id with other races', () => {
 
     expect(savedDeadline()).toEqual(day('2026-10-10'))
     expect(prisma.trainingPlan.update).toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/goals/:id of a weekly commitment', () => {
+  it.each([
+    ['workouts_per_week', 4],
+    ['weekly_hours', 5.5],
+    ['weekly_tss', 320]
+  ])('keeps what was reached when a %s goal ends', async (metric, reached) => {
+    vi.clearAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      type: 'CONSISTENCY',
+      title: 'Every week',
+      metric,
+      startValue: 0,
+      currentValue: 0
+    } as any)
+
+    await (
+      await getHandler()
+    )({ context: { params: { id: 'goal-1' } }, body: { status: 'COMPLETED' } } as any)
+
+    expect(vi.mocked(prisma.goal.update).mock.calls[0]![0].data).toMatchObject({
+      currentValue: reached
+    })
   })
 })

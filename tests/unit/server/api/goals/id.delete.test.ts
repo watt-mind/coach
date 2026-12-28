@@ -13,6 +13,7 @@ vi.mock('../../../../../server/utils/db', () => {
   return {
     prisma: {
       goal: { findUnique: vi.fn(), ...writes() },
+      user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
       trainingPlan: { ...writes(), updateMany: vi.fn() },
       $queryRaw: vi.fn(),
       $transaction: vi.fn(),
@@ -26,7 +27,9 @@ vi.mock('../../../../../server/utils/db', () => {
 const getHandler = async () => (await import('../../../../../server/api/goals/[id].delete')).default
 const event = { context: { params: { id: 'goal-1' } } } as any
 const draft = { status: 'DRAFT', isTemplate: false }
-const active = { status: 'ACTIVE', isTemplate: false }
+const DAY = 24 * 60 * 60 * 1000
+const blocks = [{ startDate: new Date(Date.now() - DAY), durationWeeks: 1 }]
+const active = { status: 'ACTIVE', isTemplate: false, blocks }
 const ownedGoal = { id: 'goal-1', userId: 'user-1', trainingPlans: [] }
 
 function expectNoWrites() {
@@ -99,7 +102,7 @@ describe('DELETE /api/goals/:id plan protection', () => {
   it.each(['ACTIVE'])('rejects a non-template %s plan without writes', async (status) => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({
       ...ownedGoal,
-      trainingPlans: [{ status, isTemplate: false }]
+      trainingPlans: [{ status, isTemplate: false, blocks }]
     } as any)
     const handler = await getHandler()
     await expect(handler(event)).rejects.toMatchObject({
@@ -107,6 +110,15 @@ describe('DELETE /api/goals/:id plan protection', () => {
       statusMessage: expect.stringContaining('abandoned or archived')
     })
     expectNoWrites()
+  })
+
+  it('allows an active plan whose last week is over (CW-1562)', async () => {
+    const over = [{ startDate: new Date(Date.now() - 10 * DAY), durationWeeks: 1 }]
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      trainingPlans: [{ ...active, blocks: over }]
+    } as any)
+    await expect((await getHandler())(event)).resolves.toEqual({ success: true })
   })
 
   it('checks every linked plan, including a protected plan after eligible plans', async () => {

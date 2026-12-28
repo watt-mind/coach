@@ -8,15 +8,18 @@ import {
   updateEventInTransaction
 } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
-import { loadGoalProfile } from '../../utils/goal-live-values'
+import { loadGoalProfile, loadGoalWeek } from '../../utils/goal-live-values'
 import {
   getGoalLiveMetric,
+  getWeeklyMetric,
   isActiveGoal,
   measuresSomethingElse
 } from '../../../shared/goal-current-value'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { sportForRaceType } from '../../../shared/race-types'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
+import { processQueuedRemovals } from '../../utils/planned-workout-service'
+import { clearNewRaceDays } from '../../utils/race-day-sessions'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
@@ -268,14 +271,16 @@ export default defineEventHandler(async (event) => {
     if (body.currentValue === undefined) data.currentValue = data.startValue
   } else if (
     // A goal that ends keeps what was reached by then.
-    liveMetric &&
     body.currentValue === undefined &&
     isActiveGoal(existingGoal) &&
     body.status &&
     !isActiveGoal(body)
   ) {
-    const reached = await loadLiveValue()
-    if (reached !== null) data.currentValue = reached
+    const weeklyMetric = getWeeklyMetric(nextGoal)
+    const reached = weeklyMetric
+      ? (await loadGoalWeek(userId, [nextGoal], await getUserTimezone(userId)))?.[weeklyMetric]
+      : await loadLiveValue()
+    if (reached != null) data.currentValue = reached
   }
 
   if (requestedEventIds) {
@@ -340,17 +345,31 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
+      let cleared: Awaited<ReturnType<typeof clearNewRaceDays>> | undefined
       const eventRecord = existing
         ? await updateEventForUser(userId, existing.id, {
             ...details,
             title,
             date: new Date(date)
           })
-        : await prisma.$transaction(
-            (tx) => keepGoalDeadlines(userId, { source, externalId }, () => upsert(tx), tx),
-            USER_LOCK_TRANSACTION
-          )
-      if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
+        : await prisma.$transaction(async (tx) => {
+            const race = await keepGoalDeadlines(
+              userId,
+              { source, externalId },
+              () => upsert(tx),
+              tx
+            )
+            cleared = await clearNewRaceDays(tx, userId, null, race)
+            return race
+          }, USER_LOCK_TRANSACTION)
+      if (!existing) {
+        await refreshStoredFuelingPlans(
+          userId,
+          [eventRecord.date, ...(cleared?.dates ?? [])],
+          'GoalEvent'
+        )
+        await processQueuedRemovals(cleared?.queuedRemovals ?? 0)
+      }
       data.events = { ...data.events, connect: { id: eventRecord.id } }
     } else if (title && date) {
       // The named event, or the only one that the goal has after this request

@@ -2,8 +2,8 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { formatDateUTC } from '../date'
 import { prisma } from '../db'
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
-import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { findWeeklyPlan } from './current-weekly-plan'
+import { readPlanOfDay } from './plan-of-day'
 
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
 export function sessionStatus(row: {
@@ -122,25 +122,16 @@ export async function readLiveWeek(
 }
 
 /**
- * What the athlete trains by on the day `today`: the active multi-week plan, the weekly plan, and
- * the live week of the two. A week of the active plan sets the dates and the targets; without one
+ * What the athlete trains by on the day `today`: the multi-week plan of `readPlanOfDay`, the weekly
+ * plan, and the live week of the two. A week of the multi-week plan sets the dates and the targets; without one
  * the weekly plan that covers today does, and its targets are those it was generated with.
  */
 export async function readCurrentPlan(userId: string, today: Date) {
-  // The weeks of some plans start at the time of day the plan was made at
-  const endOfToday = new Date(today)
-  endOfToday.setUTCHours(23, 59, 59, 999)
-  const [{ plan: weeklyPlan, isCurrent }, trainingPlan] = await Promise.all([
+  const [{ plan: weeklyPlan, isCurrent }, planOfDay] = await Promise.all([
     findWeeklyPlan(userId, today),
-    trainingPlanRepository.getActive(userId, {
-      include: {
-        blocks: {
-          orderBy: { order: 'asc' },
-          include: { weeks: { where: { startDate: { lte: endOfToday }, endDate: { gte: today } } } }
-        }
-      }
-    })
+    readPlanOfDay(userId, today)
   ])
+  const trainingPlan = planOfDay.plan
 
   const trainingBlock = trainingPlan?.blocks.find((block) => block.weeks?.length) ?? null
   const trainingWeek = trainingBlock?.weeks[0] ?? null
@@ -159,6 +150,7 @@ export async function readCurrentPlan(userId: string, today: Date) {
   return {
     weeklyPlan: currentWeeklyPlan,
     endedWeeklyPlan: isCurrent ? null : weeklyPlan,
+    planOfDay,
     trainingPlan: trainingPlan ?? null,
     trainingBlock,
     trainingWeek,

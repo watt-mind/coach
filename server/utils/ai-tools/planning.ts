@@ -15,6 +15,7 @@ import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
 import { completionField, readCurrentPlan, readLiveWeek, sessionStatus } from '../plans/live-week'
+import { describePlanOfDay } from '../plans/plan-of-day'
 import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
 import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
@@ -1156,25 +1157,33 @@ export const planningTools = (
 
   get_current_plan: tool({
     description:
-      'Get the current plan: this week with its daily workouts and summary (`plan`), and the active multi-week training plan with its blocks (`training_plan`).',
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the multi-week training plan with its blocks (`training_plan`). That plan is over if it has `ended_on`. If a plan that starts later has replaced it, that one is `next_training_plan`.',
     inputSchema: z.object({}),
     execute: async () => {
-      const current = await readCurrentPlan(userId, getUserLocalDate(timezone))
-      const { weeklyPlan, endedWeeklyPlan, trainingPlan, trainingWeek, week } = current
+      const today = getUserLocalDate(timezone)
+      const current = await readCurrentPlan(userId, today)
+      const { weeklyPlan, endedWeeklyPlan, planOfDay, trainingPlan, trainingWeek, week } = current
+      const { nextPlan, startsOn, endedOn } = planOfDay
+      const describePlan = (plan: NonNullable<typeof trainingPlan>) => ({
+        id: plan.id,
+        name: plan.name || undefined,
+        ...(plan !== nextPlan && endedOn && { ended_on: endedOn }),
+        ...(plan === (nextPlan ?? trainingPlan) && startsOn && { starts_on: startsOn }),
+        blocks: plan.blocks.map((block) => ({
+          id: block.id,
+          name: block.name,
+          type: block.type,
+          order: block.order,
+          duration_weeks: block.durationWeeks,
+          primary_focus: block.primaryFocus
+        }))
+      })
+      const notes = describePlanOfDay(planOfDay, timezone, today)
       const training = trainingPlan
         ? {
-            training_plan: {
-              id: trainingPlan.id,
-              name: trainingPlan.name || undefined,
-              blocks: trainingPlan.blocks.map((block) => ({
-                id: block.id,
-                name: block.name,
-                type: block.type,
-                order: block.order,
-                duration_weeks: block.durationWeeks,
-                primary_focus: block.primaryFocus
-              }))
-            }
+            training_plan: describePlan(trainingPlan),
+            ...(nextPlan && { next_training_plan: describePlan(nextPlan) }),
+            ...(notes.length > 0 && { training_plan_notes: notes.join(' ') })
           }
         : {}
 

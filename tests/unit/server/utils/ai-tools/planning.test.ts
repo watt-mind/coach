@@ -2389,7 +2389,15 @@ describe('changes from the chat (CW-1411)', () => {
       findPlan.mockReset().mockResolvedValue(null)
       vi.mocked(trainingPlanRepository.getActive).mockResolvedValueOnce({
         id: 'tp-1',
-        blocks: [{ id: 'block-1', name: 'Base', order: 1, durationWeeks: 4 }]
+        blocks: [
+          {
+            id: 'block-1',
+            name: 'Base',
+            order: 1,
+            startDate: day('2026-12-14'),
+            durationWeeks: 4
+          }
+        ]
       } as any)
 
       const result = await tools.get_current_plan.execute({}, call)

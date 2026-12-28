@@ -448,6 +448,22 @@ describe('Training Metrics Utils', () => {
       expect(context.loadTrend).toMatchObject({ weeklyTSSAvg: 180, weeklyTrimpAvg: 100 })
     })
 
+    it('averages over whole days where the clocks change within the period', async () => {
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { date: new Date('2026-03-20'), durationSec: 3600, type: 'Run', tss: 700 }
+      ] as any)
+      // 14 days in Budapest: the spring ones are an hour short, the autumn ones an hour long.
+      for (const [start, end] of [
+        ['2026-03-18T23:00:00.000Z', '2026-04-01T21:59:59.999Z'],
+        ['2026-10-14T22:00:00.000Z', '2026-10-28T22:59:59.999Z']
+      ] as const) {
+        const context = await generateTrainingContext('user1', new Date(start), new Date(end), {
+          timezone: 'Europe/Budapest'
+        })
+        expect(context.loadTrend.weeklyTSSAvg).toBe(350)
+      }
+    })
+
     it('should detect increasing trend', async () => {
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
         { id: 'w1', date: new Date('2023-01-07'), ctl: 56, atl: 50, durationSec: 100 },

@@ -1,3 +1,5 @@
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
+import { updatePlanEnd } from '../../../../utils/plans/goal-days'
 import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
@@ -9,10 +11,12 @@ import {
   trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { laterDay } from '../../../../utils/plans/insert-weeks'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
 import {
   calculateWeekTargets,
@@ -52,7 +56,8 @@ export default defineEventHandler(async (event) => {
 
   const deltaDays = durationWeeks * 7
 
-  const today = getUserLocalDate(await getUserTimezone(user.id))
+  const timezone = await getUserTimezone(user.id)
+  const today = getUserLocalDate(timezone)
 
   const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
@@ -73,6 +78,7 @@ export default defineEventHandler(async (event) => {
     })
 
     if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
+    assertPlanEditable(plan)
 
     // Determine target order
     const targetOrder = order ?? plan.blocks.length + 1
@@ -98,6 +104,11 @@ export default defineEventHandler(async (event) => {
         },
         tx
       )
+
+      const firstMovedDay = plan.blocks.find((b) => b.order === targetOrder)?.startDate
+      if (firstMovedDay) {
+        await endGeneratedWeeks(tx, user.id, planId!, laterDay(firstMovedDay, today))
+      }
 
       // Shift dates
       const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx, leftOut)
@@ -191,6 +202,7 @@ export default defineEventHandler(async (event) => {
     }
 
     await relinkPlanWorkouts(tx, plan.id, linkedIds)
+    await updatePlanEnd(tx, user.id, plan.id, timezone)
     queuedRemovals = await clearDaysTakenOver(tx, user.id, plan.id, today)
 
     return newBlock

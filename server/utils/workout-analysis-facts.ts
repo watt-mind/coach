@@ -1457,6 +1457,8 @@ type ActualInterval = {
 
 export type AnalysisRefs = {
   ftp: number
+  /** The FTP that the plan's relative power targets were sent with, where it is another one. */
+  plannedFtp?: number
   lthr: number
   maxHr: number
   thresholdPace: number
@@ -1490,6 +1492,7 @@ export function resolveIntervalRefs(
         athlete?.ftp ||
         0
     ),
+    plannedFtp: Number(sportSettings?.plannedFtp) || undefined,
     lthr: Number(sportSettings?.lthr ?? athlete?.lthr ?? 0),
     maxHr: Number(sportSettings?.maxHr ?? athlete?.maxHr ?? 0),
     // In m/s
@@ -2087,7 +2090,8 @@ function resolveComparableTargetValue(
   const share = value > 2 ? value / 100 : value
   if (metric === 'power') {
     if ((units && /^(w|watts?|power)$/.test(units)) || (!units && value > 2)) return value
-    return refs.ftp > 0 ? share * refs.ftp : null
+    const ftp = refs.plannedFtp || refs.ftp
+    return ftp > 0 ? share * ftp : null
   }
   if (metric === 'heartRate') {
     if (units === 'bpm' || (!units && value > 2)) return value
@@ -2667,7 +2671,9 @@ function scoreHardRepeatDurationAccuracy(
       refs.ftp > 0
     ) {
       const targetPower =
-        planned.targetValue <= 2 ? planned.targetValue * refs.ftp : planned.targetValue
+        planned.targetValue <= 2
+          ? planned.targetValue * (refs.plannedFtp || refs.ftp)
+          : planned.targetValue
       const delta = Math.abs(actual.avgPower - targetPower) / Math.max(1, targetPower)
       score += Math.max(0, 1 - delta * 2)
     }

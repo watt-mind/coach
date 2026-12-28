@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readCurrentPlan } from '../../../../../server/utils/plans/live-week'
+import { describePlanOfDay } from '../../../../../server/utils/plans/plan-of-day'
 
 const db = vi.hoisted(() => ({
   plannedWorkout: { findMany: vi.fn() },
@@ -39,5 +40,46 @@ describe('readCurrentPlan', () => {
       weekEndDate: day('2027-01-03')
     })
     expect((await readCurrentPlan('user-1', day('2026-12-27'))).trainingWeek?.id).toBe('before')
+  })
+
+  describe('without a week of the active plan today (CW-1562)', () => {
+    const today = day('2026-12-28')
+    const plan = (name: string, startDate: Date, weeks: object[] = []) => ({
+      name,
+      goal: null,
+      blocks: [{ startDate, durationWeeks: 2, weeks }]
+    })
+    const findPlans = (active: object, replaced: object | null) =>
+      db.trainingPlan.findFirst.mockImplementation(async ({ where }: any) =>
+        where.status === 'ACTIVE' ? active : replaced
+      )
+
+    it('goes by the replaced plan until the next one starts', async () => {
+      const week = { id: 'kept', startDate: today, endDate: day('2027-01-03'), tssTarget: 300 }
+      const next = plan('Next', day('2027-01-04'))
+      findPlans(next, plan('Old', day('2026-12-21'), [week]))
+
+      const current = await readCurrentPlan('user-1', today)
+      expect(current).toMatchObject({
+        trainingPlan: { name: 'Old' },
+        trainingWeek: { id: 'kept' },
+        week: { targetTss: 300 },
+        planOfDay: { nextPlan: { name: 'Next' }, startsOn: '2027-01-04', endedOn: null }
+      })
+      expect(describePlanOfDay(current.planOfDay, 'UTC', today)).toEqual([
+        'The training plan "Old" covers today. It was replaced and runs until the next one starts.',
+        'The next training plan "Next" starts on 2027-01-04.'
+      ])
+    })
+
+    it('says that a plan has ended, and does not look for a replaced one', async () => {
+      findPlans(plan('Done', day('2026-12-07')), plan('Old', day('2026-12-21')))
+      const { planOfDay, week } = await readCurrentPlan('user-1', today)
+      expect(week).toBeNull()
+      expect(planOfDay).toMatchObject({ plan: { name: 'Done' }, endedOn: '2026-12-20' })
+      expect(describePlanOfDay(planOfDay, 'UTC', today)).toEqual([
+        expect.stringContaining('The training plan "Done" ended on 2026-12-20.')
+      ])
+    })
   })
 })

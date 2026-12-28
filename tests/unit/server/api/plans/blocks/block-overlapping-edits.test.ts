@@ -11,6 +11,7 @@ const { calls, tx } = vi.hoisted(() => {
       calls.push(text.includes('"User"') ? 'user' : text.includes('FOR UPDATE') ? 'lock' : 'query')
       return []
     },
+    trainingPlan: { findFirst: vi.fn(async (): Promise<any> => null), update: vi.fn() },
     trainingBlock: {
       update: async () => calls.push('meta'),
       updateMany: async () => calls.push('reorder'),
@@ -44,6 +45,7 @@ vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -69,7 +71,8 @@ const remove = async () => {
 const block = (durationWeeks: number) => ({
   id: 'block-a',
   trainingPlanId: 'plan-a',
-  plan: { userId: 'user-a', blocks: [] as any[] },
+  plan: { userId: 'user-a', status: 'ACTIVE', blocks: [] as any[] },
+  startDate: new Date('2027-01-04'),
   durationWeeks,
   order: 1,
   type: 'BASE',
@@ -186,7 +189,11 @@ function planDatabase() {
           return []
         },
         trainingPlan: {
-          findFirst: async () => ({ id: 'plan-a', blocks: blocks.map((b) => ({ ...b })) })
+          findFirst: async () => ({
+            id: 'plan-a',
+            status: 'ACTIVE',
+            blocks: blocks.map((b) => ({ ...b }))
+          })
         },
         trainingBlock: {
           updateMany: async ({ where }: any) => {

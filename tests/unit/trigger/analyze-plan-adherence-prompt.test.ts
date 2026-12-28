@@ -160,3 +160,34 @@ it('does not double the steps of a walk-heavy Garmin run', () => {
   const plan = { type: 'Run', durationSec: 3600 }
   expect(buildPlanAdherencePrompt(run, plan)).toContain('- Avg Cadence: 110spm')
 })
+
+describe('buildPlanAdherencePrompt after an FTP change', () => {
+  const plan = {
+    type: 'Ride',
+    lastGenerationSettingsSnapshot: { thresholds: { ftp: 200 } },
+    structuredWorkout: {
+      steps: [
+        {
+          type: 'Active',
+          name: 'Tempo',
+          durationSeconds: 1200,
+          power: { value: 0.8, units: '%' }
+        }
+      ]
+    }
+  }
+
+  it('compares with the watts that the export of the plan prescribed', () => {
+    const prompt = buildPlanAdherencePrompt(
+      { type: 'Ride', ftp: 250, source: 'garmin', user: {} },
+      plan,
+      {
+        ftp: 250
+      }
+    )
+    expect(prompt).toContain('160W')
+    expect(prompt).not.toContain('200W')
+    expect(prompt).toContain('power targets were set with an FTP of 200 W')
+    expect(prompt).toContain('**FTP**: 250 W')
+  })
+})

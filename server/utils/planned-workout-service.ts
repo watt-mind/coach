@@ -23,6 +23,7 @@ import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
+import { clearNewRaceDays } from './race-day-sessions'
 import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
@@ -621,29 +622,32 @@ export async function isPlannedWorkoutSyncEnabled(
 
 /**
  * An imported race is both a workout on the calendar and an event. Changes the event along with its
- * workout, whose publication also tells Intervals.icu about the event.
+ * workout, whose publication also tells Intervals.icu about the event. Returns the days that lost
+ * sessions to a moved race.
  */
 async function updateRaceOfWorkout(
   tx: Prisma.TransactionClient,
   userId: string,
   externalId: string,
   changes: Partial<Pick<Event, 'title' | 'description' | 'type' | 'startTime' | 'date'>>
-) {
+): Promise<Date[]> {
   const race = await tx.event.findUnique({
     where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
-    select: { id: true, date: true }
+    select: { id: true, date: true, endDate: true, priority: true }
   })
-  if (!race) return
+  if (!race) return []
   const { date, ...rest } = changes
   const isMoved = date && normalizePlannedWorkoutDate(race.date).getTime() !== date.getTime()
   const data = { ...rest, ...(isMoved && { date }) }
-  if (Object.keys(data).length === 0) return
-  await keepGoalDeadlines(
+  if (Object.keys(data).length === 0) return []
+  const updated = await keepGoalDeadlines(
     userId,
     { id: race.id },
     () => eventRepository.update(race.id, userId, data, { tx }),
     tx
   )
+  // The periodic sync removes the published copies.
+  return isMoved ? (await clearNewRaceDays(tx, userId, race, updated)).dates : []
 }
 
 /** The fields that a race on the calendar shares with its event. */
@@ -675,8 +679,8 @@ async function updateRaceAlong(
       (key) => [key, changes[key]]
     )
   )
-  if (Object.keys(raceFields).length === 0) return
-  await updateRaceOfWorkout(tx, userId, externalId, raceFields)
+  if (Object.keys(raceFields).length === 0) return []
+  return updateRaceOfWorkout(tx, userId, externalId, raceFields)
 }
 
 /**
@@ -727,12 +731,14 @@ export async function updateWorkoutOfRace(
 /**
  * Marks workouts whose date changed in this transaction, so that an import does not remove or
  * move back the published ones before Intervals.icu has the new dates. Returns the ids to pass
- * to `queueMovedPlannedWorkouts` after the commit; none when sync is off.
+ * to `queueMovedPlannedWorkouts` after the commit; none when sync is off. Adds the days that lost
+ * sessions to a moved race to `clearedDates`.
  */
 export async function markMovedPlannedWorkouts(
   tx: Prisma.TransactionClient,
   userId: string,
-  moved: Prisma.PlannedWorkoutWhereInput
+  moved: Prisma.PlannedWorkoutWhereInput,
+  clearedDates: Date[] = []
 ): Promise<string[]> {
   const workouts = await tx.plannedWorkout.findMany({
     where: { ...moved, userId },
@@ -761,7 +767,7 @@ export async function markMovedPlannedWorkouts(
   })
   for (const { externalId, date } of published) {
     if (!races.some((race) => race.externalId === externalId)) continue
-    await updateRaceOfWorkout(tx, userId, externalId, { date })
+    clearedDates.push(...(await updateRaceOfWorkout(tx, userId, externalId, { date })))
   }
 
   await tx.plannedWorkout.updateMany({
@@ -1401,6 +1407,7 @@ async function updateStoredPlannedWorkout(
       ? undefined
       : { description: options.expectedDescription }
   if (!inTransaction) await saveSteps()
+  let clearedDates: Date[] = []
   const updated: any = inTransaction
     ? await plannedWorkoutRepository.update(
         workoutId,
@@ -1425,7 +1432,7 @@ async function updateStoredPlannedWorkout(
             )
           }
           await saveSteps(tx)
-          if (changesRace) await updateRaceAlong(tx, userId, workoutId, changes)
+          if (changesRace) clearedDates = await updateRaceAlong(tx, userId, workoutId, changes)
         },
         ...(expected || options.onSaved ? [expected] : []),
         ...(options.onSaved ? [options.onSaved] : [])
@@ -1437,7 +1444,11 @@ async function updateStoredPlannedWorkout(
 
   try {
     const newDate = forcedDate || updated.date
-    await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
+    await refreshFueling(
+      userId,
+      [newDate, ...(leftDate ? [existing.date] : []), ...clearedDates],
+      'Update'
+    )
 
     if (importPlannedWorkouts) {
       let syncResult
@@ -1596,6 +1607,7 @@ export async function movePlannedWorkoutForUser(
   const swapId = targetWorkoutId && targetWorkoutId !== workoutId ? targetWorkoutId : null
   const ids = swapId ? [workoutId, swapId] : [workoutId]
 
+  const clearedDates: Date[] = []
   const { sourceDate, movedPublishedIds, reopenedIds } = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
     // Overlapping moves take turns, in one order so that they cannot block each other for good.
@@ -1656,7 +1668,7 @@ export async function movePlannedWorkoutForUser(
     return {
       sourceDate,
       movedPublishedIds: dateChanged
-        ? await markMovedPlannedWorkouts(tx, userId, { id: { in: ids } })
+        ? await markMovedPlannedWorkouts(tx, userId, { id: { in: ids } }, clearedDates)
         : [],
       reopenedIds: dateChanged ? workouts.filter(isHeldBySkip).map(({ id }) => id) : []
     }
@@ -1671,7 +1683,7 @@ export async function movePlannedWorkoutForUser(
   if (sourceDate.getTime() !== targetDate.getTime()) {
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
     await resumeHeldPublications(userId, reopenedIds)
-    await refreshFueling(userId, [targetDate, sourceDate], 'Move')
+    await refreshFueling(userId, [targetDate, sourceDate, ...clearedDates], 'Move')
   }
 
   return { success: true }

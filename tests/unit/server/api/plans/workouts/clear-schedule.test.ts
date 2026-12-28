@@ -36,6 +36,7 @@ vi.mock('../../../../../../server/utils/db', () => {
     syncQueue: { createMany: mocks.queueMany },
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },
     trainingWeek: { findMany: mocks.findWeeks },
+    trainingPlan: { findFirst: vi.fn(async () => null) },
     event: { findMany: async () => [{ externalId: '900' }] },
     integration: { findUnique: mocks.findIntegration, findFirst: mocks.findIntegration },
     plannedWorkout: {

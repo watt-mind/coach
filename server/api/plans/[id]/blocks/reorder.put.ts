@@ -1,3 +1,4 @@
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
 import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
@@ -11,10 +12,12 @@ import {
   trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { laterDay } from '../../../../utils/plans/insert-weeks'
 import { z } from 'zod/v3'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
@@ -68,7 +71,12 @@ export default defineEventHandler(async (event) => {
     // Block generation and block edits replace the weeks, so wait for those to finish
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
+    const current = await trainingPlanRepository.getById(planId!, user.id, {}, tx)
+    if (!current) throw createError({ statusCode: 404, message: 'Plan not found' })
+    assertPlanEditable(current)
+
     const movedIds: string[] = []
+    let hasEndedWeeks = false
     const linkedIds = await findPlanWorkoutIds(tx, planId!)
 
     // 1. Update Orders (scoped to this plan)
@@ -103,6 +111,11 @@ export default defineEventHandler(async (event) => {
       )
 
       if (deltaDays !== 0) {
+        // The blocks before the first one that moves keep their dates.
+        if (!hasEndedWeeks) {
+          await endGeneratedWeeks(tx, user.id, planId!, laterDay(newStartDate, today))
+          hasEndedWeeks = true
+        }
         // Update block start date
         await trainingBlockRepository.update(block.id, { startDate: newStartDate }, tx)
 
