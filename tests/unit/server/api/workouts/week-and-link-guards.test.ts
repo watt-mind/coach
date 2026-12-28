@@ -150,11 +150,14 @@ describe('guards of the plan week page', () => {
     await expect(call(path)).resolves.toMatchObject({ success: true })
   })
 
-  it('generates no steps for a rest day', async () => {
-    h.workout = { userId: 'user-1', type: 'Rest', user: {} }
-    await expect(
-      call('../../../../../server/api/workouts/planned/[id]/generate-structure.post')
-    ).rejects.toMatchObject({ statusCode: 400 })
-    expect(h.enqueue).not.toHaveBeenCalled()
-  })
+  it.each([{ type: 'Rest' }, { type: 'Other', category: 'Note' }, { type: 'Note' }])(
+    'generates no steps for %j',
+    async (entry) => {
+      h.workout = { userId: 'user-1', ...entry, user: {} }
+      await expect(
+        call('../../../../../server/api/workouts/planned/[id]/generate-structure.post')
+      ).rejects.toMatchObject({ statusCode: 400 })
+      expect(h.enqueue).not.toHaveBeenCalled()
+    }
+  )
 })
