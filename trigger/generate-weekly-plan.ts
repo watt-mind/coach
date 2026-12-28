@@ -2088,19 +2088,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     totalTSS: weeklyPlan.totalTSS,
     workoutCount: weeklyPlan.workoutCount
   })
-  if (saved.previous) return buildResult(saved.previous)
+  if (saved.previous && isPreview) return buildResult(saved.previous)
   if (saved.preview) {
     logger.log('Draft week preview saved', { planId: saved.preview.id })
     return buildResult(saved.preview)
   }
-  const { savedPlan, queuedRemovals, deleted, created } = saved
-  logger.log('Replaced planned workouts', {
-    deleted: deleted.count,
-    created: created.count,
-    preservedAnchors: anchorWorkoutIds?.length || 0
-  })
-
-  await processQueuedRemovals(queuedRemovals)
+  if (saved.previous) {
+    logger.log('An earlier attempt has saved the week, finishing it', { planId: saved.previous.id })
+  } else {
+    logger.log('Replaced planned workouts', {
+      deleted: saved.deleted.count,
+      created: saved.created.count,
+      preservedAnchors: anchorWorkoutIds?.length || 0
+    })
+    await processQueuedRemovals(saved.queuedRemovals)
+  }
 
   // Every day of the planned range can have lost or gained a session.
   await refreshStoredFuelingPlans(
@@ -2113,11 +2115,19 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   )
 
   const createdExternalIds = workoutsToCreate.map((w: any) => w?.externalId).filter(Boolean)
-  if (createdExternalIds.length > 0) {
+  if (saved.previous || createdExternalIds.length > 0) {
     const createdWorkouts = await prisma.plannedWorkout.findMany({
       where: {
         userId,
-        externalId: { in: createdExternalIds }
+        ...(saved.previous
+          ? {
+              // Publishing a workout replaces this id and the status.
+              externalId: { startsWith: `ai_gen_${userId}_` },
+              syncStatus: 'LOCAL_ONLY',
+              createdAt: { gte: new Date(payload.requestedAt!) },
+              date: { gte: calendarStart, lte: calendarEnd }
+            }
+          : { externalId: { in: createdExternalIds } })
       },
       select: {
         id: true,
@@ -2139,6 +2149,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   }
 
+  const savedPlan = saved.previous ?? saved.savedPlan
   logger.log('Plan saved', { planId: savedPlan.id })
 
   return buildResult(savedPlan)

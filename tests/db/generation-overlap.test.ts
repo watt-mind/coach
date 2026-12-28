@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { generateStructuredAnalysis } from '../../server/utils/gemini'
+import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../../server/utils/intervals-sync'
 import { runGenerateWeeklyPlan } from '../../trigger/generate-weekly-plan'
 import { runGenerateTrainingBlock } from '../../trigger/generate-training-block'
 
@@ -9,13 +10,19 @@ vi.mock('../../server/utils/gemini', async (original) => ({
   ...(await original<object>()),
   generateStructuredAnalysis: vi.fn()
 }))
+vi.mock('../../server/utils/intervals-sync', async (original) => ({
+  ...(await original<object>()),
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn()
+}))
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: async () => ({ id: 'job' }) }))
 const userId = 'generation-overlap'
 const startDate = new Date('2032-01-05')
 const requestedAt = new Date().toISOString()
 const ai = vi.mocked(generateStructuredAnalysis)
+const upload = vi.mocked(autoUploadPlannedWorkoutToIntervalsIfEnabled)
 beforeEach(async () => {
   ai.mockReset()
+  upload.mockReset()
   await prisma.user.create({
     data: { id: userId, email: userId + '@example.test', timezone: 'UTC' }
   })
@@ -107,3 +114,21 @@ it.each(Object.entries(generate))(
     expect(await calendar()).toEqual(saved)
   }
 )
+
+it('publishes a saved week when the attempt that saved it stopped before', async () => {
+  ai.mockResolvedValue(answer('Saved'))
+  upload.mockRejectedValueOnce(new Error('The worker stopped'))
+  await expect(generate.week()).rejects.toThrow('The worker stopped')
+  const saved = await calendar()
+  upload.mockClear()
+
+  expect(await generate.week()).toMatchObject({ success: true })
+  expect(await calendar()).toEqual(saved)
+  expect(upload.mock.calls.map(([{ id }]) => id).sort()).toEqual(saved.map(({ id }) => id).sort())
+
+  // What is published already is not sent again.
+  await prisma.plannedWorkout.updateMany({ where: { userId }, data: { syncStatus: 'SYNCED' } })
+  upload.mockClear()
+  await generate.week()
+  expect(upload).not.toHaveBeenCalled()
+})

@@ -1,6 +1,7 @@
 import { defineEventHandler, readMultipartFormData, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import crypto from 'crypto'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import {
@@ -337,7 +338,8 @@ export default defineEventHandler(async (event) => {
               select: { id: true }
             })
             return { id, workoutId: null, workout: null }
-          })
+            // Writing a long recording can take more than the default limit.
+          }, USER_LOCK_TRANSACTION)
 
       if (!file) {
         results.duplicates++
