@@ -265,19 +265,23 @@ export default defineEventHandler(async (event) => {
   const enteredTss = tssEdited === false ? workout.tss : sentTss
   // The editor always sends the load it shows. One that was calculated from the old exercises is
   // calculated again; any other is the athlete's own.
+  const rated = storedStructure.loadRating?.tss
   const isCalculatedTss =
     enteredTss === workout.tss &&
-    // The load of a strength session used to be that of its sets, whatever its length.
-    [workout.durationSec, null].some(
-      (sessionDurationSec) =>
-        enteredTss ===
-        computeStructuredWorkoutMetrics(workout.structuredWorkout, {
-          refs,
-          fallbackOrder,
-          workoutType: workout.type,
-          sessionDurationSec
-        }).tss
-    )
+    !storedStructure.isLoadHandSet &&
+    (typeof rated === 'number'
+      ? enteredTss === rated
+      : // The load of a strength session used to be that of its sets, whatever its length.
+        [workout.durationSec, null].some(
+          (sessionDurationSec) =>
+            enteredTss ===
+            computeStructuredWorkoutMetrics(workout.structuredWorkout, {
+              refs,
+              fallbackOrder,
+              workoutType: workout.type,
+              sessionDurationSec
+            }).tss
+        ))
   const tssOverride =
     rawStrengthStructure && enteredTss !== null && !isCalculatedTss ? { tss: enteredTss } : {}
 

@@ -456,6 +456,17 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       expect(saved === undefined ? {} : { tss: saved }).toEqual(expected)
     })
 
+    it('keeps an entered load equal to the old sets-only estimate on a rated session', async () => {
+      stored({
+        type: 'WeightTraining',
+        durationSec: 3600,
+        tss: 3,
+        structuredWorkout: { ...strength, loadRating: { tss: 40 } }
+      })
+      await patch({ blocks: strengthBlocksPayload, durationSec: 2700, tss: 3, tssEdited: false })
+      expect(written().extra).toMatchObject({ tss: 3 })
+    })
+
     it('rejects a load that is no number', async () => {
       stored({ type: 'WeightTraining' })
       await expect(patch({ blocks: strengthBlocksPayload, tss: -5 })).rejects.toMatchObject({
