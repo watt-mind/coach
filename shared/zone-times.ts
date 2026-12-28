@@ -31,12 +31,13 @@ export function calculateZoneSeconds(
   times: unknown,
   values: (number | null | undefined)[],
   zones: Zone[],
-  isReading: (value: number) => boolean = () => true
+  isReading: (value: number) => boolean = () => true,
+  coverage?: number[]
 ): number[] {
   const seconds = new Array<number>(zones.length).fill(0)
   const covered =
     Array.isArray(times) && times.length >= values.length * 0.95 && hasUsableClock(times)
-      ? sampleCoverageSeconds(times as number[])
+      ? (coverage ?? sampleCoverageSeconds(times as number[]))
       : null
 
   values.forEach((value, index) => {
