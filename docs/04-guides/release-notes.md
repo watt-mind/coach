@@ -6,8 +6,15 @@ One file per release, `public/content/releases/v<version>.md`, feeds every place
 - the "What's New" message on the dashboard, which shows the newest file
 - the release notes in the settings
 - the [GitHub release](./deployment.md#github-release)
+- the #changelog room on [Discord](https://discord.gg/dPYkzg49T9)
 
 Add the file in the pull request to `master`, together with the new `version` in `package.json`. The page shows it as soon as that release is live. The texts are part of the server bundle, so a correction needs a release too.
+
+### Discord
+
+After the GitHub release of a new version, the job **Discord changelog** in `deploy.yml` posts the file as one message, with a link to `/changelog`. It cuts notes that are longer than Discord's 4,096 characters. The room's webhook is the repository secret `DISCORD_WEBHOOK_CHANGELOG`; you make a new one in Discord under Edit Channel > Integrations > Webhooks. If the post is missing, look at the job and run it again. It doesn't affect the deployment.
+
+`node scripts/deploy/discord-release.ts v0.5.36 --dry-run` shows the message without posting it.
 
 ## Format
 
