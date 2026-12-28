@@ -3,7 +3,7 @@
   "totalTSS": 0,
   "days": [
     {
-      "date": "{{today}}",
+      "date": "{{today+3}}",
       "dayOfWeek": 1,
       "workoutType": "Rest",
       "title": "Rest & Mobility",

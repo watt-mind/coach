@@ -22,9 +22,9 @@ describe('Flat-File LLM Mocking Engine', () => {
     expect(mockData.readiness_summary.readiness_score).toBe(88)
   })
 
-  it('dates the weekly_plan_generation fixture today', () => {
+  it('dates the weekly_plan_generation fixture three days ahead', () => {
     const { days } = loadFlatFileMock('weekly_plan_generation')
-    expect(days[0].date).toBe(new Date().toISOString().slice(0, 10))
+    expect(days[0].date).toBe(new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10))
   })
 
   it('falls back to default_structured.json when operation fixture is not found', () => {
