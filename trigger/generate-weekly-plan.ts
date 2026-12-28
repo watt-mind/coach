@@ -1783,11 +1783,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
                 weekStartDate: { lte: calendarEnd },
                 weekEndDate: { gte: calendarStart }
               },
-          select: { planJson: true }
+          select: { id: true, planJson: true, totalTSS: true, workoutCount: true }
         })
-        const isNewer = ({ planJson }: { planJson: unknown }) =>
-          ((planJson as { requestedAt?: string } | null)?.requestedAt ?? '') > payload.requestedAt!
-        if (savedPlans.some(isNewer)) return SUPERSEDED_RESULT
+        const requestedAt = ({ planJson }: { planJson: unknown }) =>
+          (planJson as { requestedAt?: string } | null)?.requestedAt ?? ''
+        if (savedPlans.some((plan) => requestedAt(plan) > payload.requestedAt!))
+          return SUPERSEDED_RESULT
+        // Another attempt already committed these sessions. Keep their ids and any later edits.
+        const previous = savedPlans.find((plan) => requestedAt(plan) === payload.requestedAt)
+        if (previous) return { previous }
       }
 
       // The day can have changed while the model answered. What is past by now stays.
@@ -2091,18 +2095,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     totalTSS: weeklyPlan.totalTSS,
     workoutCount: weeklyPlan.workoutCount
   })
+  if (saved.previous && isPreview) return buildResult(saved.previous)
   if (saved.preview) {
     logger.log('Draft week preview saved', { planId: saved.preview.id })
     return buildResult(saved.preview)
   }
-  const { savedPlan, queuedRemovals, deleted, created } = saved
-  logger.log('Replaced planned workouts', {
-    deleted: deleted.count,
-    created: created.count,
-    preservedAnchors: anchorWorkoutIds?.length || 0
-  })
-
-  await processQueuedRemovals(queuedRemovals)
+  if (saved.previous) {
+    logger.log('An earlier attempt has saved the week, finishing it', { planId: saved.previous.id })
+  } else {
+    logger.log('Replaced planned workouts', {
+      deleted: saved.deleted.count,
+      created: saved.created.count,
+      preservedAnchors: anchorWorkoutIds?.length || 0
+    })
+    await processQueuedRemovals(saved.queuedRemovals)
+  }
 
   // Every day of the planned range can have lost or gained a session.
   await refreshStoredFuelingPlans(
@@ -2115,11 +2122,19 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   )
 
   const createdExternalIds = workoutsToCreate.map((w: any) => w?.externalId).filter(Boolean)
-  if (createdExternalIds.length > 0) {
+  if (saved.previous || createdExternalIds.length > 0) {
     const createdWorkouts = await prisma.plannedWorkout.findMany({
       where: {
         userId,
-        externalId: { in: createdExternalIds }
+        ...(saved.previous
+          ? {
+              // Publishing a workout replaces this id and the status.
+              externalId: { startsWith: `ai_gen_${userId}_` },
+              syncStatus: 'LOCAL_ONLY',
+              createdAt: { gte: new Date(payload.requestedAt!) },
+              date: { gte: calendarStart, lte: calendarEnd }
+            }
+          : { externalId: { in: createdExternalIds } })
       },
       select: {
         id: true,
@@ -2141,6 +2156,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   }
 
+  const savedPlan = saved.previous ?? saved.savedPlan
   logger.log('Plan saved', { planId: savedPlan.id })
 
   return buildResult(savedPlan)

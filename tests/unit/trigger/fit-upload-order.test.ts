@@ -44,6 +44,10 @@ vi.mock('../../../server/utils/db', () => {
   }
   return {
     prisma: {
+      $transaction(fn: any) {
+        return fn(this)
+      },
+      $executeRaw: vi.fn(),
       workout: {
         findUnique: async () =>
           db.workout && {

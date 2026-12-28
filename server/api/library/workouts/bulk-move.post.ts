@@ -1,5 +1,5 @@
+import { saveInLibraryFolder } from '../../../utils/library-folder'
 import { getServerSession } from '../../../utils/session'
-import { prisma } from '../../../utils/db'
 import { z } from 'zod/v3'
 import {
   getLibraryAccessContext,
@@ -28,27 +28,12 @@ export default defineEventHandler(async (event) => {
   const { templateIds, folderId, ownerScope } = validation.data
   const ownerUserId = getWritableLibraryOwnerId(context, parseLibraryScope(ownerScope, 'coach'))
 
-  if (folderId) {
-    const folder = await (prisma as any).workoutTemplateFolder.findFirst({
-      where: { id: folderId, userId: ownerUserId }
+  await saveInLibraryFolder('workout', ownerUserId, folderId, (tx) =>
+    tx.workoutTemplate.updateMany({
+      where: { userId: ownerUserId, id: { in: templateIds } },
+      data: { folderId }
     })
-
-    if (!folder) {
-      throw createError({ statusCode: 404, message: 'Folder not found' })
-    }
-  }
-
-  await (prisma as any).workoutTemplate.updateMany({
-    where: {
-      userId: ownerUserId,
-      id: {
-        in: templateIds
-      }
-    },
-    data: {
-      folderId
-    }
-  })
+  )
 
   return { success: true }
 })

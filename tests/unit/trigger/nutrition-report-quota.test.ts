@@ -167,7 +167,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
     })
     expect(txReportUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'report-3' },
+        where: { id: 'report-3', status: 'PROCESSING', updatedAt: expect.any(Date) },
         data: expect.objectContaining({
           status: 'COMPLETED',
           // The start of each calendar day in the athlete's timezone, here as mocked above
@@ -220,7 +220,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
     })
     expect(txReportUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'report-7' },
+        where: { id: 'report-7', status: 'PROCESSING', updatedAt: expect.any(Date) },
         data: expect.objectContaining({
           status: 'COMPLETED',
           // The start of each calendar day in the athlete's timezone, here as mocked above

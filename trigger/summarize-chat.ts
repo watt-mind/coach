@@ -54,10 +54,10 @@ export const summarizeChatTask = task({
     // 0. Fetch Room Data
     const roomData = await prisma.chatRoom.findUnique({
       where: { id: roomId },
-      select: { name: true, metadata: true }
+      select: { name: true, metadata: true, deletedAt: true }
     })
 
-    if (!roomData) {
+    if (!roomData || roomData.deletedAt) {
       logger.error(`Room ${roomId} not found`)
       return { success: false, reason: 'room_not_found' }
     }
@@ -337,9 +337,9 @@ export const summarizeChatTask = task({
 
       const room = await tx.chatRoom.findUnique({
         where: { id: roomId },
-        select: { metadata: true }
+        select: { name: true, metadata: true, deletedAt: true }
       })
-      if (!room) return false
+      if (!room || room.deletedAt) return false
 
       // An edit rewrites a user message and discards everything after it. A retried or resumed turn
       // rewrites its answer.
@@ -365,7 +365,8 @@ export const summarizeChatTask = task({
         nextMetadata.lastSummarizedTokenEstimate = estimatedNewTokens
       }
 
-      if (newTitle) {
+      const title = room.name === roomData.name ? newTitle : null
+      if (title) {
         nextMetadata.titleGeneratedAt = new Date().toISOString()
         if (lastMsg) {
           nextMetadata.titleGeneratedMessageId = lastMsg.id
@@ -376,7 +377,7 @@ export const summarizeChatTask = task({
         where: { id: roomId },
         data: {
           metadata: nextMetadata,
-          name: newTitle || undefined
+          name: title || undefined
         }
       })
       if (memoryCandidates.length > 0) {
@@ -386,7 +387,7 @@ export const summarizeChatTask = task({
           tx
         })
       }
-      return true
+      return { newTitle: title }
     })
 
     if (!written) {
@@ -395,6 +396,6 @@ export const summarizeChatTask = task({
     }
 
     logger.info(`Successfully processed room ${roomId}`)
-    return { success: true, summary, newTitle }
+    return { success: true, summary, newTitle: written.newTitle }
   }
 })

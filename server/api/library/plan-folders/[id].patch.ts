@@ -54,26 +54,16 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (parentId) {
-    const parent = await prisma.trainingPlanFolder.findFirst({
-      where: { id: parentId, userId: ownerUserId }
-    })
-
-    if (!parent) {
-      throw createError({ statusCode: 404, message: 'Target parent folder not found' })
-    }
-  }
-
   const updated = await prisma.$transaction(async (tx) => {
     const model = tx.trainingPlanFolder
-    if (parentId === undefined && beforeId === undefined)
-      return model.update({ where: { id: existing.id }, data: { name } })
     // Moves in one library take turns, so each is checked against the hierarchy it changes.
     // NO KEY leaves inserts that reference the user free.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
     // Another move can have changed it while this one waited.
     const current = await model.findFirst({ where: { id: existing.id, userId: ownerUserId } })
     if (!current) throw createError({ statusCode: 404, message: 'Folder not found' })
+    if (parentId === undefined && beforeId === undefined)
+      return model.update({ where: { id: existing.id }, data: { name } })
     const previousParent = current.parentId
     const nextParentId = parentId === undefined ? previousParent : parentId
     if (parentId) {
@@ -82,6 +72,9 @@ export default defineEventHandler(async (event) => {
         select: { id: true, parentId: true }
       })
 
+      if (!allFolders.some((folder) => folder.id === parentId)) {
+        throw createError({ statusCode: 404, message: 'Target parent folder not found' })
+      }
       if (isFolderDescendant(parentId, id, allFolders)) {
         throw createError({
           statusCode: 400,
