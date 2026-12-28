@@ -26,6 +26,41 @@ export function upcomingFuelingDays(today: Date, offset = 0): Date[] {
   )
 }
 
+/** Groups sorted days, so that those which are read together lie within `FUELING_HORIZON_DAYS`. */
+function splitIntoRanges(days: string[]): string[][] {
+  const ranges: string[][] = []
+  for (const day of days) {
+    const range = ranges.at(-1)
+    const end = range && addDays(new Date(`${range[0]}T00:00:00Z`), FUELING_HORIZON_DAYS)
+    if (end && day < formatDateUTC(end)) range.push(day)
+    else ranges.push([day])
+  }
+  return ranges
+}
+
+/** Plans the days in one pass, or one by one if that fails, so that one day can't stop the others. */
+async function planDays(userId: string, days: string[], action: string) {
+  const dates = days.map((day) => new Date(`${day}T00:00:00Z`))
+  if (dates.length > 1) {
+    try {
+      await metabolicService.calculateFuelingPlansForRange(userId, dates[0]!, dates.at(-1)!, {
+        persist: true,
+        onlyDays: new Set(days)
+      })
+      return
+    } catch (err) {
+      console.error(`[${action}] Failed to refresh the fueling plans together:`, err)
+    }
+  }
+  for (const date of dates) {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+    } catch (err) {
+      console.error(`[${action}] Failed to refresh the fueling plan:`, err)
+    }
+  }
+}
+
 /**
  * Recalculates the stored day targets of the given calendar days after their workouts changed, and
  * of the days before them that carry their carb loading. Only days that have a nutrition row hold
@@ -84,16 +119,8 @@ export async function refreshStoredFuelingPlans(
       rows.filter((row) => row.isManualLock).map((row) => formatDateUTC(row.date))
     )
 
-    for (const day of sorted) {
-      if (!storedDays.has(day) || lockedDays.has(day)) continue
-      try {
-        await metabolicService.calculateFuelingPlanForDate(userId, new Date(`${day}T00:00:00Z`), {
-          persist: true
-        })
-      } catch (err) {
-        console.error(`[${action}] Failed to refresh the fueling plan:`, err)
-      }
-    }
+    const daysToPlan = sorted.filter((day) => storedDays.has(day) && !lockedDays.has(day))
+    for (const range of splitIntoRanges(daysToPlan)) await planDays(userId, range, action)
 
     // The weekly meal plan also covers days without stored targets
     await nutritionPlanService.refreshPlannedDays(
