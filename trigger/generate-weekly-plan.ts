@@ -22,7 +22,12 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker, isMarkedUnavailable } from '../server/utils/start-time-slots'
+import {
+  BOOKED_WORKOUT_FIELDS,
+  createStartTimePicker,
+  isMarkedUnavailable,
+  withNeighbourDays
+} from '../server/utils/start-time-slots'
 import {
   describeInterruptions,
   isIllOrInjured,
@@ -1620,15 +1625,22 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   /** What stays on the calendar keeps its time; the new workouts go around it. */
-  const setStartTimes = (
+  const setStartTimes = async (
+    tx: Prisma.TransactionClient,
     workouts: any[],
     schedule: typeof availability,
     booked: ExistingWorkout[]
   ) => {
+    // A session next to the week can run past midnight.
+    const { gte: dayBefore, lte: dayAfter } = withNeighbourDays(calendarStart, calendarEnd)
+    const neighbours = await tx.plannedWorkout.findMany({
+      where: { userId, date: { in: [dayBefore, dayAfter] } },
+      select: BOOKED_WORKOUT_FIELDS
+    })
     const pickStartTime = createStartTimePicker({
       availability: schedule,
       defaultStartTime: user.defaultWorkoutStartTime,
-      booked,
+      booked: [...neighbours, ...booked],
       timezone
     })
     for (const workout of workouts) {
@@ -1816,7 +1828,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           )
         }
         if (isPreview) {
-          setStartTimes(
+          await setStartTimes(
+            tx,
             allowedWorkouts,
             currentAvailability,
             existingPlannedWorkouts.filter((w) => isAnchored(w) || w.managedBy === 'USER')
@@ -1916,7 +1929,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         ...scope,
         AND: [{ id: { in: current.filter((w) => !races.includes(w)).map((w) => w.id) } }]
       }
-      setStartTimes(
+      await setStartTimes(
+        tx,
         newWorkouts,
         currentAvailability,
         weekWorkouts.filter(

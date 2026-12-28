@@ -25,7 +25,8 @@ import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
-import { findEditedSessionLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
+import { findEditedSessionLoad, hasHandSetMark, markHandSetLoad } from './template-load'
+import { markSkippedBeforeDone, wasSkippedBeforeDone } from './planned-workout-completion'
 import { markImportedLengths, prescribedStepLength } from '../../shared/planned-step-distance'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import { isAbsolutePaceUnit } from '../../shared/pace-units'
@@ -103,8 +104,10 @@ function explicitMeters(structure: unknown, type?: string | null) {
 
 /** Builds the Prisma update payload for a canonical structure write. */
 export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOptions) {
-  // The mark of a library template says nothing about a session, and would change its hash.
-  const canonical = adaptStructuredWorkout(markHandSetLoad(options.structure, false), {
+  // These marks say nothing about a new session; the writers below set those that apply.
+  const unmarked = markHandSetLoad(options.structure, false)
+  if (wasSkippedBeforeDone(unmarked)) delete unmarked.wasSkippedBeforeDone
+  const canonical = adaptStructuredWorkout(unmarked, {
     source: options.source,
     zoneProfileSnapshot: options.zoneProfileSnapshot || createZoneProfileSnapshot({})
   })
@@ -1207,6 +1210,10 @@ export async function writeCanonicalPlannedWorkoutStructure(
         previous?.completionStatus === 'COMPLETED' ||
         previous?.completedWorkouts?.length
       ))
+  // Callers only supply a load that somebody chose.
+  let isHandSet = keepsTotals
+    ? hasHandSetMark(previous?.structuredWorkout)
+    : typeof options.extra?.tss === 'number'
   if (keepsTotals) {
     for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
       data[field] = undefined
@@ -1237,18 +1244,17 @@ export async function writeCanonicalPlannedWorkoutStructure(
       ? previous.tss
       : findEditedSessionLoad(previous, canonical, context, loadMode)
     if (load !== null) data.tss = load
+    isHandSet = keepsRating ? hasHandSetMark(previous.structuredWorkout) : load !== null
     if (keepsRating) {
       const { loadRating } = previous.structuredWorkout as any
       if (loadRating) data.structuredWorkout = { ...canonical, loadRating }
       if (previous.workIntensity) data.workIntensity = previous.workIntensity
     }
   }
-  // An adjustment can supply the load separately from the new steps.
-  if (
-    data.tss === 0 ||
-    (keepsTotals && isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout))
-  ) {
-    data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+  // Only the mark tells it for good: later steps can come to the same load by chance.
+  if (isHandSet) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+  if (wasSkippedBeforeDone(previous?.structuredWorkout)) {
+    data.structuredWorkout = markSkippedBeforeDone(data.structuredWorkout, true)
   }
 
   // A total that came from the replaced structure must not outlive it. A distance that was

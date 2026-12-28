@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
@@ -8,7 +9,11 @@ import {
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
-import { assertNotOnFutureDay } from '../../../utils/planned-workout-completion'
+import {
+  assertNotOnFutureDay,
+  markSkippedBeforeDone,
+  wasSkippedBeforeDone
+} from '../../../utils/planned-workout-completion'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
@@ -71,7 +76,8 @@ defineRouteMeta({
       },
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout not found' }
+      404: { description: 'Workout not found' },
+      409: { description: 'Changed in the meantime, such as completed by an activity' }
     }
   }
 })
@@ -149,11 +155,30 @@ export default defineEventHandler(async (event) => {
       }
     } else {
       const timezone = await getUserTimezone(userId)
+      const changes: Prisma.PlannedWorkoutUpdateInput = {
+        completed: true,
+        completedManually: true,
+        completionStatus: 'COMPLETED'
+      }
       updatedPlannedWorkout = await plannedWorkoutRepository.update(
         plannedWorkoutId,
         userId,
-        { completed: true, completedManually: true, completionStatus: 'COMPLETED' },
-        (current) => assertNotOnFutureDay(current, timezone)
+        changes,
+        (current) => {
+          assertNotOnFutureDay(current, timezone)
+          if (current.completedWorkouts.length > 0) {
+            throw createError({
+              statusCode: 409,
+              message: 'This workout was changed after you opened it. Reload it before you save.'
+            })
+          }
+          // A repeated request leaves what the first one has noted.
+          if (current.completed) return
+          const wasSkipped = current.completionStatus === 'SKIPPED'
+          if (wasSkipped !== wasSkippedBeforeDone(current.structuredWorkout)) {
+            changes.structuredWorkout = markSkippedBeforeDone(current.structuredWorkout, wasSkipped)
+          }
+        }
       )
     }
 

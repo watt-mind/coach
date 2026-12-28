@@ -45,7 +45,7 @@ function copyStructure(workout: any, sportSettings: any) {
   return {
     ...data,
     tss: load,
-    ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+    structuredWorkout: markHandSetLoad(data.structuredWorkout, true)
   }
 }
 

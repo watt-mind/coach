@@ -41,12 +41,15 @@ import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import type { CurrentSession } from './repositories/plannedWorkoutRepository'
 import { availabilityRepository } from './repositories/availabilityRepository'
 import { findStartTime } from './start-time-slots'
+import { hasHandSetMark } from './template-load'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const UNDO_MS = DAY_MS
 /** Longer than it takes to make every change, with a slow Intervals.icu. */
 const ACCEPT_LIMIT_MS = 15 * 60 * 1000
+/** Longer than a single change takes: an undo notes each one that it has taken back. */
+const UNDO_LIMIT_MS = 5 * 60 * 1000
 /** After an answer the same kind of proposal waits this long. */
 const COOLDOWN_DAYS = 7
 /** After accepted days off, since the athlete may still be ill when they are over. */
@@ -241,7 +244,14 @@ type CurrentWorkout = Pick<
   | 'lastStructureEditSource'
   | 'completed'
   | 'completionStatus'
+  | 'structuredWorkout'
 > & { completedWorkouts: { id: string }[] }
+
+/** Whether the session is skipped or done, also by a recording that was only just matched. */
+const isSettled = (workout: Omit<CurrentWorkout, 'id'>) =>
+  workout.completed ||
+  workout.completionStatus === 'SKIPPED' ||
+  workout.completedWorkouts.length > 0
 
 function matchesLoad(change: PlanChange, workout: Pick<PlannedWorkout, 'durationSec' | 'tss'>) {
   return (
@@ -254,8 +264,7 @@ function matchesLoad(change: PlanChange, workout: Pick<PlannedWorkout, 'duration
 function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: string) {
   return changes.every((change) => {
     const workout = workouts.find(({ id }) => id === change.workoutId)
-    if (!workout || workout.completed || workout.completedWorkouts.length > 0) return false
-    if (workout.completionStatus === 'SKIPPED') return false
+    if (!workout || isSettled(workout)) return false
     if (formatDateUTC(workout.date) !== change.date) return false
     // A session to shorten gets its suggestion from the load it has now.
     if (
@@ -280,6 +289,7 @@ const findWorkouts = (userId: string, changes: PlanChange[]) =>
       tss: true,
       structureHash: true,
       lastStructureEditSource: true,
+      structuredWorkout: true,
       completed: true,
       completionStatus: true,
       completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
@@ -311,13 +321,25 @@ const shortenedIds = (changes: PlanChange[]) =>
 const shortenedOf = ({ before }: Pick<PlanProposal, 'before'>) =>
   (before ?? []) as unknown as ShortenedSession[]
 
+/** Whether the load is another one than was calculated for the generated steps. */
+function hasEnteredLoad({
+  tss,
+  structuredWorkout
+}: Pick<PlannedWorkout, 'tss' | 'structuredWorkout'>) {
+  const rated = (structuredWorkout as any)?.loadRating?.tss
+  return (
+    hasHandSetMark(structuredWorkout) ||
+    (typeof rated === 'number' && (rated || null) !== (tss || null))
+  )
+}
+
 /** Whether nobody has done or changed the session since the accepted change was made. */
 function isAsAccepted(
   change: PlanChange,
-  workout: Omit<CurrentWorkout, 'id' | 'completedWorkouts'>,
+  workout: Omit<CurrentWorkout, 'id'>,
   shortened: ShortenedSession[]
 ) {
-  if (workout.completed) return false
+  if (workout.completed || workout.completedWorkouts.length > 0) return false
   const date = formatDateUTC(workout.date)
   if (change.action === 'MOVE') {
     if (change.startTime !== undefined && workout.startTime !== change.startTime) return false
@@ -329,7 +351,9 @@ function isAsAccepted(
   if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
   if (!session?.after) return true
   // Steps that were only generated since, with their own load, are not an edit.
-  if (!session.structuredWorkout && workout.lastStructureEditSource === 'AI') return true
+  if (!session.structuredWorkout && workout.lastStructureEditSource === 'AI') {
+    return !hasEnteredLoad(workout)
+  }
   return workout.tss === session.after.tss && workout.structureHash === session.after.structureHash
 }
 
@@ -341,8 +365,7 @@ function undoableChanges(
 ) {
   return changes.filter((change) => {
     const workout = workouts.find(({ id }) => id === change.workoutId)
-    if (!workout || workout.completedWorkouts.length > 0) return false
-    return isAsAccepted(change, workout, shortened)
+    return Boolean(workout) && isAsAccepted(change, workout!, shortened)
   })
 }
 
@@ -406,12 +429,13 @@ async function replaceProposal({ id, userId, kind }: PlanProposal, changes: Plan
 /**
  * An accepted proposal has no `answeredAt` while its changes are still being made: an undo at the
  * same time would leave the plan half changed. After a while the server must have stopped midway,
- * and undoing is the way out.
+ * and undoing is the way out. So is undoing again after an undo that stopped midway.
  */
 function canUndo({ status, answeredAt, updatedAt }: PlanProposal) {
-  if (status !== 'ACCEPTED') return false
-  if (!answeredAt && updatedAt.getTime() > Date.now() - ACCEPT_LIMIT_MS) return false
-  return (answeredAt ?? updatedAt).getTime() > Date.now() - UNDO_MS
+  if (status !== 'ACCEPTED' && status !== 'UNDOING') return false
+  const limit = status === 'UNDOING' ? UNDO_LIMIT_MS : answeredAt ? 0 : ACCEPT_LIMIT_MS
+  if (limit && updatedAt.getTime() > Date.now() - limit) return false
+  return (limit ? updatedAt : answeredAt!).getTime() > Date.now() - UNDO_MS
 }
 
 interface CurrentPlanProposal {
@@ -449,7 +473,7 @@ export async function getCurrentPlanProposal(
   return {
     id: proposal.id,
     kind: proposal.kind as PlanProposalKind,
-    status: proposal.status as 'OPEN' | 'ACCEPTED',
+    status: proposal.status === 'OPEN' ? 'OPEN' : 'ACCEPTED',
     changes
   }
 }
@@ -518,16 +542,21 @@ async function setSkipped(
   { workoutId, date, fromSec, fromTss }: PlanChange,
   skipped: boolean
 ) {
-  const { count } = await prisma.plannedWorkout.updateMany({
-    where: {
-      id: workoutId,
-      userId,
-      date: new Date(date),
-      completed: { not: true },
-      ...(skipped && { durationSec: fromSec, tss: fromTss })
-    },
-    data: { completionStatus: skipped ? 'SKIPPED' : 'PENDING' }
-  })
+  const { count } = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
+    return await tx.plannedWorkout.updateMany({
+      where: {
+        id: workoutId,
+        userId,
+        date: new Date(date),
+        completed: { not: true },
+        completionStatus: skipped ? { not: 'SKIPPED' } : 'SKIPPED',
+        completedWorkouts: { none: { isDuplicate: false } },
+        ...(skipped && { durationSec: fromSec, tss: fromTss })
+      },
+      data: { completionStatus: skipped ? 'SKIPPED' : 'PENDING' }
+    })
+  }, USER_LOCK_TRANSACTION)
   if (count === 0) throw new OutdatedProposal()
   if (!skipped) await resumeHeldPublications(userId, [workoutId])
 }
@@ -541,10 +570,12 @@ class OutdatedProposal extends Error {
   }
 }
 
-async function applyChange(userId: string, change: PlanChange) {
-  const assertCurrent = (current: Pick<PlannedWorkout, 'date' | 'durationSec' | 'tss'>) => {
-    if (formatDateUTC(current.date) !== change.date || !matchesLoad(change, current))
-      throw new OutdatedProposal()
+type OnSaved = (saved: PlannedWorkout, tx: Prisma.TransactionClient) => Promise<void>
+
+async function applyChange(userId: string, change: PlanChange, onSaved?: OnSaved) {
+  const assertCurrent = (current: CurrentSession) => {
+    const isSame = formatDateUTC(current.date) === change.date && matchesLoad(change, current)
+    if (!isSame || isSettled(current)) throw new OutdatedProposal()
   }
   if (change.action === 'SKIP') return setSkipped(userId, change, true)
   if (change.action === 'MOVE') {
@@ -565,7 +596,7 @@ async function applyChange(userId: string, change: PlanChange) {
       durationSec: change.toSec,
       ...(change.toTss !== null && { tss: change.toTss })
     },
-    { ...KEEP_LOCAL, assertCurrent }
+    { ...KEEP_LOCAL, assertCurrent, isLoadEntered: false, onSaved }
   )
 }
 
@@ -591,38 +622,43 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
   const fromSec = before?.durationSec ?? change.fromSec
   const fromTss = before?.tss === undefined ? change.fromTss : before.tss
   // A session whose content the athlete changed since stays theirs, so that the plan keeps it.
-  const restoreOwner = async () => {
+  const restoreOwner = async (tx: Prisma.TransactionClient) => {
     if (!before) return
     const { managedBy, title, description, type, fuelingStrategy, startTime } = before
-    await prisma.plannedWorkout.updateMany({
+    await tx.plannedWorkout.updateMany({
       where: { id: workoutId, userId, title, description, type, fuelingStrategy, startTime },
       data: { managedBy }
     })
   }
   if (before?.structuredWorkout) {
-    // A generation that still runs would write over the steps.
-    await supersedeActiveStructureGenerationRuns(workoutId)
-    // Stretching the shortened steps again would leave them a second off.
-    const { count } = await prisma.plannedWorkout.updateMany({
-      where: {
-        id: workoutId,
-        userId,
-        date: new Date(change.date),
-        durationSec: change.toSec,
-        completed: { not: true },
-        ...before.after
-      },
-      data: {
-        ...buildStructureEditFields(before.structuredWorkout, 'USER'),
-        structureRevision: { increment: 1 },
-        generationRevision: { increment: 1 },
-        distanceMeters: before.distanceMeters,
-        durationSec: fromSec,
-        tss: fromTss
-      }
-    })
-    if (count === 0) throw new OutdatedProposal()
-    await restoreOwner()
+    const { structuredWorkout, distanceMeters, after } = before
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      // A generation that still runs would write over the steps.
+      await supersedeActiveStructureGenerationRuns(workoutId, tx)
+      // Stretching the shortened steps again would leave them a second off.
+      const { count } = await tx.plannedWorkout.updateMany({
+        where: {
+          id: workoutId,
+          userId,
+          date: new Date(change.date),
+          durationSec: change.toSec,
+          completed: { not: true },
+          completedWorkouts: { none: { isDuplicate: false } },
+          ...after
+        },
+        data: {
+          ...buildStructureEditFields(structuredWorkout, 'USER'),
+          structureRevision: { increment: 1 },
+          generationRevision: { increment: 1 },
+          distanceMeters,
+          durationSec: fromSec,
+          tss: fromTss
+        }
+      })
+      if (count === 0) throw new OutdatedProposal()
+      await restoreOwner(tx)
+    }, USER_LOCK_TRANSACTION)
     // Updates Intervals.icu and the nutrition targets.
     return updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL)
   }
@@ -630,10 +666,14 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
     userId,
     workoutId,
     { durationSec: fromSec, tss: fromTss },
-    { ...KEEP_LOCAL, assertCurrent }
+    {
+      ...KEEP_LOCAL,
+      assertCurrent,
+      isLoadEntered: false,
+      // The edit made the session the athlete's own, which the plan then no longer touches.
+      onSaved: (_saved, tx) => restoreOwner(tx)
+    }
   )
-  // The edit made the session the athlete's own, which the plan then no longer touches.
-  await restoreOwner()
 }
 
 const STALE = {
@@ -644,7 +684,12 @@ const STALE = {
 /** Only one answer wins, also with two devices or a double tap. */
 async function claim(proposal: PlanProposal, status: string, answeredAt: Date | null = new Date()) {
   const { count } = await prisma.planProposal.updateMany({
-    where: { id: proposal.id, status: proposal.status },
+    where: {
+      id: proposal.id,
+      status: proposal.status,
+      // Going on with an undo keeps the status, so only this tells that nobody else has.
+      ...(proposal.status === status && { updatedAt: proposal.updatedAt })
+    },
     data: { status, answeredAt }
   })
   if (count === 0) throw createError(STALE)
@@ -727,18 +772,30 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
       }
     })
 
+  let shortened: ShortenedSession[] = before
+  // Saved together with the change itself, so that a later edit never counts as its result.
+  const noteResult: OnSaved = async ({ id, tss, structureHash }, tx) => {
+    shortened = shortened.map((session) =>
+      session.id === id ? { ...session, after: { tss, structureHash } } : session
+    )
+    await tx.planProposal.update({
+      where: { id: proposal.id },
+      data: { before: shortened as unknown as Prisma.InputJsonValue }
+    })
+  }
+
   await claim(proposal, 'ACCEPTED', null)
   try {
     await save(before)
     await runChanges(
       userId,
       changes,
-      (change) => applyChange(userId, change),
+      (change) => applyChange(userId, change, noteResult),
       // Not over what the athlete has changed in the meantime.
       async (change) => {
         const workouts = await findWorkouts(userId, [change])
-        if (undoableChanges([change], workouts, before).length) {
-          await undoChange(userId, change, before)
+        if (undoableChanges([change], workouts, shortened).length) {
+          await undoChange(userId, change, shortened)
         }
       }
     )
@@ -750,27 +807,50 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     )
     throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
-  const after = await prisma.plannedWorkout.findMany({
-    where,
-    select: { id: true, tss: true, structureHash: true }
-  })
-  await save(
-    before.map((session) => ({ ...session, after: after.find((w) => w.id === session.id) })),
-    new Date()
+  await save(shortened, new Date())
+}
+
+/**
+ * What an undo that stopped midway may have left out for the sessions it had already taken back:
+ * their plan was saved, but not yet sent to Intervals.icu or used for the nutrition targets.
+ */
+async function finishInterrupted(userId: string, changes: PlanChange[]) {
+  const skipped = changes.filter(({ action }) => action === 'SKIP')
+  await resumeHeldPublications(
+    userId,
+    skipped.map(({ workoutId }) => workoutId)
   )
+  if (skipped.length) {
+    const dates = skipped.map(({ date }) => new Date(date))
+    await refreshStoredFuelingPlans(userId, dates, 'PlanProposal')
+  }
+  for (const { action, workoutId } of changes) {
+    if (action === 'SKIP') continue
+    await updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL).catch((error) =>
+      console.error('[PlanProposal] Could not publish a session again:', error)
+    )
+  }
 }
 
 async function undoProposal(userId: string, proposal: PlanProposal) {
   const all = changesOf(proposal)
   const shortened = shortenedOf(proposal)
   const changes = undoableChanges(all, await findWorkouts(userId, all), shortened)
-  if (!canUndo(proposal) || !changes.length) throw createError(STALE)
-  await claim(proposal, 'UNDONE')
+  const isInterrupted = proposal.status === 'UNDOING'
+  if (!canUndo(proposal) || (!changes.length && !isInterrupted)) throw createError(STALE)
+  await claim(proposal, 'UNDOING', proposal.answeredAt)
+  const undoing = { ...proposal, status: 'UNDOING' }
   try {
     await runChanges(
       userId,
       changes,
-      (change) => undoChange(userId, change, shortened),
+      async (change) => {
+        await undoChange(userId, change, shortened)
+        await prisma.planProposal.updateMany({
+          where: { id: proposal.id, status: 'UNDOING' },
+          data: { updatedAt: new Date() }
+        })
+      },
       async (change) => {
         const workouts = await findWorkouts(userId, [change])
         // Any day: a session can go back onto one that is over.
@@ -778,9 +858,17 @@ async function undoProposal(userId: string, proposal: PlanProposal) {
       }
     )
   } catch (error) {
-    await claim({ ...proposal, status: 'UNDONE' }, 'ACCEPTED', proposal.answeredAt)
+    // What an earlier try has taken back stays so, and the rest can still follow.
+    await claim(undoing, 'ACCEPTED', isInterrupted ? new Date() : proposal.answeredAt)
     throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
+  if (isInterrupted) {
+    await finishInterrupted(
+      userId,
+      all.filter((change) => !changes.includes(change))
+    )
+  }
+  await claim(undoing, 'UNDONE')
 }
 
 export async function answerPlanProposal(

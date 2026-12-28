@@ -4,6 +4,11 @@ import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { prisma } from '../../../utils/db'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import {
+  markSkippedBeforeDone,
+  wasSkippedBeforeDone
+} from '../../../utils/planned-workout-completion'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -34,15 +39,31 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) throw createError({ statusCode: 400, message: 'Planned workout ID is required' })
 
-  const reopened = await prisma.plannedWorkout.updateMany({
-    where: {
+  const reopened = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
+    const where = {
       id,
       userId: user.id,
       completed: true,
       completedWorkouts: { none: { isDuplicate: false } }
-    },
-    data: { completed: false, completedManually: null, completionStatus: 'PENDING' }
-  })
+    }
+    const current = await tx.plannedWorkout.findFirst({
+      where,
+      select: { structuredWorkout: true }
+    })
+    const wasSkipped = wasSkippedBeforeDone(current?.structuredWorkout)
+    return await tx.plannedWorkout.updateMany({
+      where,
+      data: {
+        completed: false,
+        completedManually: null,
+        completionStatus: wasSkipped ? 'SKIPPED' : 'PENDING',
+        ...(wasSkipped && {
+          structuredWorkout: markSkippedBeforeDone(current?.structuredWorkout, false)
+        })
+      }
+    })
+  }, USER_LOCK_TRANSACTION)
 
   const plannedWorkout = await plannedWorkoutRepository.getById(id, user.id)
   if (!plannedWorkout) {

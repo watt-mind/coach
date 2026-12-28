@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { recordConnection } from '../../server/utils/activity-source-status'
 import { prisma } from '../../server/utils/db'
 import { answerPlanProposal, getCurrentPlanProposal } from '../../server/utils/plan-proposals'
+import { updatePlannedWorkoutForUser } from '../../server/utils/planned-workout-service'
 import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
 import { planProposalsCron } from '../../trigger/plan-proposals'
 
@@ -373,6 +374,92 @@ describe('plan proposals (CW-1384)', () => {
     expect(await workouts(userId)).toMatchObject([
       { durationSec: 5400, tss: 90, managedBy: 'COACH_WATTS' }
     ])
+  })
+
+  it('does not undo over a load entered after steps were generated', async () => {
+    const userId = await athlete('entered-load')
+    const session = await planned(userId, '2026-06-13', { structuredWorkout: undefined })
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    await prisma.plannedWorkout.update({
+      where: { id: session.id },
+      data: {
+        structuredWorkout: { ...steps, loadRating: { tss: 51 } },
+        tss: 51,
+        lastStructureEditSource: 'AI'
+      }
+    })
+    expect(await current(userId)).not.toBeNull()
+    await updatePlannedWorkoutForUser(userId, session.id, { tss: 80 }, { publishLocal: false })
+
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+    expect(await workouts(userId)).toMatchObject([{ tss: 80, managedBy: 'USER' }])
+  })
+
+  it('does not undo steps edited while the other changes were made', async () => {
+    const userId = await athlete('edited-while-accepting')
+    const first = await planned(userId, '2026-06-13')
+    const second = await planned(userId, '2026-06-14')
+    await sick(userId)
+    await tick()
+    const update = plannedWorkoutRepository.update
+    vi.spyOn(plannedWorkoutRepository, 'update').mockImplementation(async (id, ...args) => {
+      if (id === second.id) {
+        await prisma.plannedWorkout.update({
+          where: { id: first.id },
+          data: { structureHash: 'edited' }
+        })
+      }
+      return update(id, ...args)
+    })
+    await answer(userId, 'accept')
+    vi.restoreAllMocks()
+
+    await answer(userId, 'undo')
+    expect((await workouts(userId)).map(({ durationSec }) => durationSec)).toEqual([3300, 5400])
+  })
+
+  it('finishes an undo that stopped midway when Undo is pressed again', async () => {
+    const userId = await athlete('interrupted-undo')
+    for (const date of ['2026-06-10', '2026-06-11', '2026-06-13', '2026-06-14']) {
+      await planned(userId, date)
+    }
+    const before = await workouts(userId)
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    const { id: accepted, answeredAt } = await prisma.planProposal.findFirstOrThrow({
+      where: { userId }
+    })
+    // As the server left it when it stopped after the first of the changes.
+    await prisma.plannedWorkout.updateMany({
+      where: { userId, date: day('2026-06-10') },
+      data: { completionStatus: 'PENDING' }
+    })
+    await prisma.planProposal.update({ where: { id: accepted }, data: { status: 'UNDOING' } })
+
+    // It may still be running.
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+
+    vi.setSystemTime(Date.now() + 6 * 60 * 1000)
+    const offered = await current(userId)
+    expect(offered).toMatchObject({ id: accepted, status: 'ACCEPTED' })
+    expect(offered!.changes.map(({ date }) => date).sort()).toEqual([
+      '2026-06-11',
+      '2026-06-13',
+      '2026-06-14'
+    ])
+    const results = await Promise.allSettled([answer(userId, 'undo'), answer(userId, 'undo')])
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(await workouts(userId)).toEqual(before)
+    const { status, answeredAt: undoneAt } = await prisma.planProposal.findUniqueOrThrow({
+      where: { id: accepted }
+    })
+    expect(status).toBe('UNDONE')
+    expect(undoneAt!.getTime()).toBeGreaterThan(answeredAt!.getTime())
   })
 
   it('keeps an accepted change undoable for its day', async () => {

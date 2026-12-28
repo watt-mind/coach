@@ -17,6 +17,7 @@ interface Slot extends Interval {
 }
 
 const DAY_MINUTES = 24 * 60
+const DAY_MS = DAY_MINUTES * 60 * 1000
 const ROUND_MINUTES = 5
 
 /** When a session of that time of day can start, and when it does without a slot in between. */
@@ -71,6 +72,12 @@ function slotIntervals(slots: unknown): Slot[] {
     })
     .sort((a, b) => a.start - b.start)
 }
+
+/** The days from `first` to `last` and the ones next to them, whose sessions can run past midnight. */
+export const withNeighbourDays = (first: Date, last: Date) => ({
+  gte: new Date(first.getTime() - DAY_MS),
+  lte: new Date(last.getTime() + DAY_MS)
+})
 
 /** Without slots and a default time, workouts get no start time. */
 export function hasStartTimes(
@@ -234,7 +241,7 @@ function slotsAtTimeOfDay(
 export function createStartTimePicker(options: {
   availability: DayAvailability[]
   defaultStartTime: string | null | undefined
-  /** Workouts already on those days. */
+  /** Workouts already on those days and the ones next to them. */
   booked?: BookedWorkout[]
   /** The athlete's timezone. */
   timezone: string
@@ -244,16 +251,17 @@ export function createStartTimePicker(options: {
   const today = formatUserDate(now, options.timezone)
   const minutesNow = toMinutes(formatUserDate(now, options.timezone, 'HH:mm'))!
   const earliestToday = Math.ceil(minutesNow / ROUND_MINUTES) * ROUND_MINUTES
-  const booked = new Map<string, Interval[]>()
+  // In minutes since 1970, because a session can run past midnight.
+  const booked: Interval[] = []
+  const dayStart = (date: Date) => Math.floor(date.getTime() / DAY_MS) * DAY_MINUTES
 
   const book = (workout: BookedWorkout) => {
     const { date, startTime, durationSec } = workout
     const start = toMinutes(startTime)
     // Notes and skipped sessions take no time.
     if (start === null || isPlannedNote(workout) || workout.completionStatus === 'SKIPPED') return
-    const day = date.toISOString().slice(0, 10)
-    const end = start + Math.max(1, Math.ceil((durationSec || 0) / 60))
-    booked.set(day, [...(booked.get(day) ?? []), { start, end }])
+    const from = dayStart(date) + start
+    booked.push({ start: from, end: from + Math.max(1, Math.ceil((durationSec || 0) / 60)) })
   }
   options.booked?.forEach(book)
 
@@ -274,7 +282,10 @@ export function createStartTimePicker(options: {
       const minutes = Math.max(1, Math.ceil((durationSec || 0) / 60))
       const day = date.toISOString().slice(0, 10)
       const earliest = day === today ? earliestToday : 0
-      const taken = [...(booked.get(day) ?? [])]
+      // Also what still runs from the day before, and what the session could run into on the next.
+      const taken = booked
+        .map(({ start, end }) => ({ start: start - dayStart(date), end: end - dayStart(date) }))
+        .filter(({ start, end }) => end > 0 && start < DAY_MINUTES + minutes)
       if (earliest > 0) taken.push({ start: 0, end: earliest })
       const timeOfDay = TIMES_OF_DAY[requestedTimeOfDay ?? '']
       const candidates = timeOfDay
@@ -299,7 +310,9 @@ export function createStartTimePicker(options: {
       if (earliest > 0) {
         const start = toMinutes(startTime)
         // The athlete's own default time stays, as on the other days, unless it was moved.
-        const isOwnTime = start !== earliest && start === toMinutes(options.defaultStartTime)
+        const isOwnTime =
+          (start !== earliest || candidates.length === 0) &&
+          start === toMinutes(options.defaultStartTime)
         const isTooLate = !isOwnTime && start !== null && start + minutes > DAY_MINUTES
         if (start !== null && (start < earliest || isTooLate)) startTime = null
       }
@@ -359,6 +372,43 @@ export function findStartTime(
   return toTime(usual ?? possible[0]!.start)
 }
 
+/**
+ * Picks start times for new workouts between `first` and `last`, around what is on the calendar and
+ * `booked`. With the transaction that saves them as `client`, after `lockUser`, two requests cannot
+ * pick the same time.
+ */
+export async function loadStartTimePicker(options: {
+  userId: string
+  first: Date
+  last: Date
+  defaultStartTime: string | null | undefined
+  booked?: BookedWorkout[]
+  client?: Prisma.TransactionClient
+  now?: Date
+}) {
+  const { userId, first, last, defaultStartTime, booked = [], client = prisma, now } = options
+  const timezone = await getUserTimezone(userId)
+  const availability =
+    first.getTime() === last.getTime()
+      ? [await availabilityRepository.getForDay(userId, first.getUTCDay(), client)].flatMap(
+          (day) => day ?? []
+        )
+      : await availabilityRepository.getFullSchedule(userId, client)
+  const onCalendar = hasStartTimes(availability, defaultStartTime)
+    ? await client.plannedWorkout.findMany({
+        where: { userId, date: withNeighbourDays(first, last) },
+        select: BOOKED_WORKOUT_FIELDS
+      })
+    : []
+  return createStartTimePicker({
+    availability,
+    defaultStartTime,
+    booked: [...onCalendar, ...booked],
+    timezone,
+    now
+  })
+}
+
 /** The start time of a single new workout, around those already on its day. */
 export async function pickStartTimeForDay(options: {
   userId: string
@@ -366,24 +416,10 @@ export async function pickStartTimeForDay(options: {
   type: string | null | undefined
   durationSec: number | null | undefined
   defaultStartTime: string | null | undefined
+  client?: Prisma.TransactionClient
   now?: Date
 }): Promise<string | null> {
-  const { userId, date, type, durationSec, defaultStartTime, now } = options
-  const timezone = await getUserTimezone(userId)
-  const day = await availabilityRepository.getForDay(userId, date.getUTCDay())
-  const availability = day ? [day] : []
-  const booked = hasStartTimes(availability, defaultStartTime)
-    ? await prisma.plannedWorkout.findMany({
-        where: { userId, date },
-        select: BOOKED_WORKOUT_FIELDS
-      })
-    : []
-  const pickStartTime = createStartTimePicker({
-    availability,
-    defaultStartTime,
-    booked,
-    timezone,
-    now
-  })
+  const { date, type, durationSec, ...rest } = options
+  const pickStartTime = await loadStartTimePicker({ ...rest, first: date, last: date })
   return pickStartTime(date, type, durationSec)
 }

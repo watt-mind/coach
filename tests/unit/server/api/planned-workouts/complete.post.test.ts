@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 
 const { tx, publish, stored } = vi.hoisted(() => ({
-  stored: { date: new Date('2026-12-10') },
+  stored: { date: new Date('2026-12-10') } as Record<string, any>,
   tx: {
     $queryRaw: vi.fn(),
     workout: {
@@ -18,6 +18,7 @@ const { tx, publish, stored } = vi.hoisted(() => ({
   publish: vi.fn()
 }))
 
+let saved: any
 vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', async (event: any) => event.body)
@@ -41,7 +42,8 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
   plannedWorkoutRepository: {
     getById: vi.fn(async () => ({ id: 'new', date: new Date('2026-12-10') })),
     update: vi.fn(async (_id: string, _userId: string, _data: object, check?: any) => {
-      await check?.({ date: stored.date, startTime: null })
+      await check?.({ startTime: null, completedWorkouts: [], ...stored })
+      saved = _data
       return { id: 'new', completed: true, date: stored.date }
     })
   }
@@ -104,6 +106,40 @@ describe('POST /api/planned-workouts/:id/complete', () => {
         await expect(markDone('2026-12-10T12:00:00Z')).rejects.toMatchObject({ statusCode: 400 })
       } finally {
         stored.date = new Date('2026-12-10')
+      }
+    })
+
+    it('refuses a workout that a recording has completed meanwhile', async () => {
+      stored.completedWorkouts = [{ id: 'recording' }]
+      try {
+        await expect(markDone('2026-12-10T12:00:00Z')).rejects.toMatchObject({ statusCode: 409 })
+      } finally {
+        delete stored.completedWorkouts
+      }
+    })
+
+    it.each([
+      [{ steps: [1] }, { steps: [1], wasSkippedBeforeDone: true }],
+      [null, { wasSkippedBeforeDone: true }]
+    ])('notes that the workout with the structure %j was skipped', async (structure, noted) => {
+      Object.assign(stored, { completionStatus: 'SKIPPED', structuredWorkout: structure })
+      try {
+        await markDone('2026-12-10T12:00:00Z')
+        expect(saved).toMatchObject({ completed: true, structuredWorkout: noted })
+        // A repeated request changes nothing about it.
+        Object.assign(stored, {
+          completed: true,
+          completionStatus: 'COMPLETED',
+          structuredWorkout: noted
+        })
+        await markDone('2026-12-10T12:00:00Z')
+        expect(saved).not.toHaveProperty('structuredWorkout')
+      } finally {
+        Object.assign(stored, {
+          completed: false,
+          completionStatus: 'PENDING',
+          structuredWorkout: null
+        })
       }
     })
 

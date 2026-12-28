@@ -71,12 +71,14 @@ import {
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 import {
+  hasHandSetMark,
   isHandSetLoad,
   isZeroLoadHandSet,
   legacySessionLoad,
   markHandSetLoad
 } from './template-load'
 import { workoutValueError } from './workout-values'
+import { loadStartTimePicker, pickStartTimeForDay } from './start-time-slots'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
@@ -260,11 +262,8 @@ export async function preparePlannedWorkoutForUser(
   if (Number.isNaN(forcedDate.getTime())) {
     throw createError({ statusCode: 400, message: 'Invalid date' })
   }
-  const startTime = resolveNewWorkoutStartTime(
-    body.startTime,
-    body.type,
-    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
-  )
+  const defaultStartTime = body.startTime ? null : await getDefaultWorkoutStartTime(userId)
+  const startTime = resolveNewWorkoutStartTime(body.startTime, body.type, defaultStartTime)
   const structureWrite = await buildNewStructureWrite(userId, body)
   // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
   // of a library session is calculated again with the athlete's thresholds.
@@ -274,13 +273,11 @@ export async function preparePlannedWorkoutForUser(
       (await isHandSetLibraryLoad(userId, body)))
   ) {
     structureWrite.data.tss = body.tss
-    // Only the mark tells that a zero was chosen, when the steps are edited later.
-    if (body.tss === 0) {
-      structureWrite.data.structuredWorkout = markHandSetLoad(
-        structureWrite.data.structuredWorkout,
-        true
-      )
-    }
+    // Only the mark tells that the load was chosen, when the steps are edited later.
+    structureWrite.data.structuredWorkout = markHandSetLoad(
+      structureWrite.data.structuredWorkout,
+      true
+    )
   }
   const distanceMeters = structureWrite?.data.distanceMeters ?? body.distanceMeters
   body = {
@@ -315,7 +312,9 @@ export async function preparePlannedWorkoutForUser(
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
     rawJson: {}
   } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
-  return { data, publish }
+  // Picked together with the creation, around what is on the calendar then.
+  const picksStartTime = !body.startTime && body.type !== 'Rest' && !isPlannedNote(data)
+  return { data, publish, picksStartTime, defaultStartTime }
 }
 
 /** The workout that an earlier, repeated request has saved under one of the ids. */
@@ -403,8 +402,9 @@ export async function schedulePreparedPlannedWorkouts(
   prepared: Array<Awaited<ReturnType<typeof preparePlannedWorkoutForUser>>>,
   { replaceFrom, scheduleId }: { replaceFrom?: Date; scheduleId?: string } = {}
 ) {
-  const rows = prepared.map(({ data, publish }, index) => ({
+  const rows = prepared.map(({ data, publish, picksStartTime }, index) => ({
     publish,
+    picksStartTime,
     data: { id: scheduleId ? scheduledWorkoutId(scheduleId, index) : randomUUID(), ...data }
   }))
   const createdCount = rows.filter((row) => !isPlannedNote(row.data)).length
@@ -440,6 +440,21 @@ export async function schedulePreparedPlannedWorkouts(
         queued += removal.queued
       }
 
+      const open = rows.filter((row) => row.picksStartTime)
+      if (open.length > 0) {
+        const days = open.map((row) => row.data.date.getTime())
+        const pickStartTime = await loadStartTimePicker({
+          userId,
+          first: new Date(Math.min(...days)),
+          last: new Date(Math.max(...days)),
+          defaultStartTime: await getDefaultWorkoutStartTime(userId, tx),
+          booked: rows.filter((row) => !row.picksStartTime).map((row) => row.data),
+          client: tx
+        })
+        for (const { data } of open) {
+          data.startTime = pickStartTime(data.date, data.type, data.durationSec)
+        }
+      }
       await tx.plannedWorkout.createMany({ data: rows.map((row) => row.data) })
       if (published.length > 0) {
         await tx.syncQueue.createMany({
@@ -499,10 +514,30 @@ export async function createPlannedWorkoutForUser(
     return { success: true, workout: earlier, repeated: true }
   }
 
-  const { data, publish } = await preparePlannedWorkoutForUser(userId, body, options)
+  const { data, publish, picksStartTime, defaultStartTime } = await preparePlannedWorkoutForUser(
+    userId,
+    body,
+    options
+  )
+  const pickStartTime = async (client: Prisma.TransactionClient) => {
+    const { date, type, durationSec } = data
+    return {
+      startTime: await pickStartTimeForDay({
+        userId,
+        date,
+        type,
+        durationSec,
+        defaultStartTime,
+        client
+      })
+    }
+  }
   let plannedWorkout: PlannedWorkout
   try {
-    plannedWorkout = await plannedWorkoutRepository.create(id ? { ...data, id } : data)
+    plannedWorkout = await plannedWorkoutRepository.create(
+      id ? { ...data, id } : data,
+      ...(picksStartTime ? [pickStartTime] : [])
+    )
   } catch (error: any) {
     // The first request can save it in the meantime.
     const saved = id && error?.code === 'P2002' ? await findRepeated(userId, [id]) : null
@@ -1099,22 +1134,66 @@ function assertMovable(workout: Parameters<typeof isCompletedPlannedWorkout>[0])
  * itself starts a generation after the update. With `sourceDate` or `sourceStartTime` in the body,
  * a workout that was rescheduled since is refused. So is another day for a completed one.
  * With `expectedDescription`, throws P2025 and saves nothing when the description is another now.
+ * With `isLoadEntered: false`, a new load is not one that somebody chose. What `onSaved` writes is
+ * saved together with the update.
  */
 export async function updatePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
   body: any,
-  options: {
-    publishLocal?: boolean
-    restartGeneration?: boolean
-    returnPendingOnSyncError?: boolean
-    assertCurrent?: AssertCurrent
-    expectedDescription?: string | null
-  } = {}
+  options: PlannedWorkoutUpdateOptions = {}
 ) {
-  const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
-    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
-  })
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await updateStoredPlannedWorkout(userId, workoutId, body, options)
+    } catch (error) {
+      if (!(error instanceof StepsChangedError)) throw error
+      if (attempt === UPDATE_ATTEMPTS) {
+        throw createError({
+          statusCode: 409,
+          message: 'This workout was changed after you opened it. Reload it before you save.'
+        })
+      }
+    }
+  }
+}
+
+type PlannedWorkoutUpdateOptions = {
+  publishLocal?: boolean
+  restartGeneration?: boolean
+  returnPendingOnSyncError?: boolean
+  assertCurrent?: AssertCurrent
+  expectedDescription?: string | null
+  isLoadEntered?: boolean
+  onSaved?: (saved: PlannedWorkout, tx: Prisma.TransactionClient) => Promise<void>
+}
+
+const UPDATE_ATTEMPTS = 3
+
+/** The update was made from steps that are no longer the stored ones. Nothing was saved. */
+class StepsChangedError extends Error {}
+
+/** The structure after an athlete entered a load for the session, or emptied it. */
+function structureWithEnteredLoad(structure: unknown, tss: number | null) {
+  if (!hasRenderableStructure(structure)) return undefined
+  if (tss === null) return hasHandSetMark(structure) ? markHandSetLoad(structure, false) : undefined
+  // A form also sends the load that was calculated for a new duration.
+  const isCalculated = tss > 0 && (structure as any).loadRating?.tss === tss
+  return isCalculated ? undefined : markHandSetLoad(structure, true)
+}
+
+async function updateStoredPlannedWorkout(
+  userId: string,
+  workoutId: string,
+  body: any,
+  options: PlannedWorkoutUpdateOptions
+) {
+  const existing = (await plannedWorkoutRepository.getById(workoutId, userId, {
+    include: {
+      publishTargets: PUBLISHED_EVENT_TARGETS,
+      completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+    }
+  })) as (PlannedWorkout & Pick<CurrentSession, 'completedWorkouts'>) | null
   if (!existing) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
@@ -1210,12 +1289,14 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
-  if (body.tss === 0 && existing.tss !== 0 && body.structuredWorkout === undefined) {
+  const setsLoad =
+    body.tss !== undefined && body.tss !== existing.tss && options.isLoadEntered !== false
+  if (setsLoad && body.structuredWorkout === undefined) {
     const structure = changes.structuredWorkout ?? existing.structuredWorkout
-    if (hasRenderableStructure(structure)) {
-      changes.structuredWorkout = markHandSetLoad(structure, true)
-    }
+    const marked = structureWithEnteredLoad(structure, body.tss)
+    if (marked) changes.structuredWorkout = marked
   }
+  const writesReadSteps = changes.structuredWorkout !== undefined
   // Before the update of the other fields. With something to check, in the same transaction, so
   // that a refused edit changes nothing.
   const saveSteps = async (tx?: Prisma.TransactionClient) => {
@@ -1248,7 +1329,13 @@ export async function updatePlannedWorkoutForUser(
   // The event of an imported race changes together with its workout.
   const changesRace =
     isIntervalsEventId(existing.externalId) && RACE_FIELDS.some((key) => key in changes)
-  const inTransaction = checksSchedule || leftDate || changesRace || options.assertCurrent
+  const inTransaction =
+    checksSchedule ||
+    leftDate ||
+    changesRace ||
+    options.assertCurrent ||
+    options.onSaved ||
+    writesReadSteps
   const expected =
     options.expectedDescription === undefined
       ? undefined
@@ -1262,6 +1349,13 @@ export async function updatePlannedWorkoutForUser(
         async (current, tx) => {
           assertScheduleSeen(body, current)
           options.assertCurrent?.(current)
+          if (
+            writesReadSteps &&
+            (current.structureRevision !== existing.structureRevision ||
+              current.structureHash !== existing.structureHash)
+          ) {
+            throw new StepsChangedError()
+          }
           if (leftDate) {
             assertMovable(
               await tx.plannedWorkout.findUniqueOrThrow({
@@ -1273,7 +1367,8 @@ export async function updatePlannedWorkoutForUser(
           await saveSteps(tx)
           if (changesRace) await updateRaceAlong(tx, userId, workoutId, changes)
         },
-        ...(expected ? [expected] : [])
+        ...(expected || options.onSaved ? [expected] : []),
+        ...(options.onSaved ? [options.onSaved] : [])
       )
     : expected
       ? await plannedWorkoutRepository.update(workoutId, userId, changes, undefined, expected)

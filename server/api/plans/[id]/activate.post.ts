@@ -13,7 +13,8 @@ import { getDefaultWorkoutStartTime } from '../../../utils/default-start-time'
 import {
   BOOKED_WORKOUT_FIELDS,
   createStartTimePicker,
-  hasStartTimes
+  hasStartTimes,
+  withNeighbourDays
 } from '../../../utils/start-time-slots'
 import { availabilityRepository } from '../../../utils/repositories/availabilityRepository'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
@@ -322,8 +323,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
         // A TSS the coach entered stands over the structure's estimate, also a zero.
         tss: load ?? data.tss ?? workout.tss,
-        // Only the mark tells that a zero was chosen, when the steps are edited later.
-        ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+        // Only the mark tells that the load was chosen, when the steps are edited later.
+        ...(load !== null && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }
     }
 
@@ -334,7 +335,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
       ? await prisma.plannedWorkout.findMany({
           where: {
             userId,
-            date: { gte: startDate },
+            date: { gte: withNeighbourDays(startDate, startDate).gte },
             OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
           },
           select: BOOKED_WORKOUT_FIELDS
