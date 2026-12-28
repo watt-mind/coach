@@ -1,4 +1,5 @@
 import { APICallError, NoSuchToolError, isStepCount, streamText } from 'ai'
+import { cutAtCharacters } from '../../../shared/truncate-text'
 import { createGeminiProvider } from '../gemini-provider'
 import { calculateLlmCost } from '../ai-config'
 import { getLlmOperationSettings } from '../ai-operation-settings'
@@ -560,7 +561,7 @@ function collectPendingApprovals(content: readonly any[] = []) {
 function truncateFallbackText(value: string, maxChars: number) {
   const trimmed = value.trim()
   if (trimmed.length <= maxChars) return trimmed
-  return `${trimmed.slice(0, Math.max(0, maxChars - 3)).trimEnd()}...`
+  return `${cutAtCharacters(trimmed, maxChars - 3).trimEnd()}...`
 }
 
 function getToolResultPayload(toolResult: any) {

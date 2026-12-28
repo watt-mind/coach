@@ -802,6 +802,8 @@
       <WorkoutMessagesTimeline
         v-if="showMessages && plannedWorkout?.structuredWorkout?.messages?.length"
         :workout="plannedWorkout.structuredWorkout"
+        :planned-workout="plannedWorkout"
+        :sport-settings="liveSportSettings"
       />
 
       <div v-if="showRaw" class="max-h-80 overflow-y-auto">

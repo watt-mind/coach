@@ -35,6 +35,37 @@ mockNuxtImport('useUserStore', () => () => ({ profile: { distanceUnits: 'Miles' 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('EventForm with miles', () => {
+  it('writes no sport or terrain into an event that has none', async () => {
+    const fetchMock = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = mount(EventForm, {
+      props: {
+        initialData: {
+          id: 'event-1',
+          title: 'Alps tour',
+          date: '2026-10-15T00:00:00.000Z',
+          type: null,
+          subType: null,
+          terrain: null
+        }
+      },
+      global: {
+        stubs: {
+          UForm: { template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>' },
+          UFormField: true,
+          UButton: true
+        }
+      }
+    })
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const body = fetchMock.mock.calls.find((call) => call[0] === '/api/events/event-1')?.[1].body
+    expect(body.title).toBe('Alps tour')
+    expect([body.type, body.subType, body.terrain]).toEqual([undefined, undefined, undefined])
+  })
+
   it('shows miles and feet and saves an untouched event unchanged', async () => {
     const fetchMock = vi.fn().mockResolvedValue([])
     vi.stubGlobal('$fetch', fetchMock)

@@ -1790,6 +1790,10 @@
   async function confirmPlan() {
     if (activating.value) return
     activating.value = true
+    const isListed = !loadingWorkouts.value && !workoutsFailed.value
+    const leftOutWorkoutIds = independentWorkouts.value
+      .map((w) => w.id)
+      .filter((id) => isListed && !anchorWorkoutIds.value.includes(id))
     try {
       // Activate the plan (archives others, triggers generation)
       const answer = await $fetch<any, string & {}>(
@@ -1798,7 +1802,8 @@
           method: 'POST',
           body: {
             startDate: generatedPlan.value.startDate,
-            anchorWorkoutIds: anchorWorkoutIds.value,
+            // Without the list on screen the athlete has left nothing out.
+            anchorWorkoutIds: isListed ? anchorWorkoutIds.value : undefined,
             customInstructions: customInstructions.value
           }
         }
@@ -1807,7 +1812,8 @@
       shouldAbandonDraftOnUnmount.value = false
       emit('plan-created', generatedPlan.value, {
         blockJobs: answer?.blockJobs ?? [],
-        anchorWorkoutIds: anchorWorkoutIds.value
+        anchorWorkoutIds: anchorWorkoutIds.value,
+        ...(leftOutWorkoutIds.length > 0 && { leftOutWorkoutIds })
       })
       emit('close')
     } catch (error: any) {

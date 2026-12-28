@@ -324,4 +324,18 @@ describe('download power units', () => {
     fitSteps({ type, steps: [{ type: 'Active', durationSeconds: 60 }] })
     expect(messages.find((m) => m.name === 'workout')?.data.sport).toBe(sport)
   })
+
+  it('keeps steps of one second at one second', () => {
+    const steps = [1, 0.5, 0.8].map((value) => ({
+      type: 'Active' as const,
+      durationSeconds: 1,
+      power: { value, units: '%' }
+    }))
+    const workout = { title: 'Short', description: '', ftp: 200, steps }
+    for (const course of [WorkoutConverter.toMRC(workout), WorkoutConverter.toERG(workout)]) {
+      const seconds = [...course.matchAll(/^([\d.]+)\t/gm)].map(([, at]) => Number(at) * 60)
+      const lengths = [0, 2, 4].map((row) => seconds[row + 1]! - seconds[row]!)
+      lengths.forEach((length) => expect(length).toBeCloseTo(1, 1))
+    }
+  })
 })

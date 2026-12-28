@@ -350,6 +350,7 @@
   "usage_col_tokens": "Токены",
   "usage_filter_placeholder": "Фильтр операций...",
   "usage_history_empty": "В вашей истории пока нет действий ИИ.",
+  "usage_history_error": "Не удалось загрузить историю использования ИИ.",
   "usage_history_header": "История использования ИИ",
   "usage_model_flash": "Flash",
   "usage_next": "Далее",

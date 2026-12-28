@@ -357,3 +357,15 @@ it.each(['pace', 'rpe'])('omits power references in the strict %s zone block', (
   expect(strict).toContain('165 bpm')
   expect(buildCompactZoneDefinitions({ ...options, strictPrimary: false })).toContain('265 W')
 })
+
+it('writes a threshold pace just under a full minute as that minute', () => {
+  const block = buildCompactZoneDefinitions({
+    workoutType: 'Run',
+    sportSettings: { thresholdPace: 1000 / 299.8 },
+    primaryMetric: 'pace',
+    loadPreference: 'PACE',
+    ftp: 0,
+    lthr: 0
+  })
+  expect(block).toContain('(5:00/km)')
+})

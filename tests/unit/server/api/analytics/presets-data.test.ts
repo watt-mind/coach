@@ -473,6 +473,29 @@ describe('daily charts of several athletes (CW-1301)', () => {
     ])
     expect(await valuesOf('macro-accuracy-delta')).toEqual([[0], [5], [5]])
   })
+
+  it('knows no difference without an intake or a target', async () => {
+    mocks.nutrition.mockResolvedValue([
+      { date, carbs: null, carbsGoal: 300, protein: 80, proteinGoal: null, fat: 0, fatGoal: 50 }
+    ])
+    expect(await valuesOf('macro-accuracy-delta')).toEqual([[], [], [-50]])
+    mocks.nutrition.mockResolvedValue([
+      { date, carbs: 0, carbsGoal: 300, protein: 0, proteinGoal: 90, fat: 0, fatGoal: 50 }
+    ])
+    expect(await valuesOf('macro-accuracy-delta')).toEqual([[], [], []])
+  })
+
+  it('compares the recovery with sleep that is stored in seconds', async () => {
+    mocks.wellness.mockResolvedValue([
+      { date, sleepHours: null, sleepSecs: 28800, recoveryScore: 80 },
+      { date, sleepHours: 7.5, sleepSecs: 28800, recoveryScore: 70 },
+      { date, sleepHours: null, sleepSecs: null, recoveryScore: 60 }
+    ])
+    expect((await valuesOf('sleep-recovery'))[0].map(({ x, y }: any) => [x, y])).toEqual([
+      [8, 80],
+      [7.5, 70]
+    ])
+  })
 })
 
 it('compares the fitness of a team as each athlete sees it (CW-1301)', async () => {

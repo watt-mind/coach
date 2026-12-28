@@ -324,7 +324,12 @@
           v-if="plannedWorkout.structuredWorkout?.messages?.length"
           class="mt-4 pt-4 border-t border-default"
         >
-          <WorkoutMessagesTimeline :workout="plannedWorkout.structuredWorkout" />
+          <WorkoutMessagesTimeline
+            :workout="plannedWorkout.structuredWorkout"
+            :planned-workout="plannedWorkout"
+            :sport-settings="effectiveSportSettings"
+            :user-ftp="userFtp"
+          />
         </div>
 
         <!-- Status Badge -->
@@ -807,6 +812,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()

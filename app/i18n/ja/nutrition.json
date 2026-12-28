@@ -465,6 +465,7 @@
   "plan_details": "プラン詳細 · {date}",
   "status_done": "完了",
   "status_skipped": "スキップ済み",
+  "status_missed": "未実施",
   "status_planned": "予定",
   "status_target": "目標のみ",
   "meal_update_failed": "食事を更新できませんでした",

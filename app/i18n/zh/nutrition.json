@@ -465,6 +465,7 @@
   "plan_details": "计划详情 · {date}",
   "status_done": "已完成",
   "status_skipped": "已跳过",
+  "status_missed": "错过",
   "status_planned": "已计划",
   "status_target": "仅目标",
   "meal_update_failed": "无法更新餐食",

@@ -15,6 +15,7 @@ import {
   isRunningCadenceFamily,
   toCanonicalCadence
 } from '../../shared/cadence'
+import { valueRange } from '../../shared/value-range'
 import { currentZoneTimes } from '../../shared/zone-times'
 import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
@@ -958,8 +959,9 @@ function detectErg(workout: any, plannedWorkout: any) {
       const variance =
         ratios.reduce((sum, ratio) => sum + (ratio - meanRatio) ** 2, 0) / ratios.length
       const cov = Math.sqrt(variance) / meanRatio
+      const cadenceRange = valueRange(cadence)
       const cadenceSpread =
-        cadence.length === watts.length ? Math.max(...cadence) - Math.min(...cadence) : 0
+        cadenceRange && cadence.length === watts.length ? cadenceRange.max - cadenceRange.min : 0
 
       if (meanAbsPctError <= 0.06 && cov <= 0.08) {
         reasons.push('Target power stream and actual power stay tightly locked.')

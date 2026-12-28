@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "p. ex. 3 séances en salle cette semaine, pas de natation mardi et une longue sortie dimanche.",
   "ai_keep_workouts": "Conserver les séances existantes ?",
   "ai_keep_hint": "Sélectionnez les séances à verrouiller. L'IA planifiera autour.",
+  "ai_workouts_load_failed": "Impossible de charger les séances de cette semaine.",
   "ai_planning_for": "Planification pour",
   "activity_run": "Course à pied",
   "activity_ride": "Vélo",

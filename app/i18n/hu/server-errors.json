@@ -286,6 +286,7 @@
   "goal_deadline_past": "A határidő nem lehet múltbeli.",
   "goal_value_too_low": "A cél célértékének nullánál nagyobbnak kell lennie, a többi értéke pedig nem lehet negatív.",
   "goal_weekly_hours_too_high": "Egy hét csak 168 órából áll.",
+  "planned_date_required": "A tervezett edzéshez dátum szükséges.",
   "planned_duration_range": "A tervezett edzés időtartama 0 és 24 óra között lehet.",
   "recovery_event_future_day": "Jövőbeli napra nem lehet regenerációs eseményt rögzíteni.",
   "lthr_above_max_hr": "A küszöbpulzus nem lehet magasabb a maximális pulzusnál.",

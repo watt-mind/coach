@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "bijv. Deze week 3 keer krachttraining, dinsdag niet zwemmen en zondag een lange rit.",
   "ai_keep_workouts": "Bestaande trainingen behouden?",
   "ai_keep_hint": "Selecteer trainingen die vast moeten blijven. De AI plant eromheen.",
+  "ai_workouts_load_failed": "De trainingen van deze week konden niet worden geladen.",
   "ai_planning_for": "Planning voor",
   "activity_run": "Hardlopen",
   "activity_ride": "Fietsen",

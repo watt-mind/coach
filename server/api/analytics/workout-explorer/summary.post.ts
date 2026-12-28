@@ -308,8 +308,14 @@ export default defineEventHandler(async (event) => {
         averageByTime(values.slice(0, midpoint), seconds.slice(0, midpoint))
       const secondHalf = (values: number[]) =>
         averageByTime(values.slice(midpoint), seconds.slice(midpoint))
-      const firstPower = firstHalf(slicedWatts)
-      const secondPower = secondHalf(slicedWatts)
+      // The stored power holds zeros while the meter was off
+      const powerReadings = sliceStream(
+        measuredPower(workout.streams).map((value, i) => (value === null ? NaN : watts[i]!)),
+        startIdx,
+        endIdx
+      )
+      const firstPower = firstHalf(powerReadings)
+      const secondPower = secondHalf(powerReadings)
       // 0 means the sensor sent no reading
       const hrReadings = slicedHr.map((bpm) => (bpm > 0 ? bpm : NaN))
       const firstHr = firstHalf(hrReadings)

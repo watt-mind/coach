@@ -61,6 +61,12 @@ function topOf(target: WorkoutTarget) {
   return target.range ? target.range.end : target.value || 0
 }
 
+/** The hardest a target gets: a ramp or a range may be written from high to low. */
+export function targetPeak(target: WorkoutTarget | null | undefined): number {
+  if (!target) return 0
+  return target.range ? Math.max(target.range.start, target.range.end) : target.value || 0
+}
+
 export function targetMidpoint(target: WorkoutTarget | null | undefined): number {
   if (!target) return 0
   return target.range ? (target.range.start + target.range.end) / 2 : target.value || 0

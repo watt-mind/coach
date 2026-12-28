@@ -350,6 +350,7 @@
   "usage_col_tokens": "Token",
   "usage_filter_placeholder": "筛选操作...",
   "usage_history_empty": "历史记录中没有 AI 活动。",
+  "usage_history_error": "无法加载 AI 使用记录。",
   "usage_history_header": "AI 使用记录",
   "usage_model_flash": "Flash",
   "usage_next": "下一页",

@@ -440,3 +440,40 @@ it('moves the room of the latest message to the top with that message as its pre
   await vm.loadMessages('old', { silent: true })
   expect(vm.rooms[0].lastMessage.content).toBe('Rest today.')
 })
+
+it('takes no input in a chat memory while it is being saved', async () => {
+  const wrapper = await mountSuspended(Page, {
+    shallow: true,
+    global: {
+      stubs: {
+        ChatSidebar: true,
+        UDashboardPanel: true,
+        USlideover: { template: '<div><slot name="body" /><slot name="footer" /></div>' }
+      }
+    }
+  })
+  wrappers.push(wrapper)
+  await flushPromises()
+  const vm = wrapper.vm as any
+  const isLocked = () =>
+    wrapper.findAllComponents({ name: 'UTextarea' }).map((input) => input.props('disabled'))
+
+  let answer = (_: object) => {}
+  api.mockImplementation(
+    (url: string, options?: any) =>
+      new Promise((resolve) => (options?.method ? (answer = resolve) : resolve({})))
+  )
+  vm.startEditingMemory({ id: 'm1', content: 'My FTP is 250 W', scope: 'GLOBAL' })
+  await flushPromises()
+  expect(isLocked()).toEqual([false])
+
+  const saving = vm.saveEditedMemory()
+  await flushPromises()
+  expect(isLocked()).toEqual([true])
+
+  answer({})
+  await saving
+  vm.startEditingMemory({ id: 'm1', content: 'My FTP is 250 W', scope: 'GLOBAL' })
+  await flushPromises()
+  expect(isLocked()).toEqual([false])
+})

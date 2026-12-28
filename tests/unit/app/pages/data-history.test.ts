@@ -202,3 +202,38 @@ it('loads days that are more than ten years apart (CW-1517)', async () => {
   ])
   wrapper.unmount()
 })
+
+it('goes back to the loaded page after a failure, and offers the other one again', async () => {
+  const fetch = vi.fn(async (url: string, _options?: any): Promise<any> => {
+    if (url === '/api/nutrition') return { total: 28, nutrition: [{ id: 'page-1' }] }
+    if (url === '/api/workouts/count') return { count: 0 }
+    return []
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+  const page = wrapper.vm as any
+  mocks.toast.mockClear()
+
+  fetch.mockRejectedValueOnce(new Error('offline'))
+  page.nutritionPage = 2
+  await page.fetchNutritionData()
+
+  expect(page.nutritionPage).toBe(1)
+  expect(page.nutritionData).toEqual([{ id: 'page-1' }])
+  mocks.toast.mock.lastCall![0].actions[0].onClick()
+  await flushPromises()
+  expect(page.nutritionPage).toBe(2)
+  expect(fetch).toHaveBeenLastCalledWith('/api/nutrition', {
+    query: { limit: 14, offset: 14, includeTotal: true }
+  })
+
+  // A finished sync reloads every list, also those of the imported workouts and events
+  fetch.mockClear()
+  await mocks.onCompleted.get('ingest-all')!({})
+  const urls = fetch.mock.calls.map(([url]) => url)
+  expect(urls).toEqual(
+    expect.arrayContaining(['/api/workouts', '/api/planned-workouts', '/api/events'])
+  )
+  wrapper.unmount()
+})

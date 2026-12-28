@@ -119,7 +119,7 @@
               icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
-                  void notificationStore.fetchNotifications(page, limit)
+                  void notificationStore.retry()
                 }
               "
             >

@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration} à {target}",
   "chart_main_set_rest": "{duration} à {target} entre les efforts",
   "chart_total_time": "Temps total",
+  "chart_step_open": "Libre",
+  "chart_timed_duration": "Durée chronométrée",
   "chart_zone_number": "Zone {number}",
   "delete_success_desc": "L'activité a été supprimée.",
   "delete_success_title": "Séance supprimée",

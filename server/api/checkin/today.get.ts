@@ -20,9 +20,9 @@ export default defineEventHandler(async (event) => {
 
       const newStatus = hasQuestions ? 'COMPLETED' : 'FAILED'
 
-      checkin = await dailyCheckinRepository.update(checkin.id, {
-        status: newStatus
-      })
+      await dailyCheckinRepository.closeStuck(checkin, newStatus)
+      // The worker may have saved its result in the meantime.
+      checkin = await dailyCheckinRepository.getByDate(userId, today)
     }
   }
 

@@ -4,6 +4,7 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { buildUserRunTags } from '../../utils/trigger-run-tags'
+import { withoutEmptyDays } from '../../utils/nutrition/analyzable-days'
 import { isAnalysisInProgress } from '../../../shared/analysis-status'
 
 const MAX_MANUAL_NUTRITION_ANALYSES = 10
@@ -62,9 +63,10 @@ export default defineEventHandler(async (event) => {
     const today = getUserLocalDate(timezone)
 
     // Find all nutrition records that need analysis
-    let nutritionToAnalyze = (await nutritionRepository.getPendingAnalysis(userId, today)).filter(
+    const pending = (await nutritionRepository.getPendingAnalysis(userId, today)).filter(
       (n) => !isAnalysisInProgress(n.aiAnalysisStatus, n.updatedAt) && (!chosen || chosen.has(n.id))
     )
+    let nutritionToAnalyze = await withoutEmptyDays(userId, timezone, pending)
     const totalPending = nutritionToAnalyze.length
 
     // Days whose analysis failed go last, the longest untried first, so that the same ones don't

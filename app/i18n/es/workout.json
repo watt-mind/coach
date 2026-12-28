@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration} a {target}",
   "chart_main_set_rest": "{duration} a {target} entre esfuerzos",
   "chart_total_time": "Tiempo total",
+  "chart_step_open": "Libre",
+  "chart_timed_duration": "Duración cronometrada",
   "chart_zone_number": "Zona {number}",
   "delete_success_desc": "La actividad se ha eliminado.",
   "delete_success_title": "Entrenamiento eliminado",

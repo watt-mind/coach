@@ -2,6 +2,7 @@ import { getCanonicalActivityType } from '../../../app/utils/activity-types'
 import { DEFAULT_SWEAT_RATE_LPH, raceFueling } from '../../../shared/race-plan'
 import { sportFamily } from '../../../shared/sport-family'
 import { slugifySlot } from '../../../shared/window-keys'
+import { hasNoDuration } from '../planned-workout-kind'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
 import { namesExcludedFood } from '../nutrition/dietary-constraints'
 import { calculateDailyCalorieBreakdown, calculateMacroTargetCalories } from './energy'
@@ -88,6 +89,7 @@ export interface DayWorkoutInput {
   title: string
   durationSec: number
   type?: string | null
+  category?: string | null
   source?: string | null
   startTime?: Date | null
   date: Date
@@ -199,7 +201,7 @@ function resolveWorkoutStart(workout: DayWorkoutInput, dayStart: Date): Date {
 
 function normalizeWorkouts(workouts: DayWorkoutInput[], dayStart: Date): NormalizedWorkout[] {
   return workouts
-    .filter((w) => w && w.type !== 'Rest' && (w.durationSec || 0) > 0)
+    .filter((w) => w && !hasNoDuration(w) && (w.durationSec || 0) > 0)
     .map((w) => {
       const start = resolveWorkoutStart(w, dayStart)
       const durationHours = (w.durationSec || 0) / 3600

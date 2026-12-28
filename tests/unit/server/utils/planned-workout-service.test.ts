@@ -521,6 +521,22 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(superseded()).toBe(true)
   })
 
+  it('takes the duration from a rest day only, where 0 is an answer', async () => {
+    const rest = { type: 'Rest', structuredWorkout: null }
+    expect((await edit({ durationSec: 0 }, rest)).durationSec).toBe(0)
+    expect((await edit({ type: 'Rest', durationSec: 0 })).durationSec).toBe(0)
+    expect(await edit({ title: 'New' }, rest)).not.toHaveProperty('durationSec')
+    expect(await edit({ durationSec: 0 })).not.toHaveProperty('durationSec')
+  })
+
+  it('gives a rest day that becomes a session a duration', async () => {
+    const rest = { type: 'Rest', durationSec: 0, structuredWorkout: null }
+    expect((await edit({ type: 'Ride' }, rest)).durationSec).toBe(3600)
+    expect((await edit({ type: 'Ride', durationSec: 0 }, rest)).durationSec).toBe(3600)
+    expect((await edit({ type: 'Ride', durationSec: 1800 }, rest)).durationSec).toBe(1800)
+    expect(await edit({ type: 'Note' }, rest)).not.toHaveProperty('durationSec')
+  })
+
   it.each([
     ['', 3600],
     [' that they have already', 7200]
@@ -1003,7 +1019,9 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   it.each([
     ['a rest day of no time', { type: 'Rest', durationSec: 0 }, 0],
     ['a note of no time', { type: 'Note', durationSec: 0 }, 0],
-    ['a rest day without a duration', { type: 'Rest' }, 3600],
+    ['a rest day without a duration', { type: 'Rest' }, 0],
+    ['a note without a duration', { type: 'Note' }, 0],
+    ['a ride without a duration', { type: 'Ride' }, 3600],
     ['a ride of no time', { type: 'Ride', durationSec: 0 }, 3600]
   ])('saves %s', async (_name, body, durationSec) => {
     expect((await create(body)).durationSec).toBe(durationSec)

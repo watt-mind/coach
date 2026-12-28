@@ -129,6 +129,7 @@
   "data_fitness_empty": "未找到体能数据。连接 WHOOP 并同步数据即可开始。",
   "data_fitness_empty_connected": "暂无体能数据。已连接的应用尚未传来任何数据。",
   "data_loading": "加载中...",
+  "data_page_load_failed": "无法加载此页",
   "data_open_workout": "打开训练：{title}",
   "data_open_nutrition": "打开 {date} 的营养记录",
   "data_table_fitness_caption": "体能与恢复指标",

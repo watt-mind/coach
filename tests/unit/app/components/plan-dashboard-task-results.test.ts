@@ -601,3 +601,37 @@ describe('a week set to 0 hours (CW-1516)', () => {
     }
   )
 })
+
+it('saves the targets of a week one after the other, in the order of the edits', async () => {
+  const answers: (() => void)[] = []
+  const request = vi.fn((url: string) =>
+    url.startsWith('/api/plans/weeks/')
+      ? new Promise<void>((resolve) => answers.push(resolve))
+      : Promise.resolve([])
+  )
+  vi.stubGlobal('$fetch', request)
+  const week = { id: 'week-1', startDate: '2099-03-16', endDate: '2099-03-22', workouts: [] }
+  const block = { id: 'block-1', type: 'BASE', startDate: '2099-03-16', weeks: [week] }
+  const wrapper = await mountSuspended(PlanDashboard, {
+    shallow: true,
+    props: { plan: { id: 'plan-1', blocks: [block] } as any }
+  })
+  const vm = wrapper.vm as any
+  vm.selectedBlockId = 'block-1'
+  vm.selectedWeekId = 'week-1'
+  const sent = () =>
+    request.mock.calls
+      .filter(([url]) => url === '/api/plans/weeks/week-1')
+      .map((call: any[]) => call[1].body)
+
+  const hours = vm.updateWeekVolume(6)
+  const tss = vm.updateWeekTss(330)
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(sent()).toEqual([{ volumeTargetMinutes: 360 }])
+
+  answers[0]!()
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  answers[1]!()
+  await Promise.all([hours, tss])
+  expect(sent()).toEqual([{ volumeTargetMinutes: 360 }, { tssTarget: 330 }])
+})

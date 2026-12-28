@@ -44,7 +44,11 @@
 
   const extraCarbs = computed(() => Math.round(((energy.value?.percent ?? 0) / 15) * 40))
 
+  const savingRating = ref(false)
+
   async function rateStomach(value: number) {
+    if (savingRating.value) return
+    savingRating.value = true
     const previous = stomachFeel.value
     stomachFeel.value = value
     try {
@@ -58,6 +62,8 @@
       console.error('Failed to save stomach feel:', error)
       stomachFeel.value = previous
       toast.add({ title: t.value('detail_save_failed'), color: 'error' })
+    } finally {
+      savingRating.value = false
     }
   }
 </script>
@@ -121,6 +127,7 @@
               : 'border-default text-toned hover:bg-elevated'
           "
           :aria-pressed="stomachFeel === value"
+          :disabled="savingRating"
           @click="rateStomach(value)"
         >
           {{ value }}

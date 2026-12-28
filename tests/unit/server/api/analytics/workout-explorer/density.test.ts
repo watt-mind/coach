@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest'
 
+import { attachStreamToWorkout } from '../../../../../../server/utils/repositories/workoutStreamRepository'
 import { getAccessibleWorkout } from '../../../../../../server/utils/analyticsScope'
 import handler from '../../../../../../server/api/analytics/workout-explorer/density.post'
+
+/** A shorter one can pass by chance: how many arguments a call takes depends on the stack. */
+const WEEK_SEC = 7 * 86_400
 
 vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -54,4 +58,43 @@ it.each([
     }
   })
   expect(matrix.reduce((sum: number, cell: any) => sum + cell.value, 0)).toBe(expected)
+})
+
+const density = async (streams: object, range?: object) => {
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    streams
+  } as any)
+  return await (handler as any)({
+    body: { analysis: { type: 'single_workout', mode: 'density', workoutId: 'w-1', range } }
+  })
+}
+
+it('reads a recording of a week', async () => {
+  const time = Array.from({ length: WEEK_SEC }, (_, i) => i)
+  const streams = {
+    time,
+    cadence: time.map((i) => 80 + (i % 20)),
+    watts: time.map((i) => 150 + (i % 100))
+  }
+  const { matrix } = await density(streams, {
+    start: 0,
+    end: WEEK_SEC,
+    alignment: 'elapsed_time'
+  })
+  expect(matrix.reduce((sum: number, cell: any) => sum + cell.value, 0)).toBe(WEEK_SEC)
+})
+
+it('tells the cells of a narrow range apart by their index', async () => {
+  const { matrix, xLabels } = await density({
+    time: [0, 1, 2, 3],
+    cadence: [90, 91, 90, 91],
+    watts: [200, 201, 200, 201]
+  })
+  expect(new Set(xLabels).size).toBe(2)
+  expect(matrix.map(({ xIndex, yIndex, value }: any) => [xIndex, yIndex, value])).toEqual([
+    [0, 0, 2],
+    [39, 39, 2]
+  ])
 })

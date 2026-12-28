@@ -127,6 +127,17 @@ export const dailyCheckinRepository = {
     return count > 0
   },
 
+  /** Close a generation that stopped reporting, unless it has been written since it was read. */
+  async closeStuck(
+    stuck: { id: string; status: string; updatedAt: Date },
+    status: 'COMPLETED' | 'FAILED'
+  ) {
+    await prisma.dailyCheckin.updateMany({
+      where: { id: stuck.id, status: stuck.status, updatedAt: stuck.updatedAt },
+      data: { status }
+    })
+  },
+
   async delete(id: string) {
     return prisma.dailyCheckin.delete({
       where: { id }

@@ -111,3 +111,17 @@ it('repeats a failed custom report under its id, and asks anew otherwise', async
   expect(new Set(ids.slice(1)).size).toBe(4)
   vi.unstubAllGlobals()
 })
+
+it('repeats a template report whose answer was lost under the same request id', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  generateReport.mockReset().mockRejectedValue(new Error('offline'))
+  const vm = (await mountSuspended(ReportsPage, { shallow: true })).vm as any
+
+  await vm.generateReport('LAST_3_WORKOUTS', 'template-1')
+  await vm.generateReport('LAST_3_WORKOUTS', 'template-1')
+
+  const ids = generateReport.mock.calls.map((call) => call[2])
+  expect(ids[0]).toBeTruthy()
+  expect(ids[1]).toBe(ids[0])
+  vi.unstubAllGlobals()
+})

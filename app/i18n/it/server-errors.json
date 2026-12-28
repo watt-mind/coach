@@ -286,6 +286,7 @@
   "goal_deadline_past": "La scadenza non può essere nel passato.",
   "goal_value_too_low": "Un obiettivo deve avere un valore finale maggiore di zero e gli altri valori non possono essere negativi.",
   "goal_weekly_hours_too_high": "Una settimana ha solo 168 ore.",
+  "planned_date_required": "Un allenamento pianificato richiede una data.",
   "planned_duration_range": "La durata di un allenamento pianificato deve essere compresa tra 0 e 24 ore.",
   "recovery_event_future_day": "Non è possibile registrare un evento di recupero per un giorno futuro.",
   "lthr_above_max_hr": "La frequenza cardiaca di soglia non può essere superiore alla frequenza cardiaca massima.",

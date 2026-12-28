@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration} at {target}",
   "chart_main_set_rest": "{duration} at {target} between efforts",
   "chart_total_time": "Total time",
+  "chart_step_open": "Open",
+  "chart_timed_duration": "Timed duration",
   "chart_zone_number": "Zone {number}",
   "delete_success_desc": "The activity has been removed.",
   "delete_success_title": "Workout deleted",

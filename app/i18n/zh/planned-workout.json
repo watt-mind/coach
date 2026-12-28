@@ -25,6 +25,7 @@
   "detail_field_type": "类型",
   "detail_field_duration": "时长",
   "detail_field_target": "目标",
+  "detail_field_reps": "重复次数",
   "detail_field_missing_local": "本地缺失",
   "detail_field_missing_remote": "远程缺失",
   "detail_local_only": "仅本地步骤：",

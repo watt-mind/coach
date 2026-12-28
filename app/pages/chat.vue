@@ -1969,9 +1969,13 @@
     }
   }
 
+  // The forms are closed for input while saving: what is typed then would be lost.
+  const savingMemory = ref(false)
+
   const createMemory = async () => {
     const content = memoryDraft.value.content.trim()
-    if (!content) return
+    if (!content || savingMemory.value) return
+    savingMemory.value = true
 
     try {
       await $fetch<any, string & {}>('/api/chat/memory', {
@@ -1999,6 +2003,8 @@
         description: serverError(error) || t.value('memory_save_failed_desc'),
         color: 'error'
       })
+    } finally {
+      savingMemory.value = false
     }
   }
 
@@ -2014,8 +2020,9 @@
   }
 
   const saveEditedMemory = async () => {
-    if (!editingMemory.value?.id) return
+    if (!editingMemory.value?.id || savingMemory.value) return
     const editingMemoryId = editingMemory.value.id
+    savingMemory.value = true
 
     try {
       await $fetch<any, string & {}>(`/api/chat/memory/${editingMemory.value.id}`, {
@@ -2047,6 +2054,8 @@
         description: serverError(error) || t.value('memory_update_failed_desc'),
         color: 'error'
       })
+    } finally {
+      savingMemory.value = false
     }
   }
 
@@ -2664,6 +2673,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="editingMemory.content"
+                      :disabled="savingMemory"
                       :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="4"
                       autoresize
@@ -2672,12 +2682,14 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="editingMemory.category"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
                       />
                       <USelect
                         v-model="editingMemory.scope"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
@@ -2686,11 +2698,13 @@
                     <div class="flex flex-wrap items-center gap-3">
                       <USwitch
                         v-model="editingMemory.sensitive"
+                        :disabled="savingMemory"
                         :label="t('memory_sensitive')"
                         :description="t('memory_sensitive_help')"
                       />
                       <USwitch
                         v-model="editingMemory.pinned"
+                        :disabled="savingMemory"
                         :label="t('memory_pin_label')"
                         :description="t('memory_pin_help')"
                       />
@@ -2831,6 +2845,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="memoryDraft.content"
+                      :disabled="savingMemory"
                       :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="5"
                       autoresize
@@ -2840,12 +2855,14 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="memoryDraft.scope"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
                       />
                       <USelect
                         v-model="memoryDraft.category"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
@@ -2854,11 +2871,13 @@
                     <div class="flex flex-wrap items-center gap-3">
                       <USwitch
                         v-model="memoryDraft.sensitive"
+                        :disabled="savingMemory"
                         :label="t('memory_sensitive')"
                         :description="t('memory_sensitive_help')"
                       />
                       <USwitch
                         v-model="memoryDraft.pinned"
+                        :disabled="savingMemory"
                         :label="t('memory_pin_label')"
                         :description="t('memory_pin_help')"
                       />
@@ -2884,6 +2903,7 @@
           >{{ t('action_cancel') }}</UButton
         >
         <UButton
+          :loading="savingMemory"
           @click="
             () => {
               void saveEditedMemory()
@@ -2894,6 +2914,7 @@
       </template>
       <UButton
         v-else
+        :loading="savingMemory"
         @click="
           () => {
             void createMemory()

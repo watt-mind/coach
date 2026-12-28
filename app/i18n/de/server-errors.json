@@ -286,6 +286,7 @@
   "goal_deadline_past": "Die Frist darf nicht in der Vergangenheit liegen.",
   "goal_value_too_low": "Ein Ziel braucht einen Zielwert über null, und die anderen Werte dürfen nicht negativ sein.",
   "goal_weekly_hours_too_high": "Eine Woche hat nur 168 Stunden.",
+  "planned_date_required": "Ein geplantes Training braucht ein Datum.",
   "planned_duration_range": "Die Dauer eines geplanten Workouts muss zwischen 0 und 24 Stunden liegen.",
   "recovery_event_future_day": "Ein Erholungsereignis kann nicht für einen Tag in der Zukunft eingetragen werden.",
   "lthr_above_max_hr": "Die Schwellenherzfrequenz darf nicht höher als die maximale Herzfrequenz sein.",
