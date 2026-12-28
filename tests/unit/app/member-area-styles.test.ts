@@ -4,13 +4,12 @@ import { describe, expect, it } from 'vitest'
 
 const APP = join(__dirname, '../../../app')
 
-// Admin screens, the brand manual and the landing page have their own look.
+// The debug screens, the brand manual and the landing page have their own look.
 const OTHER_LOOK = [
-  /^components\/(admin|brand|landing)\//,
+  /^components\/(brand|landing)\//,
   /^components\/layout\/Public(Header|Footer)\.vue$/,
-  /^pages\/(admin|debug)\//,
-  /^pages\/brand-manual\.vue$/,
-  /^layouts\/admin\.vue$/
+  /^pages\/debug\//,
+  /^pages\/brand-manual\.vue$/
 ]
 
 const FORBIDDEN =
@@ -121,8 +120,9 @@ describe('member area styles', () => {
   })
 
   it('writes numbers the way the interface language does', () => {
-    // toFixed() always writes a point. Text goes through formatNumber().
-    const found = files.filter((file) =>
+    // toFixed() always writes a point. Text goes through formatNumber(). Admin pages are English only.
+    const translated = files.filter((file) => !file.startsWith('pages/admin/'))
+    const found = translated.filter((file) =>
       (readFileSync(join(APP, file), 'utf8').match(/\{\{(?:(?!\}\})[\s\S])*\}\}/g) ?? []).some(
         (interpolation) => interpolation.includes('.toFixed(')
       )

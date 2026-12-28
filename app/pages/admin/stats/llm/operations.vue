@@ -48,27 +48,7 @@
     query: { period }
   })
 
-  // Helper to generate consistent colors for operations
-  const getOperationColor = (operation: string) => {
-    const colors: Record<string, string> = {
-      chat: '#3b82f6', // Blue
-      recommend_today_activity: '#10b981', // Emerald
-      analyze_workout: '#f59e0b', // Amber
-      analyze_nutrition: '#ef4444', // Red
-      daily_checkin: '#8b5cf6', // Purple
-      generate_weekly_plan: '#ec4899', // Pink
-      generate_training_block: '#6366f1' // Indigo
-    }
-    if (!colors[operation]) {
-      let hash = 0
-      for (let i = 0; i < operation.length; i++) {
-        hash = operation.charCodeAt(i) + ((hash << 5) - hash)
-      }
-      const c = (hash & 0x00ffffff).toString(16).toUpperCase()
-      return '#' + '00000'.substring(0, 6 - c.length) + c
-    }
-    return colors[operation]
-  }
+  const getOperationColor = createSeriesColors()
 
   // Reasoning Tokens - Now a Pie Chart showing distribution by operation
   const reasoningChartData = computed(() => {
@@ -171,7 +151,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div class="flex justify-end">
           <USelectMenu
             v-model="period"
@@ -181,13 +161,13 @@
             class="w-40"
           >
             <template #leading>
-              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-gray-500" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </div>
 
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
@@ -220,11 +200,9 @@
               <h3 class="font-semibold">Unit Economics by Operation</h3>
             </template>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+              <table class="min-w-full divide-y divide-default text-sm">
                 <thead>
-                  <tr
-                    class="text-left text-xs uppercase text-gray-500 bg-gray-50 dark:bg-gray-900/50"
-                  >
+                  <tr class="text-left text-xs text-muted bg-muted">
                     <th class="py-3 px-4">Operation</th>
                     <th class="py-3 px-4 text-right">Total Cost</th>
                     <th class="py-3 px-4 text-right">Requests</th>
@@ -235,18 +213,12 @@
                     <th class="py-3 px-4 text-right">Fail Rate</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                  <tr
-                    v-for="op in stats?.operations"
-                    :key="op.name"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                  >
+                <tbody class="divide-y divide-default">
+                  <tr v-for="op in stats?.operations" :key="op.name" class="hover:bg-muted">
                     <td class="py-2 px-4 font-medium capitalize">
                       {{ op.name.replace(/_/g, ' ') }}
                     </td>
-                    <td
-                      class="py-2 px-4 text-right font-mono text-emerald-600 dark:text-emerald-400 font-bold"
-                    >
+                    <td class="py-2 px-4 text-right font-mono text-highlighted font-semibold">
                       ${{ op.totalCost.toFixed(2) }}
                     </td>
                     <td class="py-2 px-4 text-right">{{ op.requests.toLocaleString() }}</td>
@@ -259,13 +231,11 @@
                     <td class="py-2 px-4 text-right font-mono text-xs">
                       {{ op.avgTokens.toLocaleString() }}
                     </td>
-                    <td class="py-2 px-4 text-right font-mono text-xs text-purple-500">
+                    <td class="py-2 px-4 text-right font-mono text-xs text-toned">
                       {{ op.avgReasoningTokens.toLocaleString() }}
                     </td>
                     <td class="py-2 px-4 text-right">
-                      <span
-                        :class="op.failureRate > 5 ? 'text-red-500 font-bold' : 'text-gray-500'"
-                      >
+                      <span :class="op.failureRate > 5 ? 'text-error font-semibold' : 'text-muted'">
                         {{ op.failureRate.toFixed(1) }}%
                       </span>
                     </td>
