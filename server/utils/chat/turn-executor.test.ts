@@ -887,6 +887,117 @@ describe('write repair prompt helpers', () => {
         'reported an error: set planned workout structure'
       )
     })
+
+    const change = (toolName: string, args: any, success: boolean) => ({
+      toolName,
+      args,
+      result: success ? { message: 'Saved.', success } : { error: 'Refused.', success }
+    })
+    const DAY = { date: '2026-01-06' }
+
+    it.each<[string, any, any]>([
+      ['update_training_availability', { day_of_week: 1 }, { day_of_week: 2 }],
+      [
+        'log_nutrition_meal',
+        { ...DAY, meal_type: 'lunch', items: [{ name: 'Rice' }] },
+        { ...DAY, meal_type: 'dinner', items: [{ name: 'Rice' }] }
+      ],
+      [
+        'log_nutrition_meal',
+        { ...DAY, meal_type: 'lunch', items: [{ name: 'Rice' }, { name: 'Banana' }] },
+        { ...DAY, meal_type: 'lunch', items: [{ name: 'Rice' }] }
+      ],
+      [
+        'delete_nutrition_item',
+        { ...DAY, meal_type: 'lunch', item_id: 'i1' },
+        { ...DAY, meal_type: 'lunch', item_id: 'i2' }
+      ],
+      [
+        'delete_nutrition_item',
+        { ...DAY, meal_type: 'lunch', item_name: 'Banana' },
+        { ...DAY, meal_type: 'lunch', item_name: 'Rice' }
+      ],
+      [
+        'patch_nutrition_items',
+        { ...DAY, meal_type: 'lunch', updates: [{ item_id: 'i1' }] },
+        { ...DAY, meal_type: 'lunch', updates: [{ item_id: 'i2' }] }
+      ],
+      [
+        'lock_meal_to_plan',
+        { ...DAY, window_type: 'PRE_WORKOUT#1' },
+        { ...DAY, window_type: 'PRE_WORKOUT#2' }
+      ],
+      ['update_training_week', { week_id: 'w1', tss_target: 1 }, { week_id: 'w2', tss_target: 1 }],
+      ['forget_memory', { memoryId: 'm1' }, { memoryId: 'm2' }],
+      ['remember_memory', { content: 'Hates swimming' }, { content: 'Owns a trainer' }],
+      ['update_user_profile', { ftp: 250 }, { weight: 70 }],
+      ['update_workout', { workout_id: 'w1', title: 'A' }, { workout_id: 'w1', rpe: 5 }],
+      [
+        'create_planned_workout',
+        { ...DAY, type: 'Ride', title: 'Endurance ride' },
+        { ...DAY, type: 'WeightTraining', title: 'Core' }
+      ],
+      [
+        'record_wellness_event',
+        { category: 'FATIGUE', event_type: 'SYMPTOM', severity: 5 },
+        { category: 'MUSCLE_PAIN', event_type: 'SYMPTOM', severity: 5 }
+      ],
+      ['log_hydration_intake', { ...DAY, volume_ml: 500 }, { ...DAY, volume_ml: 300 }]
+    ])('still names a failed %s when another target was saved', (toolName, failed, saved) => {
+      expect(text(change(toolName, failed, false), change(toolName, saved, true))).toContain(
+        'reported an error'
+      )
+    })
+
+    it.each<[string, any, any]>([
+      ['update_training_availability', { day_of_week: 'Monday' }, { day_of_week: 1 }],
+      ['create_planned_workout', { date: '01-06' }, DAY],
+      ['create_planned_workout', { date: '2026-1-6' }, DAY],
+      ['create_planned_workout', { date: 'tomorrow' }, DAY],
+      ['create_planned_workout', { date: '2026-02-30' }, { date: '2026-02-28' }],
+      [
+        'create_planned_workout',
+        { ...DAY, type: 'Cycling', title: 'Tempo' },
+        { ...DAY, type: 'Ride', title: 'Tempo ride' }
+      ],
+      [
+        'delete_nutrition_item',
+        { ...DAY, meal_type: 'snack', item_name: 'Bannana' },
+        { ...DAY, meal_type: 'snacks', item_name: 'Banana' }
+      ],
+      [
+        'delete_nutrition_item',
+        { ...DAY, meal_type: 'lunch', item_name: 'Oats' },
+        { ...DAY, meal_type: 'lunch', item_id: 'i1' }
+      ],
+      [
+        'reschedule_planned_workout',
+        { title_contains: 'Run', current_date: '2026-01-06' },
+        { workout_id: 'w1' }
+      ],
+      [
+        'update_planned_workout',
+        { workout_id: 'w1', duration_seconds: 3600 },
+        { workout_id: 'w1', duration_minutes: 60 }
+      ],
+      [
+        'create_nutrition_plan',
+        { start_date: '2026-01-12', end_date: '2026-01-06' },
+        { start_date: '2026-01-06', end_date: '2026-01-12' }
+      ],
+      ['record_wellness_event', { category: 'TIRED' }, { category: 'FATIGUE' }]
+    ])('does not name a %s that was corrected', (toolName, failed, saved) => {
+      expect(text(change(toolName, failed, false), change(toolName, saved, true))).toBe('Saved.')
+    })
+
+    it('does not name a change that was repaired in two calls', () => {
+      const profile = (args: any, success: boolean) => change('update_user_profile', args, success)
+      const failed = profile({ ftp: 250, weight: 70 }, false)
+      expect(text(failed, profile({ ftp: 250 }, true))).toContain('reported an error')
+      expect(text(failed, profile({ ftp: 250 }, true), profile({ weight: 70 }, true))).toBe(
+        'Saved.'
+      )
+    })
   })
 
   it('treats structure mutations as successful writes for empty-response retry guards', () => {

@@ -237,20 +237,48 @@ const sourceIdsOf = (metadata: unknown): string[] => {
   return Array.isArray(ids) ? (ids as string[]) : []
 }
 
-/** A memory that is stated again rests on both messages. */
+/**
+ * A memory that is stated again rests on both messages. When the messages of one statement are not
+ * known, none are noted: an edit of the other message must not take the memory away.
+ */
 const mergeSources = (existing: unknown, added: unknown) => {
-  const ids = [...new Set([...sourceIdsOf(existing), ...sourceIdsOf(added)])]
+  const [earlier, later] = [sourceIdsOf(existing), sourceIdsOf(added)]
   const times = [statedAtOf(existing), statedAtOf(added)].filter((time) => !Number.isNaN(time))
   return {
-    ...(ids.length > 0 ? { sourceMessageIds: ids } : {}),
+    sourceMessageIds:
+      earlier.length > 0 && later.length > 0 ? [...new Set([...earlier, ...later])] : [],
     ...(times.length > 0 ? { statedAt: new Date(Math.max(...times)).toISOString() } : {})
   }
 }
+
+/** Facts that would do harm if a wrong match of the extraction took them away. */
+const isSafetyFact = (memory: Pick<UserMemory, 'category' | 'content' | 'sensitive'>) =>
+  memory.sensitive ||
+  memory.category === 'CONSTRAINT' ||
+  isSensitiveMemoryContent(memory.content) ||
+  isProhibitionMemory(memory)
 
 /** When the athlete said it. Memories from before this was noted have only the date of their save. */
 const statedAtOf = (metadata: unknown, savedAt?: Date) => {
   const statedAt = getJsonObject(metadata as Prisma.JsonValue)?.statedAt
   return typeof statedAt === 'string' ? Date.parse(statedAt) : (savedAt?.getTime() ?? NaN)
+}
+
+type ReplacedFact = Pick<
+  UserMemory,
+  'content' | 'normalizedKey' | 'category' | 'confidence' | 'sensitive'
+> & { metadata: Prisma.InputJsonObject }
+
+/** The latest fact that this one replaced and that does not rest only on the removed messages. */
+function findReplacedFact(metadata: unknown, removedIds: Set<string>): ReplacedFact | null {
+  const replaced = getJsonObject(metadata as Prisma.JsonValue)?.replacedFact as
+    ReplacedFact | undefined
+  if (!replaced) return null
+  const sources = sourceIdsOf(replaced.metadata)
+  const remaining = sources.filter((id) => !removedIds.has(id))
+  if (sources.length > 0 && remaining.length === 0)
+    return findReplacedFact(replaced.metadata, removedIds)
+  return { ...replaced, metadata: { ...replaced.metadata, sourceMessageIds: remaining } }
 }
 
 function visibleInRoom(roomId?: string | null): Prisma.UserMemoryWhereInput {
@@ -373,9 +401,11 @@ class UserMemoryService {
       const outdated = await db.userMemory.findFirst({
         where: { ...sameOwner, id: candidate.contradictsMemoryId, status: ACTIVE_MEMORY_STATUS }
       })
-      if (outdated && isUnconfirmedFact(outdated) && !isProhibitionMemory(outdated)) {
-        if (statedAt <= statedAtOf(outdated.metadata, outdated.updatedAt))
-          return { memory: outdated, created: false, updated: false }
+      const outdatedAt = statedAtOf(outdated?.metadata, outdated?.updatedAt)
+      // One message can replace a fact with two new ones. The second is saved beside the first.
+      const isSameStatement = statedAt === outdatedAt
+      if (outdated && isUnconfirmedFact(outdated) && !isSafetyFact(outdated) && !isSameStatement) {
+        if (statedAt < outdatedAt) return { memory: outdated, created: false, updated: false }
 
         const memory = await db.userMemory.update({
           where: { id: outdated.id },
@@ -391,7 +421,16 @@ class UserMemoryService {
               previousContents: [
                 ...((outdated.metadata as any)?.previousContents || []),
                 outdated.content
-              ]
+              ],
+              // Comes back when the message that replaced it is edited or deleted.
+              replacedFact: {
+                content: outdated.content,
+                normalizedKey: outdated.normalizedKey,
+                category: outdated.category,
+                confidence: outdated.confidence,
+                sensitive: outdated.sensitive,
+                metadata: outdated.metadata
+              }
             } as Prisma.InputJsonValue
           }
         })
@@ -524,12 +563,21 @@ class UserMemoryService {
 
   /**
    * Removes the automatic facts whose only sources are these messages, because they were edited or
-   * deleted. Deleted for good, unlike a memory that the athlete removes, so that an extraction can
-   * save the fact again when the new text still states it.
+   * deleted. A fact that one of them had replaced comes back. Deleted for good, unlike a memory that
+   * the athlete removes, so that an extraction can save the fact again when the new text still
+   * states it.
+   *
+   * `discardedIds` are later messages that go only because an earlier one is answered again. The
+   * athlete took nothing back in them, so an allergy, an injury or a limit stays.
    */
-  async removeFactsOfMessages(tx: Prisma.TransactionClient, userId: string, messageIds: string[]) {
+  async removeFactsOfMessages(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    messageIds: string[],
+    discardedIds: string[] = []
+  ) {
     await this.lockUserMemories(tx, userId)
-    const removedIds = new Set(messageIds)
+    const removedIds = new Set([...messageIds, ...discardedIds])
     const memories = await tx.userMemory.findMany({
       where: { userId, source: 'AUTO', status: ACTIVE_MEMORY_STATUS }
     })
@@ -538,8 +586,11 @@ class UserMemoryService {
       const sources = sourceIdsOf(memory.metadata)
       const remaining = sources.filter((id) => !removedIds.has(id))
       if (remaining.length === sources.length || !isUnconfirmedFact(memory)) continue
-      if (remaining.length === 0) {
-        outdatedIds.push(memory.id)
+      const isTakenBack = sources.some((id) => messageIds.includes(id))
+      if (remaining.length === 0 && (isTakenBack || !isSafetyFact(memory))) {
+        const replaced = findReplacedFact(memory.metadata, removedIds)
+        if (replaced) await tx.userMemory.update({ where: { id: memory.id }, data: replaced })
+        else outdatedIds.push(memory.id)
         continue
       }
       await tx.userMemory.update({

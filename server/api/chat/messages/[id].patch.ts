@@ -173,10 +173,12 @@ export default defineEventHandler(async (event) => {
       }
 
       // Before the room lock, as summarize-chat does.
-      await userMemoryService.removeFactsOfMessages(tx, userId, [
-        message.id,
-        ...removed.map(({ id }) => id)
-      ])
+      await userMemoryService.removeFactsOfMessages(
+        tx,
+        userId,
+        [message.id],
+        removed.map(({ id }) => id)
+      )
 
       // Serialises with summarize-chat, which writes the summary under the same lock.
       await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${message.roomId} FOR UPDATE`

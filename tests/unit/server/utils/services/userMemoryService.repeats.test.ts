@@ -32,7 +32,11 @@ vi.mock('../../../../../server/utils/db', () => {
           rows.find((row) => row.id === where.id),
           data
         )
-      )
+      ),
+      deleteMany: vi.fn(async ({ where }) => {
+        const kept = rows.filter((row) => !where.id.in.includes(row.id))
+        rows.splice(0, rows.length, ...kept)
+      })
     }
   }
   return { prisma }
@@ -190,5 +194,89 @@ describe('facts that a newer statement makes untrue (CW-1543)', () => {
     await state('Runs are fine', '2026-03-05T10:00:00Z', contradicts)
 
     expect(rows).toHaveLength(2)
+  })
+
+  it.each([
+    ['sensitive', { sensitive: true }],
+    ['a constraint', { category: 'CONSTRAINT' }]
+  ])('keeps a fact that is %s beside the new one', async (_label, extra) => {
+    await state('Reacts badly to nuts', '2026-03-01T10:00:00Z', extra)
+
+    await state('Ate a nut bar', '2026-03-05T10:00:00Z', contradicts)
+
+    expect(rows.map((row) => row.content)).toEqual(['Reacts badly to nuts', 'Ate a nut bar'])
+  })
+
+  it('saves both facts of one message that replace the same one', async () => {
+    await state('Lives in Berlin and rides daily', '2026-03-01T10:00:00Z')
+
+    await state('Lives in Rome', '2026-03-05T10:00:00Z', contradicts)
+    await state('Rides on weekends', '2026-03-05T10:00:00Z', contradicts)
+
+    expect(rows.map((row) => row.content)).toEqual(['Lives in Rome', 'Rides on weekends'])
+  })
+})
+
+describe('facts of messages that were edited or deleted (CW-1543)', () => {
+  const state = (content: string, id: string | null, day: number, extra: any = {}) =>
+    save(content, {
+      category: 'PROFILE',
+      metadata: {
+        ...(id ? { sourceMessageIds: [id] } : {}),
+        statedAt: `2026-03-0${day}T10:00:00.000Z`
+      },
+      ...extra
+    })
+  const remove = (...ids: string[]) =>
+    userMemoryService.removeFactsOfMessages(prisma as any, 'u1', ids)
+
+  it('keeps a fact as long as one of its messages is there', async () => {
+    await state('Owns a bike', 'q1', 1)
+    await state('Owns a bike', 'q2', 2)
+
+    await remove('q2')
+    expect(rows).toHaveLength(1)
+
+    await remove('q1')
+    expect(rows).toHaveLength(0)
+  })
+
+  it('keeps a fact from before messages were noted, also when it was repeated', async () => {
+    await save('Owns a bike', { category: 'PROFILE', metadata: { extraction: 'llm' } })
+    await state('Owns a bike', 'q2', 2)
+
+    await remove('q2')
+
+    expect(rows).toHaveLength(1)
+  })
+
+  it('brings back the fact that the removed message had replaced', async () => {
+    await state('Owns a bike', 'q1', 1)
+    await state('Sold the bike', 'q2', 2, { contradictsMemoryId: 'm1' })
+    await state('Has a new bike', 'q3', 3, { contradictsMemoryId: 'm1' })
+
+    await remove('q2', 'q3')
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      content: 'Owns a bike',
+      metadata: { sourceMessageIds: ['q1'], statedAt: '2026-03-01T10:00:00.000Z' }
+    })
+  })
+
+  it('keeps an allergy of a later message that only goes with an earlier edit', async () => {
+    await state('Reacts badly to nuts', 'q2', 1, { sensitive: true })
+    await state('Owns a bike', 'q3', 1)
+
+    await userMemoryService.removeFactsOfMessages(prisma as any, 'u1', ['q1'], ['q2', 'q3'])
+    expect(rows.map((row) => row.content)).toEqual(['Reacts badly to nuts'])
+  })
+
+  it('removes an allergy when its own message is edited', async () => {
+    await state('Reacts badly to nuts', 'q2', 1, { sensitive: true })
+
+    await remove('q2')
+
+    expect(rows).toHaveLength(0)
   })
 })

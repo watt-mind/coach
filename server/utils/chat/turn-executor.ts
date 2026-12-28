@@ -45,6 +45,7 @@ import {
   refuseChangedTarget,
   runBesideOtherApprovals
 } from './approval-pins'
+import { leftAfterRepair, type FailedChange } from './changed-target'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { addDraftNotes, addMessageDates } from './history-notes'
 import { askBeforeAddingAgain } from './kept-changes'
@@ -732,34 +733,18 @@ function buildWellnessMetricsFallback(payload: any, locale: UiLocale): string | 
   return lines.join('\n')
 }
 
-const WORKOUT_STRUCTURE_TOOL = /^adjust_planned_workout$|planned_workout_structure$/
-
-/** What a tool call was about, to tell a repaired step from a change of something else. */
-function getChangedItem(args: any): string {
-  const { workout_id, id, item_id, meal_id, recommendation_id, ticket_id, date } = args ?? {}
-  return String(
-    workout_id ?? id ?? item_id ?? meal_id ?? recommendation_id ?? ticket_id ?? date ?? ''
-  )
-}
-
 function buildMutationConfirmation(toolResults: any[], locale: UiLocale): string | null {
   let confirmation: string | null = null
-  let failed: Array<{ toolName: string; item: string }> = []
+  let failed: FailedChange[] = []
   for (const toolResult of toolResults) {
     const toolName = toolResult?.toolName || toolResult?.name || ''
     if (!isMutatingChatTool(toolName)) continue
-    const item = getChangedItem(toolResult?.args)
+    const change = { toolName, args: toolResult?.args }
     if (!isSuccessfulToolResult(toolResult)) {
-      failed.push({ toolName, item })
+      failed.push(change)
       continue
     }
-    // A failed step counts as repaired by the same tool, or by another one that writes the structure
-    failed = failed.filter(
-      (failure) =>
-        failure.item !== item ||
-        (failure.toolName !== toolName &&
-          !(WORKOUT_STRUCTURE_TOOL.test(failure.toolName) && WORKOUT_STRUCTURE_TOOL.test(toolName)))
-    )
+    failed = failed.flatMap((failure) => leftAfterRepair(failure, change) ?? [])
     confirmation = buildApprovedContinuationConfirmation(
       toolName,
       getToolResultPayload(toolResult),
