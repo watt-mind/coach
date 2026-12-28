@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration}，{target}",
   "chart_main_set_rest": "间歇 {duration}，{target}",
   "chart_total_time": "总时间",
+  "chart_step_open": "开放",
+  "chart_timed_duration": "计时时长",
   "chart_zone_number": "区间 {number}",
   "delete_success_desc": "该活动已被移除。",
   "delete_success_title": "训练已删除",

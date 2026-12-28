@@ -308,3 +308,93 @@ it('counts only the part of the oldest reading that lies inside the 30 seconds',
 
   expect(result.datasets[1].data.at(-1).y).toBe(233)
 })
+
+it('shows no descent to sea level where the altitude is missing', async () => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValue({
+    id: 'w-1',
+    userId: 'athlete',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z')
+  } as any)
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    streams: { time: [0, 1, 2, 3], altitude: [500, 0, 500, 1e-9] }
+  } as any)
+
+  const result = await (handler as any)({
+    body: {
+      analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', field: 'altitude' }
+    }
+  })
+
+  expect(result.datasets[0].data.map((point: any) => point.y)).toEqual([500, null, 500, 1e-9])
+})
+
+describe('POST /api/analytics/workout-explorer/streams gaps', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const chart = async (streams: Record<string, unknown>, analysis: Record<string, unknown>) => {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      type: 'Ride',
+      date: new Date('2026-03-10T00:00:00Z')
+    } as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({ streams } as any)
+    return (handler as any)({
+      body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', ...analysis } }
+    })
+  }
+
+  it('keeps a short outage in a reduced series', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    const heartrate = time.map((i) => (i === 560 || i === 561 ? 0 : 140))
+
+    const result = await chart({ time, heartrate }, { field: 'heartrate', limit: 10 })
+
+    const [raw] = result.datasets
+    const gap = raw.data.findIndex((point: any) => point.y === null)
+    expect(gap).toBeGreaterThan(0)
+    expect(raw.data[gap - 1].x).toBeLessThan(560)
+    expect(raw.data[gap + 1].x).toBeGreaterThan(561)
+    expect(result.labels).toHaveLength(raw.data.length)
+  })
+
+  it('gives a reading without neighbours a dot', async () => {
+    const single = await chart({ time: [0], cadence: [90] }, { field: 'cadence' })
+    expect(single.datasets[0].pointRadius).toEqual([3])
+
+    const among = await chart(
+      { time: [0, 1, 2, 3, 100, 101, 102], heartrate: [140, 141, 142, 0, 150, 0, 0] },
+      { field: 'heartrate' }
+    )
+    expect(among.datasets[0].pointRadius).toEqual([0, 0, 0, 0, 3, 0, 0])
+  })
+
+  it.each([
+    ['a lost second', 1, [30], []],
+    ['a few lost seconds', 1, [30, 31, 32, 33], []],
+    ['a lost sample of a slow recording', 60, [30], []],
+    ['every other sample', 5, Array.from({ length: 30 }, (_, i) => i * 2 + 1), []],
+    ['a minute without the sensor', 1, Array.from({ length: 60 }, (_, i) => i + 20), [[19, 80]]]
+  ])('joins the line across %s unless it is an outage', async (_, interval, lost, outages) => {
+    const time = Array.from({ length: 101 }, (_, i) => i * interval)
+    const heartrate = time.map((_, i) => ((lost as number[]).includes(i) ? 0 : 140))
+
+    const [raw] = (await chart({ time, heartrate }, { field: 'heartrate' })).datasets
+    expect(raw.outages).toEqual(outages)
+    expect(raw.pointRadius).toBe(0)
+  })
+
+  it('finds an outage between the points of a reduced series', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    const heartrate = time.map((i) => (i === 200 || (i >= 500 && i < 560) ? 0 : 140))
+
+    const [raw] = (await chart({ time, heartrate }, { field: 'heartrate', limit: 10 })).datasets
+    expect(raw.outages).toHaveLength(1)
+    const [from, to] = raw.outages[0]
+    expect(raw.data[from].x).toBeLessThan(500)
+    expect(raw.data[to].x).toBeGreaterThanOrEqual(560)
+  })
+})

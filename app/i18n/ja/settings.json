@@ -350,6 +350,7 @@
   "usage_col_tokens": "トークン",
   "usage_filter_placeholder": "処理を絞り込む…",
   "usage_history_empty": "履歴にAIの利用記録はありません。",
+  "usage_history_error": "AI使用履歴を読み込めませんでした。",
   "usage_history_header": "AI使用履歴",
   "usage_model_flash": "Flash",
   "usage_next": "次へ",

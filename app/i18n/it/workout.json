@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration} a {target}",
   "chart_main_set_rest": "{duration} a {target} tra le ripetute",
   "chart_total_time": "Tempo totale",
+  "chart_step_open": "Libero",
+  "chart_timed_duration": "Durata a tempo",
   "chart_zone_number": "Zona {number}",
   "delete_success_desc": "L'attività è stata rimossa.",
   "delete_success_title": "Allenamento eliminato",

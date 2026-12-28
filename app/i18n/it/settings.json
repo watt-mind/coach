@@ -350,6 +350,7 @@
   "usage_col_tokens": "Token",
   "usage_filter_placeholder": "Filtra operazioni...",
   "usage_history_empty": "Nessuna attività IA trovata nella cronologia.",
+  "usage_history_error": "Impossibile caricare la cronologia di utilizzo IA.",
   "usage_history_header": "Cronologia utilizzo IA",
   "usage_model_flash": "Flash",
   "usage_next": "Avanti",

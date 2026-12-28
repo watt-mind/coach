@@ -77,6 +77,16 @@ describe('calendar page (CW-1410)', () => {
     }
   })
 
+  it('saves one library template for a double tap', async () => {
+    const vm = await mountPage()
+    const ride = { id: 'w1', source: 'completed', title: 'Ride' }
+    await Promise.all([vm.saveActivityToLibrary(ride), vm.saveActivityToLibrary(ride)])
+    expect(calls('POST')).toHaveLength(1)
+
+    await vm.saveActivityToLibrary(ride)
+    expect(calls('POST')).toHaveLength(2)
+  })
+
   it('shows each day of a long note with its own wellness and nutrition', async () => {
     const vm = await mountPage()
     const days = ['08', '09', '10'].map((day) =>

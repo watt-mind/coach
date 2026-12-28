@@ -231,7 +231,8 @@
         : getUserLocalDate().toISOString().split('T')[0],
       endDate: event && eventDayCount(event) > 1 ? eventLastDay(event) : '',
       startTime: event?.startTime || '',
-      type: event?.type || 'Run',
+      // A stored event may not say its sport or terrain, which only a new event assumes.
+      type: event ? event.type || '' : 'Run',
       subType: event?.subType || '',
       priority: event ? event.priority || NO_PRIORITY : 'B',
       city: event?.city || '',
@@ -241,7 +242,7 @@
       distance: distanceInputValue(event?.distance, units.value),
       elevation: elevationInputValue(event?.elevation, units.value),
       expectedDuration: event?.expectedDuration ?? undefined,
-      terrain: event?.terrain || 'Rolling',
+      terrain: event ? event.terrain || '' : 'Rolling',
       isVirtual: event?.isVirtual || false,
       isPublic: event?.isPublic || false,
       // Handle goals if they come as objects
@@ -408,8 +409,15 @@
       }
       const eventDate = new Date(Date.UTC(year, month - 1, day)).toISOString()
 
+      // Left out, so that saving does not write anything where the event says nothing.
+      const unlessUnknown = (field: 'type' | 'subType' | 'terrain') =>
+        !state[field] && isEditing.value && !filledFrom?.[field] ? undefined : state[field]
+
       const payload = {
         ...state,
+        type: unlessUnknown('type'),
+        subType: unlessUnknown('subType'),
+        terrain: unlessUnknown('terrain'),
         date: eventDate,
         endDate: state.endDate || null,
         priority: state.priority === NO_PRIORITY ? null : state.priority,

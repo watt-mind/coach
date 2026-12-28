@@ -41,6 +41,62 @@ mockNuxtImport('useUserRunsState', () => () => ({
   onTaskFailed: () => {}
 }))
 
+describe('DailyCheckinModal reopened', () => {
+  it('drops the choices that were never saved', async () => {
+    const { vm } = await openWith(
+      {
+        id: 'c1',
+        status: 'COMPLETED',
+        questions: [
+          { id: 'a', text: 'Rested?', answer: 'YES' },
+          { id: 'b', text: 'Sore?' }
+        ]
+      },
+      null,
+      2
+    )
+    vm.answers.a = 'NO'
+    vm.answers.b = 'YES'
+
+    await vm.fetchToday()
+
+    expect(vm.answers).toEqual({ a: 'YES' })
+  })
+})
+
+describe('DailyCheckinModal background refresh', () => {
+  const questions = [
+    { id: 'a', text: 'Rested?', answer: 'YES' },
+    { id: 'b', text: 'Sore?', answer: 'YES' },
+    { id: 'c', text: 'Hungry?' }
+  ]
+
+  it('keeps unsaved choices and removals, and takes newer answers', async () => {
+    let today: any = { id: 'c1', status: 'COMPLETED', questions }
+    const { vm } = await openWith(today, () => today, 3)
+    vm.answers.a = 'NO'
+    vm.removeQuestion('c')
+    today = { ...today, questions: [questions[0], { ...questions[1], answer: 'NO' }, questions[2]] }
+
+    await taskHandlers.completed!({})
+
+    expect(vm.answers).toEqual({ a: 'NO', b: 'NO' })
+    expect(vm.localQuestions.map((q: any) => q.id)).toEqual(['a', 'b'])
+  })
+
+  it('drops a choice whose question was replaced under the same id', async () => {
+    let today: any = { id: 'c1', status: 'COMPLETED', questions }
+    const { vm } = await openWith(today, () => today, 3)
+    vm.answers.a = 'NO'
+    today = { ...today, questions: [{ id: 'a', text: 'Slept well?' }] }
+
+    await taskHandlers.completed!({})
+
+    expect(vm.answers).toEqual({})
+    expect(vm.localQuestions).toHaveLength(1)
+  })
+})
+
 describe('DailyCheckinModal notes', () => {
   const checkin = {
     id: 'c1',

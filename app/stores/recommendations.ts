@@ -1,6 +1,7 @@
 import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 import { defineStore } from 'pinia'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+import { createRepeatable } from '~/utils/repeatable-create'
 
 export const useRecommendationStore = defineStore('recommendation', () => {
   const todayRecommendation = ref<any>(null)
@@ -94,9 +95,12 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     }
   }
 
-  /** `followUpOf` is the run that led to this request; the server takes one request per run. */
+  /**
+   * Resolves to whether the server took the request. `followUpOf` is the run that led to this
+   * request; the server takes one request per run.
+   */
   async function generateTodayRecommendation(userFeedback?: string, followUpOf?: string) {
-    if (generating.value) return
+    if (generating.value) return false
 
     generating.value = true
     try {
@@ -109,7 +113,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         // Another tab asked first; its run reports here as well.
         generating.value = false
         await fetchTodayRecommendation({ background: true })
-        return
+        return true
       }
 
       showDashboardProgressToast(
@@ -124,6 +128,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         },
         userFeedback ? 'recommendation.regenerate.start' : 'recommendation.analysis.start'
       )
+      return true
     } catch (error: any) {
       generating.value = false
 
@@ -133,7 +138,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
           operation: 'activity_recommendation',
           reason: 'quota_exceeded'
         })
-        return
+        return false
       }
 
       toast.add({
@@ -142,16 +147,20 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
+      return false
     }
   }
 
+  let sendAdHocRequest = createRepeatable()
   async function generateAdHocWorkout(params: any) {
     generatingAdHoc.value = true
     try {
-      const { success } = await ($fetch as any)('/api/workouts/generate', {
-        method: 'POST',
-        body: params
-      })
+      const { success } = await sendAdHocRequest<any>(JSON.stringify(params), (requestId) =>
+        ($fetch as any)('/api/workouts/generate', {
+          method: 'POST',
+          body: { ...params, requestId }
+        })
+      )
 
       if (success) {
         refreshRuns()
@@ -214,6 +223,8 @@ export const useRecommendationStore = defineStore('recommendation', () => {
 
   async function finishWorkout(outcome: ReturnType<typeof generationOutcome>, runId?: string) {
     generatingAdHoc.value = false
+    // The athlete has seen how it ended, so asking again means another workout
+    sendAdHocRequest = createRepeatable()
     if (outcome === 'skipped') return
     if (outcome === 'failed') {
       toast.add({

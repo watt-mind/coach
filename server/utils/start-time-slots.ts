@@ -1,5 +1,8 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { isPlannedNote } from '../../shared/planned-note'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { formatUserDate, getUserTimezone } from './date'
 import { resolveNewWorkoutStartTime } from './default-start-time'
 import { availabilityRepository } from './repositories/availabilityRepository'
 
@@ -14,6 +17,7 @@ interface Slot extends Interval {
 }
 
 const DAY_MINUTES = 24 * 60
+const ROUND_MINUTES = 5
 
 /** When a session of that time of day can start, and when it does without a slot in between. */
 const TIMES_OF_DAY: Record<string, Interval & { usual: number }> = {
@@ -32,7 +36,19 @@ export interface BookedWorkout {
   date: Date
   startTime?: string | null
   durationSec?: number | null
+  type?: string | null
+  category?: string | null
+  completionStatus?: string | null
 }
+
+export const BOOKED_WORKOUT_FIELDS = {
+  date: true,
+  startTime: true,
+  durationSec: true,
+  type: true,
+  category: true,
+  completionStatus: true
+} satisfies Prisma.PlannedWorkoutSelect
 
 const toMinutes = (time: unknown): number | null => {
   const match = typeof time === 'string' ? /^(\d{1,2}):(\d{2})/.exec(time) : null
@@ -56,8 +72,14 @@ function slotIntervals(slots: unknown): Slot[] {
     .sort((a, b) => a.start - b.start)
 }
 
-export function hasTimeSlots(availability: DayAvailability[]): boolean {
-  return availability.some((day) => slotIntervals(day.slots).length > 0)
+/** Without slots and a default time, workouts get no start time. */
+export function hasStartTimes(
+  availability: DayAvailability[],
+  defaultStartTime: string | null | undefined
+): boolean {
+  return (
+    Boolean(defaultStartTime) || availability.some((day) => slotIntervals(day.slots).length > 0)
+  )
 }
 
 /** Whether the athlete marked the day as one without training. A day without a record is not. */
@@ -179,19 +201,29 @@ function slotsAtTimeOfDay(
 
 /**
  * Start times for generated workouts, from the athlete's availability slots and default time. Each
- * call takes its time, so that another workout of the same day gets a different one.
+ * call takes its time, so that another workout of the same day gets a different one. A workout for
+ * today never starts in the past, and has no time when it no longer fits into the day.
  */
 export function createStartTimePicker(options: {
   availability: DayAvailability[]
   defaultStartTime: string | null | undefined
   /** Workouts already on those days. */
   booked?: BookedWorkout[]
+  /** The athlete's timezone. */
+  timezone: string
+  now?: Date
 }) {
+  const now = options.now ?? new Date()
+  const today = formatUserDate(now, options.timezone)
+  const minutesNow = toMinutes(formatUserDate(now, options.timezone, 'HH:mm'))!
+  const earliestToday = Math.ceil(minutesNow / ROUND_MINUTES) * ROUND_MINUTES
   const booked = new Map<string, Interval[]>()
 
-  const book = ({ date, startTime, durationSec }: BookedWorkout) => {
+  const book = (workout: BookedWorkout) => {
+    const { date, startTime, durationSec } = workout
     const start = toMinutes(startTime)
-    if (start === null) return
+    // Notes and skipped sessions take no time.
+    if (start === null || isPlannedNote(workout) || workout.completionStatus === 'SKIPPED') return
     const day = date.toISOString().slice(0, 10)
     const end = start + Math.max(1, Math.ceil((durationSec || 0) / 60))
     booked.set(day, [...(booked.get(day) ?? []), { start, end }])
@@ -213,26 +245,33 @@ export function createStartTimePicker(options: {
         options.availability.find((day) => day.dayOfWeek === date.getUTCDay())?.slots
       )
       const minutes = Math.max(1, Math.ceil((durationSec || 0) / 60))
+      const day = date.toISOString().slice(0, 10)
+      const earliest = day === today ? earliestToday : 0
+      const taken = [...(booked.get(day) ?? [])]
+      if (earliest > 0) taken.push({ start: 0, end: earliest })
       const timeOfDay = TIMES_OF_DAY[requestedTimeOfDay ?? '']
       const candidates = timeOfDay
         ? slotsAtTimeOfDay(slots, timeOfDay, options.defaultStartTime, minutes)
         : slots
-      const taken = booked.get(date.toISOString().slice(0, 10)) ?? []
-      const preferred = toMinutes(startTime)
       if (candidates.length > 0) {
         startTime = pickSlotTime(candidates, taken, options.defaultStartTime, minutes, type)
-      } else if (preferred !== null && overlaps(preferred, minutes, taken)) {
-        const free = closestFreeStart(taken, minutes, preferred)
-        if (free !== null) startTime = toTime(free)
+      } else {
+        const preferred = toMinutes(startTime)
+        if (preferred !== null && overlaps(preferred, minutes, taken)) {
+          startTime = toTime(closestFreeStart(taken, minutes, preferred) ?? preferred)
+        }
+      }
+      if (earliest > 0) {
+        const start = toMinutes(startTime)
+        const isTooLate = start === earliest && start + minutes > DAY_MINUTES
+        if (start !== null && (start < earliest || isTooLate)) startTime = null
       }
     }
     // An explicit time is booked by the caller, which knows all of them up front.
-    if (!explicit) book({ date, startTime, durationSec })
+    if (!explicit) book({ date, startTime, durationSec, type })
     return startTime
   }
 }
-
-const ROUND_MINUTES = 5
 
 /**
  * When a session can start on a day without other training, from `earliest` (in minutes) on: at its
@@ -290,16 +329,24 @@ export async function pickStartTimeForDay(options: {
   type: string | null | undefined
   durationSec: number | null | undefined
   defaultStartTime: string | null | undefined
+  now?: Date
 }): Promise<string | null> {
-  const { userId, date, type, durationSec, defaultStartTime } = options
+  const { userId, date, type, durationSec, defaultStartTime, now } = options
+  const timezone = await getUserTimezone(userId)
   const day = await availabilityRepository.getForDay(userId, date.getUTCDay())
   const availability = day ? [day] : []
-  const booked =
-    defaultStartTime || hasTimeSlots(availability)
-      ? await prisma.plannedWorkout.findMany({
-          where: { userId, date },
-          select: { date: true, startTime: true, durationSec: true }
-        })
-      : []
-  return createStartTimePicker({ availability, defaultStartTime, booked })(date, type, durationSec)
+  const booked = hasStartTimes(availability, defaultStartTime)
+    ? await prisma.plannedWorkout.findMany({
+        where: { userId, date },
+        select: BOOKED_WORKOUT_FIELDS
+      })
+    : []
+  const pickStartTime = createStartTimePicker({
+    availability,
+    defaultStartTime,
+    booked,
+    timezone,
+    now
+  })
+  return pickStartTime(date, type, durationSec)
 }

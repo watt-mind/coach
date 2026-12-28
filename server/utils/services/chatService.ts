@@ -1,4 +1,5 @@
 import { createError } from 'h3'
+import { cutAtCharacters } from '../../../shared/truncate-text'
 import { prisma } from '../../utils/db'
 import { getUserTimezone } from '../../utils/date'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
@@ -245,10 +246,7 @@ Title:`
           entityType: 'ChatRoom',
           entityId: roomId
         })
-        roomTitle = roomTitle
-          .trim()
-          .replace(/^["']|["']$/g, '')
-          .substring(0, 60)
+        roomTitle = cutAtCharacters(roomTitle.trim().replace(/^["']|["']$/g, ''), 60)
         await prisma.chatRoom.update({
           where: { id: roomId },
           data: { name: roomTitle }

@@ -334,6 +334,10 @@ export async function runGenerateAdHocWorkout(
 
   const labels = generatedWorkoutLabels(user?.language)
 
+  // The run can wait in the queue or be repeated, but its day stays the one of the request.
+  const savedAt = new Date()
+  const isSameDay = formatUserDate(savedAt, timezone, 'yyyy-MM-dd') === dateStr
+
   // Create Planned Workout
   const workoutData = {
     id: workoutId,
@@ -344,7 +348,8 @@ export async function runGenerateAdHocWorkout(
       date: today,
       type,
       durationSec: suggestion.durationMinutes * 60,
-      defaultStartTime: user?.defaultWorkoutStartTime
+      defaultStartTime: user?.defaultWorkoutStartTime,
+      now: isSameDay ? savedAt : dateObj
     }),
     title: suggestion.title,
     description: `${suggestion.description}\n\n${labels.objective}: ${suggestion.objective}\n${

@@ -465,6 +465,7 @@
   "plan_details": "Dettagli piano · {date}",
   "status_done": "Fatto",
   "status_skipped": "Saltato",
+  "status_missed": "Mancato",
   "status_planned": "Pianificato",
   "status_target": "Solo target",
   "meal_update_failed": "Impossibile aggiornare il pasto",

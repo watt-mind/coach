@@ -1,11 +1,19 @@
 import { sportFamily } from '#shared/sport-family'
 import { chartColors } from '~/utils/chart-colors'
 import { ZONE_COLORS } from '~/utils/zone-colors'
-import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
+import { readPlannedSteps } from '#shared/planned-step-reading'
+import { expandWallRests } from '#shared/planned-wall-rests'
+import { withIndoorFtp } from '#shared/indoor-ftp'
+import { getSportSettingsForActivity } from '~/utils/sportSettings'
 import { findZoneIndex, getStepZones } from '~/utils/step-zones'
 import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
 import { targetMidpoint, toThresholdShare, type TargetMetric } from '~/utils/workout-target-share'
-import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+import {
+  chartUserFtp,
+  getStructuredWorkoutPayload,
+  resolveWorkoutChartSportSettings
+} from '~/utils/workoutChartContext'
 
 export interface Zone {
   name: string
@@ -76,7 +84,27 @@ function getStepZoneIndex(step: any, settings: any): number {
   return findZoneIndex(targetMidpoint(share), getStepZones(chosen.metric, settings))
 }
 
-export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefined | null) {
+/** The athlete's present sport profiles and general FTP, as the workout detail takes them. */
+export interface ZoneDistributionAthlete {
+  sportSettings?: any[] | null
+  userFtp?: number | null
+}
+
+function workoutSettings(workout: ZoneDistributionWorkout, athlete: ZoneDistributionAthlete) {
+  const userFtp = athlete.userFtp ?? undefined
+  const live = withIndoorFtp(
+    getSportSettingsForActivity(athlete.sportSettings ?? [], workout.type || ''),
+    workout.type,
+    userFtp
+  )
+  const settings = resolveWorkoutChartSportSettings(workout, live ?? undefined)
+  return { ...settings, ftp: settings.ftp || Number(chartUserFtp(workout, userFtp) || 0) }
+}
+
+export function useZoneDistribution(
+  workouts: ZoneDistributionWorkout[] | undefined | null,
+  athlete: ZoneDistributionAthlete = {}
+) {
   const distribution: Zone[] = [
     { name: 'Strength', min: -1, max: -1, duration: 0, color: chartColors.gray },
     { name: 'Z1', min: 0, max: 0.55, duration: 0, color: ZONE_COLORS[0] },
@@ -88,6 +116,9 @@ export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefi
   ]
 
   if (!workouts) return distribution
+
+  // Only shown to athletes who have time in it.
+  const seventh: Zone = { name: 'Z7', min: 1.5, max: 9.99, duration: 0, color: ZONE_COLORS[6] }
 
   workouts.forEach((w) => {
     // Strength Logic
@@ -132,10 +163,14 @@ export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefi
 
     // Existing Cardio Logic
     if (w.structuredWorkout?.steps && Array.isArray(w.structuredWorkout.steps)) {
-      const settings = resolveWorkoutChartSportSettings(w)
-      const intensityZones = distribution.filter((z) => z.name !== 'Strength')
+      const settings = workoutSettings(w, athlete)
+      const intensityZones = [...distribution.filter((z) => z.name !== 'Strength'), seventh]
+      const steps = readPlannedSteps(
+        expandWallRests(w.structuredWorkout.steps, { thresholdPace: settings.thresholdPace }),
+        { isImport: isIntervalsImport(getStructuredWorkoutPayload(w)) }
+      )
 
-      flattenWorkoutSteps(w.structuredWorkout.steps).forEach((step: any) => {
+      flattenWorkoutSteps(steps).forEach((step: any) => {
         const duration =
           getStepDuration(step) ||
           estimateDistanceStepSeconds(step, {
@@ -149,5 +184,5 @@ export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefi
     }
   })
 
-  return distribution
+  return seventh.duration > 0 ? [...distribution, seventh] : distribution
 }

@@ -350,6 +350,7 @@
   "usage_col_tokens": "Tokenek",
   "usage_filter_placeholder": "Műveletek szűrése...",
   "usage_history_empty": "Az előzményeidben nincs AI-tevékenység.",
+  "usage_history_error": "Az AI-használati előzményeket nem sikerült betölteni.",
   "usage_history_header": "AI-használati előzmények",
   "usage_model_flash": "Flash",
   "usage_next": "Következő",

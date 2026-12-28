@@ -254,4 +254,28 @@ describe('generation outcomes', () => {
       body: { userFeedback: undefined, followUpOf: 'run-1' }
     })
   })
+
+  it('repeats an ad hoc request under the same id until its run has ended', async () => {
+    const store = useRecommendationStore()
+    const fetch = vi.fn().mockRejectedValue(new Error('lost'))
+    vi.stubGlobal('$fetch', fetch)
+    const params = { type: 'Ride', durationMinutes: 45 }
+    await store.generateAdHocWorkout(params)
+    await store.generateAdHocWorkout(params)
+    await tasks.failed.get('generate-ad-hoc-workout')!.handler()
+    await store.generateAdHocWorkout(params)
+
+    const [first, again, later] = fetch.mock.calls.map((call) => call[1].body.requestId)
+    expect(first).toBeTruthy()
+    expect(again).toBe(first)
+    expect(later).not.toBe(first)
+  })
+
+  it('says whether the server took the instructions', async () => {
+    const store = useRecommendationStore()
+    vi.stubGlobal('$fetch', vi.fn().mockRejectedValueOnce(new Error('offline')))
+    expect(await store.generateTodayRecommendation('Sore calf')).toBe(false)
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ success: true }))
+    expect(await store.generateTodayRecommendation('Sore calf')).toBe(true)
+  })
 })

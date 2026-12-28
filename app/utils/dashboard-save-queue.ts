@@ -50,7 +50,8 @@ export function createDashboardSaveQueue({
   onChangedElsewhere
 }: DashboardSaveQueueOptions) {
   const drafts = new Map<string, DashboardDraft>()
-  const lastSentLayouts = new Map<string, any[]>()
+  /** Charts that were sent without an answer, so the server can have them or not. */
+  const uncertainLayouts = new Map<string, any[]>()
   const delivered = new WeakSet<DashboardDraft>()
   /** A save, rename or refresh is on its way, and what it does not send itself has to wait. */
   let busy = false
@@ -58,11 +59,21 @@ export function createDashboardSaveQueue({
   let flushing: Promise<void> | null = null
   let tail: Promise<void> = Promise.resolve()
 
-  async function saveDraft(draft: DashboardDraft) {
-    const previouslySent = lastSentLayouts.get(draft.id)
-    if (draft.layout) lastSentLayouts.set(draft.id, draft.layout)
+  async function send(draft: DashboardDraft) {
     try {
-      return await save(draft)
+      const result = await save(draft)
+      if (draft.layout) uncertainLayouts.delete(draft.id)
+      return result
+    } catch (error) {
+      if (draft.layout && !isRefused(error)) uncertainLayouts.set(draft.id, draft.layout)
+      throw error
+    }
+  }
+
+  async function saveDraft(draft: DashboardDraft) {
+    const previouslySent = uncertainLayouts.get(draft.id)
+    try {
+      return await send(draft)
     } catch (error) {
       if (!isRefused(error) || !draft.base) throw error
 
@@ -77,13 +88,13 @@ export function createDashboardSaveQueue({
       const known = [draft.base.layout, previouslySent, draft.layout].map(canonicalJson)
       if (!known.includes(canonicalJson(stored.layout))) throw error
       draft.base = stored
-      return await save(draft)
+      return await send(draft)
     }
   }
 
   /** Drops the edit of the charts, also a later one: both were made from the older charts. */
   function dropLayout(id: string) {
-    lastSentLayouts.delete(id)
+    uncertainLayouts.delete(id)
     const { layout: _layout, base: _base, ...rest } = drafts.get(id)!
     if (rest.scope !== undefined || rest.dateRange !== undefined) drafts.set(id, rest)
     else drafts.delete(id)
@@ -102,7 +113,6 @@ export function createDashboardSaveQueue({
         sending = draft
         try {
           const updatedAt = (await saveDraft(draft))?.updatedAt
-          lastSentLayouts.delete(draft.id)
           delivered.add(draft)
           saved.push({ draft, updatedAt })
           if (draft.layout && updatedAt) {

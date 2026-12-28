@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { cutAtCharacters } from '../../../../../shared/truncate-text'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { issuesRepository } from '../../../../utils/repositories/issuesRepository'
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
   const label = REASON_LABELS[body.data.reason]
   await issuesRepository.create(user.id, {
     title: `Reported coach answer: ${label}`,
-    description: message.content.slice(0, 2000) || '(answer without text)',
+    description: cutAtCharacters(message.content, 2000) || '(answer without text)',
     chatRoomId: message.roomId,
     context: {
       source: 'ai_answer_report',

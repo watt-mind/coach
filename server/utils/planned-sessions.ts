@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { isPlannedNote } from '../../shared/planned-note'
 
 const NOT_TRAINING = ['Note', 'Rest']
 export const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
@@ -27,6 +28,15 @@ export const isAthleteRace = (
 ) =>
   raceIds.has(workout.externalId) ||
   (workout.managedBy === 'USER' && RACE_CATEGORIES.includes(workout.category ?? ''))
+
+/**
+ * Whether a planned workout is a session that the athlete made or took over. No generator replaces
+ * it, so a new schedule has to be planned around it while it is open.
+ */
+export const isOwnSession = (
+  workout: Parameters<typeof isAthleteRace>[0] & { type?: string | null },
+  raceIds: Set<string | null>
+) => workout.managedBy === 'USER' && !isPlannedNote(workout) && !isAthleteRace(workout, raceIds)
 
 /** `isAthleteRace` as filters: the races among an athlete's planned workouts, and the others. */
 export async function loadRaceFilters(client: Prisma.TransactionClient, userId: string) {

@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration}、{target}",
   "chart_main_set_rest": "間に {duration}、{target}",
   "chart_total_time": "合計時間",
+  "chart_step_open": "オープン",
+  "chart_timed_duration": "時間指定の合計",
   "chart_zone_number": "ゾーン{number}",
   "delete_success_desc": "アクティビティは削除されました。",
   "delete_success_title": "ワークアウトを削除しました",

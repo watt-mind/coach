@@ -517,6 +517,7 @@
   "data_fitness_title": "Fitness & recovery data",
   "data_fitness_desc": "HRV, sleep, and recovery metrics from WHOOP and Intervals.icu",
   "data_loading": "Loading...",
+  "data_page_load_failed": "Could not load this page",
   "data_fitness_empty": "No fitness data found. Connect WHOOP and sync data to get started.",
   "data_fitness_empty_connected": "No fitness data yet. Your connected apps have not delivered any so far.",
   "data_table_fitness_caption": "Fitness and recovery metrics",

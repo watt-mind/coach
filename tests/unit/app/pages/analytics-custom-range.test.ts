@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, expect, it, vi } from 'vitest'
+import { clearNuxtData } from '#imports'
 import Browse from '../../../../app/pages/analytics/browse.vue'
 
 vi.mock('@tolgee/vue', async (importOriginal) => {
@@ -30,5 +31,33 @@ it("starts a custom range on the athlete's day", async () => {
 
   expect(vm.customStartDate).toBe('2026-02-09')
   expect(vm.customEndDate).toBe('2026-03-10')
+  wrapper.unmount()
+})
+
+it('pins the chart that was selected when Pin was pressed', async () => {
+  let loadDashboards: ((value: unknown[]) => void) | undefined
+  let holdDashboards = false
+  const fetchMock = vi.fn(async (url: string, options?: any): Promise<any> => {
+    if (url === '/api/analytics/dashboards' && !options?.method && holdDashboards) {
+      return new Promise((resolve) => (loadDashboards = resolve))
+    }
+    return []
+  })
+  vi.stubGlobal('$fetch', fetchMock)
+  clearNuxtData()
+  const wrapper = await mountSuspended(Browse, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedWidget = { id: 'pmc', name: 'PMC' }
+
+  holdDashboards = true
+  const pinned = vm.pinToDashboard()
+  await vi.waitFor(() => expect(loadDashboards).toBeDefined())
+  vm.selectedWidget = { id: 'weekly-load', name: 'Weekly load' }
+  holdDashboards = false
+  loadDashboards!([{ id: 'dashboard-1' }])
+  await pinned
+
+  const save = fetchMock.mock.calls.find(([, options]) => options?.body?.addWidgets)!
+  expect(save[1].body.addWidgets[0].id).toBe('pmc')
   wrapper.unmount()
 })

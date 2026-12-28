@@ -350,6 +350,7 @@
   "usage_col_tokens": "Tokens",
   "usage_filter_placeholder": "Filtrar operaciones...",
   "usage_history_empty": "No hay actividad de IA en tu historial.",
+  "usage_history_error": "No se pudo cargar tu historial de uso de IA.",
   "usage_history_header": "Historial de uso de IA",
   "usage_model_flash": "Flash",
   "usage_next": "Siguiente",

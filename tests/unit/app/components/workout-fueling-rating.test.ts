@@ -28,3 +28,23 @@ it('sends only the stomach rating and tells the page about it', async () => {
     body: { customMetrics: { stomachFeel: 5 } }
   })
 })
+
+it('takes no second rating while the first one is being saved', async () => {
+  let finish = () => {}
+  const fetchMock = Object.assign(
+    vi.fn(() => new Promise<void>((resolve) => (finish = resolve))),
+    { raw: vi.fn(async () => ({ _data: null })) }
+  )
+  vi.stubGlobal('$fetch', fetchMock)
+  const wrapper = await mountSuspended(WorkoutFueling, {
+    props: { workout: { id: 'w1' }, estimate: null, plannedKilojoules: null }
+  })
+  const buttons = wrapper.findAll('fieldset button')
+  await buttons[1]!.trigger('click')
+  await buttons[4]!.trigger('click')
+  expect(fetchMock).toHaveBeenCalledOnce()
+  expect(buttons[4]!.attributes('disabled')).toBeDefined()
+
+  finish()
+  await vi.waitFor(() => expect(buttons[4]!.attributes('disabled')).toBeUndefined())
+})

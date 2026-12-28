@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client'
 import { requireAuth } from '../../utils/auth-guard'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -37,65 +39,64 @@ export default defineEventHandler(async (event) => {
 
   // Find existing rooms for the user
   // Optimization: Sort in DB using lastMessageAt and use select for minimal data
-  let rooms = await prisma.chatRoom.findMany({
-    where: {
-      deletedAt: null,
-      users: {
-        some: {
-          userId: userId
-        }
-      }
-    },
-    orderBy: {
-      lastMessageAt: 'desc'
-    },
-    select: {
-      id: true,
-      name: true,
-      avatar: true,
-      createdAt: true,
-      lastMessageAt: true,
-      messages: {
-        orderBy: {
-          createdAt: 'desc'
-        },
-        take: 1,
-        select: {
-          content: true,
-          senderId: true,
-          createdAt: true
-        }
+  const roomFields = {
+    id: true,
+    name: true,
+    avatar: true,
+    createdAt: true,
+    lastMessageAt: true,
+    messages: {
+      orderBy: {
+        createdAt: 'desc'
+      },
+      take: 1,
+      select: {
+        content: true,
+        senderId: true,
+        createdAt: true
       }
     }
-  })
+  } satisfies Prisma.ChatRoomSelect
+
+  const findRooms = (db: Prisma.TransactionClient) =>
+    db.chatRoom.findMany({
+      where: {
+        deletedAt: null,
+        users: {
+          some: {
+            userId: userId
+          }
+        }
+      },
+      orderBy: {
+        lastMessageAt: 'desc'
+      },
+      select: roomFields
+    })
+
+  let rooms = await findRooms(prisma)
 
   // If no room exists, create a default "AI Coach" room
   if (rooms.length === 0) {
-    const aiRoom = await prisma.chatRoom.create({
-      data: {
-        name: 'Coach Watts',
-        avatar: '/media/logo.webp',
-        lastMessageAt: new Date(),
-        users: {
-          create: [{ userId: userId }]
-        }
-      },
-      select: {
-        id: true,
-        name: true,
-        avatar: true,
-        createdAt: true,
-        lastMessageAt: true,
-        messages: {
-          select: {
-            content: true,
-            senderId: true,
-            createdAt: true
+    rooms = await prisma.$transaction(async (tx) => {
+      // Two first visits at once take turns, so the second finds the room of the first.
+      await lockUser(tx, userId)
+      const existing = await findRooms(tx)
+      if (existing.length > 0) return existing
+
+      const aiRoom = await tx.chatRoom.create({
+        data: {
+          name: 'Coach Watts',
+          avatar: '/media/logo.webp',
+          lastMessageAt: new Date(),
+          users: {
+            create: [{ userId: userId }]
           }
-        }
-      }
-    })
-    rooms = [aiRoom]
+        },
+        select: roomFields
+      })
+      return [aiRoom]
+    }, USER_LOCK_TRANSACTION)
   }
 
   // Migration cutoff date: January 22, 2026

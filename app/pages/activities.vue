@@ -2256,6 +2256,7 @@
   }
 
   async function saveActivityToLibrary(activity: CalendarActivity) {
+    if (savingToLibraryId.value) return
     const toast = useToast()
     savingToLibraryId.value = activity.id
 

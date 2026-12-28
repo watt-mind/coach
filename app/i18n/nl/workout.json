@@ -223,6 +223,8 @@
   "chart_main_set": "{count} × {duration} op {target}",
   "chart_main_set_rest": "{duration} op {target} tussendoor",
   "chart_total_time": "Totale tijd",
+  "chart_step_open": "Open",
+  "chart_timed_duration": "Getimede duur",
   "chart_zone_number": "Zone {number}",
   "delete_success_desc": "De activiteit is verwijderd.",
   "delete_success_title": "Training verwijderd",

@@ -46,6 +46,7 @@ vi.mock('../../../../../server/utils/db', () => {
     plannedWorkout: {
       count: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(async () => []),
       create: vi.fn(),
       updateManyAndReturn: vi.fn(),
       updateMany: vi.fn(),

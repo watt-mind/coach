@@ -1,6 +1,7 @@
 <script setup lang="ts">
   /** The estimated fuel level around now, or over every day the server projected. */
   import { useTranslate } from '@tolgee/vue'
+  import { useNow } from '@vueuse/core'
 
   const props = defineProps<{
     points: any[]
@@ -19,6 +20,8 @@
 
   const HOUR = 60 * 60 * 1000
 
+  const now = useNow({ interval: 60_000 })
+
   const range = ref<'day' | 'all'>('day')
   const dayCount = computed(() => new Set(props.points.map((point) => point.dateKey)).size)
   const ranges = computed(() => [
@@ -26,18 +29,21 @@
     { label: t.value('range_days', { count: dayCount.value }), value: 'all' }
   ])
 
-  const shownPoints = computed(() => {
+  const shownPoints = computed<any[]>((shown) => {
     if (range.value === 'all') return props.points
-    const now = Date.now()
+    const time = now.value.getTime()
     const around = props.points.filter(
-      ({ timestamp }) => timestamp >= now - 8 * HOUR && timestamp <= now + 16 * HOUR
+      ({ timestamp }) => timestamp >= time - 8 * HOUR && timestamp <= time + 16 * HOUR
     )
-    return around.length ? around : props.points
+    const next = around.length ? around : props.points
+    // The same points again must not redraw the chart every minute.
+    const isSame = shown?.length === next.length && next.every((point, i) => point === shown[i])
+    return isSame ? shown : next
   })
 
   const levelNow = computed(() => {
-    const now = Date.now()
-    const point = props.points.findLast(({ timestamp }) => timestamp <= now)
+    const time = now.value.getTime()
+    const point = props.points.findLast(({ timestamp }) => timestamp <= time)
     return Number.isFinite(point?.level) ? Math.round(point.level) : null
   })
 

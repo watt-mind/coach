@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+  findUnique: vi.fn(),
+  findMany: vi.fn(),
+  updateMany: vi.fn(),
+  update: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
+}))
+vi.mock('../../../../../server/utils/date', () => ({
+  getUserTimezone: vi.fn().mockResolvedValue('Europe/Berlin'),
+  getUserLocalDate: vi.fn(() => new Date('2026-12-27T00:00:00Z'))
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    dailyCheckin: {
+      findUnique: mocks.findUnique,
+      findMany: mocks.findMany,
+      updateMany: mocks.updateMany,
+      update: mocks.update
+    }
+  }
+}))
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('getQuery', () => mocks.query)
+
+const today = (await import('../../../../../server/api/checkin/today.get')).default as any
+const history = (await import('../../../../../server/api/checkin/history.get')).default as any
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.findMany.mockResolvedValue([])
+})
+
+describe('a check-in that seems stuck', () => {
+  const updatedAt = new Date(Date.now() - 120_000)
+  const stuck = { id: 'c1', status: 'PROCESSING', questions: [], updatedAt }
+
+  it('is closed only if nothing wrote it since, and read again', async () => {
+    const saved = { ...stuck, status: 'COMPLETED', questions: [{ id: 'q1' }] }
+    // The worker saved between the read and the recovery, so nothing matches
+    mocks.findUnique.mockResolvedValueOnce(stuck).mockResolvedValueOnce(saved)
+    mocks.updateMany.mockResolvedValue({ count: 0 })
+
+    await expect(today({})).resolves.toEqual(saved)
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', status: 'PROCESSING', updatedAt },
+      data: { status: 'FAILED' }
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('check-in history', () => {
+  it.each([
+    [undefined, '2026-12-14'],
+    ['14', '2026-12-14'],
+    ['1', '2026-12-27'],
+    ['-5', '2026-12-27']
+  ])('limit %s starts on %s', async (limit, first) => {
+    mocks.query = limit ? { limit } : {}
+    await history({})
+
+    const { date } = mocks.findMany.mock.calls[0]![0].where
+    expect(date.gte).toEqual(new Date(`${first}T00:00:00Z`))
+    expect(date.lte).toEqual(new Date('2026-12-27T23:59:59.999Z'))
+  })
+})

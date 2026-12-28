@@ -465,6 +465,7 @@
   "plan_details": "Plandetails · {date}",
   "status_done": "Gedaan",
   "status_skipped": "Overgeslagen",
+  "status_missed": "Gemist",
   "status_planned": "Gepland",
   "status_target": "Alleen doel",
   "meal_update_failed": "Maaltijd bijwerken mislukt",

@@ -16,7 +16,19 @@
       </div>
     </div>
 
-    <div class="relative flex-1 min-h-0 bg-muted rounded-xl border border-default overflow-hidden">
+    <div v-if="isEmpty" class="flex flex-1 min-h-0 items-center justify-center">
+      <UiEmptyState
+        flat
+        icon="i-ph-chart-scatter-bold"
+        :title="t('chart_no_data_title')"
+        :description="t(emptyHintKey)"
+      />
+    </div>
+
+    <div
+      v-else
+      class="relative flex-1 min-h-0 bg-muted rounded-xl border border-default overflow-hidden"
+    >
       <!-- Y-Axis (Power) -->
       <div
         class="absolute left-0 top-0 bottom-8 w-12 flex flex-col justify-between py-2 text-2xs font-semibold text-muted z-10 bg-default border-r border-default"
@@ -65,6 +77,13 @@
     const step = Math.ceil(labels.length / MAX_TICKS)
     return labels.filter((_, i) => i % step === 0 || i === labels.length - 1)
   }
+
+  const isEmpty = computed(() => !props.data?.matrix?.length)
+
+  const emptyHintKey = computed(() => {
+    const xField = props.config.analysis?.xField || 'cadence'
+    return `density_empty_${xField}`
+  })
 
   const xTicks = computed(() => thinLabels(props.data?.xLabels || []))
   const yTicks = computed(() => thinLabels([...(props.data?.yLabels || [])].reverse()))
@@ -118,11 +137,8 @@
 
     // Render cells
     matrix.forEach((point: any) => {
-      // Find index of x and y labels
-      const col = props.data.xLabels.indexOf(point.x)
-      const row = props.data.yLabels.indexOf(point.y)
-
-      if (col === -1 || row === -1 || !point.value) return
+      const { xIndex: col, yIndex: row } = point
+      if (!point.value) return
 
       const intensity = point.value / max
       const color: ChartColor = intensity < 0.34 ? 'blue' : intensity < 0.67 ? 'purple' : 'red'
@@ -158,6 +174,9 @@
     const xField = props.data?.meta?.xField || 'cadence'
     const isGrade = xField === 'grade'
 
+    // Watts are not torque: the same power takes twice the force at half the cadence.
+    const force = props.data?.meta?.yField === 'torque' ? 'torque' : 'power'
+
     const quadrants = isGrade
       ? [
           { x: midX / 2, y: midY / 2, label: t.value('density_low_grade_high_power') },
@@ -166,13 +185,17 @@
           { x: midX + midX / 2, y: midY + midY / 2, label: t.value('density_high_grade_low_power') }
         ]
       : [
-          { x: midX / 2, y: midY / 2, label: t.value('density_high_torque_low_cadence') },
-          { x: midX + midX / 2, y: midY / 2, label: t.value('density_high_torque_high_cadence') },
-          { x: midX / 2, y: midY + midY / 2, label: t.value('density_low_torque_low_cadence') },
+          { x: midX / 2, y: midY / 2, label: t.value(`density_high_${force}_low_cadence`) },
+          {
+            x: midX + midX / 2,
+            y: midY / 2,
+            label: t.value(`density_high_${force}_high_cadence`)
+          },
+          { x: midX / 2, y: midY + midY / 2, label: t.value(`density_low_${force}_low_cadence`) },
           {
             x: midX + midX / 2,
             y: midY + midY / 2,
-            label: t.value('density_low_torque_high_cadence')
+            label: t.value(`density_low_${force}_high_cadence`)
           }
         ]
 
@@ -192,7 +215,7 @@
     window.removeEventListener('resize', renderHeatmap)
   })
 
-  watch(() => props.data, renderHeatmap, { deep: true })
+  watch(() => props.data, renderHeatmap, { deep: true, flush: 'post' })
   // The canvas has to be drawn again when the language or the colours change
   watch([t, () => chartColors.blue], renderHeatmap)
 </script>

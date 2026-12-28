@@ -958,6 +958,7 @@
                 autoresize
                 class="w-[min(42rem,72vw)] max-w-full [&_textarea]:leading-7 [&_textarea]:text-pretty"
                 :placeholder="t('msg_edit_placeholder')"
+                :disabled="savingEditedMessage"
                 @update:model-value="updateEditingContent($event)"
               />
               <div class="flex items-center justify-end gap-2">

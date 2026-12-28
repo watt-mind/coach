@@ -25,6 +25,7 @@
   "detail_field_type": "тип",
   "detail_field_duration": "длительность",
   "detail_field_target": "цель",
+  "detail_field_reps": "повторения",
   "detail_field_missing_local": "нет локально",
   "detail_field_missing_remote": "нет удалённо",
   "detail_local_only": "Шаги только локально:",
