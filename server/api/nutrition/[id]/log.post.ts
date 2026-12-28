@@ -27,6 +27,7 @@ import {
   isPlainWater
 } from '../../../utils/nutrition/totals'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
+import { assertPlausibleFood } from '../../../utils/nutrition/limits'
 
 /** How far apart a drink and a meal of one entry can be, when both times are stated. */
 const DRUNK_WITH_MEAL_MS = 60 * 60 * 1000
@@ -218,6 +219,7 @@ export default defineEventHandler(async (event) => {
 
   const parsedItems = Array.isArray(result.items) ? result.items : []
   const inferredFluidMl = extractFluidIntakeMl(query)
+  for (const item of parsedItems) assertPlausibleFood(item)
   if (parsedItems.length === 0 && inferredFluidMl <= 0) {
     return { success: false, message: 'Could not parse any food items from your query.' }
   }

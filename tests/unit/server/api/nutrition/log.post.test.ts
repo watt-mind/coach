@@ -878,6 +878,13 @@ describe('water of a text entry', () => {
   }
   const water = { name: 'Water', calories: 0, entryType: 'HYDRATION', waterMl: 500 }
 
+  it('refuses a negative value from the reading of the entry', async () => {
+    await expect(saved([{ name: 'Correction', calories: -200 }])).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(nutritionRepository.create).not.toHaveBeenCalled()
+  })
+
   it('adds to a synced total when it is logged on its own', async () => {
     expect((await saved([water]))[0].addsToSyncedTotal).toBe(true)
   })
