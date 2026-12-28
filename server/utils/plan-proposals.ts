@@ -89,7 +89,9 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
             block: { select: { plan: { select: { status: true, isTemplate: true } } } }
           }
         }
-      }
+      },
+      // The changes are listed and made in this order.
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }]
     }),
     prisma.workout.findMany({
       where: {
@@ -573,10 +575,17 @@ class OutdatedProposal extends Error {
 
 type OnSaved = (saved: PlannedWorkout, tx: Prisma.TransactionClient) => Promise<void>
 
-async function applyChange(userId: string, change: PlanChange, onSaved?: OnSaved) {
+async function applyChange(
+  userId: string,
+  change: PlanChange,
+  onSaved?: OnSaved,
+  /** The steps that an undo would bring back, of a session to shorten. */
+  notedHash?: string | null
+) {
   const assertCurrent = (current: CurrentSession) => {
     const isSame = formatDateUTC(current.date) === change.date && matchesLoad(change, current)
-    if (!isSame || isSettled(current)) throw new OutdatedProposal()
+    const isNoted = notedHash === undefined || current.structureHash === notedHash
+    if (!isSame || !isNoted || isSettled(current)) throw new OutdatedProposal()
   }
   if (change.action === 'SKIP') return setSkipped(userId, change, true)
   if (change.action === 'MOVE') {
@@ -749,10 +758,11 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     throw createError(STALE)
   }
   const where = { userId, id: { in: shortenedIds(changes) } }
-  const before = await prisma.plannedWorkout.findMany({
+  const stored = await prisma.plannedWorkout.findMany({
     where,
     select: {
       id: true,
+      structureHash: true,
       managedBy: true,
       distanceMeters: true,
       structuredWorkout: true,
@@ -766,6 +776,8 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
       trainingWeekId: true
     }
   })
+  const notedHashes = new Map(stored.map(({ id, structureHash }) => [id, structureHash]))
+  const before = stored.map(({ structureHash: _, ...session }) => session)
   if (
     before.some((session) => {
       const change = changes.find((c) => c.workoutId === session.id)!
@@ -803,7 +815,7 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     await runChanges(
       userId,
       changes,
-      (change) => applyChange(userId, change, noteResult),
+      (change) => applyChange(userId, change, noteResult, notedHashes.get(change.workoutId)),
       // Not over what the athlete has changed in the meantime.
       async (change) => {
         const workouts = await findWorkouts(userId, [change])
