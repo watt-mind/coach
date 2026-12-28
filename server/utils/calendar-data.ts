@@ -249,7 +249,11 @@ export async function getCalendarDataForUser(
             category: true,
             fuelingStrategy: true,
             startTime: true,
-            structuredWorkout: true
+            structuredWorkout: true,
+            completed: true,
+            completionStatus: true,
+            lastGenerationSettingsSnapshot: true,
+            createdFromSettingsSnapshot: true
           }
         }
       }
@@ -281,6 +285,8 @@ export async function getCalendarDataForUser(
         workIntensity: true,
         fuelingStrategy: true,
         structuredWorkout: true,
+        lastGenerationSettingsSnapshot: true,
+        createdFromSettingsSnapshot: true,
         completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     }),
@@ -746,7 +752,12 @@ export async function getCalendarDataForUser(
             tss: linkedPlan.tss,
             type: linkedPlan.type,
             category: linkedPlan.category,
-            structuredWorkout: linkedPlan.structuredWorkout
+            structuredWorkout: linkedPlan.structuredWorkout,
+            // What its targets were written for, as on a plan of its own
+            completed: linkedPlan.completed,
+            completionStatus: linkedPlan.completionStatus,
+            lastGenerationSettingsSnapshot: linkedPlan.lastGenerationSettingsSnapshot,
+            createdFromSettingsSnapshot: linkedPlan.createdFromSettingsSnapshot
           }
         : null,
       originalId: w.id
@@ -792,7 +803,9 @@ export async function getCalendarDataForUser(
       plannedDuration: p.durationSec,
       plannedDistance: p.distanceMeters,
       plannedTss: p.tss,
-      structuredWorkout: p.structuredWorkout
+      structuredWorkout: p.structuredWorkout,
+      lastGenerationSettingsSnapshot: p.lastGenerationSettingsSnapshot,
+      createdFromSettingsSnapshot: p.createdFromSettingsSnapshot
     })
   }
 

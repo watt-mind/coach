@@ -996,6 +996,23 @@
     loadedSportSettings = loadedSportSettings.filter((setting) => !gone.includes(setting.id))
   }
 
+  /**
+   * A creation whose answer was lost may have stored a profile that was removed since. Its ID is
+   * looked up, so that the removal deletes it.
+   */
+  async function findRemovedUnsavedSports(list: any[]) {
+    const removed = [...removedUnsavedSports].filter(
+      (externalId) => !list.some((setting: any) => setting.externalId === externalId)
+    )
+    if (!removed.length) return
+    const server = await $fetch<any, string & {}>('/api/profile').catch(() => null)
+    for (const { id, externalId } of server?.profile?.sportSettings ?? []) {
+      if (id && removed.includes(externalId) && removedUnsavedSports.delete(externalId)) {
+        deletedSportSettingIds.value.push(id)
+      }
+    }
+  }
+
   /** Brings an answer to everything that was made before it came. */
   function applySavedToLaterEdits(sent: any[], saved: any[]) {
     for (const { id, externalId } of saved) {
@@ -1013,6 +1030,7 @@
 
   async function sendSportSettings({ list: updatedSettings, before, edit }: SportSave) {
     const list = withStoredProfiles(updatedSettings)
+    await findRemovedUnsavedSports(list)
     // A profile that is back in the list (cancelled or reloaded) is not deleted
     const deletedIds = deletedSportSettingIds.value.filter(
       (id) => !list.some((setting: any) => setting.id === id)

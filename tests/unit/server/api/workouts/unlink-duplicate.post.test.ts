@@ -239,3 +239,49 @@ describe('the plans of merged activities', () => {
     expect(db.plans['plan-visible']).toBe('COMPLETED')
   })
 })
+
+describe('separating what a merge moved', () => {
+  beforeEach(() => {
+    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue({ isRebuilt: true })
+    vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    db.plans = {}
+    db.workouts = [
+      { ...copy('a', 'garmin'), tss: 40, trainingLoad: 40, manuallyEditedFields: [] },
+      {
+        ...copy('b', 'strava'),
+        tss: 70,
+        trainingLoad: 70,
+        plannedWorkoutId: 'plan-1',
+        manuallyEditedFields: ['tss', 'trainingLoad']
+      }
+    ]
+    const client = prisma as any
+    client.planAdherence = { deleteMany: async () => ({ count: 0 }) }
+    client.workout.updateManyAndReturn = async () => []
+  })
+
+  it('gives back the load, its marks and the planned workout', async () => {
+    await merge('a', 'b')
+    expect(row('a')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
+
+    await separate('b')
+
+    expect(row('a')).toMatchObject({
+      tss: 40,
+      trainingLoad: 40,
+      manuallyEditedFields: [],
+      plannedWorkoutId: null,
+      customMetrics: {}
+    })
+    expect(row('b')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
+  })
+
+  it('leaves a load that was corrected again after the merge', async () => {
+    await merge('a', 'b')
+    Object.assign(row('a'), { tss: 90, trainingLoad: 90 })
+
+    await separate('b')
+
+    expect(row('a')).toMatchObject({ tss: 90, manuallyEditedFields: ['tss', 'trainingLoad'] })
+  })
+})

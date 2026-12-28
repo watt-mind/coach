@@ -14,6 +14,7 @@ import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-resu
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
+import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-fueling'
 import { runSerializable } from '../../../utils/serializable-transaction'
 import { lockUser } from '../../../utils/user-lock'
 import { assertExpectedLink } from '../../../utils/expected-link'
@@ -109,6 +110,7 @@ export default defineEventHandler(async (event) => {
 
     let updatedWorkout = null
     let updatedPlannedWorkout
+    let reopenedPlanId: string | null = null
 
     if (body.workoutId) {
       const timezone = await getUserTimezone(userId)
@@ -134,6 +136,9 @@ export default defineEventHandler(async (event) => {
       })
       updatedWorkout = linked.workout
       updatedPlannedWorkout = linked.plannedWorkout
+      if (linked.previousPlannedWorkoutId !== plannedWorkoutId) {
+        reopenedPlanId = linked.previousPlannedWorkoutId
+      }
       // An analysis from before the first link says nothing about another plan
       if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
         await markAnalysesOutdatedByPlan([updatedWorkout.id])
@@ -161,6 +166,15 @@ export default defineEventHandler(async (event) => {
       if (await isNutritionTrackingEnabled(userId)) {
         if (updatedWorkout) {
           await metabolicService.refreshFuelingPlanForWorkout(userId, updatedWorkout.date)
+          // The plan it left can lie on another local day, as after a change of time zone
+          if (reopenedPlanId) {
+            await refreshReopenedPlanDay(
+              userId,
+              reopenedPlanId,
+              updatedWorkout.date,
+              'PlannedWorkoutComplete'
+            )
+          }
         } else {
           await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true

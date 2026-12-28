@@ -4,6 +4,7 @@ import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import { returnMovedValues } from '../../../utils/merge-record'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 
@@ -102,16 +103,23 @@ export default defineEventHandler(async (event) => {
           }
         }
       })
+      const changedDates = await returnMovedValues(
+        tx,
+        userId,
+        workoutId,
+        copies.map((w) => w.id)
+      )
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
       return {
         workout,
+        dates: [workout.date, ...changedDates],
         clearedMarker: await pbDetectionService.clearBackfillMarker(userId, tx)
       }
     }, USER_LOCK_TRANSACTION)
     if (!unlinked) return { success: true }
-    const { workout, clearedMarker } = unlinked
+    const { workout, dates, clearedMarker } = unlinked
 
-    await refreshCompletedDays(userId, [workout.date], 'WorkoutUnlinkDuplicate')
+    await refreshCompletedDays(userId, dates, 'WorkoutUnlinkDuplicate')
 
     // The merge gave this workout's records to the primary.
     await dispatchTask(
@@ -129,7 +137,10 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutUnlink] Failed to enqueue personal best reconciliation:', error)
     })
 
-    await recalculateStressAfterDate(userId, workout.date)
+    await recalculateStressAfterDate(
+      userId,
+      dates.reduce((a, b) => (a < b ? a : b))
+    )
     await publishActivityEvent(userId, {
       scope: 'calendar',
       entityType: 'workout',

@@ -67,15 +67,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Check if already processing (prevent duplicate concurrent analyses)
-  if (isAnalysisProcessing(workout.aiAnalysisStatus, workout.updatedAt)) {
-    return {
-      success: true,
-      workoutId: id,
-      status: 'PROCESSING',
-      message: 'Analysis is currently being generated'
-    }
+  const processing = {
+    success: true,
+    workoutId: id,
+    status: 'PROCESSING',
+    message: 'Analysis is currently being generated'
   }
+  // Check if already processing (prevent duplicate concurrent analyses)
+  if (isAnalysisProcessing(workout.aiAnalysisStatus, workout.updatedAt)) return processing
 
   // Claim the workout so a double request queues one job. PENDING only blocks for a while,
   // so that a request whose job was lost can be started again.
@@ -85,20 +84,30 @@ export default defineEventHandler(async (event) => {
     status: 'PENDING',
     message: 'Workout analysis started'
   }
-  const isPending = workout.aiAnalysisStatus === 'PENDING'
-  const isUnfinished = isPending || workout.aiAnalysisStatus === 'PROCESSING'
-  if (isAnalysisInProgress(workout.aiAnalysisStatus, workout.updatedAt)) return pending
+  // The status can change between the read and the claim, as when an unlink outdates the result
+  let current = workout
+  for (let attempt = 1; ; attempt++) {
+    const { aiAnalysisStatus, updatedAt } = current
+    if (isAnalysisProcessing(aiAnalysisStatus, updatedAt)) return processing
+    if (isAnalysisInProgress(aiAnalysisStatus, updatedAt)) return pending
 
-  const claimed = await workoutRepository.updateMany(
-    {
-      id,
-      userId,
-      aiAnalysisStatus: workout.aiAnalysisStatus,
-      ...(isUnfinished ? { updatedAt: workout.updatedAt } : {})
-    },
-    { aiAnalysisStatus: 'PENDING' }
-  )
-  if (claimed.count === 0) return pending
+    const isUnfinished = aiAnalysisStatus === 'PENDING' || aiAnalysisStatus === 'PROCESSING'
+    const claimed = await workoutRepository.updateMany(
+      { id, userId, aiAnalysisStatus, ...(isUnfinished ? { updatedAt } : {}) },
+      { aiAnalysisStatus: 'PENDING' }
+    )
+    if (claimed.count > 0) break
+
+    const latest = await workoutRepository.getById(id, userId)
+    if (!latest) throw createError({ statusCode: 404, message: 'Workout not found' })
+    if (attempt > 1) {
+      throw createError({
+        statusCode: 409,
+        message: 'The workout changed while the analysis was starting. Please try again.'
+      })
+    }
+    current = latest
+  }
 
   try {
     const tags = buildUserRunTags(userId, [`workout:${id}`])

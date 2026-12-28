@@ -252,3 +252,53 @@ it('counts a step by its heart rate target in the heart rate rows (CW-1527)', as
   expect(planned('Easy')).toBe(true)
   expect(planned('Hard')).toBe(false)
 })
+
+it('places a zone target of a sport by its own heart rate zones', async () => {
+  const own = [
+    { name: 'Z1', min: 0, max: 120 },
+    { name: 'Z2', min: 121, max: 140 }
+  ]
+  const modal = await openWeek()
+  useUserStore().profile = {
+    sportSettings: [{ id: 'run', types: ['Run'], lthr: 170, hrZones: own }]
+  } as any
+  await modal.setProps({
+    streamsLoading: false,
+    userZones: {
+      powerZones: [],
+      hrZones: [
+        { name: 'Easy', min: 0, max: 150 },
+        { name: 'Hard', min: 151, max: 200 }
+      ]
+    },
+    weekData: {
+      ...modal.props('weekData')!,
+      plannedActivities: [
+        {
+          type: 'Run',
+          structuredWorkout: {
+            steps: [{ durationSeconds: 1200, heartRate: { value: 2, units: 'zone' } }]
+          }
+        }
+      ]
+    },
+    streams: [{ workoutId: 'a', hrZoneTimes: [1200] }]
+  })
+  const planned = (name: string) =>
+    modal.find(`[aria-label^="${name}:"]`).html().includes('bg-accented')
+  expect(planned('Easy')).toBe(true)
+  expect(planned('Hard')).toBe(false)
+})
+
+it('counts no running power zone in the cycling zones', async () => {
+  const planned = await plannedIn(
+    {
+      step: { durationSeconds: 1800, power: { value: 2, units: 'zone' } },
+      streams: [{ workoutId: 'a', powerZoneTimes: [1200] }]
+    },
+    { id: 'all', isDefault: true, types: [], ftp: 250 },
+    'Run'
+  )
+  expect(planned('Low')).toBe(false)
+  expect(planned('High')).toBe(false)
+})
