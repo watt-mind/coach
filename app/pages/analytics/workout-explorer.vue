@@ -492,7 +492,7 @@
         ],
         range: activeRange.value
       })),
-      watch: [selectedWorkoutId, activeRange]
+      enabled: () => Boolean(selectedWorkoutId.value && activeRange.value)
     }
   )
 
