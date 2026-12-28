@@ -272,3 +272,30 @@ describe('creating the same again after a lost answer (CW-1525)', () => {
     expect(another).not.toBe(first)
   })
 })
+
+it.each([
+  ['plan', PlansPage],
+  ['workout', WorkoutsPage]
+])('keeps a confirmed %s folder save separate from a failed list reload', async (kind, page) => {
+  const vm = await mountPage(page)
+  await flushPromises()
+  const url = '/api/library/' + kind + '-folders'
+  const saved = { id: 'new-folder', name: 'Spring', parentId: null, children: [] }
+  fetchMock.mockClear().mockImplementation(async (path, options) => {
+    if (path !== url) return []
+    if (options.method === 'POST') return saved
+    throw new Error('offline')
+  })
+
+  vm.openCreateFolder(null)
+  vm.folderFormName = saved.name
+  await vm.submitFolderForm()
+
+  expect(vm.isFolderModalOpen).toBe(false)
+  expect(vm.folderError).toBe('folders_load_failed')
+  fetchMock.mockResolvedValue({ tree: [saved], flat: [saved] })
+  await vm.refreshFolders()
+  expect(vm.folderError).toBeNull()
+  expect(vm.loadedFolders).toEqual([saved])
+  expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
+})

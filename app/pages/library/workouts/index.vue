@@ -71,34 +71,18 @@
           </div>
         </div>
 
+        <UAlert
+          v-if="folderError"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="folderError"
+          :actions="[{ label: t('retry'), onClick: refreshFolders }]"
+        />
+
         <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div v-if="librarySource !== 'all'" class="hidden lg:block">
             <UCard :ui="{ body: 'p-4' }" class="sticky top-4">
-              <UAlert
-                v-if="folderError"
-                color="error"
-                variant="soft"
-                icon="i-ph-warning-circle-bold"
-                :title="folderError"
-                :description="tl('workouts_folders_load_failed')"
-                class="mb-4"
-              >
-                <template #actions>
-                  <UButton
-                    color="error"
-                    variant="soft"
-                    size="xs"
-                    icon="i-ph-arrows-clockwise-bold"
-                    @click="
-                      () => {
-                        void refreshFolders()
-                      }
-                    "
-                  >
-                    {{ tl('workouts_retry') }}
-                  </UButton>
-                </template>
-              </UAlert>
               <WorkoutFolderSelector
                 :title="tl('workouts_library_title')"
                 :tree="folderTree"

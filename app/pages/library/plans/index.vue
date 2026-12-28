@@ -83,6 +83,15 @@
           </div>
         </div>
 
+        <UAlert
+          v-if="folderError"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="folderError"
+          :actions="[{ label: t('retry'), onClick: refreshFolders }]"
+        />
+
         <PastPlans v-if="selectedTab === 'past'" :search="searchQuery" />
 
         <div v-else :class="showFolders && 'grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]'">
@@ -560,6 +569,7 @@
   const {
     tree: folderTree,
     flat: loadedFolders,
+    error: folderError,
     counts: folderCounts,
     selectedScope,
     selectedFolderLabel,
