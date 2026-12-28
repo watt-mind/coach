@@ -103,7 +103,8 @@ it('can offer today before a holiday that starts tomorrow', async () => {
 it('keeps this morning’s ride out of the previous seven and 28 days of training', async () => {
   vi.useFakeTimers().setSystemTime(new Date('2026-06-10T07:00:00Z'))
   db.plannedWorkout.findMany.mockImplementation(({ where }) =>
-    [-3, -2, -1, 2].map(session).filter((s) => !where.id || where.id.in.includes(s.id))
+    // The ride of this morning can be the run of yesterday, so three others were missed.
+    [-4, -3, -2, -1, 2].map(session).filter((s) => !where.id || where.id.in.includes(s.id))
   )
   db.workout.findMany.mockResolvedValue([
     { date: day(-12), tss: 100 },
@@ -143,5 +144,26 @@ it('withdraws a catch-up after an injury but keeps it after ordinary muscle sore
   db.athleteJourneyEvent.findMany.mockResolvedValue([{ ...logged, eventType: 'SYMPTOM' }])
   expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({ kind: 'MISSED' })
   db.athleteJourneyEvent.findMany.mockResolvedValue([{ ...logged, eventType: 'WELLNESS_CHECK' }])
+  expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
+})
+
+it('still offers the evening run when only the easy morning run was recorded', async () => {
+  vi.useFakeTimers().setSystemTime(day(0))
+  const morning = { ...session(-1), id: 'easy', completed: true, durationSec: 1800, tss: 25 }
+  db.plannedWorkout.findMany.mockResolvedValue([morning, session(-1)])
+  const recorded = (durationSec: number, tss: number) =>
+    db.workout.findMany.mockResolvedValue([
+      { date: day(-1), type: 'Run', durationSec, tss },
+      { date: day(-5), type: 'Ride', tss: 40 }
+    ])
+  db.planProposal.findFirst.mockResolvedValue({
+    status: 'OPEN',
+    kind: 'MISSED',
+    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
+  })
+  recorded(1750, 24)
+  expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({ kind: 'MISSED' })
+  // This one is the evening run
+  recorded(3650, 104)
   expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
 })
