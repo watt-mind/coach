@@ -42,6 +42,8 @@ import {
 } from './planned-workout-structure-sync'
 import {
   findActiveStructureGenerationRun,
+  isBeingAdjusted,
+  RUNNING_ADJUSTMENTS,
   supersedeActiveStructureGenerationRuns
 } from './structure-generation-run'
 import { resolvePreservedPlannedDurationSec } from './planned-workout-manual-structure-edit'
@@ -830,11 +832,43 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
 }
 
 /**
+ * Makes the sessions among these that the athlete is having adjusted their own, without the plan:
+ * they stay like one that the athlete edited. Those of a template are on no calendar.
+ */
+async function keepAdjustedSessions(
+  tx: Prisma.TransactionClient,
+  where: Prisma.PlannedWorkoutWhereInput
+) {
+  const candidates = await tx.plannedWorkout.findMany({
+    where: {
+      ...where,
+      managedBy: { not: 'USER' },
+      trainingWeek: { block: { plan: { isTemplate: false } } },
+      structureGenerationRuns: { some: RUNNING_ADJUSTMENTS.where }
+    },
+    select: {
+      id: true,
+      externalId: true,
+      managedBy: true,
+      publishTargets: PUBLISHED_EVENT_TARGETS,
+      structureGenerationRuns: RUNNING_ADJUSTMENTS
+    }
+  })
+  for (const workout of candidates.filter(isBeingAdjusted)) {
+    await tx.plannedWorkout.update({
+      where: { id: workout.id },
+      data: { trainingWeek: { disconnect: true }, ...athleteTakeoverFields(workout) }
+    })
+  }
+}
+
+/**
  * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
  * their Intervals.icu events. Completed ones, races on the calendar and those of the athlete stay:
- * deleting the weeks only detaches them. Returns the number of queued removals, to pass to
- * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
- * deleted, and with `only`, only those that also match it.
+ * deleting the weeks only detaches them. One that the athlete is having adjusted becomes theirs.
+ * Returns the number of queued removals, to pass to `processQueuedRemovals` after the commit. With
+ * `from`, only workouts on or after that day are deleted, and with `only`, only those that also
+ * match it.
  */
 export async function removeGeneratedPlannedWorkouts(
   tx: Prisma.TransactionClient,
@@ -856,6 +890,7 @@ export async function removeGeneratedPlannedWorkouts(
     ...NOT_COMPLETED,
     AND: [{ OR: [isNoRace, isOfTemplate] }, ...(only ? [only] : [])]
   } satisfies Prisma.PlannedWorkoutWhereInput
+  await keepAdjustedSessions(tx, where)
   return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
 
@@ -975,9 +1010,9 @@ export async function clearFuturePlanWorkouts(
     data: { trainingWeekId: null }
   })
   await endGeneratedWeeks(tx, userId, planId, from, to)
-  const deletedWorkouts = await tx.plannedWorkout.count({
-    where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED, ...isNoRace }
-  })
+  const open = { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED, AND: [isNoRace] }
+  await keepAdjustedSessions(tx, open)
+  const deletedWorkouts = await tx.plannedWorkout.count({ where: open })
   const queuedRemovals = await removeGeneratedPlannedWorkouts(
     tx,
     userId,

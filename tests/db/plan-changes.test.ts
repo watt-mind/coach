@@ -2,6 +2,10 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { recoveryTargets, saveWeekOff } from '../../server/utils/plans/change-week'
 import { clearEndedPlans, findDaysToClear } from '../../server/utils/plans/replaced-plans'
+import {
+  clearFuturePlanWorkouts,
+  removeGeneratedPlannedWorkouts
+} from '../../server/utils/planned-workout-service'
 import { planService } from '../../server/utils/services/planService'
 
 vi.mock('../../server/utils/auth-guard', () => ({ requireAuth: async () => ({ id: userId }) }))
@@ -266,6 +270,71 @@ describe('a replaced plan (CW-1516)', () => {
       ['2027-01-18', '2027-01-31'],
       ['2027-02-08', undefined]
     ])
+  })
+})
+
+describe('a session that the athlete is having adjusted (CW-1552)', () => {
+  const adjust = async (title: string, date: string, weekId: string, run: object = {}) => {
+    const workout = await addWorkout(title, date, weekId)
+    await prisma.workoutStructureGenerationRun.create({
+      data: {
+        plannedWorkoutId: workout.id,
+        userId,
+        generationRevision: 1,
+        idempotencyKey: `adjust-${title}`,
+        mode: 'adjust',
+        source: 'api',
+        status: 'RUNNING',
+        ...run
+      }
+    })
+  }
+  const seed = async () => {
+    const plan = await seedPlan([1, 1])
+    const week = plan.blocks[1]!.weeks[0]!
+    await addWorkout('open', '2027-01-11', week.id)
+    await adjust('running', '2027-01-12', week.id)
+    await adjust('finished', '2027-01-13', week.id, { status: 'COMPLETED' })
+    await adjust('timed out', '2027-01-14', week.id, { createdAt: day('2027-01-01') })
+    await adjust('generated', '2027-01-15', week.id, { mode: 'generate' })
+    return { plan, week }
+  }
+  const left = () =>
+    prisma.plannedWorkout.findMany({
+      where: { userId },
+      select: { title: true, managedBy: true, trainingWeekId: true }
+    })
+  const own = [{ title: 'running', managedBy: 'USER', trainingWeekId: null }]
+
+  it('stays as their own when its week is set to 0 hours', async () => {
+    const { plan, week } = await seed()
+    await saveWeekOff(userId, week, plan.id, async () => undefined)
+    expect(await left()).toEqual(own)
+  })
+
+  it('stays when the plan ends, and is not counted as deleted', async () => {
+    const { plan } = await seed()
+    const { deletedWorkouts } = await prisma.$transaction((tx) =>
+      clearFuturePlanWorkouts(tx, userId, plan.id, day('2027-01-02'))
+    )
+    expect(deletedWorkouts).toBe(4)
+    expect(await left()).toEqual(own)
+  })
+
+  it('stays when its block is removed', async () => {
+    const { plan } = await seed()
+    const [{ id, name, type, primaryFocus, durationWeeks }] = plan.blocks as [any]
+    await planService.replanStructure(userId, plan.id, [
+      { id, name, type, primaryFocus, durationWeeks, order: 1 }
+    ])
+    expect(await left()).toEqual(own)
+  })
+
+  it('goes with a template, which is on no calendar', async () => {
+    const { plan, week } = await seed()
+    await prisma.trainingPlan.update({ where: { id: plan.id }, data: { isTemplate: true } })
+    await prisma.$transaction((tx) => removeGeneratedPlannedWorkouts(tx, userId, [week.id]))
+    expect(await left()).toEqual([])
   })
 })
 
