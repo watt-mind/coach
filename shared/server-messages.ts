@@ -82,6 +82,14 @@ export const SERVER_MESSAGES = {
   chat_intervals_failed:
     'The workout was saved, but interval generation failed to start. Retry only the intervals.',
   chat_tool_failed: "I couldn't complete {tool}: {reason}",
+  chat_sync_pending:
+    'Saved here, but Intervals.icu does not have this change yet. The sync is still pending.',
+  chat_intervals_queued: 'The intervals are still being generated.',
+  chat_delete_pending: 'Workout deleted. It will be removed from Intervals.icu automatically.',
+  chat_delete_kept_race:
+    'Workout deleted here. It belongs to a race in Intervals.icu, so the next sync brings it back unless the race is deleted.',
+  chat_delete_kept_imported:
+    'Workout deleted here. It was imported, so it stays in Intervals.icu; syncing does not bring it back.',
   chat_zones_not_moved:
     'Some zones are custom, so they did not follow the new threshold and still have their old bounds. You can recalculate them in Settings under Sports.',
   chat_day_totals:

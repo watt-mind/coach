@@ -195,6 +195,38 @@ describe('approvals that are given after the data changed', () => {
     await expect(isRefusedAfter(toolName, args, change)).resolves.toBe(false)
   })
 
+  describe('an entry named by its ID', () => {
+    const pear = { ...banana, name: 'Pear' }
+    const replaceFood = () => (db.day = { ...db.day, breakfast: [pear, oats] })
+    const actions: Array<[string, any]> = [
+      ['delete_nutrition_item', { date, meal_type: 'breakfast', item_id: 'food-1' }],
+      [
+        'patch_nutrition_items',
+        { date, meal_type: 'breakfast', updates: [{ item_id: 'food-1', amount: 2 }] }
+      ],
+      ['delete_hydration', { date, item_id: 'water-1' }]
+    ]
+    const replace = (toolName: string) => () => {
+      if (toolName !== 'delete_hydration') return replaceFood()
+      db.day = { ...db.day, snacks: [drink('water-1', '08:00', 750)] }
+    }
+
+    it.each(actions)('refuses %s after the ID holds something else', async (toolName, args) => {
+      await expect(isRefusedAfter(toolName, args, replace(toolName))).resolves.toBe(true)
+    })
+
+    it.each(actions)('runs %s after other entries changed', async (toolName, args) => {
+      const other = () => (db.day = { ...db.day, lunch: [{ id: 'food-3', name: 'Rice' }] })
+      await expect(isRefusedAfter(toolName, args, other)).resolves.toBe(false)
+    })
+
+    it.each(actions)('runs %s that was stored without a snapshot', async (toolName, args) => {
+      replace(toolName)()
+      await expect(refuseChangedTarget('user-1', { toolName, args })).resolves.toBeNull()
+      expect(refuseChangedRecord({ toolName, args }, db.day)).toBeNull()
+    })
+  })
+
   describe('the water of a day', () => {
     const set = ['log_hydration_intake', { date, mode: 'SET', volume_ml: 2000 }] as const
     const clear = ['delete_hydration', { date }] as const

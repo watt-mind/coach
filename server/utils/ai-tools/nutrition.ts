@@ -1,5 +1,6 @@
 import { FUELING_SPORT_SETTINGS_SELECT } from '../nutrition-domain/energy'
 import { refuseWrite } from './write-refusal'
+import { parseToolDateRange } from './date-range'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -280,16 +281,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe('End date in ISO format (YYYY-MM-DD). If not provided, defaults to start_date')
     }),
     execute: async ({ start_date, end_date }) => {
-      const startParsed = parseToolDateInput('start_date', start_date, { start_date, end_date })
-      if ('error' in startParsed) return startParsed.error
-
-      const endParsed = end_date
-        ? parseToolDateInput('end_date', end_date, { start_date, end_date })
-        : null
-      if (endParsed && 'error' in endParsed) return endParsed.error
-
-      const start = startParsed.date
-      const end = endParsed?.date || start
+      const range = parseToolDateRange(start_date, end_date || start_date)
+      if ('error' in range) return range.error
+      const start = range.start!
+      const end = range.end!
 
       const nutritionEntries = await nutritionRepository.getForUser(userId, {
         startDate: start,
@@ -1015,6 +1010,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             Object.entries(fields).filter(([, value]) => value !== undefined)
           )
           if (!edit.name) delete edit.name
+          // A custom slot exists only as this prefix. Naming another slot moves the item.
+          const slot = /^\[[^\]]+\]\s*/.exec(String(updatedItems[index].name || ''))?.[0]
+          if (slot && edit.name && !/^\s*\[/.test(edit.name)) edit.name = `${slot}${edit.name}`
           if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
           const edited = applyItemEdit(updatedItems[index], edit, { replaced })
@@ -1280,13 +1278,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : null
       const minPoint = energyTimeline.find((p) => p.level === minLevel)
 
-      const criticalPeriods = energyTimeline.filter(
-        (p) => classifyGlycogenPercentage(p.level).state === 3
-      )
+      const criticalPeriods: Array<{ from: string; to: string }> = []
+      let isCritical = false
+      for (const point of energyTimeline) {
+        const wasCritical = isCritical
+        isCritical = classifyGlycogenPercentage(point.level).state === 3
+        if (!isCritical) continue
+        if (wasCritical) criticalPeriods.at(-1)!.to = point.time
+        else criticalPeriods.push({ from: point.time, to: point.time })
+      }
       const criticalTimeRange =
-        criticalPeriods.length > 0
-          ? `${criticalPeriods[0]!.time} - ${criticalPeriods[criticalPeriods.length - 1]!.time}`
-          : 'None'
+        criticalPeriods.map(({ from, to }) => `${from} - ${to}`).join(', ') || 'None'
 
       // By session, not by title: two activities can share a name
       const workoutsOnDay = timelineResult.dayWorkouts.filter(
@@ -1471,16 +1473,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       end_date: z.string().describe('End date in ISO format (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
-      const startParsed = parseToolDateInput('start_date', start_date, { start_date, end_date })
-      if ('error' in startParsed) return startParsed.error
-      const endParsed = parseToolDateInput('end_date', end_date, { start_date, end_date })
-      if ('error' in endParsed) return endParsed.error
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
 
-      const plan = await nutritionPlanService.getPlanForRange(
-        userId,
-        startParsed.date,
-        endParsed.date
-      )
+      const plan = await nutritionPlanService.getPlanForRange(userId, range.start!, range.end!)
       return { success: true, plan }
     }
   }),
@@ -1531,16 +1527,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       end_date: z.string().describe('End date in ISO format (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
-      const startParsed = parseToolDateInput('start_date', start_date, { start_date, end_date })
-      if ('error' in startParsed) return startParsed.error
-      const endParsed = parseToolDateInput('end_date', end_date, { start_date, end_date })
-      if ('error' in endParsed) return endParsed.error
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
 
-      const grocery = await nutritionPlanService.getGroceryList(
-        userId,
-        startParsed.date,
-        endParsed.date
-      )
+      const grocery = await nutritionPlanService.getGroceryList(userId, range.start!, range.end!)
       return {
         success: true,
         grocery,

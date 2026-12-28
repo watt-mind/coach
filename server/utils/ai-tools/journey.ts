@@ -1,4 +1,5 @@
 import { refuseWrite } from './write-refusal'
+import { parseToolDateRange } from './date-range'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import {
@@ -15,6 +16,7 @@ import { journeyEventKind } from '../../../shared/journey-events'
 import {
   getUserTimezone,
   getUserLocalDate,
+  formatDateUTC,
   parseDateTimeInTimezone,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
@@ -37,6 +39,17 @@ function parseEventTime(value: string, timezone: string, day: Date) {
   )
 }
 
+/**
+ * A bare clock time is one of today. The day is added when the tool is called, so that an approval
+ * shows it and a later one keeps it.
+ */
+const withToday = (value: string, timezone: string) => {
+  const clock = /^(\d{1,2}):(\d{2}(:\d{2})?)$/.exec(value.trim())
+  return clock
+    ? `${formatDateUTC(getUserLocalDate(timezone))}T${clock[1]!.padStart(2, '0')}:${clock[2]}`
+    : value
+}
+
 const invalidEventTime = (value: string) =>
   refuseWrite({
     error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
@@ -54,6 +67,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
     inputSchema: z.object({
       timestamp: z
         .string()
+        .transform((value) => withToday(value, timezone))
         .optional()
         .describe('ISO timestamp or time string (HH:mm) of the event. Defaults to now.'),
       event_type: z
@@ -120,6 +134,8 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         .describe('Filter by specific category')
     }),
     execute: async ({ start_date, end_date, category }) => {
+      const range = parseToolDateRange(start_date, end_date || start_date)
+      if ('error' in range) return range.error
       const start = getStartOfLocalDateUTC(timezone, start_date)
       const end = getEndOfLocalDateUTC(timezone, end_date || start_date)
 
@@ -180,6 +196,15 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
 
         if (!existing) {
           return refuseWrite({ error: 'Event not found or unauthorized.' })
+        }
+
+        if (
+          ![category, event_type, severity, description, timestamp].some((v) => v !== undefined)
+        ) {
+          return refuseWrite({
+            error:
+              'No change given. Nothing was saved. Pass category, event_type, severity, description or timestamp.'
+          })
         }
 
         // A bare time keeps the event's local calendar day.

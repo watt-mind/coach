@@ -66,8 +66,48 @@ const containsWord = (word: string) => ({
   type: containsText(word)
 })
 
+/** Words that ask for a sport as a whole. Any other word, such as `TrailRun`, names one kind. */
+const PLAIN_SPORT_WORDS: [RegExp, SportFamily][] = [
+  [/^(rides?|riding|cycl(e|ing)|bik(e|ing))$/i, 'Ride'],
+  [/^(runs?|running)$/i, 'Run'],
+  [/^(swims?|swimming)$/i, 'Swim'],
+  [/^(walks?|walking)$/i, 'Walk'],
+  [/^(hikes?|hiking)$/i, 'Hike']
+]
+
+/** Names that hold the word of a sport without being it, as `sportFamily` reads them. */
+const OTHER_SPORTS = [
+  'motor',
+  'wheelchair',
+  ...['', ' ', '_', '-'].flatMap((gap) => [`hand${gap}cycl`, `hand${gap}bik`]),
+  'triathlon',
+  'duathlon',
+  'aquathlon',
+  'aquabike',
+  'swimrun',
+  'swim-run',
+  'multisport',
+  'multi-sport'
+]
+
+const RIDE_WORDS = ['ride', 'bik', 'cycl', 'mtb', 'gravel']
+
+/** The words of each plain sport, and those that make a name another sport all the same. */
+const PLAIN_SPORT_SEARCH: Partial<Record<SportFamily, { words: string[]; not: string[] }>> = {
+  Ride: { words: RIDE_WORDS, not: [] },
+  Run: { words: ['run', 'treadmill'], not: [...RIDE_WORDS, 'walk', 'hik'] },
+  Swim: { words: ['swim'], not: RIDE_WORDS },
+  Walk: { words: ['walk'], not: [...RIDE_WORDS, 'run', 'swim'] },
+  Hike: { words: ['hik'], not: [...RIDE_WORDS, 'run', 'swim', 'walk'] }
+}
+
 /** The Prisma filter for a sport that someone asks for in words, to add to the `AND` of a query. */
 export function sportSearchFilter(type: string) {
+  const plain = PLAIN_SPORT_WORDS.find(([pattern]) => pattern.test(type.trim()))?.[1]
+  if (plain) {
+    const { words, not } = PLAIN_SPORT_SEARCH[plain]!
+    return { OR: words.map(containsWord), NOT: [...not, ...OTHER_SPORTS].map(containsWord) }
+  }
   const words = FAMILY_SEARCH_WORDS[sportFamily(type) as SportFamily]
   if (words) return { OR: words.map(containsWord) }
   if (/^\s*tennis\s*$/i.test(type)) return { ...containsWord('tennis'), NOT: containsWord('table') }

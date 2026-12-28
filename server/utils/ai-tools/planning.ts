@@ -82,6 +82,7 @@ import {
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
 import { sportSearchFilter } from '../../../shared/sport-family'
+import { parseToolDateRange } from './date-range'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import {
   buildCanonicalPlannedWorkoutWriteData,
@@ -122,6 +123,12 @@ const structureEditWorkoutSelect = {
   createdFromSettingsSnapshot: true,
   user: { select: { ftp: true, lthr: true, maxHr: true } }
 } as const
+
+/** What a deletion leaves in Intervals.icu for now or for good. */
+const remoteCopyOf = (deleted: { syncStatus?: string; staysInIntervals?: boolean }) => ({
+  ...(deleted.syncStatus && { removal_pending: true }),
+  ...(deleted.staysInIntervals && { stays_in_intervals: true })
+})
 
 const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'> = {
   synced: 'SYNCED',
@@ -1031,8 +1038,10 @@ export const planningTools = (
         .describe('Number of matches to skip for the next page')
     }),
     execute: async ({ start_date, end_date, limit = 20, offset = 0 }) => {
-      const start = start_date ? new Date(`${start_date}T00:00:00Z`) : getUserLocalDate(timezone)
-      const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
+      const start = range.start ?? getUserLocalDate(timezone)
+      const end = range.end
 
       const [workouts, total] = await Promise.all([
         plannedWorkoutRepository.list(userId, {
@@ -1080,7 +1089,7 @@ export const planningTools = (
     description: 'Search for planned workouts by title, description or type.',
     inputSchema: z.object({
       query: z.string().describe('Search term for title or description'),
-      type: z.string().optional(),
+      type: z.string().optional().describe('Sport, as in get_recent_workouts'),
       start_date: z.string().optional().describe('YYYY-MM-DD'),
       end_date: z.string().optional().describe('YYYY-MM-DD'),
       limit: z.number().int().positive().max(100).optional(),
@@ -1092,8 +1101,9 @@ export const planningTools = (
         .describe('Number of matches to skip for the next page')
     }),
     execute: async ({ query, type, start_date, end_date, limit = 10, offset = 0 }) => {
-      const start = start_date ? new Date(`${start_date}T00:00:00Z`) : undefined
-      const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
+      const { start, end } = range
 
       const where: any = {
         OR: [{ title: containsText(query) }, { description: containsText(query) }]
@@ -1942,41 +1952,57 @@ export const planningTools = (
       'Update an existing planned workout (rename, reschedule, etc). If updating the date from a relative phrase, first call `resolve_temporal_reference` and use its `resolved_date`.',
     inputSchema: requiresSeenSchedule(
       mcpContext,
-      z.object({
-        workout_id: z.string(),
-        date: z.string().optional(),
-        current_date: z
-          .string()
-          .optional()
-          .describe(
-            'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
-          ),
-        current_time_of_day: z
-          .string()
-          .optional()
-          .describe('When moving, pass the start time exactly as read, or "" for no time.'),
-        time_of_day: startTimeSchema,
-        title: z.string().optional(),
-        description: z.string().optional(),
-        type: z.string().optional(),
-        duration_minutes: z.number().int().positive().max(1440).optional(),
-        tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
-        generate_structure: z
-          .boolean()
-          .optional()
-          .describe(
-            'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
-          ),
-        targeting_override: targetingOverrideSchema.describe(
-          'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
-        )
-      })
+      z
+        .object({
+          workout_id: z.string(),
+          date: z.string().optional(),
+          current_date: z
+            .string()
+            .optional()
+            .describe(
+              'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
+            ),
+          current_time_of_day: z
+            .string()
+            .optional()
+            .describe('When moving, pass the start time exactly as read, or "" for no time.'),
+          time_of_day: startTimeSchema,
+          title: z.string().optional(),
+          description: z.string().optional(),
+          type: z.string().optional(),
+          duration_minutes: z.number().int().positive().max(1440).optional(),
+          tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
+          generate_structure: z
+            .boolean()
+            .optional()
+            .describe(
+              'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
+            ),
+          targeting_override: targetingOverrideSchema.describe(
+            'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
+          )
+        })
+        // A misnamed field such as duration_seconds would be dropped, and nothing changed
+        .strict()
     ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
       const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
       if (startTime === null)
         return refuseWrite({ success: false, error: invalidStartTime().message })
+      const edits = [args.title, args.description, args.type, args.tss, args.duration_minutes]
+      if (
+        !args.date &&
+        startTime === undefined &&
+        edits.every((value) => value === undefined) &&
+        args.generate_structure !== true
+      ) {
+        return refuseWrite({
+          success: false,
+          error:
+            'No change given. Nothing was saved. Pass date, time_of_day, title, description, type, duration_minutes, tss or generate_structure: true.'
+        })
+      }
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -2323,6 +2349,7 @@ export const planningTools = (
         })
         return {
           success: true,
+          ...remoteCopyOf(deleted),
           message:
             deleted.syncStatus || deleted.staysInIntervals
               ? deleted.message
@@ -2352,6 +2379,7 @@ export const planningTools = (
           })
           return {
             success: true,
+            ...remoteCopyOf(deleted),
             message:
               deleted.syncStatus || deleted.staysInIntervals
                 ? deleted.message

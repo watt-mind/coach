@@ -225,7 +225,7 @@ export async function transformHistoryToCoreMessages(historyMessages: any[]) {
                   : { type: 'json', value: p.result ?? null }
                 : {
                     type: 'text',
-                    value: p.approved ? 'User confirmed action.' : 'User denied action.'
+                    value: p.approved === true ? 'User confirmed action.' : 'User denied action.'
                   }
           }
         })
