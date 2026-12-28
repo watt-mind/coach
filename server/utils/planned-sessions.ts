@@ -86,7 +86,10 @@ export const NOT_NOTE_WHERE = {
 /** Which sessions compliance counts: those of past days, and today's once they are done. */
 export function dueSessionWhere(today: Date) {
   return {
-    OR: [{ date: { lt: today } }, { date: today, completed: true }]
+    OR: [
+      { date: { lt: today }, completionStatus: { not: 'SKIPPED' } },
+      { date: today, completed: true }
+    ]
   } satisfies Prisma.PlannedWorkoutWhereInput
 }
 
@@ -95,19 +98,25 @@ export function dueSessionWhere(today: Date) {
  * sessions are reported apart: they are planned, but not due yet.
  */
 export function countDueSessions(
-  rows: Array<{ date: Date; completed: boolean | null; _count: { _all: number } }>,
+  rows: Array<{
+    date: Date
+    completed: boolean | null
+    completionStatus?: string
+    _count: { _all: number }
+  }>,
   today: Date,
   since: Date
 ) {
   let plannedCount = 0
   let completedCount = 0
   let openTodayCount = 0
-  for (const { date, completed, _count } of rows) {
+  for (const { date, completed, completionStatus, _count } of rows) {
     if (date < since || date > today) continue
     if (!completed && date.getTime() === today.getTime()) {
       openTodayCount += _count._all
       continue
     }
+    if (completionStatus === 'SKIPPED') continue
     plannedCount += _count._all
     if (completed) completedCount += _count._all
   }

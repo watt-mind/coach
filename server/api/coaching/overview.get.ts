@@ -79,6 +79,7 @@ export default defineEventHandler(async (event) => {
       where: {
         userId: { in: athleteIds },
         date: { gte: plannedStartDate, lte: plannedEndDate },
+        completionStatus: { not: 'SKIPPED' },
         ...PLANNED_SESSION_WHERE
       },
       select: {
