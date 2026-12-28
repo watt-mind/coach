@@ -174,6 +174,12 @@ describe('Strava activity details', () => {
     expect(errorLog).toHaveBeenCalledWith('Strava API error:', '[HTML body omitted]')
     errorLog.mockRestore()
   })
+
+  it('has nothing for an activity that Strava does not find', async () => {
+    fetchMock.mockResolvedValue(new Response('{"message":"Record Not Found"}', { status: 404 }))
+
+    await expect(fetchStravaActivityDetails(integration, 42)).resolves.toBeNull()
+  })
 })
 
 describe('Strava token refresh', () => {

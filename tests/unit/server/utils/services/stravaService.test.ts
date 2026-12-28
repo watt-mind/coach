@@ -565,6 +565,24 @@ describe('runIngestStrava summary change detection', () => {
     expect(strava.fetchStravaActivityDetails).toHaveBeenCalledTimes(1)
   })
 
+  it('imports the other activities when Strava no longer has one of the list', async () => {
+    const [gone, next] = [1, 2].map((id) => ({ ...baseSummary, id }))
+    strava.fetchStravaActivities.mockResolvedValueOnce([gone, next])
+    workoutRepoMock.getForUser.mockResolvedValue([])
+    strava.fetchStravaActivityDetails.mockImplementation(async (_: unknown, id: number) =>
+      id === 1 ? null : next
+    )
+
+    const result = await runIngestStrava({
+      userId: 'user-1',
+      startDate: '2026-07-01',
+      endDate: '2026-07-02'
+    })
+
+    expect(result).toMatchObject({ success: true, skipped: 1 })
+    expect(workoutRepoMock.upsert).toHaveBeenCalledTimes(1)
+  })
+
   it('fetches details and updates when an unedited Strava summary field changed', async () => {
     const renamed = { ...baseSummary, name: 'Renamed on Strava', gear_id: 'b999' }
     strava.fetchStravaActivities.mockResolvedValueOnce([renamed])
