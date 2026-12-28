@@ -702,6 +702,17 @@
 
   function applyServerProfile(pData: any) {
     if (!pData?.profile) return
+    // A value that differs from the one known here is the sent one, or a newer one from elsewhere
+    const changed = Object.keys(unconfirmedProfile.value).filter(
+      (key) => key in pData.profile && pData.profile[key] !== profile.value[key]
+    )
+    for (const [value, unit] of [
+      ['weight', 'weightUnits'],
+      ['height', 'heightUnits']
+    ] as const) {
+      if (changed.includes(value) || changed.includes(unit)) changed.push(value, unit)
+    }
+    confirmProfileFields(Object.fromEntries(changed.map((key) => [key, true])))
     profile.value = { ...profile.value, ...pData.profile }
     if (pData.profile.sportSettings) {
       sportSettings.value = pData.profile.sportSettings as any[]

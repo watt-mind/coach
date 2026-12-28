@@ -58,6 +58,7 @@ import {
   detectSurges
 } from '../pacing'
 import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
+import { hasReadings } from '../../../shared/zone-times'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import {
@@ -1506,7 +1507,9 @@ export const IntervalsService = {
     await yieldTaskHeartbeat()
 
     const powerZoneTimes: number[] | null =
-      wattsData && powerZones.length > 0 && hasPowerZonesOfItsSport(activityType, sportProfile)
+      hasReadings(wattsData) &&
+      powerZones.length > 0 &&
+      hasPowerZonesOfItsSport(activityType, sportProfile)
         ? calculateZoneSeconds(timeData, wattsData, powerZones)
         : null
     await yieldTaskHeartbeat()

@@ -785,8 +785,11 @@
   // A save sent from an earlier form can fail after this one has opened
   watch(
     () => props.unconfirmedValues,
-    (values) => {
-      applyUnsaved(values ?? {})
+    (values, before) => {
+      // Only what was sent just now: the others can have been edited here since
+      const sent = Object.entries(values ?? {}).filter(([key, value]) => before?.[key] !== value)
+      if (sent.length === 0) return
+      applyUnsaved(Object.fromEntries(sent))
       dobValue.value = toDateInputValue(localProfile.value.dob)
       initializeHeightInputs()
     }

@@ -170,6 +170,24 @@ describe('pounds weight across Basic Settings save and remount', () => {
     ])
   })
 
+  it('keeps what is typed when another unconfirmed value is confirmed', async () => {
+    const form = await mountSuspended(BasicSettings, {
+      shallow: true,
+      props: {
+        modelValue: { ...stored, city: 'Porto' },
+        email: 'a@example.com',
+        unconfirmed: ['city', 'weight'],
+        unconfirmedValues: { city: 'Lisbon', weight: 150 }
+      }
+    })
+    const vm = form.vm as any
+    vm.localProfile.city = 'Madrid'
+    await form.setProps({ unconfirmed: ['city'], unconfirmedValues: { city: 'Lisbon' } })
+    expect(vm.localProfile.city).toBe('Madrid')
+    await form.setProps({ unconfirmedValues: { city: 'Faro' } })
+    expect(vm.localProfile.city).toBe('Faro')
+  })
+
   it('converts incoming props once, including unit changes and null', async () => {
     const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
     const vm = form.vm as any
