@@ -11,6 +11,8 @@ type ChangedSession = {
   title: string
   type: string | null
   date: string
+  /** Of an accepted proposal: whether the plan got this change. Older ones do not say. */
+  isMade?: boolean
 }
 export type PlanChange = ChangedSession &
   // The times are only there when the session gets another one.
@@ -181,13 +183,14 @@ function afterLowWeek(inputs: ProposalInputs): PlanChange[] {
       session.date < today &&
       !isRest(session) &&
       (session.tss ?? 0) > 0 &&
+      // Not one that the athlete moved by a day
+      missedIds.has(session.id) &&
       !trainedDays.has(day(session.date)) &&
       !doneByHandDays.has(day(session.date))
   )
   if (missed.length < LOW_WEEK_MISSED) return []
-  // The load of a session that the athlete moved by a day is in that of the week.
-  const missedTss = sum(missed.filter(({ id }) => missedIds.has(id)).map(({ tss }) => tss))
-  if (missedTss === 0 || weekTss > (weekTss + missedTss) * LOW_WEEK_SHARE) return []
+  const missedTss = sum(missed.map(({ tss }) => tss))
+  if (weekTss > (weekTss + missedTss) * LOW_WEEK_SHARE) return []
 
   const next = changeable(inputs, today, LOW_WEEK_AHEAD_DAYS)
   const planned = sum(next.map(({ tss }) => tss))

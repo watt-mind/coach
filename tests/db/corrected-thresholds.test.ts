@@ -5,6 +5,7 @@ import { workoutRepository } from '../../server/utils/repositories/workoutReposi
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 import wipe from '../../server/api/profile/synced-activities.delete'
+import { queueThresholdUpdateEmail } from '../../server/utils/workout-insight-email'
 
 vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
@@ -53,6 +54,7 @@ const addRide = (id: string, source = 'intervals') =>
 
 const clear = () => prisma.user.deleteMany({ where: { id: userId } })
 beforeEach(async () => {
+  vi.mocked(queueThresholdUpdateEmail).mockClear()
   await clear()
   await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ftp: 240 } })
   await prisma.sportSettings.create({
@@ -61,6 +63,7 @@ beforeEach(async () => {
   await addRide('faulty')
   await record('faulty', 300)
   await thresholdDetectionService.detectThresholdIncreases('faulty')
+  vi.mocked(queueThresholdUpdateEmail).mockClear()
 })
 afterAll(async () => {
   await clear()
@@ -104,6 +107,89 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
     expect(await cards()).toEqual([['ACTIVE', 257]])
     expect(await milestones()).toEqual([257])
     expect(await accept()).toMatchObject({ success: true })
+  })
+
+  it('keeps the accepted value and withdraws a later one that is disproved', async () => {
+    expect(await accept()).toMatchObject({ success: true })
+    await record('faulty', 320)
+    expect(await milestones()).toEqual([285, 304])
+    await record('faulty', 300)
+    expect([await cards(), await milestones()]).toEqual([[['COMPLETED', 285]], [285]])
+  })
+
+  it.each([
+    ['recent', 1, [['ACTIVE', 285]]],
+    ['old', 40, []]
+  ])(
+    'is found when the power of a %s analyzed ride is corrected',
+    async (_name, daysAgo, found) => {
+      await clear()
+      await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ftp: 250 } })
+      await addRide('weak')
+      await record('weak', 240)
+      await prisma.workout.update({
+        where: { id: 'weak' },
+        data: {
+          aiAnalysisStatus: 'COMPLETED',
+          date: new Date(Date.now() - daysAgo * 86_400_000)
+        }
+      })
+      await record('weak', 240)
+      expect(await cards()).toEqual([])
+
+      await record('weak', 300)
+
+      expect(await cards()).toEqual(found)
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+    }
+  )
+
+  describe('after the athlete lowered the threshold on purpose', () => {
+    const ftpIs = async (value: number, oldValue?: number) => {
+      await prisma.user.update({ where: { id: userId }, data: { ftp: value } })
+      await prisma.sportSettings.updateMany({ where: { userId }, data: { ftp: value } })
+      if (oldValue) {
+        await prisma.metricHistory.create({
+          data: { userId, type: 'FTP', value, oldValue, source: 'MANUAL' }
+        })
+      }
+    }
+    const analyzedAt = async (ftp: number, watts: number) => {
+      await clear()
+      await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ftp } })
+      await prisma.sportSettings.create({
+        data: { userId, name: 'Default', isDefault: true, types: [], ftp, externalId: userId }
+      })
+      await addRide('ride')
+      await record('ride', watts)
+      await prisma.workout.update({
+        where: { id: 'ride' },
+        data: { aiAnalysisStatus: 'COMPLETED' }
+      })
+    }
+
+    it('offers nothing that was no improvement when the ride was analyzed', async () => {
+      await analyzedAt(250, 250)
+      await ftpIs(220, 250)
+      await record('ride', 256)
+      expect(await cards()).toEqual([])
+      await record('ride', 300)
+      expect(await cards()).toEqual([['ACTIVE', 285]])
+    })
+
+    it('offers nothing when a change that was not logged is the only reason', async () => {
+      await analyzedAt(250, 250)
+      await ftpIs(220)
+      await record('ride', 251)
+      expect(await cards()).toEqual([])
+    })
+
+    it.each([270, 304])('offers nothing in place of an accepted value at %i W', async (watts) => {
+      expect(await accept()).toMatchObject({ success: true })
+      await ftpIs(240)
+      await record('faulty', watts)
+      expect(await cards()).toEqual([['COMPLETED', 285]])
+    })
   })
 
   it('cannot be accepted when the correction was not noticed', async () => {

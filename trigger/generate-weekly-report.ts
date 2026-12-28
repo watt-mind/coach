@@ -276,8 +276,7 @@ export const generateWeeklyReportTask = task({
 
       const { hasPlan, text: planText } = await loadWeekPlan(userId, timezone, requestedAt)
 
-      // An automatic report is written before the week is over. It says where its data ends, and
-      // the next one takes up what came after.
+      // An automatic report is mostly written before the week is over
       const dataCutoff = automatic && readAt < endDate ? readAt : null
       const lateWorkouts = automatic ? await loadLateWorkouts(userId, reportId, startDate) : []
 
@@ -406,7 +405,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         delete analysisJson.scores.consistency_explanation
       }
 
-      if (dataCutoff) analysisJson.data_cutoff = dataCutoff.toISOString()
+      // Also after a delayed run: the next one takes up what came in after the data was read
+      if (automatic) analysisJson.data_cutoff = readAt.toISOString()
 
       // Save report with JSON structure, scores, and link workouts
       const saved = await prisma.$transaction(async (tx) => {

@@ -235,6 +235,31 @@ describe('activating a template', () => {
     expect(db.state.created[0].activityTypes).toEqual(expected)
   })
 
+  it('plans around a session that is still being adjusted', async () => {
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', durationSec: 3600 }])
+    const startTime = async () => {
+      db.state.created.length = 0
+      await activate(event)
+      const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+      return workout.startTime
+    }
+    expect(await startTime()).toBe('06:00')
+    db.prisma.plannedWorkout.findMany.mockImplementation((async ({ where }: any) =>
+      where.OR?.some((condition: any) => condition.structureGenerationRuns)
+        ? [
+            {
+              date: new Date('2026-01-05T00:00:00Z'),
+              startTime: '06:00',
+              durationSec: 3600,
+              type: 'Ride',
+              category: 'WORKOUT'
+            }
+          ]
+        : []) as any)
+    expect(await startTime()).not.toBe('06:00')
+    db.prisma.plannedWorkout.findMany.mockImplementation(async () => [])
+  })
+
   it('keeps the fueling strategy of a session', async () => {
     template([{ dayIndex: 0, title: 'Ride', type: 'Ride', fuelingStrategy: 'TRAIN_LOW' }])
     await activate(event)

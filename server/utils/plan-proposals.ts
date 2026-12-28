@@ -35,6 +35,7 @@ import {
   isKeySession,
   isUnwellDay,
   KEY_TSS,
+  matchRecordings,
   missedSessions,
   sessionsDoneUnlinked
 } from './proactive-alerts'
@@ -60,6 +61,9 @@ const MONTH_DAYS = 28
 
 const plusDays = (day: Date, days: number) => new Date(day.getTime() + days * DAY_MS)
 const changesOf = ({ changes }: Pick<PlanProposal, 'changes'>) => changes as unknown as PlanChange[]
+/** An acceptance that stopped midway left out the rest. Rows from before this was noted keep all. */
+const madeChangesOf = (proposal: Pick<PlanProposal, 'changes'>) =>
+  changesOf(proposal).filter(({ isMade }) => isMade !== false)
 
 /** Every day of a stored period. */
 function daysBetween(first: Date, last: Date) {
@@ -162,7 +166,11 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     .map((w) => ({ ...w, day: localDay(w) }))
   const idsOf = (sessions: typeof planned) => new Set(sessions.map(({ id }) => id))
   // The load of one with a workout that is just not linked is that of the workout.
-  const recordedIds = idsOf(sessionsDoneUnlinked(doneByHand, unplanned))
+  const { recorded, left } = matchRecordings(doneByHand, planned, unplanned)
+  // What was done for a session of today is no missed one that was moved.
+  const ofToday = planned.filter(({ date }) => date.getTime() === today.getTime())
+  const { left: notOfToday } = matchRecordings(ofToday, [], left)
+  const recordedIds = new Set(recorded.map(({ id }) => id))
   const loadByHand = (since: Date) =>
     doneByHand
       .filter(({ id, date }) => date >= since && date < today && !recordedIds.has(id))
@@ -198,10 +206,10 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     missedIds: idsOf(
       missedSessions(
         planned.filter(({ date }) => date < today),
-        unplanned
+        notOfToday
       )
     ),
-    doneIds: idsOf(sessionsDoneUnlinked(planned, unplanned)),
+    doneIds: idsOf(sessionsDoneUnlinked(planned, left)),
     trainedDays,
     doneByHandDays: new Set(doneByHand.map(({ date }) => formatDateUTC(date))),
     hardDays: new Set([
@@ -502,7 +510,7 @@ export async function getCurrentPlanProposal(
     if (await finishStoppedUndo(userId, proposal)) return null
     if (!canUndo(await finishStoppedAcceptance(userId, proposal))) return null
     const workouts = await findWorkouts(userId, changes)
-    changes = undoableChanges(changes, workouts, shortenedOf(proposal))
+    changes = undoableChanges(madeChangesOf(proposal), workouts, shortenedOf(proposal))
     if (!changes.length) return null
   }
   return {
@@ -580,11 +588,12 @@ export async function preparePlanProposal(
 async function setSkipped(
   userId: string,
   { workoutId, date, fromSec, fromTss }: PlanChange,
-  skipped: boolean
+  skipped: boolean,
+  onSaved?: OnSaved
 ) {
   const { count } = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
-    return await tx.plannedWorkout.updateMany({
+    const result = await tx.plannedWorkout.updateMany({
       where: {
         id: workoutId,
         userId,
@@ -596,6 +605,8 @@ async function setSkipped(
       },
       data: { completionStatus: skipped ? 'SKIPPED' : 'PENDING' }
     })
+    if (result.count > 0) await onSaved?.(tx)
+    return result
   }, USER_LOCK_TRANSACTION)
   if (count === 0) throw new OutdatedProposal()
   if (!skipped) await resumeHeldPublications(userId, [workoutId])
@@ -610,7 +621,8 @@ class OutdatedProposal extends Error {
   }
 }
 
-type OnSaved = (saved: PlannedWorkout, tx: Prisma.TransactionClient) => Promise<void>
+/** Runs in the transaction of a change, with what shortening made of the session. */
+type OnSaved = (tx: Prisma.TransactionClient, after?: ShortenedSession['after']) => Promise<void>
 
 async function applyChange(
   userId: string,
@@ -624,7 +636,7 @@ async function applyChange(
     const isNoted = notedHash === undefined || current.structureHash === notedHash
     if (!isSame || !isNoted || isSettled(current)) throw new OutdatedProposal()
   }
-  if (change.action === 'SKIP') return setSkipped(userId, change, true)
+  if (change.action === 'SKIP') return setSkipped(userId, change, true, onSaved)
   if (change.action === 'MOVE') {
     return movePlannedWorkoutForUser(
       userId,
@@ -633,7 +645,8 @@ async function applyChange(
       undefined,
       change.date,
       change.startTime,
-      assertCurrent
+      assertCurrent,
+      onSaved
     )
   }
   return updatePlannedWorkoutForUser(
@@ -643,7 +656,12 @@ async function applyChange(
       durationSec: change.toSec,
       ...(change.toTss !== null && { tss: change.toTss })
     },
-    { ...KEEP_LOCAL, assertCurrent, isLoadEntered: false, onSaved }
+    {
+      ...KEEP_LOCAL,
+      assertCurrent,
+      isLoadEntered: false,
+      onSaved: onSaved && (({ tss, structureHash }, tx) => onSaved(tx, { tss, structureHash }))
+    }
   )
 }
 
@@ -735,7 +753,12 @@ const STALE = {
 }
 
 /** Only one answer wins, also with two devices or a double tap. */
-async function claim(proposal: PlanProposal, status: string, answeredAt: Date | null = new Date()) {
+async function claim(
+  proposal: PlanProposal,
+  status: string,
+  answeredAt: Date | null = new Date(),
+  data: Prisma.PlanProposalUpdateManyMutationInput = {}
+) {
   const { count } = await prisma.planProposal.updateMany({
     where: {
       id: proposal.id,
@@ -743,7 +766,7 @@ async function claim(proposal: PlanProposal, status: string, answeredAt: Date | 
       // Going on with an undo keeps the status, so only this tells that nobody else has.
       ...(proposal.status === status && { updatedAt: proposal.updatedAt })
     },
-    data: { status, answeredAt }
+    data: { ...data, status, answeredAt }
   })
   if (count === 0) throw createError(STALE)
 }
@@ -819,35 +842,35 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     await claim(proposal, 'EXPIRED', null)
     throw createError(STALE)
   }
-  const save = (sessions: ShortenedSession[], answeredAt: Date | null = null) =>
-    prisma.planProposal.update({
-      where: { id: proposal.id },
-      data: {
-        changes: changes as unknown as Prisma.InputJsonValue,
-        before: sessions as unknown as Prisma.InputJsonValue,
-        answeredAt
-      }
-    })
-
   let shortened: ShortenedSession[] = before
+  const madeIds = new Set<string>()
+  const result = () => ({
+    changes: changes.map((change) => ({
+      ...change,
+      isMade: madeIds.has(change.workoutId)
+    })) as unknown as Prisma.InputJsonValue,
+    before: shortened as unknown as Prisma.InputJsonValue
+  })
   // Saved together with the change itself, so that a later edit never counts as its result.
-  const noteResult: OnSaved = async ({ id, tss, structureHash }, tx) => {
-    shortened = shortened.map((session) =>
-      session.id === id ? { ...session, after: { tss, structureHash } } : session
-    )
-    await tx.planProposal.update({
-      where: { id: proposal.id },
-      data: { before: shortened as unknown as Prisma.InputJsonValue }
-    })
-  }
+  const noteResult =
+    ({ workoutId }: PlanChange): OnSaved =>
+    async (tx, after) => {
+      madeIds.add(workoutId)
+      if (after) {
+        shortened = shortened.map((session) =>
+          session.id === workoutId ? { ...session, after } : session
+        )
+      }
+      await tx.planProposal.update({ where: { id: proposal.id }, data: result() })
+    }
 
-  await claim(proposal, 'ACCEPTED', null)
+  await claim(proposal, 'ACCEPTED', null, result())
   try {
-    await save(before)
     await runChanges(
       userId,
       changes,
-      (change) => applyChange(userId, change, noteResult, notedHashes.get(change.workoutId)),
+      (change) =>
+        applyChange(userId, change, noteResult(change), notedHashes.get(change.workoutId)),
       // Not over what the athlete has changed in the meantime.
       async (change) => {
         const workouts = await findWorkouts(userId, [change])
@@ -864,7 +887,10 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     )
     throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
-  await save(shortened, new Date())
+  await prisma.planProposal.update({
+    where: { id: proposal.id },
+    data: { ...result(), answeredAt: new Date() }
+  })
 }
 
 /**
@@ -907,7 +933,7 @@ async function finishStoppedAcceptance(userId: string, proposal: PlanProposal) {
   if (stoppedAt.getTime() > Date.now() - ACCEPT_LIMIT_MS) return proposal
   if (stoppedAt < plusDays(new Date(), -NEXT_DAYS)) return proposal
   try {
-    const all = changesOf(proposal)
+    const all = madeChangesOf(proposal)
     await claim(proposal, 'ACCEPTED', null)
     const workouts = await findWorkouts(userId, all)
     const isPublished = ({ workoutId }: PlanChange) =>
@@ -939,7 +965,7 @@ async function finishStoppedAcceptance(userId: string, proposal: PlanProposal) {
 async function finishStoppedUndo(userId: string, proposal: PlanProposal) {
   if (proposal.status !== 'UNDOING') return false
   if (proposal.updatedAt.getTime() > Date.now() - UNDO_LIMIT_MS) return false
-  const all = changesOf(proposal)
+  const all = madeChangesOf(proposal)
   const left = undoableChanges(all, await findWorkouts(userId, all), shortenedOf(proposal))
   if (left.length && canUndo(proposal)) return false
   try {
@@ -957,7 +983,7 @@ async function finishStoppedUndo(userId: string, proposal: PlanProposal) {
 }
 
 async function undoProposal(userId: string, proposal: PlanProposal) {
-  const all = changesOf(proposal)
+  const all = madeChangesOf(proposal)
   const shortened = shortenedOf(proposal)
   const changes = undoableChanges(all, await findWorkouts(userId, all), shortened)
   const isInterrupted = proposal.status === 'UNDOING'

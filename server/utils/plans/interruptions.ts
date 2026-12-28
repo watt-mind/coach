@@ -51,6 +51,10 @@ export function isIllOrInjured(date: string, interruptions: Interruption[]): boo
   )
 }
 
+/** Whether a calendar day (YYYY-MM-DD) is covered by a holiday, illness or injury. */
+export const isInterrupted = (date: string, interruptions: Interruption[]) =>
+  interruptions.some(({ first, last }) => date >= first && date <= last)
+
 export function describeInterruptions(interruptions: Interruption[]): string {
   return interruptions
     .map(({ category, title, first, last }) => {

@@ -68,3 +68,33 @@ describe('check-in answers that speak against the advice (CW-1540)', () => {
     '不累'
   ])('has nothing against "%s"', (note) => expect(isConcerningNote(note)).toBe(false))
 })
+
+describe('words for less that also name a part of the body', () => {
+  it.each([
+    'Severe lower back pain',
+    'Pain in my lower leg',
+    'Lower abdominal cramps',
+    'Lower-back pain',
+    'Pain in my lower right leg',
+    'Lower Achilles pain',
+    'Jobb derekam fáj',
+    'Jobb térdem fáj',
+    'Fáj a jobb lábam'
+  ])('"%s" tells of a concern', (note) => {
+    expect(isConcerningNote(note)).toBe(true)
+  })
+
+  it('takes a yes about lower back pain as a concern', () => {
+    expect(isConcerningAnswer('Do you have lower back pain?', 'YES')).toBe(true)
+  })
+
+  it.each([
+    'Lower back feels better',
+    'Pain is lower today',
+    'My lower back pain is gone',
+    'Soreness in my lower legs is lower',
+    'A fájdalom jobb'
+  ])('"%s" stays an improvement', (note) => {
+    expect(isConcerningNote(note)).toBe(false)
+  })
+})

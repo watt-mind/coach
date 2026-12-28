@@ -1587,7 +1587,9 @@ export async function movePlannedWorkoutForUser(
   targetWorkoutId?: string,
   sourceDateInput?: string,
   startTime?: string | null,
-  assertCurrent?: AssertCurrent
+  assertCurrent?: AssertCurrent,
+  /** Writes something else together with the move. */
+  onSaved?: (tx: Prisma.TransactionClient) => Promise<void>
 ) {
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
   // Only the workout the athlete chose swaps places; without one, this is a plain move.
@@ -1649,6 +1651,7 @@ export async function movePlannedWorkoutForUser(
       })
     if (swappedWorkout) await move(swappedWorkout, sourceDate)
     await move(sourceWorkout, targetDate, startTime)
+    await onSaved?.(tx)
 
     return {
       sourceDate,

@@ -31,6 +31,7 @@ import {
 import {
   describeInterruptions,
   isIllOrInjured,
+  isInterrupted,
   loadInterruptions,
   mentionsRest,
   namesDay,
@@ -95,6 +96,7 @@ import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-typ
 import {
   validateGeneratedBlockWeeks,
   clampGeneratedBlockWeeks,
+  FEW_FREE_DAYS,
   formatViolationsFeedback,
   countExtraLoad,
   countExtraToLimit,
@@ -434,8 +436,6 @@ const UNUSABLE_RESULT = { success: false, reason: 'NO_WORKOUTS_GENERATED' }
 
 /** From this load on, training beside the plan takes a part of the week: no commute, no stroll. */
 const MIN_EXTRA_TSS = 25
-/** With no more free days than this, a week can be as light as it wants. */
-const FEW_FREE_DAYS = 2
 /** A race can shorten the training of the two weeks before it. */
 const TAPER_DAYS = 14
 
@@ -1370,6 +1370,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       title: d.title,
       type: d.workoutType,
       durationMinutes: d.durationMinutes,
+      intensity: d.intensity,
       tssEstimate: d.targetTSS,
       description: d.description,
       distanceMeters: d.distanceMeters,
@@ -1406,7 +1407,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const allowsRest =
     hasPastDays ||
     raceDays.length > 0 ||
-    illDays.length > 0 ||
+    plannedDays.some((date) => isInterrupted(date, interruptions)) ||
     Boolean(athleteInstructions) ||
     mentionsRest(planInstructions) ||
     freeDaysOfWeek.every((day) =>
@@ -1440,7 +1441,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         volumeTargetMinutes: minutes,
         tssTarget: tss,
         allowedDaysOfWeek: freeDaysOfWeek,
-        allowsRest,
+        // What the athlete wrote about themselves only counts where no target speaks for training.
+        allowsRest: allowsRest || (!minutes && !tss && mentionsRest(aiSettings.aiContext)),
         ...weekLimits,
         ...wishes
       },

@@ -765,6 +765,56 @@ describe('advice that changed before its email went out (CW-1540)', () => {
     expect(await deliveries(id)).toEqual([])
   })
 
+  it('sends nothing after the athlete deleted the advice', async () => {
+    const { id, payload } = await queued('wiped')
+    await prisma.activityRecommendation.deleteMany({ where: { userId: id } })
+
+    await deliver(payload, 'run-1')
+
+    expect(h.send).not.toHaveBeenCalled()
+    expect(await deliveries(id)).toEqual([])
+  })
+
+  const added = {
+    externalId: 'added',
+    date: today,
+    title: 'Long ride',
+    type: 'Ride',
+    durationSec: 7200,
+    tss: 120
+  }
+
+  it('sends nothing about an empty day after a session was added', async () => {
+    const { id, payload } = await queued('added', { aiAutoAnalyzeReadiness: false })
+    await prisma.plannedWorkout.create({ data: { userId: id, ...added } })
+
+    await deliver(payload, 'run-1')
+
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('sends advice whose own acceptance added the session', async () => {
+    const { id, payload } = await queued('accepted', { aiAutoAnalyzeReadiness: false })
+    const session = await prisma.plannedWorkout.create({ data: { userId: id, ...added } })
+    await prisma.activityRecommendation.updateMany({
+      where: { userId: id },
+      data: {
+        userAccepted: true,
+        analysisJson: {
+          acceptance: {
+            plannedWorkoutId: session.id,
+            before: null,
+            after: { title: 'Long ride', type: 'Ride', durationSec: 7200, tss: 120 }
+          }
+        }
+      }
+    })
+
+    await deliver(payload, 'run-1')
+
+    expect(h.send).toHaveBeenCalledTimes(1)
+  })
+
   it('frees the day of a stored email that turned misleading before it went out', async () => {
     const { id, payload } = await queued('stored', { aiAutoAnalyzeReadiness: false })
     vi.stubEnv('DISABLE_EMAILS', 'true')

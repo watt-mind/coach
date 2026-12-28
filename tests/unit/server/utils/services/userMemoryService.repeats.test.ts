@@ -272,6 +272,31 @@ describe('facts of messages that were edited or deleted (CW-1543)', () => {
     expect(rows.map((row) => row.content)).toEqual(['Reacts badly to nuts'])
   })
 
+  it('does not bring back a replaced fact whose own message was edited first', async () => {
+    await state('Trains on Tuesdays', 'a', 1)
+    await state('Trains on Thursdays', 'b', 2, { contradictsMemoryId: 'm1' })
+
+    await remove('a')
+    expect(rows[0]).toMatchObject({ content: 'Trains on Thursdays' })
+    expect(rows[0].metadata).not.toHaveProperty('replacedFact')
+
+    await remove('b')
+    expect(rows).toHaveLength(0)
+  })
+
+  it('clears an edited message from deeper down the replacement history', async () => {
+    await state('Trains on Mondays', 'a', 1)
+    await state('Trains on Tuesdays', 'b', 2, { contradictsMemoryId: 'm1' })
+    await state('Trains on Thursdays', 'c', 3, { contradictsMemoryId: 'm1' })
+
+    await remove('a')
+    await remove('c')
+    expect(rows[0]).toMatchObject({ content: 'Trains on Tuesdays' })
+
+    await remove('b')
+    expect(rows).toHaveLength(0)
+  })
+
   it('removes an allergy when its own message is edited', async () => {
     await state('Reacts badly to nuts', 'q2', 1, { sensitive: true })
 

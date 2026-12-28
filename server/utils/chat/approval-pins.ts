@@ -46,6 +46,41 @@ const describeItem = (item: any) =>
     item?.logged_at
   ].map((value) => value ?? null)
 
+/** Of a logged item, the fields that a new portion or another food changes along. */
+const PORTION_FIELDS = [
+  'amount',
+  'quantity',
+  'unit',
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'fiber',
+  'sugar',
+  'water_ml'
+]
+
+/** What the patched fields hold now, with numbers rounded as a sync may work them out anew. */
+const describePatchedValues = (updates: any[], items: any[]) =>
+  updates
+    .flatMap(({ item_id, replaced, logged_at, ...fields }: any) => {
+      const named = Object.keys(fields).filter((field) => fields[field] !== undefined)
+      const isPortion = replaced || named.some((field) => ['amount', 'quantity'].includes(field))
+      const targeted = [...new Set([...named, ...(isPortion ? PORTION_FIELDS : [])])].sort()
+      return items
+        .filter((item) => item && item.id === item_id)
+        .map((item) =>
+          JSON.stringify([
+            item_id,
+            ...targeted.map((field) => {
+              const value = field === 'name' ? (item.name ?? item.product_name) : item[field]
+              return [field, typeof value === 'number' ? Math.round(value) : (value ?? null)]
+            })
+          ])
+        )
+    })
+    .sort()
+
 const readDay = async (userId: string, date: unknown): Promise<any> => {
   const day = parseCalendarDate(String(date))
   return day && (await nutritionRepository.getByDate(userId, day))
@@ -156,6 +191,12 @@ const drinksToDelete = ({ volume_ml }: any, day: any) =>
       Math.abs((normalizeFluidFields(item).hydrationContributionMl || 0) - volume_ml) < 1
   )
 
+const patchedItems = ({ meal_type, updates }: any, day: any) =>
+  describeItemsWithIds(
+    (updates || []).map((update: any) => update?.item_id),
+    (day?.[meal_type] as any[]) || []
+  )
+
 /** The target within such a record, undefined like in TARGET_READERS. */
 const TARGETS_IN_RECORD: Record<
   string,
@@ -186,11 +227,13 @@ const TARGETS_IN_RECORD: Record<
     )
   },
 
-  patch_nutrition_items: ({ meal_type, updates }, day) =>
-    describeItemsWithIds(
-      (updates || []).map((update: any) => update?.item_id),
-      (day?.[meal_type] as any[]) || []
-    ),
+  patch_nutrition_items: (args, day) => ({
+    items: patchedItems(args, day),
+    values: describePatchedValues(
+      (args.updates || []).filter(Boolean),
+      (day?.[args.meal_type] as any[]) || []
+    )
+  }),
 
   delete_hydration: (args, day) => {
     if (args.item_id) {
@@ -219,6 +262,7 @@ const TARGETS_IN_RECORD: Record<
 /** The same targets as earlier versions stored them, for the approvals that still wait. */
 const EARLIER_TARGETS_IN_RECORD: typeof TARGETS_IN_RECORD = {
   lock_meal_to_plan: describeMealsOfType,
+  patch_nutrition_items: patchedItems,
   delete_hydration: (args, day) => {
     const drinks = drinksToDelete(args, day)
     return drinks.length > 0 || args.volume_ml ? describeItems(drinks) : (day?.waterMl ?? null)

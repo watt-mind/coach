@@ -18,10 +18,12 @@ import { createUserNotification } from '../server/utils/notifications'
 import {
   findProactiveAlerts,
   LOAD_DAYS,
+  matchRecordings,
   SESSION_DAYS,
   WELLNESS_DAYS,
   type ProactiveAlert
 } from '../server/utils/proactive-alerts'
+import { COMPLETED_WITHOUT_RECORDING, NOT_NOTE_WHERE } from '../server/utils/planned-sessions'
 import { resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { recentlyUsedWhere } from '../server/utils/recent-use'
 import { OPEN_PLANNED_WORKOUT_WHERE } from '../server/utils/recommendation-guardrails'
@@ -49,7 +51,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const firstLoadDay = daysBefore(today, LOAD_DAYS)
   const weekStart = daysBefore(today, SESSION_DAYS)
-  const [initial, wellness, openSessions, workouts, notes, journeyEvents, activitySyncFailed] =
+  const [initial, wellness, sessions, workouts, notes, journeyEvents, activitySyncFailed] =
     await Promise.all([
       getInitialPMCValues(userId, firstLoadDay, undefined, { timezone }),
       prisma.wellness.findMany({
@@ -65,8 +67,19 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
         }
       }),
       prisma.plannedWorkout.findMany({
-        where: { userId, date: { gte: weekStart, lt: today }, ...OPEN_PLANNED_WORKOUT_WHERE },
-        select: { date: true, type: true, durationSec: true, tss: true, workIntensity: true }
+        where: {
+          userId,
+          date: { gte: weekStart, lt: today },
+          OR: [OPEN_PLANNED_WORKOUT_WHERE, { ...NOT_NOTE_WHERE, ...COMPLETED_WITHOUT_RECORDING }]
+        },
+        select: {
+          completed: true,
+          date: true,
+          type: true,
+          durationSec: true,
+          tss: true,
+          workIntensity: true
+        }
       }),
       prisma.workout.findMany({
         where: {
@@ -111,6 +124,12 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
     undefined,
     { timezone }
   )
+  const openSessions = sessions.filter(({ completed }) => !completed)
+  const { left: unplannedWorkouts } = matchRecordings(
+    sessions.filter(({ completed, type }) => completed && type !== 'Rest'),
+    openSessions,
+    workouts.filter((w) => !w.plannedWorkoutId).map((w) => ({ ...w, day: localDay(w) }))
+  )
   return {
     today,
     loads,
@@ -118,9 +137,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
     wellness,
     openSessions,
     trainedDays: new Set(workouts.map(localDay)),
-    unplannedWorkouts: workouts
-      .filter((w) => !w.plannedWorkoutId)
-      .map((w) => ({ ...w, day: localDay(w) })),
+    unplannedWorkouts,
     daysOff: new Set([
       ...notes
         // An imported all-day note ends at the midnight after its last day.

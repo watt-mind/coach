@@ -1,5 +1,7 @@
+import { isRestWeek } from '../../../shared/rest-week'
 import { sportFamily } from '../../../shared/sport-family'
 import { estimateTssFromWorkoutType } from '../planned-tss'
+import { agreeingTss } from './session-intensity'
 import { titleWithoutAmounts, withoutAmounts } from './session-text'
 import { TSS_PER_HOUR } from './week-targets'
 
@@ -77,6 +79,8 @@ export const MIN_WORKOUT_MINUTES = 15
 export const MAX_WORKOUT_MINUTES = 420
 /** Training beside the plan leaves at least this share of what the plan has for the open days. */
 export const MIN_REMAINING_SHARE = 0.4
+/** With no more free days than this, a week can be as light as it wants. */
+export const FEW_FREE_DAYS = 2
 /** Below this share of the load that its free days can take, an answer is no complete week. */
 const MIN_COMPLETE_SHARE = 0.25
 
@@ -186,8 +190,12 @@ export function isCoveredByLocked(target: WeekVolumeTarget): boolean {
 /** Whether a week that should have training got none, so that it can't replace what is planned. */
 export function lacksSessions(week: GeneratedBlockWeek, target: WeekVolumeTarget): boolean {
   const { volumeTargetMinutes, tssTarget, allowedDaysOfWeek, allowsRest } = target
+  if (isRestWeek({ volumeTargetMinutes, tssTarget: tssTarget ?? null })) return false
+  if (isCoveredByLocked(target) || allowedDaysOfWeek?.length === 0) return false
+  // Without a target, nothing asks for sessions where rest is a valid answer.
   const hasTarget = Boolean(volumeTargetMinutes || tssTarget)
-  if (!hasTarget || isCoveredByLocked(target) || allowedDaysOfWeek?.length === 0) return false
+  const hasFewDays = (allowedDaysOfWeek?.length ?? 7) <= FEW_FREE_DAYS
+  if (!hasTarget && (allowsRest || hasFewDays)) return false
   return !(week.workouts || []).some(
     (w) =>
       countsForWeek(w, target) ||
@@ -389,8 +397,13 @@ function withDuration(workout: GeneratedBlockWorkout, minutes: number): Generate
     changed.distanceMeters =
       (factor && Math.round((workout.distanceMeters * factor) / 100) * 100) || null
   }
-  if (factor && typeof workout.tssEstimate === 'number') {
-    changed.tssEstimate = Math.round(workout.tssEstimate * factor)
+  if (typeof workout.tssEstimate === 'number') {
+    const load = workout.tssEstimate * (factor ?? 1)
+    // The generators raise a load that is too low for the session. That has to happen before the
+    // week is compared with its limits. Rounding down alone must not make it too low.
+    const agreeing = agreeingTss({ ...changed, tss: Math.round(load) })
+    if (agreeing <= Math.round(load)) changed.tssEstimate = Math.round(load)
+    else changed.tssEstimate = factor ? Math.ceil(load) : agreeing
   }
   return changed
 }

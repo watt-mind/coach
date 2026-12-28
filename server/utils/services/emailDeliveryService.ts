@@ -72,6 +72,36 @@ async function getGoneWorkoutReason(templateKey: string, eventKey: string) {
     : null
 }
 
+/** A corrected recording may have taken back or changed the value while its email waited. */
+async function getWithdrawnThresholdReason(templateKey: string, eventKey: string, props: unknown) {
+  if (templateKey !== 'ThresholdUpdateDetected') return null
+  const sent = (props ?? {}) as Record<string, unknown>
+  // Emails queued without a recommendation name nothing to compare with
+  const id = String(sent.recommendationUrl ?? '').split('/recommendations/')[1]
+  const [, metric, workoutId] = /^THRESHOLD_UPDATE_(.+)_([^_]+)$/.exec(eventKey ?? '') ?? []
+  if (!id || !metric) return null
+  const recommendation = await prisma.recommendation.findUnique({
+    where: { id },
+    select: { status: true, metric: true, history: true }
+  })
+  const history = (recommendation?.history ?? {}) as { workoutId?: unknown; newValue?: unknown }
+  // A pace is shown as text, so older emails tell only its recommendation
+  const value = sent.thresholdValue ?? (typeof sent.newValue === 'number' ? sent.newValue : null)
+  const isCurrent =
+    (recommendation?.status === 'ACTIVE' || recommendation?.status === 'COMPLETED') &&
+    recommendation.metric === metric &&
+    (value === null || history.newValue === value)
+  const reason = 'Threshold detection was withdrawn or changed'
+  if (!isCurrent) return reason
+  if (history.workoutId === workoutId) return null
+  // A merge moves the recommendation to the copy that stays visible.
+  const workout = await prisma.workout.findUnique({
+    where: { id: workoutId },
+    select: { isDuplicate: true, duplicateOf: true }
+  })
+  return workout?.isDuplicate && workout.duplicateOf === history.workoutId ? null : reason
+}
+
 /** A daily recommendation may have been replaced, or turned misleading, while its email waited. */
 async function findCurrentAdvice(
   user: Parameters<typeof findAdviceToSend>[0] | null,
@@ -198,6 +228,13 @@ async function getOptOutReason(delivery: EmailDelivery) {
 
   const goneWorkout = await getGoneWorkoutReason(delivery.templateKey, delivery.eventKey)
   if (goneWorkout) return goneWorkout
+
+  const withdrawn = await getWithdrawnThresholdReason(
+    delivery.templateKey,
+    delivery.eventKey,
+    delivery.metadata
+  )
+  if (withdrawn) return withdrawn
 
   const advice = await findCurrentAdvice(user, delivery.templateKey, delivery.eventKey)
   if (advice?.withheld) return advice.withheld
@@ -462,6 +499,7 @@ export const EmailDeliveryService = {
     if (isSuppressed && audience !== 'TRANSACTIONAL') return
 
     if (await getGoneWorkoutReason(templateKey, eventKey)) return
+    if (await getWithdrawnThresholdReason(templateKey, eventKey, props)) return
 
     // Before the delivery is stored, so that nothing uses up the day's key when nothing is sent.
     const advice = await findCurrentAdvice(user, templateKey, eventKey)
