@@ -65,7 +65,8 @@ export default defineEventHandler(async (event) => {
       eventType: body.eventType,
       category: body.category,
       severity: body.severity,
-      description: body.description || null,
+      // Left out, the note stays
+      description: body.description === undefined ? undefined : body.description || null,
       ...explained?.data
     })
     if (!updated) continue

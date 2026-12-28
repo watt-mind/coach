@@ -701,6 +701,28 @@ describe('sportSettingsRepository', () => {
     })
   })
 
+  describe('a new profile without zones', () => {
+    const thresholds = { types: ['Ride'], ftp: 250, lthr: 170 }
+    const created = async (setting: any) => {
+      vi.mocked(prisma.sportSettings.create).mockResolvedValue({ id: 's-9' } as any)
+      await sportSettingsRepository.upsertSettings(userId, [{ ...thresholds, ...setting }])
+      return (vi.mocked(prisma.sportSettings.create).mock.calls.at(-1)![0] as any).data
+    }
+
+    it('gets them from its thresholds', async () => {
+      const data = await created({})
+
+      expect(data.powerZones).toEqual(calculatePowerZones(250))
+      expect(data.hrZones.length).toBeGreaterThan(0)
+    })
+
+    it('keeps the zones that were sent, also empty ones', async () => {
+      const data = await created({ powerZones: [], hrZones: [] })
+
+      expect(data).toMatchObject({ powerZones: [], hrZones: [] })
+    })
+  })
+
   describe('upsert by external ID', () => {
     const stored = {
       id: 's-1',

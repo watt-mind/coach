@@ -220,6 +220,22 @@ export function startsWithImpossibleDay(value: string): boolean {
   return day !== undefined && !parseCalendarDate(day)
 }
 
+/**
+ * The stored day of a wellness entry dated `value`. The read API serializes a calendar day as
+ * midnight UTC, and an offset-free input is a wall time, so both name their day as written. Any
+ * other moment counts for the athlete's local day.
+ */
+export function parseWellnessDay(value: string, timezone: string): Date | null {
+  const parsed = parseIsoDateOrTimestamp(value)
+  if (!parsed) return null
+
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+  const utcMidnight = /[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)$/i.test(value)
+  return !hasOffset || utcMidnight
+    ? new Date(value.slice(0, 10))
+    : getUserLocalDate(timezone, parsed)
+}
+
 export function isValidCalendarDate(dateStr: string): boolean {
   return parseCalendarDate(dateStr) !== null
 }

@@ -859,3 +859,40 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 })
+
+describe('water of a text entry', () => {
+  beforeEach(() => {
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: [] } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create)
+      .mockReset()
+      .mockResolvedValue({ id: 'n1' } as any)
+  })
+
+  const saved = async (items: any[]) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ items } as any)
+    const handler = await getHandler()
+    await handler({ params: { id: '2026-07-21' }, body: { query: 'entry' } } as any)
+    return (vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any).snacks
+  }
+  const water = { name: 'Water', calories: 0, entryType: 'HYDRATION', waterMl: 500 }
+
+  it('refuses a negative value from the reading of the entry', async () => {
+    await expect(saved([{ name: 'Correction', calories: -200 }])).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(nutritionRepository.create).not.toHaveBeenCalled()
+  })
+
+  it('adds to a synced total when it is logged on its own', async () => {
+    expect((await saved([water]))[0].addsToSyncedTotal).toBe(true)
+  })
+
+  it('does not when it belongs to a meal', async () => {
+    const food = { name: 'Banana', calories: 90, protein: 1, carbs: 23, fat: 0 }
+    const snacks = await saved([food, water])
+
+    expect(snacks.find((item: any) => item.name === 'Water').addsToSyncedTotal).toBeUndefined()
+  })
+})

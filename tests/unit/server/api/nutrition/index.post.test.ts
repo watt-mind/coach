@@ -714,3 +714,107 @@ describe('POST /api/nutrition from an app without item IDs', () => {
     expect(nutritionPlanService.reconcileLoggedMealsForDate).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('POST /api/nutrition of an item sent again', () => {
+  const oats = {
+    ...item('Oats', '07:30'),
+    id: '11111111-1111-4111-8111-111111111111',
+    calories: 300,
+    meal: 'BREAKFAST'
+  }
+  const app = { context: { authType: 'oauth', oauthAppId: 'app' } } as any
+  let day: any
+
+  async function send(items: any[], event = app) {
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    body = { date: '2026-07-21', items }
+    return handler(event)
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+    vi.stubGlobal('createError', (error: any) => error)
+    vi.stubGlobal('readBody', async () => body)
+    vi.stubGlobal('formatUserTime', () => '12:0')
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: [] } as any)
+    day = null
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => day)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockReset()
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_userId, _date, _existing, data) =>
+        (day = { id: 'n1', updatedAt: new Date(0), ...data }) as any
+    )
+  })
+
+  it('applies the correction of an app and recalculates the day', async () => {
+    await send([oats])
+    await send([{ ...oats, calories: 450 }, item('Banana', '10:00')])
+
+    expect(day.breakfast).toEqual([expect.objectContaining({ id: oats.id, calories: 450 })])
+    expect(day.calories).toBe(550)
+  })
+
+  it('adds nothing for a repeat, and keeps an edit made here', async () => {
+    await send([oats])
+    day.breakfast[0] = { ...day.breakfast[0], calories: 500 }
+    day.calories = 500
+    const { calories, id, ...rest } = oats
+
+    await send([{ ...rest, id, calories }])
+
+    expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledOnce()
+    expect(day.calories).toBe(500)
+
+    // Only what the app changes is applied
+    await send([{ ...oats, carbs: 60 }])
+
+    expect(day.breakfast[0]).toMatchObject({ calories: 500, carbs: 60 })
+  })
+
+  it('moves the food when the app names another meal', async () => {
+    await send([oats])
+    await send([{ ...oats, meal: 'LUNCH' }])
+
+    expect(day.breakfast).toEqual([])
+    expect(day.lunch).toEqual([expect.objectContaining({ id: oats.id, mealChosen: true })])
+    expect(day.calories).toBe(300)
+  })
+
+  it('leaves a food that another app or a food provider saved', async () => {
+    day = { id: 'n1', breakfast: [{ id: oats.id, source: 'yazio', calories: 200 }] }
+
+    await send([oats])
+
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
+  })
+
+  it('keeps a named meal, also when it was eaten around a session', async () => {
+    const { meal, ...unnamed } = item('Gel', '10:00') as any
+
+    await send([oats, unnamed])
+
+    expect(day.breakfast[0].mealChosen).toBe(true)
+    expect([...day.lunch, ...day.snacks, ...day.breakfast.slice(1)][0].mealChosen).toBeUndefined()
+  })
+
+  it("reads a time without an offset as the athlete's own", async () => {
+    vi.mocked(getUserTimezone).mockResolvedValue('America/Los_Angeles')
+
+    await send([
+      { ...item('Lunch', '12:00'), logged_at: '2026-07-21T12:00:00' },
+      { ...item('Snack', '12:00'), logged_at: '2026-07-21T15:00:00+02:00' }
+    ])
+
+    const times = [day.breakfast, day.lunch, day.dinner, day.snacks]
+      .flat()
+      .map((i: any) => i.logged_at)
+    expect(times.sort()).toEqual(['2026-07-21T15:00:00+02:00', '2026-07-21T19:00:00.000Z'])
+  })
+
+  it.each([{ calories: -200 }, { carbs: -1 }])('refuses %j', async (negative) => {
+    await expect(send([{ ...oats, ...negative }])).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
+  })
+})

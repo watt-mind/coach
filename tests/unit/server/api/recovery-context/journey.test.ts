@@ -141,3 +141,29 @@ describe('journey event changes and the stored fueling plans', () => {
     })
   })
 })
+
+describe('journey event notes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.findUnique.mockResolvedValue({ ...severe, description: 'Left Achilles' })
+    mocks.update.mockResolvedValue(severe)
+  })
+
+  it.each([
+    [undefined, undefined],
+    ['', null],
+    [null, null]
+  ])('saves a sent note of %j as %j', async (description, stored) => {
+    mocks.body.mockResolvedValue({
+      timestamp: severe.timestamp.toISOString(),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 7,
+      description
+    })
+
+    await call('patch')
+
+    expect(mocks.update.mock.calls[0]![0].data.description).toBe(stored)
+  })
+})

@@ -2,7 +2,7 @@ import { z } from 'zod/v3'
 import { impossibleFields } from '../../../shared/body-ranges'
 import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { scheduleStressRecalculation } from '../../utils/calculate-workout-stress'
-import { getUserLocalDate, parseIsoDateOrTimestamp } from '../../utils/date'
+import { parseWellnessDay } from '../../utils/date'
 import { impossibleWellnessError } from '../../utils/body-range-errors'
 import { requireAuth } from '../../utils/auth-guard'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
@@ -206,18 +206,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // Ensure date is UTC midnight for wellness
-  const parsedDate = parseIsoDateOrTimestamp(date)
-  if (!parsedDate) {
+  const targetDate = parseWellnessDay(date, user.timezone || 'UTC')
+  if (!targetDate) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
   }
-  // The read API serializes a calendar day as midnight UTC. Offset-free inputs
-  // are wall times, so their date must not depend on the server's time zone.
-  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(date)
-  const utcMidnight = /[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)$/i.test(date)
-  const targetDate =
-    !hasOffset || utcMidnight
-      ? new Date(date.slice(0, 10))
-      : getUserLocalDate(user.timezone || 'UTC', parsedDate)
 
   // A script with an API key writes as 'manual' too, but only the web app is the athlete.
   const isAthlete = athleteEntry || event.context.authType === 'session'

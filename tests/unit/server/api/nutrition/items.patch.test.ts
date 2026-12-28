@@ -863,3 +863,38 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(result.items[0].logged_at).toBe('2026-07-21T12:00:00.000Z')
   })
 })
+
+describe('PATCH /api/nutrition/:id/items of water and negative values', () => {
+  const send = async (day: any, item: any, action = 'add') => {
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(day)
+    vi.mocked(nutritionRepository.updateWithVersionCheck)
+      .mockReset()
+      .mockImplementation(async (_id, _at, data) => ({ ...day, ...data }) as any)
+    const handler = await getHandler()
+    return handler({ params: { id: 'n1' }, body: { action, mealType: 'breakfast', item } } as any)
+  }
+
+  it('adds plain water on top of a synced total, and nothing else', async () => {
+    const water = await send(baseNutrition(), { name: 'Water', water_ml: 500 })
+    expect((water as any).items[1].addsToSyncedTotal).toBe(true)
+
+    const juice = await send(baseNutrition(), { name: 'Juice', water_ml: 500, calories: 200 })
+    expect((juice as any).items[1].addsToSyncedTotal).toBeUndefined()
+  })
+
+  it('refuses a negative food, and keeps a stored one editable', async () => {
+    await expect(send(baseNutrition(), { name: 'Oops', calories: -200 })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    await expect(
+      send(baseNutrition(), { id: 'item-1', name: 'Eggs', water_ml: -100 }, 'update')
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    const day = baseNutrition()
+    day.breakfast[0]!.calories = -200
+    await expect(
+      send(day, { id: 'item-1', name: 'Boiled eggs', calories: -200 }, 'update')
+    ).resolves.toMatchObject({ success: true })
+  })
+})
