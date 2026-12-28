@@ -1025,7 +1025,8 @@ export const metabolicService = {
 
     // DERIVE LIVE STATUS FROM POINTS (SINGLE SOURCE OF TRUTH)
     const nowTs = currentTime.getTime()
-    const nowIdx = points.findIndex((p) => p.timestamp > nowTs)
+    // Read at the end of the day, it is the midnight point that counts, not the one before
+    const nowIdx = nowTs >= rangeEnd.getTime() ? -1 : points.findIndex((p) => p.timestamp > nowTs)
     // Before the first point, the day has not begun
     const activePoint = nowIdx < 0 ? points[points.length - 1] : points[Math.max(0, nowIdx - 1)]
 
