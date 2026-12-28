@@ -6,6 +6,7 @@ import {
   sampleSeconds,
   summarizePowerFromWatts
 } from '../../../../server/utils/power-metrics'
+import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 function legacyCalculateNormalizedPower(wattsArray: number[]): number {
   if (wattsArray.length < 30) {
@@ -70,19 +71,32 @@ describe('how long a sample stands', () => {
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 
   it.each([20, 60, 120])('holds a reading until the next one, %i s later', (interval) => {
-    const time = Array.from({ length: 3600 / interval + 1 }, (_, i) => i * interval)
+    const time = Array.from({ length: 3600 / interval }, (_, i) => i * interval)
     const watts = time.map((_, i) => (i % 2 ? 100 : 300))
 
-    expect(sum(sampleSeconds(time))).toBe(3601)
-    expect(resampleToSeconds(watts, time)).toHaveLength(3601)
+    expect(sum(sampleSeconds(time))).toBe(3600)
+    expect(resampleToSeconds(watts, time)).toHaveLength(3600)
     expect(coversWorkoutWithPower({ watts, time }, 3600)).toBe(true)
     expect(summarizePowerFromWatts(watts, time)!.averageWatts).toBe(200)
   })
 
   it('takes a much longer gap in a slow recording for a pause', () => {
     const time = [0, 60, 120, 180, 1980, 2040, 2100, 2160]
-    expect(sampleSeconds(time)).toEqual([60, 60, 60, 1, 60, 60, 60, 1])
-    expect(resampleToSeconds(Array(8).fill(200), time)).toHaveLength(362)
+    expect(sampleSeconds(time)).toEqual(Array(8).fill(60))
+    expect(resampleToSeconds(Array(8).fill(200), time)).toHaveLength(480)
+  })
+
+  it('counts the last reading of a fixed-rate recording as much as the others', () => {
+    const time = [0, 60, 120, 180]
+    expect(summarizePowerFromWatts([100, 100, 100, 300], time)!.averageWatts).toBe(150)
+    expect(sampleSeconds(time)).toEqual(sampleCoverageSeconds(time))
+  })
+
+  it('leaves a recording at one reading per second as it was, also with a pause', () => {
+    const time = [...Array(40).keys(), ...Array.from({ length: 40 }, (_, i) => 600 + i)]
+    const watts = time.map((_, i) => 100 + i)
+    expect(resampleToSeconds(watts, time)).toBe(watts)
+    expect(sampleSeconds(time)).toEqual(Array(80).fill(1))
   })
 
   it('does not fill hours with one reading when the clock jumps', () => {
