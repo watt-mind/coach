@@ -197,11 +197,32 @@ it('reads the recordings only of workouts that have to be merged (CW-1373, CW-13
   ])
   expect(mocks.merge).toHaveBeenCalledExactlyOnceWith(byRecording)
 })
+it('reads the recordings also of workouts that only the sizes bring into a group (CW-1541)', async () => {
+  const rows = ['a', 'b', 'other'].map((id) => ({ id, source: 'fit_file', date: new Date() }))
+  mocks.getForUser.mockResolvedValue(rows)
+  mocks.queryRaw.mockResolvedValue([])
+  const first = { bestWorkoutId: 'a', toDelete: ['b'], workouts: rows.slice(0, 2) }
+  const second = { bestWorkoutId: 'b', toDelete: ['other'], workouts: rows.slice(1) }
+  mocks.groups.mockReset().mockReturnValueOnce([first]).mockReturnValue([second])
+  await run()
+  expect(mocks.groups).toHaveBeenCalledTimes(3)
+  expect(mocks.groups.mock.lastCall![0].every((w: any) => w.recording)).toBe(true)
+})
+
 it('compares visible workouts once more only when they are recent (CW-1389)', async () => {
   await run()
   const { compareAgainSince } = mocks.groups.mock.calls[0]![1]
   const days = (Date.now() - compareAgainSince.getTime()) / (24 * 60 * 60 * 1000)
   expect(days).toBeCloseTo(30, 1)
+})
+it.each([
+  ['after an import', { automatic: true }, true],
+  ['when the athlete asks', {}, false],
+  ['when the athlete reviews', { dryRun: true }, false]
+])('leaves settled older workouts alone only %s (CW-1541)', async (_name, payload, expected) => {
+  mocks.isOn.mockResolvedValue(true)
+  await run(payload)
+  expect(mocks.groups.mock.calls[0]![1].leaveSettled).toBe(expected)
 })
 
 it('merges only groups with exactly the members the athlete reviewed (CW-1441)', async () => {
