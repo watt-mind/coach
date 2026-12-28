@@ -35,6 +35,7 @@ const { report, dispatchTask } = vi.hoisted(() => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: findUser },
+    $transaction: (run: any) => run({ $queryRaw: vi.fn() }),
     report,
     bodyMeasurementEntry: { findFirst: findMeasurement }
   }
@@ -540,15 +541,19 @@ describe('profileTools', () => {
 
       await run({ id: 'ride', ftp: 264.6, maxHr: 189.2, lthr: 171.8, restingHr: 49.6 })
 
-      expect(sportSettings.upsertSettings).toHaveBeenCalledWith(userId, [
-        expect.objectContaining({
-          id: 'ride',
-          ftp: 265,
-          maxHr: 189,
-          lthr: 172,
-          restingHr: 50
-        })
-      ])
+      expect(sportSettings.upsertSettings).toHaveBeenCalledWith(
+        userId,
+        [
+          expect.objectContaining({
+            id: 'ride',
+            ftp: 265,
+            maxHr: 189,
+            lthr: 172,
+            restingHr: 50
+          })
+        ],
+        expect.objectContaining({ $queryRaw: expect.any(Function) })
+      )
     })
   })
 })

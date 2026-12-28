@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
@@ -276,8 +277,11 @@ export const sportSettingsRepository = {
    * Upsert a list of settings (used by sync or manual update).
    * Ensures Default profile is preserved/updated correctly.
    */
-  async upsertSettings(userId: string, settingsPayload: any[]) {
-    const prisma = globalPrisma
+  async upsertSettings(
+    userId: string,
+    settingsPayload: any[],
+    prisma: Prisma.TransactionClient = globalPrisma
+  ) {
     // We handle updates by iterating.
     // Identify by ID if present, or externalId+source.
 
