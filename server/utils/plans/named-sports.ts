@@ -58,7 +58,7 @@ const NO_REFUSAL = new RegExp(
 
 /** What follows such a word can ask for a sport after the words before it refused another. */
 const CONTRAST =
-  /(?<!\p{L})(?:but|instead|aber|sondern|stattdessen|pero|sino|mais|hanem|viszont|però|invece|maar|но)(?!\p{L})/iu
+  /(?<!\p{L})(?:but|instead(?!\s+of\b)|aber|sondern|stattdessen|pero|sino|mais|hanem|viszont|però|invece|maar|но)(?!\p{L})/iu
 
 /**
  * The plan sports that the athlete's words ask for. A part of a sentence with a negation asks for
@@ -68,6 +68,8 @@ export function namedPlanSports(instructions: string | null | undefined): string
   const parts = (instructions ?? '')
     .split(/[.!?;,:()\n。！？；，、：]/u)
     .flatMap((part) => part.split(CONTRAST))
+    // "Swim instead of riding" asks for a swim, while "no swimming, ride instead" asks for a ride.
+    .map((part) => part.replace(/(?<!\p{L})(?:instead\s+of|rather\s+than)(?!\p{L}).*$/iu, ''))
     .filter((part) => !NEGATION.test(plain(part).replace(NO_REFUSAL, ' ')))
   return SPORT_PATTERNS.filter(({ isIn }) => parts.some(isIn)).map(({ sport }) => sport)
 }
