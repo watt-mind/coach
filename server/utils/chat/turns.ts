@@ -119,8 +119,21 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(value)
 }
 
+const withoutAssumedTimes = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutAssumedTimes)
+  if (!value || typeof value !== 'object' || value instanceof Date) return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== 'assumed_time')
+      .map(([key, entry]) => [key, withoutAssumedTimes(entry)])
+  )
+}
+
 export function hashToolArgs(value: unknown) {
-  return crypto.createHash('sha256').update(stableStringify(value)).digest('hex')
+  return crypto
+    .createHash('sha256')
+    .update(stableStringify(withoutAssumedTimes(value)))
+    .digest('hex')
 }
 
 export function buildToolIdempotencyKey(lineageId: string, toolName: string, argsHash: string) {
