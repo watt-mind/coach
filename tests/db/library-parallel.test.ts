@@ -245,3 +245,49 @@ it.each([
       : await prisma.workoutTemplateFolder.findMany({ where: { userId } })
   expect(rows.map((row) => row.order).sort()).toEqual([0, 1])
 })
+
+const editWorkout = (await import('../../server/api/library/workouts/[id].patch')).default
+const importPlan = (await import('../../server/api/library/plans/[id]/import.post')).default
+
+it.each([
+  ['workout edit', editWorkout],
+  ['plan import', importPlan]
+] as const)('reports a removed destination during a %s', async (action, save) => {
+  const isPlan = action.startsWith('plan')
+  const folder = { id: userId, userId, name: 'Destination' }
+  if (isPlan) await prisma.trainingPlanFolder.create({ data: folder })
+  else await prisma.workoutTemplateFolder.create({ data: folder })
+  if (action === 'workout edit') {
+    await prisma.workoutTemplate.create({
+      data: { id: userId, userId, title: 'Ride', type: 'Ride', durationSec: 600 }
+    })
+  }
+  if (action === 'plan import') {
+    await prisma.user.create({
+      data: {
+        id: 'library-author',
+        email: 'library-author@example.test',
+        trainingPlans: {
+          create: { id: userId, isTemplate: true, visibility: 'PUBLIC', accessState: 'FREE' }
+        }
+      }
+    })
+  }
+
+  const body = { folderId: userId }
+  let pending!: Promise<unknown>
+  try {
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      if (isPlan) await tx.trainingPlanFolder.delete({ where: { id: userId } })
+      else await tx.workoutTemplateFolder.delete({ where: { id: userId } })
+      pending = Promise.resolve(
+        save(request(action === 'workout edit' ? 'PATCH' : 'POST', body, userId))
+      )
+      await waitForWriters(1)
+    })
+    await expect(pending).rejects.toMatchObject({ statusCode: 404 })
+  } finally {
+    if (action === 'plan import') await prisma.user.delete({ where: { id: 'library-author' } })
+  }
+})
