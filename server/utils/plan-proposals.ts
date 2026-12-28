@@ -462,7 +462,7 @@ async function replaceProposal({ id, userId, kind }: PlanProposal, changes: Plan
 /**
  * An accepted proposal has no `answeredAt` while its changes are still being made: an undo at the
  * same time would leave the plan half changed. After a while the server must have stopped midway,
- * and undoing is the way out. So is undoing again after an undo that stopped midway.
+ * and what it had changed can be undone. So can the rest after an undo that stopped midway.
  */
 function canUndo({ status, answeredAt, updatedAt }: PlanProposal) {
   if (status !== 'ACCEPTED' && status !== 'UNDOING') return false
@@ -498,7 +498,8 @@ export async function getCurrentPlanProposal(
     }
     changes = acceptable
   } else {
-    if ((await finishStoppedUndo(userId, proposal)) || !canUndo(proposal)) return null
+    if (await finishStoppedUndo(userId, proposal)) return null
+    if (!canUndo(await finishStoppedAcceptance(userId, proposal))) return null
     const workouts = await findWorkouts(userId, changes)
     changes = undoableChanges(changes, workouts, shortenedOf(proposal))
     if (!changes.length) return null
@@ -533,8 +534,8 @@ export async function preparePlanProposal(
     return none
   let isUndoOffered = false
   for (const earlier of recent) {
-    const isFinished = await finishStoppedUndo(userId, earlier)
-    if (!isFinished && canUndo(earlier)) isUndoOffered = true
+    if (await finishStoppedUndo(userId, earlier)) continue
+    if (canUndo(await finishStoppedAcceptance(userId, earlier))) isUndoOffered = true
   }
   // A new proposal would take the place of the one that can still be undone.
   if (isUndoOffered) return none
@@ -866,15 +867,10 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
 }
 
 /**
- * What an undo that stopped midway may have left out for the sessions it had already taken back:
+ * What an answer that stopped midway may have left out for the sessions it had already changed:
  * their plan was saved, but not yet sent to Intervals.icu or used for the nutrition targets.
  */
 async function finishInterrupted(userId: string, changes: PlanChange[]) {
-  const skipped = changes.filter(({ action }) => action === 'SKIP')
-  await resumeHeldPublications(
-    userId,
-    skipped.map(({ workoutId }) => workoutId)
-  )
   // Publishing below only refreshes the day that a moved session is on now
   const dates = changes.flatMap((change) => {
     if (change.action === 'SKIP') return [new Date(change.date)]
@@ -886,6 +882,45 @@ async function finishInterrupted(userId: string, changes: PlanChange[]) {
     await updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL).catch((error) =>
       console.error('[PlanProposal] Could not publish a session again:', error)
     )
+  }
+}
+
+/** The same for an undo, which also puts skipped sessions back on the calendar. */
+async function finishInterruptedUndo(userId: string, changes: PlanChange[]) {
+  const skipped = changes.filter(({ action }) => action === 'SKIP')
+  await resumeHeldPublications(
+    userId,
+    skipped.map(({ workoutId }) => workoutId)
+  )
+  await finishInterrupted(userId, changes)
+}
+
+/**
+ * Finishes an acceptance that stopped midway, for the changes that it had made. Those can still be
+ * undone, for as long as without the stop. Returns the proposal as it is afterwards.
+ */
+async function finishStoppedAcceptance(userId: string, proposal: PlanProposal) {
+  const { id, status, answeredAt, updatedAt: stoppedAt } = proposal
+  if (status !== 'ACCEPTED' || answeredAt) return proposal
+  if (stoppedAt.getTime() > Date.now() - ACCEPT_LIMIT_MS) return proposal
+  try {
+    const all = changesOf(proposal)
+    const workouts = await findWorkouts(userId, all)
+    await claim(proposal, 'ACCEPTED', null)
+    await finishInterrupted(
+      userId,
+      // Any day: only what is still as it was before has not been changed.
+      all.filter((change) => !stillFits([change], workouts, ''))
+    )
+    await prisma.planProposal.updateMany({
+      where: { id, status: 'ACCEPTED', answeredAt: null },
+      data: { answeredAt: stoppedAt }
+    })
+    return { ...proposal, answeredAt: stoppedAt }
+  } catch (error) {
+    // Another request may be at it. Else a later one tries again.
+    console.error('[PlanProposal] Could not finish an acceptance:', error)
+    return proposal
   }
 }
 
@@ -901,7 +936,7 @@ async function finishStoppedUndo(userId: string, proposal: PlanProposal) {
   if (left.length && canUndo(proposal)) return false
   try {
     await claim(proposal, 'UNDOING', proposal.answeredAt)
-    await finishInterrupted(
+    await finishInterruptedUndo(
       userId,
       all.filter((change) => !left.includes(change))
     )
@@ -944,7 +979,7 @@ async function undoProposal(userId: string, proposal: PlanProposal) {
     throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
   if (isInterrupted) {
-    await finishInterrupted(
+    await finishInterruptedUndo(
       userId,
       all.filter((change) => !changes.includes(change))
     )

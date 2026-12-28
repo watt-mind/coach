@@ -809,6 +809,51 @@ describe('plan proposals (CW-1384)', () => {
     expect((await workouts(userId)).map(({ durationSec }) => durationSec)).toEqual([5400, 5400])
   })
 
+  it.each([
+    ['Today opens', (userId: string) => current(userId)],
+    ['the daily check runs', () => tick('2026-06-11T07:15:00Z')]
+  ])('finishes an acceptance that was cut off, once %s (CW-1552)', async (_, open) => {
+    const userId = await athlete('stopped-acceptance', { user: { nutritionTrackingEnabled: true } })
+    await planned(userId, '2026-06-10')
+    const shortened = await planned(userId, '2026-06-13')
+    const untouched = await planned(userId, '2026-06-14')
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    // As the server left it when it stopped after it had saved the second of three changes.
+    const { durationSec, tss } = untouched
+    await prisma.plannedWorkout.update({
+      where: { id: untouched.id },
+      data: { durationSec, tss, structuredWorkout: steps }
+    })
+    await prisma.planProposal.updateMany({ where: { userId }, data: { answeredAt: null } })
+    const { updatedAt: stoppedAt } = await prisma.planProposal.findFirstOrThrow({
+      where: { userId }
+    })
+    const refresh = vi.spyOn(fueling, 'refreshStoredFuelingPlans')
+    const publish = vi.spyOn(plannedWorkoutRepository, 'update')
+    const stored = () => prisma.planProposal.findFirstOrThrow({ where: { userId } })
+
+    // It may still be running.
+    expect(await current(userId)).toBeNull()
+    expect(refresh).not.toHaveBeenCalled()
+
+    vi.setSystemTime(Date.now() + 16 * 60 * 1000)
+    await open(userId)
+    expect(await stored()).toMatchObject({ status: 'ACCEPTED', answeredAt: stoppedAt })
+    expect(refresh).toHaveBeenCalledWith(userId, [day('2026-06-10')], 'PlanProposal')
+    expect(publish.mock.calls.map(([id]) => id)).toEqual([shortened.id])
+
+    publish.mockClear()
+    vi.setSystemTime(new Date('2026-06-10T08:00:00Z'))
+    const offered = await current(userId)
+    expect(offered!.changes.map(({ date }) => date)).toEqual(['2026-06-10', '2026-06-13'])
+    expect(publish).not.toHaveBeenCalled()
+    // Not longer than without the stop.
+    vi.setSystemTime(stoppedAt.getTime() + 24 * 60 * 60 * 1000)
+    expect(await current(userId)).toBeNull()
+  })
+
   it('changes nothing when one of the changes fails', async () => {
     const userId = await athlete('failing')
     await planned(userId, '2026-06-11')
