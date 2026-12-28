@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 
 /**
  * Whether an earlier attempt of a retried task run already took its unit of the allowance. The
@@ -10,9 +11,9 @@ export async function hasRetriedRunUsage(options: {
   /** Several when one unit covers calls that are logged under different operations. */
   operation: string | string[]
   requestedAt?: string
-  attemptNumber?: number
+  attempt?: TaskAttemptContext
 }): Promise<boolean> {
-  if (!options.requestedAt || (options.attemptNumber ?? 1) <= 1) return false
+  if (!options.requestedAt || !isRetryAttempt(options.attempt)) return false
 
   const earlier = await prisma.llmUsage.findFirst({
     where: {
@@ -41,22 +42,57 @@ export async function releaseRunUsage(options: {
   usageId: string
 }) {
   try {
-    const releasedAttempts = await prisma.llmUsage.count({
-      where: {
-        userId: options.userId,
-        operation: options.operation,
-        errorType: RELEASED_RUN,
-        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
-      }
-    })
-    if (releasedAttempts >= MAX_RELEASED_ATTEMPTS_PER_DAY) return
-
-    await prisma.llmUsage.updateMany({
-      where: { id: options.usageId, counted: true },
-      data: { counted: false, errorType: RELEASED_RUN }
-    })
+    await release(options)
   } catch (error) {
     // The failure of the run is what matters to the caller.
     console.error('[Quota] Failed to release the usage of a failed run:', error)
+  }
+}
+
+async function release(options: { userId: string; operation: string; usageId: string }) {
+  const releasedAttempts = await prisma.llmUsage.count({
+    where: {
+      userId: options.userId,
+      operation: options.operation,
+      errorType: RELEASED_RUN,
+      createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+    }
+  })
+  if (releasedAttempts >= MAX_RELEASED_ATTEMPTS_PER_DAY) return
+
+  await prisma.llmUsage.updateMany({
+    where: { id: options.usageId, counted: true },
+    data: { counted: false, errorType: RELEASED_RUN }
+  })
+}
+
+/**
+ * An attempt that ends without a report gives back what it took. The next attempt of the report
+ * takes a unit of its own, and until then the unfinished report holds it.
+ */
+export function releaseReportUsage(reportId: string, options?: ReleaseOptions) {
+  return releaseResultUsage('Report', reportId, options)
+}
+
+/** The same for a recommendation. Like a report, each one belongs to a single request. */
+export function releaseRecommendationUsage(recommendationId: string, options?: ReleaseOptions) {
+  return releaseResultUsage('ActivityRecommendation', recommendationId, options)
+}
+
+/** `rethrow` is for a caller that tries again after a database error. */
+type ReleaseOptions = { rethrow?: boolean }
+
+async function releaseResultUsage(entityType: string, entityId: string, options?: ReleaseOptions) {
+  try {
+    const usages = await prisma.llmUsage.findMany({
+      where: { entityType, entityId, success: true, counted: true },
+      select: { id: true, userId: true, operation: true }
+    })
+    for (const { id, userId, operation } of usages) {
+      if (userId) await release({ userId, operation, usageId: id })
+    }
+  } catch (error) {
+    if (options?.rethrow) throw error
+    console.error(`[Quota] Failed to release the usage of a failed ${entityType}:`, error)
   }
 }

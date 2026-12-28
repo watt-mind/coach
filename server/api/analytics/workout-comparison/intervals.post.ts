@@ -1,9 +1,10 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import { attachStreamsToWorkouts } from '../../../utils/repositories/workoutStreamRepository'
-import { getLapMetricValues } from '../../../utils/analytics/lap-metrics'
+import { getLapMetricValues, withAthleteSplits } from '../../../utils/analytics/lap-metrics'
 import { formatUserDate } from '../../../utils/date'
 
 const schema = z.object({
@@ -30,7 +31,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const comparison = result.data.comparison
-  const workoutIds = await assertWorkoutComparisonAccess(user.id, comparison.workoutIds)
+  const workoutIds = await assertWorkoutComparisonAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    comparison.workoutIds
+  )
 
   // CW-379: `streams` only covers the legacy V1 table, so lap comparison came
   // back "no comparable lap data" for V2-only workouts. `lapSplits` is an
@@ -41,19 +45,30 @@ export default defineEventHandler(async (event) => {
     select: {
       id: true,
       title: true,
+      type: true,
       date: true,
+      rawJson: true,
       user: { select: { name: true, timezone: true } }
     }
   })
 
-  const workouts = await attachStreamsToWorkouts(workoutRecords, { fields: ['lapSplits'] })
+  const workouts = await attachStreamsToWorkouts(workoutRecords, {
+    fields: [
+      'lapSplits',
+      'distance',
+      ...(comparison.field === 'avgPower' ? ['extrasMeta' as const] : [])
+    ]
+  })
 
   const byId = new Map(workouts.map((workout) => [workout.id, workout]))
   const ordered = workoutIds.map((id) => byId.get(id)).filter(Boolean)
 
   const series = ordered
     .map((workout: any) => {
-      const values = getLapMetricValues(workout.streams, comparison.field)
+      const values = getLapMetricValues(
+        withAthleteSplits(workout, user.distanceUnits),
+        comparison.field
+      )
       if (values.length === 0) return null
 
       return {

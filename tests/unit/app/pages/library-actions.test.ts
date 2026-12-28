@@ -5,9 +5,13 @@ import { flushPromises } from '@vue/test-utils'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import WorkoutDrawer from '../../../../app/components/plans/PlanArchitectWorkoutDrawer.vue'
 import PlansPage from '../../../../app/pages/library/plans/index.vue'
 import WorkoutsPage from '../../../../app/pages/library/workouts/index.vue'
 
+const navigate = vi.hoisted(() => vi.fn())
+mockNuxtImport('navigateTo', () => navigate)
+mockNuxtImport('useLibrarySource', () => () => ({ source: ref('all'), options: ref([]) }))
 const fetchMock = vi.hoisted(() => vi.fn())
 
 mockNuxtImport('useRequestFetch', () => () => async () => [])
@@ -17,7 +21,21 @@ mockNuxtImport('useFormat', () => () => ({
 }))
 vi.mock('@tolgee/vue', async () => {
   const { ref } = await import('vue')
-  return { useTranslate: () => ({ t: ref((key: string) => key) }) }
+  const { default: library } = await import('../../../../app/i18n/de/library.json')
+  const { default: common } = await import('../../../../app/i18n/de/common.json')
+  return {
+    useTranslate: (namespace: string) => ({
+      t: ref((key: string) =>
+        namespace === 'library' && key === 'workouts_type_ride'
+          ? library.workouts_type_ride
+          : namespace === 'common' && key === 'sport_run'
+            ? common.sport_run
+            : namespace === 'common' && key === 'sport_hike'
+              ? common.sport_hike
+              : key
+      )
+    })
+  }
 })
 
 async function mountPage(page: any) {
@@ -28,6 +46,29 @@ async function mountPage(page: any) {
 beforeEach(() => {
   fetchMock.mockReset().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetchMock)
+})
+
+it('opens shared previews without copying them', async () => {
+  const vm = await mountPage(PlansPage)
+  const plan = { id: 'preview', isEditable: false, visibility: 'PUBLIC', accessState: 'RESTRICTED' }
+  vm.editPlan(plan)
+  expect
+    .soft(fetchMock)
+    .not.toHaveBeenCalledWith('/api/library/plans/preview/import', expect.anything())
+  expect(navigate).toHaveBeenCalledWith('/library/plans/preview/overview')
+  expect(vm.getPlanActions(plan).flat()).toHaveLength(0)
+})
+
+it('moves from the combined list using the selected plan owner', async () => {
+  const vm = await mountPage(PlansPage)
+  vm.plans = [{ id: 'p', ownerScope: 'coach', isEditable: true }]
+  await vm.openMovePlansModal(['p'])
+  vm.movePlansTargetScope = 'unfiled'
+  await vm.moveSelectedPlans()
+  expect(fetchMock).toHaveBeenCalledWith('/api/library/plans/bulk-move', {
+    method: 'POST',
+    body: { planIds: ['p'], folderId: null, ownerScope: 'coach' }
+  })
 })
 
 describe('library plan deletion (CW-1166)', () => {
@@ -86,4 +127,80 @@ describe('library action strings (CW-1166)', () => {
       for (const key of keys) expect(read(locale)[key], `${locale}: ${key}`).toBeTruthy()
     }
   })
+})
+
+it('pages after searching across both workout collections', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = {
+    coach: Array.from({ length: 50 }, (_, i) => ({ id: String(i), title: 'Ride ' + i })),
+    athlete: [{ id: 'last', title: 'Unique' }]
+  }
+  await flushPromises()
+  expect(vm.visibleGroups.flatMap((group: any) => group.items)).toHaveLength(24)
+  vm.templatePage = 3
+  expect(vm.visibleGroups.flatMap((group: any) => group.items)).toHaveLength(3)
+  vm.searchQuery = 'Unique'
+  await flushPromises()
+  expect(vm.templatePage).toBe(1)
+  expect(vm.visibleGroups[0].items[0].id).toBe('last')
+})
+
+it('keeps the page across refreshes and clamps after deletions', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  async function refresh(count: number) {
+    vm.loadedTemplates = {
+      coach: Array.from({ length: count }, (_, i) => ({ id: String(i), title: 'Ride ' + i })),
+      athlete: []
+    }
+    await flushPromises()
+  }
+  await refresh(51)
+  vm.templatePage = 3
+  await refresh(50)
+  expect(vm.templatePage).toBe(3)
+  await refresh(48)
+  expect(vm.templatePage).toBe(2)
+  vm.sortBy = 'title'
+  await flushPromises()
+  expect(vm.templatePage).toBe(1)
+  vm.templatePage = 2
+  await refresh(0)
+  expect(vm.templatePage).toBe(1)
+})
+
+it('finds a workout by the German sport filter label or the saved type', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = {
+    coach: [{ id: 'bike', title: 'Tempo', type: 'Cycling' }],
+    athlete: [{ id: 'run', title: 'Tempo', type: 'Run' }]
+  }
+  for (const query of ['Radfahren', 'Cycling']) {
+    vm.searchQuery = query
+    await flushPromises()
+    expect(
+      vm.visibleGroups.flatMap((group: any) => group.items.map((item: any) => item.id))
+    ).toEqual(['bike'])
+  }
+})
+
+it('searches by the translated sport shown on plan drawer templates', async () => {
+  const wrapper = await mountSuspended(WorkoutDrawer, {
+    shallow: true,
+    props: {
+      open: true,
+      librarySource: 'all',
+      templates: [{ id: 'run', title: 'Tempo', type: 'Run' }]
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.localSearch = 'Laufen'
+  expect(vm.filteredTemplates.map((item: any) => item.id)).toEqual(['run'])
+})
+
+it('finds a sport outside the four library filters by its translated name', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = { coach: [], athlete: [{ id: 'walk', title: 'Alpen', type: 'Hike' }] }
+  vm.searchQuery = 'Wandern'
+  await flushPromises()
+  expect(vm.visibleGroups[0]?.items[0]?.id).toBe('walk')
 })

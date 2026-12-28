@@ -72,12 +72,32 @@ function parseDateOnlyUtc(value: unknown, field: string) {
   return parsed
 }
 
+/** Once per day what the compact points leave out: what the curve rests on, and whether there is training. */
+function summariseDays(points: any[]) {
+  const days = new Map<string, { dateKey: string; intake: string; hasWorkout: boolean }>()
+  for (const { dateKey, intakeProvenance, eventType, eventProvenance } of points) {
+    const day = days.get(dateKey) ?? { dateKey, intake: intakeProvenance, hasWorkout: false }
+    if (eventType === 'workout') day.hasWorkout = true
+    // One logged meal makes the whole day `logged`; the plan still fills the others
+    if (day.intake === 'logged' && ['assumed', 'projected'].includes(eventProvenance))
+      day.intake = 'partial'
+    days.set(dateKey, day)
+  }
+  return [...days.values()]
+}
+
 defineRouteMeta({
   openAPI: {
     tags: ['Nutrition'],
     summary: 'Get metabolic wave for range',
     description: 'Returns continuous metabolic points for a specific date range.',
     inputSchema: [
+      {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Return the reduced fields used by the web view.'
+      },
       {
         name: 'startDate',
         in: 'query',
@@ -143,6 +163,17 @@ export default defineEventHandler(async (event) => {
 
   const { points, journeyEvents } = await metabolicService.getWaveRange(userId, startDate, endDate)
 
+  if (query.compact === 'true')
+    return {
+      success: true,
+      points: points.map(({ time, timestamp, dateKey, level }) => ({
+        time,
+        timestamp,
+        dateKey,
+        level
+      })),
+      days: summariseDays(points)
+    }
   return {
     success: true,
     points,

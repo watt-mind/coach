@@ -131,20 +131,24 @@
     if (!stats.value?.dailyCosts) return { labels: [], datasets: [] }
 
     const data = stats.value.dailyCosts
+    const costs = new Map(data.map((row) => [`${row.date}:${row.operation}`, row.cost]))
     const dates = [...new Set(data.map((d) => d.date))].sort()
     const operations = [...new Set(data.map((d) => d.operation))]
 
     return {
       labels: dates.map((d) =>
-        d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''
+        d
+          ? new Date(d).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              timeZone: 'UTC'
+            })
+          : ''
       ),
       datasets: operations.map((op) => ({
         label: op.replace(/_/g, ' '),
         backgroundColor: getOperationColor(op),
-        data: dates.map((date) => {
-          const entry = data.find((d) => d.date === date && d.operation === op)
-          return entry ? entry.cost : 0
-        })
+        data: dates.map((date) => costs.get(`${date}:${op}`) ?? 0)
       }))
     }
   })

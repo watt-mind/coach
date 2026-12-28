@@ -19,6 +19,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       workoutId?: string
       workoutUrl?: string
@@ -47,7 +49,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -60,7 +62,9 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>{{ `Excellent work. Your analysis is ready for ${workoutTitle}.` }}</EPreview>
+    <EPreview>{{
+      copy?.preview ?? `Excellent work. Your analysis is ready for ${workoutTitle}.`
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -122,20 +126,24 @@
               margin-bottom: 20px;
               letter-spacing: -0.025em;
             "
-            >Excellent work. Your workout review is ready.</EHeading
+            >{{ copy?.heading ?? `Excellent work. Your workout review is ready.` }}</EHeading
           >
 
-          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px"
-            >Hi {{ name || 'Athlete' }},</EText
-          >
+          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">{{
+            copy?.greeting ?? `Hi ${name || 'Athlete'},`
+          }}</EText>
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 12px">
-            We analyzed <strong style="color: #09090b">{{ workoutTitle }}</strong> and identified
-            the highest-impact adjustments for your next sessions.
+            {{ copy?.intro ?? ` We analyzed` }}
+            <strong style="color: #09090b">{{ workoutTitle }}</strong>
+            {{
+              copy?.findings ??
+              `and identified the highest-impact adjustments for your next sessions. `
+            }}
           </EText>
 
           <EText
-            v-if="workoutDate || durationMinutes || tss || workoutType"
+            v-if="workoutDate || durationMinutes || tss != null || workoutType"
             style="
               font-size: 13px;
               line-height: 1.5;
@@ -144,9 +152,9 @@
               font-variant-numeric: tabular-nums;
             "
           >
-            {{ workoutDate || 'Recent workout' }}
+            {{ workoutDate || copy?.recent || 'Recent workout' }}
             <span v-if="durationMinutes"> • {{ durationMinutes }} min</span>
-            <span v-if="tss"> • {{ tss }} TSS</span>
+            <span v-if="tss != null"> • {{ tss }} TSS</span>
             <span v-if="workoutType"> • {{ workoutType }}</span>
           </EText>
 
@@ -170,7 +178,7 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Current Execution Score</EText
+              >{{ copy?.execution ?? `Current Execution Score` }}</EText
             >
             <EText
               style="
@@ -204,7 +212,7 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Key Insight</EText
+              >{{ copy?.insight ?? `Key Insight` }}</EText
             >
             <EText style="font-size: 15px; line-height: 1.6; color: #52525b; margin: 0">{{
               analysisSummary
@@ -230,7 +238,7 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Observations</EText
+              >{{ copy?.observations ?? `Observations` }}</EText
             >
             <ul
               style="
@@ -248,7 +256,7 @@
           </EContainer>
 
           <EContainer
-            v-if="averageHr || averageWatts || tss"
+            v-if="averageHr || averageWatts || tss != null"
             style="
               background-color: #fafafa;
               border-radius: 12px;
@@ -266,7 +274,7 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Effort Snapshot</EText
+              >{{ copy?.effort ?? `Effort Snapshot` }}</EText
             >
             <EText
               style="
@@ -278,19 +286,21 @@
               "
             >
               <span v-if="averageHr"
-                ><strong style="color: #09090b">Avg HR:</strong> {{ averageHr }} bpm</span
+                ><strong style="color: #09090b">{{ copy?.hr ?? `Avg HR:` }}</strong>
+                {{ averageHr }} bpm</span
               >
               <span v-if="averageHr && averageWatts"> | </span>
               <span v-if="averageWatts"
-                ><strong style="color: #09090b">Avg Power:</strong> {{ averageWatts }} W</span
+                ><strong style="color: #09090b">{{ copy?.power ?? `Avg Power:` }}</strong>
+                {{ averageWatts }} W</span
               >
-              <span v-if="(averageHr || averageWatts) && tss"> | </span>
-              <span v-if="tss"><strong style="color: #09090b">TSS:</strong> {{ tss }}</span>
+              <span v-if="(averageHr || averageWatts) && tss != null"> | </span>
+              <span v-if="tss != null"><strong style="color: #09090b">TSS:</strong> {{ tss }}</span>
             </EText>
           </EContainer>
 
           <EContainer
-            v-if="adherenceSummary || adherenceScore"
+            v-if="adherenceSummary || adherenceScore != null"
             style="
               background-color: #fafafa;
               border-radius: 12px;
@@ -308,10 +318,10 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Plan Adherence</EText
+              >{{ copy?.adherence ?? `Plan Adherence` }}</EText
             >
             <EText
-              v-if="adherenceScore"
+              v-if="adherenceScore != null"
               style="
                 font-size: 14px;
                 color: #09090b;
@@ -319,7 +329,7 @@
                 font-variant-numeric: tabular-nums;
               "
             >
-              Score: {{ adherenceScore }}/100
+              {{ copy?.score ?? ' Score:' }} {{ adherenceScore }}/100
             </EText>
             <EText
               v-if="adherenceSummary"
@@ -330,8 +340,10 @@
           </EContainer>
 
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin: 0 0 28px">
-            Open your review to see the exact pacing, effort, and execution priorities to carry into
-            your next workout.
+            {{
+              copy?.review ??
+              ` Open your review to see the exact pacing, effort, and execution priorities to carry into your next workout. `
+            }}
           </EText>
 
           <div style="text-align: center; margin-bottom: 18px">
@@ -353,7 +365,7 @@
                 width: auto;
               "
             >
-              Review My Priorities
+              {{ copy?.action ?? ` Review My Priorities ` }}
             </EButton>
           </div>
         </ESection>
@@ -366,19 +378,21 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0 0 16px">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? ` AI-powered endurance coaching that adapts to you. ` }}
           </EText>
           <EText style="font-size: 12px; color: #a1a1aa; line-height: 1.6; margin: 0">
-            You're receiving this because you registered at Coach Watts.
+            {{
+              copy?.registered ?? ` You're receiving this because you registered at Coach Watts.`
+            }}
             <br />
-            You can
+            {{ copy?.before ?? `You can` }}
             <ELink
               :href="unsubscribeUrl || siteUrl + '/profile/settings?tab=communication'"
               style="color: #00c16a; text-decoration: underline"
             >
-              manage your email preferences
+              {{ copy?.preferences ?? ` manage your email preferences ` }}
             </ELink>
-            at any time.
+            {{ copy?.after ?? `at any time. ` }}
           </EText>
         </ESection>
       </EContainer>

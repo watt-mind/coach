@@ -78,6 +78,10 @@ const DAY_FIRST = new Set(['de', 'es', 'fr', 'it', 'nl', 'ru'])
 export const localizedPattern = (pattern: string, locale: Locale): string => {
   if (locale.code.startsWith('en')) return pattern
   if (LOCALIZED_PATTERNS[pattern]) return LOCALIZED_PATTERNS[pattern]
+  if (pattern.startsWith('EEE, ')) {
+    const date = localizedPattern(pattern.slice(5), locale)
+    return ['ja', 'zh-CN', 'hu'].includes(locale.code) ? date + ' (EEE)' : 'EEE, ' + date
+  }
   if (pattern.startsWith('MMM d') && !pattern.includes('y')) {
     const day = locale.code.startsWith('de')
       ? 'd. MMM'

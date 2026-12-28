@@ -1,15 +1,17 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { describeTss, summarizeTss, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../server/utils/event-schedule'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getUserLocalDate,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatStoredDay,
@@ -18,11 +20,19 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
-import { resolveGoalCurrentValue } from '../shared/goal-current-value'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
+import {
+  getGoalLiveMetric,
+  getWeeklyMetric,
+  resolveGoalCurrentValue
+} from '../shared/goal-current-value'
+import { getGoalProgress } from '../shared/goal-progress'
 import { LBS_TO_KG } from '../server/utils/number'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { describeBySport } from '../server/utils/training-by-sport'
+import { describeInterruptions, loadInterruptions } from '../server/utils/plans/interruptions'
 
 // Goal review schema for structured JSON output
 const goalReviewSchema = {
@@ -255,7 +265,8 @@ export const reviewGoalsTask = task({
       const aiSettings = await getUserAiSettings(userId)
       const now = new Date()
       const todayEnd = getEndOfDayUTC(timezone, now)
-      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+      // Today is the last of the 30 days.
+      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
 
       logger.log('Fetching athlete data and goals for review', {
         timezone,
@@ -309,13 +320,12 @@ export const reviewGoalsTask = task({
               priority: true,
               createdAt: true,
               aiContext: true,
-              events: multiDayGoalEvents(userId)
+              events: goalRaces(userId)
             }
           }),
           workoutRepository.getForUser(userId, {
             startDate: thirtyDaysAgo,
             endDate: todayEnd,
-            limit: 20,
             orderBy: { date: 'desc' },
             includeDuplicates: false,
             select: {
@@ -383,24 +393,27 @@ export const reviewGoalsTask = task({
         hasProfile: !!athleteProfile
       })
 
+      const today = getUserLocalDate(timezone)
+      const interruptions = await loadInterruptions(
+        prisma,
+        userId,
+        new Date(today.getTime() - 29 * 86400000),
+        today
+      )
+
       // Calculate training metrics
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
           : 0
-
-      const avgRecovery =
-        recentWellness.length > 0
-          ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) /
-            recentWellness.length
-          : null
 
       const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
         weight: user?.weight,
         weightSourceMode: user?.weightSourceMode,
         weightUnits: user?.weightUnits
       })
+
+      const goalWeek = await loadGoalWeek(userId, activeGoals, timezone, now)
 
       // Format goals for review
       const goalsForReview = activeGoals
@@ -415,31 +428,33 @@ export const reviewGoalsTask = task({
           // The same value the goal card shows
           const effectiveCurrentValue = resolveGoalCurrentValue(g, {
             weight: effectiveWeight.value,
-            ftp: user.ftp
+            ftp: user.ftp,
+            week: goalWeek
           })
 
-          let progressPct = null
-          if (g.startValue !== null && effectiveCurrentValue !== null && g.targetValue !== null) {
-            const totalChange = g.targetValue - g.startValue
-            const currentChange = effectiveCurrentValue - g.startValue
-            progressPct = totalChange !== 0 ? Math.round((currentChange / totalChange) * 100) : 0
-          }
+          const progressPct = getGoalProgress({ ...g, currentValue: effectiveCurrentValue })
+          const isWeekly = getWeeklyMetric(g) !== null
+          const currentValueSource = isWeekly
+            ? 'completed this week, from Monday to now'
+            : getGoalLiveMetric(g)
+              ? 'from the latest profile data'
+              : 'as last entered by the athlete, not measured since'
 
           return `
 Goal ID: ${g.id}
-Title: ${g.title}${describeMultiDayGoalEvents(g, '\n')}
+Title: ${g.title}${describeGoalRaces(g, '\n', timezone)}
 Type: ${g.type}
 Description: ${g.description || 'N/A'}
 Priority: ${g.priority}
 Metric: ${g.metric || 'N/A'}
-Start Value: ${g.startValue ?? 'N/A'}
-Current Value: ${effectiveCurrentValue ?? 'N/A'} (Note: Using latest profile data for analysis)
+Start Value: ${isWeekly ? '0 (every week starts from zero)' : (g.startValue ?? 'N/A')}
+Current Value: ${effectiveCurrentValue !== null ? `${effectiveCurrentValue} (${currentValueSource})` : 'N/A'}
 Target Value: ${g.targetValue ?? 'N/A'}
-Progress: ${progressPct !== null ? progressPct + '%' : 'N/A'}
+Progress: ${progressPct !== null ? `${progressPct}%${isWeekly ? ' of this week, which may not be over yet' : ''}` : 'N/A'}
 Target Date: ${g.targetDate ? formatStoredDay(g.targetDate, timezone) : 'N/A'}
 Days to Target: ${daysToTarget !== null ? daysToTarget : 'N/A'}
 Days Active: ${daysActive}
-AI Context: ${g.aiContext || 'N/A'}`
+AI Context: ${goalContextText(g) || 'N/A'}`
         })
         .join('\n\n---\n\n')
 
@@ -488,10 +503,10 @@ ${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTION
 
 RECENT TRAINING (Last 30 days):
 - Total workouts: ${recentWorkouts.length}
-- Total TSS: ${totalTSS.toFixed(0)}
+- Total TSS: ${describeTss(summarizeTss(recentWorkouts))}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
-- Average Recovery Score: ${avgRecovery ? avgRecovery.toFixed(0) + '%' : 'N/A'}
-
+- Average Recovery Score: ${formatAverageRecovery(recentWellness)}
+${recentWorkouts.length ? `- By sport:\n${describeBySport(recentWorkouts)}\n` : ''}${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (last 30 days, from the athlete's calendar):\n${describeInterruptions(interruptions)}\n` : ''}
 CURRENT ACTIVE GOALS TO REVIEW:
 ${goalsForReview}
 

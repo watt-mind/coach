@@ -1,4 +1,6 @@
-import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { toSleepHours } from '../../shared/sleep-quality'
+import { getEffectiveTss, getStressScoreUnit } from '../../shared/training-load'
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,8 +18,8 @@ import {
   getInjuryLabel,
   normalizeStressScore
 } from './wellness'
-import { formatPromptDistance } from './ai-prompt-format'
-import { metresPerSecondToKmh } from '../../shared/units'
+import { formatPromptDistance, formatPromptTemperature } from './ai-prompt-format'
+import { MPS_TO_MPH, metresPerSecondToKmh, readAverageSpeed } from '../../shared/units'
 
 import type { GeminiModel } from './ai-config'
 import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
@@ -25,12 +27,9 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
-import {
-  formatCadenceWithUnit,
-  isRunningCadenceFamily,
-  toCanonicalCadence
-} from '../../shared/cadence'
+import { formatCadenceWithUnit, workoutCadence } from '../../shared/cadence'
 import { formatReadiness } from '../../shared/readiness'
+import { isPlanLeg } from '../../shared/multisport'
 
 const google = createGeminiProvider()
 
@@ -1065,7 +1064,8 @@ export async function generateStructuredAnalysis<T>(
 export function buildWorkoutSummary(
   workouts: any[],
   timezone?: string,
-  distanceUnits?: string | null
+  distanceUnits?: string | null,
+  temperatureUnits?: string | null
 ): string {
   return workouts
     .map((w, idx) => {
@@ -1092,16 +1092,13 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      const cadence = (value: number) =>
-        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+      const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
       if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
       if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity
-      if (w.tss) lines.push(`- **TSS**: ${Math.round(w.tss)}`)
-      if (w.trainingLoad) lines.push(`- **Training Load**: ${Math.round(w.trainingLoad)}`)
-      if (!w.tss && !w.trainingLoad && getStressScore(w) > 0)
-        lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(getStressScore(w))}`)
+      const load = getEffectiveTss(w)
+      if (load != null) lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(load)}`)
       if (w.intensity) lines.push(`- **Intensity Factor**: ${w.intensity.toFixed(2)}`)
       const { calories, kilojoules } = readWorkoutEnergy(w)
       if (kilojoules) lines.push(`- **Mechanical Work**: ${kilojoules} kJ`)
@@ -1111,8 +1108,12 @@ export function buildWorkoutSummary(
       if (w.distanceMeters)
         lines.push(`- **Distance**: ${formatPromptDistance(w.distanceMeters, distanceUnits)}`)
       if (w.elevationGain) lines.push(`- **Elevation**: ${w.elevationGain}m`)
-      if (w.averageSpeed)
-        lines.push(`- **Avg Speed**: ${metresPerSecondToKmh(w.averageSpeed).toFixed(1)} km/h`)
+      const speed = readAverageSpeed(w)
+      if (speed) {
+        const miles = distanceUnits === 'Miles'
+        const value = miles ? speed * MPS_TO_MPH : metresPerSecondToKmh(speed)
+        lines.push(`- **Avg Speed**: ${value.toFixed(1)} ${miles ? 'mph' : 'km/h'}`)
+      }
 
       // Performance metrics
       if (w.variabilityIndex)
@@ -1149,7 +1150,7 @@ export function buildWorkoutSummary(
 
       // Environmental
       if (w.avgTemp !== null && w.avgTemp !== undefined)
-        lines.push(`- **Avg Temperature**: ${w.avgTemp.toFixed(1)}°C`)
+        lines.push(`- **Avg Temperature**: ${formatPromptTemperature(w.avgTemp, temperatureUnits)}`)
       if (w.trainer) lines.push(`- **Indoor Trainer**: Yes`)
 
       // Balance
@@ -1213,11 +1214,13 @@ export function buildWorkoutSummary(
           lines.push(`- **Available Data Streams**: ${availableStreams.join(', ')}`)
         }
 
-        if (w.streams.hrZoneTimes && Array.isArray(w.streams.hrZoneTimes)) {
+        if (analysisFacts.guardrails.telemetry.hrUsable && Array.isArray(w.streams.hrZoneTimes)) {
           const times = w.streams.hrZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {
-            lines.push(`\n**Heart Rate Zones**:`)
+            lines.push(
+              `\n**Heart Rate Zones** (as stored; the boundaries can be older than the current zones):`
+            )
             times.forEach((time, i) => {
               if (time > 0) {
                 const pct = ((time / totalTime) * 100).toFixed(1)
@@ -1231,7 +1234,9 @@ export function buildWorkoutSummary(
           const times = w.streams.powerZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {
-            lines.push(`\n**Power Zones**:`)
+            lines.push(
+              `\n**Power Zones** (as stored; the boundaries can be older than the current zones):`
+            )
             times.forEach((time, i) => {
               if (time > 0) {
                 const pct = ((time / totalTime) * 100).toFixed(1)
@@ -1252,7 +1257,17 @@ export function buildWorkoutSummary(
       if (w.plannedWorkout) {
         lines.push(`\n**Plan Adherence**:`)
         lines.push(`- **Planned Title**: ${w.plannedWorkout.title}`)
-        if (w.plannedWorkout.durationSec) {
+        // The legs of a triathlon share one plan, whose totals say nothing about a single leg.
+        const sharesPlan = workouts.some(
+          (other) =>
+            other !== w &&
+            other.plannedWorkout?.id &&
+            other.plannedWorkout.id === w.plannedWorkout.id
+        )
+        const isLeg = sharesPlan || isPlanLeg(w.plannedWorkout, w.type)
+        if (sharesPlan) lines.push('- One of several activities that completed this plan together')
+        else if (isLeg) lines.push('- Only one leg of this plan')
+        if (!isLeg && w.plannedWorkout.durationSec) {
           const plannedDur = Math.round(w.plannedWorkout.durationSec / 60)
           const actualDur = Math.round(w.durationSec / 60)
           const diff = actualDur - plannedDur
@@ -1260,20 +1275,21 @@ export function buildWorkoutSummary(
             `- **Duration**: ${plannedDur}m (Actual: ${actualDur}m, ${diff > 0 ? '+' : ''}${diff}m)`
           )
         }
-        if (w.plannedWorkout.tss) {
+        if (!isLeg && w.plannedWorkout.tss && load == null) {
+          lines.push(`- **TSS**: ${Math.round(w.plannedWorkout.tss)} (Actual: not measured)`)
+        } else if (!isLeg && w.plannedWorkout.tss && load != null) {
           const plannedTSS = Math.round(w.plannedWorkout.tss)
-          const actualTSS = Math.round(getStressScore(w))
+          const actualTSS = Math.round(load)
           const diff = actualTSS - plannedTSS
-          lines.push(
-            getStressScoreUnit(w) === 'TRIMP'
-              ? `- **TSS**: ${plannedTSS} (Actual: ${actualTSS} TRIMP)`
-              : `- **TSS**: ${plannedTSS} (Actual: ${actualTSS}, ${diff > 0 ? '+' : ''}${diff})`
-          )
+          let actual = `${actualTSS}, ${diff > 0 ? '+' : ''}${diff}`
+          if (getEffectiveTss(w) === null) actual = 'not measured'
+          else if (getStressScoreUnit(w) === 'TRIMP') actual = `${actualTSS} TRIMP`
+          lines.push(`- **TSS**: ${plannedTSS} (Actual: ${actual})`)
         }
       }
 
       // AI Analysis Summary (if available)
-      if (w.aiAnalysisJson) {
+      if (w.aiAnalysisJson && !isAnalysisOutdated(w)) {
         const analysis = w.aiAnalysisJson as any
         lines.push(`\n**AI Analysis Insights**:`)
 
@@ -1311,8 +1327,8 @@ export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): 
         : formatDateUTC(w.date, 'MMM d')
       const duration = Math.round(w.durationSec / 60)
       const intensity = w.intensity ? ` (IF: ${w.intensity.toFixed(2)})` : ''
-      const load = getStressScore(w)
-      const tss = load > 0 ? ` ${getStressScoreUnit(w)}: ${Math.round(load)}` : ''
+      const load = getEffectiveTss(w)
+      const tss = load != null ? ` ${getStressScoreUnit(w)}: ${Math.round(load)}` : ''
       const power = w.averageWatts ? ` ${w.averageWatts}W` : ''
 
       return `${idx + 1}. ${dateStr}: ${w.type} - ${w.title} [${duration}m${tss}${intensity}${power}]`
@@ -1332,34 +1348,35 @@ export function buildMetricsSummary(
       const parts = [`**${dateStr}**:`]
 
       // Recovery metrics
-      if (m.recoveryScore !== null) parts.push(`Recovery ${m.recoveryScore}%`)
-      if (m.hrv !== null) parts.push(`HRV (rMSSD) ${m.hrv}ms`)
-      if (m.hrvSdnn !== null && m.hrvSdnn !== undefined) parts.push(`HRV (SDNN) ${m.hrvSdnn}ms`)
-      if (m.restingHr !== null) parts.push(`Resting HR ${m.restingHr}bpm`)
+      if (m.recoveryScore != null) parts.push(`Recovery ${m.recoveryScore}%`)
+      if (m.hrv != null) parts.push(`HRV (rMSSD) ${m.hrv}ms`)
+      if (m.hrvSdnn != null) parts.push(`HRV (SDNN) ${m.hrvSdnn}ms`)
+      if (m.restingHr != null) parts.push(`Resting HR ${m.restingHr}bpm`)
 
       // Sleep metrics
-      if (m.sleepHours !== null) parts.push(`Sleep ${m.sleepHours.toFixed(1)}h`)
-      if (m.sleepScore !== null) parts.push(`Sleep Score ${m.sleepScore}%`)
+      const hours = toSleepHours(m.sleepHours, m.sleepSecs)
+      if (hours != null) parts.push(`Sleep ${hours.toFixed(1)}h`)
+      if (m.sleepScore != null) parts.push(`Sleep Score ${m.sleepScore}%`)
 
       // Additional metrics
-      if (m.spO2 !== null) parts.push(`SpO2 ${m.spO2}%`)
-      if (m.respiration !== null) parts.push(`Respiration ${m.respiration}br/min`)
-      if (m.readiness !== null) {
+      if (m.spO2 != null) parts.push(`SpO2 ${m.spO2}%`)
+      if (m.respiration != null) parts.push(`Respiration ${m.respiration}br/min`)
+      if (m.readiness != null) {
         parts.push(`Readiness ${formatReadiness(m.readiness, { ...m, readinessScale })}`)
       }
 
       // Subjective wellness
-      if (m.fatigue !== null) parts.push(`Fatigue ${m.fatigue}/10 (${getFatigueLabel(m.fatigue)})`)
-      if (m.soreness !== null)
+      if (m.fatigue != null) parts.push(`Fatigue ${m.fatigue}/10 (${getFatigueLabel(m.fatigue)})`)
+      if (m.soreness != null)
         parts.push(`Soreness ${m.soreness}/10 (${getSorenessLabel(m.soreness)})`)
-      if (m.stress !== null)
+      if (m.stress != null)
         parts.push(`Stress ${normalizeStressScore(m.stress)}/10 (${getStressLabel(m.stress)})`)
-      if (m.mood !== null) parts.push(`Mood ${m.mood}/10 (${getMoodLabel(m.mood)})`)
-      if (m.motivation !== null)
+      if (m.mood != null) parts.push(`Mood ${m.mood}/10 (${getMoodLabel(m.mood)})`)
+      if (m.motivation != null)
         parts.push(`Motivation ${m.motivation}/10 (${getMotivationLabel(m.motivation)})`)
-      if (m.hydration !== null)
+      if (m.hydration != null)
         parts.push(`Hydration ${m.hydration} (${getHydrationLabel(m.hydration)})`)
-      if (m.injury !== null) parts.push(`Injury ${m.injury} (${getInjuryLabel(m.injury)})`)
+      if (m.injury != null) parts.push(`Injury ${m.injury} (${getInjuryLabel(m.injury)})`)
 
       return parts.join(', ')
     })

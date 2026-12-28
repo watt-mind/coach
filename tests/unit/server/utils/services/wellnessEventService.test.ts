@@ -4,11 +4,12 @@ import {
   buildWellnessEventOverlays,
   formatWellnessEventsForPrompt,
   getActiveWellnessEventsForDate,
-  getWellnessEventOverlaysForUser
+  getWellnessEventOverlaysForUser,
+  hasOutdatedEvent
 } from '../../../../../server/utils/services/wellnessEventService'
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { calendarNote: { findMany: vi.fn() } }
+  prisma: { calendarNote: { findMany: vi.fn() }, athleteJourneyEvent: { findMany: vi.fn() } }
 }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { getForUser: vi.fn(async () => []) }
@@ -81,6 +82,22 @@ describe('formatWellnessEventsForPrompt', () => {
 })
 
 describe('getWellnessEventOverlaysForUser', () => {
+  it.each([
+    ['2026-01-01T00:00:00Z', 0],
+    ['2026-05-07T00:00:00Z', 1]
+  ])('takes a note without an end from %s as one day', async (startDate, count) => {
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([
+      { id: 'n1', title: 'Sick', category: 'SICK', startDate: new Date(startDate), endDate: null }
+    ] as any)
+
+    const events = await getWellnessEventOverlaysForUser('user-1', {
+      startDate: new Date('2026-05-07T00:00:00Z'),
+      endDate: new Date('2026-05-20T23:59:59Z')
+    })
+
+    expect(events).toHaveLength(count)
+  })
+
   it('ends an Intervals.icu note on its last day (CW-1353)', async () => {
     const note = {
       id: 'n1',
@@ -106,4 +123,74 @@ describe('getWellnessEventOverlaysForUser', () => {
     expect(getActiveWellnessEventsForDate(events, new Date('2026-02-16T00:00:00Z'))).toEqual([])
     expect(await load('2026-02-16T00:00:00Z')).toEqual([])
   })
+})
+
+describe('the injury field of a day', () => {
+  const events = (injury: string | null, rest = {}) =>
+    buildWellnessEventOverlays({
+      wellnessEntries: [{ id: 'w', date: new Date('2026-02-20T00:00:00Z'), injury, ...rest }]
+    }).map(({ label, kind, description }) => ({ label, kind, description }))
+
+  it('is an event of its own', () => {
+    const injured = { label: 'Injured', kind: 'injured' }
+    expect(events('Injured')).toEqual([{ ...injured, description: null }])
+    expect(events('4', { comments: 'Fell' })).toEqual([{ ...injured, description: 'Fell' }])
+    expect(events('Sore achilles')).toEqual([{ ...injured, description: 'Sore achilles' }])
+  })
+
+  it('is no event without an injury, or when a tag says the same', () => {
+    for (const injury of [null, '', '1', '2', 'None']) expect(events(injury)).toEqual([])
+    expect(events('4', { tags: 'Injury' })).toHaveLength(1)
+  })
+
+  it('is read for the period', async () => {
+    await getWellnessEventOverlaysForUser('u', { startDate: new Date(), endDate: new Date() })
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    expect(vi.mocked(wellnessRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
+      injury: true
+    })
+  })
+})
+
+describe('logged events in the prompts', () => {
+  it('lists a logged illness with its severity on the athlete day', async () => {
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([
+      {
+        id: 'e1',
+        timestamp: new Date('2026-03-06T05:00:00Z'),
+        eventType: 'WELLNESS_CHECK',
+        category: 'FATIGUE',
+        severity: 9,
+        description: 'Fever since Monday'
+      }
+    ] as any)
+    const range = { startDate: new Date('2026-03-01'), endDate: new Date('2026-03-05') }
+
+    expect(await getWellnessEventOverlaysForUser('user-1', range)).toEqual([])
+    const events = await getWellnessEventOverlaysForUser('user-1', {
+      ...range,
+      loggedEventsTimezone: 'Pacific/Honolulu'
+    })
+    const [active] = getActiveWellnessEventsForDate(events, new Date('2026-03-05'))
+    expect(active).toMatchObject({
+      label: 'Illness, severity 9/10',
+      description: 'Fever since Monday'
+    })
+  })
+})
+
+it('keeps an event that a tag imported meanwhile says too, and misses one that is gone', () => {
+  const date = new Date('2026-03-05T00:00:00Z')
+  const calendarNotes = [{ id: 'n', title: 'Flu', category: 'SICK', startDate: date }]
+  const read = buildWellnessEventOverlays({ calendarNotes })
+  const tagged = buildWellnessEventOverlays({
+    calendarNotes,
+    wellnessEntries: [{ id: 'w', date, tags: 'Sick' }]
+  })
+
+  expect(tagged.map(({ source }) => source)).toEqual(['wellness_tag'])
+  expect(hasOutdatedEvent(read, tagged)).toBe(false)
+  expect(hasOutdatedEvent(read, [])).toBe(true)
 })

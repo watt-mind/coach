@@ -1,8 +1,10 @@
+import { parseCalendarDate } from './date'
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 import { normalizeSnowSport } from './activity-mapping'
+import { roundOptionalInt } from './number'
 
 interface OuraTokenResponse {
   access_token: string
@@ -67,7 +69,6 @@ interface OuraTokenErrorPayload {
 }
 
 const OURA_TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
-const OURA_TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
 const OURA_RECONNECT_MESSAGE = 'Oura authorization expired or was revoked. Please reconnect Oura.'
 
 const OURA_UNRECOVERABLE_REFRESH_ERRORS = new Set([
@@ -131,130 +132,88 @@ export async function refreshOuraToken(integration: Integration): Promise<Integr
     throw new Error('OURA credentials not configured')
   }
 
-  const result = await prisma.$transaction(
-    async (transaction) => {
-      await transaction.$queryRaw`SELECT "id" FROM "Integration" WHERE "id" = ${integration.id} FOR UPDATE`
+  let scopeRefreshed = false
 
-      const latest = await transaction.integration.findUnique({
-        where: { id: integration.id }
+  const updated = await refreshRotatingToken(integration, async (latest, signal) => {
+    if (latest.syncStatus === 'FAILED' && latest.errorMessage === OURA_RECONNECT_MESSAGE) {
+      throwOuraAuthRevoked(latest.id, 400)
+    }
+
+    if (!latest.refreshToken) {
+      throw new IntegrationAuthError({
+        provider: 'oura',
+        integrationId: latest.id,
+        code: 'AUTH_MISSING',
+        message: 'No refresh token available for Oura integration'
       })
-      if (!latest) {
-        throw new Error('Oura integration no longer exists')
+    }
+
+    console.log('Refreshing Oura token for integration:', latest.id)
+
+    const response = await fetch('https://api.ouraring.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: latest.refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret
+      }).toString(),
+      signal
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      const payload = parseOuraTokenErrorPayload(errorText)
+      const errorCode = extractOuraRefreshErrorCode(payload)
+
+      // Log diagnostics without request/response secrets (tokens never appear here).
+      console.error('Oura token refresh failed:', {
+        integrationId: latest.id,
+        status: response.status,
+        error: errorCode ? excerptUpstreamBody(errorCode) : undefined,
+        errorDescription:
+          typeof payload.error_description === 'string'
+            ? excerptUpstreamBody(payload.error_description)
+            : undefined
+      })
+
+      if (isUnrecoverableOuraRefreshFailure(response.status, payload)) {
+        throwOuraAuthRevoked(latest.id, response.status)
       }
 
-      // A caller that waited for the lock must reuse credentials written by the winner.
-      if (
-        latest.accessToken !== integration.accessToken ||
-        latest.refreshToken !== integration.refreshToken
-      ) {
-        return { integration: latest }
-      }
-
-      if (latest.syncStatus === 'FAILED' && latest.errorMessage === OURA_RECONNECT_MESSAGE) {
-        return { authRevoked: true as const, statusCode: 400 }
-      }
-
-      if (!latest.refreshToken) {
-        throw new IntegrationAuthError({
+      if (response.status >= 500) {
+        throw new IntegrationProviderError({
           provider: 'oura',
-          integrationId: integration.id,
-          code: 'AUTH_MISSING',
-          message: 'No refresh token available for Oura integration'
+          integrationId: latest.id,
+          statusCode: response.status,
+          message: `Oura token refresh unavailable: ${response.status} ${response.statusText}`
         })
       }
 
-      console.log('Refreshing Oura token for integration:', integration.id)
+      throw new Error(`Failed to refresh Oura token: ${response.status} ${response.statusText}`)
+    }
 
-      const response = await fetch('https://api.ouraring.com/oauth/token', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: latest.refreshToken,
-          client_id: clientId,
-          client_secret: clientSecret
-        }).toString()
-      })
+    const tokenData: OuraTokenResponse = await response.json()
+    scopeRefreshed = true
+    return {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      expiresAt: new Date(Date.now() + tokenData.expires_in * 1000),
+      ...(tokenData.scope ? { scope: tokenData.scope } : {})
+    }
+  })
 
-      if (!response.ok) {
-        const errorText = await response.text()
-        const payload = parseOuraTokenErrorPayload(errorText)
-        const errorCode = extractOuraRefreshErrorCode(payload)
-
-        // Log diagnostics without request/response secrets (tokens never appear here).
-        console.error('Oura token refresh failed:', {
-          integrationId: integration.id,
-          status: response.status,
-          error: errorCode ? excerptUpstreamBody(errorCode) : undefined,
-          errorDescription:
-            typeof payload.error_description === 'string'
-              ? excerptUpstreamBody(payload.error_description)
-              : undefined
-        })
-
-        if (isUnrecoverableOuraRefreshFailure(response.status, payload)) {
-          try {
-            await transaction.integration.update({
-              where: { id: integration.id },
-              data: {
-                syncStatus: 'FAILED',
-                errorMessage: OURA_RECONNECT_MESSAGE
-              }
-            })
-          } catch (updateError) {
-            console.error('[Oura] Failed to mark integration as reconnect required', {
-              integrationId: integration.id,
-              updateError
-            })
-          }
-
-          // Commit FAILED status before surfacing the auth error to callers.
-          return { authRevoked: true as const, statusCode: response.status }
-        }
-
-        if (response.status >= 500) {
-          throw new IntegrationProviderError({
-            provider: 'oura',
-            integrationId: integration.id,
-            statusCode: response.status,
-            message: `Oura token refresh unavailable: ${response.status} ${response.statusText}`
-          })
-        }
-
-        throw new Error(`Failed to refresh Oura token: ${response.status} ${response.statusText}`)
-      }
-
-      const tokenData: OuraTokenResponse = await response.json()
-      const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-
-      const updated = await transaction.integration.update({
-        where: { id: integration.id },
-        data: {
-          accessToken: tokenData.access_token,
-          refreshToken: tokenData.refresh_token,
-          expiresAt,
-          ...(tokenData.scope ? { scope: tokenData.scope } : {})
-        }
-      })
-      return { integration: updated, scopeRefreshed: true as const }
-    },
-    { maxWait: OURA_TOKEN_TRANSACTION_TIMEOUT_MS, timeout: OURA_TOKEN_TRANSACTION_TIMEOUT_MS }
-  )
-
-  if ('authRevoked' in result) {
-    throwOuraAuthRevoked(integration.id, result.statusCode)
-  }
-
-  if ('scopeRefreshed' in result) {
+  if (scopeRefreshed) {
     // Token scopes may have changed; allow optional endpoints to be retried.
     for (const endpoint of OPTIONAL_SCOPE_ENDPOINTS) {
       unauthorizedEndpointsByIntegration.delete(unauthorizedEndpointKey(integration.id, endpoint))
     }
   }
 
-  return result.integration
+  return updated
 }
 
 /**
@@ -275,16 +234,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Re-reads the DB first so parallel webhook fetchers can reuse a just-rotated token.
  */
 export async function ensureValidOuraToken(integration: Integration): Promise<Integration> {
-  const latest = await prisma.integration.findUnique({
-    where: { id: integration.id }
-  })
-  if (!latest) return integration
-
-  if (isTokenExpired(latest)) {
-    console.log('Oura token expired or expiring soon, refreshing...')
-    return await refreshOuraToken(latest)
-  }
-  return latest
+  return ensureCurrentToken(integration, isTokenExpired, refreshOuraToken)
 }
 
 async function ensureValidToken(integration: Integration): Promise<Integration> {
@@ -373,6 +323,33 @@ export async function fetchOuraData(
     nextToken = data.next_token
     if (!nextToken) return allRecords
   }
+}
+
+export async function fetchOuraObjectDay(integration: Integration, type: unknown, id: unknown) {
+  if (
+    typeof type !== 'string' ||
+    ![
+      'daily_sleep',
+      'sleep',
+      'daily_activity',
+      'daily_readiness',
+      'daily_spo2',
+      'daily_stress',
+      'vo2_max',
+      'workout'
+    ].includes(type) ||
+    typeof id !== 'string' ||
+    !/^[-a-zA-Z0-9_]+$/.test(id)
+  )
+    return null
+  const token = await ensureValidToken(integration)
+  const response = await fetch(`https://api.ouraring.com/v2/usercollection/${type}/${id}`, {
+    headers: { Authorization: `Bearer ${token.accessToken}` }
+  })
+  if ([401, 403, 404].includes(response.status)) return null
+  if (!response.ok) throw new Error(`Oura API error: ${response.status} ${response.statusText}`)
+  const { day } = await response.json()
+  return typeof day === 'string' ? parseCalendarDate(day) : null
 }
 
 export async function fetchOuraDailySleep(
@@ -464,6 +441,31 @@ export async function fetchOuraPersonalInfo(tokenOrIntegration: string | Integra
 
 // --- Normalization ---
 
+/** Oura records a night of three hours or more as `long_sleep`; `sleep` is anything shorter. */
+const OURA_SHORTEST_NIGHT_SECS = 2 * 60 * 60
+const OURA_LONG_SLEEP_SECS = 3 * 60 * 60
+
+function isOuraNap(period: any) {
+  if (['late_nap', 'rest', 'deleted'].includes(period.type)) return true
+  return period.type === 'sleep' && period.total_sleep_duration < OURA_SHORTEST_NIGHT_SECS
+}
+
+/** Someone who sleeps in several short parts, as in shift work, has these as the night. */
+function ouraSplitSleep(periods: any[]) {
+  const parts = periods.filter((period) => period.type === 'sleep')
+  const sum = (field: string) => parts.reduce((total, part) => total + (part[field] ?? 0), 0)
+  if (sum('total_sleep_duration') < OURA_LONG_SLEEP_SECS) return undefined
+  const longest = parts.reduce((a, b) => (b.total_sleep_duration > a.total_sleep_duration ? b : a))
+  const durations = [
+    'total_sleep_duration',
+    'deep_sleep_duration',
+    'rem_sleep_duration',
+    'light_sleep_duration',
+    'awake_time'
+  ]
+  return { ...longest, ...Object.fromEntries(durations.map((field) => [field, sum(field)])) }
+}
+
 export function normalizeOuraWellness(
   dailySleep: any,
   dailyActivity: any,
@@ -488,14 +490,18 @@ export function normalizeOuraWellness(
     !dailyReadiness &&
     (!sleepPeriods || sleepPeriods.length === 0) &&
     !extraData.spo2 &&
-    !extraData.stress
+    !extraData.stress &&
+    extraData.vo2max?.vo2_max == null
   )
     return null
 
   // Oura V2 'daily_sleep' has the daily score.
   // Biometrics (HRV/RHR) are in the 'sleep' periods.
-  // We'll take the first major sleep period if multiple exist.
-  const mainSleep = sleepPeriods?.find((p) => p.type === 'long_sleep') || sleepPeriods?.[0]
+  // A nap is not the night: it would keep another device's main sleep of the day out.
+  const mainSleep =
+    sleepPeriods?.find((p) => p.type === 'long_sleep') ||
+    ouraSplitSleep(sleepPeriods ?? []) ||
+    sleepPeriods?.find((p) => !isOuraNap(p))
 
   const sleepSecs = dailySleep?.total_sleep_duration || mainSleep?.total_sleep_duration
   const sleepHours = sleepSecs ? Math.round((sleepSecs / 3600) * 10) / 10 : null
@@ -537,11 +543,13 @@ export function normalizeOuraWellness(
     date,
     hrv: avgHrv || null,
     hrvSdnn: null,
-    restingHr: restingHr ? Math.round(restingHr) : null,
-    avgSleepingHr: mainSleep?.average_heart_rate || null,
-    sleepSecs: sleepSecs || null,
+    restingHr: restingHr ? roundOptionalInt(restingHr) : null,
+    avgSleepingHr: mainSleep?.average_heart_rate
+      ? roundOptionalInt(mainSleep.average_heart_rate)
+      : null,
+    sleepSecs: sleepSecs ? roundOptionalInt(sleepSecs) : null,
     sleepHours,
-    sleepScore: sleepScore || null,
+    sleepScore: sleepScore ? roundOptionalInt(sleepScore) : null,
     sleepQuality: null,
     sleepDeepSecs,
     sleepRemSecs,
@@ -557,7 +565,7 @@ export function normalizeOuraWellness(
     weight: extraData.personalInfo?.weight || null,
     spO2: spO2,
     respiration: mainSleep?.average_breath || null,
-    skinTemp: dailyReadiness?.temperature_deviation || null,
+    skinTemp: dailyReadiness?.temperature_deviation ?? null,
     vo2max: vo2max,
     ctl: null,
     atl: null,

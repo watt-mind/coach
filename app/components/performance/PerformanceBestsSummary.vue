@@ -41,6 +41,7 @@
   const { t } = useTranslate('performance')
   const { t: tp } = useTranslate('profile')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { formatUserDate, timezone } = useFormat()
   const { elevationUnit, elevationValue } = useDistanceUnits()
 
   const props = defineProps<{
@@ -51,14 +52,18 @@
   const PREFERRED: Record<string, string[]> = {
     RUN: ['RUN_5K', 'RUN_1K', 'RUN_POWER_20M'],
     CYCLE: ['POWER_20M', 'POWER_60M'],
-    SWIM: []
+    SWIM: [],
+    WHEELCHAIR: ['WHEELCHAIR_POWER_20M'],
+    HANDCYCLE: ['HANDCYCLE_POWER_20M']
   }
 
   const summaryItems = computed(() => {
     const categories = [
       { id: 'RUN', label: t.value('bests_summary_running') },
       { id: 'CYCLE', label: t.value('bests_summary_cycling') },
-      { id: 'SWIM', label: t.value('bests_summary_swimming') }
+      { id: 'SWIM', label: t.value('bests_summary_swimming') },
+      { id: 'WHEELCHAIR', label: t.value('bests_summary_wheelchair') },
+      { id: 'HANDCYCLE', label: t.value('bests_summary_handcycle') }
     ]
     return categories.flatMap((category) => {
       const bests = props.personalBests.filter((pb) => pb.category === category.id)
@@ -72,11 +77,12 @@
 
   /** The year shows only for a best of an earlier year. */
   function bestDate(date: string) {
-    const thisYear = new Date(date).getFullYear() === new Date().getFullYear()
+    const yearOf = (value: string | Date) => formatUserDate(value, timezone.value, 'yyyy')
     return formatLocalizedDate(date, {
       month: 'short',
       day: 'numeric',
-      year: thisYear ? undefined : 'numeric'
+      year: yearOf(date) === yearOf(new Date()) ? undefined : 'numeric',
+      timeZone: timezone.value
     })
   }
 

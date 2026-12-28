@@ -7,13 +7,18 @@ import {
 import { WhoopService } from '../../../../../server/utils/services/whoopService'
 import { sleepSource } from '../../../../../server/utils/wellness-edits'
 import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
-import { fetchWhoopWorkout, normalizeWhoopWorkout } from '../../../../../server/utils/whoop'
+import {
+  fetchWhoopRecoveryWithSleep,
+  fetchWhoopWorkout,
+  normalizeWhoopWorkout
+} from '../../../../../server/utils/whoop'
+import { IntegrationProviderError } from '../../../../../server/utils/integration-errors'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 
 vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
     $queryRaw: vi.fn(async () => []),
-    workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), deleteMany: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), delete: vi.fn() },
     integration: { findUnique: vi.fn(async () => ({ ingestWorkouts: true, settings: {} })) },
     wellness: { findMany: vi.fn(), update: vi.fn() },
     personalBest: { findMany: vi.fn(async () => []) }
@@ -30,29 +35,51 @@ vi.mock('../../../../../server/utils/normalize-tss', () => ({
 }))
 vi.mock('../../../../../server/utils/whoop', () => ({
   fetchWhoopWorkout: vi.fn(),
+  fetchWhoopRecoveryWithSleep: vi.fn(),
   normalizeWhoopWorkout: vi.fn(),
-  normalizeWhoopRecovery: vi.fn(() => ({ hrv: 50, restingHr: 48 }))
+  normalizeWhoopRecovery: vi.fn(() => ({
+    date: new Date('2026-03-01T00:00:00.000Z'),
+    hrv: 50,
+    restingHr: 48
+  })),
+  resolveWhoopRecoveryDay: vi.fn(async (_userId, _recovery, date) => date)
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { upsert: vi.fn() }
 }))
-vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({}))
-vi.mock('../../../../../server/utils/services/wellness-analysis', () => ({}))
+vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
+  wellnessRepository: { upsert: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/services/wellness-analysis', () => ({
+  triggerReadinessCheckIfNeeded: vi.fn()
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
 
 describe('Whoop workout deletion', () => {
   const date = new Date('2026-03-02')
   const remove = () => WhoopService.processWebhookEvent('user', 'workout.deleted', { id: 'w1' })
 
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.delete).mockResolvedValue({ plannedWorkoutId: null } as any)
+  })
 
   it('recalculates training load from the day of the deleted workout', async () => {
-    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ date, isDuplicate: false } as any)
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({
+      id: 'stored',
+      date,
+      isDuplicate: false
+    } as any)
 
     await remove()
 
-    expect(prisma.workout.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'user', source: 'whoop', externalId: 'w1' }
-    })
+    expect(prisma.workout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'user', source: 'whoop', externalId: 'w1' } })
+    )
+    expect(prisma.workout.delete).toHaveBeenCalledWith({ where: { id: 'stored' } })
     expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user', date]])
   })
 
@@ -210,5 +237,31 @@ describe('Whoop workout webhook', () => {
 
     expect(normalizeTSS).toHaveBeenCalledWith('row-1', 'user')
     expect(calculateWorkoutStress).toHaveBeenCalledWith('row-1', 'user')
+  })
+
+  it('propagates temporary WHOOP API errors instead of marking the webhook processed', async () => {
+    vi.mocked(fetchWhoopWorkout).mockRejectedValueOnce(
+      new IntegrationProviderError({
+        provider: 'whoop',
+        integrationId: 'int-1',
+        statusCode: 502,
+        message: 'Whoop API error fetching workout w1: 502 Bad Gateway'
+      })
+    )
+
+    await expect(
+      WhoopService.processWebhookEvent('user', 'workout.updated', { id: 'w1' })
+    ).rejects.toBeInstanceOf(IntegrationProviderError)
+  })
+
+  it('reuses the sleep fetched alongside recovery without a second sleep request', async () => {
+    vi.mocked(fetchWhoopRecoveryWithSleep).mockResolvedValueOnce({
+      recovery: { sleep_id: 's1', score_state: 'SCORED' } as any,
+      sleep: { id: 's1', start: '2026-03-01T23:00:00Z' } as any
+    })
+
+    await WhoopService.processWebhookEvent('user', 'recovery.updated', { id: 's1' })
+
+    expect(fetchWhoopRecoveryWithSleep).toHaveBeenCalledTimes(1)
   })
 })

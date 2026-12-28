@@ -3,7 +3,7 @@
  * This ensures training stress metrics are always up-to-date
  */
 
-import { getStressScore } from '../../shared/training-load'
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { prisma } from './db'
 import {
   calculateCTL,
@@ -19,17 +19,18 @@ import {
   startOfLoadDay
 } from './training-stress'
 import { getUserLocalDate } from './date'
-import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
+import { saveCalculatedLoad } from './calculated-load'
 import { readIntervalsFitness } from './intervals-loads'
-import { hasEditedTss } from './workout-edits'
-import {
-  calculateNormalizedPower,
-  coversWorkoutWithPower,
-  isImplausibleLoad,
-  resampleToSeconds
-} from './power-metrics'
+import { hasEditedTss, isEstimatedTSS } from './workout-edits'
+import { calculatePowerLoad } from './power-load'
+import { isImplausibleLoad, refusedEffortFields } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
+import {
+  loadRecalculationRequest,
+  readLoadChanges,
+  recordLoadChange
+} from './training-load-changes'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
 const verboseWorkoutStressLogs = process.env.CW_VERBOSE_WORKOUT_STRESS_LOGS === '1'
@@ -109,13 +110,9 @@ async function updateDailyLoads(
         select: {
           id: true,
           date: true,
-          tss: true,
-          trainingLoad: true,
-          hrLoad: true,
-          trimp: true,
+          ...WORKOUT_LOAD_SELECT,
           ctl: true,
-          atl: true,
-          source: true
+          atl: true
         }
       })
 
@@ -250,13 +247,20 @@ export async function calculateWorkoutStress(
       id: true,
       date: true,
       tss: true,
+      trainingLoad: true,
       trimp: true,
       ctl: true,
       atl: true,
+      type: true,
+      ftp: true,
       source: true,
       rawJson: true,
       isDuplicate: true,
       durationSec: true,
+      tssEstimate: true,
+      hrLoad: true,
+      averageHr: true,
+      intensity: true,
       normalizedPower: true,
       manuallyEditedFields: true
     }
@@ -271,7 +275,7 @@ export async function calculateWorkoutStress(
   // Intervals raw loads do not depend on the workout's TSS.
   if (!intervalsLoad) await ensureStressScore(workout, userId, options.requireLoad)
 
-  const { ctl, atl } = await updateDailyLoads(userId, workout.date, workout.date)
+  const { ctl, atl } = await updateOrRetryLoads(userId, workout.date, workout.date)
   if (!workout.isDuplicate) {
     await scheduleLaterLoads(userId, workout.date)
     return { ctl, atl }
@@ -291,10 +295,17 @@ async function ensureStressScore(
     id: string
     date: Date
     tss: number | null
+    trainingLoad: number | null
     trimp: number | null
+    hrLoad: number | null
+    averageHr: number | null
+    type: string | null
+    ftp: number | null
     source: string
     durationSec: number
     normalizedPower: number | null
+    tssEstimate: number | null
+    intensity: number | null
     manuallyEditedFields: string[]
   },
   userId: string,
@@ -308,8 +319,13 @@ async function ensureStressScore(
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
   const trimp =
-    workout.trimp && !isImplausibleLoad(workout.trimp, workout.durationSec) ? workout.trimp : 0
-  let tss = workout.tss ?? trimp
+    workout.trimp &&
+    !isImplausibleLoad(workout.trimp, workout.durationSec) &&
+    refusedEffortFields(workout).length === 0
+      ? workout.trimp
+      : 0
+  // An estimate from before the streams arrived gives way to a better source
+  let tss = isEstimatedTSS(workout) ? 0 : (workout.tss ?? trimp)
   if (verboseWorkoutStressLogs) {
     console.log(
       `[calculateWorkoutStress] Workout ${workout.id}: Initial TSS=${tss} (from DB=${workout.tss}, TRIMP=${workout.trimp})`
@@ -317,60 +333,18 @@ async function ensureStressScore(
   }
 
   if (tss === 0) {
-    // If TSS is 0, try to calculate it from streams if available
-    // This handles cases where TSS wasn't in the FIT file header but can be derived
-
-    // REFACTOR: Use userRepository to get the FTP correct for THIS workout's date
-    const ftp = await userRepository.findFtpForDate(userId, workout.date)
-    if (verboseWorkoutStressLogs) {
-      console.log(
-        `[calculateWorkoutStress] Using the FTP of date ${workout.date.toISOString().split('T')[0]}`
-      )
-    }
-
-    if (ftp) {
-      const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
-
-      if (
-        streams?.watts &&
-        Array.isArray(streams.watts) &&
-        coversWorkoutWithPower(streams, workout.durationSec)
-      ) {
-        // TSS = (sec * NP * IF) / (FTP * 3600) * 100
-        const watts = resampleToSeconds(streams.watts, streams.time)
-        const np = workout.normalizedPower || calculateNormalizedPower(watts)
-
-        const intensity = np / ftp
-        const durationSec = workout.durationSec || watts.length
-
-        const calculatedTss = ((durationSec * np * intensity) / (ftp * 3600)) * 100
-        if (verboseWorkoutStressLogs) {
-          console.log(
-            `[calculateWorkoutStress] Calculated TSS fallback: ${calculatedTss} (Duration=${durationSec})`
-          )
-        }
-
-        if (calculatedTss > 0 && !isImplausibleLoad(calculatedTss, durationSec)) {
-          // Update workout with calculated TSS
-          await prisma.workout.update({
-            where: { id: workoutId },
-            data: {
-              tss: Math.round(calculatedTss * 10) / 10,
-              ftp: ftp // Store the FTP used for calculation!
-            }
-          })
-          // Use this new TSS for CTL/ATL
-          tss = Math.round(calculatedTss * 10) / 10
-        }
-      } else {
-        if (verboseWorkoutStressLogs) {
-          console.log(`[calculateWorkoutStress] No watts stream available for TSS calculation`)
-        }
-      }
-    } else {
-      if (verboseWorkoutStressLogs) {
-        console.log(`[calculateWorkoutStress] User ${userId} has no FTP set, cannot calculate TSS`)
-      }
+    // This handles cases where TSS wasn't in the FIT file header but can be derived.
+    // A training load of the provider comes first, as in normalizeTSS.
+    const power = workout.trainingLoad
+      ? null
+      : await calculatePowerLoad(
+          userId,
+          workout,
+          await workoutStreamRepository.findByWorkoutId(workoutId)
+        )
+    // Otherwise the workout was changed meanwhile, and normalizeTSS reads it again.
+    if (power && (await saveCalculatedLoad(workout, { tss: power.tss, ...power.values }))) {
+      tss = power.tss
     }
 
     // If still zero, try full normalization pipeline (HR stream, TRIMP, duration estimate).
@@ -398,10 +372,11 @@ async function ensureStressScore(
 
 /**
  * Recalculate CTL/ATL for all workouts from the day of a specific date onwards
- * Useful when a workout is deleted or modified
+ * Useful when a workout is deleted or modified. When it fails, it is requested again before this
+ * throws: the change is saved by then, and saving it once more would change nothing.
  */
 export async function recalculateStressAfterDate(userId: string, afterDate: Date): Promise<number> {
-  const { workoutCount } = await updateDailyLoads(userId, afterDate)
+  const { workoutCount } = await updateOrRetryLoads(userId, afterDate)
   return workoutCount
 }
 
@@ -439,8 +414,41 @@ export async function recalculateStressAfterMove(
 /** Longer than the usual gap between two workouts of one import. */
 const LATER_LOADS_DELAY_SEC = 120
 
-/** How far back a delayed recalculation looks for changes; must cover a long import. */
+/** How far back a delayed recalculation looks for changes that no recorded day tells about. */
 const RECENT_CHANGE_MS = 24 * 60 * 60 * 1000
+
+/** A recorded day starts no job by itself, so a failed request is worth repeating. */
+const SCHEDULE_RETRY_DELAYS_MS = [250, 1000]
+
+/** Request a recalculation from a day on. Several requests become one, from the earliest day. */
+export async function scheduleStressRecalculation(userId: string, from: Date): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await recordLoadChange(userId, from)
+      const { payload, key } = loadRecalculationRequest(userId, from)
+      await dispatchTask('recalculate-training-load', payload, {
+        debounce: { key, delaySec: LATER_LOADS_DELAY_SEC }
+      })
+      return
+    } catch (error) {
+      const delayMs = SCHEDULE_RETRY_DELAYS_MS[attempt]
+      if (delayMs === undefined) {
+        console.error('Failed to schedule the training load recalculation:', error)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
+  }
+}
+
+async function updateOrRetryLoads(userId: string, from: Date, through?: Date) {
+  try {
+    return await updateDailyLoads(userId, from, through)
+  } catch (error) {
+    await scheduleStressRecalculation(userId, from)
+    throw error
+  }
+}
 
 /** Request a recalculation of the days after a workout, if there are any with workouts. */
 async function scheduleLaterLoads(userId: string, date: Date): Promise<void> {
@@ -451,23 +459,22 @@ async function scheduleLaterLoads(userId: string, date: Date): Promise<void> {
       where: { userId, isDuplicate: false, date: { gte: nextDay } },
       select: { id: true }
     })
-    if (!laterWorkout) return
-
-    await dispatchTask(
-      'recalculate-training-load',
-      { userId },
-      { debounce: { key: userId, delaySec: LATER_LOADS_DELAY_SEC } }
-    )
+    if (laterWorkout) await scheduleStressRecalculation(userId, date)
   } catch (error) {
     console.error('Failed to schedule the training load recalculation:', error)
   }
 }
 
 /**
- * Recalculate CTL/ATL from the earliest day that has a recently changed workout
+ * Recalculate CTL/ATL from the earliest day that the job names, that a request recorded or that has a
+ * recently changed workout. The recorded days stay until it worked.
  */
-export async function recalculateStressAfterRecentChanges(userId: string): Promise<number> {
-  const earliest = await prisma.workout.findFirst({
+export async function recalculateStressAfterRecentChanges(
+  userId: string,
+  requested?: Date
+): Promise<number> {
+  const { earliest: recorded, settle } = await readLoadChanges(userId)
+  const changed = await prisma.workout.findFirst({
     where: {
       userId,
       isDuplicate: false,
@@ -476,5 +483,11 @@ export async function recalculateStressAfterRecentChanges(userId: string): Promi
     orderBy: [{ date: 'asc' }, { id: 'asc' }],
     select: { date: true }
   })
-  return earliest ? recalculateStressAfterDate(userId, earliest.date) : 0
+  const days = [requested, recorded, changed?.date].filter((day) => day != null)
+  if (days.length === 0) return 0
+
+  const from = new Date(Math.min(...days.map((day) => day.getTime())))
+  const { workoutCount } = await updateDailyLoads(userId, from)
+  await settle()
+  return workoutCount
 }

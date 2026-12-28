@@ -22,8 +22,20 @@
             />
 
             <UButton
+              :aria-label="t('log_title')"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-ph-plus-bold"
+              @click="showLogActivityModal = true"
+            >
+              <span class="hidden md:inline">{{ t('log_title') }}</span>
+            </UButton>
+
+            <UButton
               :aria-label="t('index_analyze_last_10')"
               :loading="analyzingWorkouts"
+              :disabled="loading"
               color="neutral"
               variant="outline"
               size="sm"
@@ -358,7 +370,17 @@
               :loading="loading"
               :total-workouts="filteredWorkouts.length"
               @navigate="navigateToWorkout"
-            />
+            >
+              <template #empty-action>
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  icon="i-ph-plus-bold"
+                  :label="t('log_title')"
+                  @click="showLogActivityModal = true"
+                />
+              </template>
+            </WorkoutTable>
             <UButton
               class="lg:hidden"
               color="neutral"
@@ -375,6 +397,12 @@
           </div>
         </div>
 
+        <LogActivityModal
+          v-model:open="showLogActivityModal"
+          :default-type="latestWorkoutType(allWorkouts)"
+          @created="refreshAfterLogging"
+        />
+
         <!-- Chart Settings Modal -->
         <ChartSettingsModal
           v-if="activeMetricSettings"
@@ -386,6 +414,7 @@
           :step="activeMetricSettings.step"
           :show-overlays="activeMetricSettings.showOverlays"
           :default-type="activeMetricSettings.defaultType"
+          :defaults="defaultChartSettings[activeMetricSettings.key]"
           :open="!!activeMetricSettings"
           @update:open="activeMetricSettings = null"
         />
@@ -465,14 +494,15 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { addDays, dayKey, getPeriodWindow, weekStartMonday } from '~/utils/period-window'
+  import { sportFamily } from '#shared/sport-family'
   import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
-  import { Bar, Doughnut, Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
     CategoryScale,
@@ -480,6 +510,7 @@
     PointElement,
     LineElement,
     BarElement,
+    BarController,
     ArcElement,
     Title,
     Tooltip,
@@ -488,8 +519,9 @@
   } from 'chart.js'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
+  import { latestWorkoutType, useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
+  import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
-  import TrendChart from '~/components/TrendChart.vue'
   import RadarChart from '~/components/RadarChart.vue'
   import ScoreCard from '~/components/ScoreCard.vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
@@ -512,6 +544,7 @@
     PointElement,
     LineElement,
     BarElement,
+    BarController,
     ArcElement,
     Title,
     Tooltip,
@@ -543,7 +576,9 @@
     }
   )
 
-  const { formatDate, formatUserDate, getUserLocalDate, timezone } = useFormat()
+  const { formatDate, formatUserDate, timezone } = useFormat()
+  // Moves on at midnight and when the page is shown again.
+  const { localDay } = useAthleteDay()
   const { t } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const formatMonthDay = (date: Date) =>
@@ -566,7 +601,6 @@
   const theme = useTheme()
   const userStore = useUserStore()
   const loading = ref(true)
-  const analyzingWorkouts = ref(false)
   const allWorkouts = ref<any[]>([])
   const currentPage = ref(1)
   const itemsPerPage = 20
@@ -586,6 +620,8 @@
     trainingLoad: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
     weeklyVolume: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
     relativeEffort: {
+      type: 'line',
+      opacity: 0.8,
       smooth: true,
       showPoints: true,
       showLabels: false,
@@ -615,49 +651,54 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   // Listeners
-  onTaskCompleted('analyze-workout', async () => {
-    await fetchWorkouts()
-    analyzingWorkouts.value = false
-    toast.add({
-      title: t.value('index_analysis_complete'),
-      description: t.value('index_analysis_updated'),
-      color: 'success',
-      icon: 'i-ph-check-circle-bold'
-    })
-  })
+  const { isRunning: analyzingWorkouts, start: startAnalyses } = useAnalysisBatch(
+    'analyze-workout',
+    {
+      refresh: () => Promise.all([fetchWorkouts(), refreshWorkoutTrends()]),
+      announce({ completed, failure }) {
+        if (completed) {
+          toast.add({
+            title: t.value('index_analysis_complete'),
+            description: t.value('index_analysis_updated'),
+            color: 'success',
+            icon: 'i-ph-check-circle-bold'
+          })
+        }
+        if (failure) {
+          toast.add({
+            title: t.value('analyzing_failed_title'),
+            description: failure.error?.message || t.value('index_analysis_failed_desc'),
+            color: 'error',
+            icon: 'i-ph-warning-circle-bold'
+          })
+        }
+      }
+    }
+  )
 
-  onTaskCompleted('generate-score-explanations', async () => {
-    await refreshNuxtData('workout-trends')
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('index_insights_ready'),
-      description: t.value('index_insights_generated'),
-      color: 'success',
-      icon: 'i-ph-sparkle-bold'
-    })
-  })
-
-  onTaskFailed('analyze-workout', async (run) => {
-    analyzingWorkouts.value = false
-    toast.add({
-      title: t.value('analyzing_failed_title'),
-      description: run.error?.message || t.value('index_analysis_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
-  onTaskFailed('generate-score-explanations', async (run) => {
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('index_insights_failed'),
-      description: run.error?.message || t.value('index_insights_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
+  useScoreExplanationResults({
+    async refresh() {
+      generatingExplanations.value = false
+      await refreshWorkoutTrends()
+    },
+    ready() {
+      toast.add({
+        title: t.value('index_insights_ready'),
+        description: t.value('index_insights_generated'),
+        color: 'success',
+        icon: 'i-ph-sparkle-bold'
+      })
+    },
+    failed(run) {
+      toast.add({
+        title: t.value('index_insights_failed'),
+        description: run.error?.message || t.value('index_insights_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    }
   })
 
   // Filters
@@ -665,14 +706,24 @@
   const filterAnalysis = ref<string | undefined>(undefined)
   const filterSource = ref<string | undefined>(undefined)
   const selectedWorkoutTags = ref<string[]>([])
+  const ALL_TIME = 3650
   const selectedPeriod = ref<string | number>(30)
 
   // Filter options
+  const workoutTypeOptions = useWorkoutTypeOptions()
   const activityTypeOptions = computed(() => [
     { label: t.value('index_all_sports'), value: undefined },
     { label: t.value('index_sport_run'), value: 'Run' },
     { label: t.value('index_sport_ride'), value: 'Ride' },
     { label: t.value('index_sport_swim'), value: 'Swim' },
+    // The other sports that this athlete has recorded
+    ...workoutTypeOptions.value.filter(
+      ({ value }) =>
+        !['Ride', 'Run', 'Swim', 'Workout', 'Other'].includes(value) &&
+        // The chosen one stays, also when no activity with the chosen tags has it
+        (value === filterType.value ||
+          allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value))
+    ),
     { label: t.value('index_other'), value: 'Other' }
   ])
 
@@ -681,7 +732,8 @@
     { label: t.value('index_status_completed'), value: 'COMPLETED' },
     { label: t.value('index_status_pending'), value: 'PENDING' },
     { label: t.value('index_status_processing'), value: 'PROCESSING' },
-    { label: t.value('index_status_not_started'), value: 'NOT_STARTED' }
+    { label: t.value('index_status_not_started'), value: 'NOT_STARTED' },
+    { label: t.value('index_status_quota'), value: 'QUOTA_EXCEEDED' }
   ])
 
   const sourceOptions = computed(() => [
@@ -694,18 +746,23 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const [{ data: workoutTagsData }, { data: workoutTrendsData, pending: workoutTrendsLoading }] =
-    (await Promise.all([
-      useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-        requestFetch('/api/workouts/tags')
-      ),
-      useFetch('/api/scores/workout-trends', {
-        query: computed(() => ({
-          days: selectedPeriod.value,
-          tags: selectedWorkoutTags.value.join(',') || undefined
-        }))
-      })
-    ])) as any
+  const [
+    { data: workoutTagsData },
+    { data: workoutTrendsData, pending: workoutTrendsLoading, refresh: refreshWorkoutTrends }
+  ] = (await Promise.all([
+    useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+      requestFetch('/api/workouts/tags')
+    ),
+    useFetch('/api/scores/workout-trends', {
+      query: computed(() => ({
+        days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
+        tags: joinTagQuery(selectedWorkoutTags.value)
+      }))
+    })
+  ])) as any
+
+  // The scores cover the athlete's last days, so a new day brings other ones.
+  watch(localDay, () => refreshWorkoutTrends())
 
   const tagOptions = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
@@ -717,20 +774,25 @@
   // Fetch all workouts
   let latestFetch = 0
 
+  let loadedTags: string | undefined
+
   async function fetchWorkouts() {
     const fetchId = ++latestFetch
     loading.value = true
+    const tags = joinTagQuery(selectedWorkoutTags.value)
     try {
       // Page through the whole history so All Time totals are complete
-      const tags = selectedWorkoutTags.value.join(',') || undefined
       const workouts = await fetchAllPages<any>((offset, limit) =>
-        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags } })
+        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags, compact: true } })
       )
       // A tag change while paging starts a newer fetch; drop this stale result
       if (fetchId !== latestFetch) return
       allWorkouts.value = workouts
+      loadedTags = tags
     } catch (error) {
       if (fetchId !== latestFetch) return
+      // Rows and totals of another tag choice would pass for those of this one
+      if (tags !== loadedTags) allWorkouts.value = []
       console.error('Error fetching workouts:', error)
       toast.add({
         title: t.value('detail_error'),
@@ -748,9 +810,19 @@
     return formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd')
   }
 
-  const summaryPeriodWindow = computed(() =>
-    getPeriodWindow(getUserLocalDate(), selectedPeriod.value)
-  )
+  const summaryPeriodWindow = computed(() => {
+    const today = localDay.value
+    if (selectedPeriod.value !== ALL_TIME) return getPeriodWindow(today, selectedPeriod.value)
+
+    // All time reaches back to the first activity, however old
+    const first = allWorkouts.value.reduce((oldest, workout) => {
+      const key = workoutDayKey(workout)
+      return key < oldest ? key : oldest
+    }, dayKey(today))
+    const firstDay = new Date(`${first}T00:00:00Z`)
+    const days = Math.round((today.getTime() - firstDay.getTime()) / 86_400_000) + 1
+    return getPeriodWindow(today, days)
+  })
 
   function workoutsBetween(start: Date, end: Date) {
     const from = dayKey(start)
@@ -780,8 +852,7 @@
   }
 
   function calcTotalHours(workouts: any[]): number {
-    const totalSec = workouts.reduce((sum, w) => sum + (w.durationSec || 0), 0)
-    return Math.round(totalSec / 3600)
+    return workouts.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 3600
   }
 
   const totalWorkouts = computed(() => workoutsInCurrentPeriod.value.length)
@@ -851,7 +922,7 @@
   ): string {
     if (value === null || Number.isNaN(value)) return t.value('index_na')
     if (metric === 'avgScore') return formatNumber(value, 1)
-    if (metric === 'totalHours') return `${formatNumber(value)} h`
+    if (metric === 'totalHours') return `${formatVolumeHours(value)} h`
     return formatNumber(value)
   }
 
@@ -955,7 +1026,14 @@
     let workouts = [...allWorkouts.value]
 
     if (filterType.value) {
-      workouts = workouts.filter((w) => w.type === filterType.value)
+      // Run, ride and swim include their variants, such as virtual rides; `Other` is all the rest
+      workouts = workouts.filter((w) => {
+        const family = sportFamily(w.type)
+        const sport = family === 'Run' || family === 'Ride' || family === 'Swim' ? family : 'Other'
+        return (
+          sport === filterType.value || getCanonicalActivityType(w.type || '') === filterType.value
+        )
+      })
     }
 
     if (filterAnalysis.value) {
@@ -975,6 +1053,8 @@
     return workouts
   })
 
+  useClampedPage(currentPage, () => filteredWorkouts.value.length, itemsPerPage)
+
   const paginatedWorkouts = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage
     const end = start + itemsPerPage
@@ -987,19 +1067,21 @@
   }
 
   async function analyzeAllWorkouts() {
-    analyzingWorkouts.value = true
+    const isFiltered =
+      filterType.value ||
+      filterAnalysis.value ||
+      filterSource.value ||
+      selectedWorkoutTags.value.length > 0
+    const body = isFiltered ? { workoutIds: filteredWorkouts.value.map(({ id }) => id) } : undefined
     try {
-      const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
-        method: 'POST'
-      })
-      // No job means no completion event to end the spinner.
+      const response = await startAnalyses(() =>
+        $fetch<any, string & {}>('/api/workouts/analyze-all', { method: 'POST', body })
+      )
       if (!response.triggered) {
-        analyzingWorkouts.value = false
         const { key, color, icon } = analyzeAllIdleToast(response)
         toast.add({ title: t.value(key), color, icon })
         return
       }
-      refreshRuns()
 
       toast.add({
         title: t.value('analyzing_started_title'),
@@ -1008,7 +1090,6 @@
         icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
-      analyzingWorkouts.value = false
       toast.add({
         title: t.value('analyzing_failed_title'),
         description: errorText(error) || t.value('index_start_failed'),
@@ -1115,7 +1196,8 @@
         query: {
           type: 'workout',
           period: selectedPeriod.value.toString(),
-          metric: metricName
+          metric: metricName,
+          score
         }
       })
 
@@ -1128,7 +1210,8 @@
           query: {
             type: 'workout',
             period: selectedPeriod.value.toString(),
-            metric: metricName
+            metric: metricName,
+            score
           }
         })
         if (request !== latestModalRequest) return
@@ -1136,7 +1219,7 @@
         modalData.value.explanation = null
       } else if (response.cached === false && !response.generating) {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('index_no_insights')
+        modalData.value.explanation = t.value('index_no_insights')
       } else {
         modalData.value.analysisData = response.analysis
         modalData.value.explanation = null
@@ -1254,14 +1337,16 @@
   }
 
   const dailyLoadSeries = computed(() => {
-    const startDate = addDays(getUserLocalDate(), -29)
+    // The 6 days before the chart, so that its first average covers 7 days too
+    const lead = 6
+    const startDate = addDays(localDay.value, -29 - lead)
 
     const labels: string[] = []
     const keys: string[] = []
     const values: number[] = []
     const indexByKey = new Map<string, number>()
 
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 30 + lead; i++) {
       const date = addDays(startDate, i)
       labels.push(formatMonthDay(date))
       const key = dayKey(date)
@@ -1278,17 +1363,20 @@
     })
 
     return {
-      labels,
-      keys,
-      values,
-      average: movingAverage(values, 7)
+      labels: labels.slice(lead),
+      keys: keys.slice(lead),
+      values: values.slice(lead),
+      average: movingAverage(values, 7).slice(lead)
     }
   })
 
-  const weeklySeries = computed(() => {
-    const startWeek = addDays(weekStartMonday(getUserLocalDate()), -7 * 7)
+  // Weeks before the chart, so that its first 4 week average covers 4 weeks too
+  const WEEKLY_LEAD = 3
 
-    const buckets = Array.from({ length: 8 }, (_, index) => {
+  const weeklyHistory = computed(() => {
+    const startWeek = addDays(weekStartMonday(localDay.value), -7 * (7 + WEEKLY_LEAD))
+
+    const buckets = Array.from({ length: 8 + WEEKLY_LEAD }, (_, index) => {
       const start = addDays(startWeek, index * 7)
       return {
         start,
@@ -1312,6 +1400,8 @@
 
     return buckets
   })
+
+  const weeklySeries = computed(() => weeklyHistory.value.slice(WEEKLY_LEAD))
 
   const trainingLoadData = computed(() => ({
     labels: dailyLoadSeries.value.labels,
@@ -1342,7 +1432,10 @@
   const weeklyVolumeData = computed(() => {
     const labels = weeklySeries.value.map((week) => week.label)
     const hours = weeklySeries.value.map((week) => week.volumeHours)
-    const avg = movingAverage(hours, 4)
+    const avg = movingAverage(
+      weeklyHistory.value.map((week) => week.volumeHours),
+      4
+    ).slice(WEEKLY_LEAD)
 
     return {
       labels,
@@ -1492,6 +1585,9 @@
     const low = labels.map(() => relativeEffortRange.value.low)
     const high = labels.map(() => relativeEffortRange.value.high)
     const currentIndex = labels.length - 1
+    const settings = chartSettings.value.relativeEffort
+    const isBar = settings.type === 'bar'
+    const target = settings.showTarget ? settings.targetValue : undefined
 
     return {
       labels,
@@ -1514,12 +1610,17 @@
           backgroundColor: chartAlpha('gray', 0.18)
         },
         {
-          type: 'line',
+          type: isBar ? 'bar' : 'line',
           label: t.value('index_weekly_score'),
           data: scores,
-          borderColor: chartAlpha('gray', 0.8),
+          borderColor: chartAlpha('gray', settings.opacity),
+          backgroundColor: (context: any) =>
+            chartAlpha(context.dataIndex === currentIndex ? 'purple' : 'gray', settings.opacity),
           borderWidth: 1.5,
-          pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
+          pointRadius: (context: any) => {
+            if (!settings.showPoints) return 0
+            return context.dataIndex === currentIndex ? 7 : 5
+          },
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
             context.dataIndex === currentIndex ? chartAlpha('purple', 1) : chartColors.gray,
@@ -1527,8 +1628,21 @@
             context.dataIndex === currentIndex
               ? chartAlpha('purple', 0.65)
               : theme.colors.value.chartTooltip.backgroundColor,
-          tension: 0.2
-        }
+          tension: settings.smooth ? 0.2 : 0
+        },
+        ...(typeof target === 'number'
+          ? [
+              {
+                type: 'line',
+                data: labels.map(() => target),
+                borderColor: theme.colors.value.chartMuted,
+                borderDash: [6, 4],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                fill: false
+              }
+            ]
+          : [])
       ]
     }
   })
@@ -1747,6 +1861,8 @@
     },
     scales: {
       x: {
+        // Bars at the two ends would be cut in half without their own space
+        offset: chartSettings.value.relativeEffort.type === 'bar',
         ticks: {
           font: {
             size: 12,
@@ -1758,7 +1874,11 @@
         }
       },
       y: {
-        beginAtZero: true,
+        min:
+          chartSettings.value.relativeEffort.yScale === 'fixed'
+            ? chartSettings.value.relativeEffort.yMin || 0
+            : undefined,
+        beginAtZero: chartSettings.value.relativeEffort.yScale !== 'fixed',
         position: 'right' as const,
         ticks: {
           font: {
@@ -1783,13 +1903,25 @@
     { label: t.value('index_30_days'), value: 30 },
     { label: t.value('index_90_days'), value: 90 },
     { label: t.value('index_year_to_date'), value: 'YTD' },
-    { label: t.value('index_all_time'), value: 3650 }
+    { label: t.value('index_all_time'), value: ALL_TIME }
   ])
 
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
+  const showLogActivityModal = ref(false)
+  async function refreshAfterLogging() {
+    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
+  }
+
   const workoutsOverflowItems = computed(() => [
     [
+      {
+        label: t.value('log_title'),
+        icon: 'i-ph-plus-bold',
+        onSelect: () => {
+          showLogActivityModal.value = true
+        }
+      },
       {
         label: t.value('index_tasks'),
         icon: 'i-ph-queue-bold',
@@ -1798,6 +1930,7 @@
       {
         label: t.value('index_analyze_last_10'),
         icon: 'i-ph-sparkle-bold',
+        disabled: loading.value || analyzingWorkouts.value,
         onSelect: () => {
           void analyzeAllWorkouts()
         }
@@ -1817,8 +1950,9 @@
     currentPage.value = 1
   })
 
+  // The trend request follows the tags by itself.
   watch(selectedWorkoutTags, async () => {
-    await Promise.all([fetchWorkouts(), refreshNuxtData('workout-trends')])
+    await fetchWorkouts()
   })
 
   // Load data on mount

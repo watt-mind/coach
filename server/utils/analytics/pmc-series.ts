@@ -6,7 +6,8 @@ import {
   getInitialPMCValues
 } from '../training-stress'
 import { getUserLocalDate } from '../date'
-import { rangeDays } from './local-days'
+import { rangeDays, usableTimezone } from './local-days'
+import { bucketOf } from './chart-buckets'
 
 export const LOAD_FIELDS = ['ctl', 'atl', 'tsb'] as const
 type LoadField = (typeof LOAD_FIELDS)[number]
@@ -18,10 +19,32 @@ interface LoadMetric {
   aggregation: 'sum' | 'avg' | 'max' | 'min' | 'count'
 }
 
-function bucketOf(day: Date, grouping: 'daily' | 'weekly' | 'monthly') {
-  if (grouping === 'daily') return day
-  if (grouping === 'monthly') return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1))
-  return addDays(day, -((day.getUTCDay() + 6) % 7))
+interface LoadFilter {
+  field: string
+  operator: 'equals' | 'in' | 'gt' | 'lt'
+  values: number[]
+}
+
+/**
+ * The calendar day of the athlete's first workout or stored fitness. Records with more than ten
+ * empty years after them have a wrong date, such as 1970 from a device without a clock.
+ */
+export async function findFirstLoadDay(userId: string, timezone: string) {
+  const [first] = await prisma.$queryRaw<{ date: Date }[]>`
+    SELECT "date" FROM (
+      SELECT "date", LAG("date") OVER (ORDER BY "date") AS "previous" FROM (
+        SELECT (("date" AT TIME ZONE 'UTC') AT TIME ZONE ${usableTimezone(timezone)}::text)::date AS "date"
+        FROM "Workout"
+        WHERE "userId" = ${userId} AND "isDuplicate" = FALSE AND "date" <= ${new Date()}
+        UNION ALL
+        SELECT "date" FROM "Wellness"
+        WHERE "userId" = ${userId} AND "ctl" IS NOT NULL AND "date" <= ${new Date()}
+      ) AS "records"
+    ) AS "gaps"
+    WHERE "previous" IS NULL OR "date" > "previous" + INTERVAL '10 years'
+    ORDER BY "date" DESC
+    LIMIT 1`
+  return first?.date ?? null
 }
 
 /**
@@ -34,6 +57,10 @@ export async function queryLoadSeries(
     timeRange: { startDate: Date; endDate: Date }
     grouping: 'daily' | 'weekly' | 'monthly'
     metrics: LoadMetric[]
+    /** Conditions on the calculated values of a day. */
+    filters?: LoadFilter[]
+    /** Only these calendar days, as 2026-10-07. */
+    days?: Set<string>
   }
 ) {
   const athlete = await prisma.user.findUnique({
@@ -47,7 +74,14 @@ export async function queryLoadSeries(
   const range = rangeDays(options.timeRange.startDate, options.timeRange.endDate, timezone)
   const today = getUserLocalDate(timezone)
   const last = range.last < today ? range.last : today
-  const first = new Date(Math.max(range.first.getTime(), addDays(last, -MAX_DAYS).getTime()))
+  let first = range.first
+  const horizon = addDays(last, -MAX_DAYS)
+  if (first < horizon) {
+    // A range can start long before the athlete did, but no record of theirs is left out.
+    const recorded = await findFirstLoadDay(userId, timezone)
+    const earliest = recorded && recorded < horizon ? bucketOf(recorded, options.grouping) : horizon
+    if (first < earliest) first = earliest
+  }
   if (first > last) return []
 
   const initial = await getInitialPMCValues(userId, first, undefined, { exactProviderLoads })
@@ -77,8 +111,17 @@ export async function queryLoadSeries(
   // An athlete without any load has no chart, not a flat line.
   if (days.every((day) => day.ctl === 0 && day.atl === 0)) return []
 
+  const matches = (day: (typeof days)[number]) =>
+    (!options.days || options.days.has(day.date.toISOString().slice(0, 10))) &&
+    (options.filters ?? []).every(({ field, operator, values }) => {
+      const value = day[field as LoadField]
+      if (operator === 'gt') return value > values[0]!
+      if (operator === 'lt') return value < values[0]!
+      return values.includes(value)
+    })
+
   const buckets = new Map<number, typeof days>()
-  for (const day of days) {
+  for (const day of days.filter(matches)) {
     const key = bucketOf(day.date, options.grouping).getTime()
     buckets.set(key, [...(buckets.get(key) || []), day])
   }

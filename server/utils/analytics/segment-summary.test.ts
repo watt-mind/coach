@@ -4,10 +4,14 @@ import {
   calculateSegmentSummary,
   findRangeIndices
 } from './segment-summary'
+import { computePowerCurveWindows } from '../power-curve'
 
-const streams = vi.hoisted(() => ({ current: {} as Record<string, number[]> }))
+const streams = vi.hoisted(() => ({ current: {} as Record<string, any> }))
 vi.mock('../db', () => ({
-  prisma: { workout: { findUnique: async () => ({ type: 'Ride' }) } }
+  prisma: {
+    workout: { findUnique: async () => ({ type: 'Ride' }) },
+    user: { findUnique: async () => null }
+  }
 }))
 vi.mock('../repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: { findByWorkoutId: async () => streams.current }
@@ -19,7 +23,8 @@ vi.mock('../repositories/sportSettingsRepository', () => ({
         { name: 'Low', min: 0, max: 199 },
         { name: 'High', min: 200, max: 500 }
       ]
-    })
+    }),
+    getDefault: async () => null
   }
 }))
 
@@ -36,9 +41,9 @@ describe('calculateSegmentMetricsFromStreams', () => {
       3
     )
 
-    expect(metrics.averageWatts).toBe(300)
-    // Each of the 21 seconds counts: 200 W for 10 s, 300 W for 10 s, then 400 W
-    expect(metrics.normalizedPower).toBe(257)
+    // From 10 to 30 s: 300 W for 10 s, then 400 W for 10 s
+    expect(metrics.averageWatts).toBe(350)
+    expect(metrics.normalizedPower).toBe(350)
     expect(metrics.distanceMeters).toBe(200)
     expect(metrics.elevationGain).toBe(25)
     expect(metrics.gradientPercent).toBe(10)
@@ -61,6 +66,46 @@ describe('calculateSegmentMetricsFromStreams', () => {
     expect(metrics.vam).toBeNull()
   })
 
+  it.each([
+    ['every second', [0, 1, 2, 3, 4, 5, 6], [0, 0, 300, 300, 300, 300, 300]],
+    ['with a peak that ends between two samples', [0, 3, 7, 11, 20], [100, 400, 380, 390, 100]]
+  ])('gives the power of a selected peak recorded %s', (_name, time, watts) => {
+    const [peak] = computePowerCurveWindows(watts, time, [5])
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time, watts },
+      time.findIndex((t) => t >= peak!.startTime),
+      time.findLastIndex((t) => t <= peak!.endTime),
+      peak
+    )
+
+    expect(Math.round(metrics.averageWatts!)).toBe(peak!.power)
+  })
+
+  it('gives the same normalized power when a device records twice a second', () => {
+    const power = (t: number) => (Math.floor(t / 20) % 2 ? 300 : 100)
+    const measure = (step: number) => {
+      const time = Array.from({ length: 600 / step + 1 }, (_, i) => i * step)
+      const metrics = calculateSegmentMetricsFromStreams(
+        { time, watts: time.map(power) },
+        0,
+        time.length - 1
+      )
+      return metrics.normalizedPower!
+    }
+    expect(Math.abs(measure(0.5) - measure(1))).toBeLessThanOrEqual(2)
+  })
+
+  it('weights by time and leaves out a pause', () => {
+    const time = [0, 1, 2, 3, 13, 23, 623, 633]
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time, watts: [100, 100, 100, 100, 200, 200, 200, 200] },
+      0,
+      7
+    )
+    // The usual step is 10 s: it stands for the sample that ends the pause
+    expect(metrics.averageWatts).toBeCloseTo((3 * 100 + 40 * 200) / 43)
+  })
+
   it('leaves heart-rate sensor gaps out of the average', () => {
     const metrics = calculateSegmentMetricsFromStreams(
       { time: [0, 10, 20, 30], heartrate: [150, 0, 0, 150] },
@@ -69,6 +114,55 @@ describe('calculateSegmentMetricsFromStreams', () => {
     )
 
     expect(metrics.averageHr).toBe(150)
+  })
+})
+
+describe('a segment selected by time', () => {
+  it('gives the same power as the same selection by sample', () => {
+    const recorded = { time: [0, 1, 2], watts: [400, 100, 100] }
+    const bySample = calculateSegmentMetricsFromStreams(recorded, 0, 2)
+    const byTime = calculateSegmentMetricsFromStreams(recorded, 0, 2, { startTime: 0, endTime: 2 })
+
+    expect(byTime).toEqual(bySample)
+    expect(byTime).toMatchObject({ averageWatts: 100, maxWatts: 100, durationSec: 2 })
+  })
+
+  const recorded = {
+    time: [0, 5, 10, 15],
+    distance: [0, 50, 100, 150],
+    altitude: [0, 5, 10, 15],
+    watts: [100, 100, 100, 320]
+  }
+
+  it('measures time, distance, climb and power over the same seconds', () => {
+    const metrics = calculateSegmentMetricsFromStreams(recorded, 1, 2, {
+      startTime: 2,
+      endTime: 13
+    })
+
+    expect(metrics.averageWatts).toBeCloseTo(160)
+    expect(metrics).toMatchObject({
+      startTime: 2,
+      endTime: 13,
+      durationSec: 11,
+      distanceMeters: 110,
+      averageSpeed: 10,
+      elevationGain: 11,
+      gradientPercent: 10
+    })
+  })
+
+  it('measures a selection between two samples, whose indices are the ones around it', () => {
+    const metrics = calculateSegmentMetricsFromStreams(recorded, 1, 2, { startTime: 6, endTime: 9 })
+    expect(metrics).toMatchObject({ durationSec: 3, distanceMeters: 30, elevationGain: 3 })
+  })
+
+  it('ends with the recording', () => {
+    const metrics = calculateSegmentMetricsFromStreams(recorded, 2, 3, {
+      startTime: 8,
+      endTime: 60
+    })
+    expect(metrics).toMatchObject({ endTime: 15, durationSec: 7, distanceMeters: 70 })
   })
 })
 
@@ -117,6 +211,60 @@ describe('calculateSegmentSummary by time (not by sample)', () => {
     expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([60, 60])
   })
 
+  it.each([
+    ['elapsed_time', 2, 13],
+    ['percent_complete', (2 / 15) * 100, (13 / 15) * 100]
+  ] as const)(
+    'counts the same seconds in zones and averages by %s',
+    async (alignment, start, end) => {
+      streams.current = {
+        time: [0, 5, 10, 15],
+        distance: [0, 50, 100, 150],
+        watts: [100, 100, 100, 320]
+      }
+
+      const summary = await calculateSegmentSummary('u1', 'w1', { start, end, alignment })
+
+      expect(summary.averageWatts).toBeCloseTo(160)
+      expect(summary.distanceMeters).toBeCloseTo(110)
+      const [low, high] = summary.zoneDistribution!.power.zones
+      expect(low.timeSeconds).toBeCloseTo(8)
+      expect(high.timeSeconds).toBeCloseTo(3)
+    }
+  )
+
+  it('counts no zone time while the power meter was off, like the whole workout', async () => {
+    streams.current = {
+      time: [0, 1, 2, 3, 4],
+      watts: [300, 300, 0, 0, 300],
+      extrasMeta: { powerReadings: { gaps: [[2, 3]] } }
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 4,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([0, 2])
+  })
+
+  it('leaves the time when the power meter was off out of the power figures', async () => {
+    streams.current = {
+      time: [0, 1, 2, 3, 4],
+      watts: [200, 200, 200, 0, 0],
+      extrasMeta: { powerReadings: { gaps: [[3, 4]] } }
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 4,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary).toMatchObject({ averageWatts: 200, normalizedPower: 200, maxWatts: 200 })
+  })
+
   it('computes normalized power from seconds, not samples', async () => {
     const time = Array.from({ length: 24 }, (_, i) => i * 5)
     const metrics = calculateSegmentMetricsFromStreams(
@@ -126,5 +274,33 @@ describe('calculateSegmentSummary by time (not by sample)', () => {
     )
 
     expect(metrics.normalizedPower).toBeGreaterThan(300)
+  })
+})
+
+describe('a short selection by time', () => {
+  const recorded = { time: [0, 5, 10, 15], distance: [0, 50, 100, 150] }
+
+  it.each([
+    [6, 9, 3, 30],
+    [6, 11, 5, 50]
+  ])('is measured from %i to %i s', async (start, end, durationSec, distanceMeters) => {
+    streams.current = recorded
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start,
+      end,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary).toMatchObject({ durationSec, distanceMeters })
+  })
+
+  it('counts the second before the first sample in duration and power alike', () => {
+    const late = { time: [1, 2, 3], watts: [400, 100, 100] }
+    const measure = (startTime: number) =>
+      calculateSegmentMetricsFromStreams(late, 0, 2, { startTime, endTime: 3 })
+
+    expect(measure(0)).toMatchObject({ durationSec: 3, averageWatts: 200 })
+    expect(measure(1)).toMatchObject({ durationSec: 2, averageWatts: 100 })
   })
 })

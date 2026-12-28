@@ -87,12 +87,16 @@ export default defineEventHandler(async (event) => {
   const daysAhead = resolveDaysAhead(query.daysAhead)
 
   try {
-    const { points, journeyEvents } = await metabolicService.generateExtendedWave(userId, daysAhead)
+    const { points, journeyEvents, workouts } = await metabolicService.generateExtendedWave(
+      userId,
+      daysAhead
+    )
 
     return {
       success: true,
       points,
       journeyEvents,
+      workouts,
       intakeConfidence: summariseIntakeConfidence(points as any)
     }
   } catch (error: any) {

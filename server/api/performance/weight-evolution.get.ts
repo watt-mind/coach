@@ -1,8 +1,16 @@
-import { defineEventHandler, getQuery, createError } from 'h3'
+import { shiftCalendarMonth } from '../../../shared/calendar-month'
+import { LBS_TO_KG } from '../../utils/number'
+import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
-import { userRepository } from '../../utils/repositories/userRepository'
+import { prisma } from '../../utils/db'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
-import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import {
+  formatUserDate,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  getUserTimezone
+} from '../../utils/date'
+import { isLaterMeasurement } from '../../utils/recorded-measurements'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import { bodyMetricResolver, normalizeSourceKey } from '../../utils/services/bodyMetricResolver'
 
@@ -65,70 +73,84 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const months = parseInt(query.months as string) || 12
 
-  const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(user.id, {
-    weight: user.weight,
-    weightSourceMode: (user as any).weightSourceMode,
-    weightUnits: user.weightUnits
-  })
-
-  const timezone = await getUserTimezone(user.id)
+  const timezone = (user as any).timezone || (await getUserTimezone(user.id))
   const endDate = getUserLocalDate(timezone)
-  const startDate = getUserLocalDate(timezone)
+  const fullHistory = query.months === '3650' || query.months === '730' || query.months === 'ALL'
+  const startDate = shiftCalendarMonth(endDate, fullHistory ? -120 : -months)
 
-  if (query.months === '3650' || query.months === '730' || query.months === 'ALL') {
-    startDate.setUTCFullYear(startDate.getUTCFullYear() - 10)
-  } else {
-    startDate.setUTCMonth(startDate.getUTCMonth() - months)
-  }
-
-  // Body measurements carry the user's corrections and deletions, so they lead the history.
-  // Deleted ones are loaded too: they still shadow the Wellness row they came from.
-  const entries = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: 'weight',
-    includeDeleted: true,
-    orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }]
-  })
+  // Wellness entries hold a calendar day at UTC midnight; the others were measured at a time.
+  const entryDay = (entry: { recordedAt: Date; sourceRefType: string | null }) =>
+    entry.sourceRefType === 'wellness'
+      ? toDayKey(entry.recordedAt)
+      : formatUserDate(entry.recordedAt, timezone, 'yyyy-MM-dd')
+  const firstRecordedAt = new Date(
+    Math.min(startDate.getTime(), getStartOfLocalDateUTC(timezone, toDayKey(startDate)).getTime())
+  )
 
   // recordedAt is a timestamp: allow all of the local day, and anything recorded up to now.
   const latestRecordedAt = Math.max(endDate.getTime() + 24 * 60 * 60 * 1000 - 1, Date.now())
+
+  // Body measurements carry the user's corrections and deletions, so they lead the history.
+  // Deleted ones are loaded too: they still shadow the Wellness row they came from.
+  const [effectiveWeight, entries, wellnessHistory, measuredWellness] = await Promise.all([
+    bodyMetricResolver.resolveEffectiveWeight(user.id, {
+      weight: user.weight,
+      weightSourceMode: (user as any).weightSourceMode,
+      weightUnits: user.weightUnits
+    }),
+    bodyMeasurementRepository.listForUser(user.id, {
+      metricKey: 'weight',
+      startDate: firstRecordedAt,
+      endDate: new Date(latestRecordedAt),
+      includeDeleted: true,
+      orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }]
+    }),
+    wellnessRepository.getForUser(user.id, {
+      startDate,
+      endDate,
+      where: {
+        weight: {
+          gt: 0
+        }
+      },
+      select: {
+        id: true,
+        date: true,
+        weight: true
+      },
+      orderBy: {
+        date: 'asc'
+      }
+    }),
+    // Of any day: a corrected date may have moved the measurement out of the range.
+    prisma.bodyMeasurementEntry.findMany({
+      where: { userId: user.id, metricKey: 'weight', sourceRefType: 'wellness' },
+      select: { sourceRefId: true }
+    })
+  ])
+
   const isPreferred = (source: string) =>
     normalizeSourceKey(source) === effectiveWeight.preferredSource
 
-  // One entry per UTC day: the newest from the preferred source, otherwise the newest.
+  // One entry per day of the athlete: the newest from the preferred source, otherwise the newest.
   const entryByDay = new Map<string, (typeof entries)[number]>()
   for (const entry of entries) {
     if (entry.isDeleted || entry.isDuplicate || entry.value <= 0) continue
-    if (entry.recordedAt < startDate || entry.recordedAt.getTime() > latestRecordedAt) continue
-
-    const day = toDayKey(entry.recordedAt)
+    // A wellness day ahead of the athlete's today has not started for them.
+    const day = entryDay(entry)
+    if (day < toDayKey(startDate) || day > toDayKey(endDate)) continue
     const chosen = entryByDay.get(day)
-    if (!chosen || (!isPreferred(chosen.source) && isPreferred(entry.source))) {
+    const isBetter =
+      !chosen ||
+      (isPreferred(entry.source) === isPreferred(chosen.source)
+        ? isLaterMeasurement(entry, chosen, timezone)
+        : isPreferred(entry.source))
+    if (isBetter) {
       entryByDay.set(day, entry)
     }
   }
 
-  // Wellness only fills days without an entry
-  const wellnessHistory = await wellnessRepository.getForUser(user.id, {
-    startDate,
-    endDate,
-    where: {
-      weight: {
-        gt: 0
-      }
-    },
-    select: {
-      id: true,
-      date: true,
-      weight: true
-    },
-    orderBy: {
-      date: 'asc'
-    }
-  })
-
-  const measuredWellnessIds = new Set(
-    entries.filter((e) => e.sourceRefType === 'wellness').map((e) => e.sourceRefId)
-  )
+  const measuredWellnessIds = new Set(measuredWellness.map((e) => e.sourceRefId))
 
   // Format data points
   const data = [
@@ -171,14 +193,19 @@ export default defineEventHandler(async (event) => {
 
   const change = startingWeight && currentWeight ? currentWeight - startingWeight : 0
 
+  // The points stay in kilograms, which the chart converts; the summary is in the named unit.
+  const factor = user.weightUnits === 'Pounds' ? 1 / LBS_TO_KG : 1
+  const inUnit = (kg: number | null) =>
+    kg === null || factor === 1 ? kg : Math.round(kg * factor * 10) / 10
+
   return {
     data,
     summary: {
-      current: currentWeight,
-      starting: startingWeight,
-      min: minWeight,
-      max: maxWeight,
-      change: Math.round(change * 10) / 10,
+      current: inUnit(currentWeight),
+      starting: inUnit(startingWeight),
+      min: inUnit(minWeight),
+      max: inUnit(maxWeight),
+      change: Math.round(change * factor * 10) / 10,
       unit: user.weightUnits || 'kg'
     }
   }

@@ -710,7 +710,12 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
     pace: { value, units: 'm/s' }
   })
   const set = (reps: number, ...steps: any[]) => Array.from({ length: reps }, () => steps).flat()
-  const run = (steps: any[], parts: Array<[number, number]>, type = 'Ride') => {
+  const run = (
+    steps: any[],
+    parts: Array<[number, number]>,
+    type = 'Ride',
+    plannedSeconds?: number
+  ) => {
     const values = parts.flatMap(([seconds, value]) => Array<number>(seconds).fill(value))
     const stream = type === 'Run' ? 'velocity' : 'watts'
     const workout = {
@@ -721,7 +726,7 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
       deviceName: 'Garmin',
       streams: { time: values.map((_, index) => index), [stream]: values }
     }
-    const plan = { durationSec: values.length, structuredWorkout: { steps } }
+    const plan = { durationSec: plannedSeconds ?? values.length, structuredWorkout: { steps } }
     const refs = { ...REFS, ftp: 250 }
     return {
       work: buildDetectedIntervalCandidate(workout, plan, refs).intervals.filter(
@@ -861,6 +866,155 @@ describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)'
       expect(adherence.executionClassification).toBe('shortened')
     }
   )
+
+  const twelves = (reps: number, easy: number, type = 'Rest') => [
+    watts(900, 140, 'Warmup'),
+    ...set(reps, watts(720, 250), watts(360, easy, type)),
+    watts(900, 115, 'Cooldown')
+  ]
+  const lapsOf = (parts: Array<[number, number]>) => ({
+    id: 'laps',
+    type: 'Ride',
+    durationSec: parts.reduce((sum, [seconds]) => sum + seconds, 0),
+    rawJson: {
+      icu_intervals: parts.map(([seconds, value]) => ({
+        type: value >= 200 ? 'WORK' : 'RECOVERY',
+        moving_time: seconds,
+        average_watts: value
+      }))
+    }
+  })
+  const adherenceOf = (steps: any[], parts: Array<[number, number]>, laps: boolean) => {
+    const durationSec = steps.reduce((sum, { durationSeconds }) => sum + durationSeconds, 0)
+    if (!laps) return run(steps, parts, 'Ride', durationSec).adherence
+    return buildWorkoutAnalysisFactsV2({
+      workout: lapsOf(parts),
+      plannedWorkout: { durationSec, structuredWorkout: { steps } },
+      sportSettings: { ftp: 250 } as any
+    }).adherence
+  }
+
+  it.each([
+    ['Run', 2.6, 2.9],
+    ['Ride', 4.5, 11]
+  ])('sees the breaks of a heart rate plan on hills (%s, %d and %d m/s)', (type, up, down) => {
+    const beats = (durationSeconds: number, value: number, type: string) => ({
+      type,
+      durationSeconds,
+      heartRate: { value, units: 'bpm' }
+    })
+    const lap = (type: string, moving_time: number, average_heartrate: number, speed: number) => ({
+      type,
+      moving_time,
+      average_heartrate,
+      average_speed: speed
+    })
+    const steps = [
+      beats(900, 120, 'Warmup'),
+      ...set(4, beats(480, 165, 'Active'), beats(240, 125, 'Rest')),
+      beats(600, 115, 'Cooldown')
+    ]
+    const session = (breaks: number) => {
+      const icu_intervals = [
+        lap('RECOVERY', 900, 120, 3),
+        ...set(3, lap('WORK', 480, 165, up), lap('RECOVERY', 240, breaks, down)).slice(0, -1)
+      ]
+      const durationSec = icu_intervals.reduce((sum, { moving_time }) => sum + moving_time, 0)
+      return buildWorkoutAnalysisFactsV2({
+        workout: { id: 'hills', type, durationSec, rawJson: { icu_intervals } },
+        plannedWorkout: { durationSec: 4380, structuredWorkout: { steps } },
+        sportSettings: { lthr: 165, maxHr: 190, thresholdPace: 4 } as any
+      }).adherence.executionClassification
+    }
+    expect(session(125)).toBe('shortened')
+    // No break in the effort, only in the speed
+    expect(session(163)).toBe('unstructured_substitution')
+  })
+
+  describe.each([false, true])('with laps from the provider: %s', (laps) => {
+    it('scores only the hard part of a repeat with a long easy part (CW-1363)', () => {
+      const ridden: Array<[number, number]> = [
+        [900, 140],
+        ...set(3, [720, 250], [360, 125]),
+        [900, 115]
+      ]
+      expect(adherenceOf(twelves(3, 140, 'Active'), ridden, laps)).toMatchObject({
+        workIntervalHitRate: 100,
+        executionClassification: 'as_prescribed'
+      })
+    })
+
+    it.each([
+      ['after three of four', 4, [250, 250, 250], 75],
+      ['after two of six', 6, [250, 250], 33.3],
+      ['after a weak third of four', 4, [250, 250, 215], 50]
+    ] as Array<[string, number, number[], number]>)(
+      'calls a set stopped %s shortened (CW-1364)',
+      (_name, reps, done, workIntervalHitRate) => {
+        const ridden = done.flatMap((value): Array<[number, number]> => [
+          [360, 125],
+          [720, value]
+        ])
+        expect(
+          adherenceOf(twelves(reps, 125), [[900, 140], ...ridden.slice(1)], laps)
+        ).toMatchObject({
+          workIntervalHitRate,
+          structureMatched: true,
+          executionClassification: 'shortened'
+        })
+      }
+    )
+
+    it.each([6, 7, 8, 9])('calls ten short intervals stopped after %i shortened', (done) => {
+      const minutes = (reps: number) => set(reps, watts(60, 300), watts(60, 125, 'Rest'))
+      const steps = [watts(900, 140, 'Warmup'), ...minutes(10), watts(600, 115, 'Cooldown')]
+      const ridden = set(done, [60, 300], [60, 125]).slice(0, -1)
+      expect(adherenceOf(steps, [[900, 140], ...ridden], laps)).toMatchObject({
+        workIntervalHitRate: done * 10,
+        executionClassification: 'shortened'
+      })
+    })
+
+    it('calls a set that ends in or after the last interval shortened', () => {
+      for (const last of [660, 720]) {
+        const ridden = [[900, 140], ...set(3, [720, 250], [360, 125]), [last, 250]] as Array<
+          [number, number]
+        >
+        expect(adherenceOf(twelves(4, 125), ridden, laps)).toMatchObject({
+          workIntervalHitRate: 100,
+          executionClassification: 'shortened'
+        })
+      }
+    })
+
+    it('keeps the label of a shorter session that was a different one', () => {
+      for (const ridden of [
+        [
+          [900, 140],
+          [720, 320],
+          [360, 125],
+          [720, 320]
+        ],
+        [[900, 140], ...set(8, [60, 330], [120, 125])],
+        // One long effort, two long ones, and three short ones at the planned power
+        [
+          [900, 140],
+          [2160, 250]
+        ],
+        [
+          [900, 140],
+          [1500, 250],
+          [360, 125],
+          [1200, 250]
+        ],
+        [[900, 140], ...set(3, [180, 255], [180, 125])]
+      ] as Array<Array<[number, number]>>) {
+        expect(adherenceOf(twelves(4, 125), ridden, laps).executionClassification).toBe(
+          'unstructured_substitution'
+        )
+      }
+    })
+  })
 
   it('counts a recovery spent in a pause by the time that passed', () => {
     const parts: Array<[number, number]> = [

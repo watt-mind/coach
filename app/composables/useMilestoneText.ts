@@ -13,7 +13,7 @@ const clock = (seconds: number) => {
 /** The calendar API writes these titles in English and with raw codes such as `POWER_5S`. */
 export function useMilestoneText() {
   const { t } = useTranslate('activities')
-  const { elevationValue, elevationUnit } = useDistanceUnits()
+  const { units, elevationValue, elevationUnit } = useDistanceUnits()
 
   const RUN_DISTANCES: Record<string, string> = { '1MI': '1 mi' }
 
@@ -38,7 +38,13 @@ export function useMilestoneText() {
     if (milestone.source === 'pb') {
       const record = parseSportRecordType(metric)
       if (record) {
-        const suffix = { CYCLE: '', RUN: '_run', OTHER: '_other' }[record.sport]
+        const suffix = {
+          CYCLE: '',
+          RUN: '_run',
+          WHEELCHAIR: '_wheelchair',
+          HANDCYCLE: '_handcycle',
+          OTHER: '_other'
+        }[record.sport]
         if (record.baseType === 'ELEVATION_GAIN') return t.value(`milestone_climb${suffix}`)
         const duration = powerDuration(record.baseType.slice(6))
         return t.value(`milestone_power${suffix}`, { duration })
@@ -65,7 +71,7 @@ export function useMilestoneText() {
     const metric = milestone.metric || ''
     if (parseSportRecordType(metric)?.baseType === 'ELEVATION_GAIN')
       return `${formatNumber(elevationValue(value))} ${elevationUnit.value}`
-    if (metric === 'THRESHOLD_PACE') return `${clock(value)} /km`
+    if (metric === 'THRESHOLD_PACE') return formatPace(value, units.value)
     if (metric.includes('HR')) return `${Math.round(value)} bpm`
     if (metric === 'FTP') return `${Math.round(value)} W`
     const unit = (milestone.unit || '').trim()

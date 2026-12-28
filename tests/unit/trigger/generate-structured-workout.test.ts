@@ -9,6 +9,7 @@ import {
 import { normalizeTargetFormatPolicy } from '../../../server/utils/workout-target-format-policy'
 import { WorkoutConverter } from '../../../server/utils/workout-converter'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../server/utils/canonical-planned-workout-write'
+import { computeStructuredWorkoutMetrics } from '../../../server/utils/structured-workout-persistence'
 import { prisma } from '../../../server/utils/db'
 import { runGenerateStructuredWorkout } from '../../../trigger/generate-structured-workout'
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
@@ -40,7 +41,10 @@ vi.mock('../../../server/utils/db', () => ({
       updateMany: mocks.releaseUsage,
       count: mocks.countReleased
     },
+    calendarNote: { findMany: async () => [] },
     workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
+    strengthExerciseLibraryItem: { findMany: async () => [] },
+    workoutSet: { findMany: async () => [] },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
         id: 'template-1',
@@ -57,6 +61,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn(async () => null) },
     goal: { findMany: vi.fn(async () => []) },
     integration: { findFirst: vi.fn(async () => ({ settings: {} })) },
+    trainingAvailability: { findFirst: vi.fn(async () => null) },
     plannedWorkout: {
       create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })),
       findUnique: mocks.findPlanned,
@@ -514,6 +519,50 @@ describe('publishing a generated structure to Intervals.icu', () => {
     user: { ftp: null }
   }
 
+  it('saves the duration of the steps, with the recovery after the last interval', async () => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis.mockReset().mockImplementation(async () => {
+      const power = { value: 0.5, units: '%' }
+      return {
+        coachInstructions: 'Stay smooth.',
+        steps: [
+          { type: 'Warmup', name: 'Warm up', durationSeconds: 600, power },
+          {
+            type: 'Active',
+            name: 'Set',
+            reps: 5,
+            steps: [
+              { type: 'Active', name: 'On', durationSeconds: 180, power: { value: 1, units: '%' } },
+              { type: 'Rest', name: 'Off', durationSeconds: 180, power }
+            ]
+          },
+          { type: 'Cooldown', name: 'Cool down', durationSeconds: 600, power }
+        ]
+      }
+    })
+    mocks.findPlanned.mockResolvedValue({ ...planned, durationSec: 47 * 60 })
+    vi.mocked(writeCanonicalPlannedWorkoutStructure)
+      .mockClear()
+      .mockResolvedValueOnce({ stale: true } as any)
+
+    await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    // Without a preserved duration, the write takes the 50 minutes of the steps.
+    expect(written.preservePlannedDuration).toBeNull()
+    expect(
+      computeStructuredWorkoutMetrics(written.structure, {
+        refs: written.refs!,
+        fallbackOrder: written.fallbackOrder!,
+        workoutType: 'Ride'
+      }).durationSec
+    ).toBe(50 * 60)
+  })
+
   it('gives back the unit of a run that an edit superseded meanwhile', async () => {
     mocks.releaseUsage.mockReset()
     mocks.sync.mockReset()
@@ -644,6 +693,45 @@ describe('generate structured workout FTP handling', () => {
   const returns = (structure: unknown) =>
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
 
+  it.each([
+    ['Plank', 'duration', '60', 5, 450, 5],
+    ['Sled push', 'distance_meters', '100', 4, 627, 7]
+  ] as const)(
+    'saves the validated totals for %s',
+    async (name, prescriptionMode, value, sets, durationSec, tss) => {
+      const template = {
+        id: 'template-1',
+        userId: 'user-1',
+        type: 'WeightTraining',
+        title: name,
+        durationSec,
+        structuredWorkout: null,
+        user: { ftp: null }
+      }
+      vi.mocked(prisma.workoutTemplate.findUnique)
+        .mockResolvedValueOnce(template as any)
+        .mockResolvedValueOnce(template as any)
+      returns({
+        blocks: [
+          {
+            type: 'single_exercise',
+            title: 'Work',
+            steps: [
+              {
+                name,
+                prescriptionMode,
+                loadMode: 'none',
+                defaultRest: sets === 5 ? '30s' : '',
+                setRows: Array.from({ length: sets }, () => ({ value }))
+              }
+            ]
+          }
+        ]
+      })
+      await run()
+      expect(saved()).toMatchObject({ durationSec, tss })
+    }
+  )
   it('keeps a load that was set by hand on a library template', async () => {
     const template = {
       id: 'template-1',
@@ -665,6 +753,35 @@ describe('generate structured workout FTP handling', () => {
     expect(saved().tss).toBe(80)
     expect(saved().structuredWorkout.isLoadHandSet).toBe(true)
     expect(saved().workIntensity).toBeCloseTo(0.6, 1)
+  })
+
+  it.each([
+    ['steps', { structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 900 }] } }],
+    ['duration', { durationSec: 5400 }]
+  ])('keeps the %s edited on a template while the AI worked', async (_name, edit) => {
+    const template = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      title: 'Endurance ride',
+      durationSec: 1800,
+      structuredWorkout: null,
+      user: { ftp: null }
+    }
+    vi.mocked(prisma.workoutTemplate.findUnique)
+      .mockResolvedValueOnce(template as any)
+      .mockResolvedValueOnce({ ...template, ...edit } as any)
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: false, stale: true })
+    expect(mocks.templateUpdate).not.toHaveBeenCalled()
+  })
+
+  it('keeps an edit saved between the check and the write', async () => {
+    mocks.templateUpdate.mockRejectedValue(Object.assign(new Error('gone'), { code: 'P2025' }))
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: false, stale: true })
   })
 
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {
@@ -807,7 +924,9 @@ describe('generate structured workout corrective retry', () => {
 
 describe('ad-hoc workout FTP handling', () => {
   beforeEach(() => {
-    mocks.generateStructuredAnalysis.mockReset().mockResolvedValue({ durationMinutes: 30 })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockResolvedValue({ type: 'Ride', durationMinutes: 30 })
     mocks.sportSettings.mockReset().mockResolvedValue({ ftp: null, powerZones })
   })
 

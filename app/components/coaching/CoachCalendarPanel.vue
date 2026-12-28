@@ -56,7 +56,7 @@
       <UAlert
         color="error"
         :title="t('calendar_lane_failed_title')"
-        :description="error.message || t('calendar_lane_failed_desc')"
+        :description="serverError(error) || t('calendar_lane_failed_desc')"
       />
     </div>
 
@@ -139,7 +139,15 @@
   const emit = defineEmits<{
     'select-athlete': [athleteId: string | null]
     scheduleTemplate: [payload: { athleteId: string; template: any; date: Date }]
-    movePlannedWorkout: [payload: { athleteId: string; workoutId: string; date: Date }]
+    movePlannedWorkout: [
+      payload: {
+        athleteId: string
+        workoutId: string
+        date: Date
+        sourceDate?: string
+        isNote?: boolean
+      }
+    ]
     duplicatePlannedWorkout: [
       payload: {
         sourceAthleteId: string
@@ -153,21 +161,23 @@
   }>()
 
   const { formatDateUTC, getUserLocalDate } = useFormat()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { t } = useTranslate('coaching')
+  const { serverError } = useServerMessage()
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
     base: 'min-h-11 rounded-lg bg-transparent ps-0 pe-8 text-base font-semibold text-highlighted shadow-none ring-0',
     content: 'min-w-[20rem]'
   }
 
-  function formatDay(date: Date) {
-    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-  }
-
   const currentLabel = computed(() =>
     props.viewMode === 'week-board'
-      ? `${formatDay(props.currentDate)} - ${formatDay(addDays(props.currentDate, 6))}`
+      ? formatLocalizedDateRange(props.currentDate, addDays(props.currentDate, 6), {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
       : formatLocalizedDate(props.currentDate, {
           month: 'long',
           year: 'numeric',
@@ -203,7 +213,10 @@
       isCurrentMonth,
       isToday: key === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'),
       activities: getActivitiesForDate(date),
-      readinessScore: props.data?.wellnessByDate?.[key]?.recoveryScore ?? null,
+      readinessScore:
+        props.data?.daySummaries?.[key]?.readinessScore ??
+        props.data?.wellnessByDate?.[key]?.recoveryScore ??
+        null,
       daySummary: props.data?.daySummaries?.[key] ?? null
     }
   }
@@ -266,7 +279,9 @@
         emit('movePlannedWorkout', {
           athleteId: props.athlete.id,
           workoutId: parsed.workoutId,
-          date
+          date,
+          sourceDate: parsed.date,
+          isNote: parsed.isNote
         })
         return
       }

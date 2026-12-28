@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Scatter } from 'vue-chartjs'
@@ -67,7 +68,7 @@
 
     try {
       const data = await $fetch<any, string & {}>('/api/scores/readiness-correlation', {
-        query: { days: props.days || 30, tags: props.tags?.join(',') }
+        query: { days: props.days || 30, tags: joinTagQuery(props.tags) }
       })
       correlationData.value = data
     } catch (e: any) {

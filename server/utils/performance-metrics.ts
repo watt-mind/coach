@@ -7,12 +7,20 @@
  * 3. Cadence/Power Profiling (Quadrants)
  */
 
-import type { Interval } from './interval-detection'
+import { averageByTime, halfTimeIndex, sampleClock, type Interval } from './interval-detection'
 
 interface WPrimeBalanceResult {
-  wPrimeBalance: number[]
+  /** Null while the power meter was off. */
+  wPrimeBalance: (number | null)[]
   minWPrimeBalance: number
+  /** The full reserve that the balance starts from, in joules. */
+  capacity: number
+  /** The most that was used of it at once, in joules. */
+  maxDepletion: number
 }
+
+/** Used when neither the workout nor the sport settings say more. */
+export const DEFAULT_W_PRIME = 20000
 
 interface EfficiencyFactorResult {
   efStream: number[]
@@ -52,6 +60,15 @@ interface StabilityMetrics {
   }>
 }
 
+/** Seconds per sample and pauses, or one second per sample without a matching time stream. */
+function clockFor(timeStream: number[] | undefined, length: number) {
+  return timeStream?.length === length
+    ? sampleClock(timeStream)
+    : { seconds: Array<number>(length).fill(1), pauses: Array<number>(length).fill(0) }
+}
+
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+
 /**
  * Calculate Fatigue Sensitivity (Late-Workout Fade)
  * Compares Efficiency Factor (Power/HR) in the first 20% vs last 20%
@@ -61,26 +78,36 @@ export function calculateFatigueSensitivity(
   hrStream: number[],
   timeStream: number[]
 ): FatigueSensitivityResult | null {
-  if (powerStream.length !== hrStream.length || powerStream.length < 600) return null
+  if (powerStream.length !== hrStream.length) return null
+
+  const { seconds } = clockFor(timeStream, powerStream.length)
+  if (sum(seconds) < 600) return null
 
   const efValues: number[] = []
+  const efSeconds: number[] = []
   for (let i = 0; i < powerStream.length; i++) {
     const power = powerStream[i]!
     const hr = hrStream[i]!
     if (hr > 40 && power > 10) {
       efValues.push(power / hr)
+      efSeconds.push(seconds[i]!)
     }
   }
 
-  if (efValues.length < 100) return null
+  const validSeconds = sum(efSeconds)
+  if (validSeconds < 100) return null
 
-  const chunk = Math.floor(efValues.length * 0.2)
-  const firstPart = efValues.slice(0, chunk)
-  const lastPart = efValues.slice(-chunk)
-
-  const avg = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length
-  const firstPartAvg = avg(firstPart)
-  const lastPartAvg = avg(lastPart)
+  const averageOfFirst = (values: number[], weights: number[]) => {
+    let left = validSeconds * 0.2
+    const shares = weights.map((weight) => {
+      const share = Math.min(weight, left)
+      left -= share
+      return share
+    })
+    return averageByTime(values, shares) ?? 0
+  }
+  const firstPartAvg = averageOfFirst(efValues, efSeconds)
+  const lastPartAvg = averageOfFirst([...efValues].reverse(), [...efSeconds].reverse())
 
   const decay = firstPartAvg > 0 ? ((firstPartAvg - lastPartAvg) / firstPartAvg) * 100 : 0
 
@@ -162,44 +189,47 @@ export function calculateStabilityMetrics(
  * Calculate W' Balance (Anaerobic Battery)
  *
  * Tracks the depletion and replenishment of anaerobic work capacity.
- * Based on the Skiba (2012) model.
+ * Based on the Skiba (2012) model. A pause in the recording counts as rest, like in the power curve.
+ * Null power means that the meter was off: nobody knows the balance then, so it goes on afterwards
+ * from the last known one.
  */
 export function calculateWPrimeBalance(
-  powerStream: number[],
+  powerStream: (number | null)[],
   timeStream: number[],
   ftp: number,
-  wPrime: number = 20000 // Default 20kJ if unknown
+  wPrime: number = DEFAULT_W_PRIME
 ): WPrimeBalanceResult {
-  const wPrimeBalance: number[] = []
+  const wPrimeBalance: (number | null)[] = []
   let currentWPrime = wPrime
   let minWPrimeBalance = wPrime
 
+  const { seconds, pauses } = clockFor(timeStream, powerStream.length)
+
+  // Recovery: Exponential recharge (Skiba 2012 model)
+  // W'bal = W' - (W' - W'bal_prev) * e^(-t/tau)
+  // tau = 546 * e^(-0.01 * (CP - Power)) + 316
+  const recharge = (power: number, duration: number) => {
+    const tau = 546 * Math.exp(-0.01 * Math.max(0, ftp - power)) + 316
+    currentWPrime = wPrime - (wPrime - currentWPrime) * Math.exp(-duration / tau)
+  }
+
   // Iterate through each data point
   for (let i = 0; i < powerStream.length; i++) {
-    const power = powerStream[i]!
-    // Default to 1 second interval if time stream is irregular or missing
-    const dt = i > 0 ? timeStream[i]! - timeStream[i - 1]! : 1
-
-    // Ensure positive time delta
-    const interval = Math.max(0.1, dt)
+    const power = powerStream[i] ?? null
+    // The first sample has no time before it
+    const interval = i > 0 ? seconds[i]! : 1
+    if (pauses[i]! > 0) recharge(0, pauses[i]!)
+    if (power === null) {
+      wPrimeBalance.push(null)
+      continue
+    }
 
     if (power > ftp) {
       // Depletion: Linear drain
       // W'bal = W'bal - (Power - CP) * t
-      const drain = (power - ftp) * interval
-      currentWPrime -= drain
+      currentWPrime -= (power - ftp) * interval
     } else {
-      // Recovery: Exponential recharge (Skiba 2012 model)
-      // W'bal = W' - (W' - W'bal_prev) * e^(-t/tau)
-      // tau = 546 * e^(-0.01 * (CP - Power)) + 316
-
-      const diff = ftp - power
-      // Avoid division by zero or extreme values in tau calculation
-      const safeDiff = Math.max(0, diff)
-
-      const tau = 546 * Math.exp(-0.01 * safeDiff) + 316
-
-      currentWPrime = wPrime - (wPrime - currentWPrime) * Math.exp(-interval / tau)
+      recharge(power, interval)
     }
 
     // Clamp to max W' (cannot recover more than full capacity)
@@ -212,7 +242,9 @@ export function calculateWPrimeBalance(
 
   return {
     wPrimeBalance,
-    minWPrimeBalance
+    minWPrimeBalance,
+    capacity: wPrime,
+    maxDepletion: wPrime - minWPrimeBalance
   }
 }
 
@@ -248,42 +280,38 @@ export function calculateEfficiencyFactorDecay(
     }
   }
 
-  // 2. Apply rolling average
-  // Assuming 1 sample per second roughly.
-  // For variable recording rates, this simple window might be slightly inaccurate but sufficient for trends.
-  const windowSize = windowSizeSeconds // samples
-
+  // 2. Apply rolling average over the seconds that were recorded
+  const { seconds } = clockFor(timeStream, rawEF.length)
+  const startOf = new Float64Array(rawEF.length + 1)
+  const efSums = new Float64Array(rawEF.length + 1)
+  const validSeconds = new Float64Array(rawEF.length + 1)
   for (let i = 0; i < rawEF.length; i++) {
-    let sum = 0
-    let count = 0
-
-    const start = Math.max(0, i - Math.floor(windowSize / 2))
-    const end = Math.min(rawEF.length, i + Math.floor(windowSize / 2))
-
-    for (let j = start; j < end; j++) {
-      if (rawEF[j]! > 0) {
-        sum += rawEF[j]!
-        count++
-      }
-    }
-
-    smoothedEF.push(count > 0 ? sum / count : 0)
+    const valid = rawEF[i]! > 0 ? seconds[i]! : 0
+    startOf[i + 1] = startOf[i]! + seconds[i]!
+    efSums[i + 1] = efSums[i]! + (valid && rawEF[i]! * valid)
+    validSeconds[i + 1] = validSeconds[i]! + valid
   }
 
-  // 3. Calculate Decay (First Half vs Second Half)
-  // We use the middle 80% of data to avoid warmup/cooldown artifacts if desired,
-  // but standard decoupling uses halves. Let's use first half vs second half excluding first 10 mins warmup if possible.
+  const half = windowSizeSeconds / 2
+  let start = 0
+  let end = 0
+  for (let i = 0; i < rawEF.length; i++) {
+    while (startOf[start]! < startOf[i]! - half) start++
+    while (end < rawEF.length && startOf[end]! < startOf[i]! + half) end++
+    const covered = validSeconds[end]! - validSeconds[start]!
+    smoothedEF.push(covered > 0 ? (efSums[end]! - efSums[start]!) / covered : 0)
+  }
 
-  // Standard implementation: Split entire smoothed array
-  const midpoint = Math.floor(smoothedEF.length / 2)
-  const firstHalf = smoothedEF.slice(0, midpoint).filter((v) => v > 0)
-  const secondHalf = smoothedEF.slice(midpoint).filter((v) => v > 0)
+  // 3. Calculate Decay (First Half vs Second Half of the recorded time)
+  const midpoint = halfTimeIndex(seconds)
+  const averageBetween = (from: number, to?: number) => {
+    const values = smoothedEF.slice(from, to)
+    const weights = seconds.slice(from, to).map((weight, i) => (values[i]! > 0 ? weight : 0))
+    return averageByTime(values, weights) ?? 0
+  }
 
-  const getAvg = (arr: number[]) =>
-    arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
-
-  const firstHalfAvg = getAvg(firstHalf)
-  const secondHalfAvg = getAvg(secondHalf)
+  const firstHalfAvg = averageBetween(0, midpoint)
+  const secondHalfAvg = averageBetween(midpoint)
 
   // Decay is percentage drop.
   // If EF drops, efficiency is worsening (higher HR for same Power).
@@ -310,10 +338,12 @@ export function calculateEfficiencyFactorDecay(
  * Calculate Quadrant Analysis (Cadence vs Power)
  */
 export function calculateQuadrantAnalysis(
-  powerStream: number[],
+  /** Null where the power meter was off. */
+  powerStream: (number | null)[],
   cadenceStream: number[],
   ftp: number,
-  targetCadence: number = 90
+  targetCadence: number = 90,
+  timeStream?: number[]
 ): QuadrantAnalysisResult | null {
   if (powerStream.length !== cadenceStream.length || powerStream.length === 0) {
     return null
@@ -332,9 +362,11 @@ export function calculateQuadrantAnalysis(
   }
 
   let totalValidSeconds = 0
+  const { seconds: covered } = clockFor(timeStream, powerStream.length)
 
   for (let i = 0; i < powerStream.length; i++) {
-    const power = powerStream[i]!
+    const power = powerStream[i]
+    if (power === null || power === undefined) continue
     const cadence = cadenceStream[i]!
 
     // Ignore zeros/coasting for quadrant distribution?
@@ -345,16 +377,16 @@ export function calculateQuadrantAnalysis(
 
     if (cadence < 10 && power < 10) continue // Coasting/Stopping
 
-    totalValidSeconds++
+    totalValidSeconds += covered[i]!
 
     if (power >= powerThreshold && cadence >= cadenceThreshold) {
-      seconds.q1++ // High Power, High Cadence (Sprint)
+      seconds.q1 += covered[i]! // High Power, High Cadence (Sprint)
     } else if (power >= powerThreshold && cadence < cadenceThreshold) {
-      seconds.q2++ // High Power, Low Cadence (Grind)
+      seconds.q2 += covered[i]! // High Power, Low Cadence (Grind)
     } else if (power < powerThreshold && cadence < cadenceThreshold) {
-      seconds.q3++ // Low Power, Low Cadence (Recovery/Endurance)
+      seconds.q3 += covered[i]! // Low Power, Low Cadence (Recovery/Endurance)
     } else {
-      seconds.q4++ // Low Power, High Cadence (Spinning)
+      seconds.q4 += covered[i]! // Low Power, High Cadence (Spinning)
     }
   }
 

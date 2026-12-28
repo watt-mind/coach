@@ -43,12 +43,14 @@
       <div v-if="numbers.length">
         <p v-if="!isFromToday" class="mb-1 text-sm text-muted">{{ latestLabel }}</p>
         <NuxtLink to="/fitness" class="group -mx-2 block rounded-lg px-2 py-1 hover:bg-muted">
-          <dl class="grid grid-cols-3 gap-3">
+          <dl class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-3">
             <div v-for="number in numbers" :key="number.label" class="min-w-0">
-              <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
-              <dd class="whitespace-nowrap text-xl font-semibold tabular-nums text-highlighted">
-                {{ number.value }}
-                <span class="text-sm font-normal text-muted">{{ number.unit }}</span>
+              <dt class="break-words text-sm text-muted">{{ number.label }}</dt>
+              <dd class="text-xl font-semibold tabular-nums text-highlighted">
+                <span class="whitespace-nowrap">
+                  {{ number.value }}
+                  <span class="text-sm font-normal text-muted">{{ number.unit }}</span>
+                </span>
                 <span v-if="number.usual" class="block text-sm font-normal text-muted">
                   {{ tFitness('today_usual', { value: number.usual }) }}
                 </span>
@@ -76,7 +78,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import FitnessRecoveryStatusModal from '~/components/fitness/FitnessRecoveryStatusModal.vue'
-  import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
+  import { minimumBaselineReadings } from '~/utils/recovery-baseline'
 
   const props = defineProps<{
     /** Whether a workout is still to come today. If not, the recovery is news, not advice. */
@@ -105,8 +107,7 @@
       deviations: settings.value?.stdDevMultiplier || 1
     }))
 
-  /** Yesterday's reading says nothing about today, so it is shown but not judged. */
-  const canJudge = computed(() => isFromToday.value && status.value !== null)
+  const canJudge = computed(() => status.value !== null)
 
   const verdict = computed(() => {
     if (!isFromToday.value) return t.value('today_ready_unknown')
@@ -124,7 +125,7 @@
     if (isFromToday.value && hrv.value && !usual.value) {
       return tFitness.value('today_not_enough', {
         count: hrvWindow.value.length,
-        min: MIN_BASELINE_READINGS
+        min: minimumBaselineReadings(baselineDays.value)
       })
     }
     return ''
@@ -181,6 +182,7 @@
   }
 
   onMounted(load)
+  watch(useTodayVersion(), () => void load())
   watch(
     () => integrationStore.syncingData,
     (syncing) => {

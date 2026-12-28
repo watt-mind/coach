@@ -4,6 +4,7 @@ import { prisma } from '../../../../../../server/utils/db'
 import { getServerSession } from '../../../../../../server/utils/session'
 import { sportSettingsRepository } from '../../../../../../server/utils/repositories/sportSettingsRepository'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../../server/utils/canonical-planned-workout-write'
+import { refreshStoredFuelingPlans } from '../../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { syncManualPlannedWorkoutStructureToIntervalsIfSynced } from '../../../../../../server/utils/planned-workout-manual-structure-edit'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -25,7 +26,8 @@ vi.mock('../../../../../../server/utils/db', () => ({
     plannedWorkout: {
       findUnique: vi.fn(),
       update: vi.fn()
-    }
+    },
+    integration: { count: vi.fn() }
   }
 }))
 
@@ -51,6 +53,10 @@ vi.mock(
 
 vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => ({
   writeCanonicalPlannedWorkoutStructure: vi.fn()
+}))
+
+vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
 }))
 
 vi.mock('../../../../../../server/utils/intervals-sync', () => ({
@@ -82,6 +88,91 @@ const strengthBlocksPayload = [
 ]
 
 describe('PATCH /api/workouts/planned/:id/structure', () => {
+  it('replaces the steps of an older structure with the saved exercises', async () => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'WeightTraining',
+      durationSec: 600,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: { steps: [{ type: 'Active', name: 'Mobility', durationSeconds: 600 }] },
+      user: { ftp: 250 }
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+      workout: { id: 'workout-1', date: new Date() }
+    } as any)
+    vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+      synced: false,
+      sync_status: 'LOCAL_ONLY'
+    })
+
+    await (
+      await getHandler()
+    )({ params: { id: 'workout-1' }, body: { blocks: strengthBlocksPayload } } as any)
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+    expect(written.structure.steps ?? []).toEqual([])
+    expect(written.structure.blocks).toHaveLength(1)
+  })
+
+  it.each([
+    ['exercises', { exercises: [{ name: 'Bench Press', sets: 3, reps: '8' }] }, ['Bench Press']],
+    ['blocks', { blocks: [] }, []]
+  ])('replaces the stored exercises with the sent %s', async (_name, body, names) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'WeightTraining',
+      durationSec: 600,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: {
+        blocks: strengthBlocksPayload,
+        exercises: [{ name: 'Back Squat', sets: 2, reps: '5' }]
+      },
+      user: { ftp: 250 }
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+      workout: { id: 'workout-1', date: new Date() }
+    } as any)
+    vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+      synced: false,
+      sync_status: 'LOCAL_ONLY'
+    })
+
+    await (
+      await getHandler()
+    )({ params: { id: 'workout-1' }, body } as any)
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+    expect(written.structure.exercises.map((exercise: any) => exercise.name)).toEqual(names)
+  })
+
+  it.each([
+    ['12345', 1, 'pending'],
+    ['12345', 0, 'local'],
+    ['adhoc-1', 1, 'local']
+  ])(
+    'tells whether Intervals.icu still has to get the edit (%s, %i)',
+    async (externalId, connections, syncStatus) => {
+      const date = new Date('2026-07-22')
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'workout-1', externalId, date }
+      } as any)
+      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+        synced: false,
+        sync_status: 'PENDING'
+      })
+      vi.mocked(prisma.integration.count).mockResolvedValue(connections)
+
+      const response = await (
+        await getHandler()
+      )({ params: { id: 'workout-1' }, body: { blocks: strengthBlocksPayload } } as any)
+
+      expect(response).toMatchObject({ success: true, syncStatus })
+      expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], expect.any(String))
+    }
+  )
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
@@ -129,6 +220,58 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
       synced: false
     } as any)
+  })
+
+  describe('the text editor', () => {
+    const opened = 'Bring water\n\n- 1h 60%'
+    const patchText = async (text: string, extra = {}, description = 'Bring water') => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Ride',
+        durationSec: 3600,
+        description,
+        syncStatus: 'LOCAL_ONLY',
+        structuredWorkout: {
+          steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.6, units: '%' } }],
+          messages: [{ timestamp: 2700, text: 'Push' }]
+        },
+        user: { ftp: 250 }
+      } as any)
+      return (await getHandler())({
+        params: { id: 'workout-1' },
+        body: { text, openedText: opened, ...extra }
+      } as any)
+    }
+    const written = () => vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+
+    it('saves nothing when a line that looks like an interval cannot be read', async () => {
+      await expect(patchText('- 10m 60%\n20m 90%\n- 5m 50%')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('could not be read: 2.')
+      })
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+    })
+
+    it('saves the edited description and moves the messages with the steps', async () => {
+      await patchText('Bring two bottles\n\n- 30m 60%')
+      expect(written().extra.description).toBe('Bring two bottles')
+      // A description saved meanwhile moves no revision, so the write checks the text itself.
+      expect(written().expectedDescription).toBe('Bring water')
+      expect(written().structure.messages).toEqual([{ timestamp: 1350, text: 'Push' }])
+    })
+
+    it('saves a changed description that names a duration', async () => {
+      const openedText = '60 min easy\n\n- 1h 60%'
+      await patchText('75 min easy\n\n- 1h 60%', { openedText }, '60 min easy')
+      expect(written().extra.description).toBe('75 min easy')
+    })
+
+    it('leaves the description alone for clients that do not send the opened text', async () => {
+      await patchText('- 30m 60%', { openedText: undefined })
+      expect(written().extra).not.toHaveProperty('description')
+      expect(written()).not.toHaveProperty('expectedDescription')
+    })
   })
 
   it('saves strength-only structure payloads without interval steps', async () => {
@@ -302,6 +445,17 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       expect(saved === undefined ? {} : { tss: saved }).toEqual(expected)
     })
 
+    it.each([
+      ['keeps a load changed elsewhere meanwhile', 65, { tss: 65 }],
+      ['calculates again what was calculated', 3, {}]
+    ])('%s when the athlete did not edit it', async (_name, tss, expected) => {
+      stored({ type: 'WeightTraining', tss, structuredWorkout: strength })
+      await patch({ blocks: strengthBlocksPayload, durationSec: 3600, tss: 40, tssEdited: false })
+
+      const { tss: saved } = written().extra as any
+      expect(saved === undefined ? {} : { tss: saved }).toEqual(expected)
+    })
+
     it('rejects a load that is no number', async () => {
       stored({ type: 'WeightTraining' })
       await expect(patch({ blocks: strengthBlocksPayload, tss: -5 })).rejects.toMatchObject({
@@ -309,6 +463,33 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       })
     })
   })
+
+  it.each([{ source: 'INTERVALS_IMPORT' }, { zoneTimes: [] }])(
+    'takes the time typed for a step of an import, also with a distance next to it (%j)',
+    async (origin) => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Run',
+        syncStatus: 'LOCAL_ONLY',
+        structuredWorkout: { ...origin, steps: [{ type: 'Active', duration: 600 }] },
+        user: { ftp: 250 }
+      } as any)
+      const handler = await getHandler()
+
+      await handler({
+        params: { id: 'workout-1' },
+        body: { text: '- 10m on the 2km loop' }
+      } as any)
+
+      const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0] as any
+      expect(written.structure.source).toBe('MANUAL_EDIT')
+      expect(written.structure.steps[0]).toMatchObject({
+        durationSeconds: 600,
+        prescribedBy: 'time'
+      })
+    }
+  )
 
   it('keeps the pace the athlete switched a run to under the strict default', async () => {
     const heartRate = { value: 0.8, units: 'LTHR' }

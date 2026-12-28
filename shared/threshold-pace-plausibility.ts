@@ -23,6 +23,12 @@ export function maxThresholdPaceMps(profile: PaceProfile) {
   return MAX_OTHER_MPS
 }
 
+/** For an entered pace, which is checked in every sport and also for being too slow. */
+export function isImpossibleThresholdPace(profile: PaceProfile) {
+  const pace = profile.thresholdPace
+  return !!pace && !(pace >= MIN_THRESHOLD_PACE_MPS && pace <= maxThresholdPaceMps(profile))
+}
+
 export function isImplausibleThresholdPace(profile: PaceProfile) {
   const pace = profile.thresholdPace
   if (!pace) return false

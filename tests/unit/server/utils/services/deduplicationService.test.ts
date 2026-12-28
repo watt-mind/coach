@@ -5,7 +5,9 @@ import {
   deduplicationService,
   MERGED_VALUE_FIELDS
 } from '../../../../../server/utils/services/deduplicationService'
+import * as linking from '../../../../../server/utils/planned-workout-linking'
 import { prisma } from '../../../../../server/utils/db'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { getUserTimezone } from '../../../../../server/utils/date'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -23,7 +25,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: {}
+  workoutRepository: { markAnalysisOutdated: vi.fn(), announceUpdate: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -68,6 +70,63 @@ describe('deduplicationService.areDuplicates', () => {
         workout('strava', type, time)
       )
     ).toBe(expected)
+  })
+
+  it.each([
+    ['two rides of clearly different distances back to back', '08:05:00', 2500, 'strava', false],
+    ['the same distance after a clock that is wrong', '08:05:00', 2060, 'strava', true],
+    ['a distance that differs during the first ride', '08:03:00', 2500, 'strava', true],
+    ['a missing distance', '08:05:00', null, 'strava', true],
+    ['an entry logged by hand', '08:05:00', 2500, 'manual', true]
+  ])('compares short rides: %s', (_name, time, distanceMeters, source, expected) => {
+    const first = {
+      id: 'a',
+      source: 'intervals',
+      externalId: 'a',
+      type: 'Ride',
+      durationSec: 240,
+      distanceMeters: 2000,
+      date: new Date('2026-05-03T08:00:00Z')
+    }
+    const second = {
+      ...first,
+      id: 'b',
+      source,
+      externalId: 'b',
+      distanceMeters,
+      date: new Date(`2026-05-03T${time}Z`)
+    }
+    expect(deduplicationService.areDuplicates(first, second)).toBe(expected)
+    expect(deduplicationService.areDuplicates(second, first)).toBe(expected)
+  })
+
+  it('leaves a copy hidden that would count as another activity now', () => {
+    const ride = (id: string, source: string, minute: number, distanceMeters: number) => ({
+      id,
+      source,
+      externalId: id,
+      type: 'Ride',
+      durationSec: 240,
+      distanceMeters,
+      date: new Date(Date.UTC(2026, 4, 3, 8, minute)),
+      isDuplicate: false,
+      duplicateOf: null as string | null
+    })
+    const hidden = (copy: ReturnType<typeof ride>) => ({
+      ...copy,
+      isDuplicate: true,
+      duplicateOf: 'shown'
+    })
+    const shown = ride('shown', 'intervals', 0, 2000)
+    const groups = deduplicationService.findDuplicateGroups([
+      shown,
+      hidden(ride('other', 'strava', 5, 2500)),
+      hidden(ride('other-copy', 'garmin', 5, 2500))
+    ])
+    for (const { bestWorkoutId, keepWinnerHidden, toShow } of groups) {
+      expect(bestWorkoutId === 'shown' || keepWinnerHidden).toBe(true)
+      expect(toShow ?? []).toEqual([])
+    }
   })
 
   describe('sessions of one FIT file', () => {
@@ -353,11 +412,298 @@ describe('deduplicationService with separate recordings of one source (CW-1181)'
   })
 })
 
+describe('deduplicationService with two visible workouts that have copies (CW-1389)', () => {
+  const hike = (id: string, source: string, second: number, extra = {}) => ({
+    id,
+    source,
+    externalId: id,
+    title: `Hike ${id}`,
+    type: 'Hike',
+    durationSec: 8000,
+    date: new Date(Date.UTC(2026, 4, 3, 8, 0, second)),
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const upload = hike('upload', 'fit_file', 0, { averageHr: 120 })
+  const garmin = hike('garmin', 'garmin', 4)
+  // Resembles the upload by its title, and the Garmin workout not at all
+  const copy = hike('copy', 'fit_file', 10, {
+    title: 'Hike upload',
+    type: 'Run',
+    durationSec: 7000,
+    isDuplicate: true,
+    duplicateOf: 'upload'
+  })
+  const merge = (rows: any[]) => {
+    const groups = deduplicationService.findDuplicateGroups(rows)
+    return rows.map((w) => {
+      const group = groups.find((g) => g.workouts.some(({ id }) => id === w.id))
+      const isHidden = Boolean(group?.toDelete.includes(w.id))
+      if (!group || (group.keepWinnerHidden && !isHidden)) return w
+      return { ...w, isDuplicate: isHidden, duplicateOf: isHidden ? group.bestWorkoutId : null }
+    })
+  }
+
+  it.each([
+    ['first', [copy, garmin, upload]],
+    ['last', [garmin, upload, copy]]
+  ])('merges them when a copy that resembles only one of them comes %s', (_name, rows) => {
+    expect(deduplicationService.areDuplicates(copy, upload)).toBe(true)
+    expect(deduplicationService.areDuplicates(copy, garmin)).toBe(false)
+
+    const merged = merge(rows)
+    expect(merged.filter((w) => !w.isDuplicate)).toHaveLength(1)
+    expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
+  })
+
+  it('leaves those from before a given date as they are', () => {
+    const rows = [copy, garmin, upload]
+    const find = (compareAgainSince: Date) =>
+      deduplicationService.findDuplicateGroups(rows, { compareAgainSince })
+    expect(find(new Date(Date.UTC(2026, 4, 1)))).toHaveLength(1)
+    expect(find(new Date(Date.UTC(2026, 4, 4)))).toEqual([])
+  })
+
+  it('comes to rest when the visible workouts and a copy each resemble only some others', () => {
+    const walk = (
+      id: string,
+      time: string,
+      durationSec: number,
+      sizes: number[],
+      extra: object
+    ) => ({
+      ...hike(id, id, 0),
+      type: 'Walk',
+      date: new Date(`2026-05-03T${time}Z`),
+      durationSec,
+      streams: [{ id }],
+      recording: { time: 3000, heartRate: sizes[0], power: sizes[1], track: sizes[2] },
+      ...extra
+    })
+    const rows = [
+      walk('wahoo', '09:00:04', 8029, [500, 3000, 3000], {
+        isDuplicate: true,
+        duplicateOf: 'strava'
+      }),
+      walk('intervals', '08:01:00', 7226, [0, 0, 0], { distanceMeters: 24087, averageWatts: 200 }),
+      walk('strava', '08:00:00', 8029, [3000, 0, 3000], { distanceMeters: 24087, calories: 300 })
+    ]
+    let merged = rows as any[]
+    for (let run = 0; run < 3; run++) merged = merge(merged)
+    expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
+  })
+
+  it('waits for the new links before it compares what a hidden winner brings together', () => {
+    // The athlete separated `other` from `loner`. `best`, a hidden copy of `main`, takes over `loner`.
+    const hidden = (id: string, duplicateOf: string, extra: object) =>
+      hike(id, 'fit_file', 0, { isDuplicate: true, duplicateOf, ...extra })
+    const rows = [
+      hidden('best', 'main', {
+        title: 'Hike loner',
+        type: 'Run',
+        durationSec: 7000,
+        averageHr: 120
+      }),
+      hidden('own', 'other', { title: 'Hike other', type: 'Swim', durationSec: 6000 }),
+      hike('loner', 'fit_file', 0, { type: 'Row', durationSec: 5500, separatedFromIds: ['other'] }),
+      hike('main', 'fit_file', 0, { averageHr: 120 }),
+      hike('other', 'garmin', 4)
+    ]
+    let merged = rows as any[]
+    for (let run = 0; run < 3; run++) merged = merge(merged)
+    const rootOf = (id: string): string => {
+      const { duplicateOf } = merged.find((w) => w.id === id)
+      return duplicateOf ? rootOf(duplicateOf) : id
+    }
+    expect(rootOf('loner')).not.toBe(rootOf('other'))
+  })
+
+  describe.each(['first', 'last'])(
+    'two separated workouts and several groups of one run (CW-1397), hidden winners %s',
+    (position) => {
+      const hidden = (id: string, duplicateOf: string, title: string, extra: object) =>
+        hike(id, 'fit_file', 0, { isDuplicate: true, duplicateOf, title, averageHr: 120, ...extra })
+      const main = hike('main', 'fit_file', 0, { averageHr: 120 })
+      const other = hike('other', 'garmin', 4)
+      const loner = hike('loner', 'fit_file', 0, {
+        type: 'Row',
+        durationSec: 5500,
+        separatedFromIds: ['other']
+      })
+      const best = hidden('best', 'main', 'Hike loner', { type: 'Run', durationSec: 7000 })
+      const rootsAfterMerges = (rows: any[]) => {
+        let merged = position === 'first' ? rows : [...rows].reverse()
+        for (let run = 0; run < 4; run++) merged = merge(merged)
+        const rootOf = (id: string): string => {
+          const { duplicateOf } = merged.find((w) => w.id === id)
+          return duplicateOf ? rootOf(duplicateOf) : id
+        }
+        return rootOf
+      }
+
+      it('are not joined when the visible workout changes', () => {
+        const rootOf = rootsAfterMerges([best, loner, main, other])
+        expect(rootOf('other')).toBe(rootOf('main'))
+        expect(rootOf('loner')).toBe('loner')
+      })
+
+      it('are not joined through two hidden winners and a third group', () => {
+        const swim = hike('swim', 'fit_file', 0, { type: 'Swim', durationSec: 4000 })
+        const second = hidden('second', 'other', 'Hike swim', {
+          type: 'Yoga',
+          durationSec: 5000
+        })
+        const rows = [best, second, { ...loner, separatedFromIds: ['swim'] }, swim, main, other]
+        const rootOf = rootsAfterMerges(rows)
+        expect(rootOf('other')).toBe(rootOf('main'))
+        expect(rootOf('loner')).not.toBe(rootOf('swim'))
+      })
+
+      it('are not joined when a link between them moves', () => {
+        const mid = hidden('mid', 'main', 'Hike other', {
+          type: 'Swim',
+          durationSec: 6000,
+          averageHr: null
+        })
+        const paddle = { ...main, type: 'Kayaking', durationSec: 3000 }
+        const rows = [{ ...best, duplicateOf: 'mid' }, loner, mid, paddle, other]
+        const rootOf = rootsAfterMerges(rows)
+        expect(rootOf('mid')).toBe('other')
+        expect(rootOf('loner')).not.toBe(rootOf('other'))
+      })
+    }
+  )
+
+  it('keeps visible workouts apart that do not overlap', () => {
+    // An hour apart, they could be one workout in a wrong time zone
+    const run = hike('run', 'whoop', 0, { type: 'Run', durationSec: 3600 })
+    const next = hike('next', 'wahoo', 3700, { type: 'Workout', durationSec: 3610, averageHr: 120 })
+    const own = hike('own', 'fit_file', 3700, {
+      title: 'Hike next',
+      type: 'WeightTraining',
+      durationSec: 3000,
+      isDuplicate: true,
+      duplicateOf: 'next'
+    })
+    expect(deduplicationService.areDuplicates(run, next)).toBe(true)
+    const visible = merge([own, next, run]).filter((w) => !w.isDuplicate)
+    expect(visible).toHaveLength(2)
+  })
+})
+
+describe('deduplicationService with entries logged by hand for different plans (CW-1441)', () => {
+  const row = (id: string, source: string, extra: object = {}) => ({
+    id,
+    source,
+    externalId: id,
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-12-20T12:00:00Z'),
+    durationSec: 1800,
+    isDuplicate: false,
+    duplicateOf: null,
+    plannedWorkoutId: null,
+    ...extra
+  })
+  const morning = row('morning', 'manual', { plannedWorkoutId: 'plan-1' })
+  const evening = row('evening', 'manual', { plannedWorkoutId: 'plan-2' })
+  const garmin = (extra: object = {}) => row('garmin', 'garmin', { averageHr: 140, ...extra })
+  const strava = row('strava', 'strava')
+  const groupsOf = (rows: any[]) =>
+    deduplicationService
+      .findDuplicateGroups(rows)
+      .map((group) => group.workouts.map((w) => w.id).sort())
+
+  it('keeps both, but still merges two entries for the same plan', () => {
+    expect(groupsOf([morning, evening])).toEqual([])
+    expect(groupsOf([morning, { ...evening, plannedWorkoutId: 'plan-1' }])).toHaveLength(1)
+  })
+
+  it.each([
+    ['recordings first', (rows: any[]) => rows],
+    ['entries first', (rows: any[]) => [...rows].reverse()]
+  ])('joins one of them with the copies from two services, %s', (_name, order) => {
+    const [group] = groupsOf(order([garmin(), strava, morning, evening]))
+    expect(group).toHaveLength(3)
+    expect(group).toEqual(expect.arrayContaining(['garmin', 'strava']))
+  })
+
+  it.each([
+    ['recordings first', (rows: any[]) => rows],
+    ['entries first', (rows: any[]) => [...rows].reverse()]
+  ])('keeps the other one after the first was merged, %s', (_name, order) => {
+    const merged = [
+      garmin({ plannedWorkoutId: 'plan-1' }),
+      { ...morning, isDuplicate: true, duplicateOf: 'garmin' },
+      evening
+    ]
+    expect(groupsOf(order(merged))).toEqual([])
+    // A copy from another service that arrives later
+    expect(groupsOf(order([...merged, strava]))).toEqual([['garmin', 'morning', 'strava']])
+  })
+
+  it('joins a recording with the entry for the plan it is linked to', () => {
+    expect(groupsOf([garmin({ plannedWorkoutId: 'plan-2' }), morning, evening])).toEqual([
+      ['evening', 'garmin']
+    ])
+  })
+
+  it('keeps two entries without a time apart, also when only one or none has a plan', () => {
+    const [walk, other] = [morning, evening].map((w) => ({ ...w, plannedWorkoutId: null }))
+    expect(groupsOf([morning, other])).toEqual([])
+    expect(groupsOf([walk, other])).toEqual([])
+    // A recording joins one of them only
+    expect(groupsOf([walk, other, garmin()])[0]).toHaveLength(2)
+  })
+
+  it('still merges two entries with nearly the same start', () => {
+    const [walk, other] = [morning, evening].map((w) => ({ ...w, plannedWorkoutId: null }))
+    const date = new Date('2026-12-20T12:05:00Z')
+    expect(groupsOf([walk, { ...other, date }])).toHaveLength(1)
+  })
+
+  it('leaves entries alone that the athlete merged', () => {
+    const hidden = { ...evening, isDuplicate: true, duplicateOf: 'morning' }
+    expect(groupsOf([morning, hidden])).toEqual([])
+    expect(groupsOf([garmin(), morning, hidden])).toEqual([['evening', 'garmin', 'morning']])
+  })
+})
+
+describe('a wheelchair session beside a walk', () => {
+  const session = (id: string, type: string, source: string, minute: number) => ({
+    id,
+    type,
+    source,
+    externalId: id,
+    title: id,
+    date: new Date(Date.UTC(2026, 4, 1, 8, minute)),
+    durationSec: 20 * 60
+  })
+  const wheelchair = session('Push', 'Wheelchair', 'garmin', 0)
+
+  it.each(['Walk', 'Run'])('is another activity when the %s starts after it', (type) => {
+    const next = session('Later', type, 'manual', 20)
+    expect(deduplicationService.areDuplicates(wheelchair, next)).toBe(false)
+  })
+
+  it('is the same one when both start together', () => {
+    const copy = session('Morning', 'Run', 'strava', 0)
+    expect(deduplicationService.areDuplicates(wheelchair, copy)).toBe(true)
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)
     expect(deduplicationService.areTypesSimilar('Ride', 'Cycling')).toBe(true)
     expect(deduplicationService.areTypesSimilar('EBikeRide', 'Зальный велоспорт')).toBe(true)
+  })
+
+  it('identifies a wheelchair session with the run or walk another service calls it', () => {
+    expect(deduplicationService.areTypesSimilar('Wheelchair', 'Run')).toBe(true)
+    expect(deduplicationService.areTypesSimilar('Walk', 'Wheelchair')).toBe(true)
+    expect(deduplicationService.areTypesSimilar('Wheelchair', 'Ride')).toBe(false)
   })
 
   it('identifies strength and gym variations as similar', () => {
@@ -422,7 +768,11 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       { tss: 54, tssEstimate: 54 },
       { tss: 50, tssEstimate: 50 },
       undefined
-    ]
+    ],
+    // An effort score that nobody can reach as a load (CW-1408)
+    ['an estimate', { tss: 54, tssEstimate: 54 }, { tss: 200, trimp: 200 }, undefined],
+    ['nothing', {}, { tss: 200, trimp: 200 }, undefined],
+    ['an effort score', { source: 'strava', tss: 200, trimp: 200 }, { tss: 61 }, 61]
   ])('replaces %s of the visible copy only by a better one', async (_, best, copy, expected) => {
     const { tx } = installTransactionDouble({
       liveWorkoutIds: ['garmin', 'strava'],
@@ -437,6 +787,7 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       .map(([args]: any) => args)
       .find(({ where }: any) => where.id === 'garmin')
     expect(update.data.tss).toBe(expected)
+    expect(update.data.trimp).toBeUndefined()
     // A copied estimate stays recognisable as one.
     expect(update.data.tssEstimate).toBe(expected === 50 ? 50 : undefined)
   })
@@ -465,14 +816,19 @@ describe('deduplicationService.findProposedLink', () => {
       where: {
         userId: 'user-1',
         date: new Date('2026-03-29T00:00:00Z'),
-        completed: false,
+        OR: [
+          { completed: false },
+          { completed: true, completedWorkouts: { none: { isDuplicate: false } } }
+        ],
         completionStatus: { not: 'SKIPPED' }
       },
       select: {
         id: true,
         title: true,
         type: true,
+        category: true,
         durationSec: true,
+        startTime: true,
         date: true,
         completed: true,
         completionStatus: true
@@ -535,6 +891,7 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
 
   const tx = {
     $queryRaw: vi.fn(async () => []),
+    planAdherence: prisma.planAdherence,
     plannedWorkout: {
       update: vi.fn(async () => ({})),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -563,6 +920,10 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
       updateMany: vi.fn(async () => ({ count: 0 })),
       findMany: vi.fn(async () => [] as any[]),
       deleteMany: vi.fn(async () => ({ count: 0 }))
+    },
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
     },
     workoutExercise: {
       // Zero either way, for the same cascade reason as the stream lookup.
@@ -594,9 +955,10 @@ function installTransactionDouble(options: {
 
   // `mergeDuplicateGroup` re-reads the duplicates just before the transaction;
   // rows deleted in the meantime are simply absent from the result.
-  vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+  // The links and manual edits are those of the group, so that read finds nothing newer.
+  vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where, select }: any) =>
     (where.id.in as string[])
-      .filter((id) => double.live.has(id) && !where.autoLinkDisabledAt)
+      .filter((id) => double.live.has(id) && !select.autoLinkDisabledAt)
       .map((id) => ({
         id,
         plannedWorkoutId: null,
@@ -671,7 +1033,35 @@ describe('deduplicationService.mergeDuplicateGroup energy', () => {
     await deduplicationService.mergeDuplicateGroup(group)
     return (workoutUpdate.mock.calls[0]![0] as any).data
   }
+  it('stores a Strava run cadence in steps when Garmin wins the merge', async () => {
+    const data = await merge(
+      { type: 'Run', source: 'garmin' },
+      { type: 'TrailRun', source: 'strava', averageCadence: 84, maxCadence: 97 }
+    )
+    expect(data).toMatchObject({ averageCadence: 168, maxCadence: 194 })
+  })
+
+  it('preserves cycling rpm and an existing Garmin reading', async () => {
+    const copy = { averageCadence: 84, maxCadence: 97 }
+    expect(await merge({}, copy)).toMatchObject(copy)
+    const data = await merge({ type: 'Run', averageCadence: 166 }, { type: 'Run', ...copy })
+    expect(data).not.toHaveProperty('averageCadence')
+    expect(data.maxCadence).toBe(194)
+  })
+
   const oldWhoop = { source: 'whoop', kilojoules: 2092, calories: null }
+
+  it.each([0, 45])('keeps a load of %i that the athlete entered on a copy', async (tss) => {
+    const copy = { tss, trainingLoad: tss, manuallyEditedFields: ['tss', 'trainingLoad'] }
+    expect(await merge({ tss: 80, trainingLoad: 80 }, copy)).toMatchObject(copy)
+  })
+
+  it('keeps a load of 0 that the athlete entered on a workout they created', async () => {
+    const winner = { source: 'manual', tss: 0, trainingLoad: null }
+    const data = await merge(winner, { tss: 80, trainingLoad: 80 })
+    expect(data).not.toHaveProperty('tss')
+    expect(data).not.toHaveProperty('trainingLoad')
+  })
 
   it('copies the calories of an old WHOOP workout, not its energy as mechanical work', async () => {
     const data = await merge({ source: 'intervals' }, oldWhoop)
@@ -723,6 +1113,43 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     return { tx, run: () => deduplicationService.mergeDuplicateGroup(group) }
   }
 
+  it.each([
+    ['power', {}, { averageWatts: 200 }, 1],
+    ['a load', {}, { tss: 80 }, 1],
+    ['a value that a sync emptied', {}, { averageHr: 150, isDuplicate: true, duplicateOf: 'a' }, 0],
+    ['a device name', { averageHr: 150 }, { deviceName: 'Edge' }, 0]
+  ])('the analysis is outdated when a copy brings %s', async (_name, winner, copy, count) => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge(winner, { averageHr: null, ...copy })
+    await run()
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
+  })
+
+  it('the analysis is outdated when a copy brings the recording', async () => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge({ averageHr: 150 }, {}, true)
+    await run()
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith(
+      'a',
+      undefined,
+      expect.anything()
+    )
+  })
+
+  it.each([
+    ['a new copy', {}, 1],
+    ['a copy that was merged before', { isDuplicate: true, duplicateOf: 'a' }, 0]
+  ])('goes when an estimate gives way to the load of %s: %#', async (_name, copy, count) => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge(
+      { averageHr: 150, tss: 36, tssEstimate: 36 },
+      { tss: 70, trainingLoad: null, ...copy }
+    )
+    await run()
+    expect(discarded()).toHaveLength(count)
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
+  })
+
   it('goes when a copy brings power, but not again for the same data', async () => {
     const { run } = await merge({}, { averageWatts: 200 })
     await run()
@@ -743,6 +1170,12 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     expect(discarded()).toEqual([])
   })
 
+  it('goes when a copy brings the exercises', async () => {
+    const { run } = await merge({ averageHr: 150 }, { exercises: [{ id: 'squat' }] })
+    await run()
+    expect(discarded()).toEqual([[{ where: { workoutId: 'a' } }]])
+  })
+
   it.each([
     ['goes when the workout gets its first streams', null, 1],
     ['stays when it had streams', { id: 'own' }, 0]
@@ -755,20 +1188,27 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
 })
 
 describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidden', () => {
-  const run = async (planOfCopy: string | null, linkedVisible: number) => {
+  const run = async (planOfCopy: string | null, linkedVisible: number, manual = false) => {
     const { tx, workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
     const updateMany = vi.fn(async (_args: any) => ({ count: linkedVisible }))
     Object.assign(tx.workout, { updateMany, count: vi.fn(async () => linkedVisible) })
     Object.assign(tx, { $queryRaw: vi.fn(async () => []) })
     tx.workout.findUnique.mockImplementation(async ({ where }) =>
       where.id === 'visible'
-        ? { isDuplicate: false, duplicateOf: null }
+        ? { isDuplicate: false, duplicateOf: null, manuallyEditedFields: ['title'] }
         : { isDuplicate: true, duplicateOf: 'visible' }
     )
     vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
       where.autoLinkDisabledAt
         ? []
-        : [{ id: 'copy', plannedWorkoutId: planOfCopy, streams: null }]) as any)
+        : [
+            {
+              id: 'copy',
+              plannedWorkoutId: planOfCopy,
+              manuallyEditedFields: manual ? ['plannedWorkoutId'] : [],
+              streams: null
+            }
+          ]) as any)
     const match = vi
       .spyOn(deduplicationService, 'findProposedLink')
       .mockResolvedValue({ id: 'matching' })
@@ -785,6 +1225,14 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
   it('completes no matching plan', async () => {
     const { tx } = await run(null, 0)
     expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('moves a manual plan choice through a hidden winner to the visible workout', async () => {
+    const { updateMany } = await run('plan', 1, true)
+    expect(updateMany.mock.calls[0]![0].data).toEqual({
+      plannedWorkoutId: 'plan',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
   })
 
   it('leaves the plan of a copy to the visible workout', async () => {
@@ -957,6 +1405,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     tx.personalBest.findMany.mockResolvedValue([{ type: 'POWER_20M', category: 'CYCLE' }])
     const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
 
+    const check = vi.spyOn(pbDetectionService, 'rebuildUnsupported').mockResolvedValue()
+
     await deduplicationService.mergeDuplicateGroup({
       ...buildGroup('best-1', 'whole-1'),
       wholeCopyIds: ['whole-1']
@@ -969,6 +1419,12 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
       where: expect.objectContaining({ workoutId: 'whole-1' })
     })
     expect(rebuild.mock.calls[0]![1]).toEqual(['POWER_20M'])
+    // Due in the same transaction, in case the process stops before the rebuild
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { personalBestsBackfilledAt: null } })
+    )
+    expect(check.mock.calls[0]![1]).toBe('best-1')
+    check.mockRestore()
     rebuild.mockRestore()
   })
 
@@ -1684,7 +2140,7 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
         externalId: '900',
         type: 'Other',
         // Garmin's own total can differ from the sum of the parts.
-        durationSec: 80 * 60,
+        durationSec: 55 * 60,
         rawJson: { isParent: true },
         ...extra
       })
@@ -1705,6 +2161,63 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
       expect(visible).toEqual(['parent', 'part-1'])
     })
 
+    describe('with a part that arrives later', () => {
+      const race = (extra = {}) => parent({ durationSec: 180 * 60, ...extra })
+      const legs = () => [
+        part(1, 'Swim', 0, 28, { tss: 20 }),
+        part(2, 'Ride', 31, 88),
+        part(3, 'Run', 121, 58)
+      ]
+
+      it.each([0, 1, 2])('keeps the whole until part %i is there', async (missing) => {
+        const all = legs()
+        const late = all[missing]!
+        const rows = [race({ tss: null }), ...all.filter((row) => row !== late)]
+        expect((await runUntilStable(rows)).visible).toEqual(['parent'])
+        // The whole does not take over the load of one part.
+        expect(rows[0]).toMatchObject({ tss: null })
+
+        const { visible } = await runUntilStable([...rows, late])
+        expect(visible).toEqual(['part-1', 'part-2', 'part-3'])
+      })
+
+      it('links all parts to the planned triathlon once the whole is hidden', async () => {
+        const linkLegs = vi.spyOn(linking, 'linkLegsToMultisportPlan').mockResolvedValue(null)
+        try {
+          vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+          const rows = [race(), ...legs()].map((row) => ({ ...row, plannedWorkoutId: null }))
+          await runUntilStable(rows)
+          expect(linkLegs).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ id: 'part-1', plannedWorkoutId: null })
+          )
+        } finally {
+          linkLegs.mockRestore()
+        }
+      })
+
+      it('hides copies of the parts too, and joins a visible copy of the whole', async () => {
+        const [swim, ride] = legs()
+        const swimCopy = { ...swim!, id: 'copy', source: 'strava', externalId: 's1', rawJson: {} }
+        const rows = [race(), swim!, ride!, swimCopy, whole({ durationSec: 180 * 60 })]
+        const { visible, runs } = await runUntilStable(rows)
+        expect(visible).toHaveLength(1)
+        expect(['parent', 'whole']).toContain(visible[0])
+        expect(runs).toBeLessThan(4)
+      })
+
+      it('shows the parts when a long pause leaves a gap between them', async () => {
+        const [swim, ride] = legs()
+        const rows = [race(), swim!, ride!, part(3, 'Run', 121 + 40, 58)]
+        expect((await runUntilStable(rows)).visible).toEqual(['part-1', 'part-2', 'part-3'])
+      })
+
+      it('leaves a whole alone that was hidden behind its first part before', async () => {
+        const [swim, ride] = legs()
+        const rows = [race({ isDuplicate: true, duplicateOf: 'part-1' }), swim!, ride!]
+        expect(await runUntilStable(rows)).toMatchObject({ runs: 0, visible: ['part-1', 'part-2'] })
+      })
+    })
+
     it('hides the whole of another provider too, and leaves other activities alone', async () => {
       const other = part(7, 'Run', 300, 30, { id: 'other', externalId: '777', rawJson: {} })
       const { visible } = await runUntilStable([whole(), parent(), ...parts(), other])
@@ -1712,7 +2225,7 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
     })
 
     it('hides a copy of the whole whose length fits Garmin, not the sum of the parts', async () => {
-      const copy = whole({ durationSec: 80 * 60 })
+      const copy = whole({ durationSec: 55 * 60 })
       const { visible } = await runUntilStable([copy, parent(), ...parts()])
       expect(visible).toEqual(['part-1', 'part-2', 'part-3'])
     })
@@ -2056,6 +2569,40 @@ describe('deduplicationService.mergeDuplicateGroup after an unlink', () => {
     })
   })
 
+  it('moves the manual plan marker together with other edits when a copy becomes primary', async () => {
+    const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    const donor = {
+      id: 'duplicate-1',
+      plannedWorkoutId: 'planned-1',
+      manuallyEditedFields: ['plannedWorkoutId', 'tss'],
+      tss: 65,
+      trainingLoad: 65,
+      streams: null
+    }
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where, select }: any) =>
+      where.autoLinkDisabledAt
+        ? []
+        : [
+            {
+              ...donor,
+              manuallyEditedFields: select.manuallyEditedFields
+                ? donor.manuallyEditedFields
+                : undefined
+            }
+          ]) as any)
+    const group = buildGroup('best-1', 'duplicate-1', donor)
+    Object.assign(group.workouts[0]!, { plannedWorkoutId: null, manuallyEditedFields: ['title'] })
+    await deduplicationService.mergeDuplicateGroup(group)
+    const [{ data }] = double.workoutUpdate.mock.calls[0] as any
+    expect(data.plannedWorkoutId).toBe('planned-1')
+    expect(data.manuallyEditedFields.sort()).toEqual([
+      'plannedWorkoutId',
+      'title',
+      'trainingLoad',
+      'tss'
+    ])
+  })
+
   it('keeps a manual link of a copy and lifts the unlink of the winner', async () => {
     const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
     vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
@@ -2145,10 +2692,12 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
   const runMerge = async (rows: Record<string, any>[]) => {
     const workoutUpdates: Array<{ where: any; data: any }> = []
     vi.mocked(prisma.workout.findMany)
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'dup-1', plannedWorkoutId: 'plan-1', streams: null }] as any)
       .mockResolvedValueOnce([] as any)
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
       fn({
+        $queryRaw: vi.fn(async () => []),
         workout: {
           update: vi.fn(async (args: any) => {
             workoutUpdates.push(args)
@@ -2164,7 +2713,8 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
           update: vi.fn()
         },
         workoutExercise: { count: vi.fn(async () => 0), updateMany: vi.fn() },
-        personalBest: { updateMany: vi.fn() }
+        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) },
+        planAdherence: prisma.planAdherence
       })
     )
     vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(undefined as any)
@@ -2306,4 +2856,391 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
     })
     expect(projectedResult.workoutUpdates[0]!.data.description).toBeUndefined()
   })
+})
+
+describe('deduplicationService with repeated uploads of one recording (CW-1373)', () => {
+  const upload = (id: string, heartRate: number, extra: object = {}) => ({
+    id,
+    source: 'fit_file',
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-01-01T10:00:00Z'),
+    durationSec: 3600,
+    distanceMeters: 10000,
+    isDuplicate: false,
+    duplicateOf: null,
+    recording: { heartRate, power: 0, track: 0, time: heartRate },
+    ...extra
+  })
+  const track = { recording: { heartRate: 3600, power: 0, track: 3600, time: 3600 } }
+
+  it('shows the one with the track, but not at the cost of the heart rate', () => {
+    const best = (rows: any[]) => deduplicationService.findDuplicateGroups(rows)[0]!.bestWorkoutId
+    const full = upload('full', 3600, { averageHr: 150, elevationGain: 100 })
+    expect(best([full, upload('track', 0, track)])).toBe('track')
+    const { recording } = track
+    expect(best([full, upload('track', 0, { recording: { ...recording, heartRate: 0 } })])).toBe(
+      'full'
+    )
+  })
+
+  it('shows the full recording and not a poor one with the track, in any order', () => {
+    const a = upload('a', 1, { averageHr: 150 })
+    const b = upload('b', 3600, { averageHr: 150 })
+    const c = upload('c', 1, { recording: { heartRate: 1, power: 0, track: 3600, time: 1 } })
+    for (const rows of [
+      [a, b, c],
+      [b, a, c],
+      [{ ...a, isDuplicate: true, duplicateOf: 'b' }, b, c]
+    ]) {
+      expect(deduplicationService.findDuplicateGroups(rows)[0]!.bestWorkoutId).toBe('b')
+    }
+  })
+
+  it('goes by the summary when it does not know the recordings', () => {
+    const [full, edited] = [
+      upload('full', 0, { averageHr: 150 }),
+      upload('edited', 0, { manuallyEditedFields: ['title'] })
+    ].map(({ recording, ...rest }) => rest)
+    const [group] = deduplicationService.findDuplicateGroups([full, edited])
+    expect(group!.bestWorkoutId).toBe('full')
+  })
+
+  it('does not hide visible uploads behind one that was merged into another workout', () => {
+    const garmin = {
+      ...upload('x', 0),
+      source: 'garmin',
+      date: new Date('2026-01-01T16:00:00Z'),
+      durationSec: 7200,
+      distanceMeters: 20000
+    }
+    const merged = upload('c', 3600, { isDuplicate: true, duplicateOf: 'x' })
+    const scored = { averageHr: 150 }
+    const groups = deduplicationService.findDuplicateGroups([
+      upload('a', 1, scored),
+      upload('b', 1, scored),
+      merged,
+      garmin
+    ])
+    expect(groups.map((g) => g.bestWorkoutId)).toEqual(['a'])
+  })
+
+  it('keeps a choice that the athlete made', () => {
+    const groups = deduplicationService.findDuplicateGroups([
+      upload('a', 1, { averageHr: 150 }),
+      upload('b', 3600, { isDuplicate: true, duplicateOf: 'a' }),
+      { ...upload('s', 0), source: 'strava', isDuplicate: true, duplicateOf: 'a' }
+    ])
+    expect(groups).toEqual([])
+  })
+})
+
+describe('deduplicationService with recordings of different sources (CW-1380)', () => {
+  const none = { heartRate: 0, power: 0, track: 0, time: 0 }
+  const full = { heartRate: 3600, power: 0, track: 3600, time: 3600 }
+  const copy = (id: string, source: string, recording: object, extra: object = {}) => ({
+    id,
+    source,
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-01-01T10:00:00Z'),
+    durationSec: 3600,
+    distanceMeters: 10000,
+    isDuplicate: false,
+    duplicateOf: null,
+    recording,
+    ...extra
+  })
+  const summary = { averageHr: 150, elevationGain: 100, calories: 500 }
+  const best = (...rows: any[]) =>
+    deduplicationService.findDuplicateGroups(rows).map((g) => g.bestWorkoutId)
+
+  it.each([
+    ['no track', { ...full, track: 0 }],
+    ['less than half of the samples', { ...full, heartRate: 1000, time: 1000 }],
+    ['an empty recording', { ...none }]
+  ])('prefers a fuller copy to one with %s', (_name, recording) => {
+    const first = copy('garmin', 'garmin', recording, summary)
+    expect(best(first, copy('strava', 'strava', full))).toEqual(['strava'])
+  })
+
+  it.each([
+    ['a few samples less', { ...full, heartRate: 3000, time: 3000 }, {}],
+    ['power that the copy lacks', { ...full, power: 3600, track: 0 }, {}],
+    ['a correction by the athlete', none, { manuallyEditedFields: ['title'] }]
+  ])('keeps the first one with %s', (_name, recording, extra) => {
+    const first = copy('garmin', 'garmin', { ...recording }, { ...summary, ...extra })
+    expect(best(first, copy('strava', 'strava', full))).toEqual(['garmin'])
+  })
+
+  it.each([
+    ['is entered by hand', { source: 'manual' }, {}],
+    ['stops earlier', { durationSec: 2400, distanceMeters: 6600 }, {}],
+    ['is shorter, without distances', { durationSec: 2400, distanceMeters: null }, {}],
+    ['comes after one with exercises', {}, { exercises: [{ id: 'e' }] }]
+  ])('keeps the first one if the copy %s', (_name, ofCopy, ofFirst) => {
+    const first = copy('first', 'garmin', { ...none }, { ...summary, ...ofFirst })
+    expect(best(first, copy('copy', 'strava', full, ofCopy))).toEqual(['first'])
+  })
+
+  it('does not prefer a record that ran on for days', () => {
+    const long = { durationSec: 100 * 3600, distanceMeters: 20000 }
+    const first = copy('first', 'garmin', { ...none }, { ...summary, durationSec: 60 * 3600 })
+    expect(best(first, copy('copy', 'strava', full, long))).not.toContain('copy')
+  })
+
+  it.each([
+    ['the one with the track', { ...full, heartRate: 3500, time: 3500 }, 'b'],
+    ['the fuller one', { ...full, heartRate: 100, time: 100 }, 'a']
+  ])('moves the fullest recording to a workout without one: %s', async (_name, sizeOfB, donor) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best', 'a', 'b'] })
+    tx.workoutStreamV2.findFirst.mockImplementation((async ({ where }: any) => ({
+      id: `stream-${where.workoutId}`
+    })) as any)
+    await deduplicationService.mergeDuplicateGroup({
+      workouts: [
+        copy('best', 'garmin', none, { plannedWorkoutId: 'plan' }),
+        copy('a', 'strava', { ...full, track: 0 }),
+        copy('b', 'strava', sizeOfB)
+      ],
+      bestWorkoutId: 'best',
+      toDelete: ['a', 'b']
+    })
+    expect(tx.workoutStreamV2.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: `stream-${donor}` }, data: { workoutId: 'best' } })
+    )
+  })
+
+  it('leaves a merge as it is, in both directions', () => {
+    const poor = copy('garmin', 'garmin', { ...none }, summary)
+    const fuller = copy('strava', 'strava', full)
+    const hidden = (w: any, duplicateOf: string) => ({ ...w, isDuplicate: true, duplicateOf })
+    expect(best(poor, hidden(fuller, 'garmin'))).toEqual([])
+    expect(best(hidden(poor, 'strava'), fuller)).toEqual([])
+  })
+})
+
+it('keeps separate legacy manual entries even with an imported copy', () => {
+  const ride = {
+    source: 'manual',
+    date: new Date('2026-01-02T12:00Z'),
+    type: 'Ride',
+    durationSec: 1800,
+    title: 'Morning commute',
+    id: 'a',
+    externalId: 'manual-123'
+  }
+  const other = {
+    ...ride,
+    id: 'b',
+    externalId: 'manual-456',
+    title: 'Evening spin',
+    durationSec: 3000
+  }
+  const recording = { ...ride, id: 'c', source: 'strava', externalId: '789' }
+  expect(deduplicationService.findDuplicateGroups([ride, other])).toEqual([])
+  expect(deduplicationService.findDuplicateGroups([ride, recording])).toHaveLength(1)
+  expect(
+    deduplicationService.findDuplicateGroups([ride, other, recording]).flatMap((g) => g.toDelete)
+  ).toHaveLength(1)
+})
+
+it('protects two date-only logs even if one completes a plan during sync', () => {
+  const log = {
+    source: 'manual',
+    date: new Date('2026-01-02T12:00Z'),
+    type: 'Ride',
+    durationSec: 1800,
+    title: 'Ride'
+  }
+  expect(
+    deduplicationService.findDuplicateGroups(
+      [
+        { ...log, id: 'a', plannedWorkoutId: 'p' },
+        { ...log, id: 'b' }
+      ],
+      { automatic: true }
+    )
+  ).toEqual([])
+})
+
+describe('manual saves and review', () => {
+  const first = {
+    source: 'manual',
+    id: 'a',
+    title: 'Lunch ride',
+    type: 'Ride',
+    date: new Date('2026-01-02T12:00Z'),
+    durationSec: 3600,
+    distanceMeters: 20000,
+    createdAt: new Date('2026-01-02T16:00Z')
+  }
+  const next = { ...first, id: 'b', createdAt: new Date('2026-01-02T16:02Z') }
+  const match = (a: any, b: any, automatic = true) =>
+    deduplicationService.findDuplicateGroups([a, b], { automatic })
+  it('matches a repeated save or the same plan during sync', () => {
+    expect(match(first, next)).toHaveLength(1)
+    expect(
+      match({ ...first, plannedWorkoutId: 'p' }, { ...next, title: 'Other', plannedWorkoutId: 'p' })
+    ).toHaveLength(1)
+    expect(DEDUPLICATE_WORKOUT_SELECT).toHaveProperty('createdAt', true)
+  })
+  it.each([
+    { title: 'Evening ride' },
+    { distanceMeters: 25000 },
+    { durationSec: 3000 },
+    { createdAt: new Date('2026-01-02T16:30Z') }
+  ])('only offers a different manual log for review %o', (change) => {
+    const other = { ...next, ...change }
+    expect(match(first, other)).toHaveLength(0)
+    expect(match(first, other, false)).toHaveLength(1)
+  })
+})
+
+it.each([
+  [null, 1800, 'Commute', 'short'],
+  [null, 3600, 'Commute', 'long'],
+  [null, 2700, 'Lunch ride', 'long'],
+  ['plan-short', 3600, 'Lunch ride', 'short']
+])(
+  'matches a recording by plan %s then duration %i then title %s',
+  (plannedWorkoutId, durationSec, title, winner) => {
+    const base = { type: 'Ride', date: new Date('2026-01-02T12:00Z'), source: 'manual' }
+    const short = {
+      ...base,
+      id: 'short',
+      title: 'Commute',
+      durationSec: 1800,
+      plannedWorkoutId: 'plan-short'
+    }
+    const long = {
+      ...base,
+      id: 'long',
+      title: 'Lunch ride',
+      durationSec: 3600,
+      plannedWorkoutId: 'plan-long'
+    }
+    const recording = { ...base, id: 'rec', source: 'strava', plannedWorkoutId, durationSec, title }
+    for (const logs of [
+      [short, long],
+      [long, short]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups([...logs, recording], {
+        automatic: true
+      })
+      expect(groups).toHaveLength(1)
+      expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual([winner, 'rec'].sort())
+    }
+  }
+)
+
+describe('assigning date-only logs to recordings', () => {
+  const ride = (
+    id: string,
+    title: string,
+    duration: number,
+    source = 'manual',
+    time = '12:00'
+  ) => ({
+    id,
+    externalId: id,
+    title,
+    type: 'Ride',
+    durationSec: duration * 60,
+    source,
+    date: new Date('2026-01-02T' + time + ':00Z')
+  })
+  const commute = ride('a', 'Commute', 30)
+  const lunch = ride('b', 'Lunch ride', 60)
+  it.each([
+    [
+      'strava and garmin',
+      ride('c', 'Commute', 46, 'strava'),
+      ride('d', 'Lunch ride', 60, 'garmin', '13:00')
+    ],
+    [
+      'two from strava',
+      ride('c', 'Commute', 30, 'strava', '12:05'),
+      ride('d', 'Lunch ride', 60, 'strava', '13:00')
+    ]
+  ])('pairs both sessions independently of input order for %s', (_, one, two) => {
+    for (const rows of [
+      [commute, lunch, one, two],
+      [two, one, lunch, commute]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups(rows, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'c'],
+        ['b', 'd']
+      ])
+    }
+  })
+  it('joins each log to its session when both sessions come from two sources', () => {
+    const rows = [
+      commute,
+      lunch,
+      ride('c', 'Commute', 30, 'strava'),
+      ride('d', 'Lunch ride', 60, 'strava', '13:00'),
+      ride('e', 'Commute', 30, 'garmin'),
+      ride('f', 'Lunch ride', 60, 'garmin', '13:00')
+    ]
+    for (const input of [rows, rows.toReversed()]) {
+      const groups = deduplicationService.findDuplicateGroups(input, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'c', 'e'],
+        ['b', 'd', 'f']
+      ])
+    }
+  })
+  it('gives no two logs a copy of the same session', () => {
+    const rows = [
+      commute,
+      ride('b', 'Commute', 33),
+      ride('c', 'Commute', 32, 'strava'),
+      ride('e', 'Commute', 32, 'garmin'),
+      ride('d', 'Commute', 35, 'strava', '13:00')
+    ]
+    for (const input of [rows, rows.toReversed()]) {
+      const groups = deduplicationService.findDuplicateGroups(input, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'd'],
+        ['b', 'c', 'e']
+      ])
+    }
+  })
+  it('prefers a matching title for close durations', () => {
+    const other = ride('b', 'Lunch ride', 31)
+    const recording = ride('c', 'Commute', 31, 'strava')
+    const groups = deduplicationService.findDuplicateGroups([recording, other, commute], {
+      automatic: true
+    })
+    expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['a', 'c'])
+  })
+})
+
+it('offers unmatched manual entries for explicit review and keeps the best recording match alone', () => {
+  const commute = {
+    id: 'a',
+    title: 'Commute',
+    type: 'Ride',
+    date: new Date('2026-01-02T12:00Z'),
+    source: 'manual',
+    durationSec: 1800
+  }
+  const lunch = { ...commute, id: 'b', title: 'Lunch ride', durationSec: 3600 }
+  const recording = { ...lunch, id: 'c', source: 'strava' }
+  const review = (rows: any[]) =>
+    deduplicationService.findDuplicateGroups(rows, { automatic: false })
+  expect(review([commute, lunch])).toMatchObject([{ uncertain: true }])
+  for (const rows of [
+    [recording, commute, lunch],
+    [commute, lunch, recording]
+  ]) {
+    const groups = review(rows)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['b', 'c'])
+    expect(groups[0]!.uncertain).toBeFalsy()
+  }
+  const repeat = { ...commute, id: 'again', plannedWorkoutId: 'p' }
+  expect(review([repeat, { ...repeat, id: 'copy' }])[0]!.uncertain).toBeFalsy()
 })

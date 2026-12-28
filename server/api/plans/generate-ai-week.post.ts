@@ -10,6 +10,7 @@ import { isPreviewOnlyPlan } from '../../utils/plans/draft-preview'
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
   const userId = user.id
+  const requestedAt = new Date().toISOString()
 
   const { blockId, weekId, instructions, anchorWorkoutIds, preview } = await readBody(event)
 
@@ -56,11 +57,27 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode === 429) {
       throw createError({
         statusCode: 429,
-        message: error.message || 'Quota exceeded for weekly plan generation.'
+        message: error.message || 'Quota exceeded for weekly plan generation.',
+        data: error.data
       })
     }
     throw error
   }
+
+  // Without a choice of the athlete, generated sessions that belong to no plan stay as well.
+  const keptWorkoutIds: string[] =
+    anchorWorkoutIds ??
+    (
+      await prisma.plannedWorkout.findMany({
+        where: {
+          userId,
+          trainingWeekId: null,
+          managedBy: { not: 'USER' },
+          date: { gte: week.startDate, lte: week.endDate }
+        },
+        select: { id: true }
+      })
+    ).map((workout) => workout.id)
 
   const handle = await dispatchTask(
     'generate-weekly-plan',
@@ -72,7 +89,8 @@ export default defineEventHandler(async (event) => {
       trainingWeekId: week.id, // Pass the specific training week ID to link to
       planId: block.plan.id,
       preview: isPreview,
-      anchorWorkoutIds // Pass anchors
+      anchorWorkoutIds: keptWorkoutIds,
+      requestedAt
     },
     {
       tags: [`user:${userId}`]

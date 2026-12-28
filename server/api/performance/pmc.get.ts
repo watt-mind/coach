@@ -3,14 +3,21 @@ import { prisma } from '../../utils/db'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import type { PMCMetrics } from '../../utils/training-stress'
 import {
+  addDays,
   calculatePMCForDateRange,
   getInitialPMCValues,
   getCurrentFitnessSummary,
-  getFormStatus
+  getFormStatus,
+  LOAD_HISTORY_DAYS,
+  loadRowsForRange
 } from '../../utils/training-stress'
+import { findFirstLoadDay } from '../../utils/analytics/pmc-series'
 
 const DEFAULT_DAYS = 90
-/** Covers the Fitness "All Time" period; larger values are clamped (CW-1010). */
+/**
+ * The Fitness "All Time" period; larger values are clamped (CW-1010). A longer history is shown
+ * from its first day.
+ */
 const MAX_DAYS = 3650
 
 function parseDays(value: unknown): number | 'YTD' {
@@ -33,7 +40,7 @@ defineRouteMeta({
         in: 'query',
         schema: { type: ['integer', 'string'], default: 90 },
         description:
-          'Positive number of days (values above 3650 are clamped to 3650), or YTD. Defaults to 90.'
+          'Positive number of days, or YTD. 3650 or more means all time: at least 3650 days, and further back to the first record. Defaults to 90.'
       }
     ],
     responses: {
@@ -53,7 +60,12 @@ defineRouteMeta({
                       ctl: { type: 'number' },
                       atl: { type: 'number' },
                       tsb: { type: 'number' },
-                      tss: { type: 'number' }
+                      tss: { type: 'number' },
+                      workoutCount: {
+                        type: 'integer',
+                        description:
+                          'Workouts that tss covers: those with TRIMP alone are left out.'
+                      }
                     }
                   }
                 },
@@ -86,15 +98,22 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const days = parseDays(query.days)
   const userId = user.id
-  const timezone = await getUserTimezone(userId)
   const requestedDisplayMode =
     query.displayMode === 'intervals' || query.displayMode === 'adjusted'
       ? (query.displayMode as 'intervals' | 'adjusted')
       : null
-  const settingsUser = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { dashboardSettings: true }
-  })
+
+  const [timezone, settingsUser] = await Promise.all([
+    (user as any).timezone
+      ? Promise.resolve((user as any).timezone as string)
+      : getUserTimezone(userId),
+    requestedDisplayMode || (user as any).dashboardSettings !== undefined
+      ? Promise.resolve({ dashboardSettings: (user as any).dashboardSettings })
+      : prisma.user.findUnique({
+          where: { id: userId },
+          select: { dashboardSettings: true }
+        })
+  ])
   const savedDisplayMode =
     (settingsUser?.dashboardSettings as any)?.trainingLoad?.displayMode === 'intervals'
       ? 'intervals'
@@ -104,58 +123,65 @@ export default defineEventHandler(async (event) => {
   // This mode promises the values of Intervals.icu, so ours must not correct them.
   const exactProviderLoads = displayMode === 'intervals'
 
-  // Get current fitness summary first to determine the true end date
-  const summary = await getCurrentFitnessSummary(userId, undefined, {
-    adjustForTodayUncompletedPlannedTSS: displayMode === 'adjusted',
-    timezone,
-    exactProviderLoads
-  })
-
-  // Default end date is today (User Local Time @ UTC Midnight)
-  let endDate = getUserLocalDate(timezone)
-
-  // If we have data from "tomorrow" (timezone diff), extend the chart to include it
-  // But cap it at 48 hours to prevent showing far future dates
-  if (summary.day && summary.day > endDate) {
-    const lastUpdate = new Date(summary.day)
-    const maxDate = getUserLocalDate(timezone)
-    maxDate.setUTCDate(maxDate.getUTCDate() + 2) // Max 2 days ahead
-
-    if (lastUpdate < maxDate) {
-      endDate = lastUpdate
-    }
-  }
-
-  // Ensure we include the full end date by setting to end of day in UTC (since dates are UTC aligned)
-  endDate.setUTCHours(23, 59, 59, 999)
-
   let startDate = getUserLocalDate(timezone)
-
   if (days === 'YTD') {
     // January 1 of the athlete's year, as a calendar day.
     startDate = new Date(Date.UTC(startDate.getUTCFullYear(), 0, 1))
   } else {
     // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
     startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
+    if (days === MAX_DAYS) {
+      const firstRecord = await findFirstLoadDay(userId, timezone)
+      if (firstRecord && firstRecord < startDate) startDate = firstRecord
+    }
   }
-
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
 
-  // Get initial CTL/ATL values from before the date range
-  const initialValues = await getInitialPMCValues(userId, startDate, undefined, {
-    exactProviderLoads
-  })
+  // The last seven days are counted even when the chart starts later, as after January 1.
+  const weekStart = addDays(getUserLocalDate(timezone), -6)
+  const firstDay = startDate < weekStart ? startDate : weekStart
+
+  const preloadedRows = !exactProviderLoads
+    ? await loadRowsForRange(userId, addDays(firstDay, -LOAD_HISTORY_DAYS), prisma)
+    : undefined
+
+  // Get current fitness summary and initial CTL/ATL in parallel using the shared rows
+  const [summary, initialValues] = await Promise.all([
+    getCurrentFitnessSummary(userId, undefined, {
+      adjustForTodayUncompletedPlannedTSS: displayMode === 'adjusted',
+      timezone,
+      exactProviderLoads,
+      ...(preloadedRows ? { rows: preloadedRows } : {})
+    }),
+    getInitialPMCValues(userId, firstDay, undefined, {
+      exactProviderLoads,
+      timezone,
+      ...(preloadedRows ? { rows: preloadedRows } : {})
+    })
+  ])
+
+  // Default end date is today (User Local Time @ UTC Midnight)
+  const endDate = getUserLocalDate(timezone)
+
+  // Ensure we include the full end date by setting to end of day in UTC (since dates are UTC aligned)
+  endDate.setUTCHours(23, 59, 59, 999)
 
   // Calculate PMC for date range
-  const metrics = await calculatePMCForDateRange(
-    startDate,
+  const allDays = await calculatePMCForDateRange(
+    firstDay,
     endDate,
     userId,
     initialValues.ctl,
     initialValues.atl,
     undefined,
-    { timezone, exactProviderLoads }
+    { timezone, exactProviderLoads, ...(preloadedRows ? { rows: preloadedRows } : {}) }
   )
+
+  // CTL and ATL follow every load, but what is labelled TSS leaves out TRIMP.
+  const tssOf = (day: PMCMetrics) => day.tss - (day.trimpLoad ?? 0)
+  const tssWorkoutsOf = (day: PMCMetrics) => (day.workoutCount ?? 0) - (day.trimpWorkoutCount ?? 0)
+  const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + tssOf(m), 0)
+  const metrics = allDays.filter((m) => m.date >= startDate)
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
   const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())
@@ -164,8 +190,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Calculate average TSS (per workout in the period)
-  const totalTSS = metrics.reduce((sum, m) => sum + m.tss, 0)
-  const workoutCount = metrics.reduce((sum, m) => sum + (m.workoutCount ?? 0), 0)
+  const totalTSS = metrics.reduce((sum, m) => sum + tssOf(m), 0)
+  const workoutCount = metrics.reduce((sum, m) => sum + tssWorkoutsOf(m), 0)
   const avgTSS = workoutCount > 0 ? totalTSS / workoutCount : 0
 
   // Format data for chart
@@ -174,7 +200,8 @@ export default defineEventHandler(async (event) => {
     ctl: m.ctl,
     atl: m.atl,
     tsb: m.tsb,
-    tss: m.tss
+    tss: tssOf(m),
+    workoutCount: tssWorkoutsOf(m)
   }))
 
   return {
@@ -184,6 +211,7 @@ export default defineEventHandler(async (event) => {
       currentATL: summary.atl,
       currentTSB: summary.tsb,
       avgTSS,
+      weeklyTSS,
       displayMode,
       formStatus: summary.formStatus.status,
       formColor: summary.formStatus.color,

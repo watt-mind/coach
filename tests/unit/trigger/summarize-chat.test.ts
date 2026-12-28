@@ -30,6 +30,7 @@ vi.mock('../../../server/utils/db', () => {
     chatRoom: { findUnique: vi.fn(), update: vi.fn() },
     chatMessage: { findMany: vi.fn(), findUnique: vi.fn() },
     chatTurn: { findMany: vi.fn(async () => []) },
+    user: { findUnique: vi.fn(async () => ({ timezone: 'Europe/Budapest' })) },
     llmUsage: { create: vi.fn() },
     $queryRaw: vi.fn()
   }
@@ -137,7 +138,7 @@ describe('summarize-chat incremental summary', () => {
     expect(call.instructions).toContain('Previous goals')
     expect(call.prompt).toContain('New context 0')
     expect(prisma.chatMessage.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ take: 50, orderBy: { createdAt: 'asc' } })
+      expect.objectContaining({ take: 50, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     )
     const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
     expect(data.metadata).toMatchObject({
@@ -145,6 +146,45 @@ describe('summarize-chat incremental summary', () => {
       lastSummarizedMessageId: 'new-11',
       summarizedCount: 92
     })
+  })
+
+  it('continues after the last message of the same time', async () => {
+    const createdAt = new Date('2026-03-01T10:00:00Z')
+    vi.mocked(prisma.chatMessage.findUnique).mockResolvedValue({ createdAt } as any)
+    newMessages(batch(12))
+
+    await run(false)
+
+    expect(vi.mocked(prisma.chatMessage.findMany).mock.calls[0]![0]!.where).toEqual({
+      roomId: 'room',
+      createdAt: { gte: createdAt },
+      OR: [{ createdAt: { gt: createdAt } }, { id: { gt: 'old' } }]
+    })
+  })
+
+  it('gives the summary the local dates and what the tools did', async () => {
+    const createdAt = new Date('2026-03-01T23:30:00Z')
+    newMessages([
+      ...batch(12).map((message) => ({ ...message, createdAt })),
+      {
+        id: 'result',
+        senderId: 'system_tool',
+        content: '',
+        createdAt,
+        metadata: {
+          toolResponse: [
+            { type: 'tool-result', toolName: 'move_workout', result: { error: 'Not found' } }
+          ]
+        }
+      }
+    ])
+
+    await run(false)
+
+    const { prompt } = vi.mocked(generateText).mock.calls[0]![0] as any
+    expect(prompt).toContain('[2026-03-02 00:30] User: New context 0')
+    expect(prompt).toContain('[2026-03-02 00:30] Tool result: move_workout: failed: Not found')
+    expect(prompt).not.toContain('User: \n')
   })
 
   it('saves extracted memories in the transaction that moves the cursor', async () => {
@@ -167,6 +207,10 @@ describe('summarize-chat incremental summary', () => {
     await expect(run(false)).rejects.toThrow('save failed')
 
     expect(savedInTransaction).toBe(true)
+    // Memories of other rooms stay out of this one.
+    expect(userMemoryService.listMemories).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user', visibleInRoom: expect.any(String) })
+    )
     expect(userMemoryService.saveMemoryCandidates).toHaveBeenCalledWith({
       userId: 'user',
       candidates,

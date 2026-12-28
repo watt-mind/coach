@@ -1,5 +1,6 @@
 import { publicPlansQuerySchema } from '../../../utils/public-plans'
 import { buildPublicPlanSummary } from '../../../utils/public-plan-response'
+import { containsText } from '../../../../shared/text-filter'
 
 export default defineEventHandler(async (event) => {
   const query = await getValidatedQuery(event, publicPlansQuerySchema.parse)
@@ -21,10 +22,10 @@ export default defineEventHandler(async (event) => {
     where.AND = [
       {
         OR: [
-          { name: { contains: query.q, mode: 'insensitive' } },
-          { publicHeadline: { contains: query.q, mode: 'insensitive' } },
-          { publicDescription: { contains: query.q, mode: 'insensitive' } },
-          { goalLabel: { contains: query.q, mode: 'insensitive' } }
+          { name: containsText(query.q) },
+          { publicHeadline: containsText(query.q) },
+          { publicDescription: containsText(query.q) },
+          { goalLabel: containsText(query.q) }
         ]
       }
     ]
@@ -32,7 +33,26 @@ export default defineEventHandler(async (event) => {
 
   const plans = await prisma.trainingPlan.findMany({
     where,
-    include: {
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      publicHeadline: true,
+      publicDescription: true,
+      primarySport: true,
+      sportSubtype: true,
+      skillLevel: true,
+      planLanguage: true,
+      daysPerWeek: true,
+      weeklyVolumeBand: true,
+      goalLabel: true,
+      difficulty: true,
+      accessState: true,
+      visibility: true,
+      isFeatured: true,
+      equipmentTags: true,
+      updatedAt: true,
+      createdAt: true,
       user: {
         select: {
           name: true,
@@ -52,10 +72,7 @@ export default defineEventHandler(async (event) => {
       },
       blocks: {
         select: {
-          id: true,
-          weeks: {
-            select: { id: true }
-          }
+          _count: { select: { weeks: true } }
         }
       }
     },

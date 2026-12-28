@@ -62,6 +62,13 @@ describe('attempt position', () => {
     expect([1, 2].map((attempt) => isRetryAttempt(at(attempt)))).toEqual([false, true])
   })
 
+  it('treats a job that the queue started again as a later attempt', () => {
+    expect(isRetryAttempt({ attemptNumber: 1, isRestart: true })).toBe(true)
+    expect(isRetryAttempt({ ctx: { attempt: { number: 1, isRestart: true } } })).toBe(true)
+    // It still has all attempts that the queue counts.
+    expect(willRetryTask(error, { attemptNumber: 1, maxAttempts: 2, isRestart: true })).toBe(true)
+  })
+
   it('has no attempt left after an abort or without a driver', () => {
     const abort = Object.assign(new Error('gone'), { name: 'AbortTaskRunError' })
     expect(willRetryTask(abort, { attemptNumber: 1, maxAttempts: 3 })).toBe(false)

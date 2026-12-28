@@ -1,5 +1,7 @@
-import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
+import { coveredDays } from '../../utils/report-period'
+import { haveRecordsChanged, withoutRecordFigures } from '../../utils/report-records'
 
 defineRouteMeta({
   openAPI: {
@@ -70,7 +72,8 @@ export default defineEventHandler(async (event) => {
               durationSec: true,
               averageWatts: true,
               ...WORKOUT_LOAD_SELECT,
-              distanceMeters: true
+              distanceMeters: true,
+              isDuplicate: true
             }
           }
         },
@@ -118,7 +121,8 @@ export default defineEventHandler(async (event) => {
   const llmUsage = await prisma.llmUsage.findFirst({
     where: {
       entityId: report.id,
-      entityType: 'Report'
+      entityType: 'Report',
+      success: true
     },
     orderBy: { createdAt: 'desc' },
     select: {
@@ -128,8 +132,23 @@ export default defineEventHandler(async (event) => {
     }
   })
 
+  // Of somebody else's template only the name is shown
+  const accessibleTemplate =
+    report.template && !report.template.isSystem && report.template.userId !== user.id
+      ? { name: report.template.name }
+      : report.template
+
   return {
     ...report,
+    analysisJson: withoutRecordFigures(report.analysisJson),
+    recordsChanged: haveRecordsChanged(report),
+    workouts: report.workouts.map((link) => ({ ...link, workout: withTssOrigin(link.workout) })),
+    ...coveredDays(
+      report,
+      report.nutrition,
+      (report.analysisJson as { timezone?: unknown } | null)?.timezone
+    ),
+    template: accessibleTemplate,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,
     feedbackText: llmUsage?.feedbackText

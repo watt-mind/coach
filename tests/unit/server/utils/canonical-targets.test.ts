@@ -39,4 +39,22 @@ describe('applyCanonicalNutritionTargets', () => {
     expect(result.proteinGoal).toBe(185.3)
     expect(result.fatGoal).toBe(58.1)
   })
+
+  it('keeps the targets of a day locked by hand, also zero', () => {
+    const result = applyCanonicalNutritionTargets({
+      isManualLock: true,
+      caloriesGoal: 2000,
+      carbsGoal: 0,
+      proteinGoal: null,
+      fatGoal: 58,
+      fuelingPlan: { dailyTotals: { calories: 3164, carbs: 295, protein: 145, fat: 91 } }
+    })
+
+    expect(result).toMatchObject({
+      caloriesGoal: 2000,
+      carbsGoal: 0,
+      proteinGoal: 145,
+      fatGoal: 58
+    })
+  })
 })

@@ -4,8 +4,12 @@ import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
+import { groupByRecording } from '../../server/utils/repeated-uploads'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
+import {
+  compareAgainSince,
+  loadWorkoutsToDeduplicate
+} from '../../server/utils/workouts-to-deduplicate'
 
 const deduplicateCommand = new Command('deduplicate')
 
@@ -13,6 +17,7 @@ deduplicateCommand
   .description('Run workout deduplication logic for a user')
   .requiredOption('-u, --user <email_or_id>', 'User Email or ID')
   .option('--dry-run', 'Run in dry-run mode (no changes)', false)
+  .option('--all-history', 'With --dry-run: also what only a repair would merge', false)
   .option('--prod', 'Use production database')
   .action(async (options) => {
     const { user: userIdInput, dryRun, prod: isProd } = options
@@ -50,18 +55,14 @@ deduplicateCommand
         actualUserId = user.id
       }
 
-      const workouts = await workoutRepository.getForUser(actualUserId, {
-        includeDuplicates: true,
-        orderBy: { date: 'desc' },
-        include: {
-          streams: { select: { id: true } },
-          exercises: { select: { id: true } }
-        }
-      })
+      const workouts = await loadWorkoutsToDeduplicate(prisma, actualUserId)
 
       console.log(`Loaded ${workouts.length} workouts`)
 
-      const groups = deduplicationService.findDuplicateGroups(workouts)
+      const since = options.allHistory && dryRun ? undefined : compareAgainSince()
+      const groups = await groupByRecording(prisma, workouts, (all) =>
+        deduplicationService.findDuplicateGroups(all, { compareAgainSince: since })
+      )
       console.log(`Found ${groups.length} duplicate groups`)
 
       for (const group of groups) {

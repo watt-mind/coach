@@ -2,6 +2,7 @@
   import { useTranslate } from '@tolgee/vue'
   import type { DropdownMenuItem } from '@nuxt/ui'
   import { isAnalysisOutdated } from '#shared/analysis-status'
+  import { readPlanAdherence } from '#shared/plan-adherence'
   import AnalysisDetails from '~/components/workouts/detail/AnalysisDetails.vue'
   import PlanComparison from '~/components/workouts/detail/PlanComparison.vue'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
@@ -48,18 +49,23 @@
   const analysis = computed(() => props.workout.aiAnalysisJson || null)
   const hasAnalysis = computed(() => Boolean(analysis.value || props.workout.aiAnalysis))
   const plan = computed(() => props.workout.plannedWorkout || null)
-  const adherence = computed(() => {
+  const comparison = computed(() => {
     const record = props.workout.planAdherence
-    if (!plan.value || !record) return null
     // A comparison with an earlier plan says nothing about this one
-    return record.plannedWorkoutId && record.plannedWorkoutId !== plan.value.id ? null : record
+    const isOfPlan =
+      plan.value && (!record?.plannedWorkoutId || record.plannedWorkoutId === plan.value.id)
+    return readPlanAdherence<any>(isOfPlan ? record : null)
   })
+  const adherence = computed(() => comparison.value.result)
   const score = computed<number | null>(() => adherence.value?.overallScore ?? null)
 
   /** The coach's comparison once there is one, until then what the numbers say. */
   const result = computed(() => {
     if (score.value !== null) return t.value(planMatchKey(score.value))
-    const fromNumbers = planResult(plan.value, props.workout)
+    const fromNumbers = planResult(plan.value, {
+      ...props.workout,
+      sharesPlan: plan.value?.completedWorkouts?.length > 1
+    })
     return fromNumbers ? t.value(`result_${fromNumbers}`) : ''
   })
 
@@ -68,6 +74,10 @@
   )
   const hasFailed = computed(
     () => props.workout.aiAnalysisStatus === 'FAILED' && !hasAnalysis.value
+  )
+
+  const isEmpty = computed(
+    () => props.workout.aiAnalysisStatus === 'SKIPPED_EMPTY' && !hasAnalysis.value
   )
 
   const statement = computed(() =>
@@ -116,7 +126,8 @@
     }
     const planActions: DropdownMenuItem[] = plan.value
       ? [
-          {
+          // One leg of a race can't be measured by the plan of all of it.
+          props.workout.isPlanComparable !== false && {
             label: t.value(score.value === null ? 'verdict_compare' : 'verdict_compare_again'),
             icon: 'i-ph-arrows-left-right-bold',
             disabled: props.comparing,
@@ -133,7 +144,7 @@
             disabled: props.unlinking,
             onSelect: () => emit('unlink')
           }
-        ]
+        ].filter((item) => item !== false)
       : []
     return [analysisActions, planActions].filter((group) => group.length)
   })
@@ -179,6 +190,15 @@
           <UIcon name="i-ph-circle-notch-bold" class="size-4 animate-spin" />
           {{ t('adherence_running') }}
         </p>
+        <p
+          v-else-if="comparison.hasFailed"
+          class="mt-1 flex flex-wrap items-center gap-2 text-sm text-warning"
+        >
+          {{ t('detail_adherence_failed') }}
+          <UButton color="neutral" variant="outline" size="sm" @click="emit('compare')">
+            {{ t('verdict_compare_again') }}
+          </UButton>
+        </p>
       </div>
       <UDropdownMenu v-if="menuItems.length" :items="menuItems" :content="{ align: 'end' }">
         <UButton
@@ -203,7 +223,7 @@
       data-testid="result-numbers"
     >
       <div v-for="number in numbers" :key="number.key" class="min-w-0">
-        <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
+        <dt class="wrap-break-word hyphens-auto text-sm text-muted">{{ number.label }}</dt>
         <dd class="tabular-nums">
           <span class="whitespace-nowrap text-2xl font-semibold text-highlighted"
             >{{ number.value
@@ -279,7 +299,9 @@
             ? t('analysis_quota_skipped_title')
             : hasFailed
               ? t('analyzing_failed_title')
-              : t('detail_audit_pending')
+              : isEmpty
+                ? t('analysis_empty_title')
+                : t('detail_audit_pending')
         }}
       </p>
       <p class="mt-1 max-w-prose text-base text-muted">
@@ -288,7 +310,9 @@
             ? t('analysis_quota_skipped_desc')
             : hasFailed
               ? t('detail_analysis_not_finished')
-              : t('detail_audit_pending_desc')
+              : isEmpty
+                ? t('analysis_empty_desc')
+                : t('detail_audit_pending_desc')
         }}
       </p>
       <div class="mt-4 flex flex-wrap gap-2">
@@ -340,6 +364,7 @@
         }}</span>
         <AiFeedback
           v-if="workout.llmUsageId"
+          :key="workout.llmUsageId"
           :llm-usage-id="workout.llmUsageId"
           :initial-feedback="workout.feedback"
           :initial-feedback-text="workout.feedbackText"

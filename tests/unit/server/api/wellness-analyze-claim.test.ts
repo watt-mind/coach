@@ -25,6 +25,7 @@ describe.each([
     wellness.findUnique.mockResolvedValue({
       id: wellnessId,
       userId: 'u1',
+      hrvSdnn: 55,
       aiAnalysisStatus: 'FAILED',
       updatedAt: new Date()
     })
@@ -39,5 +40,20 @@ describe.each([
 
     expect(results).toEqual([{ status: 'PROCESSING', jobId: 'run-1' }, { status: 'PROCESSING' }])
     expect(dispatchTask).toHaveBeenCalledTimes(1)
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'analyze-wellness',
+      expect.objectContaining({ wellnessId }),
+      expect.objectContaining({ tags: ['user:u1', `wellness:${wellnessId}`] })
+    )
+  })
+
+  it('says so before it starts when the day has nothing to analyze', async () => {
+    wellness.findUnique.mockResolvedValue({ id: wellnessId, userId: 'u1', weight: 70 })
+    const { default: handler } = await load()
+
+    await expect((handler as any)({})).rejects.toMatchObject({ statusCode: 400 })
+
+    expect(wellness.updateMany).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
   })
 })

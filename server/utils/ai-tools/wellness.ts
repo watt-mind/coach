@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
@@ -78,9 +79,7 @@ export const wellnessTools = (userId: string, timezone: string) => ({
               w.readiness == null ? null : formatReadiness(w.readiness, { ...w, readinessScale })
           },
           sleep: {
-            hours:
-              w.sleepHours ??
-              (w.sleepSecs != null ? Math.round((w.sleepSecs / 3600) * 10) / 10 : null),
+            hours: toSleepHours(w.sleepHours, w.sleepSecs),
             score: w.sleepScore,
             spo2: w.spO2
           },

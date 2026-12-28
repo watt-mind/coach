@@ -3,10 +3,12 @@
     v-model:open="isOpen"
     :title="tr('daily_checkin_title', 'Daily Coach Check-In')"
     :description="
-      tr(
-        'daily_checkin_description',
-        'Answer a few quick questions so your coach can adapt today\'s guidance.'
-      )
+      viewingHistory
+        ? entryDate
+        : tr(
+            'daily_checkin_description',
+            'Answer a few quick questions so your coach can adapt today\'s guidance.'
+          )
     "
   >
     <template #body>
@@ -23,7 +25,7 @@
         </div>
 
         <div
-          v-if="loading || (isPending && localQuestions.length === 0)"
+          v-if="loading || (isPending && !canEdit)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
           <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
@@ -72,18 +74,21 @@
             class="mt-4"
             @click="
               () => {
-                void generate(true)
+                void (loadFailed ? fetchToday() : generate(true))
               }
             "
           />
         </div>
 
-        <div v-else-if="localQuestions.length > 0" class="space-y-4">
-          <div v-if="completedAnswersSummary.length || userNotes" class="rounded-xl bg-muted p-4">
+        <div v-else-if="canEdit" class="space-y-4">
+          <div
+            v-if="viewingHistory || completedAnswersSummary.length || userNotes"
+            class="rounded-xl bg-muted p-4"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-sm font-semibold text-success">
-                  {{ tr('daily_checkin_today_submission', "Today's submission") }}
+                  {{ entryDate || tr('daily_checkin_today_submission', "Today's submission") }}
                 </p>
                 <p class="mt-1 text-xs text-success">
                   {{
@@ -228,7 +233,7 @@
             class="mt-4"
             @click="
               () => {
-                void generate(true)
+                void fetchToday()
               }
             "
           />
@@ -309,7 +314,15 @@
         <div class="flex justify-between w-full items-center gap-2">
           <div class="flex items-center gap-2">
             <UButton
-              v-if="!loading && !isPending"
+              v-if="viewingHistory"
+              :label="t('daily_checkin_back_today')"
+              color="neutral"
+              variant="ghost"
+              :loading="loading"
+              @click="fetchToday()"
+            />
+            <UButton
+              v-else-if="!loading && !isPending"
               :label="tr('daily_checkin_regenerate', 'Regenerate')"
               color="neutral"
               variant="ghost"
@@ -356,7 +369,7 @@
               {{ tr('daily_checkin_close', 'Close') }}
             </UButton>
             <UButton
-              v-if="localQuestions.length > 0"
+              v-if="canEdit && !loading && !error"
               :label="tr('daily_checkin_save', 'Save Answers')"
               color="primary"
               :loading="submitting"
@@ -376,6 +389,7 @@
 <script setup lang="ts">
   import { useIntervalFn } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError } = useServerMessage()
 
@@ -402,7 +416,12 @@
   const submitting = ref(false)
   const showManualRefresh = ref(false)
   const error = ref<string | null>(null)
+  // The saved check-in is unknown, so trying again must not replace it
+  const loadFailed = ref(false)
+  // Moves on with every load and every opened entry; older answers are then dropped
+  let editorVersion = 0
   const checkin = ref<any>(null)
+  const regenerating = ref<{ id: string; updatedAt: string; questions: string } | null>(null)
   const answers = ref<Record<string, string>>({})
   const userNotes = ref('')
   // The note as last loaded, to tell an edited note from one that was never shown
@@ -425,6 +444,15 @@
   } = useOperationLockState('daily_checkin')
   const toast = useToast()
   const { formatDateUTC } = useFormat()
+  const { localDay } = useAthleteDay()
+  const entryDate = computed(() =>
+    checkin.value?.date ? formatDateUTC(checkin.value.date, 'EEE, MMM d, yyyy') : ''
+  )
+  const viewingHistory = computed(
+    () =>
+      Boolean(checkin.value?.date) &&
+      new Date(checkin.value.date).getTime() !== localDay.value.getTime()
+  )
   const { trackDailyCheckinStart, trackDailyCheckinComplete } = useAnalytics()
 
   const {
@@ -436,6 +464,12 @@
   const isPending = computed(() => {
     return checkin.value?.status === 'PENDING' || checkin.value?.status === 'PROCESSING'
   })
+  const canEdit = computed(() =>
+    Boolean(
+      checkin.value?.id &&
+      (checkin.value.status === 'COMPLETED' || (isPending.value && checkin.value.questions?.length))
+    )
+  )
   const completedAnswersSummary = computed(() =>
     summarizeCheckin({
       questions: localQuestions.value,
@@ -444,7 +478,7 @@
   )
 
   watch(
-    () => loading.value || (isPending.value && localQuestions.value.length === 0),
+    () => loading.value || (isPending.value && !canEdit.value),
     (busy) => {
       if (busy) {
         startMessages()
@@ -521,7 +555,7 @@
   // Listeners
   onTaskCompleted('generate-daily-checkin', async (run) => {
     // Silent, so it keeps an unsaved note and an entry opened from the history
-    const data = await fetchToday(true)
+    const data = await fetchToday(true, true)
     if (data?.status === 'COMPLETED') {
       useCheckinStore().currentCheckin = data
     } else if (data?.status === 'FAILED' && data.id === checkin.value?.id) {
@@ -529,38 +563,80 @@
     }
   })
 
-  onTaskFailed('generate-daily-checkin', async (run) => {
-    loading.value = false
-    error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
-    if (checkin.value) {
-      checkin.value = { ...checkin.value, status: 'FAILED' }
-    }
-    toast.add({
-      title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
-      description: error.value ?? undefined,
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-daily-checkin',
+    async (run) => {
+      if (viewingHistory.value) return
+      regenerating.value = null
+      loading.value = false
+      error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
+      if (checkin.value) {
+        checkin.value = { ...checkin.value, status: 'FAILED' }
+      }
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
+        description: error.value ?? undefined,
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  // Question ids repeat between check-ins, so answers never carry over to another entry
+  function questionTexts(questions: { id: string; text: string }[]) {
+    return Object.fromEntries(questions.map((q) => [q.id, q.text]))
+  }
+
+  // Regeneration can reuse an id for a different question in the same check-in.
   function showCheckin(entry: any) {
-    if (entry.id !== checkin.value?.id) {
+    const next = questionTexts(entry.questions ?? [])
+    if (
+      entry.id !== checkin.value?.id ||
+      checkin.value?.questions?.some((q: any) => next[q.id] !== q.text)
+    ) {
       answers.value = {}
       localQuestions.value = []
     }
     checkin.value = entry
   }
 
-  async function fetchToday(silent = false) {
+  async function fetchToday(silent = false, taskCompleted = false) {
     if (import.meta.server) return
+    const version = silent ? editorVersion : ++editorVersion
     try {
-      if (!silent) loading.value = true
-      error.value = null
+      const requestedEntry = checkin.value
+      if (!silent) {
+        loading.value = true
+        error.value = null
+      }
       const data = (await ($fetch as any)('/api/checkin/today')) as any
+      if (version !== editorVersion) return
       // A background refresh must not replace another entry the athlete has opened
+      if (silent && requestedEntry !== checkin.value) return
       if (silent && checkin.value?.id && data?.id !== checkin.value.id) return data
+      error.value = null
+      loadFailed.value = false
       if (data) {
+        // The queue returns PENDING before the worker touches the previous completed row.
+        if (regenerating.value && data.id === regenerating.value.id) {
+          // A timeout can restore the old questions with a fresh timestamp. Allow
+          // an identical result once the job finishes or the athlete refreshes.
+          const stale =
+            data.status === 'COMPLETED' &&
+            (data.updatedAt === regenerating.value.updatedAt ||
+              (silent &&
+                !taskCompleted &&
+                JSON.stringify(data.questions) === regenerating.value.questions))
+          if (stale || data.status === 'PROCESSING' || data.status === 'PENDING') {
+            if (!silent) {
+              showCheckin({ ...data, status: 'PENDING', questions: [] })
+              resumePoll()
+            }
+            return
+          }
+          regenerating.value = null
+        }
         showCheckin(data)
 
         // Populate questions if available (stale-while-revalidate)
@@ -585,9 +661,12 @@
       }
       return data
     } catch (e: any) {
-      if (!silent) error.value = e.message
+      if (!silent && version === editorVersion) {
+        error.value = e.message
+        loadFailed.value = true
+      }
     } finally {
-      if (!silent) loading.value = false
+      if (!silent && version === editorVersion) loading.value = false
     }
   }
 
@@ -603,6 +682,7 @@
   }
 
   async function generate(force: boolean = false) {
+    const version = ++editorVersion
     try {
       loading.value = true
       error.value = null
@@ -610,22 +690,30 @@
         method: 'POST',
         body: { force }
       })) as any
-      showCheckin(data)
-
-      if (data.status === 'COMPLETED') {
-        localQuestions.value = data.questions || []
-      } else {
-        // If pending/processing, clear questions ONLY if force was true
-        // Otherwise keep old ones if they exist
-        if (force) {
-          localQuestions.value = []
-          answers.value = {}
+      refreshRuns()
+      const isRegenerating = force && data.id && data.status === 'PENDING'
+      // Also with another entry open: today's keeps its old questions until the job has started
+      if (isRegenerating) {
+        regenerating.value = {
+          id: data.id,
+          updatedAt: data.updatedAt,
+          questions: JSON.stringify(data.questions)
         }
       }
+      if (version !== editorVersion) return
+      loadFailed.value = false
+      if (isRegenerating) {
+        showCheckin({ ...data, questions: [] })
+        localQuestions.value = []
+        answers.value = {}
+      } else {
+        showCheckin(data)
+        if (data.status === 'COMPLETED') localQuestions.value = data.questions || []
+      }
       loadNotes(data.userNotes)
-
-      refreshRuns()
     } catch (e: any) {
+      if (version !== editorVersion) return
+      loadFailed.value = !force
       const statusCode = e?.statusCode ?? e?.status
       if (statusCode === 429) {
         error.value = tr(
@@ -642,19 +730,28 @@
         error.value = serverError(e) || tr('daily_checkin_failed_toast', 'Check-in failed')
       }
     } finally {
-      loading.value = false
+      if (version === editorVersion) loading.value = false
     }
   }
 
+  /** What the athlete has entered, to tell whether it changed while it was being saved. */
+  const draftState = () =>
+    JSON.stringify([localQuestions.value.map((q) => [q.id, answers.value[q.id]]), userNotes.value])
+
   async function submit() {
     if (!checkin.value) return
+    const checkinId = checkin.value.id
+    const version = editorVersion
+    const draft = draftState()
+    const sentNotes = userNotes.value
+    let saved: any
     try {
       submitting.value = true
       // Only send answers for remaining questions
       const filteredAnswers: Record<string, string> = {}
       localQuestions.value.forEach((q) => {
         const answer = answers.value[q.id]
-        if (answer) {
+        if (answer && answer !== q.answer) {
           filteredAnswers[q.id] = answer
         }
       })
@@ -662,9 +759,10 @@
       const notes = userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value }
       // Answering keeps every stored question, so a removal saves the reduced list instead
       if (localQuestions.value.length < (checkin.value.questions?.length ?? 0)) {
-        await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
+        saved = await ($fetch as any)(`/api/checkin/${checkinId}`, {
           method: 'PATCH',
           body: {
+            expectedQuestions: checkin.value.questions,
             questions: localQuestions.value.map((q) => ({
               id: q.id,
               text: q.text,
@@ -675,17 +773,44 @@
           }
         })
       } else {
-        await ($fetch as any)('/api/checkin/answer', {
+        saved = await ($fetch as any)('/api/checkin/answer', {
           method: 'POST',
-          body: { checkinId: checkin.value.id, answers: filteredAnswers, ...notes }
+          body: {
+            checkinId,
+            answers: filteredAnswers,
+            questionTexts: questionTexts(localQuestions.value),
+            ...notes
+          }
         })
       }
       await useCheckinStore().fetchToday()
       await fetchHistory()
       trackDailyCheckinComplete()
-      emit('update:open', false)
+      if (version !== editorVersion) return
+      if (draftState() === draft) emit('update:open', false)
+      else {
+        // The next save compares with what is stored now, and is refused otherwise
+        loadedNotes.value = sentNotes
+        if (saved?.questions) {
+          checkin.value = { ...checkin.value, ...saved }
+          const stored = new Map(saved.questions.map((q: any) => [q.id, q.answer]))
+          localQuestions.value = localQuestions.value.map((q) => ({
+            ...q,
+            answer: stored.get(q.id)
+          }))
+        }
+      }
       // Maybe toast success?
     } catch (e: any) {
+      const current = e.data?.data
+      if ((e.statusCode ?? e.status) === 409 && Array.isArray(current?.questions)) {
+        if (version !== editorVersion) return
+        const draft = userNotes.value
+        loadCheckinIntoEditor({ ...checkin.value, ...current })
+        userNotes.value = draft
+        toast.add({ title: t.value('daily_checkin_questions_changed'), color: 'warning' })
+        return
+      }
       toast.add({
         title: tr('daily_checkin_save_failed_toast', 'Unable to save check-in'),
         description: serverError(e) || tCommon.value('please_try_again'),
@@ -719,6 +844,9 @@
   }
 
   function loadCheckinIntoEditor(entry: any) {
+    editorVersion++
+    loading.value = false
+    error.value = null
     checkin.value = entry
     localQuestions.value = entry.questions || []
     loadNotes(entry.userNotes)
@@ -732,17 +860,23 @@
 
   async function deleteCheckin() {
     if (!checkin.value?.id) return
-    if (!window.confirm(tr('daily_checkin_delete_confirm', 'Delete this daily check-in?'))) return
+    const prompt = entryDate.value
+      ? t.value('daily_checkin_delete_dated', { date: entryDate.value })
+      : tr('daily_checkin_delete_confirm', 'Delete this daily check-in?')
+    if (!window.confirm(prompt)) return
 
     deleting.value = true
+    const deletedId = checkin.value.id
     try {
-      await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
+      await ($fetch as any)(`/api/checkin/${deletedId}`, {
         method: 'DELETE'
       })
-      checkin.value = null
-      localQuestions.value = []
-      answers.value = {}
-      loadNotes('')
+      if (checkin.value?.id === deletedId) {
+        checkin.value = null
+        localQuestions.value = []
+        answers.value = {}
+        loadNotes('')
+      }
       await Promise.all([useCheckinStore().fetchToday(), fetchHistory()])
       toast.add({
         title: tr('daily_checkin_deleted_toast', 'Daily check-in deleted'),

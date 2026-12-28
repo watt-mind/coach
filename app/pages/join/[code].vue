@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { rememberPendingJoin, takePendingJoin } from '~/utils/pending-join'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
   const { serverError } = useServerMessage()
@@ -48,7 +49,10 @@
   // Deliberately not reactive: one automatic attempt per visit, so a failure can't retrigger it.
   let autoAcceptAttempted = false
   const brandedJoin = computed(
-    () => invite.value?.type === 'ATHLETE_INVITE' && invite.value?.coachJoin
+    () =>
+      invite.value?.type === 'ATHLETE_INVITE' &&
+      invite.value?.coachJoin &&
+      !invite.value?.isOwnInvite
   )
   const inviteTitle = computed(() =>
     invite.value?.type === 'TEAM'
@@ -80,6 +84,7 @@
 
   async function acceptJoin() {
     if (!session.value) {
+      rememberPendingJoin(code.value)
       await navigateTo(brandedJoin.value ? signupUrl.value : loginUrl.value)
       return
     }
@@ -127,11 +132,14 @@
       !autoAcceptAttempted &&
       session.value &&
       invite.value &&
+      !invite.value.isOwnInvite &&
+      !invite.value.isConnected &&
       !loading.value &&
       route.query.accept === '1'
     ) {
       autoAcceptAttempted = true
-      void acceptJoin()
+      // The link alone doesn't count as consent.
+      if (takePendingJoin(code.value)) void acceptJoin()
     }
   })
 </script>
@@ -143,12 +151,14 @@
     :join-page="invite.coachJoin.joinPage"
     :proof="invite.coachJoin.proof"
     :active-invite-available="invite.coachJoin.activeInviteAvailable"
+    :is-connected="Boolean(invite.isConnected)"
     :session="session"
     :joining="joining"
     :invite-reserved-email="invite.email"
     :signup-url="signupUrl"
     :login-url="loginUrl"
     @join="acceptJoin"
+    @log-in="rememberPendingJoin(code)"
   />
 
   <div v-else class="public-wrap py-10 lg:py-16">
@@ -226,7 +236,39 @@
           </li>
         </ul>
 
-        <div class="mt-8 space-y-3">
+        <template v-if="invite.isOwnInvite">
+          <p class="mt-3 text-default">
+            {{
+              invite.type === 'COACHING'
+                ? t('join_own_coaching_invite')
+                : t('join_own_athlete_invite')
+            }}
+          </p>
+          <UButton
+            :to="invite.type === 'COACHING' ? '/coaching/team' : '/coaching/athletes'"
+            size="xl"
+            block
+            class="public-action mt-8"
+            :label="t('join_own_open_coaching')"
+          />
+        </template>
+
+        <template v-else-if="invite.isConnected">
+          <p class="mt-3 text-default">
+            {{
+              invite.type === 'COACHING' ? t('join_connected_athlete') : t('join_connected_coach')
+            }}
+          </p>
+          <UButton
+            :to="invite.type === 'COACHING' ? '/coaching/athletes' : '/coaching/team'"
+            size="xl"
+            block
+            class="public-action mt-8"
+            :label="t('join_own_open_coaching')"
+          />
+        </template>
+
+        <div v-else class="mt-8 space-y-3">
           <UButton
             size="xl"
             block

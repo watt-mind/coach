@@ -8,6 +8,7 @@ vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 
 const { user } = vi.hoisted(() => ({ user: { timezone: 'America/Los_Angeles' } }))
 mockNuxtImport('useAuth', () => () => ({ data: { value: { user } } }) as any)
+mockNuxtImport('useUserStore', () => () => ({ profile: null }) as any)
 
 async function expandedText(toolName: string, response: any) {
   const wrapper = mount(ChatDomainToolCard, {
@@ -100,4 +101,46 @@ describe('ChatDomainToolCard', () => {
       'Jan 11'
     )
   })
+
+  it('shows the workouts of a generated plan and its rest days (CW-1411)', async () => {
+    const text = await expandedText('get_current_plan', {
+      plan: {
+        days: [
+          {
+            date: '2026-01-12',
+            dayOfWeek: 1,
+            workoutType: 'Ride',
+            title: 'Threshold 3x10',
+            durationMinutes: 90,
+            targetTSS: 85
+          },
+          {
+            date: '2026-01-13',
+            dayOfWeek: 2,
+            workoutType: 'Rest',
+            title: 'Rest day',
+            targetTSS: 0
+          },
+          // The shape of older plans.
+          { day: 'Wednesday', date: '2026-01-14', workouts: [{ title: 'Easy run' }], tss: 40 }
+        ]
+      }
+    })
+
+    expect(text).toMatch(/2026-01-12 ?1 workout ?1h 30m ?TSS 85 ?Threshold 3x10/)
+    expect(text).toMatch(/2026-01-13 ?Rest \/ open ?Rest day/)
+    expect(text).toMatch(/Wednesday ?2026-01-14 ?1 workout ?TSS 40 ?Easy run/)
+  })
 })
+
+it.each(['search_workouts', 'search_planned_workouts'])(
+  'renders stored and paginated %s cards',
+  async (tool) => {
+    const rows = [{ id: 'one', title: 'Interval day' }]
+    for (const response of [rows, { workouts: rows, total: 1, has_more: false }]) {
+      const text = await expandedText(tool, response)
+      expect(text).toContain('Interval day')
+      expect(text).not.toContain('Found 0 results')
+    }
+  }
+)

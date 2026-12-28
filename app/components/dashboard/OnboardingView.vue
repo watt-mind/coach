@@ -106,6 +106,7 @@
               color="neutral"
               variant="outline"
               icon="i-ph-upload-simple-bold"
+              @click="emit('connect-later')"
             >
               {{ t('fallback_upload_fit') }}
             </UButton>
@@ -287,13 +288,6 @@
         whiteMark: true,
         path: authorizePath('ultrahuman'),
         external: true
-      },
-      {
-        id: 'fitbit',
-        label: 'Fitbit',
-        description: ts.value('apps_card_fitbit_desc'),
-        logo: '/images/logos/fitbit_square.png',
-        path: '/connect-fitbit'
       },
       {
         id: 'yazio',

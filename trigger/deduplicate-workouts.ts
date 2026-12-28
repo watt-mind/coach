@@ -1,10 +1,13 @@
 import './init'
-import { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
+import {
+  compareAgainSince,
+  loadWorkoutsToDeduplicate
+} from '../server/utils/workouts-to-deduplicate'
+import { groupByRecording } from '../server/utils/repeated-uploads'
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
+import { shouldAutoDeduplicateWorkoutsAfterIngestion } from '../server/utils/ingestion-settings'
 import { userDeduplicationQueue } from './queues'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
@@ -12,18 +15,43 @@ import {
 } from '../server/utils/services/deduplicationService'
 import { GarminService } from '../server/utils/services/garminService'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 
 export { DEDUPLICATE_WORKOUT_SELECT }
+
+/** A group as the athlete saw it: the workout to keep and all members, that one included. */
+type ReviewedGroup = { bestWorkoutId: string; workoutIds: string[] }
+type Payload = {
+  userId: string
+  dryRun?: boolean
+  targetBestWorkoutIds?: string[]
+  reviewedGroups?: ReviewedGroup[]
+  /** Automatic deduplication is off: only look for workouts to analyze. */
+  analysisOnly?: boolean
+  /** Started by an import, so it only merges while the athlete has that switched on. */
+  automatic?: boolean
+}
+type RunContext = { ctx: { attempt: { number: number }; run: { maxAttempts?: number } } }
+
+function isReviewed(
+  group: { bestWorkoutId: string; workouts: { id: string }[] },
+  { bestWorkoutId, workoutIds }: ReviewedGroup
+) {
+  const reviewedIds = new Set(workoutIds)
+  return (
+    group.bestWorkoutId === bestWorkoutId &&
+    group.workouts.length === reviewedIds.size &&
+    group.workouts.every((w) => reviewedIds.has(w.id))
+  )
+}
 
 export const deduplicateWorkoutsTask = task({
   id: 'deduplicate-workouts',
   maxDuration: 300,
   queue: userDeduplicationQueue,
-  run: async (
-    payload: { userId: string; dryRun?: boolean; targetBestWorkoutIds?: string[] },
-    context
-  ) => {
-    const { userId, dryRun = false, targetBestWorkoutIds } = payload
+  // Until the copies are hidden, a day counts each of them
+  run: withFuelingRefresh('DeduplicateWorkouts', async (payload: Payload, context: RunContext) => {
+    const { userId, dryRun = false, targetBestWorkoutIds, reviewedGroups } = payload
 
     // The task can be started with an email in place of the id
     logger.log('Starting workout deduplication', {
@@ -54,50 +82,29 @@ export const deduplicateWorkoutsTask = task({
         logger.log('Resolved user ID', { actualUserId })
       }
 
+      // The run starts some time after the import, and the athlete can use the switch meanwhile.
+      const analysisOnly = payload.automatic
+        ? !(await shouldAutoDeduplicateWorkoutsAfterIngestion(actualUserId))
+        : payload.analysisOnly
+      if (analysisOnly) {
+        analysisScanned = true
+        const analysis = await enqueueAutomaticWorkoutAnalysesForUser(actualUserId)
+        logger.log('🤖 [Auto-Analyze] Enqueue complete', analysis)
+        return {
+          success: true,
+          duplicateGroups: 0,
+          workoutsDeleted: 0,
+          workoutsKept: 0,
+          groupsSkipped: 0
+        }
+      }
+
       // Before the whole of a triathlon can get hidden, its parts need their share of its file.
       if (!dryRun) {
         await GarminService.splitWholeFiles(actualUserId)
       }
 
-      // Here we explicitly want ALL workouts, including potential duplicates, to analyze them.
-      // Use a narrow select to avoid loading multi-MB rawJson / aiAnalysis blobs across the whole history.
-      const workoutRecords = await workoutRepository.getForUser(actualUserId, {
-        includeDuplicates: true,
-        orderBy: { date: 'desc' },
-        select: DEDUPLICATE_WORKOUT_SELECT
-      })
-
-      // deduplicationService reads `rawJson.parentSummaryId` only for Garmin multisport parts.
-      // Extract that single scalar in Postgres instead of fetching `rawJson` for every workout.
-      const garminWorkouts = workoutRecords.filter((w) => w.source === 'garmin')
-      if (garminWorkouts.length > 0 && typeof prisma.$queryRaw === 'function') {
-        const parentRows = await prisma.$queryRaw<
-          Array<{ id: string; parentSummaryId: string }>
-        >(Prisma.sql`
-          SELECT "id", "rawJson"->>'parentSummaryId' AS "parentSummaryId"
-          FROM "Workout"
-          WHERE "userId" = ${actualUserId}
-            AND "source" = 'garmin'
-            AND "rawJson"->>'parentSummaryId' IS NOT NULL
-        `)
-        if (parentRows.length > 0) {
-          const parentById = new Map(parentRows.map((row) => [row.id, row.parentSummaryId]))
-          for (const workout of garminWorkouts) {
-            const parentSummaryId = parentById.get(workout.id)
-            if (parentSummaryId) {
-              ;(workout as any).rawJson = { parentSummaryId }
-            }
-          }
-        }
-      }
-
-      // deduplicationService.findDuplicateGroups()/calculateCompletenessScore
-      // only check whether `streams` is truthy (never read a specific field),
-      // so no optional stream columns are needed here -- just the mandatory
-      // baseline findManyByWorkoutIds always fetches to determine "usable"
-      // streams. This is the CW-224 fix: this task can process a user's
-      // entire workout history (hundreds of IDs) in one call.
-      const workouts = await attachStreamsToWorkouts(workoutRecords, { fields: [] })
+      const workouts = await loadWorkoutsToDeduplicate(prisma, actualUserId)
 
       logger.log(`Found ${workouts.length} workouts to analyze`, {
         userId: actualUserId,
@@ -111,7 +118,13 @@ export const deduplicateWorkoutsTask = task({
           : null
       })
 
-      const duplicateGroups = deduplicationService.findDuplicateGroups(workouts)
+      const since = compareAgainSince()
+      const duplicateGroups = await groupByRecording(prisma, workouts, (all) =>
+        deduplicationService.findDuplicateGroups(all, {
+          compareAgainSince: since,
+          automatic: !dryRun && !targetBestWorkoutIds && !reviewedGroups
+        })
+      )
 
       logger.log(`Identified ${duplicateGroups.length} duplicate groups`)
 
@@ -175,7 +188,26 @@ export const deduplicateWorkoutsTask = task({
       let groupsSkipped = 0
       const processedPrimaryWorkoutIds = new Set<string>()
 
+      if (reviewedGroups) {
+        // Another run may have merged a group already. The others changed since the review.
+        const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+        groupsSkipped = reviewedGroups.filter(
+          (reviewed) =>
+            !duplicateGroups.some((group) => isReviewed(group, reviewed)) &&
+            !reviewed.workoutIds.every((id) =>
+              id === reviewed.bestWorkoutId
+                ? workoutsById.has(id)
+                : workoutsById.get(id)?.duplicateOf === reviewed.bestWorkoutId
+            )
+        ).length
+      }
+
       for (const group of duplicateGroups) {
+        if (reviewedGroups && !reviewedGroups.some((reviewed) => isReviewed(group, reviewed))) {
+          logger.log(`Skipping group with bestWorkoutId ${group.bestWorkoutId} (not reviewed)`)
+          continue
+        }
+
         // If specific targets are requested, skip groups that don't match
         if (targetBestWorkoutIds && !targetBestWorkoutIds.includes(group.bestWorkoutId)) {
           logger.log(`Skipping group with bestWorkoutId ${group.bestWorkoutId} (not in selection)`)
@@ -244,5 +276,5 @@ export const deduplicateWorkoutsTask = task({
       }
       throw error
     }
-  }
+  })
 })

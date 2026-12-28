@@ -1,16 +1,25 @@
-import { getStressScore, getStressScoreUnit, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import {
+  getEffectiveTss,
+  getStressScore,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
 import { formatUserDate, getStartOfDaysAgoUTC } from './date'
+import { findShownFtp } from './workout-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
-import { isRunningCadenceFamily, toCanonicalCadence } from '../../shared/cadence'
+import { adaptiveSport } from '../../shared/adaptive-sports'
+import { formatPromptPace } from './ai-prompt-format'
+import { isRecentForNotices, WORKOUT_NOTICE_LOOKBACK_MS } from './workout-notice-age'
+import { workoutCadence } from '../../shared/cadence'
+import { workoutSummaryText, type SummaryText } from './workout-summary-text'
 
-const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
 const WORKOUT_RECEIVED_COOLDOWN_MINUTES = 15
 const COPY_VARIANT_LOOKBACK = 20
@@ -82,8 +91,9 @@ export function buildWorkoutReceivedActivityFingerprint(input: {
   ].join('|')
 }
 
+/** From the start, unlike a notification, so that an athlete gets no more emails than before. */
 function getOldestEmailedWorkoutDate(now = new Date()) {
-  return new Date(now.getTime() - WORKOUT_RECEIVED_LOOKBACK_HOURS * 60 * 60 * 1000)
+  return new Date(now.getTime() - WORKOUT_NOTICE_LOOKBACK_MS)
 }
 
 export function evaluateWorkoutReceivedEligibility(input: {
@@ -103,7 +113,7 @@ export function evaluateWorkoutReceivedEligibility(input: {
 }
 
 function inferSportCategory(workoutType?: string | null): 'run' | 'ride' | 'other' {
-  if (!workoutType) return 'other'
+  if (!workoutType || adaptiveSport(workoutType)) return 'other'
   const normalized = workoutType.toLowerCase()
   if (normalized.includes('run') || normalized.includes('jog') || normalized.includes('trail'))
     return 'run'
@@ -127,6 +137,7 @@ function buildQuickTake(options: {
   ftp?: number
   lthr?: number
   userMaxHr?: number
+  say: SummaryText
 }) {
   const {
     sportCategory,
@@ -137,24 +148,22 @@ function buildQuickTake(options: {
     maxHr,
     ftp,
     lthr,
-    userMaxHr
+    userMaxHr,
+    say
   } = options
 
   let quickTakeLabel = 'Session logged'
-  let quickTakeBody =
-    'Nice work getting this session in. Consistency is what drives long-term gains.'
+  let quickTakeBody = say('quick_default')
 
   if (typeof tss === 'number' && tss >= 100) {
     quickTakeLabel = 'Big Engine'
-    quickTakeBody =
-      'This was a high-load session that can move fitness forward. Prioritize recovery to absorb it.'
+    quickTakeBody = say('quick_high')
   } else if (typeof tss === 'number' && tss >= 60) {
     quickTakeLabel = 'Productive'
-    quickTakeBody =
-      'This load is in a productive range and supports fitness gains without excessive strain.'
+    quickTakeBody = say('quick_productive')
   } else if (typeof tss === 'number' && tss > 0) {
     quickTakeLabel = 'Supportive'
-    quickTakeBody = 'This was a supportive session that reinforces aerobic base and momentum.'
+    quickTakeBody = say('quick_supportive')
   }
 
   if (
@@ -163,13 +172,11 @@ function buildQuickTake(options: {
     averageCadence >= 165 &&
     averageCadence <= 185
   ) {
-    quickTakeBody +=
-      ' Your run cadence was in an efficient range, which supports smooth turnover and economy.'
+    quickTakeBody += ` ${say('quick_run_cadence')}`
   }
 
   if (sportCategory === 'ride' && typeof averageCadence === 'number' && averageCadence >= 85) {
-    quickTakeBody +=
-      ' Your ride cadence stayed in a sustainable range, helping steady aerobic output.'
+    quickTakeBody += ` ${say('quick_ride_cadence')}`
   }
 
   // Efficiency signal: High relative power for low relative HR
@@ -181,13 +188,7 @@ function buildQuickTake(options: {
     typeof averageHr === 'number' && typeof lthr === 'number' && lthr > 0 ? averageHr / lthr : null
 
   const efficiencyMessage =
-    relPower && relHr && relPower >= 0.7 && relHr <= 0.85
-      ? sportCategory === 'ride'
-        ? 'Efficiency signal: you held strong bike power while keeping heart rate controlled.'
-        : sportCategory === 'run'
-          ? 'Efficiency signal: you sustained strong run power with controlled heart rate.'
-          : 'Efficiency signal: you produced strong power while keeping heart rate controlled.'
-      : undefined
+    relPower && relHr && relPower >= 0.7 && relHr <= 0.85 ? say(`eff_${sportCategory}`) : undefined
 
   // Intensity signal: Touching high % of max HR or LTHR
   const maxRelHr =
@@ -199,11 +200,7 @@ function buildQuickTake(options: {
 
   const recoveryMessage =
     (maxRelHr && maxRelHr >= 0.95) || (maxRelLthr && maxRelLthr >= 1.05)
-      ? sportCategory === 'run'
-        ? 'Intensity signal: you touched the top end on this run. Prioritize recovery tonight.'
-        : sportCategory === 'ride'
-          ? 'Intensity signal: you pushed near your ceiling on the bike. Prioritize recovery tonight.'
-          : 'Intensity signal: you touched your top end today. Prioritize recovery tonight.'
+      ? say(`top_${sportCategory}`)
       : undefined
 
   const cadenceUnit = sportCategory === 'ride' ? 'rpm' : 'spm'
@@ -310,7 +307,7 @@ function parseRecentCopyVariantIds(rows: Array<{ metadata: unknown }>) {
   return recentBySlot
 }
 
-function buildLoadContext(tss7d?: number, weeklyTssBaseline28d?: number) {
+function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d?: number) {
   if (
     typeof tss7d !== 'number' ||
     typeof weeklyTssBaseline28d !== 'number' ||
@@ -318,8 +315,7 @@ function buildLoadContext(tss7d?: number, weeklyTssBaseline28d?: number) {
   ) {
     return {
       loadContextLabel: 'Load Context',
-      loadContextBody:
-        'Keep stacking consistent sessions to establish your personal load baseline.',
+      loadContextBody: say('load_none'),
       loadDeltaPct: undefined as number | undefined
     }
   }
@@ -329,8 +325,7 @@ function buildLoadContext(tss7d?: number, weeklyTssBaseline28d?: number) {
   if (loadDeltaPct >= 20) {
     return {
       loadContextLabel: 'Aggressive Load Week',
-      loadContextBody:
-        'Your recent load is well above your 4-week baseline. Great for adaptation when recovery is handled well.',
+      loadContextBody: say('load_aggressive'),
       loadDeltaPct
     }
   }
@@ -338,8 +333,7 @@ function buildLoadContext(tss7d?: number, weeklyTssBaseline28d?: number) {
   if (loadDeltaPct >= 6) {
     return {
       loadContextLabel: 'Progressive Week',
-      loadContextBody:
-        'You are training above your recent baseline in a productive range that supports progression.',
+      loadContextBody: say('load_progressive'),
       loadDeltaPct
     }
   }
@@ -347,16 +341,14 @@ function buildLoadContext(tss7d?: number, weeklyTssBaseline28d?: number) {
   if (loadDeltaPct >= -10) {
     return {
       loadContextLabel: 'Balanced Week',
-      loadContextBody:
-        'Your recent load is close to baseline, which is strong for maintaining momentum and consistency.',
+      loadContextBody: say('load_balanced'),
       loadDeltaPct
     }
   }
 
   return {
     loadContextLabel: 'Recovery-Leaning Week',
-    loadContextBody:
-      'Your recent load is below baseline, which can help consolidate gains before the next build.',
+    loadContextBody: say('load_recovery'),
     loadDeltaPct
   }
 }
@@ -369,6 +361,7 @@ function buildSportLens(options: {
   sportFtp?: number
   sportLthr?: number
   sportMaxHr?: number
+  say: SummaryText
 }) {
   const {
     sportCategory,
@@ -377,7 +370,8 @@ function buildSportLens(options: {
     averageWatts,
     sportFtp,
     sportLthr,
-    sportMaxHr
+    sportMaxHr,
+    say
   } = options
 
   if (sportCategory === 'ride') {
@@ -386,24 +380,24 @@ function buildSportLens(options: {
       if (ftpPct < 75) {
         return {
           sportLensLabel: 'Ride Lens',
-          sportLensBody: `Average power sat around ${ftpPct}% of FTP, indicating mostly endurance-zone work.`
+          sportLensBody: say('ride_endurance', { pct: ftpPct })
         }
       }
       if (ftpPct <= 89) {
         return {
           sportLensLabel: 'Ride Lens',
-          sportLensBody: `Average power sat around ${ftpPct}% of FTP, a strong tempo-oriented stimulus.`
+          sportLensBody: say('ride_tempo', { pct: ftpPct })
         }
       }
       if (ftpPct <= 105) {
         return {
           sportLensLabel: 'Ride Lens',
-          sportLensBody: `Average power sat around ${ftpPct}% of FTP, right in threshold-development territory.`
+          sportLensBody: say('ride_threshold', { pct: ftpPct })
         }
       }
       return {
         sportLensLabel: 'Ride Lens',
-        sportLensBody: `Average power sat around ${ftpPct}% of FTP, signaling a high-intensity effort.`
+        sportLensBody: say('ride_high', { pct: ftpPct })
       }
     }
 
@@ -411,15 +405,13 @@ function buildSportLens(options: {
       if (averageCadence >= 90) {
         return {
           sportLensLabel: 'Ride Lens',
-          sportLensBody:
-            'Cadence was high and fluid, which is often helpful for aerobic sustainability and leg freshness.'
+          sportLensBody: say('ride_cadence_high')
         }
       }
       if (averageCadence <= 75) {
         return {
           sportLensLabel: 'Ride Lens',
-          sportLensBody:
-            'Cadence trended lower, which can build muscular endurance, especially on climbs or torque-focused work.'
+          sportLensBody: say('ride_cadence_low')
         }
       }
     }
@@ -431,18 +423,18 @@ function buildSportLens(options: {
       if (lthrPct < 85) {
         return {
           sportLensLabel: 'Run Lens',
-          sportLensBody: `Average HR was about ${lthrPct}% of LTHR, aligning with aerobic-base development.`
+          sportLensBody: say('run_aerobic', { pct: lthrPct })
         }
       }
       if (lthrPct <= 95) {
         return {
           sportLensLabel: 'Run Lens',
-          sportLensBody: `Average HR was about ${lthrPct}% of LTHR, a steady effort that builds durable race fitness.`
+          sportLensBody: say('run_steady', { pct: lthrPct })
         }
       }
       return {
         sportLensLabel: 'Run Lens',
-        sportLensBody: `Average HR was about ${lthrPct}% of LTHR, indicating threshold-oriented stress.`
+        sportLensBody: say('run_threshold', { pct: lthrPct })
       }
     }
 
@@ -450,15 +442,13 @@ function buildSportLens(options: {
       if (averageCadence >= 165 && averageCadence <= 185) {
         return {
           sportLensLabel: 'Run Lens',
-          sportLensBody:
-            'Cadence landed in a generally efficient range, which supports smoother turnover and economy.'
+          sportLensBody: say('run_cadence_good')
         }
       }
       if (averageCadence < 160) {
         return {
           sportLensLabel: 'Run Lens',
-          sportLensBody:
-            'Cadence was on the lower side; adding gentle turnover drills can help improve running economy.'
+          sportLensBody: say('run_cadence_low')
         }
       }
     }
@@ -468,14 +458,13 @@ function buildSportLens(options: {
     const maxHrPct = Math.round((averageHr / sportMaxHr) * 100)
     return {
       sportLensLabel: 'Session Lens',
-      sportLensBody: `Average HR was about ${maxHrPct}% of max HR, giving useful context for session intensity.`
+      sportLensBody: say('max_hr', { pct: maxHrPct })
     }
   }
 
   return {
     sportLensLabel: 'Session Lens',
-    sportLensBody:
-      'This session adds another meaningful data point to your trendline and helps sharpen your training signal.'
+    sportLensBody: say('lens_default')
   }
 }
 
@@ -706,12 +695,13 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       distanceMeters: true,
       elevationGain: true,
       averageCadence: true,
+      maxCadence: true,
       averageHr: true,
       maxHr: true,
       averageWatts: true,
       normalizedPower: true,
       ...WORKOUT_LOAD_SELECT,
-      source: true,
+      ftp: true,
       kilojoules: true,
       calories: true,
       overallScore: true,
@@ -749,7 +739,9 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
         timezone: true,
         aiAutoAnalyzeWorkouts: true,
         aiConsentGranted: true,
-        distanceUnits: true
+        distanceUnits: true,
+        uiLanguage: true,
+        deactivatedAt: true
       }
     }),
     prisma.emailPreference.findUnique({
@@ -769,6 +761,15 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       reason: 'user_not_found'
     })
     return { queued: false, reason: 'user_not_found' }
+  }
+
+  if (user.deactivatedAt) {
+    logWorkoutInsightSkip({
+      ...logContext,
+      userId: workout.userId,
+      reason: 'user_deactivated'
+    })
+    return { queued: false, reason: 'user_deactivated' }
   }
 
   // Without stored preferences nobody has seen this email's setting, so it stays off until then
@@ -854,27 +855,30 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     })
   ])
 
+  const say = workoutSummaryText(user.uiLanguage)
   const consistencyMessage =
-    workoutsLast7Days >= 3
-      ? `That is ${workoutsLast7Days} sessions in the last 7 days. Strong consistency momentum.`
-      : undefined
+    workoutsLast7Days >= 3 ? say('consistency', { count: workoutsLast7Days }) : undefined
 
   const sportCategory = inferSportCategory(workout.type)
+  // A ride goes by the FTP it was recorded with, as in its interval analysis
+  const generalFtp = workout.ftp || sportSettings?.ftp
+  const ftp = (await findShownFtp(workout.userId, workout, generalFtp)) || undefined
   // The emails label this value TSS, so a TRIMP-only load is left out.
+  // A recorded 0 is a load; a workout without any has none.
   const emailTss =
-    getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined
+    getStressScoreUnit(workout) === 'TSS' ? (getEffectiveTss(workout) ?? undefined) : undefined
   const tss28d = windowWorkouts.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const start7d = getStartOfDaysAgoUTC(timezone, 6, workout.date)
-  const tss7d = windowWorkouts.reduce((sum, entry) => {
-    return entry.date >= start7d ? sum + getStressScore(entry) : sum
-  }, 0)
+  const lastWeek = windowWorkouts.filter((entry) => entry.date >= start7d)
+  const tss7d = lastWeek.reduce((sum, entry) => sum + getStressScore(entry), 0)
+  const hasWeekLoad = lastWeek.some((entry) => getEffectiveTss(entry) !== null)
   const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
   const { loadContextLabel, loadContextBody, loadDeltaPct } = buildLoadContext(
-    tss7d > 0 ? Math.round(tss7d) : undefined,
+    say,
+    hasWeekLoad ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
-  const averageCadence =
-    toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type)) || undefined
+  const averageCadence = workoutCadence(workout, workout.averageCadence) || undefined
   const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
     buildQuickTake({
       sportCategory,
@@ -883,24 +887,27 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       averageHr: workout.averageHr || undefined,
       averageWatts: workout.averageWatts || undefined,
       maxHr: workout.maxHr || undefined,
-      ftp: sportSettings?.ftp || undefined,
+      ftp,
       lthr: sportSettings?.lthr || undefined,
-      userMaxHr: sportSettings?.maxHr || undefined
+      userMaxHr: sportSettings?.maxHr || undefined,
+      say
     })
   const { sportLensLabel, sportLensBody } = buildSportLens({
     sportCategory,
     averageCadence,
     averageHr: workout.averageHr || undefined,
     averageWatts: workout.averageWatts || undefined,
-    sportFtp: sportSettings?.ftp || undefined,
+    sportFtp: ftp,
     sportLthr: sportSettings?.lthr || undefined,
-    sportMaxHr: sportSettings?.maxHr || undefined
+    sportMaxHr: sportSettings?.maxHr || undefined,
+    say
   })
   const streamInsights = buildWorkoutStreamInsights({
+    language: user.uiLanguage,
     durationSec: workout.durationSec,
     elapsedTimeSec: workout.elapsedTimeSec,
     decouplingPct: workout.decoupling,
-    ftp: sportSettings?.ftp || undefined,
+    ftp,
     wPrime: workout.wPrime || sportSettings?.wPrime || undefined,
     wBalDepletion: workout.wBalDepletion,
     streams: workout.streams
@@ -912,7 +919,8 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
           distance: workout.streams.distance,
           grade: workout.streams.grade,
           moving: workout.streams.moving,
-          surges: workout.streams.surges
+          surges: workout.streams.surges,
+          extrasMeta: workout.streams.extrasMeta
         }
       : undefined
   })
@@ -951,7 +959,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     tss: emailTss,
     kilojoules: readWorkoutEnergy(workout).kilojoules || undefined,
     calories: readWorkoutEnergy(workout).calories || undefined,
-    tss7d: tss7d > 0 ? Math.round(tss7d) : undefined,
+    tss7d: hasWeekLoad ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d,
     loadContextLabel,
     loadContextBody,
@@ -1090,6 +1098,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     subject: `Excellent work: analysis ready for ${workout.title || 'your workout'}`,
     props: {
       ...commonProps,
+      workoutAt: workout.date.toISOString(),
       overallScore: options.overallScore ?? workout.overallScore ?? undefined,
       analysisSummary: options.analysisSummary,
       recommendationHighlights: options.recommendationHighlights,
@@ -1109,19 +1118,21 @@ export async function queueThresholdUpdateEmail(options: {
   newValue: number
   unit: string
   peakValue: number
+  peakDurationMinutes?: number
   sportProfileName?: string
 }) {
   const { userId, workoutId, metric, oldValue, newValue, unit, peakValue, sportProfileName } =
     options
+  const isPace = metric === 'THRESHOLD_PACE'
 
   const [workout, user, pref] = await Promise.all([
     prisma.workout.findUnique({
       where: { id: workoutId },
-      select: { title: true }
+      select: { title: true, date: true, durationSec: true, elapsedTimeSec: true }
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true }
+      select: { name: true, deactivatedAt: true, distanceUnits: true }
     }),
     prisma.emailPreference.findUnique({
       where: {
@@ -1134,6 +1145,11 @@ export async function queueThresholdUpdateEmail(options: {
   ])
 
   if (!workout || !user) return { queued: false, reason: 'workout_or_user_not_found' }
+  if (user.deactivatedAt) return { queued: false, reason: 'user_deactivated' }
+
+  if (!isRecentForNotices(workout)) {
+    return { queued: false, reason: 'workout_older_than_24_hours' }
+  }
 
   // Check preferences
   if (pref?.globalUnsubscribe || pref?.thresholdUpdates === false) {
@@ -1147,8 +1163,13 @@ export async function queueThresholdUpdateEmail(options: {
     THRESHOLD_PACE: 'Threshold Pace'
   }
 
-  const percentIncrease =
-    oldValue > 0 ? Math.round(((newValue - oldValue) / oldValue) * 100) : undefined
+  // Pace improves as its seconds go down, so the change is the one of the speed
+  const improvement = isPace ? oldValue / newValue : newValue / oldValue
+  const percentIncrease = oldValue > 0 ? Math.round((improvement - 1) * 100) : undefined
+  const shownValue = (value: number) => {
+    if (!isPace) return value
+    return value > 0 ? formatPromptPace(value, user.distanceUnits).split('/')[0]! : '–'
+  }
   const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'
 
   await queueEmail({
@@ -1165,10 +1186,11 @@ export async function queueThresholdUpdateEmail(options: {
       workoutTitle: workout.title || 'Workout',
       metricLabel: metricLabelMap[metric],
       sportProfileName,
-      oldValue,
-      newValue,
-      unit,
-      peakValue,
+      oldValue: shownValue(oldValue),
+      newValue: shownValue(newValue),
+      unit: isPace ? (user.distanceUnits === 'Miles' ? '/mi' : '/km') : unit,
+      peakValue: shownValue(peakValue),
+      peakDurationMinutes: options.peakDurationMinutes,
       percentIncrease,
       workoutUrl: `${baseUrl}/workouts/${workoutId}`,
       unsubscribeUrl: `${baseUrl}/profile/settings?tab=communication`

@@ -97,6 +97,18 @@ describe('FoodSearchModal request ordering', () => {
     })
   })
 
+  it.each([0, -50, ''])('adds nothing for a portion of %j (CW-1391)', async (portion) => {
+    const { wrapper, vm } = await mountModal()
+    vm.selectItem(food('Banana', 90))
+    vm.portionGrams = portion
+    await nextTick()
+
+    vm.confirmSelection()
+
+    expect(vm.calculatedPortion.calories).toBe(0)
+    expect(wrapper.emitted('select-food')).toBeUndefined()
+  })
+
   it('ignores a response that arrives after the query is cleared', async () => {
     const { vm } = await mountModal()
 
@@ -128,6 +140,26 @@ describe('FoodSearchModal request ordering', () => {
 
     expect(vm.selectedItem.name).toBe('Banana')
     expect(vm.loading).toBe(false)
+  })
+
+  it('offers nothing found for another input', async () => {
+    const { vm } = await mountModal()
+    await search(vm, 'banana')
+    requests[0]!.resolve({ items: [food('Banana', 90)] })
+    await flushPromises()
+
+    vm.searchQuery = 'bananas'
+    await nextTick()
+    expect(vm.selectedItem).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(300)
+    requests[1]!.resolve({ items: [food('Banana', 90)] })
+    await flushPromises()
+    vm.searchMode = 'barcode'
+    await nextTick()
+
+    expect(vm.items).toEqual([])
+    expect(vm.selectedItem).toBeNull()
   })
 
   it('does not let a keyword search overwrite a newer barcode lookup', async () => {

@@ -1,3 +1,6 @@
+import { getCanonicalActivityType } from '../../../app/utils/activity-types'
+import { indoorFtpFor } from '../../../shared/indoor-ftp'
+import { findSportProfile } from '../../../shared/sport-family'
 import { getExerciseCalories } from '../../../shared/workout-energy'
 import type { CalorieBreakdown, FuelingProfile } from './types'
 
@@ -18,7 +21,6 @@ const CYCLING_TYPES = new Set([
   'gravelride',
   'mountainbikeride',
   'ebikeride',
-  'handcycle',
   'velomobile',
   'cycling',
   'bike'
@@ -39,7 +41,9 @@ const LOW_INTENSITY_TYPES = new Set([
   'hike',
   'active recovery',
   'stretching',
-  'mobility'
+  'mobility',
+  // Kept at the cost of the walking that providers used to report it as
+  'wheelchair'
 ])
 
 /**
@@ -56,7 +60,9 @@ const MET_MODELS: Record<Exclude<EnergyModel, 'CYCLING'>, { base: number; slope:
 }
 
 export function getEnergyModel(type?: string | null): EnergyModel {
-  const normalized = String(type || '')
+  // Providers and the manual entry spell one sport in several ways, such as `Walking` for `Walk`.
+  const canonical = getCanonicalActivityType(String(type || '').trim())
+  const normalized = canonical
     .trim()
     .toLowerCase()
     .replace(/[\s_-]/g, '')
@@ -66,15 +72,31 @@ export function getEnergyModel(type?: string | null): EnergyModel {
   if (SWIM_TYPES.has(normalized)) return 'SWIM'
 
   // The resistance/low-intensity sets carry spaces in some sources, so check both forms.
-  const spaced = String(type || '')
-    .trim()
-    .toLowerCase()
+  const spaced = canonical.toLowerCase()
   if (RESISTANCE_TYPES.has(normalized) || RESISTANCE_TYPES.has(spaced)) return 'RESISTANCE'
   if (LOW_INTENSITY_TYPES.has(normalized) || LOW_INTENSITY_TYPES.has(spaced)) {
     return 'LOW_INTENSITY'
   }
 
   return 'DEFAULT'
+}
+
+/** What has to be read of the sport profiles to know the FTP of a session. */
+export const FUELING_SPORT_SETTINGS_SELECT = {
+  isDefault: true,
+  types: true,
+  ftp: true,
+  lthr: true,
+  indoorFtp: true
+} as const
+
+/** The FTP that a session of this type is ridden with: indoors it can differ from the general one. */
+export function fuelingFtpFor(
+  type: string | null | undefined,
+  generalFtp: number,
+  sportSettings?: FuelingProfile['sportSettings'] | null
+): number {
+  return indoorFtpFor(type, findSportProfile(sportSettings ?? [], type)) ?? generalFtp
 }
 
 export function calculateMacroTargetCalories(carbs: number, protein: number, fat: number): number {
@@ -85,7 +107,7 @@ export function calculateMacroTargetCalories(carbs: number, protein: number, fat
  * Estimates the energy cost of one session when no measured value is available.
  */
 export function estimateWorkoutCalories(
-  profile: Pick<FuelingProfile, 'ftp' | 'weight'>,
+  profile: Pick<FuelingProfile, 'ftp' | 'weight' | 'sportSettings'>,
   workout: { type?: string | null; intensity?: number | null; durationHours?: number | null }
 ): number {
   const durationHours = Number(workout.durationHours || 0)
@@ -94,12 +116,14 @@ export function estimateWorkoutCalories(
   const intensity = Number(workout.intensity) > 0 ? Number(workout.intensity) : 0.65
   const model = getEnergyModel(workout.type)
 
+  const ftp = fuelingFtpFor(workout.type, profile.ftp, profile.sportSettings)
+
   // Without an FTP there is no power to estimate from, so a ride is costed from METs too.
-  if (model === 'CYCLING' && profile.ftp > 0) {
+  if (model === 'CYCLING' && ftp > 0) {
     // Mechanical work in kJ. At roughly 25% gross efficiency and 4.184 kJ per kcal the two
     // conversions very nearly cancel, so kJ is used directly as kcal - the convention the rest of
     // the app already assumes for cycling.
-    const avgPower = profile.ftp * intensity
+    const avgPower = ftp * intensity
     return Math.round(avgPower * durationHours * 3.6)
   }
 

@@ -1,4 +1,6 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../../../../server/utils/intervals-sync'
 import { Prisma } from '@prisma/client'
 import {
   acceptActivityRecommendation,
@@ -15,12 +17,16 @@ vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 
 vi.mock('../../../../server/utils/db', () => {
   const prisma: any = {
+    $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     activityRecommendation: {
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 }))
     },
     user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
+    trainingAvailability: { findFirst: vi.fn() },
     plannedWorkout: {
       create: vi.fn(),
       count: vi.fn(),
@@ -92,6 +98,27 @@ describe('acceptActivityRecommendation structure', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(1 as any)
+  })
+
+  it('keeps an accepted recommendation and starts the steps when upload fails', async () => {
+    stubRecommendation('Run')
+    vi.mocked(autoUploadPlannedWorkoutToIntervalsIfEnabled).mockRejectedValueOnce(
+      new Error('offline')
+    )
+    await expect(acceptActivityRecommendation('user-1', 'rec-1')).resolves.toMatchObject({
+      success: true,
+      planned_workout_id: 'planned-1',
+      structureGeneration: 'queued',
+      message: expect.stringMatching(/sync is pending/i)
+    })
+    expect(prisma.plannedWorkout.updateManyAndReturn).toHaveBeenCalledOnce()
+  })
+
+  it('never replaces a coach note with a recommended rest day', async () => {
+    stubRecommendation('Rest', { plannedWorkout: { ...planned, category: 'Note' } })
+    const result = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
   })
 
   it('clears the intervals of a session that becomes a rest day', async () => {
@@ -206,6 +233,38 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
     stubRecommendation('Run')
   })
 
+  it('refuses an older recommendation under the day lock before changing the plan', async () => {
+    vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValueOnce({ id: 'newer' } as any)
+    const refusal = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(isWriteRefusal(refusal)).toBe(true)
+    expect(refusal).toMatchObject({
+      code: 'conflict'
+    })
+    expect(prisma.$executeRaw).toHaveBeenCalledBefore(
+      vi.mocked(prisma.activityRecommendation.findFirst)
+    )
+    expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
+  it('refuses advice across local midnight even while the UTC day is unchanged', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-03-12T15:00:00Z'))
+      stubRecommendation('Run', { status: 'COMPLETED', user: { timezone: 'Asia/Tokyo' } })
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValueOnce({
+        id: 'rec-1'
+      } as any)
+      expect(await acceptActivityRecommendation('user-1', 'rec-1')).toMatchObject({
+        code: 'conflict',
+        error: expect.stringContaining('out of date')
+      })
+      expect(prisma.activityRecommendation.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('changes the workout and starts the work after it once', async () => {
     let accepted = false
     vi.mocked(prisma.activityRecommendation.updateMany).mockImplementation((async () => {
@@ -238,7 +297,8 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
       }
     }) as any)
 
-    await expect(acceptActivityRecommendation('user-1', 'rec-1')).resolves.toMatchObject({
+    const conflict = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(conflict).toMatchObject({
       code: 'conflict',
       error: expect.stringContaining('changed after')
     })
@@ -248,6 +308,7 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
       updatedAt: UPDATED_AT
     })
     expect(rolledBack).toHaveBeenCalled()
+    expect(isWriteRefusal(conflict)).toBe(true)
     expect(enqueuePlannedWorkoutStructureGeneration).not.toHaveBeenCalled()
   })
 })

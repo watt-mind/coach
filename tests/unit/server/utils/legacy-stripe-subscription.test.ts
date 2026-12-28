@@ -236,4 +236,28 @@ describe('ensureLegacyStripeSubscription', () => {
 
     expect(db.rows.map((row) => row.status)).toEqual(['EXPIRED', 'ACTIVE'])
   })
+
+  it('suppresses store acquisition for an active paid user without Stripe ids', async () => {
+    db.seed({ ...legacyUser, stripeCustomerId: null, stripeSubscriptionId: null })
+
+    await expect(subscriptionSummary('user_1')).resolves.toMatchObject({
+      tier: 'PRO',
+      acquisitionSuppressed: true
+    })
+  })
+
+  it('does not suppress store acquisition when a canceled plan without Stripe ids ended in the past', async () => {
+    db.seed({
+      ...legacyUser,
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      subscriptionStatus: 'CANCELED',
+      subscriptionPeriodEnd: new Date(0)
+    })
+
+    await expect(subscriptionSummary('user_1')).resolves.toMatchObject({
+      tier: 'FREE',
+      acquisitionSuppressed: false
+    })
+  })
 })

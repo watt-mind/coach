@@ -1,3 +1,6 @@
+import type { PowerGap } from '../../shared/power-gaps'
+import { replaceImplausiblePower } from './stream-plausibility'
+
 export interface PowerSummaryMetrics {
   averageWatts: number
   maxWatts: number
@@ -13,16 +16,16 @@ function toFiniteNumber(value: unknown): number | null {
   return null
 }
 
-export function normalizeWattsStream(watts: unknown): number[] {
+/** The usable power as one value per second, without a `time` one value per sample. */
+export function normalizeWattsStream(watts: unknown, time?: unknown): number[] {
   if (!Array.isArray(watts)) return []
-  const normalized: number[] = []
-  for (const value of watts) {
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  // A missing reading keeps its time until the end, so that the one before it doesn't fill the gap.
+  const readings = watts.map((value) => {
     const parsed = toFiniteNumber(value)
-    if (parsed === null) continue
-    if (parsed < 0) continue
-    normalized.push(parsed)
-  }
-  return normalized
+    return parsed === null || parsed < 0 ? NaN : parsed
+  })
+  return powerPerSecond(readings, isTimed ? time : null).filter(Number.isFinite)
 }
 
 /** A longer gap between two samples is a pause, not a device that records less often. */
@@ -63,6 +66,11 @@ export function resampleToSeconds(watts: number[], time?: number[] | null): numb
   return out
 }
 
+/** The power of a recording for normalized power: one value per second, without sensor errors. */
+export function powerPerSecond(watts: number[], time?: number[] | null): number[] {
+  return resampleToSeconds(replaceImplausiblePower(watts), time)
+}
+
 /** Sensors report at least this often. In a longer gap nothing was measured. */
 const MAX_READING_SEC = 60
 
@@ -88,6 +96,8 @@ export type PowerReadings = {
    * on rows from before it was measured.
    */
   coastingSec?: number
+  /** Longer times without any reading, see `measuredPower`. */
+  gaps?: PowerGap[]
 }
 
 /** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */
@@ -207,8 +217,11 @@ export function calculateNormalizedPower(wattsArray: number[]): number {
   return Math.pow(fourthPowerSum / windowCount, 0.25)
 }
 
-export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | null {
-  const values = normalizeWattsStream(watts)
+export function summarizePowerFromWatts(
+  watts: unknown,
+  time?: unknown
+): PowerSummaryMetrics | null {
+  const values = normalizeWattsStream(watts, time)
   if (values.length === 0) return null
 
   const avg = values.reduce((sum, w) => sum + w, 0) / values.length
@@ -230,20 +243,64 @@ export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | n
   }
 }
 
+type PowerValue = 'ftp' | 'normalizedPower' | 'intensity'
+
+/** What a load from power was worked out with, for the columns of a workout that are still empty. */
+export function missingPowerValues(
+  workout: Record<PowerValue, number | null>,
+  {
+    normalizedPower,
+    intensity,
+    ftp
+  }: { normalizedPower: number; intensity: number; ftp: number | null }
+): Partial<Record<PowerValue, number>> {
+  return {
+    ...(!workout.ftp && ftp && { ftp }),
+    ...(!workout.normalizedPower && { normalizedPower: Math.round(normalizedPower) }),
+    ...(!workout.intensity && { intensity: Math.round(intensity * 10000) / 10000 })
+  }
+}
+
 /** An hour at threshold is 100. This much, 1.7 times the threshold power, nobody holds for long. */
 const MAX_POWER_TSS_PER_HOUR = 300
 /** Less than this is always possible, because a short workout can be all-out. */
 const POWER_TSS_ALWAYS_POSSIBLE = 100
 
 /** Longer recordings are mostly a device left running, and no event asks for more in total. */
-const MAX_LOAD_HOURS = 24
+export const MAX_LOAD_HOURS = 24
 
 /**
  * Whether a load is more than anyone can reach in that time, so that something behind it must be
  * wrong, such as a threshold power of 50 W. An unknown time counts as the longest.
  */
 export function isImplausibleLoad(tss: number, durationSeconds: number): boolean {
+  return isAbove(tss, durationSeconds, MAX_POWER_TSS_PER_HOUR)
+}
+
+function isAbove(load: number, durationSeconds: number, maxPerHour: number): boolean {
   const hours = Math.min(durationSeconds / 3600 || MAX_LOAD_HOURS, MAX_LOAD_HOURS)
-  const limit = hours * MAX_POWER_TSS_PER_HOUR
-  return tss > Math.max(POWER_TSS_ALWAYS_POSSIBLE, limit)
+  return load > Math.max(POWER_TSS_ALWAYS_POSSIBLE, hours * maxPerHour)
+}
+
+const MAX_EFFORT_SCORE_PER_HOUR = 150
+
+/**
+ * Whether Strava's effort score is too high to stand for a training load. It comes from the heart
+ * rate zones in Strava, which can be set too low, and it weighs hard efforts more than a load does:
+ * nobody holds a load above about 110 per hour for long.
+ */
+export function isImplausibleEffortScore(score: number, durationSeconds: number): boolean {
+  return isAbove(score, durationSeconds, MAX_EFFORT_SCORE_PER_HOUR)
+}
+
+/** Which loads of a workout from Strava are such an effort score. */
+export function refusedEffortFields(workout: {
+  source: string
+  durationSec: number
+  tss: number | null
+  trimp: number | null
+}): ('tss' | 'trimp')[] {
+  const { source, durationSec, tss, trimp } = workout
+  if (source !== 'strava' || !trimp || !isImplausibleEffortScore(trimp, durationSec)) return []
+  return tss !== null && Math.round(tss) === trimp ? ['tss', 'trimp'] : ['trimp']
 }

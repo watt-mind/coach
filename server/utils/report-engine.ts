@@ -1,7 +1,12 @@
 import { knownIntake } from '../../shared/nutrition-intake'
+import { reportActivityTypes } from '../../app/utils/activity-types'
 import { prisma } from './db'
+import { filterGoalsForContext } from './goal-context'
+import { loadGoalWeek } from './goal-live-values'
+import { resolveGoalCurrentValue } from '../../shared/goal-current-value'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
+import { applyMeasurementCorrections } from './services/bodyMeasurementService'
 import { wellnessRepository } from './repositories/wellnessRepository'
 import { nutritionRepository } from './repositories/nutritionRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -17,16 +22,35 @@ import {
 } from './date'
 import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
 import { correctWorkoutLoads } from './training-stress'
+import { describeGoalRaces, goalRaces } from './event-schedule'
 import { formatPromptDistance } from './ai-prompt-format'
-import { withLapPaceUnits } from './pacing'
+import { lapSplitsForAthlete } from './pacing'
 import { getReadinessScale } from './readiness-scale'
+import { bodyMetricResolver } from './services/bodyMetricResolver'
+
+function describeZones(settings: any): string {
+  let text = ''
+  if (Array.isArray(settings?.hrZones) && settings.hrZones.length) {
+    text += `Heart Rate Zones:\n${settings.hrZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} bpm`).join('\n')}\n`
+  }
+  if (Array.isArray(settings?.powerZones) && settings.powerZones.length) {
+    text += `Power Zones:\n${settings.powerZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} W`).join('\n')}\n`
+  }
+  return text
+}
 
 /**
- * Fetches data for a report based on the template input configuration.
+ * Fetches data for a report based on the template input configuration. Its periods end on the day
+ * of `requestedAt`, however late the job runs, and in the time zone of the request, when it is known.
  * Returns a context object that can be used to render prompts.
  */
-export async function fetchReportContext(userId: string, inputConfig: any) {
-  const timezone = await getUserTimezone(userId)
+export async function fetchReportContext(
+  userId: string,
+  inputConfig: any,
+  requestedAt: Date = new Date(),
+  requestTimezone?: string
+) {
+  const timezone = requestTimezone ?? (await getUserTimezone(userId))
   const context: any = {
     timezone,
     user: await prisma.user.findUnique({
@@ -44,28 +68,31 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
         sex: true,
         language: true,
         nutritionTrackingEnabled: true,
-        distanceUnits: true
+        distanceUnits: true,
+        temperatureUnits: true
       }
     })
   }
 
   // Calculate specific user fields
   if (context.user) {
+    context.user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
     if (context.user.ftp && context.user.weight) {
       context.user.wKg = (context.user.ftp / context.user.weight).toFixed(2)
     } else {
       context.user.wKg = 'Unknown'
     }
-    context.user.age = calculateAge(context.user.dob)
+    context.user.age = calculateAge(context.user.dob, timezone)
     context.persona = context.user.aiPersona || 'Supportive'
   }
 
-  context.current_date = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
-  context.current_day_of_week = formatUserDate(new Date(), timezone, 'EEEE')
+  context.current_date = formatUserDate(requestedAt, timezone, 'yyyy-MM-dd')
+  context.current_day_of_week = formatUserDate(requestedAt, timezone, 'EEEE')
 
   // What the report covers, as far as the sources say: fixed ranges and the records found
   const covered: Date[] = []
-  const today = getUserLocalDate(timezone)
+  const workoutTypes = new Set<string>()
+  const today = getUserLocalDate(timezone, requestedAt)
 
   // Iterate through sources and fetch data
   if (inputConfig.sources && Array.isArray(inputConfig.sources)) {
@@ -76,15 +103,15 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
       // Determine date range if specified
       let startDate: Date | undefined
       let startDay: Date | undefined
-      const endDate: Date = getEndOfDayUTC(timezone, new Date())
+      const endDate: Date = getEndOfDayUTC(timezone, requestedAt)
 
       if (source.range) {
         if (source.range.type === 'days') {
           // Today is one of the days.
-          startDate = getStartOfDaysAgoUTC(timezone, source.range.value - 1)
+          startDate = getStartOfDaysAgoUTC(timezone, source.range.value - 1, requestedAt)
           // Wellness and nutrition are stored per calendar day, not by timestamp
           startDay = getUserLocalDate(timezone, startDate)
-          covered.push(startDate, new Date())
+          covered.push(startDate, requestedAt)
         }
       }
 
@@ -95,7 +122,7 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
           data = await workoutRepository.getForUser(userId, {
             startDate,
             endDate,
-            where: types.length ? { type: { in: types } } : undefined,
+            where: types.length ? { type: { in: types.flatMap(reportActivityTypes) } } : undefined,
             limit: source.limit,
             orderBy: source.orderBy || { date: 'desc' },
             includeDuplicates: false
@@ -117,9 +144,10 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
                   ...workout,
                   streams: {
                     ...workout.streams,
-                    lapSplits: withLapPaceUnits(
-                      workout.streams.lapSplits,
-                      context.user?.distanceUnits
+                    lapSplits: lapSplitsForAthlete(
+                      workout.streams,
+                      context.user?.distanceUnits,
+                      workout.type
                     )
                   }
                 }
@@ -127,21 +155,26 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
           )
 
           if (!startDate) covered.push(...data.map((w: any) => w.date))
+          for (const { type } of data) if (type) workoutTypes.add(type)
           context[key] = data
           context[`${key}_summary`] = buildWorkoutSummary(
             await correctWorkoutLoads(userId, data),
             timezone,
-            context.user?.distanceUnits
+            context.user?.distanceUnits,
+            context.user?.temperatureUnits
           )
           break
         }
 
         case 'wellness':
-          data = await wellnessRepository.getForUser(userId, {
-            startDate: startDay,
-            endDate: today,
-            orderBy: source.orderBy || { date: 'asc' }
-          })
+          data = await applyMeasurementCorrections(
+            userId,
+            await wellnessRepository.getForUser(userId, {
+              startDate: startDay,
+              endDate: today,
+              orderBy: source.orderBy || { date: 'asc' }
+            })
+          )
           context[key] = data
           context[`${key}_summary`] = buildMetricsSummary(
             data,
@@ -156,12 +189,12 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
             data = await nutritionRepository.getForUser(userId, {
               startDate: startDay,
               endDate: today,
+              // Before the limit, or days that only hold planned targets would use it up
+              where: { calories: { gt: 0 } },
               limit: source.limit,
               orderBy: source.orderBy || { date: 'desc' }
             })
 
-            // Filter days with data
-            data = data.filter((n: any) => n.calories != null)
             if (!startDay) {
               covered.push(
                 ...data.map((n: any) =>
@@ -181,41 +214,62 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
           break
 
         case 'sport_settings': {
-          data = await sportSettingsRepository.getForActivityType(
-            userId,
-            source.activityType || 'Ride'
-          )
-          context[key] = data
-
-          // Build settings context string for prompt
-          let settingsStr = ''
-          if (data) {
-            if (data.hrZones && Array.isArray(data.hrZones)) {
-              settingsStr += `Heart Rate Zones:\n${data.hrZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} bpm`).join('\n')}\n`
-            }
-            if (data.powerZones && Array.isArray(data.powerZones)) {
-              settingsStr += `Power Zones:\n${data.powerZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} W`).join('\n')}\n`
-            }
+          // Without a sport of its own, the source follows the workouts of the report
+          const types: string[] = source.activityType
+            ? [source.activityType]
+            : workoutTypes.size
+              ? [...workoutTypes]
+              : ['Ride']
+          const profiles = new Map<string, { settings: any; types: string[] }>()
+          for (const type of types) {
+            const settings = await sportSettingsRepository.getForActivityType(userId, type)
+            if (!settings) continue
+            const profile = profiles.get(settings.id)
+            if (profile) profile.types.push(type)
+            else profiles.set(settings.id, { settings, types: [type] })
           }
-          context[`${key}_context`] = settingsStr
+          const found = [...profiles.values()]
+          context[key] = found[0]?.settings ?? null
+          context[`${key}_context`] = found
+            .map(({ settings, types }) => {
+              const zones = describeZones(settings)
+              return zones && found.length > 1 ? `${types.join(', ')}:\n${zones}` : zones
+            })
+            .filter(Boolean)
+            .join('\n')
+          // The name that stored templates use, whatever the key of the source
+          context.sport_settings_context ??= context[`${key}_context`]
           break
         }
 
-        case 'goal':
-          data = await prisma.goal.findMany({
+        case 'goal': {
+          const goals = await prisma.goal.findMany({
             where: {
               userId,
               ...(source.filter || {})
-            }
+            },
+            include: { events: goalRaces(userId) }
           })
+          const week = await loadGoalWeek(userId, goals, timezone, requestedAt)
+          // An active goal whose day has passed is not a current one, and weight, FTP and
+          // weekly goals follow what they measure.
+          data = (
+            source.filter?.status === 'ACTIVE'
+              ? filterGoalsForContext(goals, timezone, requestedAt)
+              : goals
+          ).map((goal) => ({
+            ...goal,
+            currentValue: resolveGoalCurrentValue(goal, { ...context.user, week })
+          }))
           context[key] = data
 
           // Build goals context string
           context[`${key}_context`] =
             data.length > 0
-              ? `CURRENT GOALS (for context):\n${data.map((g: any) => `- [${g.priority}] ${g.title} (${g.type})`).join('\n')}`
+              ? `CURRENT GOALS (for context):\n${data.map((g: any) => `- [${g.priority}] ${g.title} (${g.type})${describeGoalRaces(g, ' | ', timezone)}`).join('\n')}`
               : ''
           break
+        }
       }
     }
   }

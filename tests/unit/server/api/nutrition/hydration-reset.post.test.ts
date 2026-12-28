@@ -16,7 +16,12 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { upsert: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { getMetabolicStateForDate: vi.fn(async () => ({ startingGlycogen: 70 })) }
+  metabolicService: {
+    getMetabolicStateForDate: vi.fn(async () => ({
+      startingGlycogen: 70,
+      startingFluid: 1500
+    }))
+  }
 }))
 
 describe('hydration reset', () => {
@@ -29,6 +34,9 @@ describe('hydration reset', () => {
     const [, , create, update] = vi.mocked(nutritionRepository.upsert).mock.calls[0]!
     expect(create.hydrationResetAt).toBeInstanceOf(Date)
     expect(update.hydrationResetAt).toBeInstanceOf(Date)
+    // The hours before the reset keep their debt
+    expect(create.startingFluidDeficit).toBe(1500)
+    expect(update.startingFluidDeficit).toBe(1500)
   })
 
   it('drops the debt carried into the day from the moment of the reset', () => {

@@ -141,3 +141,17 @@ describe('estimateWorkoutCalories without an FTP', () => {
     expect(estimateWorkoutCalories({ ftp: 0, weight: 90 }, ride)).toBe(828)
   })
 })
+
+describe('indoor FTP (CW-1501)', () => {
+  const indoor: FuelingProfile = {
+    ...profile,
+    sportSettings: [{ types: ['Ride', 'VirtualRide'], ftp: 250, indoorFtp: 200 }]
+  }
+
+  it('costs a ride on a trainer from the indoor FTP, and one outside from the general one', () => {
+    const cost = (type: string) =>
+      estimateWorkoutCalories(indoor, { type, intensity: 0.8, durationHours: 1 })
+    expect(cost('VirtualRide')).toBe(576)
+    expect(cost('Ride')).toBe(720)
+  })
+})

@@ -4,7 +4,10 @@ import { extractMemoryCandidatesFromConversation } from '../../../../../server/u
 const { generateObject } = vi.hoisted(() => ({ generateObject: vi.fn() }))
 vi.mock('ai', () => ({ generateObject }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { llmUsage: { create: vi.fn().mockResolvedValue(null) } }
+  prisma: {
+    llmUsage: { create: vi.fn().mockResolvedValue(null) },
+    userMemory: { findMany: vi.fn(async () => [{ id: 'm1', content: 'Hates the treadmill' }]) }
+  }
 }))
 
 describe('memory extraction length limits (CW-657)', () => {
@@ -30,6 +33,37 @@ describe('memory extraction length limits (CW-657)', () => {
 
     expect(generateObject.mock.calls[0]![0].schema.safeParse(object).success).toBe(true)
     expect(result.candidates).toHaveLength(6)
+    // What the athlete removed is not sent on.
+    expect(generateObject.mock.calls[0]![0].prompt).not.toContain('Hates the treadmill')
     expect(result.candidates[0]!.content.length).toBeLessThanOrEqual(800)
+  })
+})
+
+describe('the decision of the extraction (CW-1437)', () => {
+  const candidates = [
+    { content: 'I prefer morning rides', scope: 'GLOBAL', category: 'PREFERENCE', confidence: 0.9 }
+  ]
+  const extract = async (object: any) => {
+    generateObject.mockImplementation(async ({ schema }) => ({
+      object: schema.parse(object),
+      usage: {}
+    }))
+    return extractMemoryCandidatesFromConversation({
+      userId: 'user-1',
+      messages: [{ role: 'user', content: 'I prefer morning rides' }]
+    })
+  }
+
+  it('returns no candidates when it declined', async () => {
+    expect(await extract({ shouldExtract: false, candidates })).toEqual({
+      shouldExtract: false,
+      candidates: []
+    })
+  })
+
+  it('keeps the candidates when the model left the decision out', async () => {
+    const result = await extract({ candidates })
+    expect(result.shouldExtract).toBe(true)
+    expect(result.candidates).toHaveLength(1)
   })
 })

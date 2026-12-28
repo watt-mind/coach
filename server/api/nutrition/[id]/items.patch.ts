@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { requireAuth } from '../../../utils/auth-guard'
 import {
   CONCURRENT_UPDATE_CONFLICT,
@@ -12,9 +13,18 @@ import {
 } from '../../../utils/nutrition/totals'
 import {
   applyItemEdit,
+  keepAtNextSync,
   pickChangedFields,
   separateDuplicateIds
 } from '../../../utils/nutrition/items'
+import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
+import { assertPlausibleFood } from '../../../utils/nutrition/limits'
+import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+import {
+  buildZonedDateTimeFromUtcDate,
+  getUserTimezone,
+  parseCalendarDate
+} from '../../../utils/date'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -65,7 +75,7 @@ const ItemSchema = z.object({
   fiber: z.coerce.number().optional(),
   sugar: z.coerce.number().optional(),
   water_ml: z.coerce.number().optional(),
-  amount: z.coerce.number().optional(),
+  amount: z.preprocess((value) => value ?? undefined, z.coerce.number().optional()),
   unit: OptionalText,
   logged_at: OptionalText,
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
@@ -78,12 +88,18 @@ const PatchSchema = z.object({
   // The item and its meal as the editor opened them. Older clients do not send these.
   original: z.record(z.any()).nullish(),
   originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
+  // The athlete picked the meal of a new item, it is not the one the form suggested
+  mealChosen: z.boolean().optional(),
   // The editor put another food from the database in this item's place
   replaced: z.boolean().optional(),
   // The editor showed the energy and macros for the amount it sends
   nutrientsMatchAmount: z.boolean().optional(),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
+
+function rejectAmount(): never {
+  throw createError({ statusCode: 400, message: 'The amount must be greater than zero' })
+}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
@@ -100,13 +116,26 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, item, itemId, original, originalMealType, replaced, nutrientsMatchAmount } =
-    parsed
+  const {
+    action,
+    item,
+    itemId,
+    original,
+    originalMealType,
+    replaced,
+    nutrientsMatchAmount,
+    mealChosen
+  } = parsed
   let mealType = parsed.mealType
+  // Before a day is created for it
+  if (action === 'add') assertPlausibleFood(item)
 
   let nutrition: any
   if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
-    const dateObj = new Date(`${id}T00:00:00Z`)
+    const dateObj = parseCalendarDate(id!)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+    }
     nutrition = await nutritionRepository.getByDate(userId, dateObj)
   } else {
     nutrition = await nutritionRepository.getById(id!, userId)
@@ -185,23 +214,45 @@ export default defineEventHandler(async (event) => {
 
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
+    if (item.amount !== undefined && !(item.amount > 0)) rejectAmount()
+    // A past day has no "now": the entry gets the time of its meal
+    let loggedAt = item.logged_at
+    if (!loggedAt) {
+      const timezone = await getUserTimezone(userId)
+      const settings = await getUserNutritionSettings(userId)
+      const time = pickUnstatedMealTime({
+        mealType,
+        mealPattern: settings.mealPattern,
+        dateStr: nutrition.date.toISOString().slice(0, 10),
+        timezone
+      })
+      loggedAt = buildZonedDateTimeFromUtcDate(nutrition.date, time, timezone).toISOString()
+    }
+    const added = normalizeFluidFields({
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      ...item,
+      logged_at: loggedAt,
+      id: item.id || crypto.randomUUID(),
+      source: 'manual',
+      // Keeps the food in that meal, also when it was eaten around a session
+      ...(mealChosen ? { mealChosen: true } : {})
+    })
     if (item.id && countInDay(item.id) > 0) {
+      // The answer to the first request was lost, so the same food is sent again
+      const asStored = JSON.parse(JSON.stringify(added))
+      if (currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
+        return { success: true, mealType, items: currentItems }
+      }
       throw createError({
         statusCode: 409,
-        message: 'A food item with this ID already exists on this day.'
+        message: 'A food item with this ID already exists on this day.',
+        data: { exists: true }
       })
     }
-    updatedItems.push(
-      normalizeFluidFields({
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        ...item,
-        id: item.id || crypto.randomUUID(),
-        source: 'manual'
-      })
-    )
+    updatedItems.push(added)
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
     // Counted across meals: an update may also move the item, so either copy could be meant
@@ -250,30 +301,29 @@ export default defineEventHandler(async (event) => {
       : item
     if (!edit) return rejectStaleEditor()
 
-    const isFitbitItem = (updatedItems[index] as any)?.source === 'fitbit'
-    const incomingLoggedAt = typeof edit.logged_at === 'string' ? edit.logged_at.trim() : ''
-    const existingLoggedAt =
-      typeof (updatedItems[index] as any)?.logged_at === 'string'
-        ? (updatedItems[index] as any).logged_at.trim()
-        : ''
-    const manuallyOverrodeTime =
-      incomingLoggedAt.length > 0 && incomingLoggedAt !== existingLoggedAt
-    const preserveManualMealOverride =
-      isFitbitItem && (updatedItems[index] as any)?.fitbitMealDerived === false
+    // Another food is stored whole, so it needs a portion of its own
+    if (replaced && item.amount !== undefined && !(item.amount > 0)) rejectAmount()
+
+    if (
+      edit.amount !== undefined &&
+      !(edit.amount > 0) &&
+      // An item stored without an amount can still be edited
+      edit.amount !== (Number(updatedItems[index].amount) || 0)
+    ) {
+      rejectAmount()
+    }
 
     // Update the item and ensure it has an ID now
+    const stored = updatedItems[index]
     updatedItems[index] = {
       // A replacement is stored whole, also where its values equal those of the old food
       ...applyItemEdit(updatedItems[index], replaced ? { ...edit, ...foodValues(item) } : edit, {
         replaced
       }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
-      ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
-      ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),
-      ...(isFitbitItem && movedFromMeal && movedFromMeal !== mealType
-        ? { fitbitMealDerived: false }
-        : {})
+      ...(movedFromMeal ? { ...keepAtNextSync(updatedItems[index], 'Meal'), mealChosen: true } : {})
     }
+    assertPlausibleFood(updatedItems[index], stored)
   } else if (action === 'delete') {
     if (!itemId && !item)
       throw createError({

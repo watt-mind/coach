@@ -34,8 +34,8 @@ describe.each([
   const strings = freeTextStrings(schema as Node)
 
   it('declares a maxLength and a matching stated length on every free-text string', () => {
-    // 5 metrics x (summary, title, analysis point)
-    expect(strings).toHaveLength(15)
+    // 5 metrics x (summary, title, analysis point), and for nutrition a recommendation's two texts
+    expect(strings).toHaveLength(_name === 'nutrition' ? 25 : 15)
     for (const [path, node] of strings) {
       expect(node.maxLength, path).toBeTypeOf('number')
       expect(node.description, path).toContain(`max ${node.maxLength} characters`)

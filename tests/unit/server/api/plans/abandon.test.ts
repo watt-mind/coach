@@ -10,18 +10,23 @@ const h = vi.hoisted(() => ({
   dispatchTask: vi.fn(),
   queued: vi.fn(),
   detach: vi.fn(),
+  activeWeeks: vi.fn(async (): Promise<any[]> => []),
+  endWeeks: vi.fn(),
   deleteWorkouts: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => {
   const tx = {
+    $queryRaw: async () => [],
     trainingPlan: {
+      findFirst: async () => null,
       updateMany: async ({ where, data }: any) => {
         if (where.status && where.status !== h.status) return { count: 0 }
         h.status = data.status
         return { count: 1 }
       }
     },
+    event: { findMany: async () => [] },
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {
@@ -41,6 +46,7 @@ vi.mock('../../../../../server/utils/db', () => {
               }
             ]
     },
+    weeklyTrainingPlan: { findMany: h.activeWeeks, updateMany: h.endWeeks },
     syncQueue: { createMany: h.queued }
   }
   return { prisma: { $transaction: async (run: any) => run(tx) } }
@@ -78,6 +84,20 @@ describe('POST /api/plans/:id/abandon', () => {
       expect.objectContaining({ operation: 'DELETE', payload: { externalId: '101' } })
     ])
     expect(h.dispatchTask).toHaveBeenCalledExactlyOnceWith('process-sync-queue', {})
+  })
+
+  it('ends the weeks generated for the plan from today on, and no others', async () => {
+    await abandon({})
+
+    expect(h.endWeeks).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        userId: 'user-1',
+        status: 'ACTIVE',
+        weekEndDate: { gte: new Date('2026-01-05T00:00:00Z') },
+        planJson: { path: ['trainingPlanId'], equals: 'plan-1' }
+      },
+      data: { status: 'ARCHIVED' }
+    })
   })
 
   it.each(['ACTIVE', 'ARCHIVED'])('leaves an %s plan alone for draftOnly', async (status) => {

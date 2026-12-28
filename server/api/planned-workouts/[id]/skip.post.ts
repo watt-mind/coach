@@ -35,7 +35,8 @@ defineRouteMeta({
       },
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout not found' }
+      404: { description: 'Workout not found' },
+      409: { description: 'A recorded activity is linked to the planned workout' }
     }
   }
 })
@@ -61,10 +62,19 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, user.id, {
-      completed: false,
-      completionStatus: 'SKIPPED'
-    })
+    const updatedPlannedWorkout = await plannedWorkoutRepository.update(
+      plannedWorkoutId,
+      user.id,
+      { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
+      async (_current, tx) => {
+        const recorded = await tx.workout.count({ where: { plannedWorkoutId, isDuplicate: false } })
+        if (recorded === 0) return
+        throw createError({
+          statusCode: 409,
+          message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
+        })
+      }
+    )
 
     await refreshStoredFuelingPlans(user.id, [plannedWorkout.date], 'PlannedWorkoutSkip')
 

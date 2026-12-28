@@ -1,5 +1,8 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { isIntervalsEventId } from '../../../utils/intervals'
+import { NOT_COMPLETED } from '../../../utils/plan-logic'
+import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 
 function parseDateOnlyUtcStart(value: string) {
@@ -20,6 +23,34 @@ function parseDateOnlyUtcEnd(value: string) {
   return parsed
 }
 
+defineRouteMeta({
+  openAPI: {
+    tags: ['Planned Workouts'],
+    summary: 'List the open planned workouts of a date range',
+    description:
+      'Returns the planned workouts that are neither completed (by status or by a recorded activity) nor skipped, without notes. `source` is `intervals` for sessions that are on Intervals.icu, else `manual`.',
+    inputSchema: [
+      {
+        name: 'start',
+        in: 'query',
+        required: true,
+        schema: { type: 'string', format: 'date' }
+      },
+      {
+        name: 'end',
+        in: 'query',
+        required: true,
+        schema: { type: 'string', format: 'date' }
+      }
+    ],
+    responses: {
+      200: { description: 'Success' },
+      400: { description: 'Invalid date range' },
+      401: { description: 'Unauthorized' }
+    }
+  }
+})
+
 export default defineEventHandler(async (event) => {
   const { id: userId } = await requireAuth(event, ['workout:read'])
   const query = getQuery(event)
@@ -34,9 +65,16 @@ export default defineEventHandler(async (event) => {
   const workouts = await plannedWorkoutRepository.list(userId, {
     startDate,
     endDate,
-    where: {
-      completed: false,
-      completionStatus: { not: 'SKIPPED' }
+    where: { AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }, NOT_NOTE_WHERE] },
+    select: {
+      id: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      tss: true,
+      externalId: true,
+      syncStatus: true
     }
   })
 
@@ -48,7 +86,8 @@ export default defineEventHandler(async (event) => {
       type: workout.type,
       durationSec: workout.durationSec,
       tss: workout.tss,
-      source: workout.externalId ? 'intervals' : 'manual',
+      // Sessions made here have an id of their own until Intervals.icu gives them its number.
+      source: isIntervalsEventId(workout.externalId) ? 'intervals' : 'manual',
       syncStatus: workout.syncStatus
     }))
   }

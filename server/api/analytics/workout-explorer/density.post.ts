@@ -1,8 +1,13 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
-import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import {
+  attachStreamToWorkout,
+  type WorkoutStreamSeriesField
+} from '../../../utils/repositories/workoutStreamRepository'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { hasCrankTorque } from '../../../utils/analytics/virtual-streams'
 import { getCadenceStreamScale } from '../../../../shared/cadence'
 
 const schema = z.object({
@@ -65,13 +70,21 @@ export default defineEventHandler(async (event) => {
   }
 
   const { analysis } = result.data
-  // CW-379: `streams` is the legacy V1 relation only -- the density heatmap
-  // 404'd for every athlete whose series are in WorkoutStreamV2.
-  const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
-    select: { id: true, type: true }
-  })
+  const workoutRecord = await getAccessibleWorkout(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId,
+    {
+      select: { id: true, type: true }
+    }
+  )
 
-  const workout = workoutRecord ? await attachStreamToWorkout(workoutRecord) : null
+  const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts', analysis.xField])
+  if (analysis.yField === 'torque') requiredSeries.add('cadence')
+  if (analysis.range?.alignment === 'distance') requiredSeries.add('distance')
+
+  const workout = workoutRecord
+    ? await attachStreamToWorkout(workoutRecord, { series: [...requiredSeries] })
+    : null
 
   if (!workout || !workout.streams) {
     throw createError({ statusCode: 404, statusMessage: 'Workout streams not found' })
@@ -92,7 +105,8 @@ export default defineEventHandler(async (event) => {
   const time = toNumberArray(workout.streams.time)
   const distance = toNumberArray(workout.streams.distance)
 
-  if (xRaw.length === 0 || yRaw.length === 0) {
+  const isUnsupported = analysis.yField === 'torque' && !hasCrankTorque(workoutRecord!.type)
+  if (isUnsupported || xRaw.length === 0 || yRaw.length === 0) {
     return { matrix: [], xLabels: [], yLabels: [], chartType: 'heatmap' }
   }
 

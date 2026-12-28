@@ -70,7 +70,11 @@
 
     return {
       labels: dates.map((d: any) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: apps.map((appId: any) => {
         const appName = data.find((d: any) => d.appId === appId)?.appName || appId
@@ -216,7 +220,7 @@
                   <th class="py-3 px-4">Created</th>
                   <th class="py-3 px-4 text-center">Status</th>
                   <th class="py-3 px-4 text-right">Users</th>
-                  <th class="py-3 px-4 text-right">Active Tokens</th>
+                  <th class="py-3 px-4 text-right">Tokens</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-200 dark:divide-gray-700">

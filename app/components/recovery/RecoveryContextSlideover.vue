@@ -249,6 +249,7 @@
 </template>
 
 <script setup lang="ts">
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
 
   import type { RecoveryContextItem } from '~/types/recovery-context'
@@ -271,7 +272,11 @@
 
   const toast = useToast()
   const { t } = useTranslate('dashboard')
-  const { getUserLocalDate, timezone } = useFormat()
+  const { t: tNutrition } = useTranslate('nutrition')
+  const { timezone: profileZone } = useFormat()
+  const timezone = computed(() => (isKnownClockZone(profileZone.value) ? profileZone.value : 'UTC'))
+  const { formatDateUTC, formatUserDate, getUserDateFromLocal, getUserLocalDate } =
+    useFormat(timezone)
   const { formatLocalizedDate } = useLocalizedDate()
   const saving = ref(false)
   const deleting = ref(false)
@@ -299,9 +304,9 @@
     if (createMode.value) return t.value('recovery_context_log_subtitle')
     if (!selectedItem.value) return t.value('recovery_context_review_subtitle')
     const date = { month: 'short', day: 'numeric', year: 'numeric' } as const
-    // A daily check-in belongs to a calendar day and has no time of its own.
+    // Only a logged event has a time; the others belong to a calendar day.
     const when =
-      selectedItem.value.kind === 'daily_checkin'
+      selectedItem.value.kind !== 'journey_event'
         ? formatLocalizedDate(selectedItem.value.startAt, { ...date, timeZone: 'UTC' })
         : formatLocalizedDate(selectedItem.value.startAt, {
             ...date,
@@ -341,6 +346,14 @@
       title: t.value('recovery_context_option_injury_title'),
       subtitle: t.value('recovery_context_option_injury_subtitle'),
       icon: 'i-ph-bandaids-bold',
+      category: 'MUSCLE_PAIN',
+      eventType: 'WELLNESS_CHECK'
+    },
+    {
+      id: 'soreness',
+      title: t.value('recovery_context_option_soreness_title'),
+      subtitle: t.value('recovery_context_option_soreness_subtitle'),
+      icon: 'i-ph-pulse-bold',
       category: 'MUSCLE_PAIN',
       eventType: 'SYMPTOM'
     },
@@ -454,20 +467,28 @@
     userNotes: ''
   })
 
+  // The time field shows and takes the athlete's wall clock
   function toLocalDateTimeValue(value?: string | Date | null): string {
-    if (!value) {
-      const now = new Date()
-      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-      return local.toISOString().slice(0, 16)
-    }
-    const date = typeof value === 'string' ? new Date(value) : value
-    if (isNaN(date.getTime())) {
-      const now = new Date()
-      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-      return local.toISOString().slice(0, 16)
-    }
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    return local.toISOString().slice(0, 16)
+    const date = value ? new Date(value) : new Date()
+    return formatUserDate(
+      isNaN(date.getTime()) ? new Date() : date,
+      timezone.value,
+      "yyyy-MM-dd'T'HH:mm"
+    )
+  }
+
+  // A wall clock time can stand for two instants, so an untouched field keeps the one it had
+  let openedTime = { value: '', instant: '' }
+
+  function timestampToSave() {
+    if (journeyForm.timestamp === openedTime.value) return openedTime.instant
+    const instant = parseLocalClockTime(journeyForm.timestamp, timezone.value)
+    return isNaN(instant.getTime()) ? null : instant.toISOString()
+  }
+
+  function setTimestamp(value: string | Date) {
+    journeyForm.timestamp = toLocalDateTimeValue(value)
+    openedTime = { value: journeyForm.timestamp, instant: new Date(value).toISOString() }
   }
 
   function initForm() {
@@ -475,7 +496,7 @@
       journeyForm.category = 'FATIGUE'
       journeyForm.eventType = 'SYMPTOM'
       journeyForm.severity = 6
-      journeyForm.timestamp = toLocalDateTimeValue(props.createDate || new Date())
+      setTimestamp(props.createDate || new Date())
       journeyForm.description = ''
       selectedTimePreset.value = props.createDate ? 'custom' : 'now'
     } else if (props.item?.kind === 'journey_event') {
@@ -483,8 +504,10 @@
       journeyForm.eventType = (String(props.item.metadata?.eventType || 'SYMPTOM') ||
         'SYMPTOM') as JourneyEventType
       journeyForm.severity = props.item.severity || 5
-      journeyForm.timestamp = toLocalDateTimeValue(props.item.startAt)
-      journeyForm.description = props.item.description || ''
+      setTimestamp(props.item.startAt)
+      // Without a text of the athlete, some pages show the origin in its place.
+      journeyForm.description =
+        props.item.description === props.item.origin ? '' : props.item.description || ''
       selectedTimePreset.value = 'custom'
     } else if (props.item?.kind === 'daily_checkin') {
       checkinForm.questions = (props.item.rawAnswerSummary || []).map((question) => ({
@@ -513,12 +536,6 @@
     return 'severe'
   })
 
-  function setLocalDateTime(baseDate: Date, hour: number, minute: number) {
-    const date = new Date(baseDate)
-    date.setHours(hour, minute, 0, 0)
-    return date
-  }
-
   function findJourneyOption() {
     const exactMatch = journeyEventOptions.value.find(
       (option) =>
@@ -546,42 +563,49 @@
 
     if (presetId === 'custom') return
 
-    const localToday = getUserLocalDate()
-    const now = new Date()
-    let nextDate = now
+    const day = getUserLocalDate()
+    let nextDate = new Date()
 
     if (presetId === 'earlier-today') {
-      nextDate = setLocalDateTime(localToday, 8, 0)
+      const today = formatDateUTC(day, 'yyyy-MM-dd')
+      const morning = getUserDateFromLocal(today, '08:00')
+      // Before 8 o'clock it is halfway between midnight and now
+      nextDate =
+        morning < nextDate
+          ? morning
+          : new Date((getUserDateFromLocal(today, '00:00').getTime() + nextDate.getTime()) / 2)
     } else if (presetId === 'yesterday') {
-      const yesterday = new Date(localToday)
-      yesterday.setUTCDate(yesterday.getUTCDate() - 1)
-      nextDate = setLocalDateTime(yesterday, 9, 0)
+      day.setUTCDate(day.getUTCDate() - 1)
+      nextDate = getUserDateFromLocal(formatDateUTC(day, 'yyyy-MM-dd'), '09:00')
     }
 
-    journeyForm.timestamp = toLocalDateTimeValue(nextDate)
+    setTimestamp(nextDate)
   }
 
   async function handleSave() {
     saving.value = true
 
     try {
-      if (createMode.value || isJourneyEvent.value) {
-        if (!journeyForm.timestamp || isNaN(new Date(journeyForm.timestamp).getTime())) {
-          toast.add({
-            title: t.value('recovery_context_invalid_time_title'),
-            description: t.value('recovery_context_invalid_time_description'),
-            color: 'error'
-          })
-          saving.value = false
-          return
-        }
+      const needsTime = createMode.value || isJourneyEvent.value
+      const timestamp = needsTime ? timestampToSave() : null
+      if (needsTime && !timestamp) {
+        toast.add({
+          title: journeyForm.timestamp
+            ? tNutrition.value('invalid_local_time')
+            : t.value('recovery_context_invalid_time_title'),
+          description: journeyForm.timestamp
+            ? undefined
+            : t.value('recovery_context_invalid_time_description'),
+          color: 'error'
+        })
+        return
       }
 
       if (createMode.value) {
         await $fetch<any, string & {}>('/api/recovery-context/journey', {
           method: 'POST',
           body: {
-            timestamp: new Date(journeyForm.timestamp).toISOString(),
+            timestamp,
             eventType: journeyForm.eventType,
             category: journeyForm.category,
             severity: Number(journeyForm.severity),
@@ -594,7 +618,7 @@
           {
             method: 'PATCH',
             body: {
-              timestamp: new Date(journeyForm.timestamp).toISOString(),
+              timestamp,
               eventType: journeyForm.eventType,
               category: journeyForm.category,
               severity: Number(journeyForm.severity),

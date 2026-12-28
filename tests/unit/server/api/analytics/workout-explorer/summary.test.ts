@@ -13,6 +13,7 @@ const state = vi.hoisted(() => {
   return {
     viewerId: 'athlete',
     type: 'Ride',
+    workAboveFtp: null as number | null,
     settings: {} as Record<string, any>,
     streams: {} as any
   }
@@ -28,6 +29,14 @@ vi.mock('../../../../../../server/utils/db', () => {
     userId: 'athlete',
     get type() {
       return state.type
+    },
+    durationSec: 3600,
+    distanceMeters: 10000,
+    averageSpeed: 7,
+    averageWatts: 200,
+    normalizedPower: 200,
+    get workAboveFtp() {
+      return state.workAboveFtp
     },
     isDuplicate: false
   }
@@ -70,6 +79,13 @@ vi.mock('../../../../../../server/utils/repositories/workoutStreamRepository', (
 
 vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
+}))
+
+vi.mock('../../../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: {
+    // No history here, so the day's FTP is the one in the owner's settings.
+    findFtpForDate: vi.fn(async (userId: string) => state.settings[userId]?.ftp ?? null)
+  }
 }))
 
 const settings = (ftp: number, boundary: number) => ({
@@ -151,6 +167,15 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(mmp.annotations[0].label).toBe('FTP 220W')
   })
 
+  it('draws no cycling FTP on the power of a run (CW-1423)', async () => {
+    state.type = 'Run'
+    state.settings = { athlete: { ...settings(220, 150), isDefault: true } }
+
+    const mmp = await run('athlete', { summaryType: 'advanced', advancedMode: 'mmp_curve' })
+
+    expect(mmp.annotations).toEqual([])
+  })
+
   it('asks for an FTP instead of assuming one for surges', async () => {
     state.settings = { athlete: { ftp: null } }
 
@@ -178,6 +203,57 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(summary.datasets[0].data).toEqual([spm])
   })
 
+  it('uses the corrected moving speed for the full workout', async () => {
+    const summary = await run('athlete', { metrics: [{ field: 'averageSpeed' }] })
+    expect(summary.datasets[0].data).toEqual([10])
+  })
+  it('splits an unevenly sampled ride at half of its time', async () => {
+    const time = [
+      ...Array.from({ length: 1201 }, (_, i) => i),
+      ...Array.from({ length: 120 }, (_, i) => 1210 + i * 10)
+    ]
+    state.streams = {
+      time,
+      watts: time.map((second) => (second <= 1200 ? 200 : 180)),
+      heartrate: time.map(() => 140)
+    }
+
+    const split = await run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'half_split_power_hr'
+    })
+
+    expect(split.datasets[0].data[0]).toBeCloseTo(200)
+    expect(split.datasets[0].data[1]).toBeCloseTo(180, 0)
+    expect(split.annotations[0].label).toBe('Decoupling 10.0%')
+  })
+
+  it.each([
+    [1000, 5],
+    [10000, 50],
+    [40000, 100]
+  ])('scores %i J above FTP in proportion', async (workAboveFtp, score) => {
+    state.workAboveFtp = workAboveFtp
+
+    const radar = await run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'session_signature_radar'
+    })
+
+    expect(radar.datasets[0].data[radar.labels.indexOf('Punch')]).toBe(score)
+  })
+
+  it('gives the average speed of a selected segment', async () => {
+    state.streams = { time: [0, 10, 20, 30], distance: [0, 100, 150, 200] }
+
+    const summary = await run('athlete', {
+      metrics: [{ field: 'averageSpeed' }],
+      range: { start: 10, end: 30 }
+    })
+
+    expect(summary.datasets[0].data).toEqual([18])
+  })
+
   it('denies an unrelated viewer before reading any settings', async () => {
     state.settings = { athlete: settings(220, 150) }
 
@@ -188,4 +264,136 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
     expect(sportSettingsRepository.getDefault).not.toHaveBeenCalled()
   })
+})
+
+describe('workout explorer summaries without some readings (CW-1431)', () => {
+  const advanced = (advancedMode: string) =>
+    run('athlete', { summaryType: 'advanced', advancedMode })
+  const time = Array.from({ length: 601 }, (_, i) => i)
+  const moving = time.map(() => 6)
+
+  beforeEach(() => {
+    state.type = 'Ride'
+  })
+
+  it('tells coasting from the cadence of a ride without power', async () => {
+    state.streams = { time, velocity: moving, cadence: time.map((s) => (s <= 300 ? 90 : 0)) }
+
+    const chart = await advanced('coasting_breakdown')
+
+    expect(chart.datasets[0].data[0]).toBeCloseTo(50, 0)
+    expect(chart.datasets[0].data[1]).toBeCloseTo(50, 0)
+  })
+
+  it('says it needs more data instead of showing only pedaling', async () => {
+    state.streams = { time, velocity: moving }
+
+    const chart = await advanced('coasting_breakdown')
+    const radar = await advanced('session_signature_radar')
+
+    expect(chart.datasets).toEqual([])
+    expect(chart.unsupportedReason).toBe('Coasting needs power data, or cadence and speed data.')
+    expect(radar.datasets[0].data[radar.labels.indexOf('Pedaling')]).toBeNull()
+  })
+
+  it('leaves heart rate dropouts out of the halves', async () => {
+    const seconds = Array.from({ length: 60 }, (_, i) => i)
+    state.streams = {
+      time: seconds,
+      watts: seconds.map(() => 200),
+      heartrate: seconds.map((s) => (s < 15 ? 0 : 150))
+    }
+
+    const split = await advanced('half_split_power_hr')
+
+    expect(split.datasets[1].data).toEqual([150, 150])
+  })
+})
+
+describe('workout explorer coasting segments', () => {
+  const time = Array.from({ length: 180 }, (_, i) => i)
+  const moving = time.map(() => 10)
+  // Pedaling for a minute, then a minute of descent, then pedaling again
+  const descent = (value: number) => time.map((s) => (s >= 60 && s < 120 ? 0 : value))
+  const coasting = () =>
+    run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'coasting_breakdown',
+      range: { start: 60, end: 119 }
+    })
+
+  beforeEach(() => {
+    state.type = 'Ride'
+  })
+
+  it.each([
+    ['power and cadence', { watts: descent(200), cadence: descent(90) }],
+    ['power only', { watts: descent(200) }],
+    ['cadence only', { cadence: descent(90) }]
+  ])('counts a segment of zeros as coasting with %s', async (_sensors, streams) => {
+    state.streams = { time, velocity: moving, ...streams }
+
+    expect((await coasting()).datasets[0].data).toEqual([0, 100])
+  })
+
+  it('takes empty samples for missing readings, not for coasting', async () => {
+    state.streams = {
+      time,
+      velocity: moving,
+      watts: time.map((s) => (s >= 60 && s < 120 ? null : 200))
+    }
+
+    expect((await coasting()).datasets).toEqual([])
+  })
+})
+
+describe('workout explorer scores without their inputs', () => {
+  const time = Array.from({ length: 1201 }, (_, i) => i)
+  const advanced = (advancedMode: string) =>
+    run('athlete', { summaryType: 'advanced', advancedMode })
+
+  beforeEach(() => {
+    state.type = 'Ride'
+    state.workAboveFtp = null
+  })
+
+  it('leaves a score unknown instead of perfect', async () => {
+    state.streams = { time, distance: time.map((s) => s * 3) }
+
+    const radar = await advanced('session_signature_radar')
+    const score = (label: string) => radar.datasets[0].data[radar.labels.indexOf(label)]
+
+    for (const label of ['Control', 'Durability', 'Efficiency', 'Recovery', 'Pedaling']) {
+      expect(score(label)).toBeNull()
+    }
+  })
+
+  it('says whether the half-split decoupling got better or worse', async () => {
+    state.streams = {
+      time,
+      watts: time.map((s) => (s <= 600 ? 200 : 220)),
+      heartrate: time.map(() => 150)
+    }
+
+    const split = await advanced('half_split_power_hr')
+
+    expect(split.annotations[0].label).toBe('Decoupling -10.0%')
+  })
+})
+
+it('gives a segment the zones of the thresholds, like the whole workout', async () => {
+  state.type = 'Ride'
+  state.settings = { athlete: { ftp: 250, hrZones: [], powerZones: [] } }
+  const lookup = async (userId: string) => state.settings[userId]
+  vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(lookup)
+  vi.mocked(sportSettingsRepository.getDefault).mockImplementation(lookup)
+  const time = Array.from({ length: 600 }, (_, i) => i)
+  state.streams = { time, watts: time.map(() => 150) }
+
+  const zones = { summaryType: 'zones', zoneType: 'power' }
+  const whole = await run('athlete', zones)
+  const part = await run('athlete', { ...zones, range: { start: 0, end: 599 } })
+
+  expect(part.datasets[0].data).toEqual(whole.datasets[0].data)
+  expect(part.datasets[0].data.length).toBeGreaterThan(0)
 })

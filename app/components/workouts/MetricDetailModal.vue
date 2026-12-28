@@ -142,22 +142,26 @@
   import {
     convertDistance,
     convertElevation,
+    convertPaceSeconds,
     convertVelocity,
-    formatPace,
+    formatActivityPace,
     formatTemperature,
     getDistanceUnitLabel,
     getElevationUnitLabel,
+    getPaceUnitLabel,
     getVelocityUnitLabel,
     isRideWorkoutType,
     metricDefinitions,
     type MetricDefinition
   } from '~/utils/metrics'
   import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
+  import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
   const { t } = useTranslate('workout')
   const { activityTypeLabel } = useEnumLabel()
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
   const userStore = useUserStore()
 
   const props = defineProps<{
@@ -291,7 +295,9 @@
       return Array.from({ length: len }, (_, index) => {
         const power = Number(watts[index])
         const hr = Number(heartrate[index])
-        if (!Number.isFinite(power) || !Number.isFinite(hr) || hr <= 0) return 0
+        // A gap, not a ratio of 0, where the heart rate sensor sent nothing
+        if (!Number.isFinite(hr) || hr <= 0) return null
+        if (!Number.isFinite(power)) return 0
         return Number((power / hr).toFixed(3))
       })
     }
@@ -299,6 +305,9 @@
     if (!streamKey.value) return []
     if (streamKey.value === 'cadence') {
       return toCanonicalCadenceStream(props.streams.cadence || [], props.activityType)
+    }
+    if (streamKey.value === 'heartrate') {
+      return toStreamReadings(props.streams.heartrate, 'heartrate')
     }
     return props.streams[streamKey.value] || []
   })
@@ -359,9 +368,10 @@
         }
       case 'average pace':
         return {
-          unit: `min/${getDistanceUnitLabel(units)}`,
-          convert: (secondsPerKm) => secondsPerKm / 60 / convertDistance(1000, units),
-          format: (secondsPerKm) => formatPace(secondsPerKm, units)
+          unit: `min${getPaceUnitLabel(units, props.activityType)}`,
+          convert: (secondsPerKm) =>
+            convertPaceSeconds(secondsPerKm, units, props.activityType) / 60,
+          format: (secondsPerKm) => formatActivityPace(secondsPerKm, units, props.activityType)
         }
       case 'avg temp':
       case 'avg temperature': {
@@ -428,6 +438,7 @@
   })
 
   type HistoryPoint = {
+    cadenceScale?: number
     workoutId: string
     date: string
     title: string
@@ -437,11 +448,15 @@
   const history = ref<{
     activityType: string | null
     currentDate: string | null
+    /** The latest activities, for the list and the chart. */
     points: HistoryPoint[]
+    /** All activities of the last 45 days, for the averages. */
+    periodPoints: Pick<HistoryPoint, 'date' | 'value'>[]
   }>({
     activityType: null,
     currentDate: null,
-    points: []
+    points: [],
+    periodPoints: []
   })
 
   const comparisonStats = computed(() => [
@@ -457,12 +472,21 @@
   )
   const historyChartLabels = computed(() =>
     historyChartPoints.value.map((p) => {
-      return formatLocalizedDate(p.date, { month: 'short', day: 'numeric' })
+      return formatLocalizedDate(p.date, {
+        month: 'short',
+        day: 'numeric',
+        timeZone: timezone.value
+      })
     })
   )
 
   function formatHistoryDate(value: string) {
-    return formatLocalizedDate(value, { month: 'short', day: 'numeric', year: 'numeric' })
+    return formatLocalizedDate(value, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   function formatHistoryValue(value: number) {
@@ -486,33 +510,23 @@
     return Number.isFinite(numeric) ? numeric : null
   }
 
-  function computeAverageInDays(days: number): number | null {
-    const anchor = history.value.currentDate ? new Date(history.value.currentDate) : new Date()
-    const from = new Date(anchor)
-    from.setDate(anchor.getDate() - days)
-    const values = history.value.points
-      .filter((point) => {
-        const d = new Date(point.date)
-        return d >= from && d < anchor
-      })
-      .map((point) => point.value)
-      .filter((v) => Number.isFinite(v))
-
-    if (!values.length) return null
-    return values.reduce((sum, v) => sum + v, 0) / values.length
-  }
-
+  /** Elapsed days, as the server counts them: the zone of the device changes nothing. */
   function getValuesInDays(days: number): number[] {
     const anchor = history.value.currentDate ? new Date(history.value.currentDate) : new Date()
-    const from = new Date(anchor)
-    from.setDate(anchor.getDate() - days)
-    return history.value.points
+    const from = new Date(anchor.getTime() - days * 24 * 60 * 60 * 1000)
+    return history.value.periodPoints
       .filter((point) => {
         const d = new Date(point.date)
         return d >= from && d < anchor
       })
       .map((point) => point.value)
       .filter((v) => Number.isFinite(v))
+  }
+
+  function computeAverageInDays(days: number): number | null {
+    const values = getValuesInDays(days)
+    if (!values.length) return null
+    return values.reduce((sum, v) => sum + v, 0) / values.length
   }
 
   /** In the unit that is shown, like the averages it is compared with. */
@@ -561,9 +575,27 @@
     return `${formatNumber(Math.abs(value), 1)}%`
   }
 
-  const emptyHistory = () => ({ activityType: null, currentDate: null, points: [] })
+  const emptyHistory = () => ({
+    activityType: null,
+    currentDate: null,
+    points: [],
+    periodPoints: []
+  })
   // Only the answer asked for last may fill the modal
   let latestFetch = 0
+
+  function withCanonicalCadence<T extends { value: number; cadenceScale?: number }>(
+    points: T[]
+  ): T[] {
+    if (streamKey.value !== 'cadence') return points
+    const isRunning = isRunningCadenceFamily(props.activityType)
+    return points.map((point) => ({
+      ...point,
+      value: point.cadenceScale
+        ? point.value * point.cadenceScale
+        : toCanonicalCadence(point.value, isRunning)!
+    }))
+  }
 
   async function fetchMetricHistory() {
     const request = ++latestFetch
@@ -584,14 +616,8 @@
       history.value = {
         activityType: (result as any)?.activityType || null,
         currentDate: (result as any)?.currentDate || null,
-        points: (((result as any)?.points || []) as HistoryPoint[]).map((point) =>
-          streamKey.value === 'cadence'
-            ? {
-                ...point,
-                value: toCanonicalCadence(point.value, isRunningCadenceFamily(props.activityType))!
-              }
-            : point
-        )
+        points: withCanonicalCadence((result as any)?.points || []),
+        periodPoints: withCanonicalCadence((result as any)?.periodPoints || [])
       }
     } catch (e: any) {
       if (request === latestFetch) history.value = emptyHistory()

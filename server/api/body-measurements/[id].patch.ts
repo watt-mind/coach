@@ -1,6 +1,9 @@
 import { z } from 'zod/v3'
+import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { isRecordedByNow } from '../../utils/recorded-measurements'
+import { withAnalysesFollowingWeight } from '../../utils/wellness-analysis-reset'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import {
   bodyMeasurementService,
@@ -64,12 +67,15 @@ export default defineEventHandler(async (event) => {
       )
       // The stored value is already converted, so a unit sent on its own never converts it again.
       if (body.value !== undefined || normalized.value === existing.value) {
+        if (normalized.value !== existing.value) {
+          bodyMeasurementService.assertPossibleValue(existing.metricKey, normalized.value)
+        }
         updateData.value = normalized.value
         updateData.unit = normalized.unit
       }
     } catch (error) {
       if (error instanceof MeasurementUnitError) {
-        throw createError({ statusCode: 400, statusMessage: error.message })
+        throw createError({ statusCode: 400, message: error.message })
       }
       throw error
     }
@@ -92,10 +98,46 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const entry = await prisma.bodyMeasurementEntry.update({
-    where: { id },
-    data: updateData
-  })
+  const update = async () => {
+    try {
+      return await prisma.bodyMeasurementEntry.update({ where: { id }, data: updateData })
+    } catch (error) {
+      // Removed since the read above, for example by a wipe of the wellness data
+      if ((error as { code?: string }).code !== 'P2025') throw error
+      throw createError({ statusCode: 404, statusMessage: 'Measurement not found' })
+    }
+  }
+  const save = () =>
+    isCorrection && existing.metricKey === 'weight' && existing.sourceRefType === 'wellness'
+      ? withAnalysesFollowingWeight(
+          user.id,
+          existing.sourceRefId,
+          [existing.recordedAt, (updateData.recordedAt as Date | undefined) ?? existing.recordedAt],
+          update
+        )
+      : update()
+  const timezone = user.timezone || 'UTC'
+  const isMovedAhead =
+    updateData.recordedAt instanceof Date &&
+    isRecordedByNow(existing, timezone) &&
+    !isRecordedByNow({ ...existing, recordedAt: updateData.recordedAt }, timezone)
+  // Only the readings of these apps are copied into the profile weight.
+  const takesSyncedValueBack =
+    ['intervals', 'withings', 'liftosaur'].includes(existing.source) &&
+    (updateData.isDeleted === true ||
+      isMovedAhead ||
+      (updateData.value !== undefined && updateData.value !== existing.value))
+  const saveWeight = async () => {
+    const saved = await save()
+    if (takesSyncedValueBack) {
+      await athleteMetricsService.releaseSyncedWeight(user.id, existing.value)
+    }
+    return saved
+  }
+  const entry =
+    existing.metricKey === 'weight' && isCorrection
+      ? await athleteMetricsService.withFuelingFollowingWeight(user.id, saveWeight)
+      : await save()
 
   return {
     success: true,

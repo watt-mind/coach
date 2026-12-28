@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const {
   reportUpdate,
   reportUpdateMany,
@@ -93,6 +98,14 @@ describe('generateCustomReportTask', () => {
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
+  it('counts trail and virtual runs as runs', async () => {
+    await run(undefined, { dataType: 'workouts', workoutTypes: ['Run'] })
+
+    expect(getWorkouts.mock.calls[0]![1].where.type.in).toEqual(
+      expect.arrayContaining(['Run', 'TrailRun', 'VirtualRun'])
+    )
+  })
+
   it('dates workouts in the prompt by the athlete timezone', async () => {
     const { buildWorkoutSummary } = await import('../../../server/utils/gemini')
     getWorkouts.mockResolvedValue([{ id: 'w-1', date: new Date('2026-12-25T04:00:00Z') }])
@@ -103,8 +116,28 @@ describe('generateCustomReportTask', () => {
     expect(buildWorkoutSummary).toHaveBeenCalledWith(
       expect.any(Array),
       'America/New_York',
+      undefined,
       undefined
     )
+  })
+
+  it('counts and stores the period in the time zone of the request (CW-1508)', async () => {
+    const { buildWorkoutSummary } = await import('../../../server/utils/gemini')
+    const { generateCustomReportTask } = await import('../../../trigger/generate-custom-report')
+    getWorkouts.mockResolvedValue([{ id: 'w-1', date: new Date('2026-12-25T04:00:00Z') }])
+    generateStructuredAnalysis.mockResolvedValue({
+      executive_summary: 'Good',
+      sections: [{ analysis_points: ['Steady'] }]
+    })
+
+    await (generateCustomReportTask as any).run({
+      ...payload,
+      config: { dataType: 'workouts' },
+      timezone: 'Pacific/Auckland'
+    })
+
+    expect(vi.mocked(buildWorkoutSummary).mock.calls[0]![1]).toBe('Pacific/Auckland')
+    expect(reportUpdate.mock.lastCall![0].data.analysisJson.timezone).toBe('Pacific/Auckland')
   })
 
   it('still marks the report FAILED and rethrows other errors', async () => {
@@ -164,9 +197,43 @@ describe('generateCustomReportTask', () => {
     expect(getWellness.mock.calls[0]![1].startDate).toEqual(new Date('2026-03-09T00:00:00Z'))
   })
 
+  it('reads the workouts of the last logged nutrition days', async () => {
+    getNutrition.mockResolvedValue([
+      { id: 'n-2', date: new Date('2026-12-24T00:00:00Z'), calories: 2000 },
+      { id: 'n-1', date: new Date('2026-12-22T00:00:00Z'), calories: 2300 }
+    ])
+    getWorkouts.mockResolvedValue([
+      // The evening of the 24th in New York, then a day without food between the two
+      { id: 'w-3', date: new Date('2026-12-25T02:00:00Z') },
+      { id: 'w-2', date: new Date('2026-12-23T15:00:00Z') },
+      { id: 'w-1', date: new Date('2026-12-22T15:00:00Z') }
+    ])
+    generateStructuredAnalysis.mockResolvedValue({
+      executive_summary: 'Steady',
+      sections: [{ analysis_points: ['Held power'] }]
+    })
+
+    await expect(
+      run(undefined, { dataType: 'both', timeframeType: 'count', count: 2 })
+    ).resolves.toMatchObject({ dataAnalyzed: { workouts: 2, nutrition: 2 } })
+
+    expect(getNutrition.mock.calls[0]![1]).toMatchObject({
+      where: { calories: { gt: 0 } },
+      limit: 2
+    })
+    expect(getWorkouts.mock.calls[0]![1]).toMatchObject({
+      startDate: new Date('2026-12-22T05:00:00Z'),
+      endDate: new Date('2026-12-25T04:59:59.999Z')
+    })
+    expect(getWorkouts.mock.calls[0]![1].limit).toBeUndefined()
+  })
+
   it('starts a nutrition report on the athlete local day of its oldest record', async () => {
     getNutrition.mockResolvedValue([{ id: 'n-1', date: new Date('2026-01-10T00:00:00Z') }])
-    generateStructuredAnalysis.mockResolvedValue({})
+    generateStructuredAnalysis.mockResolvedValue({
+      executive_summary: 'Steady',
+      sections: [{ analysis_points: ['Held power'] }]
+    })
 
     const config = { dataType: 'nutrition', timeframeType: 'count', count: 1 }
     await run(undefined, config).catch(() => {})

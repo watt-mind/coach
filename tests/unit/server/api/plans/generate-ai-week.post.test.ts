@@ -6,7 +6,11 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { trainingBlock: { findFirst: vi.fn() }, trainingWeek: { findFirst: vi.fn() } }
+  prisma: {
+    trainingBlock: { findFirst: vi.fn() },
+    trainingWeek: { findFirst: vi.fn() },
+    plannedWorkout: { findMany: vi.fn(async () => [{ id: 'independent' }]) }
+  }
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: { assertOwned: vi.fn() }
@@ -52,5 +56,13 @@ describe('POST /api/plans/generate-ai-week', () => {
   ])('generates a week of a plan that is %s with %o', async (status, body, preview) => {
     await expect(generate(status, body)).resolves.toMatchObject({ jobId: 'job-1' })
     expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({ preview })
+  })
+
+  it.each([
+    ['generated sessions without a plan when nothing was chosen', undefined, ['independent']],
+    ['only what the athlete chose', [], []]
+  ])('keeps %s', async (_name, anchorWorkoutIds, kept) => {
+    await generate('ACTIVE', { anchorWorkoutIds })
+    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({ anchorWorkoutIds: kept })
   })
 })

@@ -3,15 +3,18 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchWahooWorkouts, normalizeWahooWorkout } from '../server/utils/wahoo'
 import { areConsecutiveSports } from '../server/utils/services/deduplicationService'
+import {
+  findWorkoutOverlaps,
+  overlapWindow
+} from '../server/utils/repositories/workoutOverlapRepository'
 import { prisma } from '../server/utils/db'
 import {
   integrationDisconnectedResult,
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
-import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../server/utils/wahoo-identity'
-import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
+import { saveWahooSummary } from '../server/utils/wahoo-summary'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 import crypto from 'crypto'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -30,59 +33,68 @@ function sleep(ms: number): Promise<void> {
 
 type WahooWorkout = Awaited<ReturnType<typeof fetchWahooWorkouts>>['workouts'][number]
 
-/**
- * Fetch all Wahoo workouts across pages, stopping once we've collected everything the
- * API reports as available, the API returns a short/empty page, or we hit the safety cap.
- */
+// Wahoo documents descending starts at https://cloud-api.wahooligan.com/#get-all-workouts.
+// Process the entire boundary page, including older activities uploaded during the window.
 export async function fetchAllWahooWorkouts(
-  integration: Parameters<typeof fetchWahooWorkouts>[0]
+  integration: Parameters<typeof fetchWahooWorkouts>[0],
+  start?: Date,
+  end?: Date
 ): Promise<WahooWorkout[]> {
   const allWorkouts: WahooWorkout[] = []
   let page = 1
-  let total = Infinity
-
-  while (page <= WAHOO_MAX_PAGES && allWorkouts.length < total) {
-    const result = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE)
-    total = result.total
-
+  let fetched = 0
+  let previous = Infinity
+  let descending = true
+  while (page <= WAHOO_MAX_PAGES) {
+    const { workouts, total } = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE)
+    fetched += workouts.length
     logger.log(
-      `Fetched Wahoo page ${page}: ${result.workouts.length} workouts (${allWorkouts.length + result.workouts.length}/${total} total)`
+      `Fetched Wahoo page ${page}: ${workouts.length} workouts (${fetched}/${total} total)`
     )
-
-    allWorkouts.push(...result.workouts)
-
-    if (result.workouts.length === 0 || result.workouts.length < WAHOO_PAGE_SIZE) {
-      // Short (or empty) page means we've reached the end, regardless of what `total` says.
+    for (const workout of workouts) {
+      const time = Date.parse(workout.starts)
+      if (!Number.isFinite(time) || time > previous) descending = false
+      previous = time
+      if (end && time > end.getTime()) continue
+      if (start && time < start.getTime()) {
+        const uploaded = Date.parse(workout.created_at)
+        if (
+          !Number.isFinite(uploaded) ||
+          uploaded < start.getTime() ||
+          (end && uploaded > end.getTime())
+        )
+          continue
+      }
+      allWorkouts.push(workout)
+    }
+    if (!workouts.length || fetched >= total || (start && descending && previous < start.getTime()))
       break
-    }
-
     page++
-
-    if (allWorkouts.length < total) {
-      await sleep(WAHOO_PAGE_DELAY_MS)
-    }
+    if (page <= WAHOO_MAX_PAGES) await sleep(WAHOO_PAGE_DELAY_MS)
   }
 
   if (page > WAHOO_MAX_PAGES) {
     logger.warn(
       `Wahoo pagination hit the safety cap of ${WAHOO_MAX_PAGES} pages; some workouts may not have been fetched`,
-      { fetched: allWorkouts.length, total }
+      { fetched }
     )
   }
 
   return allWorkouts
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate?: string
+}
+
 export const ingestWahooTask = task({
   id: 'ingest-wahoo',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-  }): Promise<IngestionResult> => {
-    const { userId, startDate, endDate } = payload
+  run: withSyncFollowUps('IngestWahoo', async (payload: Payload): Promise<IngestionResult> => {
+    const { userId, startDate, endDate = new Date().toISOString() } = payload
 
     logger.log('Starting Wahoo ingestion', { userId, startDate, endDate })
 
@@ -116,46 +128,20 @@ export const ingestWahooTask = task({
 
     try {
       logger.log('Fetching workouts from Wahoo...')
-      // Wahoo Cloud API returns descending by default. Paginate until we've retrieved
-      // everything the API reports as available (bounded by a safety cap).
-      const workouts = await fetchAllWahooWorkouts(integration)
-      logger.log(`Fetched ${workouts.length} total workouts from Wahoo`)
-
-      const start = new Date(startDate)
-      const end = new Date(endDate)
+      const workouts = await fetchAllWahooWorkouts(
+        integration,
+        new Date(startDate),
+        new Date(endDate)
+      )
 
       let workoutsUpserted = 0
       let workoutsSkipped = 0
       let fitFilesTriggered = 0
 
       for (const workout of workouts) {
-        const workoutDate = new Date(workout.starts)
-
-        // Filter by date range
-        if (workoutDate < start || workoutDate > end) {
-          continue
-        }
-
-        // Check if this activity already exists from Intervals.icu
-        // Match by date (within 5 minutes) and duration (within 60 seconds)
-        const fiveMinutesBefore = new Date(workoutDate.getTime() - 5 * 60 * 1000)
-        const fiveMinutesAfter = new Date(workoutDate.getTime() + 5 * 60 * 1000)
-
-        const similarFromIntervals = await prisma.workout.findMany({
-          where: {
-            userId,
-            source: 'intervals',
-            date: {
-              gte: fiveMinutesBefore,
-              lte: fiveMinutesAfter
-            },
-            durationSec: {
-              gte: Math.round(workout.minutes * 60) - 60,
-              lte: Math.round(workout.minutes * 60) + 60
-            }
-          }
-        })
-        const existingFromIntervals = similarFromIntervals.find(
+        const window = overlapWindow(new Date(workout.starts), Math.round(workout.minutes * 60), 60)
+        const overlaps = await findWorkoutOverlaps(userId, 'intervals', window)
+        const existingFromIntervals = overlaps.find(
           (existing) => !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
         )
 
@@ -165,6 +151,12 @@ export const ingestWahooTask = task({
           )
           workoutsSkipped++
           continue
+        }
+
+        // The FIT file adds the details later; until then, or without it, the summary stands.
+        const { isNew, externalId } = await saveWahooSummary(userId, workout)
+        if (isNew) {
+          workoutsUpserted++
         }
 
         // Check if we should process the FIT file
@@ -220,7 +212,7 @@ export const ingestWahooTask = task({
                 fitFileId: fitFile.id,
                 activityName: workout.workout_summary.name || workout.name || undefined,
                 source: 'wahoo',
-                externalId: String(workout.id),
+                externalId,
                 rawJson: workout
               },
               {
@@ -230,37 +222,12 @@ export const ingestWahooTask = task({
             )
 
             fitFilesTriggered++
-            workoutsUpserted++ // Count it as upserted since we triggered the process
-            continue // Skip the basic normalization if we have a FIT file
           } catch (error) {
             logger.error(
-              `Failed to process FIT file for workout ${workout.id}, falling back to summary`,
+              `Failed to process FIT file for workout ${workout.id}, keeping stored summary`,
               { error }
             )
           }
-        }
-
-        // Fallback: process with summary only (no FIT file or download failed)
-        const normalized = normalizeWahooWorkout(workout, userId)
-        await restoreWahooIdentity(userId, normalized.externalId)
-
-        const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
-          userId,
-          'wahoo',
-          normalized.externalId,
-          normalized as any,
-          (await buildWahooSummaryUpdate(userId, normalized)) as any
-        )
-
-        if (isNew) {
-          workoutsUpserted++
-        }
-
-        // Calculate stress for the summary-only workout
-        try {
-          await calculateWorkoutStress(upsertedWorkout.id, userId)
-        } catch (error) {
-          logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
         }
       }
 
@@ -303,5 +270,5 @@ export const ingestWahooTask = task({
 
       throw error
     }
-  }
+  })
 })

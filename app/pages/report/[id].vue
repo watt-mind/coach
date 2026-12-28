@@ -65,7 +65,7 @@
               <div
                 class="mt-1 sm:mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-toned"
               >
-                <span>{{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}</span>
+                <span>{{ formatDateRange(report) }}</span>
                 <span aria-hidden="true" class="text-muted">&middot;</span>
                 <span
                   aria-live="polite"
@@ -101,6 +101,20 @@
             icon="i-ph-warning-bold"
             :title="tr('failed_title', 'Report Generation Failed')"
             :description="tr('failed_desc', 'Unable to generate report. Please try again.')"
+            class="mb-6 mx-4 sm:mx-0"
+          />
+
+          <UAlert
+            v-if="report.status === 'COMPLETED' && report.recordsChanged"
+            color="neutral"
+            variant="subtle"
+            icon="i-ph-info-bold"
+            :description="
+              tr(
+                'records_changed_note',
+                'Some of the records below were changed after this report was written. The analysis may not match them.'
+              )
+            "
             class="mb-6 mx-4 sm:mx-0"
           />
 
@@ -514,140 +528,7 @@
               </UCard>
             </template>
 
-            <!-- Standard Report Sections (for non-athlete-profile reports) -->
-            <template v-else>
-              <UCard
-                v-for="section in report.analysisJson.sections"
-                :key="section.title"
-                :ui="mobileListCardUi"
-              >
-                <template #header>
-                  <div class="flex items-center justify-between">
-                    <h2 class="text-base font-semibold text-highlighted">{{ section.title }}</h2>
-                    <UBadge
-                      v-if="section.status_label"
-                      color="neutral"
-                      :class="getStatusBadgeClass(section.status)"
-                      variant="subtle"
-                      size="lg"
-                    >
-                      {{ section.status_label }}
-                    </UBadge>
-                  </div>
-                </template>
-
-                <div class="space-y-3">
-                  <div
-                    v-for="(point, idx) in section.analysis_points"
-                    :key="idx"
-                    class="flex gap-3"
-                  >
-                    <UIcon
-                      name="i-ph-caret-right-bold"
-                      class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
-                    />
-                    <p class="text-default">{{ point }}</p>
-                  </div>
-                </div>
-              </UCard>
-            </template>
-
-            <!-- Recommendations -->
-            <UCard v-if="report.analysisJson.recommendations?.length" :ui="mobileListCardUi">
-              <template #header>
-                <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
-                  {{ tr('recommendations', 'Recommendations') }}
-                </h2>
-              </template>
-
-              <div class="space-y-4">
-                <div
-                  v-for="rec in report.analysisJson.recommendations"
-                  :key="rec.title"
-                  class="border-l-4 pl-4"
-                  :class="getPriorityBorderClass(rec.priority)"
-                >
-                  <div class="flex items-start justify-between gap-4 mb-2">
-                    <h3 class="text-sm font-semibold text-highlighted">{{ rec.title }}</h3>
-                    <UBadge :color="getPriorityBadgeColor(rec.priority) as any" variant="subtle">
-                      {{
-                        upperFirst(
-                          tr('priority_badge', '{priority} priority', {
-                            priority: priorityLabel(rec.priority)
-                          })
-                        )
-                      }}
-                    </UBadge>
-                  </div>
-                  <p class="text-default">{{ rec.description }}</p>
-                </div>
-              </div>
-            </UCard>
-
-            <!-- Metrics Summary -->
-            <UCard v-if="report.analysisJson.metrics_summary" :ui="mobileListCardUi">
-              <template #header>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ tr('metrics_summary', 'Metrics Summary') }}
-                </h2>
-              </template>
-
-              <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div
-                  v-if="report.analysisJson.metrics_summary.total_duration_minutes"
-                  class="text-center"
-                >
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ formatNumber(report.analysisJson.metrics_summary.total_duration_minutes) }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('minutes', 'Minutes') }}
-                  </div>
-                </div>
-
-                <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ formatNumber(report.analysisJson.metrics_summary.total_tss) }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('total_tss', 'Total TSS') }}
-                  </div>
-                </div>
-
-                <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.avg_power) }} W
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('avg_power', 'Avg Power') }}
-                  </div>
-                </div>
-
-                <div v-if="report.analysisJson.metrics_summary.avg_heart_rate" class="text-center">
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.avg_heart_rate) }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('avg_hr', 'Avg HR') }}
-                  </div>
-                </div>
-
-                <div
-                  v-if="report.analysisJson.metrics_summary.total_distance_km"
-                  class="text-center"
-                >
-                  <div class="text-2xl font-semibold text-primary">
-                    {{
-                      formatDistance(report.analysisJson.metrics_summary.total_distance_km * 1000)
-                    }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('distance', 'Distance') }}
-                  </div>
-                </div>
-              </div>
-            </UCard>
+            <ReportBody :analysis="report.analysisJson" />
           </div>
 
           <!-- Content - Markdown Fallback -->
@@ -656,7 +537,7 @@
             class="max-w-none"
             :ui="mobileListCardUi"
           >
-            <MDC :value="report.markdown" :components="{}" />
+            <MDC :value="report.markdown" :cache-key="`report-${report.id}`" :components="{}" />
           </UCard>
 
           <!-- Nutrition Analyzed -->
@@ -844,7 +725,7 @@
           </UCard>
 
           <!-- Actions -->
-          <div class="mt-6 flex justify-between items-center">
+          <div class="actions mt-6 flex justify-between items-center">
             <div class="flex gap-4">
               <UButton
                 color="neutral"
@@ -882,6 +763,7 @@
 
 <script setup lang="ts">
   import { formatStressScore } from '~~/shared/training-load'
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -909,11 +791,13 @@
     status: string
     dateRangeStart: string
     dateRangeEnd: string
+    template?: { name: string } | null
     analysisJson?: any
     markdown?: string
     nutrition?: any[]
     workouts?: any[]
     suggestions?: any
+    recordsChanged?: boolean
     modelVersion?: string
     llmUsageId?: string
     feedback?: string
@@ -922,42 +806,37 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const {
-    data: report,
-    pending,
-    refresh: refreshReport
-  } = (await useAsyncData<Report>(
+  const { data: report, pending } = (await useAsyncData<Report>(
     () => `report-${reportId.value}`,
     () => requestFetch(`/api/reports/${reportId.value}`),
     { watch: [reportId] }
   )) as any
 
-  // Poll for updates if report is processing or pending
-  let pollInterval: NodeJS.Timeout | null = null
+  const isUnfinished = computed(() =>
+    ['QUEUED', 'PENDING', 'PROCESSING'].includes(report.value?.status)
+  )
+  const polling = useVisiblePolling()
+
+  async function pollReport() {
+    const id = reportId.value
+    try {
+      // Not the refresh above: when that fails, the report disappears from the page
+      const latest = await requestFetch(`/api/reports/${id}`, { timeout: 15_000, retry: 0 })
+      if (id === reportId.value) report.value = latest
+    } catch (error) {
+      console.error('Failed to check the report, trying again:', error)
+    }
+  }
 
   onMounted(() => {
-    if (report.value?.status === 'PROCESSING' || report.value?.status === 'PENDING') {
-      pollInterval = setInterval(async () => {
-        await refreshReport()
-        if (
-          report.value &&
-          report.value.status !== 'PROCESSING' &&
-          report.value.status !== 'PENDING'
-        ) {
-          if (pollInterval) {
-            clearInterval(pollInterval)
-            pollInterval = null
-          }
-        }
-      }, 3000) // Poll every 3 seconds
-    }
-  })
-
-  onUnmounted(() => {
-    if (pollInterval) {
-      clearInterval(pollInterval)
-      pollInterval = null
-    }
+    watch(
+      isUnfinished,
+      (unfinished) => {
+        if (unfinished) polling.start(pollReport, 3000)
+        else polling.stop()
+      },
+      { immediate: true }
+    )
   })
 
   definePageMeta({
@@ -966,6 +845,7 @@
 
   const reportTitle = computed(() => {
     if (!report.value) return ''
+    if (report.value.template?.name) return report.value.template.name
     const titles: Record<string, string> = {
       WEEKLY_ANALYSIS: tr('type_weekly_analysis', 'Weekly Training Analysis'),
       LAST_3_WORKOUTS: tr('type_last_3_workouts', 'Last 3 Workouts Analysis'),
@@ -973,6 +853,7 @@
       LAST_7_NUTRITION: tr('type_last_7_nutrition', 'Weekly Nutrition Analysis'),
       RACE_PREP: tr('type_race_prep', 'Race Preparation Report'),
       DAILY_SUGGESTION: tr('type_daily_suggestion', 'Daily Coaching Brief'),
+      ATHLETE_PROFILE: tr('type_athlete_profile', 'Athlete profile'),
       CUSTOM: tr('type_custom', 'Custom Report')
     }
     return titles[report.value.type] || tr('default_title', 'Report')
@@ -997,6 +878,7 @@
    * colour is the whole signal.
    */
   const LIFECYCLE_CHIP_CLASSES: Readonly<Record<string, string>> = Object.freeze({
+    QUEUED: 'bg-warning/10 text-warning',
     PENDING: 'bg-warning/10 text-warning',
     PROCESSING: 'bg-elevated text-default',
     COMPLETED: 'bg-elevated text-default',
@@ -1006,6 +888,7 @@
   const LIFECYCLE_CHIP_FALLBACK_CLASS = 'bg-elevated text-default'
 
   const LIFECYCLE_ICONS: Readonly<Record<string, string>> = Object.freeze({
+    QUEUED: 'i-ph-clock-bold',
     PENDING: 'i-ph-clock-bold',
     PROCESSING: 'i-ph-arrows-clockwise-bold',
     COMPLETED: 'i-ph-check-circle-bold',
@@ -1024,6 +907,7 @@
     const status = report.value?.status
     if (!status) return ''
     const labels: Record<string, string> = {
+      QUEUED: tr('lifecycle_pending', 'Pending'),
       PENDING: tr('lifecycle_pending', 'Pending'),
       PROCESSING: tr('lifecycle_processing', 'Processing'),
       COMPLETED: tr('lifecycle_completed', 'Completed'),
@@ -1070,9 +954,11 @@
     return colors[trend] || 'neutral'
   }
 
-  const formatDateRange = (start: string, end: string) => {
-    const startDate = baseFormatDate(start, 'MMM d')
-    const endDate = baseFormatDate(end)
+  const formatDateRange = (report: any) => {
+    // Calendar days stay as they are; the stored instants are read in the athlete's zone
+    const format = report.coveredFrom ? formatDateUTC : baseFormatDate
+    const startDate = format(report.coveredFrom || report.dateRangeStart, 'MMM d')
+    const endDate = format(report.coveredTo || report.dateRangeEnd)
     return `${startDate} - ${endDate}`
   }
 

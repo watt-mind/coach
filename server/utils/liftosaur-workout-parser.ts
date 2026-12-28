@@ -26,6 +26,8 @@ export type ParsedLiftosaurWorkout = {
   exercises: ParsedLiftosaurExercise[]
   metadata: Record<string, string>
   warnings: string[]
+  /** Some of the logged sets, or parts of them, are missing from `exercises`. */
+  hasUnreadSets: boolean
   sourceText: string
 }
 
@@ -91,6 +93,12 @@ function parseDuration(value: string | undefined) {
   return Math.round(amount * multiplier)
 }
 
+const WEIGHT = /(?:^|\s)\+?(-?\d+(?:\.\d+)?)\s*(kg|lb)(?=\s|$)/i
+const DURATION = /(?:^|\s)(\d+(?:\.\d+)?)\s*(s|secs?|seconds?|mins?|minutes?)(?=\s|$)/i
+const RPE = /(?:rpe\s*:?\s*|@)(\d+(?:\.\d+)?)\+?/i
+/** Labels, which say nothing about the set even with a number in them. */
+const LABELS = /\([^)]*\)|"[^"]*"/g
+
 function parseSetGroup(source: string, type: ParsedLiftosaurSet['type']) {
   const trimmed = source.trim()
   const match = trimmed.match(/^(\d+)x(\d+)(.*)$/i)
@@ -98,13 +106,15 @@ function parseSetGroup(source: string, type: ParsedLiftosaurSet['type']) {
 
   const count = Number(match[1])
   const reps = Number(match[2])
-  const suffix = match[3]!.trim()
-  const weightMatch = suffix.match(/(?:^|\s)(-?\d+(?:\.\d+)?)\s*(kg|lb)(?:\s|$)/i)
-  const durationMatch = suffix.match(/(?:^|\s)(\d+(?:\.\d+)?)s(?:\s|$)/i)
-  const rpeMatch = suffix.match(/(?:rpe\s*:?\s*|@)(\d+(?:\.\d+)?)/i)
+  const suffix = match[3]!.replace(LABELS, ' ').trim()
+  const weightMatch = suffix.match(WEIGHT)
+  const durationMatch = suffix.match(DURATION)
+  const rpeMatch = suffix.match(RPE)
   const weight = weightMatch ? Number(weightMatch[1]) : null
   const weightUnit = weightMatch ? (weightMatch[2]!.toLowerCase() as 'kg' | 'lb') : null
-  const durationSec = durationMatch ? Math.round(Number(durationMatch[1])) : null
+  const durationSec = durationMatch
+    ? Math.round(Number(durationMatch[1]) * (/^m/i.test(durationMatch[2]!) ? 60 : 1))
+    : null
   const rpe = rpeMatch ? Number(rpeMatch[1]) : null
 
   return Array.from({ length: Math.min(Math.max(count, 0), 100) }, () => ({
@@ -118,11 +128,19 @@ function parseSetGroup(source: string, type: ParsedLiftosaurSet['type']) {
   }))
 }
 
+/** A number that no field of the set took, such as one with an unknown unit. */
+function hasUnreadNumber(group: string) {
+  const suffix = group.trim().replace(/^\d+x\d+/i, '')
+  return /\d/.test(
+    [LABELS, WEIGHT, DURATION, RPE].reduce((rest, part) => rest.replace(part, ' '), suffix)
+  )
+}
+
 function parseSets(source: string, type: ParsedLiftosaurSet['type'], warnings: string[]) {
   const sets: ParsedLiftosaurSet[] = []
   for (const group of splitTopLevel(source, ',')) {
     const parsed = parseSetGroup(group, type)
-    if (parsed.length === 0 && group.trim())
+    if (group.trim() && (parsed.length === 0 || hasUnreadNumber(group)))
       warnings.push(`Unsupported set notation: ${group.trim()}`)
     sets.push(...parsed)
   }
@@ -193,9 +211,12 @@ export function parseLiftosaurWorkout(sourceText: string): ParsedLiftosaurWorkou
     else metadata[key] = parseString(value)
   }
 
-  const exercises = extractExerciseLines(exerciseBlock)
+  const clauseWarnings = warnings.length
+  const lines = extractExerciseLines(exerciseBlock)
+  const exercises = lines
     .map((line) => parseExercise(line, warnings))
     .filter((exercise): exercise is ParsedLiftosaurExercise => exercise !== null)
+  const hasUnreadSets = warnings.length > clauseWarnings || exercises.length < lines.length
 
   if (exercises.length === 0) warnings.push('Workout contains no parseable exercises.')
 
@@ -209,6 +230,7 @@ export function parseLiftosaurWorkout(sourceText: string): ParsedLiftosaurWorkou
     exercises,
     metadata,
     warnings,
+    hasUnreadSets,
     sourceText
   }
 }

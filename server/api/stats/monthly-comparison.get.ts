@@ -1,4 +1,5 @@
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { sportTypeFilter } from '../../../shared/sport-family'
+import { getTssLoad, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import {
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
       startDate: startOfCurrentMonthUtc,
       endDate: endOfCurrentMonthUtc,
       includeDuplicates: false,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         date: true,
         ...WORKOUT_LOAD_SELECT,
@@ -61,7 +62,7 @@ export default defineEventHandler(async (event) => {
       startDate: startOfLastMonthUtc,
       endDate: endOfLastMonthUtc,
       includeDuplicates: false,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         date: true,
         ...WORKOUT_LOAD_SELECT,
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
           gte: startOfCurrentMonth,
           lte: endOfCurrentMonth
         },
-        type: sport ? sport : undefined,
+        ...sportTypeFilter(sport),
         // Races count: once ridden they are in the completed totals too.
         ...PLANNED_LOAD_WHERE
       },
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
         isPlanned ? formatDateUTC(w.date, 'd') : formatUserDate(w.date, timezone, 'd')
       )
       if (daily[localDay]) {
-        daily[localDay].tss += getStressScore(w)
+        daily[localDay].tss += getTssLoad(w)
         daily[localDay].duration += (w.durationSec || 0) / 3600
         daily[localDay].distance += (w.distanceMeters || 0) / 1000
         if (!isPlanned) {

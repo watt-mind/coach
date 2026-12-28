@@ -1,9 +1,13 @@
+import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   computeStructuredWorkoutDurationSec,
-  computeStrengthExerciseMetrics
+  collectStrengthExercises,
+  computeStrengthExerciseMetrics,
+  isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
+import { sportOfType } from '../../../../shared/workout-support-matrix'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -12,13 +16,21 @@ import {
   parseLibraryScope
 } from '../../../utils/library-access'
 import { normalizeStructuredStrengthWorkout } from '../../../utils/strength-exercise-library'
-import { adaptStructuredWorkout } from '../../../../shared/structured-workout-contract'
+import {
+  adaptStructuredWorkout,
+  isCanonicalStructuredWorkout
+} from '../../../../shared/structured-workout-contract'
+import {
+  hasTemplateSteps,
+  prepareTemplateSteps,
+  withoutLeftoverExercises
+} from '../../../utils/template-structure'
 
 const workoutTemplateSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   type: z.string().default('Ride'),
-  sport: z.string().default('Cycling'),
+  sport: z.string().optional(),
   folderId: z.string().nullable().optional(),
   category: z.string().optional(),
   structuredWorkout: z.any().optional(),
@@ -49,6 +61,8 @@ export default defineEventHandler(async (event) => {
     parseLibraryScope(data.ownerScope, 'coach')
   )
 
+  data.structuredWorkout = withoutLeftoverExercises(data.structuredWorkout, data.type)
+
   if (
     Array.isArray(data.structuredWorkout?.exercises) ||
     Array.isArray(data.structuredWorkout?.blocks)
@@ -62,7 +76,15 @@ export default defineEventHandler(async (event) => {
       })
     }
   }
-  if (data.structuredWorkout) {
+  if (hasTemplateSteps(data.structuredWorkout)) {
+    data.structuredWorkout = await prepareTemplateSteps(data.structuredWorkout, {
+      ownerUserId,
+      workoutType: data.type,
+      capturedFrom: data.structuredWorkout,
+      // A copy of a saved workout keeps its targets as they are.
+      normalize: !isCanonicalStructuredWorkout(data.structuredWorkout)
+    })
+  } else if (data.structuredWorkout) {
     const canonical = adaptStructuredWorkout(data.structuredWorkout, { source: 'TEMPLATE' })
     if (!canonical || canonical.diagnostics?.length) {
       throw createError({
@@ -89,10 +111,33 @@ export default defineEventHandler(async (event) => {
     data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout, data.type)
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
-    const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
-    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    const strengthMetrics = computeStrengthExerciseMetrics(
+      collectStrengthExercises(data.structuredWorkout),
+      isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
+    )
+    if (data.tss === undefined && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
+    }
+  }
+
+  // An entered 0 is a load of its own, which nothing calculated replaces.
+  if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+
+  // Interval steps give their load too, so that a plan shows it as soon as the session is added.
+  if (
+    !data.tss &&
+    !data.structuredWorkout?.isLoadHandSet &&
+    hasTemplateSteps(data.structuredWorkout)
+  ) {
+    const { load } = await recalculateTemplateLoad(
+      { type: data.type },
+      { type: data.type, structuredWorkout: data.structuredWorkout },
+      [ownerUserId]
+    )
+    if (load?.tss) {
+      data.tss = load.tss
+      data.workIntensity ||= load.workIntensity ?? undefined
     }
   }
 
@@ -103,7 +148,7 @@ export default defineEventHandler(async (event) => {
       title: data.title,
       description: data.description,
       type: data.type,
-      sport: data.sport,
+      sport: data.sport ?? sportOfType(data.type),
       category: data.category,
       structuredWorkout: data.structuredWorkout,
       tags: data.tags || [],

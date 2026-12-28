@@ -32,7 +32,7 @@
       </template>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <UFormField :label="t('basic_form_name')" name="name">
+        <UFormField :label="t('basic_form_name')" name="name" required :error="errors.name">
           <UInput
             id="profile-name-input"
             v-model="localProfile.name"
@@ -55,7 +55,7 @@
           />
         </UFormField>
 
-        <UFormField :label="t('basic_form_dob')" name="dob">
+        <UFormField :label="t('basic_form_dob')" name="dob" :error="errors.dob">
           <UInput
             id="profile-dob-input"
             v-model="dobValue"
@@ -102,7 +102,11 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="space-y-4">
           <div class="grid grid-cols-[minmax(0,1fr)_10rem] gap-4">
-            <UFormField :label="t('basic_body_metrics_weight')" name="weight">
+            <UFormField
+              :label="t('basic_body_metrics_weight')"
+              name="weight"
+              :error="errors.weight"
+            >
               <UInput
                 id="profile-weight-input"
                 v-model.number="localProfile.weight"
@@ -134,7 +138,7 @@
         </div>
 
         <div class="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-4">
-          <UFormField :label="t('basic_body_metrics_height')" name="height">
+          <UFormField :label="t('basic_body_metrics_height')" name="height" :error="errors.height">
             <div v-if="localProfile.heightUnits === 'ft/in'" class="flex gap-2">
               <UInput
                 id="profile-height-ft-input"
@@ -230,36 +234,8 @@
         >
           <USelectMenu
             v-model="localProfile.language"
-            :items="[
-              'Bulgarian',
-              'Chinese',
-              'Croatian',
-              'Czech',
-              'Danish',
-              'Dutch',
-              'English',
-              'Estonian',
-              'Finnish',
-              'French',
-              'German',
-              'Greek',
-              'Hungarian',
-              'Italian',
-              'Japanese',
-              'Korean',
-              'Latvian',
-              'Lithuanian',
-              'Norwegian',
-              'Polish',
-              'Portuguese',
-              'Romanian',
-              'Russian',
-              'Slovak',
-              'Slovenian',
-              'Spanish',
-              'Swedish',
-              'Turkish'
-            ]"
+            :items="aiLanguages"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -571,10 +547,12 @@
 <script setup lang="ts">
   import { toRaw } from 'vue'
   import { countries } from '~/utils/countries'
-  import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
+  import { cmToFtIn, formatHeight, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
+  import { measurementSourceLabel } from '~/utils/measurement-source'
+  import { BODY_RANGES, isOutOfRange, isPossibleBirthDate } from '#shared/body-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
-  import { uiLanguageFormValue } from '#shared/ui-locale'
+  import { isDefaultLanguagePreference, uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
 
@@ -619,7 +597,7 @@
   }>()
 
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
   const { signIn } = useAuth()
   const route = useRoute()
   const router = useRouter()
@@ -664,7 +642,11 @@
   // What the form showed when it was loaded: only fields changed since then are saved,
   // so that a form left open cannot undo a later change.
   let baseline: Record<string, unknown> = {}
+  let followsActiveLocale = false
+  const coachingStore = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta')
   function loadFormProfile(profile: any) {
+    followsActiveLocale = isDefaultLanguagePreference(profile.uiLanguage, profile.language)
     const formProfile = toFormProfile(profile)
     baseline = pickBasicProfilePayload(formProfile)
     return formProfile
@@ -788,7 +770,11 @@
   initializeHeightInputs()
 
   function syncHeightFromFtIn() {
-    localProfile.value.height = ftInToCm(heightFt.value || 0, heightIn.value || 0)
+    const empty = (v: unknown) => v == null || v === ''
+    localProfile.value.height =
+      empty(heightFt.value) && empty(heightIn.value)
+        ? null
+        : ftInToCm(heightFt.value || 0, heightIn.value || 0)
   }
 
   function handleHeightUnitChange(newUnits: string) {
@@ -822,8 +808,6 @@
         return
       }
       lastConversion = { from: weight, to: converted }
-      // Showing an untouched weight in another unit is not an edit
-      if (weight === baseline.weight) baseline.weight = converted
       localProfile.value.weight = converted
     }
   )
@@ -834,10 +818,14 @@
   }
 
   const dobValue = ref(toDateInputValue(props.modelValue.dob))
-  const effectiveWeightLabel = computed(() => localProfile.value.effectiveWeightSource?.label || '')
+  const effectiveWeightLabel = computed(() => {
+    const source = localProfile.value.effectiveWeightSource?.source
+    return source ? measurementSourceLabel(source, (key) => tr(key, source)) : ''
+  })
   const effectiveWeightDate = computed(() => {
     const value = localProfile.value.effectiveWeightSource?.date
-    return value ? formatDateUTC(value, 'yyyy-MM-dd') : ''
+    // A weighing has a time of its own; a wellness day is stored as UTC midnight
+    return value ? formatStoredDay(value, timezone.value, 'yyyy-MM-dd') : ''
   })
   const formattedEffectiveWeight = computed(() => {
     const effectiveWeight = localProfile.value.effectiveWeight
@@ -897,6 +885,11 @@
       .sort((a, b) => a.name.localeCompare(b.name, language))
   })
 
+  const aiLanguages = computed(() => {
+    void t.value
+    return aiLanguageItems(currentDateLocale().code, localProfile.value.language)
+  })
+
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})
   const pendingDetectedProfile = ref<any>({})
@@ -905,7 +898,8 @@
     autodetecting.value = true
     try {
       const response: any = await $fetch<any, string & {}>('/api/profile/autodetect', {
-        method: 'POST'
+        method: 'POST',
+        query: { weightUnit: 'kg' }
       })
 
       if (response.success && response.diff && Object.keys(response.diff).length > 0) {
@@ -948,8 +942,16 @@
     }
   }
 
+  // Detected and saved weights are in kg
+  function weightInFormUnit(kg: number) {
+    return localProfile.value.weightUnits === 'Pounds' ? Number((kg / LBS_TO_KG).toFixed(1)) : kg
+  }
+
   function confirmAutodetect() {
     Object.assign(localProfile.value, pendingDiffs.value)
+    if (pendingDiffs.value.weight) {
+      localProfile.value.weight = weightInFormUnit(pendingDiffs.value.weight)
+    }
     if (pendingDiffs.value.dob) {
       dobValue.value = toDateInputValue(pendingDiffs.value.dob)
     }
@@ -971,6 +973,10 @@
 
   function formatValue(key: string | number, value: any) {
     if (value === null || value === undefined) return tr('basic_not_set', 'Not set')
+    if (key === 'weight') {
+      const unit = localProfile.value.weightUnits === 'Pounds' ? 'lbs' : 'kg'
+      return `${formatNumber(weightInFormUnit(value), 1)} ${unit}`
+    }
     if (key === 'restingHr' || key === 'maxHr' || key === 'lthr') {
       return `${value} bpm`
     }
@@ -1005,17 +1011,17 @@
 
   function pickBasicProfilePayload(profile: Record<string, unknown>) {
     const payload: Record<string, unknown> = {}
-    const rawProfile = toRaw(profile)
 
     for (const key of BASIC_PROFILE_FIELDS) {
-      if (key in rawProfile) {
-        payload[key] = toRaw(rawProfile[key])
+      if (key in profile) {
+        payload[key] = toRaw(profile[key])
       }
     }
 
     payload.weight = sanitizeOptionalNumber(payload.weight)
     payload.height = sanitizeOptionalNumber(payload.height)
 
+    if (typeof payload.name === 'string') payload.name = payload.name.trim()
     for (const key of ['name', 'dob', 'city', 'state', 'country'] as const) {
       if (payload[key] === '') payload[key] = null
     }
@@ -1043,11 +1049,85 @@
     { immediate: true }
   )
 
-  function saveProfile() {
+  // Showing an untouched weight in another unit is not an edit, so the loaded weight is compared in
+  // the unit that the form shows now.
+  function loadedWeight(units: unknown) {
+    const weight = baseline.weight as number | null | undefined
+    if (!weight || units === baseline.weightUnits) return weight
+    return Number((units === 'Pounds' ? weight / LBS_TO_KG : weight * LBS_TO_KG).toFixed(1))
+  }
+
+  function changedFields() {
     const current = pickBasicProfilePayload(localProfile.value)
     const changes = Object.fromEntries(
-      Object.entries(current).filter(([key, value]) => value !== baseline[key])
+      Object.entries(current).filter(
+        ([key, value]) =>
+          value !== (key === 'weight' ? loadedWeight(current.weightUnits) : baseline[key])
+      )
     )
+    // A new AI language makes the stored pair an explicit choice, which must keep the interface
+    // language that the form shows. Someone else's interface is not known here.
+    const isActingForOther =
+      coachingStore.isCoachingMode || Boolean(impersonation.value?.impersonatedUserId)
+    if ('language' in changes && followsActiveLocale && !isActingForOther) {
+      changes.uiLanguage = current.uiLanguage
+    }
+    return { current, changes }
+  }
+
+  // Shown from the first attempt to save, and gone as soon as the value is right. An old value
+  // that was not touched never stops the rest from being saved.
+  const showErrors = ref(false)
+  type FieldErrors = { name?: string; dob?: string; weight?: string; height?: string }
+  const errors = computed<FieldErrors>(() => (showErrors.value ? findErrors() : {}))
+
+  function findErrors() {
+    const { current, changes } = changedFields()
+    const range = (min: string, max: string) =>
+      tr('basic_error_range', `Enter a value between ${min} and ${max}.`, { min, max })
+    const found: FieldErrors = {}
+
+    if ('name' in changes && !changes.name) found.name = tr('basic_error_name', 'Enter your name.')
+    const today = new Date().toISOString().slice(0, 10)
+    if (typeof changes.dob === 'string' && !isPossibleBirthDate(changes.dob.slice(0, 10), today)) {
+      found.dob = tr('basic_error_dob', 'This date of birth cannot be right. Check the year.')
+    }
+
+    const { weight, height } = BODY_RANGES
+    if (changes.weight != null) {
+      const isPounds = current.weightUnits === 'Pounds'
+      const kg = Number(changes.weight) * (isPounds ? LBS_TO_KG : 1)
+      if (isOutOfRange('weight', kg)) {
+        found.weight = isPounds
+          ? range(
+              `${Math.ceil(weight.min / LBS_TO_KG)} lbs`,
+              `${Math.floor(weight.max / LBS_TO_KG)} lbs`
+            )
+          : range(`${weight.min} kg`, `${weight.max} kg`)
+      }
+    }
+    if (isOutOfRange('height', changes.height)) {
+      found.height =
+        current.heightUnits === 'ft/in'
+          ? range(
+              formatHeight(Math.ceil(height.min / 2.54) * 2.54, 'ft/in'),
+              formatHeight(Math.floor(height.max / 2.54) * 2.54, 'ft/in')
+            )
+          : range(`${height.min} cm`, `${height.max} cm`)
+    }
+    return found
+  }
+
+  function saveProfile() {
+    showErrors.value = true
+    const field = (['name', 'dob', 'weight', 'height'] as const).find((key) => errors.value[key])
+    if (field) {
+      document.querySelector<HTMLElement>(`input[id^="profile-${field}-"]`)?.focus()
+      return
+    }
+    showErrors.value = false
+
+    const { current, changes } = changedFields()
     // A measurement is meaningless without its unit
     if ('weight' in changes) changes.weightUnits = current.weightUnits
     if ('height' in changes) changes.heightUnits = current.heightUnits

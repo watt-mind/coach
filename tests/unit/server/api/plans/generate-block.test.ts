@@ -7,6 +7,7 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 const { getById, checkQuota, dispatchTask, listActiveTaskRuns, prisma } = vi.hoisted(() => ({
   prisma: {
     trainingBlock: { findMany: vi.fn() },
+    plannedWorkout: { count: vi.fn(async () => 0) },
     llmUsage: { findFirst: vi.fn(), count: vi.fn(async () => 0) },
     weeklyTrainingPlan: { findFirst: vi.fn() }
   },
@@ -16,6 +17,10 @@ const { getById, checkQuota, dispatchTask, listActiveTaskRuns, prisma } = vi.hoi
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
 }))
 
+vi.mock('../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
 vi.mock('../../../../../server/utils/db', () => ({ prisma }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
@@ -57,7 +62,43 @@ describe('POST /api/plans/generate-block (CW-1170)', () => {
     }
   )
 
-  it.each(['DRAFT', 'ACTIVE', 'COMPLETED'])('generates for a plan that is %s', async (status) => {
+  it('passes on the own workouts to keep, and refuses those of others (CW-1428)', async () => {
+    getById.mockResolvedValue({
+      id: 'block-1',
+      createdAt: created,
+      weeks: [],
+      plan: { userId: 'user-1', status: 'ACTIVE', blocks: [] }
+    })
+    const body = { blockId: 'block-1', anchorWorkoutIds: ['w1'] }
+    prisma.plannedWorkout.count.mockResolvedValueOnce(1)
+    await expect(generate({ body })).rejects.toMatchObject({ statusCode: 400 })
+    expect(dispatchTask).not.toHaveBeenCalled()
+
+    await generate({ body })
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'generate-training-block',
+      expect.objectContaining({ anchorWorkoutIds: ['w1'] }),
+      expect.anything()
+    )
+  })
+
+  it.each([{ status: 'DRAFT' }, { status: 'ACTIVE', isTemplate: true }])(
+    'refuses a plan that is not on the calendar: %o',
+    async (plan) => {
+      getById.mockResolvedValue({
+        id: 'block-1',
+        weeks: [],
+        plan: { userId: 'user-1', blocks: [], ...plan }
+      })
+      await expect(generate({ body: { blockId: 'block-1' } })).rejects.toMatchObject({
+        statusCode: 409
+      })
+      expect(checkQuota).not.toHaveBeenCalled()
+      expect(dispatchTask).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['ACTIVE', 'COMPLETED'])('generates for a plan that is %s', async (status) => {
     getById.mockResolvedValue({
       id: 'block-1',
       createdAt: created,

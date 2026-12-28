@@ -18,7 +18,7 @@
           <UiDataAttribution v-if="wellness.garminCredit" provider="garmin" mode="minimal" />
           <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
             <UiStatCard
-              v-if="wellness.recoveryScore"
+              v-if="wellness.recoveryScore != null"
               :label="t('wellness_recovery_score')"
               :value="`${wellness.recoveryScore}%`"
             />
@@ -139,7 +139,7 @@
             <WellnessMetricRow
               v-if="wellness.sleepQuality"
               :label="t('wellness_sleep_quality')"
-              :value="`${wellness.sleepQuality}/10`"
+              :value="formatSleepQuality(wellness.sleepQuality)"
             />
 
             <!-- Physical -->
@@ -194,6 +194,7 @@
 
 <script setup lang="ts">
   import { formatReadiness } from '#shared/readiness'
+  import { formatSleepQuality } from '#shared/sleep-quality'
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 
@@ -219,7 +220,11 @@
     error: fetchError
   } = (await useAsyncData<any>(
     () => `share-resource-wellness-${token.value}`,
-    () => ($fetch as any)(`/api/share/${token.value}`),
+    async () => {
+      const resource = await ($fetch as any)(`/api/share/${token.value}`)
+      if (resource?.resourceType !== 'WELLNESS') throw createError({ statusCode: 404 })
+      return resource
+    },
     { watch: [token] }
   )) as any
 

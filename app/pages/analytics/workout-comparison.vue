@@ -5,9 +5,11 @@
 
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { loadSimilarity, similarityLoadReference } from '~/utils/similar-load'
   import {
     WORKOUT_COMPARISON_CATEGORIES,
     WORKOUT_COMPARISON_PRESETS,
+    defaultWorkoutComparisonPreset,
     findWorkoutComparisonPresetById,
     type WorkoutComparisonCategory,
     type WorkoutComparisonPreset
@@ -16,6 +18,8 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
+  const { t: tActivities } = useTranslate('activities')
+  const { t: tWorkout } = useTranslate('workout')
   const railTabs = computed(() => [
     { label: t.value('selected'), value: 'selected' },
     { label: t.value('workouts'), value: 'workouts' },
@@ -142,6 +146,14 @@
       WORKOUT_COMPARISON_PRESETS[0]!
   )
 
+  /** A chart that the link names or that was picked stays, whatever the workouts recorded. */
+  let isPresetSettled = Boolean(findWorkoutComparisonPresetById(route.query.preset as string))
+
+  function choosePreset(preset: WorkoutComparisonPreset) {
+    isPresetSettled = true
+    applyPreset(preset)
+  }
+
   function applyPreset(preset: WorkoutComparisonPreset) {
     selectedPreset.value = preset
 
@@ -244,14 +256,15 @@
     limit: 80
   }))
 
-  const { data: browserData, pending: loadingBrowser } = await useFetch(
-    '/api/analytics/workout-comparison/browse',
-    {
-      method: 'POST',
-      body: workoutBrowserBody,
-      watch: [workoutBrowserBody]
-    }
-  )
+  const {
+    data: browserData,
+    pending: loadingBrowser,
+    error: browserError
+  } = await useFetch('/api/analytics/workout-comparison/browse', {
+    method: 'POST',
+    body: workoutBrowserBody,
+    watch: [workoutBrowserBody]
+  })
 
   const {
     data: selectedWorkoutsData,
@@ -268,6 +281,17 @@
 
   const selectedWorkoutDetails = computed(() =>
     Array.isArray(selectedWorkoutsData.value) ? (selectedWorkoutsData.value as any[]) : []
+  )
+
+  // The first comparison opens with a chart that its workouts have data for.
+  watch(
+    selectedWorkoutDetails,
+    (workouts) => {
+      if (isPresetSettled || workouts.length < 2) return
+      isPresetSettled = true
+      applyPreset(defaultWorkoutComparisonPreset(selectedPreset.value.mode, workouts))
+    },
+    { immediate: true }
   )
 
   // While a new selection loads, the data still belongs to the previous one. Once it has loaded,
@@ -304,8 +328,7 @@
   })
 
   const workoutTypeOptions = computed(() => {
-    const workouts = ((browserData.value as any)?.workouts || []) as any[]
-    const types = Array.from(new Set(workouts.map((workout) => workout.type).filter(Boolean)))
+    const types = ((browserData.value as any)?.types || []) as string[]
 
     return [
       { label: t.value('all_workout_types'), value: 'all' },
@@ -317,19 +340,19 @@
   })
 
   const workoutSourceOptions = computed(() => {
-    const workouts = ((browserData.value as any)?.workouts || []) as any[]
-    const sources = Array.from(new Set(workouts.map((workout) => workout.source).filter(Boolean)))
+    const sources = ((browserData.value as any)?.sources || []) as string[]
 
     return [
       { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
-        label: getWorkoutSourceLabel({ source }),
+        label: getWorkoutSourceLabel({ source }, tWorkout.value),
         value: source
       }))
     ]
   })
 
   const browserWorkouts = computed(() => ((browserData.value as any)?.workouts || []) as any[])
+  const browserTotal = computed(() => Number((browserData.value as any)?.total || 0))
   const selectedWorkouts = computed(() => comparisonStore.selectedWorkouts)
   const canFindSimilar = computed(() => selectedWorkoutDetails.value.length > 0)
   const selectedWorkoutIdsSet = computed(() => new Set(workoutIds.value))
@@ -343,10 +366,6 @@
     const distances = selectedWorkoutDetails.value
       .map((workout) => Number(workout.distanceMeters || 0))
       .filter((value) => value > 0)
-    const loads = selectedWorkoutDetails.value
-      .map((workout) => getStressScore(workout))
-      .filter((value) => value > 0)
-
     const average = (values: number[]) =>
       values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
 
@@ -365,7 +384,7 @@
     return {
       duration: average(durations),
       distance: average(distances),
-      load: average(loads),
+      load: similarityLoadReference(selectedWorkoutDetails.value),
       type: topKey(typeCounts),
       source: topKey(sourceCounts)
     }
@@ -476,6 +495,13 @@
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
   }
 
+  /** The one load of a workout: TRIMP keeps its own unit. */
+  function stressScoreText(workout: Parameters<typeof getStressScore>[0]) {
+    return getStressScoreUnit(workout) === 'TRIMP'
+      ? formatStressScore(workout)
+      : formatLoad(getStressScore(workout))
+  }
+
   function formatAlignmentLabel(value: string) {
     if (value === 'elapsed_time') return t.value('elapsed_time')
     if (value === 'distance') return t.value('distance')
@@ -539,7 +565,7 @@
       weight += 0.25
     }
 
-    const loadScore = relativeScore(getStressScore(workout), similarityReference.value.load)
+    const loadScore = loadSimilarity(workout, similarityReference.value.load)
     if (loadScore !== null) {
       score += loadScore * 0.25
       weight += 0.25
@@ -695,21 +721,18 @@
         await refreshDashboards()
       }
 
-      const layout = [...((dashboard?.layout as any[]) || []).filter(Boolean)]
-      layout.push({
+      const widget = {
         ...previewConfig.value,
         instanceId: crypto.randomUUID(),
         scopeMode: 'override',
         timeRangeMode: 'override'
-      })
+      }
 
       await $fetch<any, string & {}>('/api/analytics/dashboards', {
         method: 'POST',
         body: {
           id: dashboard.id,
-          name: dashboard.name,
-          layout,
-          scope: dashboard.scope || { target: 'self' }
+          addWidgets: [widget]
         }
       })
 
@@ -830,9 +853,8 @@
                         <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                        <span v-if="workout.tss != null">{{ formatLoad(workout.tss, 'TSS') }}</span>
-                        <span v-if="workout.trainingLoad != null">{{
-                          formatLoad(workout.trainingLoad)
+                        <span v-if="formatStressScore(workout)">{{
+                          stressScoreText(workout)
                         }}</span>
                       </div>
                     </div>
@@ -968,6 +990,14 @@
                   <USkeleton v-for="i in 4" :key="i" class="h-20 rounded-xl" />
                 </div>
 
+                <UAlert
+                  v-else-if="browserError"
+                  color="error"
+                  variant="soft"
+                  icon="i-ph-warning-circle-bold"
+                  :title="tActivities('errors_load_failed')"
+                />
+
                 <div
                   v-else-if="browserWorkouts.length === 0"
                   class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
@@ -1013,10 +1043,8 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span v-if="getStressScore(workout)">{{
-                            getStressScoreUnit(workout) === 'TRIMP'
-                              ? formatStressScore(workout)
-                              : t('load_value', { value: formatNumber(getStressScore(workout)) })
+                          <span v-if="formatStressScore(workout)">{{
+                            stressScoreText(workout)
                           }}</span>
                         </div>
                       </div>
@@ -1029,6 +1057,14 @@
                       </UBadge>
                     </div>
                   </button>
+                  <p v-if="browserTotal > browserWorkouts.length" class="px-1 text-xs text-muted">
+                    {{
+                      t('browser_more_workouts', {
+                        shown: browserWorkouts.length,
+                        total: browserTotal
+                      })
+                    }}
+                  </p>
                 </div>
               </div>
             </div>
@@ -1102,7 +1138,7 @@
                       @click="
                         () => {
                           leftRailTab = 'library'
-                          applyPreset(preset)
+                          choosePreset(preset)
                         }
                       "
                     >

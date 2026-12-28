@@ -10,6 +10,7 @@ export interface AiSettings {
   aiAutoAnalyzeReadiness: boolean
   aiRequireToolApproval: boolean
   aiProactivityEnabled: boolean
+  aiWeeklySummaryEnabled: boolean
   aiConversationalEngagement: boolean
   aiMemoryEnabled: boolean
   aiContext?: string | null
@@ -31,6 +32,7 @@ const DEFAULT_SETTINGS: AiSettings = {
   aiAutoAnalyzeReadiness: false,
   aiRequireToolApproval: false,
   aiProactivityEnabled: false,
+  aiWeeklySummaryEnabled: true,
   aiConversationalEngagement: true,
   aiMemoryEnabled: false,
   aiContext: null,
@@ -56,6 +58,7 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
       aiConsentGranted: true,
       aiRequireToolApproval: true,
       aiProactivityEnabled: true,
+      aiWeeklySummaryEnabled: true,
       aiConversationalEngagement: true,
       aiMemoryEnabled: true,
       aiContext: true,
@@ -88,6 +91,7 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
       automaticAi && (user.aiAutoAnalyzeReadiness ?? DEFAULT_SETTINGS.aiAutoAnalyzeReadiness),
     aiRequireToolApproval: user.aiRequireToolApproval ?? DEFAULT_SETTINGS.aiRequireToolApproval,
     aiProactivityEnabled: user.aiProactivityEnabled ?? DEFAULT_SETTINGS.aiProactivityEnabled,
+    aiWeeklySummaryEnabled: user.aiWeeklySummaryEnabled ?? DEFAULT_SETTINGS.aiWeeklySummaryEnabled,
     aiConversationalEngagement:
       user.aiConversationalEngagement ?? DEFAULT_SETTINGS.aiConversationalEngagement,
     aiMemoryEnabled: user.aiMemoryEnabled ?? DEFAULT_SETTINGS.aiMemoryEnabled,

@@ -72,6 +72,7 @@ export function resetClientState() {
   userStore.profile = null
   userStore.dataSyncStatus = null
   userStore.missingFields = []
+  userStore.usesPower = true
   userStore.loading = false
   userStore.generating = false
   userStore.userLoading = false
@@ -99,6 +100,7 @@ export function resetClientState() {
   notificationStore.notifications = []
   notificationStore.unreadCount = 0
   notificationStore.total = 0
+  notificationStore.page = 1
   notificationStore.loading = false
   notificationStore.error = null
 

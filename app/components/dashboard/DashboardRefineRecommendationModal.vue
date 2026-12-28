@@ -77,6 +77,9 @@
   })
 
   const feedback = ref('')
+  watch(isOpen, (open) => {
+    if (open) feedback.value = ''
+  })
 
   function submit() {
     emit('submit', feedback.value)

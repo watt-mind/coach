@@ -27,7 +27,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: {
       findUnique: vi.fn(),
       update: vi.fn()
-    }
+    },
+    $transaction: vi.fn((steps: Promise<unknown>[]) => Promise.all(steps))
   }
 }))
 
@@ -91,6 +92,11 @@ describe('sportSettingsRepository', () => {
 
       expect(prisma.sportSettings.deleteMany).toHaveBeenCalledWith({
         where: { id: { in: ['s-2', 's-3'] }, userId, isDefault: false }
+      })
+      // The sync of sent Garmin workouts notices the deletion by this date.
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: userId },
+        data: { updatedAt: expect.any(Date) }
       })
     })
   })
@@ -550,6 +556,72 @@ describe('sportSettingsRepository', () => {
       expect(
         (await save({ ftp: 229, powerZones: single }, { ftp: 250, powerZones: single })).powerZones
       ).toEqual(single)
+    })
+  })
+
+  describe('zones of a threshold that is cleared and entered again', () => {
+    // A row that keeps what is written to it, and a client that sends the whole profile back
+    const profile = (row: any) => {
+      const stored = { id: 's-1', userId, ...row }
+      vi.mocked(prisma.sportSettings.findUnique).mockImplementation((async () => stored) as any)
+      vi.mocked(prisma.sportSettings.update).mockImplementation((async ({ data }: any) => {
+        for (const [key, value] of Object.entries(data)) {
+          if (value !== undefined) stored[key] = value
+        }
+        return stored
+      }) as any)
+      return {
+        stored,
+        send: (change: any) =>
+          sportSettingsRepository.upsertSettings(userId, [
+            { ...structuredClone(stored), ...change }
+          ])
+      }
+    }
+    const power = buildPowerZonesFromFtp(250)
+    power[1]!.name = 'All day'
+
+    it('come back in the same model and with the same names', async () => {
+      const { stored, send } = profile({
+        ftp: 250,
+        powerZones: power,
+        zoneConfiguration: { paceDisplayUnit: 'PER_MILE' }
+      })
+      await send({ ftp: null })
+      expect(stored.powerZones).toEqual([])
+
+      await send({ ftp: 250 })
+      expect(stored.powerZones).toEqual(power)
+      expect(stored.zoneConfiguration.paceDisplayUnit).toBe('PER_MILE')
+
+      await send({ ftp: null })
+      await send({ ftp: 200 })
+      expect(stored.powerZones.at(-1)).toEqual({ name: 'SS Sweet Spot', min: 168, max: 194 })
+      expect(stored.powerZones[1].name).toBe('All day')
+    })
+
+    it('also with an older zoneConfiguration from the client', async () => {
+      const { stored, send } = profile({ ftp: 250, powerZones: power, zoneConfiguration: {} })
+      await send({ ftp: null })
+      await send({ ftp: 250, zoneConfiguration: { paceDisplayUnit: 'PER_KM' } })
+      expect(stored.powerZones).toEqual(power)
+    })
+
+    it('for heart rate and pace', async () => {
+      const hrZones = buildHrZonesFromThreshold(170, 188)
+      const paceZones = buildPaceZonesFromThreshold(4)
+      const { stored, send } = profile({
+        lthr: 170,
+        maxHr: 188,
+        hrZones,
+        thresholdPace: 4,
+        paceZones
+      })
+      await send({ lthr: null, maxHr: null, thresholdPace: null })
+      expect(stored).toMatchObject({ hrZones: [], paceZones: [] })
+
+      await send({ lthr: 170, maxHr: 188, thresholdPace: 4 })
+      expect(stored).toMatchObject({ hrZones, paceZones })
     })
   })
 

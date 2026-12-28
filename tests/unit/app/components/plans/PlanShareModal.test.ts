@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import PlanPublicationSettings from '../../../../../app/components/plans/PlanPublicationSettings.vue'
 import PlanShareModal from '../../../../../app/components/plans/library/PlanShareModal.vue'
 
 const { fetchMock } = vi.hoisted(() => ({
@@ -40,6 +41,47 @@ describe('PlanShareModal team mapping', () => {
     })
   })
 
+  it('excludes Private from the public access choices without changing legacy access', () => {
+    const plan = { visibility: 'PUBLIC', accessState: 'PRIVATE' }
+    const wrapper = mount(PlanPublicationSettings, {
+      props: { plan, weekOptions: [] },
+      shallow: true
+    })
+    const options = (wrapper.vm as any).accessStateOptions
+    expect(
+      options.filter((option: any) => !option.disabled).map((option: any) => option.value)
+    ).toEqual(['RESTRICTED', 'FREE'])
+    // Still listed, so that the field shows its label
+    expect(options[0]).toMatchObject({ value: 'PRIVATE', disabled: true })
+    expect(plan.accessState).toBe('PRIVATE')
+  })
+  it('offers team names in the architect and stores their IDs', async () => {
+    const plan = { visibility: 'TEAM', teamId: null }
+    const wrapper = mount(PlanPublicationSettings, {
+      props: { plan, weekOptions: [] },
+      shallow: true,
+      global: { stubs: { UFormField: { template: '<div><slot/></div>' } } }
+    })
+    await flushPromises()
+    const select = wrapper
+      .findAllComponents({ name: 'USelectMenu' })
+      .find((s: any) => s.props('items')?.[0]?.label === 'Summit Cycling')
+    expect(select).toBeDefined()
+    select!.vm.$emit('update:modelValue', 'team-42')
+    expect(plan.teamId).toBe('team-42')
+  })
+  it.each(['FREE', 'RESTRICTED'])('saves %s public access explicitly', async (accessState) => {
+    const wrapper = mount(PlanShareModal, {
+      props: { open: false, plan: { id: 'plan', visibility: 'PUBLIC', accessState } },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    await (wrapper.vm as any).save()
+    expect(fetchMock).toHaveBeenCalledWith('/api/library/plans/plan/publication', {
+      method: 'PATCH',
+      body: { visibility: 'PUBLIC', accessState, teamId: null }
+    })
+  })
   it('maps TeamMember responses to team.id and team.name and saves with team.id', async () => {
     const wrapper = mount(PlanShareModal, {
       props: {
@@ -83,7 +125,7 @@ describe('PlanShareModal team mapping', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/library/plans/plan-1/publication', {
       method: 'PATCH',
-      body: { visibility: 'TEAM', teamId: 'team-42' }
+      body: { visibility: 'TEAM', accessState: 'PRIVATE', teamId: 'team-42' }
     })
 
     wrapper.unmount()

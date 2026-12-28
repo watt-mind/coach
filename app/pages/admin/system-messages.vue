@@ -244,6 +244,7 @@
 </template>
 
 <script setup lang="ts">
+  import { format } from 'date-fns'
   import { z } from 'zod'
 
   definePageMeta({
@@ -265,6 +266,8 @@
   )
 
   const isModalOpen = ref(false)
+  let originalExpiry: string | null = null
+  const expiryField = (instant: string) => format(new Date(instant), "yyyy-MM-dd'T'HH:mm")
   const editingId = ref<string | null>(null)
   const saving = ref(false)
   const toast = useToast()
@@ -296,6 +299,7 @@
 
   function openCreateModal() {
     editingId.value = null
+    originalExpiry = null
     state.title = ''
     state.content = ''
     state.type = 'INFO'
@@ -316,22 +320,25 @@
     state.targetUrl = row.targetUrl
     state.actionLabel = row.actionLabel
     state.minUserAgeDays = row.minUserAgeDays || 0
-    // Format date for datetime-local input (YYYY-MM-DDThh:mm)
-    if (row.expiresAt) {
-      const d = new Date(row.expiresAt)
-      d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
-      state.expiresAt = d.toISOString().slice(0, 16)
-    } else {
-      state.expiresAt = undefined
-    }
+    originalExpiry = row.expiresAt ?? null
+    state.expiresAt = originalExpiry ? expiryField(originalExpiry) : undefined
     isModalOpen.value = true
   }
 
   async function deleteMessage(id: string) {
     if (!confirm('Are you sure?')) return
-    await $fetch<any, string & {}>(`/api/admin/system-messages/${id}`, { method: 'DELETE' })
-    refresh()
-    toast.add({ title: 'Message deleted' })
+    try {
+      await $fetch<any, string & {}>(`/api/admin/system-messages/${id}`, { method: 'DELETE' })
+      refresh()
+      toast.add({ title: 'Message deleted', color: 'success' })
+    } catch (e: any) {
+      console.error(e)
+      toast.add({
+        title: 'Error deleting message',
+        description: e?.data?.message || e?.message || 'Failed to delete message',
+        color: 'error'
+      })
+    }
   }
 
   function getTypeColor(type: string) {
@@ -359,7 +366,10 @@
       const payload = { ...event.data }
       // Ensure ISO string if present
       if (payload.expiresAt) {
-        payload.expiresAt = new Date(payload.expiresAt).toISOString()
+        payload.expiresAt =
+          originalExpiry && payload.expiresAt === expiryField(originalExpiry)
+            ? originalExpiry
+            : new Date(payload.expiresAt).toISOString()
       } else {
         payload.expiresAt = null
       }

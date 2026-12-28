@@ -68,9 +68,16 @@
   import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
-  import { normalizeStrengthBlocks, type StrengthBlockType } from '~/utils/strengthWorkout'
+  import {
+    normalizeStrengthBlocks,
+    summarizeStrengthBlocks,
+    type StrengthBlockType
+  } from '~/utils/strengthWorkout'
   import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+  import { paceToMps } from '#shared/pace-units'
+  import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
+  import { readPlannedSteps } from '#shared/planned-step-reading'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import {
     formatCadenceWithUnit,
@@ -125,7 +132,21 @@
   const chartSteps = computed(() => {
     const rawSteps = normalizedWorkout.value?.steps
     if (!Array.isArray(rawSteps) || rawSteps.length === 0) return []
-    return flattenWorkoutSteps(rawSteps, { maxDepth: 16, maxSteps: 500, maxReps: 50 })
+    const workoutType = normalizedWorkout.value?._workoutContext?.type || props.workout?.type
+    const steps = readPlannedSteps(rawSteps, {
+      isImport: isIntervalsImport(normalizedWorkout.value)
+    })
+    return flattenWorkoutSteps(steps, { maxDepth: 16, maxSteps: 500, maxReps: 50 }).map(
+      (step: any) => {
+        if (getStepDuration(step) > 0 || !(Number(step?.distance) > 0)) return step
+        // As wide as the full chart draws a step planned by distance
+        const refs = chartTargetRefs.value
+        return {
+          ...step,
+          durationSeconds: estimateDistanceStepSeconds(step, { refs, workoutType })
+        }
+      }
+    )
   })
 
   const strengthBlocks = computed(() => normalizeStrengthBlocks(normalizedWorkout.value || {}))
@@ -133,7 +154,9 @@
   const strengthSegments = computed(() => {
     if (!strengthBlocks.value.length) return []
 
-    const blockDurations = strengthBlocks.value.map((block) => estimateStrengthBlockDuration(block))
+    const blockDurations = strengthBlocks.value.map((block) =>
+      Math.max(summarizeStrengthBlocks([block]).durationSec, 1)
+    )
     const totalDuration = blockDurations.reduce((sum, duration) => sum + duration, 0)
 
     return strengthBlocks.value.map((block, index) => {
@@ -164,11 +187,11 @@
       .toLowerCase()
 
     return (
-      strengthSegments.value.length > 0 &&
       (type.includes('gym') ||
         type.includes('weighttraining') ||
         type.includes('strength') ||
-        chartSteps.value.length === 0)
+        chartSteps.value.length === 0) &&
+      strengthSegments.value.length > 0
     )
   })
 
@@ -183,7 +206,17 @@
     )
   )
 
-  const zoneProfileSnapshot = computed(() => normalizedWorkout.value?.zoneProfileSnapshot || null)
+  // Zone targets in watts and bpm refer to the same thresholds as the zones drawn.
+  const zoneProfileSnapshot = computed(() => {
+    const { powerZones, hrZones, paceZones } = effectiveSportSettings.value
+    return {
+      // A public workout has no stored zones; its pace zones come with the sport settings.
+      pace: { unit: 'm/s' as const, ranges: paceZones },
+      ...normalizedWorkout.value?.zoneProfileSnapshot,
+      power: { unit: 'watts' as const, ranges: powerZones },
+      heartRate: { unit: 'bpm' as const, ranges: hrZones }
+    }
+  })
 
   const chartMetric = computed<ChartMetric>(() =>
     props.preference === 'hr' ? 'hr' : props.preference === 'pace' ? 'pace' : 'power'
@@ -377,51 +410,6 @@
       default:
         return chartColors.green
     }
-  }
-
-  function parseStrengthRestToSeconds(rest: string | undefined) {
-    const normalized = String(rest || '')
-      .trim()
-      .toLowerCase()
-      .replace(',', '.')
-    if (!normalized) return 90
-    if (normalized.includes('m') && !normalized.includes('ms')) {
-      return Math.round((parseFloat(normalized) || 0) * 60)
-    }
-    return Math.round(parseFloat(normalized) || 90)
-  }
-
-  function estimateStrengthSetDurationSec(step: any, row: any) {
-    const value = String(row?.value || '').trim()
-    const restSeconds = parseStrengthRestToSeconds(row?.restOverride || step?.defaultRest)
-
-    if (step?.prescriptionMode === 'duration') {
-      const work = Number(value)
-      return (Number.isFinite(work) && work > 0 ? Math.round(work) : 30) + restSeconds
-    }
-
-    const repsMatch = value.match(/\d+/)
-    const reps = repsMatch ? Number(repsMatch[0]) : 10
-    return reps * 5 + restSeconds
-  }
-
-  function estimateStrengthBlockDuration(block: any) {
-    const blockDuration =
-      Number.isFinite(Number(block?.durationSec)) && Number(block.durationSec) > 0
-        ? Math.round(Number(block.durationSec))
-        : 0
-    const stepDuration = (block?.steps || []).reduce((sum: number, step: any) => {
-      const rows = Array.isArray(step?.setRows) && step.setRows.length > 0 ? step.setRows : [{}]
-      return (
-        sum +
-        rows.reduce(
-          (rowSum: number, row: any) => rowSum + estimateStrengthSetDurationSec(step, row),
-          0
-        )
-      )
-    }, 0)
-
-    return Math.max(blockDuration + stepDuration, 1)
   }
 
   function getStrengthBlockStyle(block: { widthPct: number }) {
@@ -640,12 +628,8 @@
       .toLowerCase()
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
 
-    if (normalizedUnits.includes('/km')) {
-      const secondsPerKm = value * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-
-    if (normalizedUnits === 'm/s') return value
+    const absolute = paceToMps(value, normalizedUnits)
+    if (absolute !== null) return absolute
     if ((normalizedUnits === 'pace' || normalizedUnits === 'relative') && thresholdPace > 0)
       return value * thresholdPace
     if ((normalizedUnits === '%pace' || normalizedUnits === 'percentpace') && thresholdPace > 0)

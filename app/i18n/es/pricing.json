@@ -64,7 +64,7 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Avisos y planes de carrera",
+      "description": "Análisis más a fondo y los límites más altos",
       "feature_1": "Hasta 20 sugerencias al día",
       "feature_2": "Todo lo de Supporter",
       "feature_3": "Avisos cuando te arriesgas a hacer demasiado",
@@ -105,5 +105,9 @@
     "generate_structured_workout": "Entrenamientos generados por semana",
     "weekly_plan_generation": "Planes semanales generados por semana",
     "nutrition_analysis": "Análisis de nutrición por semana"
-  }
+  },
+  "coaching_mode_title": "Los planes pertenecen a tu propia cuenta",
+  "coaching_mode_desc": "Sal del modo entrenador para cambiar tu suscripción.",
+  "store_downgrade_title": "Gestiona tu plan donde te suscribiste",
+  "store_downgrade_desc": "Para cancelar o cambiar a Gratis, abre los ajustes de suscripciones de tu ID de Apple o Google Play, o contacta con soporte si tu plan no se factura mediante Stripe."
 }

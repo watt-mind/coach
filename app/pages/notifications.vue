@@ -13,17 +13,21 @@
   }
 
   const notificationStore = useNotificationStore()
-  const { notifications, loading, total, unreadCount, error } = storeToRefs(notificationStore)
+  const notificationText = useNotificationText()
+  const { notifications, loading, total, unreadCount, error, page } = storeToRefs(notificationStore)
 
-  const page = ref(1)
   const limit = 20
 
   onMounted(() => {
-    notificationStore.fetchNotifications(page.value, limit)
+    notificationStore.fetchNotifications(1, limit)
   })
 
-  watch(page, () => {
-    notificationStore.fetchNotifications(page.value, limit)
+  // The bell in the menu shows the same list, and there it is the latest ones
+  onBeforeUnmount(async () => {
+    if (page.value <= 1) return
+    await notificationStore.fetchNotifications(1, limit)
+    // After a failure the next reload still asks for the latest ones
+    if (error.value) page.value = 1
   })
 
   async function handleMarkRead(id: string) {
@@ -170,9 +174,11 @@
                       <span v-if="!notification.read" class="sr-only"
                         >{{ $t({ key: 'unread', ns: 'a11y' }) }}:
                       </span>
-                      {{ notification.title }}
+                      {{ notificationText(notification.title) }}
                     </span>
-                    <span class="mt-0.5 block text-sm text-toned">{{ notification.message }}</span>
+                    <span class="mt-0.5 block text-sm text-toned">{{
+                      notificationText(notification.message)
+                    }}</span>
                     <span class="mt-1 block text-xs text-muted">
                       {{ formatDate(notification.createdAt, 'MMM d, p') }}
                     </span>
@@ -198,7 +204,12 @@
           </UCard>
 
           <div v-if="total > limit" class="flex justify-center pt-6">
-            <UPagination v-model:page="page" :total="total" :items-per-page="limit" />
+            <UPagination
+              :page="page"
+              :total="total"
+              :items-per-page="limit"
+              @update:page="(next) => notificationStore.fetchNotifications(next, limit)"
+            />
           </div>
         </div>
       </div>

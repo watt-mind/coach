@@ -4,6 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -118,7 +119,8 @@ export default defineEventHandler(async (event) => {
           accessToken,
           refreshToken,
           expiresAt,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {
@@ -147,7 +149,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to connect Ultrahuman:', error)
     return sendRedirect(
       event,
-      '/settings/apps?ultrahuman_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings/apps?ultrahuman_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })

@@ -4,7 +4,7 @@ import { isIntervalsEventId } from './intervals'
 import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
-import { hasKnownStepDurations } from './structured-workout-persistence'
+import { hasKnownStepDurations, hasRenderableStructure } from './structured-workout-persistence'
 import { hasActiveStructureGenerationRun } from './structure-generation-run'
 import { dispatchTask } from './task-dispatcher'
 import {
@@ -192,16 +192,22 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
 
   // An edit saved while we publish skips its own push (status is PENDING), so push it here.
   for (let attempt = 0; attempt < MAX_PUBLISH_ATTEMPTS; attempt++) {
-    const syncText = serializeCanonicalForIntervals({
-      title: workout.title,
-      description: workout.description || '',
-      type: workout.type,
-      structure: canonical,
-      zoneProfileSnapshot: canonical.zoneProfileSnapshot as ZoneProfileSnapshot | undefined,
-      workout,
-      liveSportSettings: options.sportSettings,
-      liveUserFtp: options.liveUserFtp
-    })
+    let syncText = ''
+    try {
+      syncText = serializeCanonicalForIntervals({
+        title: workout.title,
+        description: workout.description || '',
+        type: workout.type,
+        structure: canonical,
+        zoneProfileSnapshot: canonical.zoneProfileSnapshot as ZoneProfileSnapshot | undefined,
+        workout,
+        liveSportSettings: options.sportSettings,
+        liveUserFtp: options.liveUserFtp
+      })
+    } catch (error) {
+      // An athlete who removed every step syncs the event without a structure.
+      if (hasRenderableStructure(canonical)) throw error
+    }
 
     const syncResult = await syncPlannedWorkoutToIntervals(
       'UPDATE',

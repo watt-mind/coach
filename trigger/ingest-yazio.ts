@@ -1,4 +1,5 @@
 import './init'
+import { isDeepStrictEqual } from 'node:util'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
@@ -9,7 +10,8 @@ import {
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
-import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
+import { nutritionPlanService } from '../server/utils/services/nutritionPlanService'
+import { formatDateUTC, getStartOfDayUTC, getUserTimezone, toStoredDay } from '../server/utils/date'
 import {
   encryptLegacyYazioPassword,
   fetchYazioDailySummary,
@@ -19,11 +21,21 @@ import {
   findUnresolvedYazioProductIds,
   getYazioPassword,
   hasStoredYazioData,
-  hasUnresolvedYazioItems,
   mergeYazioNutritionWithExisting,
   normalizeYazioData
 } from '../server/utils/yazio'
 import type { IngestionResult } from './types'
+
+/** The part of a stored or fetched day that describes what was logged. */
+function yazioLog(rawJson: any) {
+  const { summary, items } = JSON.parse(JSON.stringify(rawJson ?? {}))
+  return {
+    items,
+    meals: summary?.meals,
+    goals: summary?.goals,
+    water: summary?.water_intake
+  }
+}
 
 /** An expired cache entry, or the product as an earlier sync stored it on this day. */
 async function findKnownYazioProduct(userId: string, date: Date, productId: string) {
@@ -112,19 +124,16 @@ export const ingestYazioTask = task({
       // Fail the whole sync here; errors of single dates below are skipped.
       getYazioPassword(integration)
 
-      // Parse dates
-      const start = new Date(startDate)
-      const end = new Date(endDate)
+      const timezone = await getUserTimezone(userId)
+      const start = toStoredDay(new Date(startDate), timezone)
+      const end = toStoredDay(new Date(endDate), timezone)
 
       // Generate date range
-      const dates = []
+      const dates: string[] = []
       const currentDate = new Date(start)
 
       while (currentDate <= end) {
-        const year = currentDate.getUTCFullYear()
-        const month = String(currentDate.getUTCMonth() + 1).padStart(2, '0')
-        const day = String(currentDate.getUTCDate()).padStart(2, '0')
-        dates.push(`${year}-${month}-${day}`)
+        dates.push(formatDateUTC(currentDate))
         currentDate.setUTCDate(currentDate.getUTCDate() + 1)
       }
 
@@ -183,12 +192,10 @@ export const ingestYazioTask = task({
           const daysDiff = Math.floor((today.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24))
           const isRecentDate = daysDiff <= 2 // Today, yesterday, or 2 days ago
 
-          // An empty recent day is still merged when Yazio data is stored for it, so that food and
+          // An empty day is still merged when Yazio data is stored for it, so that food and
           // water deleted in Yazio disappear here too.
           if (totalItems === 0 && !hasHydrationOnlyData) {
-            const stored = isRecentDate
-              ? await nutritionRepository.getByDate(userId, dateObj)
-              : null
+            const stored = await nutritionRepository.getByDate(userId, dateObj)
             if (!hasStoredYazioData(stored)) {
               skippedCount++
               logger.log(`[${date}] ⊘ Skipping - no food or hydration logged`)
@@ -198,25 +205,12 @@ export const ingestYazioTask = task({
 
           // Products of an older day that an earlier sync could not look up
           let unresolvedProductIds: string[] = []
+          let storedLog: unknown
 
           if (!isRecentDate) {
-            // For older dates, check if we already have complete data
             const existing = await nutritionRepository.getByDate(userId, dateObj)
             unresolvedProductIds = findUnresolvedYazioProductIds(existing)
-
-            // Skip if record exists and already has product names (check first meal item)
-            if (existing && existing.breakfast) {
-              const firstItem = Array.isArray(existing.breakfast) ? existing.breakfast[0] : null
-              if (
-                firstItem &&
-                (firstItem as any).product_name &&
-                !hasUnresolvedYazioItems(existing)
-              ) {
-                cachedCount++
-                logger.log(`[${date}] ✓ Already has product names - skipping (older date)`)
-                continue
-              }
-            }
+            storedLog = yazioLog(existing?.rawJson)
           } else {
             logger.log(`[${date}] Recent date - will update even if data exists`)
           }
@@ -311,20 +305,6 @@ export const ingestYazioTask = task({
             enrichedItems.products = productsWithDetails
           }
 
-          // The day is only saved again once a lookup succeeds, not on every sync
-          if (
-            unresolvedProductIds.length > 0 &&
-            unresolvedProductIds.every((id) =>
-              enrichedItems.products?.some(
-                (item: any) => item.product_id === id && item.unresolved_product
-              )
-            )
-          ) {
-            cachedCount++
-            logger.log(`[${date}] ✓ Products still unknown - skipping (older date)`)
-            continue
-          }
-
           // Log simple products (already have names)
           if (items?.simple_products && items.simple_products.length > 0) {
             logger.log(`[${date}] ${items.simple_products.length} simple products (AI-generated)`)
@@ -332,6 +312,16 @@ export const ingestYazioTask = task({
 
           // Normalize data with enriched items
           const nutrition = normalizeYazioData(summary, enrichedItems, userId, date)
+
+          // A day with unknown products is saved again once something changed, not on every sync
+          if (
+            unresolvedProductIds.length > 0 &&
+            isDeepStrictEqual(yazioLog(nutrition.rawJson), storedLog)
+          ) {
+            cachedCount++
+            logger.log(`[${date}] ✓ Products still unknown - skipping (older date)`)
+            continue
+          }
 
           // Debug the final nutrition meals data
           logger.log(`[${date}] Final meal items:`)
@@ -347,6 +337,7 @@ export const ingestYazioTask = task({
             mergeYazioNutritionWithExisting(nutrition, existing)
           )
 
+          await nutritionPlanService.reconcileAfterChange(userId, nutrition.date, timezone)
           upsertedCount++
           logger.log(`[${date}] ✅ Synced successfully (ID: ${saved.id})`)
           logger.log('')

@@ -35,7 +35,8 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode === 429) {
       throw createError({
         statusCode: 429,
-        message: error.message || 'Quota exceeded for weekly plan generation.'
+        message: error.message || 'Quota exceeded for weekly plan generation.',
+        data: error.data
       })
     }
     throw error
@@ -46,7 +47,8 @@ export default defineEventHandler(async (event) => {
     {
       userId,
       planId: planId,
-      adaptationType
+      adaptationType,
+      requestedAt: new Date().toISOString()
     },
     {
       tags: [`user:${userId}`],

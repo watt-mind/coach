@@ -2,7 +2,7 @@ import { defineEventHandler, createError, getQuery } from 'h3'
 import { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
-import { getStartOfDaysAgoUTC } from '../../../../utils/date'
+import { adminWeekStarts, getStartOfDaysAgoUTC } from '../../../../utils/date'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -17,8 +17,7 @@ export default defineEventHandler(async (event) => {
   // Determine filtering range
   const todayStart = getStartOfDaysAgoUTC('UTC', 0)
   const yesterdayStart = getStartOfDaysAgoUTC('UTC', 1)
-  const thisWeekStart = getStartOfDaysAgoUTC('UTC', 7)
-  const lastWeekStart = getStartOfDaysAgoUTC('UTC', 14)
+  const { thisWeekStart, lastWeekStart } = adminWeekStarts(todayStart)
   const thirtyDaysAgo = getStartOfDaysAgoUTC('UTC', 30)
 
   let filterStart = yesterdayStart
@@ -112,11 +111,12 @@ export default defineEventHandler(async (event) => {
     tokens: Number(row.tokens)
   }))
 
-  // 3. Daily Cost by Operation (Fixed 30d Trend for Context)
+  // 3. Daily Cost by Operation (Filtered to selected period)
   const dailyCostsRaw = await prisma.$queryRaw<{ date: string; operation: string; cost: number }[]>`
     SELECT DATE("createdAt") as date, operation, SUM("estimatedCost") as cost
     FROM "LlmUsage"
-    WHERE "createdAt" >= ${thirtyDaysAgo}
+    WHERE "createdAt" >= ${filterStart}
+      ${filterEnd ? Prisma.sql`AND "createdAt" < ${filterEnd}` : Prisma.empty}
     GROUP BY DATE("createdAt"), operation
     ORDER BY date ASC
   `

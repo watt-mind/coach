@@ -1,11 +1,23 @@
 /** History sources of writes the athlete made, as opposed to imports. */
-const ATHLETE_SOURCES = ['manual', 'manual_edit']
+export const ATHLETE_SOURCES = ['manual', 'manual_edit']
 
 /**
- * Raw data of Withings and WHOOP. Their keys never occur in an Intervals.icu day, which replaces
+ * Raw data of Withings, WHOOP and Garmin. Their keys never occur in an Intervals.icu day, which replaces
  * the rest of the raw data of a record.
  */
-export const PROVIDER_RAW_KEYS = ['withings', 'withings_sleep', 'recovery', 'sleep']
+export const PROVIDER_RAW_KEYS = [
+  'withings',
+  'withings_sleep',
+  'garminBodyComp',
+  'recovery',
+  'sleep',
+  'sleepLog',
+  'dailySleep',
+  'sleepPeriods',
+  'timeOffsetBodyBatteryValues',
+  'garminSpO2',
+  'garminRespiration'
+]
 
 export function isAthleteWrite(source: string) {
   return ATHLETE_SOURCES.includes(source)
@@ -18,7 +30,7 @@ export const ATHLETE_EDITED_WHERE = {
   }))
 }
 
-function isAthleteEntry(entry: any): boolean {
+export function isAthleteEntry(entry: any): boolean {
   return Boolean(entry?.athleteEntry) || isAthleteWrite(entry?.source)
 }
 
@@ -97,8 +109,21 @@ export const SLEEP_DETAILS = [
   'avgSleepingHr'
 ]
 
+function omitSleepPayload(incoming: Record<string, any>, source: string) {
+  // Garmin and Polar send a standalone sleep record. Other imports also carry daily metrics.
+  if (source === 'garmin' || (source === 'polar' && incoming.sleepSecs != null)) {
+    delete incoming.rawJson
+    return
+  }
+  if (!incoming.rawJson) return
+  const sleepKeys = ['sleep', 'sleepLog', 'dailySleep', 'sleepPeriods', 'withings_sleep']
+  incoming.rawJson = Object.fromEntries(
+    Object.entries(incoming.rawJson).filter(([key]) => !sleepKeys.includes(key))
+  )
+}
+
 /** Two durations this close come from the same recording. */
-const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
+export const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
 
 /** Sources that pass on what another app or device recorded. */
 function isForwarder(source: string) {
@@ -108,7 +133,7 @@ function isForwarder(source: string) {
 }
 
 function sleepDuration(values: Record<string, any>): number | null {
-  return values.sleepSecs || (values.sleepHours ?? 0) * 3600 || null
+  return values.sleepSecs ?? (values.sleepHours == null ? null : values.sleepHours * 3600)
 }
 
 /** The source of the stored night, or null when no device recorded one. */
@@ -148,14 +173,37 @@ export function mergeSleep(
   isDurationEdited: boolean
 ): { isTakenOver: boolean; cleared: string[] } {
   const unchanged = { isTakenOver: false, cleared: [] }
-  const fields = ['sleepSecs', 'sleepHours', ...SLEEP_DETAILS]
-  if (!fields.some((field) => incoming[field] != null)) return unchanged
+  // Fitbit reports measured efficiency. Other providers send the athlete's own rating.
+  const details = source === 'fitbit' ? [...SLEEP_DETAILS, 'sleepQuality'] : SLEEP_DETAILS
+  const fields = ['sleepSecs', 'sleepHours', ...details]
+  if (incoming.rawJson?.sleep === null || incoming.rawJson?.sleepLog === null) {
+    incoming.rawJson = { ...incoming.rawJson }
+    if (incoming.rawJson.sleep === null) delete incoming.rawJson.sleep
+    if (incoming.rawJson.sleepLog === null) delete incoming.rawJson.sleepLog
+  }
+  if (!fields.some((field) => incoming[field] != null)) {
+    if (source === 'whoop' || source === 'fitbit') omitSleepPayload(incoming, source)
+    return unchanged
+  }
 
   const owner = sleepSource(existing.history)
-  const stored = sleepDuration(existing)
+  const stored = sleepDuration(existing) || null
   const sent = sleepDuration(incoming)
+  // A zero can retract the sender's own night, never someone else's.
+  if (sent === 0 && (owner !== source || stored === null)) {
+    omitSleepPayload(incoming, source)
+    for (const field of fields) Reflect.deleteProperty(incoming, field)
+    return unchanged
+  }
+  if (sent === 0) {
+    incoming.sleepSecs = 0
+    incoming.sleepHours = 0
+  }
   const isSameNight =
-    stored !== null && sent !== null && Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
+    stored !== null &&
+    sent !== null &&
+    sent > 0 &&
+    Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
   const hasNight = stored !== null || isDurationEdited
   const mayWrite =
     !hasNight ||
@@ -164,8 +212,9 @@ export function mergeSleep(
     (sent !== null && isForwarder(owner) && !isForwarder(source))
 
   if (!mayWrite) {
+    omitSleepPayload(incoming, source)
     for (const field of fields) {
-      const fillsGap = isSameNight && SLEEP_DETAILS.includes(field) && existing[field] == null
+      const fillsGap = isSameNight && details.includes(field) && existing[field] == null
       if (!fillsGap) Reflect.deleteProperty(incoming, field)
     }
     return unchanged
@@ -175,7 +224,7 @@ export function mergeSleep(
   // Details that this source does not send described the night it replaces.
   const isReplaced = !isDurationEdited && !isSameNight && (owner !== source || stored !== null)
   const cleared = isReplaced
-    ? SLEEP_DETAILS.filter((field) => incoming[field] == null && existing[field] != null)
+    ? details.filter((field) => incoming[field] == null && existing[field] != null)
     : []
   for (const field of cleared) incoming[field] = null
   return { isTakenOver: owner !== source, cleared }

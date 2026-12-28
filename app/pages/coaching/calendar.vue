@@ -158,7 +158,7 @@
                 data-mouse-shortcut
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
-                  (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
+                  isCompared(rel.athleteId)
                     ? 'bg-primary/10'
                     : 'hover:bg-muted'
                 "
@@ -190,11 +190,11 @@
                   </UButton>
                   <UButton
                     size="xs"
-                    :color="secondaryAthleteId === rel.athleteId ? 'primary' : 'neutral'"
-                    :variant="secondaryAthleteId === rel.athleteId ? 'solid' : 'soft'"
-                    :aria-pressed="secondaryAthleteId === rel.athleteId"
-                    :disabled="!isSplitView && secondaryAthleteId !== rel.athleteId"
-                    @click.stop="setSecondaryAthlete(rel.athleteId)"
+                    :color="isCompared(rel.athleteId) ? 'primary' : 'neutral'"
+                    :variant="isCompared(rel.athleteId) ? 'solid' : 'soft'"
+                    :aria-pressed="isCompared(rel.athleteId)"
+                    :disabled="primaryAthleteId === rel.athleteId"
+                    @click.stop="toggleCompare(rel.athleteId)"
                   >
                     {{ t('calendar_compare') }}
                   </UButton>
@@ -222,6 +222,7 @@
 
             <div v-else-if="leftRailTab === 'plans'" class="flex-1 overflow-hidden">
               <CoachingPlanSidebar
+                v-model:tab="planTab"
                 :templates="planTemplates || []"
                 :loading="planTemplateStatus === 'pending'"
                 :library-scope="planLibraryScope"
@@ -492,6 +493,7 @@
             </UButton>
             <UButton
               color="primary"
+              :loading="scheduling"
               :disabled="!calendarPickerTemplate || !calendarPickerDate || !calendarPickerAthleteId"
               @click="
                 () => {
@@ -512,6 +514,7 @@
         :show-completion-actions="false"
         :show-structure-actions="false"
         :show-save-to-library="false"
+        :show-view-details="false"
         @completed="refreshPanelOfPlannedWorkout"
         @deleted="handlePlannedWorkoutDeleted"
       />
@@ -544,7 +547,11 @@
                   {{ getStressScoreUnit(selectedWorkout) }}
                 </div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ Math.round(getStressScore(selectedWorkout)) }}
+                  {{
+                    getEffectiveTss(selectedWorkout) == null
+                      ? '—'
+                      : Math.round(getEffectiveTss(selectedWorkout)!)
+                  }}
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
@@ -558,7 +565,7 @@
               <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.ctl ?? '–' }} / {{ selectedWorkout.atl ?? '–' }}
+                  {{ roundedLoad(selectedWorkout.ctl) }} / {{ roundedLoad(selectedWorkout.atl) }}
                 </div>
               </div>
             </div>
@@ -642,13 +649,8 @@
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
                   class="w-full rounded-lg p-3 text-left transition-colors"
-                  :aria-pressed="[primaryAthleteId, secondaryAthleteId].includes(rel.athleteId)"
-                  :class="
-                    (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
-                    (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                      ? 'bg-primary/10'
-                      : 'hover:bg-muted'
-                  "
+                  :aria-pressed="primaryAthleteId === rel.athleteId"
+                  :class="primaryAthleteId === rel.athleteId ? 'bg-primary/10' : 'hover:bg-muted'"
                   @click="
                     () => {
                       void setPrimaryAthlete(rel.athleteId)
@@ -689,6 +691,7 @@
 
             <div v-else class="min-h-0 flex-1 overflow-hidden">
               <CoachingPlanSidebar
+                v-model:tab="planTab"
                 :templates="planTemplates || []"
                 :loading="planTemplateStatus === 'pending'"
                 :library-scope="planLibraryScope"
@@ -706,7 +709,7 @@
 </template>
 
 <script setup lang="ts">
-  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { getEffectiveTss, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { CalendarDate, getLocalTimeZone } from '@internationalized/date'
   import { useMediaQuery } from '@vueuse/core'
@@ -724,7 +727,7 @@
 
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const toast = useToast()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
 
@@ -741,6 +744,9 @@
   const mobilePanelOpen = ref(false)
   const isDesktopCalendar = useMediaQuery('(min-width: 1024px)')
   const showTemplateCalendarPicker = ref(false)
+  const scheduling = ref(false)
+  const pendingCreates = new Set<string>()
+  const createWorkout = createRepeatable()
   const calendarPickerTemplate = ref<any | null>(null)
   const calendarPickerAthleteId = ref<string | null>(null)
   const calendarPickerDate = ref<any>(null)
@@ -757,6 +763,7 @@
   const { source: workoutLibraryScope } = useLibrarySource('coaching-calendar-workouts', {
     itemLabel: 'workouts'
   })
+  const planTab = ref<'all' | 'favorites' | 'team' | 'public'>('all')
   const { source: planLibraryScope } = useLibrarySource('coaching-calendar-plans', {
     itemLabel: 'plans'
   })
@@ -775,6 +782,7 @@
     setSecondaryAthlete,
     toggleSplitView,
     swapAthletes,
+    setPanelDate,
     movePanel,
     goToToday
   } = useCoachCalendar()
@@ -807,13 +815,14 @@
     () =>
       ($fetch as any)('/api/library/plans', {
         query: {
-          scope: planLibraryScope.value
+          scope: planLibraryScope.value,
+          type: planTab.value === 'all' ? 'my' : planTab.value
         }
       }),
     {
       server: false,
       default: () => [],
-      watch: [planLibraryScope]
+      watch: [planLibraryScope, planTab]
     }
   ) as any
 
@@ -944,7 +953,12 @@
 
   const toolbarLabel = computed(() => {
     return viewMode.value === 'week-board'
-      ? `${formatDay(panelDates.value.primary)} - ${formatDay(addDays(panelDates.value.primary, 6), { year: 'numeric' })}`
+      ? formatLocalizedDateRange(panelDates.value.primary, addDays(panelDates.value.primary, 6), {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
       : formatLocalizedDate(panelDates.value.primary, {
           month: 'long',
           year: 'numeric',
@@ -1000,6 +1014,11 @@
         athletes.value.some((rel) => rel.athleteId === requestedAthleteId)
       ) {
         setPrimaryAthlete(requestedAthleteId)
+        // From the athlete's page, which lists the next sessions
+        const { workout } = route.query
+        if (typeof workout === 'string') {
+          void onActivityClick(requestedAthleteId, { source: 'planned', id: workout })
+        }
       }
       if (!primaryAthleteId.value && athletes.value[0]?.athleteId) {
         setPrimaryAthlete(athletes.value[0].athleteId)
@@ -1020,13 +1039,14 @@
     const athlete =
       athletes.value.find((relationship) => relationship.athleteId === athleteId)?.athlete || null
 
-    comparisonStore.toggleWorkout({
+    const changed = comparisonStore.toggleWorkout({
       id: activity.id,
       title: activity.title || t.value('preview_workout_fallback'),
       type: activity.type || null,
       date: activity.date || null,
       athleteName: athlete?.name || athlete?.email || t.value('team_role_athlete')
     })
+    if (!changed) return
 
     toast.add({
       title: comparisonStore.isSelected(activity.id)
@@ -1034,6 +1054,20 @@
         : t.value('calendar_toast_compare_removed'),
       color: 'success'
     })
+  }
+
+  // An athlete can be chosen for the second panel before it is open.
+  function isCompared(athleteId: string) {
+    return isSplitView.value && secondaryAthleteId.value === athleteId
+  }
+
+  function toggleCompare(athleteId: string) {
+    if (isCompared(athleteId)) {
+      toggleSplitView()
+      return
+    }
+    if (!isSplitView.value) toggleSplitView()
+    setSecondaryAthlete(athleteId)
   }
 
   function enableCompareLane() {
@@ -1072,6 +1106,7 @@
       })
       if (fetchToken !== panelFetchTokens[panel]) return
       panelState[panel].data = data
+      createWorkout.forgetShown(data?.activities)
     } catch (error: any) {
       if (fetchToken !== panelFetchTokens[panel]) return
       panelState[panel].error = error
@@ -1117,22 +1152,29 @@
       return
     }
 
+    const day = formatDateUTC(date, 'yyyy-MM-dd')
+    const key = JSON.stringify([athleteId, day, template.id ?? template])
+    if (pendingCreates.has(key)) return
+    pendingCreates.add(key)
     try {
-      await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}/planned-workouts`, {
-        method: 'POST',
-        body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd'),
-          title: template.title,
-          description: template.description || '',
-          type: template.type || template.category || 'Ride',
-          category: template.category || 'Workout',
-          durationSec: template.durationSec || 0,
-          tss: template.tss ?? null,
-          workIntensity: template.workIntensity ?? null,
-          structuredWorkout: template.structuredWorkout ?? undefined,
-          libraryTemplateId: template.id
-        }
-      })
+      await createWorkout(key, (creationId) =>
+        $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}/planned-workouts`, {
+          method: 'POST',
+          body: {
+            creationId,
+            date: day,
+            title: template.title,
+            description: template.description || '',
+            type: template.type || template.category || 'Ride',
+            category: template.category || 'Workout',
+            durationSec: template.durationSec || 0,
+            tss: template.tss ?? null,
+            workIntensity: template.workIntensity ?? null,
+            structuredWorkout: template.structuredWorkout ?? undefined,
+            libraryTemplateId: template.id
+          }
+        })
+      )
 
       await refreshAffectedPanel(athleteId)
       toast.add({
@@ -1143,12 +1185,15 @@
         }),
         color: 'success'
       })
+      return true
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_schedule_failed'),
         description: serverError(error) || t.value('calendar_toast_schedule_failed_desc'),
         color: 'error'
       })
+    } finally {
+      pendingCreates.delete(key)
     }
   }
 
@@ -1163,6 +1208,10 @@
     workoutId: string
     date: Date
   }) {
+    const day = formatDateUTC(date, 'yyyy-MM-dd')
+    const key = JSON.stringify([targetAthleteId, day, sourceAthleteId, workoutId])
+    if (pendingCreates.has(key)) return
+    pendingCreates.add(key)
     try {
       const sourceWorkout = await $fetch<any, string & {}>(
         `/api/coaching/athletes/${sourceAthleteId}/planned-workouts/${workoutId}`
@@ -1172,21 +1221,24 @@
         throw new Error('Source workout not found')
       }
 
-      await $fetch<any, string & {}>(`/api/coaching/athletes/${targetAthleteId}/planned-workouts`, {
-        method: 'POST',
-        body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd'),
-          startTime: sourceWorkout.startTime ?? undefined,
-          title: sourceWorkout.title,
-          description: sourceWorkout.description || '',
-          type: sourceWorkout.type || sourceWorkout.category || 'Ride',
-          category: sourceWorkout.category || 'Workout',
-          durationSec: sourceWorkout.durationSec || 0,
-          tss: sourceWorkout.tss ?? null,
-          workIntensity: sourceWorkout.workIntensity ?? null,
-          structuredWorkout: sourceWorkout.structuredWorkout ?? undefined
-        }
-      })
+      await createWorkout(key, (creationId) =>
+        $fetch<any, string & {}>(`/api/coaching/athletes/${targetAthleteId}/planned-workouts`, {
+          method: 'POST',
+          body: {
+            creationId,
+            date: day,
+            startTime: sourceWorkout.startTime ?? undefined,
+            title: sourceWorkout.title,
+            description: sourceWorkout.description || '',
+            type: sourceWorkout.type || sourceWorkout.category || 'Ride',
+            category: sourceWorkout.category || 'Workout',
+            durationSec: sourceWorkout.durationSec || 0,
+            tss: sourceWorkout.tss ?? null,
+            workIntensity: sourceWorkout.workIntensity ?? null,
+            structuredWorkout: sourceWorkout.structuredWorkout ?? undefined
+          }
+        })
+      )
 
       await refreshAffectedPanel(targetAthleteId)
       toast.add({
@@ -1203,34 +1255,48 @@
         description: serverError(error) || t.value('calendar_toast_copy_failed_desc'),
         color: 'error'
       })
+    } finally {
+      pendingCreates.delete(key)
     }
   }
 
   async function onMovePlannedWorkout({
     athleteId,
     workoutId,
-    date
+    date,
+    sourceDate,
+    isNote
   }: {
     athleteId: string
     workoutId: string
     date: Date
+    sourceDate?: string
+    isNote?: boolean
   }) {
     try {
       await $fetch<any, string & {}>(
         `/api/coaching/athletes/${athleteId}/planned-workouts/${workoutId}/move`,
         {
           method: 'POST',
-          body: { targetDate: date.toISOString() }
+          body: {
+            targetDate: date.toISOString(),
+            sourceDate: sourceDate && new Date(sourceDate).toISOString()
+          }
         }
       )
       await refreshAffectedPanel(athleteId)
-      toast.add({ title: t.value('calendar_toast_moved'), color: 'success' })
+      toast.add({
+        title: t.value(isNote ? 'calendar_toast_note_moved' : 'calendar_toast_moved'),
+        color: 'success'
+      })
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_move_failed'),
         description: serverError(error) || t.value('calendar_toast_move_failed_desc'),
         color: 'error'
       })
+      // It is on another day by now
+      if (error?.statusCode === 409) await refreshAffectedPanel(athleteId)
     }
   }
 
@@ -1238,8 +1304,27 @@
   // A slow change can finish after a workout of another athlete was opened
   const plannedWorkoutAthletes = new Map<string, string>()
 
-  function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
-    return refreshAffectedPanel(plannedWorkoutAthletes.get(plannedWorkoutId) ?? null)
+  async function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
+    const athleteId = plannedWorkoutAthletes.get(plannedWorkoutId) ?? null
+    await Promise.all([
+      refreshAffectedPanel(athleteId),
+      reloadSelectedPlannedWorkout(plannedWorkoutId, athleteId)
+    ])
+  }
+
+  /** The open window shows the workout as it was loaded, so a change has to load it again. */
+  async function reloadSelectedPlannedWorkout(plannedWorkoutId: string, athleteId: string | null) {
+    const isOpen = () =>
+      showPlannedWorkoutModal.value && selectedPlannedWorkout.value?.id === plannedWorkoutId
+    if (!athleteId || !isOpen()) return
+    try {
+      const plannedWorkout = await $fetch<any, string & {}>(
+        `/api/coaching/athletes/${athleteId}/planned-workouts/${plannedWorkoutId}`
+      )
+      if (isOpen()) selectedPlannedWorkout.value = plannedWorkout
+    } catch (error) {
+      console.error('Failed to reload the planned workout:', error)
+    }
   }
 
   async function onActivityClick(athleteId: string, activity: any) {
@@ -1310,6 +1395,7 @@
 
   async function confirmTemplateCalendarPicker() {
     if (
+      scheduling.value ||
       !calendarPickerTemplate.value ||
       !calendarPickerDate.value ||
       !calendarPickerAthleteId.value
@@ -1317,14 +1403,21 @@
       return
     }
     const selectedDate = (calendarPickerDate.value as any).toDate(getLocalTimeZone())
-    await onScheduleTemplate({
-      athleteId: calendarPickerAthleteId.value,
-      template: calendarPickerTemplate.value,
-      date: new Date(
-        Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
-      )
-    })
-    showTemplateCalendarPicker.value = false
+    const template = calendarPickerTemplate.value
+    scheduling.value = true
+    try {
+      const scheduled = await onScheduleTemplate({
+        athleteId: calendarPickerAthleteId.value,
+        template,
+        date: new Date(
+          Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
+        )
+      })
+      if (scheduled && calendarPickerTemplate.value === template)
+        showTemplateCalendarPicker.value = false
+    } finally {
+      scheduling.value = false
+    }
   }
 
   async function onQuickScheduleTemplate({
@@ -1371,6 +1464,8 @@
     return targets
   })
 
+  const roundedLoad = (value?: number | null) => (value == null ? '–' : formatNumber(value))
+
   function formatDuration(seconds: number) {
     if (!seconds) return '–'
     const hours = Math.floor(seconds / 3600)
@@ -1414,7 +1509,9 @@
   })
 
   onMounted(() => {
-    goToToday()
+    const requestedDate = new Date(`${route.query.date}T00:00:00Z`)
+    if (Number.isNaN(requestedDate.getTime())) goToToday()
+    else setPanelDate('primary', requestedDate)
     void fetchAthletes()
     if (!isDesktopCalendar.value) {
       railCollapsed.value = true

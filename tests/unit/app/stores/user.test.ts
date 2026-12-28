@@ -21,6 +21,141 @@ describe('useUserStore Pinia Store', () => {
     vi.stubGlobal('$fetch', vi.fn())
   })
 
+  it('preserves later map saves when an earlier request fails', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { mapLayoutMode: 'default' } } as any
+    let fail!: (error: Error) => void
+    vi.stubGlobal(
+      '$fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise((_, reject) => {
+            fail = reject
+          })
+        )
+        .mockResolvedValue({})
+    )
+    const first = store.updateDashboardSettings({ mapSelectedStreams: ['hr'] })
+    await store.updateDashboardSettings({ mapLayoutMode: 'chart-focus' })
+    fail(new Error('offline'))
+    await expect(first).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings).toEqual({ mapLayoutMode: 'chart-focus' })
+  })
+  it('rolls back only the failed fitness chart after another chart saves', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { fitnessCharts: { sleep: { max: 7 } } } } as any
+    let fail!: (error: Error) => void
+    vi.stubGlobal(
+      '$fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise((_, reject) => {
+            fail = reject
+          })
+        )
+        .mockResolvedValue({})
+    )
+    const first = store.updateDashboardSettings({ fitnessCharts: { sleep: { max: 8 } } })
+    await store.updateDashboardSettings({ fitnessCharts: { hr: { max: 190 } } })
+    fail(new Error('offline'))
+    await expect(first).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings.fitnessCharts).toEqual({
+      sleep: { max: 7 },
+      hr: { max: 190 }
+    })
+  })
+  it('keeps the confirmed fields of a workout chart when a later field fails', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { workoutCharts: { load: { smooth: true } } } } as any
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValueOnce({}).mockRejectedValue(new Error('offline'))
+    )
+    await store.updateDashboardSettings({ workoutCharts: { load: { showLabels: true } } })
+    await expect(
+      store.updateDashboardSettings({ workoutCharts: { load: { showPoints: true } } })
+    ).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings.workoutCharts).toEqual({
+      load: { smooth: true, showLabels: true }
+    })
+  })
+  it('takes back only the failed field of a workout chart after another one saves', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { workoutCharts: { load: { smooth: true } } } } as any
+    const first = Promise.withResolvers<unknown>()
+    vi.stubGlobal('$fetch', vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({}))
+    const save = store.updateDashboardSettings({ workoutCharts: { load: { smooth: false } } })
+    await store.updateDashboardSettings({ workoutCharts: { load: { yMin: 5 } } })
+    first.reject(new Error('offline'))
+    await expect(save).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings.workoutCharts).toEqual({ load: { smooth: true, yMin: 5 } })
+  })
+  it.each(['map', 'chart'])(
+    'restores the confirmed %s value after both overlapping saves fail',
+    async (kind) => {
+      const store = useUserStore()
+      const patch = (x: number) =>
+        kind === 'map' ? { mapLayoutMode: x } : { fitnessCharts: { sleep: { max: x } } }
+      store.user = { dashboardSettings: patch(1) } as any
+      const a = Promise.withResolvers<unknown>(),
+        b = Promise.withResolvers<unknown>()
+      vi.stubGlobal('$fetch', vi.fn().mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise))
+      const first = store.updateDashboardSettings(patch(2))
+      const second = store.updateDashboardSettings(patch(3))
+      a.reject(new Error('offline'))
+      await expect(first).rejects.toThrow()
+      expect(store.user?.dashboardSettings).toEqual(patch(3))
+      b.reject(new Error('offline'))
+      await expect(second).rejects.toThrow()
+      expect(store.user?.dashboardSettings).toEqual(patch(1))
+    }
+  )
+  it('keeps the second save even if it has the same value as the first failed request', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { mode: 1 } } as any
+    const a = Promise.withResolvers<unknown>()
+    vi.stubGlobal('$fetch', vi.fn().mockReturnValueOnce(a.promise).mockResolvedValue({}))
+    const first = store.updateDashboardSettings({ mode: 2 })
+    await store.updateDashboardSettings({ mode: 2 })
+    a.reject(new Error('offline'))
+    await expect(first).rejects.toThrow()
+    expect(store.user?.dashboardSettings.mode).toBe(2)
+  })
+  it.each([true, false])(
+    'keeps the first confirmed value when the second save fails, first settles first %s',
+    async (firstSettlesFirst) => {
+      const store = useUserStore()
+      store.user = { dashboardSettings: { mode: 1 } } as any
+      const a = Promise.withResolvers<unknown>(),
+        b = Promise.withResolvers<unknown>()
+      vi.stubGlobal('$fetch', vi.fn().mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise))
+      const first = store.updateDashboardSettings({ mode: 2 })
+      const second = store.updateDashboardSettings({ mode: 3 })
+      if (firstSettlesFirst) {
+        a.resolve({})
+        await first
+        expect(store.user?.dashboardSettings.mode).toBe(3)
+      }
+      b.reject(new Error('offline'))
+      await expect(second).rejects.toThrow()
+      if (!firstSettlesFirst) {
+        a.resolve({})
+        await first
+      }
+      expect(store.user?.dashboardSettings.mode).toBe(2)
+    }
+  )
+  it.each(['TrackRide', 'EMountainBikeRide', 'EBikeRide'])(
+    'uses FTP from a %s profile for cycling',
+    (type) => {
+      const store = useUserStore()
+      store.profile = { sportSettings: [{ types: [type], ftp: 236 }] }
+      expect(store.rideFtp).toBe(236)
+    }
+  )
+
   it('initializes with default empty state', () => {
     const store = useUserStore()
     expect(store.user).toBeNull()

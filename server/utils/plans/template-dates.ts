@@ -9,6 +9,17 @@ export function templateWeekday(workout: { dayIndex?: number | null; date: Date 
   return workout.dayIndex ?? weekdayOf(new Date(workout.date))
 }
 
+/**
+ * The weekday a workout of any plan is on. In a plan on the calendar its date tells it: moving a
+ * workout changes only the date.
+ */
+export function planWeekday(
+  plan: { isTemplate?: boolean | null },
+  workout: Parameters<typeof templateWeekday>[0]
+) {
+  return plan.isTemplate === false ? weekdayOf(new Date(workout.date)) : templateWeekday(workout)
+}
+
 /** The date of that weekday within the 7 days that begin on `weekStart`, which is any weekday. */
 export function templateWorkoutDate(weekStart: Date, weekday: number) {
   const date = new Date(weekStart)

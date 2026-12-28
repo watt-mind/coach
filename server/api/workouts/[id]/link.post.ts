@@ -1,10 +1,17 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
-import { linkWorkoutToPlannedWorkout } from '../../../utils/planned-workout-linking'
+import {
+  assertSameDayAsPlan,
+  findVisibleWorkout,
+  linkWorkoutToPlannedWorkout,
+  publishLinkEvents
+} from '../../../utils/planned-workout-linking'
+import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
-import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
+import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
+import { lockUser } from '../../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -19,7 +26,11 @@ defineRouteMeta({
             type: 'object',
             required: ['plannedWorkoutId'],
             properties: {
-              plannedWorkoutId: { type: 'string' }
+              plannedWorkoutId: { type: 'string' },
+              expectUnlinked: {
+                type: 'boolean',
+                description: 'Refuse to replace a link to another planned workout.'
+              }
             }
           }
         }
@@ -41,7 +52,8 @@ defineRouteMeta({
       },
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout or planned workout not found' }
+      404: { description: 'Workout or planned workout not found' },
+      409: { description: 'Workout is linked to another planned workout' }
     }
   }
 })
@@ -63,7 +75,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const { plannedWorkoutId } = body
+  const { plannedWorkoutId, expectUnlinked } = body
 
   if (!plannedWorkoutId) {
     throw createError({
@@ -96,47 +108,53 @@ export default defineEventHandler(async (event) => {
   }
 
   const timezone = await getUserTimezone(userId)
-  const workoutDateKey = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
-  const plannedDateKey = formatDateUTC(plannedWorkout.date, 'yyyy-MM-dd')
-
-  if (workoutDateKey !== plannedDateKey) {
-    throw createError({
-      statusCode: 400,
-      message: 'Workout and planned workout must be on the same day to link.'
-    })
-  }
+  if (!workout.isDuplicate) assertSameDayAsPlan(workout, plannedWorkout, timezone)
 
   try {
-    await runSerializable(async (tx) => {
+    const { linkedWorkout, hadOtherPlan } = await runSerializable(async (tx) => {
+      await lockUser(tx, userId)
       // Serializable isolation prevents concurrent relinks from committing a
       // reconciliation based on an obsolete link or remaining-link count.
-      const [currentWorkout, currentPlan] = await Promise.all([
+      const [selected, currentPlan] = await Promise.all([
         tx.workout.findFirst({ where: { id: workoutId, userId } }),
         tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
       ])
-      if (!currentWorkout || !currentPlan) {
+      if (!selected || !currentPlan) {
         throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
       }
+      const currentWorkout = await findVisibleWorkout(tx, selected)
+      assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
       if (
-        formatUserDate(currentWorkout.date, timezone, 'yyyy-MM-dd') !==
-        formatDateUTC(currentPlan.date, 'yyyy-MM-dd')
+        expectUnlinked &&
+        currentWorkout.plannedWorkoutId &&
+        currentWorkout.plannedWorkoutId !== plannedWorkoutId
       ) {
         throw createError({
-          statusCode: 400,
-          message: 'Workout and planned workout must be on the same day to link.'
+          statusCode: 409,
+          message: 'This workout was linked to another planned workout in the meantime.'
         })
       }
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
+      // An analysis from before the first link says nothing about another plan
+      return {
+        linkedWorkout: currentWorkout,
+        hadOtherPlan: Boolean(
+          currentWorkout.plannedWorkoutId && currentWorkout.plannedWorkoutId !== plannedWorkoutId
+        )
+      }
     })
+    if (hadOtherPlan) await markAnalysesOutdatedByPlan([linkedWorkout.id])
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
+        await metabolicService.refreshFuelingPlanForWorkout(userId, linkedWorkout.date)
       }
     } catch (err) {
       console.error('[WorkoutLink] Failed to trigger regeneration:', err)
     }
+
+    await publishLinkEvents(userId, linkedWorkout.id, plannedWorkoutId)
 
     return { success: true }
   } catch (error) {

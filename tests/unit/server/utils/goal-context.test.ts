@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterGoalsForContext } from '../../../../server/utils/goal-context'
+import { filterGoalsForContext, goalRaceDate } from '../../../../server/utils/goal-context'
 import { daysUntilStoredDay, toStoredDay } from '../../../../server/utils/date'
 
 const keeps = (eventDate: string, timezone: string, now: string) =>
@@ -28,6 +28,16 @@ describe('filterGoalsForContext', () => {
   })
 })
 
+it('keeps a goal until the last day of its last race', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`)
+  const stageRace = { date: day('2026-07-04'), endDate: day('2026-07-06') }
+  const goal = { eventDate: day('2026-07-04'), targetDate: day('2026-07-04'), events: [stageRace] }
+  const isKept = (today: string) => filterGoalsForContext([goal], 'UTC', day(today)).length === 1
+
+  expect(isKept('2026-07-06')).toBe(true)
+  expect(isKept('2026-07-07')).toBe(false)
+})
+
 describe('stored goal days', () => {
   const tz = 'America/New_York'
 
@@ -48,5 +58,34 @@ describe('stored goal days', () => {
       expect(daysUntilStoredDay(new Date(stored), tz, morning)).toBe(2)
       expect(daysUntilStoredDay(new Date(stored), tz, lateEvening)).toBe(2)
     }
+  })
+})
+
+it('drops an undated event goal once its races are over', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`)
+  const race = { date: day('2026-07-04'), endDate: null }
+  const kept = (goal: object, today = '2026-07-05') =>
+    filterGoalsForContext([goal], 'UTC', day(today)).length === 1
+
+  expect(kept({ type: 'EVENT', events: [race] }, '2026-07-04')).toBe(true)
+  expect(kept({ type: 'EVENT', events: [race] })).toBe(false)
+  expect(kept({ type: 'EVENT', events: [] })).toBe(true)
+  // Its own objective outlives the race
+  expect(kept({ type: 'PERFORMANCE', events: [race] })).toBe(true)
+})
+
+describe('goalRaceDate (CW-1516)', () => {
+  const typed = new Date('2026-10-10T00:00:00Z')
+  it.each([
+    ['the deadline of an event goal without a race', { type: 'EVENT', targetDate: typed }, typed],
+    ['a stored event date', { type: 'PERFORMANCE', eventDate: typed }, typed],
+    ['no deadline of another goal', { type: 'PERFORMANCE', targetDate: typed }, null],
+    [
+      'no deadline next to a race',
+      { type: 'EVENT', targetDate: typed, events: [{ date: typed }] },
+      null
+    ]
+  ])('takes %s', (_name, goal, date) => {
+    expect(goalRaceDate(goal)).toBe(date)
   })
 })

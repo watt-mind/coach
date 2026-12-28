@@ -10,7 +10,8 @@ import NotificationDropdown from '../../../../app/components/NotificationDropdow
 import { useNotificationStore } from '../../../../app/stores/notifications'
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
@@ -92,6 +93,63 @@ describe('NotificationDropdown handleNotificationClick (CW-53)', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps the newest page and refreshes it on focus', async () => {
+    const store = useNotificationStore()
+    const late = createDeferred()
+    fetchMock.mockReturnValueOnce(late.promise)
+    const prior = store.fetchNotifications(2)
+    await store.fetchNotifications(3)
+    late.resolve({ notifications: [], total: 0, unreadCount: 0 })
+    await prior
+    expect(store.unreadCount).toBe(1)
+    fetchMock.mockResolvedValueOnce({ notifications: [], total: 0, unreadCount: 0 })
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(store.unreadCount).toBe(0)
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/notifications', {
+      query: { page: 3, limit: 20 }
+    })
+  })
+  it.each(['live', 'mark-all', 'mark-one'])(
+    'reloads a pending second page after %s',
+    async (event) => {
+      const store = useNotificationStore()
+      await store.fetchNotifications()
+      const late = createDeferred()
+      fetchMock.mockReturnValueOnce(late.promise)
+      const page = store.fetchNotifications(2, 10)
+      const second = { ...NOTIFICATION, id: '11', read: true }
+      fetchMock.mockImplementation((url: string) =>
+        url.endsWith('/read')
+          ? Promise.resolve({})
+          : Promise.resolve({
+              notifications: [second],
+              total: 11,
+              unreadCount: event === 'live' ? 3 : 0
+            })
+      )
+      if (event === 'live') store.addNotification({ ...NOTIFICATION, id: 'new' })
+      else if (event === 'mark-all') await store.markAllAsRead()
+      else await store.markAsRead(NOTIFICATION.id)
+      late.resolve({ notifications: [], total: 10, unreadCount: 2 })
+      await page
+      await flushPromises()
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/notifications', {
+        query: { page: 2, limit: 10 }
+      })
+      expect(store.notifications).toEqual([second])
+      expect(store.total).toBe(11)
+      expect(store.unreadCount).toBe(event === 'live' ? 3 : 0)
+    }
+  )
+  it('keeps arrivals after the server marked all read', async () => {
+    const store = useNotificationStore()
+    const read = store.markAllAsRead()
+    store.addNotification({ ...NOTIFICATION })
+    markReadDeferred.resolve({})
+    await read
+    expect(store.unreadCount).toBe(1)
+  })
   it('clears the unread badge immediately and only navigates after markAsRead resolves', async () => {
     const wrapper = await mountDropdown()
     const store = useNotificationStore()

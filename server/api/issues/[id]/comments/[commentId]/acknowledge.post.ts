@@ -1,5 +1,8 @@
 import { getServerSession } from '../../../../../utils/session'
-import { issuesRepository } from '../../../../../utils/repositories/issuesRepository'
+import {
+  issuesRepository,
+  withoutAuthorEmail
+} from '../../../../../utils/repositories/issuesRepository'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -39,5 +42,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Comment not found' })
   }
 
-  return updatedComment
+  return isAdmin ? updatedComment : withoutAuthorEmail(updatedComment)
 })

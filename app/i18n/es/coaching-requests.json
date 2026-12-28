@@ -1,0 +1,11 @@
+{
+  "requested_title": "Nueva solicitud de entrenamiento",
+  "requested_message": "{name} quiere que le entrenes.",
+  "requested_anonymous": "Un deportista quiere que le entrenes.",
+  "approved_title": "Solicitud de entrenamiento aceptada",
+  "approved_message": "{name} ha aceptado tu solicitud de entrenamiento.",
+  "approved_anonymous": "Se ha aceptado tu solicitud de entrenamiento.",
+  "declined_title": "Solicitud de entrenamiento rechazada",
+  "declined_message": "{name} ha rechazado tu solicitud de entrenamiento.",
+  "declined_anonymous": "Se ha rechazado tu solicitud de entrenamiento."
+}

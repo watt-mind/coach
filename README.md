@@ -31,7 +31,7 @@
 Unlike static dashboards, Coach Watts understands context—analyzing not just your power numbers, but your recovery, sleep, nutrition, and life stress to guide you toward peak performance.
 
 <p align="center">
-  <img src="docs/assets/images/dashboard_full.png" alt="Coach Watts Dashboard" width="100%">
+  <img src="docs/assets/images/dashboard_full.png" alt="The Today page of Coach Watts: the coach's advice, today's workout, recovery and fueling" width="100%">
 </p>
 
 ## ✨ Key Features
@@ -51,15 +51,21 @@ Unlike static dashboards, Coach Watts understands context—analyzing not just y
 
 |                                  **Performance Analytics**                                   |                                  **Training Calendar**                                  |
 | :------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------: |
-| <img src="docs/assets/images/performance_full.png" alt="Performance Analytics" width="100%"> | <img src="docs/assets/images/activities_full.png" alt="Activity Calendar" width="100%"> |
+| <img src="docs/assets/images/performance_full.png" alt="Performance Analytics" width="100%"> | <img src="docs/assets/images/activities_full.png" alt="Training Calendar" width="100%"> |
 
-|                                 **AI Workout Analysis**                                  |                             **Adaptive Planning**                             |
-| :--------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
-| <img src="docs/assets/images/workout_detail_complex.png" alt="AI Analysis" width="100%"> | <img src="docs/assets/images/plan_full.png" alt="Training Plan" width="100%"> |
+|                                     **AI Workout Analysis**                                      |                               **Training Plan**                               |
+| :----------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
+| <img src="docs/assets/images/workout_detail_complex.png" alt="AI Workout Analysis" width="100%"> | <img src="docs/assets/images/plan_full.png" alt="Training Plan" width="100%"> |
 
-|                                     **Planned Workouts**                                     |                               **AI Coach Settings**                                |
-| :------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------: |
-| <img src="docs/assets/images/planned_workout_detail.png" alt="Planned Workout" width="100%"> | <img src="docs/assets/images/ai_settings_full.png" alt="AI Settings" width="100%"> |
+|                                     **Planned Workouts**                                      |                              **AI Coach Chat**                              |
+| :-------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------: |
+| <img src="docs/assets/images/planned_workout_detail.png" alt="Planned Workouts" width="100%"> | <img src="docs/assets/images/ai_chat.png" alt="AI Coach Chat" width="100%"> |
+
+|                                 **Nutrition and Fueling**                                  |                                  **AI Coach Settings**                                   |
+| :----------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------: |
+| <img src="docs/assets/images/nutrition_full.png" alt="Nutrition and Fueling" width="100%"> | <img src="docs/assets/images/ai_settings_full.png" alt="AI Coach Settings" width="100%"> |
+
+_The screenshots show sample data of a fictional athlete._
 
 ## 🔌 Integrations
 
@@ -77,7 +83,6 @@ Coach Watts connects with your favorite endurance and wellness platforms:
 | **Polar**         | Training Sessions, Wellness, Recovery              |
 | **Yazio**         | Nutrition Logs, Macros, Hydration                  |
 | **Hevy**          | Strength Training, Exercises, Sets & Reps          |
-| **Fitbit**        | Steps, Sleep, Activity, Heart Rate                 |
 | **Rouvy**         | Indoor Cycling Workouts                            |
 | **Ultrahuman**    | CGM Data, Glucose Monitoring                       |
 | **Telegram**      | AI Coaching via Chat, Notifications                |

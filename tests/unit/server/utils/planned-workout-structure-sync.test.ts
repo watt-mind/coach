@@ -6,6 +6,7 @@ import {
   computeStructuredWorkoutHash,
   shouldAcceptRemoteStructure,
   getStructuredWorkoutStepDurationSec,
+  moveMessagesWithSteps,
   scaleStructureToDuration
 } from '../../../../server/utils/planned-workout-structure-sync'
 
@@ -168,5 +169,79 @@ describe('scaleStructureToDuration', () => {
   it('leaves a rest that no whole second per repetition can cover', () => {
     const scaled = scaleStructureToDuration(reps(10, on(60)), 600, 905)
     expect(scaled).toEqual(reps(10, on(91)))
+  })
+})
+
+describe('rests at the wall', () => {
+  const swim = {
+    steps: [{ type: 'Active', distance: 100, durationSeconds: 100, reps: 6, restSeconds: 20 }]
+  }
+  const remote = {
+    steps: [
+      {
+        reps: 6,
+        steps: [
+          { type: 'Active', distance: 100, durationSeconds: 100 },
+          { type: 'Rest', durationSeconds: 20 }
+        ]
+      }
+    ]
+  }
+
+  it.each([720, 600])('keep an edited swim of %i s from being replaced', (durationSec) => {
+    const local = {
+      structuredWorkout: swim,
+      durationSec,
+      modifiedLocally: true,
+      lastStructureEditSource: 'AI'
+    }
+    const event =
+      durationSec === 720 ? remote : { steps: [{ type: 'Active', durationSeconds: 600 }] }
+    expect(shouldAcceptRemoteStructure(local, event)).toMatchObject({ accept: false })
+  })
+
+  it('count when the session gets another duration', () => {
+    expect(scaleStructureToDuration(swim, 720, 720)).toBeNull()
+    expect(scaleStructureToDuration(swim, 720, 1440)).toMatchObject({
+      steps: [{ durationSeconds: 200, restSeconds: 40 }]
+    })
+  })
+})
+
+it('hashes a structure as before the planned length was noted', () => {
+  const step = { type: 'Active', distance: 400, durationSeconds: 96 }
+  expect(computeStructuredWorkoutHash({ steps: [{ ...step, prescribedBy: 'distance' }] })).toBe(
+    computeStructuredWorkoutHash({ steps: [step] })
+  )
+})
+
+describe('timed messages of a session whose steps change', () => {
+  const session = (first: number, main: number) => ({
+    steps: [
+      { type: 'Warmup', durationSeconds: first },
+      { type: 'Active', reps: 2, steps: [{ type: 'Active', durationSeconds: main }] }
+    ]
+  })
+  const messages = [
+    { timestamp: 300, text: 'Easy' },
+    { timestamp: 2700, text: 'Push' },
+    { timestamp: 3600, text: 'Done' }
+  ]
+  const times = (structure: any) => structure.messages.map((message: any) => message.timestamp)
+
+  it('move with a session that is made shorter', () => {
+    const scaled = scaleStructureToDuration({ ...session(1200, 1200), messages }, 3600, 1800)
+    expect(times(scaled)).toEqual([150, 1350, 1800])
+  })
+
+  it('stay in their step when only an earlier one changes', () => {
+    const moved = moveMessagesWithSteps(session(1200, 1200), { ...session(600, 1200), messages })
+    expect(times(moved)).toEqual([150, 2100, 3000])
+  })
+
+  it('stay where they are when steps are added', () => {
+    const { steps } = session(1200, 1200)
+    const next = { steps: [...steps, { durationSeconds: 60 }], messages }
+    expect(moveMessagesWithSteps(session(1200, 1200), next)).toBe(next)
   })
 })

@@ -77,4 +77,29 @@ describe('GET/PUT /api/mobile/devices/preferences', () => {
       COACH_MESSAGE: false
     })
   })
+
+  it('PUT refuses a wrapper with an invalid value instead of saving nothing (CW-1505)', async () => {
+    readBody.mockResolvedValue({
+      preferences: { RECOMMENDATION_READY: false, SYNC_COMPLETED: null }
+    })
+
+    const mod = await import('../../../../../server/api/mobile/devices/preferences.put')
+
+    await expect(mod.default({ context: {} } as any)).rejects.toMatchObject({ statusCode: 400 })
+    expect(updateMobilePushPreferences).not.toHaveBeenCalled()
+  })
+})
+
+const upsert = vi.fn()
+vi.mock('../../../../../server/utils/db', () => ({ prisma: { mobilePushDevice: { upsert } } }))
+it('refreshes a token without erasing its last known app version', async () => {
+  requireAuth.mockResolvedValue({ id: 'user-1' })
+  readBody.mockResolvedValue({ token: 'test', platform: 'ios' })
+  upsert.mockImplementation(({ update }) => ({
+    appVersion: '1.2',
+    ...update,
+    updatedAt: new Date()
+  }))
+  const handler = (await import('../../../../../server/api/mobile/devices.post')).default
+  expect((await handler({ context: {} } as any)).appVersion).toBe('1.2')
 })

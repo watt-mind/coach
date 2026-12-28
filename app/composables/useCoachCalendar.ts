@@ -1,17 +1,6 @@
+import { startOfWeekUtc } from '#shared/calendar-week'
 export type CoachCalendarViewMode = 'week-board' | 'month-grid'
 export type CoachCalendarPanel = 'primary' | 'secondary'
-
-function toUtcDate(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
-}
-
-function startOfWeekUtc(date: Date) {
-  const normalized = toUtcDate(date)
-  const day = normalized.getUTCDay()
-  const diffToMonday = day === 0 ? -6 : 1 - day
-  normalized.setUTCDate(normalized.getUTCDate() + diffToMonday)
-  return normalized
-}
 
 function startOfMonthUtc(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))
@@ -84,7 +73,7 @@ export function useCoachCalendar() {
     if (viewMode.value === 'week-board') {
       next.setUTCDate(next.getUTCDate() + direction * 7)
     } else {
-      next.setUTCMonth(next.getUTCMonth() + direction)
+      next.setUTCMonth(next.getUTCMonth() + direction, 1)
     }
     setPanelDate(panel, next)
   }

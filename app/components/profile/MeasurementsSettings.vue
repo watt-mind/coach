@@ -12,92 +12,97 @@
         </div>
       </template>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <UFormField :label="t('measurements_form_measurement')">
-          <USelectMenu
-            v-model="selectedMetric"
-            :items="metricOptions"
-            value-key="value"
-            label-key="label"
-            class="w-full"
-          />
-        </UFormField>
+      <!-- A save clears the form, so nothing new is typed into it meanwhile. -->
+      <fieldset :disabled="saving" class="min-w-0">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <UFormField :label="t('measurements_form_measurement')">
+            <USelectMenu
+              v-model="selectedMetric"
+              :items="metricOptions"
+              value-key="value"
+              label-key="label"
+              class="w-full"
+            />
+          </UFormField>
 
-        <UFormField v-if="selectedMetric === 'custom'" :label="t('measurements_form_custom_name')">
-          <UInput
-            v-model="customName"
-            :placeholder="t('measurements_form_custom_name_placeholder')"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField
-          v-if="selectedMetric === 'custom'"
-          :label="t('measurements_form_measurement_type')"
-        >
-          <USelectMenu
-            v-model="customUnitKind"
-            :items="customUnitOptions"
-            value-key="value"
-            label-key="label"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField :label="t('measurements_form_value')">
-          <div
-            v-if="selectedMetricCategory === 'height' && prefersImperialHeight"
-            class="grid grid-cols-2 gap-3"
+          <UFormField
+            v-if="selectedMetric === 'custom'"
+            :label="t('measurements_form_custom_name')"
           >
             <UInput
-              v-model.number="heightFt"
-              type="number"
-              step="1"
-              :placeholder="selectedHeightPlaceholder.ft"
+              v-model="customName"
+              :placeholder="t('measurements_form_custom_name_placeholder')"
               class="w-full"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="selectedMetric === 'custom'"
+            :label="t('measurements_form_measurement_type')"
+          >
+            <USelectMenu
+              v-model="customUnitKind"
+              :items="customUnitOptions"
+              value-key="value"
+              label-key="label"
+              class="w-full"
+            />
+          </UFormField>
+
+          <UFormField :label="t('measurements_form_value')">
+            <div
+              v-if="selectedMetricCategory === 'height' && prefersImperialHeight"
+              class="grid grid-cols-2 gap-3"
             >
-              <template #trailing>
-                <span class="text-muted text-xs">ft</span>
-              </template>
-            </UInput>
+              <UInput
+                v-model.number="heightFt"
+                type="number"
+                step="1"
+                :placeholder="selectedHeightPlaceholder.ft"
+                class="w-full"
+              >
+                <template #trailing>
+                  <span class="text-muted text-xs">ft</span>
+                </template>
+              </UInput>
+              <UInput
+                v-model.number="heightIn"
+                type="number"
+                step="1"
+                :placeholder="selectedHeightPlaceholder.in"
+                class="w-full"
+              >
+                <template #trailing>
+                  <span class="text-muted text-xs">in</span>
+                </template>
+              </UInput>
+            </div>
             <UInput
-              v-model.number="heightIn"
-              type="number"
-              step="1"
-              :placeholder="selectedHeightPlaceholder.in"
+              v-else
+              v-model="value"
+              inputmode="decimal"
+              :placeholder="selectedValuePlaceholder"
               class="w-full"
-            >
-              <template #trailing>
-                <span class="text-muted text-xs">in</span>
-              </template>
-            </UInput>
-          </div>
-          <UInput
-            v-else
-            v-model.number="value"
-            type="number"
-            step="0.1"
-            :placeholder="selectedValuePlaceholder"
-            class="w-full"
-          />
-        </UFormField>
+            />
+          </UFormField>
 
-        <UFormField :label="t('measurements_form_unit')">
-          <UInput :model-value="selectedUnitLabel" disabled class="w-full bg-muted" />
-        </UFormField>
+          <UFormField :label="t('measurements_form_unit')">
+            <UInput :model-value="selectedUnitLabel" disabled class="w-full bg-muted" />
+          </UFormField>
 
-        <UFormField :label="t('measurements_form_recorded_at')">
-          <UInput v-model="recordedAt" type="datetime-local" class="w-full" />
-        </UFormField>
+          <UFormField :label="t('measurements_form_recorded_at')">
+            <UInput v-model="recordedAt" type="datetime-local" class="w-full" />
+          </UFormField>
 
-        <UFormField :label="t('measurements_form_notes')">
-          <UInput
-            v-model="notes"
-            :placeholder="t('measurements_form_notes_placeholder')"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
+          <UFormField :label="t('measurements_form_notes')">
+            <UInput
+              v-model="notes"
+              :placeholder="t('measurements_form_notes_placeholder')"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+      </fieldset>
 
       <div class="pt-4 flex justify-end">
         <UButton
@@ -174,7 +179,10 @@
         </h2>
       </template>
 
-      <div v-if="entries.length > 0" class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div
+        v-if="entries.length > 0 || isFiltered"
+        class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2"
+      >
         <UFormField :label="t('measurements_form_measurement')">
           <USelectMenu
             v-model="historyMetricFilter"
@@ -290,7 +298,7 @@
           </template>
         </UTable>
 
-        <div v-if="hasMoreEntries" class="flex justify-center pt-4">
+        <div v-if="hasMoreEntries && !loading" class="flex justify-center pt-4">
           <UButton
             color="neutral"
             variant="outline"
@@ -306,7 +314,22 @@
         </div>
       </div>
       <USkeleton v-if="loading" class="h-24 w-full" />
-      <p v-else-if="entries.length === 0" class="text-sm text-muted">
+      <div v-else-if="loadFailed" class="space-y-3 pt-4">
+        <p class="text-sm text-muted">{{ t('measurements_toast_load_failed_desc') }}</p>
+        <UButton
+          data-testid="measurements-retry"
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              void loadHistory()
+            }
+          "
+        >
+          {{ $t({ key: 'retry', ns: 'common' }) }}
+        </UButton>
+      </div>
+      <p v-else-if="entries.length === 0 && !isFiltered" class="text-sm text-muted">
         {{ t('measurements_empty_history') }}
       </p>
       <p v-else-if="filteredEntries.length === 0" class="text-sm text-muted">
@@ -320,7 +343,7 @@
       :description="t('measurements_modal_edit_desc')"
     >
       <template #body>
-        <div class="space-y-4">
+        <fieldset :disabled="savingEdit" class="min-w-0 space-y-4">
           <div>
             <p class="text-sm font-medium text-highlighted">
               {{ editingEntry ? formatMetricName(editingEntry) : '' }}
@@ -346,7 +369,7 @@
                 </template>
               </UInput>
             </div>
-            <UInput v-else v-model.number="editValue" type="number" step="0.1" class="w-full">
+            <UInput v-else v-model="editValue" inputmode="decimal" class="w-full">
               <template #trailing>
                 <span class="text-muted text-xs">
                   {{
@@ -368,7 +391,7 @@
               class="w-full"
             />
           </UFormField>
-        </div>
+        </fieldset>
       </template>
 
       <template #footer>
@@ -400,8 +423,12 @@
 </template>
 
 <script setup lang="ts">
+  import { measurementSourceLabel, normalizeSourceKey } from '~/utils/measurement-source'
+  import { safeRandomUUID } from '~/utils/uuid'
+  import { localTimeInstant } from '~/utils/local-time'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { parseNumberInput } from '~/utils/number-format'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
 
   const { errorText } = useServerMessage()
@@ -414,7 +441,8 @@
   }
 
   const toast = useToast()
-  const { formatDateUTC, formatUserDate, getUserDateFromLocal, timezone } = useFormat()
+  const { formatDateUTC, formatUserDate, timezone } = useFormat()
+  const emit = defineEmits<{ changed: [] }>()
   const userStore = useUserStore()
   const PAGE_SIZE = 250
 
@@ -479,18 +507,22 @@
 
   const selectedMetric = ref('waist')
   const customName = ref('')
-  const value = ref<number | null>(null)
+  const value = ref('')
   const customUnitKind = ref<'cm' | 'kg' | 'pct'>('cm')
   const notes = ref('')
   const historyMetricFilter = ref('all')
   const historySourceFilter = ref('all')
+  const isFiltered = computed(
+    () => historyMetricFilter.value !== 'all' || historySourceFilter.value !== 'all'
+  )
+  const loadFailed = ref(false)
   const saving = ref(false)
   const deletingId = ref<string | null>(null)
   const editingId = ref<string | null>(null)
   const savingEdit = ref(false)
   const showEditModal = ref(false)
   const editingEntry = ref<any | null>(null)
-  const editValue = ref<number | null>(null)
+  const editValue = ref('')
   const editNotes = ref('')
   const heightFt = ref<number | null>(null)
   const heightIn = ref<number | null>(null)
@@ -499,9 +531,12 @@
   // What the edit form showed when it opened: rounded, so not the stored value
   let shownEditValue = ''
   const editedValueKey = () =>
-    JSON.stringify([editValue.value, editHeightFt.value, editHeightIn.value])
+    JSON.stringify([parseNumberInput(editValue.value), editHeightFt.value, editHeightIn.value])
   // Entered and shown in the athlete's timezone, which may differ from the browser's.
-  const recordedAt = ref(toDateTimeLocalInput(new Date()))
+  const recordedAt = ref('')
+  // The text alone names two moments in the hour that the clocks repeat
+  let prefilled = { text: '', instant: new Date() }
+  prefillRecordedAt()
   const defaultMetricOption = { label: 'Weight', value: 'weight', unit: 'kg' as const }
   const entries = ref<any[]>([])
   const latestMetricEntries = ref<Record<string, any>>({})
@@ -618,58 +653,71 @@
     return options
   })
 
-  async function loadMeasurements(options: { reset?: boolean } = {}) {
-    const reset = options.reset ?? false
-    const query: Record<string, string | number> = {
-      limit: PAGE_SIZE
-    }
+  let historyRequest = 0
+  const loading = ref(true)
+  async function loadMeasurements(reset: boolean) {
+    if (!reset && (loading.value || loadingMore.value || !hasMoreEntries.value)) return
+    const request = ++historyRequest
+    loading.value = reset
+    loadingMore.value = !reset
+    try {
+      const query: Record<string, string | number> = {
+        limit: PAGE_SIZE
+      }
 
-    if (!reset && nextCursor.value) {
-      query.cursorRecordedAt = nextCursor.value.recordedAt
-      query.cursorId = nextCursor.value.id
-    }
+      if (historyMetricFilter.value !== 'all') query.historyMetricKey = historyMetricFilter.value
+      if (historySourceFilter.value !== 'all') query.historySource = historySourceFilter.value
+      if (!reset && nextCursor.value) {
+        query.includeLatest = 'false'
+        query.cursorRecordedAt = nextCursor.value.recordedAt
+        query.cursorId = nextCursor.value.id
+      }
 
-    const response = (await ($fetch as any)('/api/body-measurements', {
-      query
-    })) as {
-      items?: any[]
-      latestByMetric?: Record<string, any>
-      latestByMetricSource?: Record<string, Record<string, any>>
-      pageInfo?: {
-        hasMore?: boolean
-        nextCursor?: { recordedAt: string; id: string } | null
+      const response = (await ($fetch as any)('/api/body-measurements', {
+        query
+      })) as {
+        items?: any[]
+        latestByMetric?: Record<string, any>
+        latestByMetricSource?: Record<string, Record<string, any>>
+        pageInfo?: {
+          hasMore?: boolean
+          nextCursor?: { recordedAt: string; id: string } | null
+        }
+      }
+
+      if (request !== historyRequest) return
+      if (reset) {
+        latestMetricEntries.value = response.latestByMetric || {}
+        latestMetricSourceEntries.value = response.latestByMetricSource || {}
+      }
+      entries.value = reset ? response.items || [] : [...entries.value, ...(response.items || [])]
+      hasMoreEntries.value = Boolean(response.pageInfo?.hasMore)
+      nextCursor.value = response.pageInfo?.nextCursor || null
+    } catch (error) {
+      if (request === historyRequest) throw error
+    } finally {
+      if (request === historyRequest) {
+        loading.value = false
+        loadingMore.value = false
       }
     }
-
-    latestMetricEntries.value = response.latestByMetric || {}
-    latestMetricSourceEntries.value = response.latestByMetricSource || {}
-    entries.value = reset ? response.items || [] : [...entries.value, ...(response.items || [])]
-    hasMoreEntries.value = Boolean(response.pageInfo?.hasMore)
-    nextCursor.value = response.pageInfo?.nextCursor || null
   }
 
-  async function refreshMeasurements() {
-    await loadMeasurements({ reset: true })
-  }
-
-  async function loadMoreMeasurements() {
-    if (!hasMoreEntries.value || loadingMore.value) return
-
-    loadingMore.value = true
-    try {
-      await loadMeasurements()
-    } finally {
-      loadingMore.value = false
-    }
-  }
+  const refreshMeasurements = () => loadMeasurements(true)
+  const loadMoreMeasurements = () => loadMeasurements(false)
 
   // In the browser only: a `$fetch` during the server render has no session cookie.
-  const loading = ref(true)
-  onMounted(async () => {
+  watch([historyMetricFilter, historySourceFilter], loadHistory)
+  onMounted(loadHistory)
+  async function loadHistory() {
+    hasMoreEntries.value = false
+    nextCursor.value = null
+    loadFailed.value = false
     try {
       await refreshMeasurements()
     } catch (error: any) {
       console.error('Failed to load body measurements', error)
+      loadFailed.value = true
       toast.add({
         title: tr('measurements_toast_load_failed_title', 'Load Failed'),
         description:
@@ -677,10 +725,8 @@
           tr('measurements_toast_load_failed_desc', 'Could not load measurement history.'),
         color: 'error'
       })
-    } finally {
-      loading.value = false
     }
-  })
+  }
 
   function formatMetricName(entry: any) {
     const knownMetric = metricOptions.value.find((option) => option.value === entry.metricKey)
@@ -688,26 +734,7 @@
     return entry.displayName || entry.metricKey.replace(/^custom:/, '').replace(/_/g, ' ')
   }
 
-  function normalizeSourceKey(source: string) {
-    if (source === 'profile_manual' || source === 'profile_locked') return 'profile'
-    if (source === 'manual_measurement' || source === 'manual' || source === 'manual_edit')
-      return 'manual'
-    if (source.startsWith('oauth:')) return 'oauth'
-    return source
-  }
-
-  function formatSource(source: string) {
-    const normalized = normalizeSourceKey(source)
-    if (normalized === 'profile') return t.value('measurements_source_profile')
-    if (normalized === 'manual') return t.value('measurements_source_manual')
-    if (normalized === 'oauth') return t.value('measurements_source_connected')
-
-    return source
-      .split(/[:_]/g)
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ')
-  }
+  const formatSource = (source: string) => measurementSourceLabel(source, t.value)
 
   function formatRecordedAt(entry: { recordedAt: string; sourceRefType?: string | null }) {
     // A wellness entry belongs to a calendar day, stored as UTC midnight.
@@ -790,6 +817,14 @@
     return displayValue
   }
 
+  function prefillRecordedAt() {
+    const instant = new Date()
+    // Local setSeconds would move a time of the second repeated hour into the first
+    instant.setUTCSeconds(0, 0)
+    prefilled = { text: toDateTimeLocalInput(instant), instant }
+    recordedAt.value = prefilled.text
+  }
+
   function toDateTimeLocalInput(date: Date) {
     return formatUserDate(date, timezone.value, "yyyy-MM-dd'T'HH:mm")
   }
@@ -797,13 +832,27 @@
   function buildMetricKey() {
     if (selectedMetric.value !== 'custom') return selectedMetric.value
 
-    const slug = customName.value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
+    const normalize = (name: string) => name.trim().normalize('NFC').toLowerCase()
+    const name = normalize(customName.value)
 
-    return slug ? `custom:${slug}` : 'custom'
+    // A name keeps its key: older ones were made from the ASCII letters only
+    const known = Object.values(latestMetricEntries.value).find(
+      (entry) => entry.metricKey.startsWith('custom') && normalize(entry.displayName || '') === name
+    )
+    if (name && known) return known.metricKey
+
+    const slug = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '')
+
+    const base = slug ? `custom:${slug}` : 'custom'
+
+    // "Arm-L" and "Arm L" give the same key, which belongs to the name that had it first
+    const belongsToOther = (key: string) => {
+      const owner = latestMetricEntries.value[key]?.displayName
+      return Boolean(owner) && normalize(owner) !== name
+    }
+    let key = base
+    for (let n = 2; belongsToOther(key); n++) key = `${base}_${n}`
+    return key
   }
 
   function getMetricSourceOptions(metricKey: string) {
@@ -855,9 +904,22 @@
         preferredSources: nextPreferredSources
       }
     })
+    if (metricKey === 'weight') emit('changed')
+  }
+
+  // An entry keeps its id while it is for the same metric and time, so that sending it again
+  // after a lost answer replaces the saved one.
+  let pendingEntry = { id: '', of: '' }
+
+  function entryIdFor(metricKey: string, measuredAt: string) {
+    const of = `${metricKey} ${measuredAt}`
+    if (pendingEntry.of !== of) pendingEntry = { id: safeRandomUUID(), of }
+    return pendingEntry.id
   }
 
   async function saveMeasurement() {
+    if (saving.value) return
+    const entered = parseNumberInput(value.value)
     const imperialHeight = selectedMetricCategory.value === 'height' && prefersImperialHeight.value
     const feet =
       heightFt.value == null || String(heightFt.value).trim() === '' ? 0 : Number(heightFt.value)
@@ -870,8 +932,7 @@
           feet < 0 ||
           inches < 0 ||
           feet * 12 + inches <= 0)) ||
-      (selectedMetricCategory.value === 'height' && !prefersImperialHeight.value && !value.value) ||
-      (selectedMetricCategory.value !== 'height' && !value.value)
+      (!imperialHeight && (!entered || !Number.isFinite(entered)))
     ) {
       toast.add({
         title: t.value('measurements_toast_missing_value_title'),
@@ -892,39 +953,63 @@
 
     saving.value = true
     try {
-      const canonicalValue =
-        selectedMetricCategory.value === 'height' && prefersImperialHeight.value
-          ? ftInToCm(heightFt.value || 0, heightIn.value || 0)
-          : fromDisplayValue(value.value || 0, buildMetricKey(), selectedUnit.value)
+      // The key of a custom name depends on the names that exist
+      if (selectedMetric.value === 'custom' && (loading.value || loadFailed.value)) {
+        await refreshMeasurements()
+        loadFailed.value = false
+      }
+      const canonicalValue = imperialHeight
+        ? ftInToCm(feet, inches)
+        : fromDisplayValue(entered!, buildMetricKey(), selectedUnit.value)
+
+      const metricKey = buildMetricKey()
+      const [day, time] = recordedAt.value.split('T') as [string, string]
+      const instant =
+        recordedAt.value === prefilled.text
+          ? prefilled.instant
+          : localTimeInstant(day, time, timezone.value)
+      if (!instant) {
+        toast.add({
+          title: t.value('measurements_toast_save_failed_title'),
+          description: t.value(
+            time ? 'measurements_toast_skipped_time_desc' : 'measurements_toast_save_failed_desc'
+          ),
+          color: 'error'
+        })
+        return
+      }
+      const measuredAt = instant.toISOString()
 
       await $fetch<any, string & {}>('/api/body-measurements', {
         method: 'POST',
         body: {
-          recordedAt: getUserDateFromLocal(
-            ...(recordedAt.value.split('T') as [string, string])
-          ).toISOString(),
-          metricKey: buildMetricKey(),
+          entryId: entryIdFor(metricKey, measuredAt),
+          recordedAt: measuredAt,
+          metricKey,
           displayName: selectedMetric.value === 'custom' ? customName.value.trim() : null,
           value: canonicalValue,
           unit: selectedUnit.value,
           notes: notes.value || null
         }
       })
+      pendingEntry = { id: '', of: '' }
 
-      value.value = null
+      value.value = ''
       notes.value = ''
       customName.value = ''
       customUnitKind.value = 'cm'
       heightFt.value = null
       heightIn.value = null
-      recordedAt.value = toDateTimeLocalInput(new Date())
-      await refreshMeasurements()
+      prefillRecordedAt()
+      if (metricKey === 'weight') emit('changed')
 
       toast.add({
         title: t.value('measurements_toast_added_title'),
         description: t.value('measurements_toast_added_desc'),
         color: 'success'
       })
+      // It reports its own failure, and the form is free again without it
+      void loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_save_failed_title'),
@@ -946,12 +1031,13 @@
         }
       })
 
-      await refreshMeasurements()
+      if (entry.metricKey === 'weight') emit('changed')
       toast.add({
         title: t.value('measurements_toast_deleted_title'),
         description: t.value('measurements_toast_deleted_desc'),
         color: 'success'
       })
+      await loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_delete_failed_title'),
@@ -963,17 +1049,20 @@
     }
   }
 
+  // Tells a save whether the dialog still shows what it was sent from
+  let editSession = 0
+
   function openEditModal(entry: any) {
-    editingId.value = entry.id
+    editSession++
     editingEntry.value = entry
     editNotes.value = entry.notes || ''
     if (entry.metricKey === 'height' && prefersImperialHeight.value) {
       const { ft, in: inches } = cmToFtIn(entry.value)
       editHeightFt.value = ft
       editHeightIn.value = inches
-      editValue.value = null
+      editValue.value = ''
     } else {
-      editValue.value = toDisplayValue(entry.value, entry.metricKey, entry.unit)
+      editValue.value = String(toDisplayValue(entry.value, entry.metricKey, entry.unit))
       editHeightFt.value = null
       editHeightIn.value = null
     }
@@ -982,13 +1071,13 @@
   }
 
   async function saveEdit() {
+    const entered = parseNumberInput(editValue.value)
+    const imperialHeight = editingEntry.value?.metricKey === 'height' && prefersImperialHeight.value
     if (
       !editingEntry.value ||
-      (editingEntry.value.metricKey === 'height'
-        ? prefersImperialHeight.value
-          ? editHeightFt.value == null && editHeightIn.value == null
-          : editValue.value == null
-        : editValue.value == null)
+      (imperialHeight
+        ? !Number(editHeightFt.value) && !Number(editHeightIn.value)
+        : !Number.isFinite(entered))
     ) {
       toast.add({
         title: t.value('measurements_toast_missing_value_title'),
@@ -998,17 +1087,15 @@
       return
     }
 
+    const entry = editingEntry.value
+    const session = editSession
     savingEdit.value = true
+    editingId.value = entry.id
     try {
-      const nextValue =
-        editingEntry.value.metricKey === 'height' && prefersImperialHeight.value
-          ? ftInToCm(editHeightFt.value || 0, editHeightIn.value || 0)
-          : fromDisplayValue(
-              editValue.value || 0,
-              editingEntry.value.metricKey,
-              editingEntry.value.unit
-            )
-      await $fetch<any, string & {}>(`/api/body-measurements/${editingEntry.value.id}`, {
+      const nextValue = imperialHeight
+        ? ftInToCm(Number(editHeightFt.value), Number(editHeightIn.value))
+        : fromDisplayValue(entered!, entry.metricKey, entry.unit)
+      await $fetch<any, string & {}>(`/api/body-measurements/${entry.id}`, {
         method: 'PATCH',
         body: {
           // Sending the rounded display value back would count as a correction
@@ -1017,13 +1104,14 @@
         }
       })
 
-      await refreshMeasurements()
-      showEditModal.value = false
+      if (entry.metricKey === 'weight') emit('changed')
+      if (session === editSession) showEditModal.value = false
       toast.add({
         title: t.value('measurements_toast_updated_title'),
         description: t.value('measurements_toast_updated_desc'),
         color: 'success'
       })
+      await loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_update_failed_title'),

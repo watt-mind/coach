@@ -111,6 +111,12 @@ vi.mock('../../../../server/utils/telegram', () => ({
   sendTelegramAction
 }))
 
+vi.mock('../../../../server/utils/services/userMemoryService', () => ({
+  userMemoryService: {
+    composePromptMemoryBlock: async () => ({ globalBlock: 'No training on Mondays', roomBlock: '' })
+  }
+}))
+
 const NOW = new Date('2026-07-27T07:00:00Z')
 
 function telegramEvent(text = 'log my oats') {
@@ -119,7 +125,7 @@ function telegramEvent(text = 'log my oats') {
     body: {
       message: {
         text,
-        chat: { id: 12345 }
+        chat: { id: 12345, type: 'private' }
       }
     }
   } as any
@@ -175,6 +181,12 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       usage: { inputTokens: 10, outputTokens: 5 },
       responseMessages: []
     })
+  })
+
+  it('gives the model the saved memories, as the web chat does (CW-1454)', async () => {
+    await runWebhook()
+
+    expect(generateTextMock.mock.calls[0]![0].instructions).toContain('No training on Mondays')
   })
 
   it('strips malformed tool-approval-response parts before the prompt reaches generateText', async () => {

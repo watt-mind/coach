@@ -85,7 +85,8 @@ export const pollUltrahumanTask = task({
             {
               userId,
               startDate: startDate.toISOString(),
-              endDate: endDate.toISOString()
+              endDate: endDate.toISOString(),
+              automatic: true
             },
             {
               concurrencyKey: userId,

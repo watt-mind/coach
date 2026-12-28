@@ -4,7 +4,8 @@ const list = vi.hoisted(() => vi.fn().mockResolvedValue([]))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
-vi.stubGlobal('getQuery', () => ({}))
+const query = vi.hoisted(() => ({ value: {} as Record<string, string> }))
+vi.stubGlobal('getQuery', () => query.value)
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/coaching', () => ({
@@ -33,4 +34,21 @@ it('starts the default range at the athlete local day, so today is included', as
     'user-1',
     expect.objectContaining({ startDate: new Date('2026-06-10T00:00:00Z') })
   )
+})
+
+it.each([
+  [{}, true],
+  [{ withoutStructure: 'true' }, false]
+])('selects the steps and settings snapshots for %o: %s', async (sent, selected) => {
+  query.value = sent
+  const handler: any = (await import('../../../../../server/api/planned-workouts/index.get'))
+    .default
+  await handler({})
+
+  expect(list.mock.lastCall![1].select).toMatchObject({
+    title: true,
+    structuredWorkout: selected,
+    lastGenerationSettingsSnapshot: selected,
+    createdFromSettingsSnapshot: selected
+  })
 })

@@ -5,10 +5,14 @@
   "approval_back": "返回",
   "approval_cancel_action": "取消操作",
   "approval_denied": "未批准",
+  "approval_failed": "操作未成功：{reason}",
   "approval_question": "AI 想要运行 {tool}。是否继续？",
   "approval_reason_placeholder": "取消此操作的原因（可选）...",
+  "approval_replaced": "已被较新的请求取代。",
   "approval_ticket_placeholder": "告诉 AI 这份工单草稿需要修改什么...",
   "approval_title": "权限请求",
+  "input_error_too_many_files": "文件过多",
+  "input_error_too_many_files_desc": "每条消息最多可添加 {max} 个文件。",
   "prefill_completed_workout": "请分析我完成的训练（ID：{id}）。我表现如何？",
   "prefill_planned_workout": "我想聊聊我计划中的训练（ID：{id}）。我应该关注什么？",
   "prefill_recommendation": "能详细解释一下这条建议（ID：{id}）吗？",
@@ -305,7 +309,6 @@
   "planned_blocked": "正在生成结构——暂时无法直接编辑",
   "planned_checking": "正在检查状态...",
   "planned_generating": "正在生成结构",
-  "planned_generation_start_failed": "无法启动结构生成",
   "planned_hide_cues": "隐藏提示",
   "planned_hide_json": "隐藏原始 JSON",
   "planned_hide_steps": "隐藏步骤",
@@ -558,5 +561,6 @@
   "tool_call_cancelled": "已取消",
   "tool_call_response": "响应",
   "tool_call_cancelled_refine_full": "操作已取消以便调整。",
-  "tool_call_ticket_failed": "工单操作失败。"
+  "tool_call_ticket_failed": "工单操作失败。",
+  "room_created": "已创建聊天"
 }

@@ -33,7 +33,8 @@ describe('GET /api/recovery-context', () => {
   afterEach(() => vi.useRealTimers())
 
   it.each([
-    [{ days: '1' }, '2026-07-19T07:00:00.000Z'],
+    [{ days: '1' }, '2026-07-20T07:00:00.000Z'],
+    [{ days: '14' }, '2026-07-07T07:00:00.000Z'],
     [{ days: 'YTD' }, '2026-01-01T08:00:00.000Z']
   ])('covers whole days of the athlete up to tonight for %o', async (params, start) => {
     query.mockReturnValue(params)

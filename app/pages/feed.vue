@@ -176,6 +176,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
 
   const { t } = useTranslate('dashboard')
   const { errorText } = useServerMessage()
@@ -198,12 +199,10 @@
   const workouts = ref<any[]>([])
   const hasMore = ref(true)
 
+  const workoutTypeOptions = useWorkoutTypeOptions()
   const sportOptions = computed(() => [
     { label: t.value('feed_all_sports'), value: 'all' },
-    { label: t.value('navigation_cycling'), value: 'Ride' },
-    { label: t.value('navigation_running'), value: 'Run' },
-    { label: t.value('navigation_swimming'), value: 'Swim' },
-    { label: t.value('navigation_strength'), value: 'WeightTraining' }
+    ...workoutTypeOptions.value
   ])
 
   const intensityOptions = computed(() => [

@@ -5,19 +5,47 @@ import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+/** How far back a night that did not run is made up for. */
+const CATCH_UP_DAYS = 7
+
+/** The ended days after the last closed one, oldest first. Each day starts from the one before. */
+async function getDaysToClose(userId: string, lastEndedDay: Date): Promise<Date[]> {
+  const lastClosed = await prisma.nutrition.findFirst({
+    where: {
+      userId,
+      date: {
+        gte: new Date(lastEndedDay.getTime() - CATCH_UP_DAYS * DAY_MS),
+        lt: lastEndedDay
+      },
+      endingGlycogenPercentage: { not: null }
+    },
+    orderBy: { date: 'desc' },
+    select: { date: true }
+  })
+  if (!lastClosed) return [lastEndedDay]
+
+  const days: Date[] = []
+  for (let t = lastClosed.date.getTime() + DAY_MS; t <= lastEndedDay.getTime(); t += DAY_MS) {
+    days.push(new Date(t))
+  }
+  return days
+}
 
 export const finalizeDailyNutritionTask = task({
   id: 'finalize-daily-nutrition',
-  run: async (payload: { userId: string; date?: string; timezone?: string }) => {
+  run: async (payload: { userId: string; date?: string }) => {
     const { userId, date } = payload
-    const timezone = payload.timezone || (await getUserTimezone(userId))
+    // Read now, like finalizeDay does: with an older one a day could be closed that is still open.
+    const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
     // The nightly run closes the day that has ended; the current local day is still open everywhere.
-    const targetDate = date ? new Date(date) : new Date(today.getTime() - DAY_MS)
+    const days = date
+      ? [new Date(date)]
+      : await getDaysToClose(userId, new Date(today.getTime() - DAY_MS))
 
-    logger.log('Finalizing nutrition', { userId, targetDate: targetDate.toISOString() })
+    logger.log('Finalizing nutrition', { userId, days: days.map((day) => day.toISOString()) })
 
-    await metabolicService.finalizeDay(userId, targetDate)
+    for (const day of days) await metabolicService.finalizeDay(userId, day)
 
     return {
       success: true
@@ -43,8 +71,7 @@ export const finalizeDailyNutritionCron = task({
         nutritionTrackingEnabled: true
       },
       select: {
-        id: true,
-        timezone: true
+        id: true
       }
     })
 
@@ -58,10 +85,7 @@ export const finalizeDailyNutritionCron = task({
       const results = await Promise.all(
         batch.map(async (u) => {
           try {
-            await dispatchTask('finalize-daily-nutrition', {
-              userId: u.id,
-              ...(u.timezone ? { timezone: u.timezone } : {})
-            })
+            await dispatchTask('finalize-daily-nutrition', { userId: u.id })
             return true
           } catch (error) {
             logger.error('Failed to dispatch finalize-daily-nutrition', {

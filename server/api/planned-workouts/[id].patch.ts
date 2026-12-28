@@ -2,7 +2,7 @@ import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import {
-  assertPlannedDuration,
+  assertPlannedChange,
   updatePlannedWorkoutForUser
 } from '../../utils/planned-workout-service'
 
@@ -26,6 +26,16 @@ defineRouteMeta({
             type: 'object',
             properties: {
               date: { type: 'string', format: 'date-time' },
+              startTime: { type: 'string', nullable: true },
+              sourceDate: {
+                type: 'string',
+                description: 'The day the workout is expected to be on. If it is not, answers 409.'
+              },
+              sourceStartTime: {
+                type: 'string',
+                nullable: true,
+                description: 'The start time the workout is expected to have. Else answers 409.'
+              },
               title: { type: 'string' },
               description: { type: 'string' },
               type: { type: 'string' },
@@ -56,7 +66,8 @@ defineRouteMeta({
       },
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout not found' }
+      404: { description: 'Workout not found' },
+      409: { description: 'The workout was rescheduled in the meantime' }
     }
   }
 })
@@ -74,9 +85,9 @@ export default defineEventHandler(async (event) => {
       message: 'Workout ID is required'
     })
   }
-  assertPlannedDuration(body)
 
   try {
+    await assertPlannedChange(userId, workoutId, body)
     return await updatePlannedWorkoutForUser(userId, workoutId, body)
   } catch (error: any) {
     if (error.statusCode) {

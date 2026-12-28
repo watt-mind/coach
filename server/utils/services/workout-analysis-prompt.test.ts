@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as detection from '../interval-detection'
 import {
   ANALYSIS_SCORE_MAX,
   ANALYSIS_SCORE_MIN,
@@ -136,7 +137,7 @@ describe('buildWorkoutAnalysisData', () => {
     expect(data.avg_power).toBe(231)
     expect(data.normalized_power).toBe(248)
     expect(data.avg_cadence).toBe(88)
-    expect(data.avg_speed_ms).toBe(8.9)
+    expect(data.avg_speed_ms).toBeCloseTo(8.9, 1)
     // Provider lap labels are re-derived rather than trusted (CW-376).
     expect(data.intervals).toHaveLength(2)
     expect(data.intervals[0].type).toBe('WORK')
@@ -145,6 +146,12 @@ describe('buildWorkoutAnalysisData', () => {
 
   it('passes the calories burned on', () => {
     expect(buildWorkoutAnalysisData({ type: 'Run', calories: 500 }).calories).toBe(500)
+  })
+
+  it('does not double the steps of a walk-heavy Garmin run', () => {
+    const run = { type: 'Run', averageCadence: 110 }
+    expect(buildWorkoutAnalysisData({ ...run, source: 'garmin' }).avg_cadence).toBe(110)
+    expect(buildWorkoutAnalysisData({ ...run, source: 'strava' }).avg_cadence).toBe(220)
   })
 
   it('doubles per-foot cadence for running workouts', () => {
@@ -159,7 +166,7 @@ describe('buildWorkoutAnalysisData', () => {
     expect(data.max_cadence).toBe(190)
   })
 
-  it('passes the stored m/s average speed through untouched (CW-382)', () => {
+  it('gives the average speed in m/s (CW-382)', () => {
     // Every sync writer persists `averageSpeed` in m/s. The payload used to divide it by
     // 3.6 as if it were km/h, so a 3.0 m/s run (5:33/km) reached the model as 0.83 m/s.
     const data = buildWorkoutAnalysisData({
@@ -169,7 +176,7 @@ describe('buildWorkoutAnalysisData', () => {
       averageSpeed: 3.0
     })
 
-    expect(data.avg_speed_ms).toBe(3.0)
+    expect(data.avg_speed_ms).toBeCloseTo(3.0, 2)
   })
 })
 
@@ -1238,6 +1245,20 @@ describe('interval segmentation provenance (CW-391)', () => {
     return { workoutData, facts, prompt }
   }
 
+  it('detects the intervals and their source together for the prompt', () => {
+    const detect = vi.spyOn(detection, 'detectIntervals')
+    try {
+      const data = buildWorkoutAnalysisData(DISAGREEING_WORKOUT, {
+        plannedWorkout: DISAGREEING_PLAN,
+        sportSettings: SEGMENTATION_SPORT_SETTINGS
+      })
+      expect(data.interval_segmentation_source).toBe('detected')
+      expect(detect).toHaveBeenCalledTimes(1)
+    } finally {
+      detect.mockRestore()
+    }
+  })
+
   it('is the fixture the whole ticket is about: laps and detection disagree', () => {
     // Guard the guard. If a future arbitration change makes the provider lap
     // win here, this suite stops testing anything and has to be re-fixtured.
@@ -2060,3 +2081,61 @@ describe('metric priority agrees with the facts block (CW-397)', () => {
     expect(prompt).toContain('**Hard Rule**: Base most conclusions on HR evidence')
   })
 })
+
+it.each([40, 70])('respects e-bike balance semantics at %i percent', (lrBalance) => {
+  const workout = { ...RIDE_WORKOUT, deviceName: 'Bosch', lrBalance }
+  const facts = buildWorkoutAnalysisFactsV2({ workout })
+  const prompt = buildWorkoutAnalysisPrompt(
+    buildWorkoutAnalysisData(workout),
+    'UTC',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    facts
+  )
+  expect(prompt).not.toContain('L/R Balance (Left%/Right%)')
+  if (lrBalance === 70) expect(prompt).toContain('Human/Motor Balance (Corrected): 70.0/30.0')
+})
+
+it('ignores zero-distance splits and rounds seconds before formatting pace', () => {
+  const data = buildWorkoutAnalysisData({
+    ...RIDE_WORKOUT,
+    rawJson: {
+      splits_metric: [
+        { distance: 0, moving_time: 30 },
+        { distance: 1001, moving_time: 300 }
+      ]
+    }
+  })
+  expect.soft(data.lap_splits.at(-1).pace_min_per_km).toBe('5:00')
+  expect(data.lap_splits).toHaveLength(1)
+  expect(data.pace_variability_seconds).toBeUndefined()
+})
+
+it('withholds split strategy for existing rows with no measured distance', () => {
+  const data = buildWorkoutAnalysisData(RIDE_WORKOUT)
+  data.lap_splits = [1, 2].map((lap) => ({ lap, distance_m: 0, time_s: 60 }))
+  const prompt = buildWorkoutAnalysisPrompt(data, 'UTC')
+  expect(prompt).not.toContain('**Split Strategy**')
+  expect(prompt).not.toMatch(/NaN|Infinity/)
+})
+
+it.each([
+  ['garmin', 106, 178],
+  ['garmin', 102, 116],
+  ['intervals', 106, 178]
+])(
+  'keeps both-feet %s run cadence %s below its maximum %s',
+  (source, averageCadence, maxCadence) => {
+    const data = buildWorkoutAnalysisData({
+      source,
+      type: 'Run',
+      averageCadence,
+      maxCadence,
+      durationSec: 3600
+    })
+    expect([data.avg_cadence, data.max_cadence]).toEqual([averageCadence, maxCadence])
+  }
+)

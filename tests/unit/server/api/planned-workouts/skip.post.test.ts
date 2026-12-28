@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 
 const date = new Date('2026-07-22T00:00:00Z')
 
@@ -28,5 +30,22 @@ describe('POST /api/planned-workouts/:id/skip', () => {
     await handler({ context: { params: { id: 'w1' } } })
 
     expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], expect.any(String))
+  })
+
+  it('refuses a workout with a visible recorded activity (CW-1441)', async () => {
+    const count = vi.fn(async () => 1)
+    vi.mocked(plannedWorkoutRepository.update).mockImplementationOnce((async (
+      _id: string,
+      _userId: string,
+      _data: object,
+      beforeUpdate: any
+    ) => beforeUpdate({}, { workout: { count } })) as any)
+    const handler = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default as any
+
+    await expect(handler({ context: { params: { id: 'w1' } } })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(count).toHaveBeenCalledWith({ where: { plannedWorkoutId: 'w1', isDuplicate: false } })
   })
 })

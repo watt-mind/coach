@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateEnergyTimeline,
-  calculateGlycogenState
+  calculateGlycogenState,
+  hasLoggedNutritionData,
+  simulateEnergyDay
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 import { summariseIntakeConfidence } from '../../../../../server/utils/nutrition/intake-confidence'
 
@@ -256,7 +258,130 @@ describe('water before a ride', () => {
     expect(run(record)[0]!.intakeProvenance).toBe('assumed')
   })
 
-  it('still lets food stand for the meal', () => {
-    expect(meals({ snacks: [drink({ name: 'Bar', carbs: 40, calories: 200 })] })).toEqual([])
+  it('still lets food stand for the meal, but not for the food during the ride', () => {
+    expect(meals({ snacks: [drink({ name: 'Bar', carbs: 40, calories: 200 })] })).toEqual([
+      'Planned INTRA_WORKOUT'
+    ])
+  })
+})
+
+describe('food logged during a long ride (CW-1480)', () => {
+  const window = (type: string, start: string, end: string, targetCarbs: number) => ({
+    type,
+    windowKey: `${type}#1`,
+    startTime: `${DATE}T${start}:00Z`,
+    endTime: `${DATE}T${end}:00Z`,
+    targetCarbs
+  })
+  const fuelingPlan = { windows: [window('INTRA_WORKOUT', '10:00', '15:00', 300)] }
+  const drink = (time: string, carbs: number) => ({
+    name: 'Mix',
+    carbs,
+    calories: carbs * 4,
+    logged_at: `${DATE}T${time}:00Z`
+  })
+  const meals = (snacks: object[], now = PAST_NOW) =>
+    run({ fuelingPlan, snacks }, [], now)
+      .filter((p) => p.eventType === 'meal')
+      .map((p) => [p.time, p.event, p.eventCarbs])
+
+  it.each(['10:15', '12:30', '14:45'])('stands for the plan when logged at %s', (time) => {
+    expect(meals([drink(time, 300)])).toEqual([[time, 'Mix', 300]])
+  })
+
+  it('keeps the rest of the plan for a ride that is still going on', () => {
+    expect(meals([drink('12:30', 100)], new Date(`${DATE}T13:00:00Z`))).toEqual([
+      ['12:30', 'Mix', 100],
+      ['13:00', 'Planned INTRA_WORKOUT', 200]
+    ])
+    expect(meals([drink('12:30', 100)])).toEqual([['12:30', 'Mix', 100]])
+  })
+})
+
+describe('hasLoggedNutritionData', () => {
+  it('does not take water for food', () => {
+    const water = { name: 'Water', entryType: 'HYDRATION', carbs: 0, water_ml: 250 }
+    expect(hasLoggedNutritionData({ snacks: [water] })).toBe(false)
+    expect(hasLoggedNutritionData({ snacks: [{ name: 'Water', fluidMl: 250 }] })).toBe(false)
+    expect(hasLoggedNutritionData({ snacks: [{ ...water, carbs: 30 }] })).toBe(true)
+    expect(hasLoggedNutritionData({ snacks: [water], lunch: [{ name: 'Rice' }] })).toBe(true)
+  })
+})
+
+describe('food around midnight and around a ride (CW-1485)', () => {
+  const names = (points: any[]) => points.flatMap((p) => p.event ?? [])
+
+  it('does not plan food again that was logged before midnight', () => {
+    const window = {
+      type: 'PRE_WORKOUT',
+      startTime: '2026-07-21T23:00:00Z',
+      endTime: `${DATE}T00:30:00Z`,
+      targetCarbs: 60
+    }
+    const now = new Date('2026-07-21T23:45:00Z')
+    const dayBefore = simulateEnergyDay(
+      {
+        date: '2026-07-21',
+        carbsGoal: 300,
+        snacks: [{ name: 'Bread', carbs: 60, logged_at: '2026-07-21T23:30:00Z' }]
+      },
+      [],
+      settings,
+      TIMEZONE,
+      undefined,
+      { now }
+    )
+    const next = simulateEnergyDay(
+      { date: DATE, carbsGoal: 300, fuelingPlan: { windows: [window] } },
+      [],
+      settings,
+      TIMEZONE,
+      undefined,
+      { now, carryOver: dayBefore.carryOver }
+    )
+    expect(names(next.points).filter((name) => name.includes('PRE_WORKOUT'))).toEqual([])
+  })
+
+  it('keeps the food and drink of a ride after a snack before it', () => {
+    const fuelingPlan = {
+      windows: [
+        {
+          type: 'INTRA_WORKOUT',
+          startTime: `${DATE}T09:00:00Z`,
+          endTime: `${DATE}T11:00:00Z`,
+          targetCarbs: 120,
+          targetFluid: 1600
+        }
+      ]
+    }
+    const gel = (time: string, carbs = 30) => ({
+      name: 'Gel',
+      carbs,
+      logged_at: `${DATE}T${time}:00Z`
+    })
+    const during = (snacks: any[]) =>
+      run({ fuelingPlan, snacks }, [], new Date(`${DATE}T09:15:00Z`)).find((p) =>
+        p.event?.includes('INTRA_WORKOUT')
+      )
+    const untouched = during([])!
+    expect(during([gel('08:45')])).toMatchObject({
+      eventCarbs: untouched.eventCarbs,
+      eventFluid: untouched.eventFluid
+    })
+    // All of the carbohydrate at once leaves the drinks
+    const fed = run({ fuelingPlan, snacks: [gel('09:05', 120)] }, [], new Date(`${DATE}T09:15:00Z`))
+    expect(fed.reduce((sum, p) => sum + (p.eventFluid ?? 0), 0)).toBe(1600)
+    // With the drinks taken too, nothing is left to plan
+    const drink = { ...gel('09:10', 0), name: 'Water', water_ml: 1600 }
+    expect(during([gel('09:05', 120), drink])).toBeUndefined()
+  })
+
+  it('takes a goal of zero as zero', () => {
+    const points = run(
+      { carbsGoal: 0, fuelingPlan: { windows: [] } },
+      [],
+      new Date(`${DATE}T05:00:00Z`)
+    )
+    expect(names(points)).toEqual([])
   })
 })

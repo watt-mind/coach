@@ -3,13 +3,16 @@ import {
   classifyChatSkills,
   composeSkillInstructions,
   expandSkillSelectionForRequest,
+  getChatSkillManifests,
   getContinuationSkillSelection,
   getFalseMissingReplySkillSelection,
   getPendingApprovalSkillSelection,
   getRetryContinuationSkillSelection,
+  getSkillIdsForToolNames,
   resolveApprovalToolNamesForSelection,
   selectToolsForSkills
 } from './skills'
+import { isMutatingChatTool } from './turns'
 
 const generateObjectMock = vi.fn()
 const llmUsageCreateMock = vi.fn().mockResolvedValue(null)
@@ -681,5 +684,77 @@ describe('composeSkillInstructions', () => {
       'If the user changes the portion size, scale the retrieved calories and macros proportionally'
     )
     expect(nutritionInstructions).toContain('rather than falling back to a generic estimate')
+  })
+})
+
+describe('tools the instructions name (CW-1411)', () => {
+  const manifests = getChatSkillManifests()
+
+  it('offers accept_recommendation, also to run it once it is approved', () => {
+    expect(manifests.recommendations.toolNames).toContain('accept_recommendation')
+    expect(getSkillIdsForToolNames(['accept_recommendation'])).toEqual(['recommendations'])
+    expect(isMutatingChatTool('accept_recommendation')).toBe(true)
+  })
+
+  it('creates a workout with named steps in one call', () => {
+    expect(manifests.planning_write.instructionFragment).toContain(
+      'call create_planned_workout once, with exactly those steps in structured_workout'
+    )
+  })
+})
+
+describe('routing guards and ordinary words (CW-1454)', () => {
+  const failed = {
+    role: 'assistant',
+    content: 'I hit a response issue while processing that. Please retry your last message.',
+    metadata: { skillSelection: { skillIds: ['planning_write'], useTools: true } }
+  }
+  const user = (content: string) => ({ role: 'user', content })
+
+  it('ignores a draft that a later reply cancelled', () => {
+    const draft = {
+      role: 'assistant',
+      content: 'Shall I move it?',
+      metadata: { pendingApprovals: [{ toolCallId: 'c', toolName: 'reschedule_planned_workout' }] }
+    }
+
+    expect(
+      getPendingApprovalSkillSelection([
+        draft,
+        user('Leave it where it is'),
+        { role: 'assistant', content: 'Fine.' },
+        user('Yes, log 500 ml milk for breakfast')
+      ])
+    ).toBeNull()
+  })
+
+  it.each([
+    'I had oats again, log 80 g for breakfast',
+    'Megint zabkását ettem, írd be a reggelihez 80 grammot'
+  ])('does not take "%s" for a retry', (text) => {
+    expect(getRetryContinuationSkillSelection([failed, user(text)])).toBeNull()
+  })
+
+  it('does not retry a failure that a later answer followed', () => {
+    const messages = [failed, user('Hi'), { role: 'assistant', content: 'Hi!' }, user('try again')]
+
+    expect(getRetryContinuationSkillSelection(messages)).toBeNull()
+  })
+
+  it.each([
+    'again please',
+    'That did not work at all, can you please try again?',
+    'Kérlek próbáld meg újra'
+  ])('retries on "%s"', (text) => {
+    expect(getRetryContinuationSkillSelection([failed, user(text)])).not.toBeNull()
+  })
+
+  it('keeps the request of a message that asks for no reply', () => {
+    const messages = [
+      { role: 'assistant', content: 'Hi!' },
+      user('Log 80 g of oats for breakfast, no reply needed')
+    ]
+
+    expect(getFalseMissingReplySkillSelection(messages)).toBeNull()
   })
 })

@@ -1,8 +1,10 @@
+import type { Report } from '@prisma/client'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { prisma } from '../../utils/db'
 import {
+  getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDaysAgoUTC,
   getStartOfLocalDateUTC,
@@ -10,7 +12,13 @@ import {
   getUserTimezone,
   isValidCalendarDate
 } from '../../utils/date'
+import { hasReportData, hasTemplateData } from '../../utils/report-data'
+import { withCurrentDefinition } from '../../utils/report-template'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
+import {
+  createReportWithinAllowance,
+  findRequestedReport
+} from '../../utils/quotas/report-allowance'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
 defineRouteMeta({
@@ -38,6 +46,12 @@ defineRouteMeta({
               config: {
                 type: 'object',
                 description: 'Optional custom configuration for CUSTOM report type'
+              },
+              requestId: {
+                type: 'string',
+                format: 'uuid',
+                description:
+                  'Optional ID of this request. Reuse it when sending the same request again after an error: the report is then created only once.'
               }
             }
           }
@@ -68,6 +82,45 @@ defineRouteMeta({
   }
 })
 
+/** Queues the job of a report. A report has one job, so calling it again adds none. */
+async function startReportJob(
+  userId: string,
+  report: Pick<Report, 'id' | 'type' | 'templateId'>,
+  timezone: string,
+  config: any
+) {
+  const { id: reportId, type, templateId } = report
+  const task = templateId
+    ? 'generate-report'
+    : type === 'CUSTOM'
+      ? 'generate-custom-report'
+      : type === 'LAST_3_NUTRITION'
+        ? 'analyze-last-3-nutrition'
+        : type === 'LAST_7_NUTRITION'
+          ? 'analyze-last-7-nutrition'
+          : 'generate-weekly-report'
+  const handle = await dispatchTask(
+    task,
+    {
+      userId,
+      reportId,
+      timezone,
+      ...(templateId ? { templateId } : type === 'CUSTOM' ? { config } : {})
+    },
+    {
+      idempotencyKey: `report:${reportId}`,
+      concurrencyKey: userId,
+      tags: [
+        `user:${userId}`,
+        `report:${reportId}`,
+        ...(templateId ? [`template:${templateId}`] : [])
+      ]
+    }
+  )
+  await publishTaskRunStartedEvent(userId, task, handle)
+  return handle
+}
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -84,6 +137,31 @@ export default defineEventHandler(async (event) => {
   const reportType = body.type || 'WEEKLY_ANALYSIS'
   const customConfig = body.config // Custom configuration from the form
   const templateId = body.templateId // Direct template reference
+
+  const parsedRequestId = z.uuid().nullish().safeParse(body.requestId)
+  if (!parsedRequestId.success) {
+    throw createError({ statusCode: 400, message: 'Invalid request ID' })
+  }
+  const requestId = parsedRequestId.data
+  const answerRepeated = async (report: Report) => {
+    // The first request may have stopped between saving the report and queueing its job.
+    if (report.status === 'PENDING') {
+      const stored = report.analysisJson as { _customConfig?: any; timezone?: string } | null
+      const timezone = stored?.timezone ?? (await getUserTimezone(userId))
+      await startReportJob(userId, report, timezone, stored?._customConfig ?? null)
+    }
+    return {
+      success: true,
+      reportId: report.id,
+      reportType: report.type,
+      message: 'Report generation already started'
+    }
+  }
+  if (requestId) {
+    // Before the quota check: the first request may have used the last unit.
+    const { report: earlier } = await findRequestedReport(userId, requestId)
+    if (earlier) return await answerRepeated(earlier)
+  }
 
   // Mapping of legacy types to new template IDs
   const LEGACY_TEMPLATE_MAP: Record<string, string> = {
@@ -109,14 +187,28 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  let template = null
+  if (resolvedTemplateId) {
+    template = await prisma.reportTemplate.findFirst({
+      where: {
+        id: resolvedTemplateId,
+        OR: [{ isSystem: true }, { userId }]
+      },
+      select: { id: true, isSystem: true, inputConfig: true, outputConfig: true }
+    })
+    if (!template) {
+      throw createError({
+        statusCode: 404,
+        message: 'Report template not found'
+      })
+    }
+  }
+
   // A custom report without a template logs its usage under its own operation.
   const isCustomReport = !resolvedTemplateId && reportType === 'CUSTOM'
-  await assertQuotaAllowed(
-    userId,
-    isCustomReport ? 'custom_report_generation' : 'unified_report_generation',
-    'Report quota exceeded. Please wait or upgrade your plan.',
-    event
-  )
+  const quotaOperation = isCustomReport ? 'custom_report_generation' : 'unified_report_generation'
+  const quotaMessage = 'Report quota exceeded. Please wait or upgrade your plan.'
+  await assertQuotaAllowed(userId, quotaOperation, quotaMessage, event)
 
   // If it's a CUSTOM report without a templateId, we still use the legacy custom flow for now
   // OR we can create a system template for CUSTOM if it doesn't exist.
@@ -125,7 +217,8 @@ export default defineEventHandler(async (event) => {
   // Determine date range based on report type or custom config
   const timezone = await getUserTimezone(userId)
   let dateRangeStart: Date
-  let dateRangeEnd = new Date()
+  // Whole days: a workout logged without a time counts as noon, which may still be ahead.
+  let dateRangeEnd = getEndOfDayUTC(timezone)
   let reportConfig: any = null
 
   if (reportType === 'CUSTOM' && customConfig) {
@@ -159,6 +252,29 @@ export default defineEventHandler(async (event) => {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   }
 
+  // Without any records there is nothing to write about, so the athlete is told now instead of
+  // finding a failed report later.
+  const hasData = template
+    ? await hasTemplateData(
+        userId,
+        timezone,
+        withCurrentDefinition(template).inputConfig,
+        dateRangeEnd
+      )
+    : await hasReportData(userId, timezone, {
+        ...(isCustomReport
+          ? reportConfig
+          : { dataType: reportType.endsWith('_NUTRITION') ? 'nutrition' : 'workouts' }),
+        dateRangeStart,
+        dateRangeEnd
+      })
+  if (!hasData) {
+    throw createError({
+      statusCode: 400,
+      message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+    })
+  }
+
   // Create report record
   const reportData: any = {
     userId,
@@ -170,95 +286,19 @@ export default defineEventHandler(async (event) => {
   }
 
   if (reportConfig) {
-    reportData.analysisJson = { _customConfig: reportConfig }
+    reportData.analysisJson = { _customConfig: reportConfig, timezone }
   }
 
-  const report = await prisma.report.create({
-    data: reportData
-  })
+  const report = await createReportWithinAllowance(
+    reportData,
+    quotaOperation,
+    (options) => assertQuotaAllowed(userId, quotaOperation, quotaMessage, event, options),
+    requestId
+  )
+  if (report.repeated) return await answerRepeated(report)
 
   try {
-    // Trigger background job
-    let handle
-
-    if (resolvedTemplateId) {
-      // USE UNIFIED TRIGGER
-      handle = await dispatchTask(
-        'generate-report',
-        {
-          userId,
-          reportId: report.id,
-          templateId: resolvedTemplateId
-        },
-        {
-          concurrencyKey: userId,
-          tags: [`user:${userId}`, `template:${resolvedTemplateId}`]
-        }
-      )
-    } else if (isCustomReport) {
-      // Legacy Custom flow (to be refactored later if needed)
-      handle = await dispatchTask(
-        'generate-custom-report',
-        {
-          userId,
-          reportId: report.id,
-          config: reportConfig
-        },
-        {
-          concurrencyKey: userId,
-          tags: [`user:${userId}`]
-        }
-      )
-    } else if (reportType === 'LAST_3_NUTRITION') {
-      handle = await dispatchTask(
-        'analyze-last-3-nutrition',
-        {
-          userId,
-          reportId: report.id
-        },
-        {
-          concurrencyKey: userId,
-          tags: [`user:${userId}`]
-        }
-      )
-    } else if (reportType === 'LAST_7_NUTRITION') {
-      handle = await dispatchTask(
-        'analyze-last-7-nutrition',
-        {
-          userId,
-          reportId: report.id
-        },
-        {
-          concurrencyKey: userId,
-          tags: [`user:${userId}`]
-        }
-      )
-    } else {
-      // Fallback to weekly analysis
-      handle = await dispatchTask(
-        'generate-weekly-report',
-        {
-          userId,
-          reportId: report.id
-        },
-        {
-          concurrencyKey: userId,
-          tags: [`user:${userId}`]
-        }
-      )
-    }
-
-    const triggeredTaskIdentifier = resolvedTemplateId
-      ? 'generate-report'
-      : reportType === 'CUSTOM'
-        ? 'generate-custom-report'
-        : reportType === 'LAST_3_NUTRITION'
-          ? 'analyze-last-3-nutrition'
-          : reportType === 'LAST_7_NUTRITION'
-            ? 'analyze-last-7-nutrition'
-            : 'generate-weekly-report'
-
-    await publishTaskRunStartedEvent(userId, triggeredTaskIdentifier, handle)
+    const handle = await startReportJob(userId, report, timezone, reportConfig)
 
     return {
       success: true,

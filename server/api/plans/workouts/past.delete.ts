@@ -1,10 +1,12 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 import { removePublishedEventsNow } from '../../../utils/published-event-removal'
+import { NOT_TEMPLATE_WHERE } from '../../../utils/planned-sessions'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -38,8 +40,7 @@ export default defineEventHandler(async (event) => {
       lt: today
     },
     managedBy: 'COACH_WATTS',
-    // Saved plan templates store their workouts with placeholder dates in January 1970
-    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
+    ...NOT_TEMPLATE_WHERE,
     completed: false,
     completedWorkouts: {
       none: { isDuplicate: false }
@@ -70,6 +71,11 @@ export default defineEventHandler(async (event) => {
       where: { ...where, id: { in: idsToDelete } }
     })
     localDeleteCount = localDeleteResult.count
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
   }
 
   return {

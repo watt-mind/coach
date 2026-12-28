@@ -6,14 +6,48 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import fs from 'fs/promises'
 import path from 'path'
+import { constants } from 'node:buffer'
+import { randomUUID } from 'node:crypto'
 import zlib from 'zlib'
+import { createWriteStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { UserUniverseCollector } from '../../server/utils/data-management/collector'
 import { UserUniverseImporter } from '../../server/utils/data-management/importer'
+import { createJsonStreamFromSections } from '../../server/utils/json-stream'
 import transferCommand from './data-transfer'
 
 const dataCommand = new Command('data').description('Export and import user data universes')
 
 dataCommand.addCommand(transferCommand)
+
+/**
+ * The file gets its name once it is complete. Two exports can write the same file at once, so each
+ * has its own until then.
+ */
+async function saveComplete(outputPath: string, write: (partPath: string) => Promise<void>) {
+  const partPath = `${outputPath}.${randomUUID()}.part`
+  try {
+    await write(partPath)
+    await fs.rename(partPath, outputPath)
+  } catch (error) {
+    await fs.rm(partPath, { force: true })
+    throw error
+  }
+}
+
+/** Explains the errors of Node.js for an archive that does not fit into one string or buffer. */
+function describeError(error: any): string {
+  const isTooLarge =
+    ['ERR_STRING_TOO_LONG', 'ERR_FS_FILE_TOO_LARGE', 'ERR_BUFFER_TOO_LARGE'].includes(error.code) ||
+    /invalid string length/i.test(error.message)
+  if (!isTooLarge) return error.message
+  const limit = Math.floor(constants.MAX_STRING_LENGTH / 1024 / 1024)
+  return (
+    `The export is too large to be read. Uncompressed, it can have up to about ${limit} MB. ` +
+    'Nothing was changed. To copy a larger account between databases, use "cw:cli users data transfer".'
+  )
+}
 
 async function getPrisma(isProd: boolean) {
   const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
@@ -37,6 +71,8 @@ async function getPrisma(isProd: boolean) {
   const pool = new pg.Pool({ connectionString })
   const adapter = new PrismaPg(pool)
   const prisma = new PrismaClient({ adapter })
+  // Recordings are read through the shared client, which would use DATABASE_URL.
+  globalThis.prismaGlobalV2 = prisma
 
   return { prisma, pool }
 }
@@ -67,35 +103,34 @@ dataCommand
       console.log(chalk.yellow(`Collecting data universe... this may take a moment.`))
 
       const collector = new UserUniverseCollector(prisma, user.id)
-      const bundle: Record<string, any> = await collector.bundle()
 
-      const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
+      const outputDir = options.output
+        ? path.dirname(path.resolve(options.output))
+        : path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })
 
       const filename = options.output
         ? path.basename(options.output)
         : `${user.email.replace(/[@.]/g, '_')}_${new Date().toISOString().split('T')[0]}.json`
-      const outputPath = options.output
-        ? path.resolve(options.output)
-        : path.join(outputDir, filename)
+      const outputPath = path.join(outputDir, filename)
 
-      // Handle binary data (FitFiles) serialization
-      const content = JSON.stringify(bundle, null, 2)
-      if (outputPath.endsWith('.gz')) {
-        console.log(chalk.yellow(`Compressing GZIP file...`))
-        const compressed = zlib.gzipSync(content)
-        await fs.writeFile(outputPath, compressed)
-      } else {
-        await fs.writeFile(outputPath, content)
-      }
+      // A big account does not fit into one string.
+      await saveComplete(outputPath, (partPath) =>
+        pipeline([
+          Readable.from(createJsonStreamFromSections(collector.exportSections())),
+          ...(outputPath.endsWith('.gz') ? [zlib.createGzip()] : []),
+          createWriteStream(partPath, { flags: 'wx' })
+        ])
+      )
 
+      const where = { userId: user.id }
       console.log(chalk.green(`\n✅ Export successful!`))
       console.log(chalk.white(`Package saved to: `) + chalk.cyan(outputPath))
       console.log(chalk.white(`Records gathered: `))
-      console.log(`- Workouts: ${bundle.activities.workouts.length}`)
-      console.log(`- Planned: ${bundle.activities.plannedWorkouts.length}`)
-      console.log(`- Wellness: ${bundle.health.wellness.length}`)
-      console.log(chalk.white(`- Chat Rooms: ${bundle.ai.rooms.length}`))
+      console.log(`- Workouts: ${await prisma.workout.count({ where })}`)
+      console.log(`- Planned: ${await prisma.plannedWorkout.count({ where })}`)
+      console.log(`- Wellness: ${await prisma.wellness.count({ where })}`)
+      console.log(`- Chat Rooms: ${await prisma.chatParticipant.count({ where })}`)
     } catch (e: any) {
       console.error(chalk.red('Error exporting data:'), e.message)
       process.exit(1)
@@ -127,8 +162,9 @@ dataCommand
       const url = `${host.replace(/\/$/, '')}/api/profile/export`
 
       const response = await fetch(url, {
+        redirect: 'error',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          'X-API-Key': apiKey,
           Accept: 'application/json'
         }
       })
@@ -142,7 +178,9 @@ dataCommand
       const bundle = await response.json()
       console.log(chalk.green(`\n✅ Data received for: ${bundle.profile.email}`))
 
-      const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
+      const outputDir = options.output
+        ? path.dirname(path.resolve(options.output))
+        : path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })
 
       const filename = options.output
@@ -152,14 +190,13 @@ dataCommand
         ? path.resolve(options.output)
         : path.join(outputDir, filename)
 
-      const content = JSON.stringify(bundle, null, 2)
+      // Without indentation, which makes recordings and files several times larger.
+      const content = JSON.stringify(bundle)
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
-        const compressed = zlib.gzipSync(content)
-        await fs.writeFile(outputPath, compressed)
-      } else {
-        await fs.writeFile(outputPath, content)
       }
+      const data = outputPath.endsWith('.gz') ? zlib.gzipSync(content) : content
+      await saveComplete(outputPath, (partPath) => fs.writeFile(partPath, data, { flag: 'wx' }))
 
       console.log(chalk.green(`\n✅ Export successful!`))
       console.log(chalk.white(`Package saved to: `) + chalk.cyan(outputPath))
@@ -168,7 +205,7 @@ dataCommand
           chalk.white(`cw:cli users data import ${outputPath} --clear`)
       )
     } catch (e: any) {
-      console.error(chalk.red('Error pulling from API:'), e.message)
+      console.error(chalk.red('Error pulling from API:'), describeError(e))
       process.exit(1)
     }
   })
@@ -178,7 +215,7 @@ dataCommand
   .command('import')
   .description('Import a user universe from a file into local database')
   .argument('<path>', 'Path to the export JSON file')
-  .option('--clear', 'Delete existing local user with this email before import')
+  .option('--clear', 'Replace the data of the existing local user with this email')
   .option('--email <email>', 'Override user email during import')
   .action(async (importPath, options) => {
     // Import always targets local DB for safety in this tool
@@ -200,15 +237,6 @@ dataCommand
 
       const bundle = JSON.parse(content)
 
-      // Revive Buffers in FitFiles
-      if (bundle.activities?.fitFiles) {
-        bundle.activities.fitFiles.forEach((f: any) => {
-          if (f.fileData && f.fileData.type === 'Buffer') {
-            f.fileData = Buffer.from(f.fileData.data)
-          }
-        })
-      }
-
       console.log(chalk.cyan(`Found data for: ${bundle.profile.email}`))
       console.log(chalk.yellow(`Injecting data universe into local database...`))
 
@@ -220,10 +248,10 @@ dataCommand
 
       console.log(chalk.green(`\n✅ Import successful!`))
       console.log(chalk.white(`User created/updated: `) + chalk.cyan(user.email))
-      console.log(chalk.white(`ID preserved: `) + chalk.cyan(user.id))
+      console.log(chalk.white(`User ID: `) + chalk.cyan(user.id))
       console.log(chalk.yellow(`\nYou can now log in locally as this user.`))
     } catch (e: any) {
-      console.error(chalk.red('\n❌ Import failed:'), e.message)
+      console.error(chalk.red('\n❌ Import failed:'), describeError(e))
       if (e.message.includes('already exists')) {
         console.log(chalk.yellow('Hint: Use the --clear flag to replace the existing user.'))
       }

@@ -2,6 +2,10 @@ import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { getUserTimezone, getUserLocalDate, parseDateTimeInTimezone } from '../../utils/date'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
+import {
+  dietaryConstraintValues,
+  namesExcludedFood
+} from '../../utils/nutrition/dietary-constraints'
 import { getProfileForItem, getAbsorbedInInterval } from '../../utils/nutrition-domain/absorption'
 
 export default defineEventHandler(async (event) => {
@@ -50,11 +54,15 @@ export default defineEventHandler(async (event) => {
     const mealRecCandidate = (latestRec?.analysisJson as any)?.meal_recommendation
     const nextWindowType = context.nextFuelingWindow?.type as string | undefined
     const recWindowType = mealRecCandidate?.windowType as string | undefined
-    const recommendationText = `${mealRecCandidate?.timing || ''} ${mealRecCandidate?.reasoningText || ''}`
+    const recommendationText = `${mealRecCandidate?.timing || ''} ${mealRecCandidate?.reasoning || ''}`
     const looksLikePreWorkout = /before\s+your\s+(ride|workout)|pre-?workout|head out/i.test(
       recommendationText
     )
-    const windowMismatch = !!(recWindowType && nextWindowType && recWindowType !== nextWindowType)
+    const nextWindowKey = (context.nextFuelingWindow as any)?.windowKey
+    const recWindowKey = mealRecCandidate?.windowKey
+    const windowMismatch =
+      !!(recWindowType && nextWindowType && recWindowType !== nextWindowType) ||
+      !!(recWindowKey && nextWindowKey && recWindowKey !== nextWindowKey)
     const staleMealRec =
       // No remaining workout-linked window to fuel, but recommendation is still pre-workout.
       (!nextWindowType && looksLikePreWorkout) ||
@@ -63,8 +71,27 @@ export default defineEventHandler(async (event) => {
         looksLikePreWorkout) ||
       // If model provided explicit window binding, enforce it.
       windowMismatch ||
+      // It was made for the windows of today, whose keys the day before and after use as well.
+      Boolean(context.nextFuelingWindow?.planDate) ||
       context.dailyCarbStatus?.reached === true
-    const mealRec = staleMealRec ? null : mealRecCandidate
+    // The athlete may have excluded the food after it was recommended
+    const isExcluded = async () =>
+      namesExcludedFood(
+        [mealRecCandidate.item, mealRecCandidate.reasoning],
+        dietaryConstraintValues(
+          await prisma.userNutritionSettings.findUnique({
+            where: { userId },
+            select: {
+              dietaryProfile: true,
+              foodAllergies: true,
+              foodIntolerances: true,
+              lifestyleExclusions: true
+            }
+          })
+        )
+      )
+    const mealRec =
+      staleMealRec || !mealRecCandidate || (await isExcluded()) ? null : mealRecCandidate
 
     const allLoggedItems: any[] = []
     const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const

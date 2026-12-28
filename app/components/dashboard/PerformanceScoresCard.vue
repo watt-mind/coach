@@ -62,7 +62,11 @@
               </span>
               <span class="flex shrink-0 items-center gap-2">
                 <TrendIndicator
-                  v-if="settings.showTrends && getHistory(key as string).length > 1"
+                  v-if="
+                    settings.showTrends &&
+                    getCurrentValue(key as string) != null &&
+                    getHistory(key as string).length > 1
+                  "
                   :current="getCurrentValue(key as string) ?? 0"
                   :previous="getHistory(key as string)"
                   :type="key === 'atl' ? 'lower-is-better' : 'higher-is-better'"
@@ -122,6 +126,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { calendarDaysBetween } from '#shared/event-dates'
 
   const { t } = useTranslate('dashboard')
   const integrationStore = useIntegrationStore()
@@ -132,7 +137,8 @@
       userStore.user?.nutritionTrackingEnabled !== false
   )
   const { getScoreColor: getScoreBadgeColor } = useScoreColor()
-  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDate } = useFormat()
+  const { dayKey, timezone } = useAthleteDay()
 
   const isOnboarded = computed(() => {
     // 1. Check if Intervals is connected (current behavior)
@@ -151,6 +157,11 @@
 
     return false
   })
+
+  const props = defineProps<{
+    pmcData?: any
+    pmcLoading?: boolean
+  }>()
 
   const emit = defineEmits(['open-score-modal', 'open-training-load'])
 
@@ -210,10 +221,15 @@
     return Boolean(visible.ctl || visible.atl || visible.tsb || visible.avgTss)
   })
 
+  // The shared data covers eight days, which would change the seven-day average.
+  const hasProvidedPmc = computed(
+    () => props.pmcData !== undefined && !settings.value.visibleScores?.avgTss
+  )
+
   // Fetch PMC data for CTL/ATL/TSB/avgTSS only when at least one PMC score is visible
   const {
-    data: pmcData,
-    pending: loadingPMC,
+    data: fetchedPmcData,
+    pending: fetchedLoadingPMC,
     refresh: refreshPmc
   } = (useFetch as any)('/api/performance/pmc', {
     lazy: true,
@@ -226,6 +242,11 @@
     watch: false
   })
 
+  const pmcData = computed(() => (hasProvidedPmc.value ? props.pmcData : fetchedPmcData.value))
+  const loadingPMC = computed(() =>
+    hasProvidedPmc.value ? Boolean(props.pmcLoading) : fetchedLoadingPMC.value
+  )
+
   watch(
     isOnboarded,
     (onboarded) => {
@@ -237,9 +258,9 @@
   )
 
   watch(
-    [isOnboarded, needsPmc, trainingLoadDisplayMode],
+    [isOnboarded, needsPmc, trainingLoadDisplayMode, hasProvidedPmc],
     ([onboarded, shouldFetchPmc]) => {
-      if (onboarded && shouldFetchPmc) {
+      if (!hasProvidedPmc.value && onboarded && shouldFetchPmc) {
         void refreshPmc()
       }
     },
@@ -251,7 +272,11 @@
   onTaskFailed('generate-athlete-profile', () => refreshScores())
 
   defineExpose({
-    refresh: () => Promise.all([refreshScores(), needsPmc.value ? refreshPmc() : Promise.resolve()])
+    refresh: () =>
+      Promise.all([
+        refreshScores(),
+        !hasProvidedPmc.value && needsPmc.value ? refreshPmc() : Promise.resolve()
+      ])
   })
 
   const pmcSummary = computed(() => pmcData.value?.summary || null)
@@ -342,19 +367,13 @@
   // Helper to format score date
   function formatScoreDate(date: string | Date): string {
     const scoreDate = new Date(date)
-    const today = getUserLocalDate()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
+    // Calendar days: the time of the update does not make it a day younger
+    const diffDays = calendarDaysBetween(formatUserDate(scoreDate, timezone.value), dayKey.value)
 
-    const dStr = formatDate(scoreDate, 'yyyy-MM-dd')
-    const tStr = formatDateUTC(today, 'yyyy-MM-dd')
-    const yStr = formatDateUTC(yesterday, 'yyyy-MM-dd')
-
-    if (dStr === tStr) return t.value('navigation_search_nutrition_today').toLowerCase()
-    if (dStr === yStr) return t.value('navigation_search_nutrition_yesterday').toLowerCase()
-
-    const diffDays = Math.floor((today.getTime() - scoreDate.getTime()) / (1000 * 60 * 60 * 24))
-    if (diffDays > 1 && diffDays < 7) return `${diffDays} days ago`
+    if (diffDays === 0) return t.value('navigation_search_nutrition_today').toLowerCase()
+    if (diffDays === 1) return t.value('navigation_search_nutrition_yesterday').toLowerCase()
+    if (diffDays > 1 && diffDays < 7)
+      return t.value('athlete_profile_days_ago', { count: diffDays })
     return formatDate(scoreDate, 'MMM d')
   }
 
@@ -370,7 +389,7 @@
   function formatScoreValue(key: string) {
     const digits = ['ctl', 'tsb'].includes(key) ? 1 : 0
     const value = getCurrentValue(key)
-    return value == null ? 'N/A' : formatNumber(value, digits)
+    return formatNumber(value, digits)
   }
 
   // Get history for a key
@@ -378,7 +397,12 @@
     if (key === 'ctl') return pmcHistory.value.slice(0, -1).map((h: any) => h.ctl)
     if (key === 'atl') return pmcHistory.value.slice(0, -1).map((h: any) => h.atl)
     if (key === 'tsb') return pmcHistory.value.slice(0, -1).map((h: any) => h.tsb)
-    if (key === 'avgTss') return pmcHistory.value.slice(0, -1).map((h: any) => h.tss)
+    // The value shown is per workout, so each earlier workout counts once here too.
+    if (key === 'avgTss') {
+      return pmcHistory.value
+        .slice(0, -1)
+        .flatMap((h: any) => Array(h.workoutCount ?? 0).fill(h.tss / h.workoutCount))
+    }
 
     return scoresHistory.value
       .slice(0, -1)

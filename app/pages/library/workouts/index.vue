@@ -232,6 +232,30 @@
               </div>
             </div>
 
+            <UAlert
+              v-if="loadError"
+              color="error"
+              variant="soft"
+              icon="i-ph-warning-circle-bold"
+              :title="tl('workouts_load_failed')"
+            >
+              <template #actions>
+                <UButton
+                  color="error"
+                  variant="soft"
+                  size="xs"
+                  icon="i-ph-arrows-clockwise-bold"
+                  @click="
+                    () => {
+                      void refresh()
+                    }
+                  "
+                >
+                  {{ tl('workouts_retry') }}
+                </UButton>
+              </template>
+            </UAlert>
+
             <div
               v-if="loading && !templateItems.length"
               class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
@@ -245,6 +269,9 @@
                 </div>
               </UCard>
             </div>
+
+            <!-- A failed load is not an empty library. -->
+            <template v-else-if="loadError && !templateItems.length" />
 
             <UiEmptyState
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
@@ -272,7 +299,7 @@
               class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
               <UCard
-                v-for="template in filteredTemplates"
+                v-for="template in visibleTemplates"
                 :key="template.id"
                 data-mouse-shortcut
                 class="group cursor-pointer transition-colors hover:ring-accented"
@@ -440,12 +467,12 @@
             </div>
 
             <div v-else class="space-y-6">
-              <section v-for="group in templateGroups" :key="group.key" class="space-y-3">
+              <section v-for="group in visibleGroups" :key="group.key" class="space-y-3">
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <h2 class="text-lg font-semibold text-highlighted">{{ group.label }}</h2>
                     <p class="text-xs text-muted">
-                      {{ tl('workouts_items', { count: group.items.length }) }}
+                      {{ tl('workouts_items', { count: group.total }) }}
                     </p>
                   </div>
                 </div>
@@ -562,6 +589,13 @@
                 </div>
               </section>
             </div>
+            <UPagination
+              v-if="templateCount > pageSize"
+              v-model:page="templatePage"
+              :total="templateCount"
+              :items-per-page="pageSize"
+              class="mt-4 flex justify-center"
+            />
           </div>
         </div>
       </div>
@@ -807,7 +841,13 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    matchesTemplateDuration,
+    matchesTemplateSearch,
+    matchesTemplateType
+  } from '~/utils/template-steps'
   import { useTranslate } from '@tolgee/vue'
+  import { currentDateLocale } from '~/utils/date-locale'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutTemplateEditor from '~/components/workouts/WorkoutTemplateEditor.vue'
@@ -829,7 +869,8 @@
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
   const {
-    data: templates,
+    data: loadedTemplates,
+    error: loadError,
     refresh,
     status
   } = (await useAsyncData<any>(
@@ -844,6 +885,7 @@
       watch: [librarySource]
     }
   )) as any
+  const templates = useLastLoaded<any>(loadedTemplates, () => librarySource.value)
   const loading = computed(() => status.value === 'pending')
   const searchQuery = ref('')
   const selectedType = ref('all')
@@ -852,6 +894,7 @@
   const toast = useToast()
   const { formatDuration } = useFormat()
   const { t } = useTranslate('common')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tl } = useTranslate('library')
   useHead(computed(() => ({ title: tl.value('workouts_title') })))
   const coachingStore = useCoachingStore()
@@ -861,6 +904,7 @@
   const sessionTemplate = ref<any>(null)
   const useSessionDate = ref('')
   const schedulingSession = ref(false)
+  const createWorkout = createRepeatable()
   // The calendar written to is the signed-in one, which is the athlete's while acting as them.
   const useSessionDescription = computed(() => {
     const name = sessionTemplate.value?.title || ''
@@ -884,21 +928,25 @@
 
     schedulingSession.value = true
     try {
-      await $fetch<any, string & {}>('/api/planned-workouts', {
-        method: 'POST',
-        body: {
-          date: useSessionDate.value,
-          title: template.title,
-          description: template.description,
-          type: template.type,
-          category: template.category,
-          durationSec: template.durationSec,
-          tss: template.tss,
-          workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout,
-          libraryTemplateId: template.id
-        }
-      })
+      const date = useSessionDate.value
+      await createWorkout(`${template.id}:${date}`, (creationId) =>
+        $fetch<any, string & {}>('/api/planned-workouts', {
+          method: 'POST',
+          body: {
+            creationId,
+            date,
+            title: template.title,
+            description: template.description,
+            type: template.type,
+            category: template.category,
+            durationSec: template.durationSec,
+            tss: template.tss,
+            workIntensity: template.workIntensity,
+            structuredWorkout: template.structuredWorkout,
+            libraryTemplateId: template.id
+          }
+        })
+      )
       void refresh()
       isUseSessionModalOpen.value = false
       toast.add({ title: t.value('library_use_session_done'), color: 'success' })
@@ -997,32 +1045,32 @@
     }
 
     if (selectedType.value !== 'all') {
-      result = result.filter((t) => t.type === selectedType.value)
+      result = result.filter((t) => matchesTemplateType(t.type, selectedType.value))
     }
 
     if (selectedDuration.value !== 'all') {
-      result = result.filter((t) => {
-        const mins = (t.durationSec || 0) / 60
-        if (selectedDuration.value === 'short') return mins < 30
-        if (selectedDuration.value === 'medium') return mins >= 30 && mins <= 60
-        if (selectedDuration.value === 'long') return mins > 60
-        return true
-      })
+      result = result.filter((t) => matchesTemplateDuration(t.durationSec, selectedDuration.value))
     }
 
     const query = searchQuery.value.trim().toLowerCase()
     if (query) {
-      result = result.filter(
-        (t) =>
-          t.title.toLowerCase().includes(query) ||
-          t.category?.toLowerCase().includes(query) ||
-          t.type.toLowerCase().includes(query)
-      )
+      result = result.filter((template) => {
+        const sport = workoutTypes.value.find((option) =>
+          matchesTemplateType(template.type, option.value)
+        )
+        return matchesTemplateSearch(
+          template,
+          query,
+          sport?.label ?? '',
+          activityTypeLabel(template.type)
+        )
+      })
     }
 
+    const language = currentDateLocale().code
     return [...result].sort((a, b) => {
       if (sortBy.value === 'title') {
-        return (a.title || '').localeCompare(b.title || '')
+        return (a.title || '').localeCompare(b.title || '', language)
       }
 
       if (sortBy.value === 'duration') {
@@ -1062,6 +1110,35 @@
     ].filter((group) => group.items.length > 0)
   })
 
+  const pageSize = 24
+  const templatePage = ref(1)
+  const templateCount = computed(
+    () =>
+      filteredTemplates.value.length +
+      templateGroups.value.reduce((sum, g) => sum + g.items.length, 0)
+  )
+  watch([searchQuery, selectedType, selectedDuration, sortBy, selectedScope, librarySource], () => {
+    templatePage.value = 1
+  })
+  watch(templateCount, (count) => {
+    const lastPage = Math.max(1, Math.ceil(count / pageSize))
+    if (templatePage.value > lastPage) templatePage.value = lastPage
+  })
+  const pageOffset = computed(() => (templatePage.value - 1) * pageSize)
+  const visibleTemplates = computed(() =>
+    filteredTemplates.value.slice(pageOffset.value, pageOffset.value + pageSize)
+  )
+  const visibleGroups = computed(() => {
+    let offset = pageOffset.value
+    return templateGroups.value
+      .map((group) => {
+        const total = group.items.length
+        const items = group.items.slice(Math.max(0, offset), Math.max(0, offset + pageSize))
+        offset -= total
+        return { ...group, total, items }
+      })
+      .filter((group) => group.items.length)
+  })
   function createNewTemplate() {
     editingTemplate.value = null
     isEditorOpen.value = true
@@ -1178,6 +1255,8 @@
       }
 
       await refreshFolders()
+      // The cards name their folder.
+      if (folderModalMode.value === 'rename') await refresh()
       isFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({

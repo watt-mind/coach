@@ -2,16 +2,17 @@
   <UModal
     v-model:open="isOpen"
     :title="isEditing ? t('food_edit_title') : t('food_add_title')"
-    :ui="{
-      content: 'z-[9999]',
-      overlay: 'z-[9998]'
-    }"
     :description="isEditing ? t('food_modal_desc') : t('food_add_desc')"
   >
     <template #body>
       <UForm :id="formId" :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
         <UFormField :label="t('field_meal_type')" name="mealType">
-          <USelect v-model="state.mealType" :items="mealTypes" class="w-full" />
+          <USelect
+            v-model="state.mealType"
+            :items="mealTypes"
+            class="w-full"
+            @update:model-value="mealChosen = true"
+          />
         </UFormField>
 
         <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -47,9 +48,13 @@
             <UInput v-model="state.amount" type="number" step="0.1" class="w-full" />
           </UFormField>
           <UFormField :label="t('field_unit')" name="unit">
-            <UInput v-model="state.unit" :placeholder="t('unit_placeholder')" class="w-full" />
+            <UInput v-model="unitText" :placeholder="t('unit_placeholder')" class="w-full" />
           </UFormField>
         </div>
+
+        <p v-if="nutrientsUnscaled" role="status" class="text-sm text-warning">
+          {{ t('food_nutrients_unscaled') }}
+        </p>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <UFormField :label="t('history_table_calories')" name="calories">
@@ -111,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
@@ -152,6 +158,7 @@
     filledIn = {}
   }
 
+  const nutrientsUnscaled = ref(false)
   const PORTION_FIELDS = ['calories', 'carbs', 'protein', 'fat']
   // The food as it was opened or picked, and the nutrients the form filled in for its amount
   let portionBase: Record<string, any> = {}
@@ -163,6 +170,11 @@
       amount: Number(state.value.amount),
       unit: state.value.unit || ''
     })
+    nutrientsUnscaled.value =
+      (isEditing.value || replaced.value) &&
+      !factor &&
+      (Number(state.value.amount ?? 0) !== Number(portionBase.amount ?? 0) ||
+        (state.value.unit || '') !== (portionBase.unit || ''))
     const fields = replaced.value ? [...PORTION_FIELDS, 'fiber', 'sugar'] : PORTION_FIELDS
 
     for (const field of fields) {
@@ -173,6 +185,14 @@
   }
 
   const isEditing = computed(() => props.mode === 'edit')
+
+  // The unit `serving` is stored in English and shown in the athlete's language
+  const unitText = computed({
+    get: () => (state.value.unit === 'serving' ? t.value('unit_serving') : state.value.unit),
+    set: (unit: string) => {
+      state.value.unit = unit === t.value('unit_serving') ? 'serving' : unit
+    }
+  })
   const toast = useToast()
 
   const mealTypes = computed(() => [
@@ -193,11 +213,20 @@
     z.object({
       name: z.string().min(1, t.value('name_required')),
       mealType: z.string(),
-      calories: z.coerce.number().min(0),
-      carbs: z.coerce.number().min(0),
-      protein: z.coerce.number().min(0),
-      fat: z.coerce.number().min(0),
-      amount: z.coerce.number().optional(),
+      calories: z.coerce.number().min(0, t.value('value_not_negative')),
+      carbs: z.coerce.number().min(0, t.value('value_not_negative')),
+      protein: z.coerce.number().min(0, t.value('value_not_negative')),
+      fat: z.coerce.number().min(0, t.value('value_not_negative')),
+      amount: z
+        .any()
+        .optional()
+        .refine(
+          // An item stored without an amount can be edited without giving it one
+          (amount) =>
+            Number(amount) > 0 ||
+            (openedItem.value && !replaced.value && amount === openedAmount.value),
+          t.value('amount_positive')
+        ),
       unit: z.string().nullish(),
       logged_at: z.string().nullish(),
       absorptionType: z.string()
@@ -219,22 +248,52 @@
 
   watch(() => [state.value.amount, state.value.unit], fillInNutrients)
 
+  watch(
+    () => state.value.mealType,
+    (mealType) => {
+      if (isEditing.value || !slotTime.value || mealType === props.initialData?.mealType) return
+      if (state.value.logged_at === slotTime.value) state.value.logged_at = ''
+    }
+  )
+
   const currentItemId = ref<string | null>(null)
   // The item as it was opened, so that the server can tell what was changed here
   const openedItem = ref<any>(null)
   const openedTime = ref<string | null>(null)
+  const openedAmount = ref<unknown>(null)
+  // The time that came with the slot. It does not fit another meal.
+  const slotTime = ref('')
   const replaced = ref(false)
+  // Whether the meal was picked, here or by the slot, and not only suggested
+  const mealChosen = ref(false)
+  // A new food as it was first sent without an answer: it may have been saved
+  let unanswered: any = null
+  // The day the dialog was opened for. The page behind it moves on at midnight.
+  let openedDay = { nutritionId: props.nutritionId, date: props.date }
+  const itemsUrl = () => `/api/nutrition/${openedDay.nutritionId || openedDay.date}/items`
+  // Counts the openings, so that a late answer leaves the dialog opened after it alone
+  let session = 0
 
   watch(isOpen, (newValue) => {
     if (newValue) {
+      session++
+      loading.value = false
       replaced.value = false
+      mealChosen.value = props.initialData?.mealChosen ?? false
+      unanswered = null
+      openedDay = { nutritionId: props.nutritionId, date: props.date }
       const { formatDate, getUserLocalTime } = useFormat()
       if (props.initialData && props.mode === 'edit') {
         currentItemId.value = props.initialData.id
         state.value = {
           ...props.initialData,
+          name: props.initialData.name || props.initialData.product_name || '',
           // Food logged in the chat has its portion in the quantity text only
           ...portionOf(props.initialData),
+          // Water logged before it had a portion holds its volume only
+          ...(props.initialData.entryType === 'HYDRATION' && !props.initialData.amount
+            ? { amount: props.initialData.water_ml, unit: 'ml' }
+            : {}),
           // `meal` is where the item is stored; `mealType` can be left over from before a move
           mealType: props.initialData.meal || props.initialData.mealType || 'breakfast',
           calories: Number(props.initialData.calories ?? 0) || 0,
@@ -248,10 +307,18 @@
         }
         openedItem.value = { ...props.initialData }
         openedTime.value = state.value.logged_at
+        openedAmount.value = state.value.amount
       } else {
-        currentItemId.value = null
+        // Chosen here, so that saving again after a lost answer can't add the food twice
+        currentItemId.value = crypto.randomUUID()
         openedItem.value = null
         openedTime.value = null
+        const isToday = formatDate(new Date(), 'yyyy-MM-dd') === props.date
+        const slotStart = props.initialData?.slotStart
+        slotTime.value =
+          !isToday && slotStart && formatDate(slotStart, 'yyyy-MM-dd') === props.date
+            ? formatDate(slotStart, 'HH:mm')
+            : ''
         state.value = {
           name: '',
           mealType: props.initialData?.mealType || 'breakfast',
@@ -261,7 +328,8 @@
           fat: 0,
           amount: 1,
           unit: 'serving',
-          logged_at: getUserLocalTime(),
+          // On another day it is the time of the slot, or else the server takes that of the meal
+          logged_at: isToday ? getUserLocalTime() : slotTime.value,
           absorptionType: 'BALANCED'
         }
       }
@@ -272,8 +340,18 @@
 
   async function onSubmit() {
     loading.value = true
+    const submitted = session
+    const isSameDialog = () => session === submitted
+    // The form belongs to the next entry once the dialog is opened again
+    const editing = isEditing.value
+    const mealType = state.value.mealType
+    const itemId = currentItemId.value
+    const opened = openedItem.value
+    const wasReplaced = replaced.value
+    const wasMealChosen = mealChosen.value
+    let lost = unanswered
     try {
-      const { getUserDateFromLocal } = useFormat()
+      const { timezone } = useFormat()
       const payload = { ...state.value }
       payload.calories = Number(payload.calories ?? 0) || 0
       payload.carbs = Number(payload.carbs ?? 0) || 0
@@ -285,40 +363,59 @@
         payload.logged_at = openedItem.value.logged_at
       } else if (payload.logged_at && /^\d{2}:\d{2}(:\d{2})?$/.test(payload.logged_at)) {
         const localTime = payload.logged_at.slice(0, 5)
-        const dateObj = getUserDateFromLocal(props.date, localTime)
-        if (!isNaN(dateObj.getTime())) {
-          payload.logged_at = dateObj.toISOString()
+        const dateObj = parseLocalClockTime(`${openedDay.date}T${localTime}`, timezone.value)
+        if (isNaN(dateObj.getTime()) && isKnownClockZone(timezone.value)) {
+          toast.add({ title: t.value('invalid_local_time'), color: 'error' })
+          return
         }
+        payload.logged_at = isNaN(dateObj.getTime()) ? localTime : dateObj.toISOString()
       }
 
-      await $fetch<any, string & {}>(`/api/nutrition/${props.nutritionId || props.date}/items`, {
-        method: 'PATCH',
-        body: {
-          action: isEditing.value ? 'update' : 'add',
-          mealType: state.value.mealType,
-          item: {
-            ...payload,
-            ...(typeof currentItemId.value === 'string' && currentItemId.value.length > 0
-              ? { id: currentItemId.value }
+      const url = itemsUrl()
+      const save = (action: 'add' | 'update', sent: any = opened) =>
+        $fetch<any, string & {}>(url, {
+          method: 'PATCH',
+          body: {
+            action,
+            mealType,
+            ...(action === 'add' && wasMealChosen ? { mealChosen: true } : {}),
+            item: {
+              ...payload,
+              ...(typeof itemId === 'string' && itemId.length > 0 ? { id: itemId } : {}),
+              // Left empty, the server chose the time when it saved the food
+              ...(action === 'update' && !opened && !payload.logged_at
+                ? { logged_at: undefined }
+                : {})
+            },
+            // With the item as this dialog knew it, the server keeps what was changed elsewhere
+            ...(sent
+              ? {
+                  original: sent,
+                  nutrientsMatchAmount: true,
+                  originalMealType: sent.meal || sent.mealType,
+                  ...(wasReplaced ? { replaced: true } : {})
+                }
               : {})
-          },
-          ...(openedItem.value
-            ? {
-                original: openedItem.value,
-                nutrientsMatchAmount: true,
-                originalMealType: openedItem.value.meal || openedItem.value.mealType,
-                ...(replaced.value ? { replaced: true } : {})
-              }
-            : {})
-        }
-      })
-      isOpen.value = false
+          }
+        })
+      if (editing) await save('update')
+      else {
+        const sending = { ...payload, mealType }
+        await save('add').catch((error) => {
+          // An earlier try was saved after all, and the form or the stored food changed since
+          if (error?.data?.data?.exists) return save('update', lost ?? sending)
+          if (!(error?.statusCode < 500)) lost ??= sending
+          if (isSameDialog()) unanswered = lost
+          throw error
+        })
+      }
+      if (isSameDialog()) isOpen.value = false
       emit('updated')
     } catch (e) {
       console.error('Save error:', e)
       // The stored items changed, so the open one no longer points at what it showed
       if ((e as any)?.data?.data?.reload) {
-        isOpen.value = false
+        if (isSameDialog()) isOpen.value = false
         emit('updated')
       }
       toast.add({
@@ -327,16 +424,18 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (isSameDialog()) loading.value = false
     }
   }
 
   async function onDelete() {
     if (!confirm(t.value('delete_item_confirm'))) return
     const original = props.initialData || {}
+    const submitted = session
+    const isSameDialog = () => session === submitted
     loading.value = true
     try {
-      await $fetch<any, string & {}>(`/api/nutrition/${props.nutritionId || props.date}/items`, {
+      await $fetch<any, string & {}>(itemsUrl(), {
         method: 'PATCH',
         body: {
           action: 'delete',
@@ -347,7 +446,7 @@
             : { item: { name: original.name, calories: original.calories } })
         }
       })
-      isOpen.value = false
+      if (isSameDialog()) isOpen.value = false
       emit('updated')
     } catch (e) {
       console.error('Delete error:', e)
@@ -357,10 +456,10 @@
         color: 'error'
       })
       // The entry is gone or was moved elsewhere, so reload the list behind the dialog
-      if ((e as any)?.data?.data?.reload) isOpen.value = false
+      if ((e as any)?.data?.data?.reload && isSameDialog()) isOpen.value = false
       if ((e as any)?.statusCode === 404 || (e as any)?.data?.data?.reload) emit('updated')
     } finally {
-      loading.value = false
+      if (isSameDialog()) loading.value = false
     }
   }
 </script>

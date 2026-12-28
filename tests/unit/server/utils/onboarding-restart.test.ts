@@ -9,7 +9,8 @@ vi.mock('../../../../server/utils/db', () => ({
     auditLog: {
       deleteMany: auditLogDeleteMany,
       findFirst: auditLogFindFirst
-    }
+    },
+    integration: { findMany: vi.fn(async () => [{ provider: 'strava' }]) }
   }
 }))
 
@@ -34,7 +35,7 @@ describe('restartOnboarding', () => {
     expect(auditLogDeleteMany).toHaveBeenCalledWith({
       where: {
         userId: 'user-1',
-        action: 'FIRST_VALUE_VIEWED'
+        action: { in: ['FIRST_VALUE_VIEWED', 'SETUP_DISMISSED'] }
       }
     })
     expect(auditLogCreate).toHaveBeenCalledWith(
@@ -59,6 +60,7 @@ describe('restartOnboarding during impersonation (CW-1163)', () => {
         metadata: {
           mode: 'full',
           source: 'restart_url',
+          providers: ['strava'],
           impersonation: { actorUserId: 'admin-1' }
         }
       })

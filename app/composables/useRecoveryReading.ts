@@ -1,4 +1,10 @@
-import { MIN_BASELINE_READINGS, recoveryStatus, usualRange } from '~/utils/recovery-baseline'
+import {
+  inBaselineWindow,
+  minimumBaselineReadings,
+  recoveryStatus,
+  usualRange
+} from '~/utils/recovery-baseline'
+import { withSleepHours } from '~/utils/wellness'
 
 interface RecoveryReadingOptions {
   /** Every loaded record, at least as far back as the baseline window. */
@@ -9,10 +15,11 @@ interface RecoveryReadingOptions {
 
 /** The latest recovery reading against what is usual for this athlete. */
 export function useRecoveryReading(options: () => RecoveryReadingOptions) {
-  const { getUserLocalDate } = useFormat()
+  const { today } = useLocalDay()
 
   const records = computed(() =>
-    [...options().wellness]
+    options()
+      .wellness.map(withSleepHours)
       .filter((w) => w.hrv || w.restingHr || w.sleepHours)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
   )
@@ -23,32 +30,34 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
   const isFromToday = computed(
     () =>
       latest.value !== null &&
-      new Date(latest.value.date).toISOString().slice(0, 10) ===
-        getUserLocalDate().toISOString().slice(0, 10)
+      new Date(latest.value.date).toISOString().slice(0, 10) === today.value
   )
 
   function lastReadings(key: 'hrv' | 'restingHr'): number[] {
     if (!latest.value) return []
-    return records.value
+    // The window ends on the day of the reading, as in the chart
+    return inBaselineWindow(records.value, new Date(latest.value.date), options().baselineDays)
       .filter((w) => w[key] && w.date <= latest.value.date)
-      .slice(-options().baselineDays)
       .map((w) => w[key])
   }
 
   const hrv = computed(() => (latest.value?.hrv ? Math.round(latest.value.hrv) : null))
   const hrvWindow = computed(() => lastReadings('hrv'))
   const usual = computed(() =>
-    hrv.value && hrvWindow.value.length >= MIN_BASELINE_READINGS
+    hrv.value && hrvWindow.value.length >= minimumBaselineReadings(options().baselineDays)
       ? usualRange(hrvWindow.value, options().deviations)
       : null
   )
   const usualRhr = computed(() => {
     const values = lastReadings('restingHr')
-    return values.length >= MIN_BASELINE_READINGS ? Math.round(usualRange(values).mean) : null
+    return values.length >= minimumBaselineReadings(options().baselineDays)
+      ? Math.round(usualRange(values).mean)
+      : null
   })
 
+  // A reading of an earlier day says nothing about today, so it is shown but not judged.
   const status = computed(() =>
-    usual.value ? recoveryStatus(latest.value.hrv, usual.value) : null
+    isFromToday.value && usual.value ? recoveryStatus(latest.value.hrv, usual.value) : null
   )
   const statusColor = computed(() => {
     if (status.value === 'Optimal') return 'success'

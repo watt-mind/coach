@@ -23,7 +23,10 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) 
 describe('server messages (CW-1176)', () => {
   it('matches only texts the server still writes, so a reworded one cannot lose its code', () => {
     const source = serverSource('server').join('\n')
-    const gone = Object.entries(SERVER_MESSAGES).filter(([, english]) => {
+    const gone = Object.entries(SERVER_MESSAGES).filter(([code, english]) => {
+      // Chat answers are written in the athlete's language, by their code.
+      if (source.includes(`answerText(locale, '${code}'`)) return false
+      if (source.includes(`answerText(answerLocale, '${code}'`)) return false
       const parts = english
         .split(/\{\w+\}/)
         .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -31,6 +34,14 @@ describe('server messages (CW-1176)', () => {
     })
 
     expect(gone.map(([code]) => code)).toEqual([])
+  })
+
+  it('keeps one interval-generation warning per locale in server messages', () => {
+    for (const language of readdirSync('app/i18n')) {
+      const chat = JSON.parse(readFileSync(`app/i18n/${language}/chat.json`, 'utf8'))
+      expect(messageFile(language).chat_intervals_failed, language).toBeTruthy()
+      expect(chat, language).not.toHaveProperty('planned_generation_start_failed')
+    }
   })
 
   it('has every code in every language, with the same placeholders', () => {
@@ -84,3 +95,18 @@ describe('addErrorCode (CW-1176)', () => {
     expect(thrown.data).toEqual((extra as any).data)
   })
 })
+
+it('identifies the workout with unresolved units in every language', () => {
+  for (const language of readdirSync('app/i18n')) {
+    expect(messageFile(language).workout_unresolved, language).toContain('{title}')
+  }
+})
+
+it.each(['nutrition_day_updated', 'nutrition_day_created'] as const)(
+  'identifies the affected day in %s',
+  (code) => {
+    for (const language of readdirSync('app/i18n')) {
+      expect(messageFile(language)[code], language).toContain('{date}')
+    }
+  }
+)

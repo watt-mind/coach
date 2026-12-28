@@ -7,7 +7,7 @@
       </UButton>
     </div>
 
-    <div v-if="loading" class="mt-3 space-y-3">
+    <div v-if="loading && !workouts.length" class="mt-3 space-y-3">
       <USkeleton v-for="i in 3" :key="i" class="h-10 w-full" />
     </div>
 
@@ -68,23 +68,32 @@
 </template>
 
 <script setup lang="ts">
+  import { isPlannedNote } from '~~/shared/planned-note'
+  import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '~~/shared/event-dates'
   import { formatCompactDuration } from '~/utils/duration'
   import { useTranslate } from '@tolgee/vue'
 
-  const props = defineProps<{ workouts: any[]; loading: boolean; error: string | null }>()
+  const props = defineProps<{
+    today: string
+    workouts: any[]
+    events?: any[] | null
+    loading: boolean
+    error: string | null
+  }>()
   defineEmits<{ retry: [] }>()
 
   const { t } = useTranslate('dashboard')
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { t: tEvents } = useTranslate('events')
+  const { formatDateUTC } = useFormat()
   const { trackWidgetClick } = useAnalytics()
 
-  const DAY_MS = 86_400_000
-  const today = computed(() => getUserLocalDate().toISOString().slice(0, 10))
   const dayOf = (date: string) => new Date(date).toISOString().slice(0, 10)
 
   // Today's own workout is already the headline of the page.
   const next = computed(() =>
-    props.workouts.filter((w) => dayOf(w.date) > today.value && w.type !== 'Rest').slice(0, 3)
+    props.workouts
+      .filter((w) => dayOf(w.date) > props.today && w.type !== 'Rest' && !isPlannedNote(w))
+      .slice(0, 3)
   )
 
   function meta(workout: any): string {
@@ -97,23 +106,33 @@
       .join(' · ')
   }
 
-  const event = ref<any>(null)
-  const eventCountdown = computed(() => {
-    const days = Math.round(
-      (Date.parse(dayOf(event.value.date)) - Date.parse(today.value)) / DAY_MS
+  const localEvents = ref<any[] | null>(null)
+  const hasProvidedEvents = computed(() => props.events !== undefined)
+  const resolvedEvents = computed(() =>
+    hasProvidedEvents.value ? props.events : localEvents.value
+  )
+  const event = computed(() => {
+    const list = resolvedEvents.value
+    if (!Array.isArray(list)) return null
+    return (
+      list
+        .filter((e: any) => eventLastDay(e) >= props.today)
+        .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
     )
+  })
+  const eventCountdown = computed(() => {
+    if (isMultiDayEventRunning(event.value, props.today)) return tEvents.value('table_running')
+    const days = calendarDaysBetween(props.today, event.value.date)
     return days === 0
       ? t.value('athlete_profile_date_today_title')
       : t.value('athlete_profile_days_until', { count: days })
   })
 
   onMounted(async () => {
+    if (hasProvidedEvents.value) return
     try {
       const events = await $fetch<any, string & {}>('/api/events')
-      event.value =
-        events
-          .filter((e: any) => dayOf(e.date) >= today.value)
-          .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
+      localEvents.value = Array.isArray(events) ? events : []
     } catch (error) {
       console.error('Failed to load the next event:', error)
     }

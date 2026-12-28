@@ -83,13 +83,14 @@ function createRunContext(
   runId?: string,
   signal?: AbortSignal,
   attemptNumber = 1,
-  maxAttempts = 1
+  maxAttempts = 1,
+  isRestart = false
 ) {
   return {
     ctx: {
       task: { id: taskId },
       run: { id: runId || `redis:${taskId}`, maxAttempts },
-      attempt: { number: attemptNumber },
+      attempt: { number: attemptNumber, isRestart },
       queue: {},
       environment: {},
       organization: {},
@@ -140,7 +141,6 @@ async function loadTriggerModules() {
     import('../../trigger/hello-world'),
     import('../../trigger/ingest-all'),
     import('../../trigger/ingest-fit-file'),
-    import('../../trigger/ingest-fitbit'),
     import('../../trigger/ingest-garmin'),
     import('../../trigger/ingest-hevy'),
     import('../../trigger/ingest-intervals-streams'),
@@ -162,6 +162,7 @@ async function loadTriggerModules() {
     import('../../trigger/poll-ultrahuman'),
     import('../../trigger/process-resend-webhook'),
     import('../../trigger/process-sync-queue'),
+    import('../../trigger/rebuild-personal-bests'),
     import('../../trigger/recalculate-training-load'),
     import('../../trigger/recommend-nutrition-meal'),
     import('../../trigger/recommend-today-activity'),
@@ -173,7 +174,12 @@ async function loadTriggerModules() {
     import('../../trigger/sentry-error-test'),
     import('../../trigger/suggest-goals'),
     import('../../trigger/summarize-chat'),
-    import('../../trigger/trial-ending-reminder')
+    import('../../trigger/sync-garmin-workouts'),
+    import('../../trigger/telegram-reply'),
+    import('../../trigger/trial-ending-reminder'),
+    import('../../trigger/weekly-summary'),
+    import('../../trigger/plan-proposals'),
+    import('../../trigger/proactive-alerts')
   ])
 
   for (const manifest of resourceCatalog.listTaskManifests()) {
@@ -191,7 +197,8 @@ async function loadTriggerModules() {
           context?.runId,
           context?.signal,
           context?.attemptNumber,
-          context?.maxAttempts
+          context?.maxAttempts,
+          context?.isRestart
         ) as any
       )
     })

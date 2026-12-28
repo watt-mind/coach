@@ -95,6 +95,7 @@
             <template #active>
               <IntervalTable
                 :show-speed="isRideWorkoutType(data.workoutType)"
+                :activity-type="data.workoutType"
                 :intervals="data.intervals"
                 :title="t('intervals_active_title')"
                 @interval-hover="onIntervalHover"
@@ -106,6 +107,7 @@
             <template #engine>
               <IntervalTable
                 :show-speed="isRideWorkoutType(data.workoutType)"
+                :activity-type="data.workoutType"
                 :intervals="data.audit?.detected || []"
                 :title="t('intervals_engine_title')"
                 @interval-hover="onIntervalHover"
@@ -117,6 +119,7 @@
             <template #synced>
               <IntervalTable
                 :show-speed="isRideWorkoutType(data.workoutType)"
+                :activity-type="data.workoutType"
                 :intervals="data.audit?.synced || []"
                 :title="t('intervals_raw_title')"
                 @interval-hover="onIntervalHover"
@@ -130,6 +133,7 @@
                 <IntervalTable
                   v-if="data.audit?.planned?.length > 0"
                   :show-speed="isRideWorkoutType(data.workoutType)"
+                  :activity-type="data.workoutType"
                   :intervals="data.audit.planned"
                   :title="t('intervals_planned_title')"
                   @interval-hover="onIntervalHover"
@@ -174,7 +178,7 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
-  import { isRideWorkoutType } from '~/utils/metrics'
+  import { isRideWorkoutType, convertVelocity, getVelocityUnitLabel } from '~/utils/metrics'
 
   definePageMeta({
     middleware: 'auth'
@@ -183,6 +187,7 @@
   const { serverError } = useServerMessage()
   const { t } = useTranslate('workout')
   const { enumLabel } = useEnumLabel()
+  const { units } = useDistanceUnits()
   const route = useRoute()
   const data = ref<any>(null)
 
@@ -239,6 +244,17 @@
       })
     }
 
+    if (data.value.chartData.pace?.length > 0) {
+      datasets.push({
+        label: t.value('detail_velocity'),
+        data: data.value.chartData.pace.map((speed: number | null) =>
+          speed == null ? null : convertVelocity(speed, units.value)
+        ),
+        color: chartColors.blue,
+        unit: getVelocityUnitLabel(units.value)
+      })
+    }
+
     return datasets
   })
 
@@ -261,6 +277,7 @@
 
     // Convert stream indices to chart indices
     const sampleRate = data.value.sampleRate
+    if (interval.start_index == null || interval.end_index == null) return
 
     const startIdx = Math.floor(interval.start_index / sampleRate)
     const endIdx = Math.floor(interval.end_index / sampleRate)

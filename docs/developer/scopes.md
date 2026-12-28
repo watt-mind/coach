@@ -36,6 +36,7 @@ An app can receive live events over `/api/websocket`. Get a short-lived token fr
 | `chat_*`, except `chat_memory_event`                       | Coach chat messages, text deltas, turn state              | `chat:read`      |
 | `chat_memory_event`                                        | Memories that Coach saved, changed or forgot              | Not sent to apps |
 | `notification_new`                                         | Title, text and link of a new notification                | `profile:read`   |
+| `notification_read`                                        | ID of the notification marked as read, or that all were   | `profile:read`   |
 | `domain_event` with `entityType` `workout`                 | Workout ID, reason (such as `created`), time              | `workout:read`   |
 | `domain_event` with `entityType` `planned_workout`         | Planned workout ID, reason, time                          | `workout:read`   |
 | `domain_event` with `entityType` `calendar_note` or `bulk` | Changes to calendar notes, or to several calendar entries | Not sent to apps |

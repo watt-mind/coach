@@ -9,7 +9,12 @@ export function isSkippedWorkout(workout: any): boolean {
 }
 
 /** Sorts out what the athlete has to know first from today's workouts and the coach's advice. */
-export function todayAnswer(workouts: any[], recommendation: any) {
+export function todayAnswer(
+  workouts: any[],
+  recommendation: any,
+  /** False when today's workouts could not be loaded. */
+  { workoutsKnown = true } = {}
+) {
   const planned = workouts.filter((workout) => !isSkippedWorkout(workout))
   // A rest entry is no training: it is neither open nor done.
   const training = planned.filter(({ type }) => type !== 'Rest')
@@ -21,27 +26,51 @@ export function todayAnswer(workouts: any[], recommendation: any) {
     !!recommendation.recommendation &&
     !isUnplannedSessionAdvice(recommendation)
 
+  // Advice about a session holds only while that session is still to be done today. An accepted
+  // change to rest leaves it as a rest entry. Whoever follows advice to rest by skipping or moving
+  // the session still has to rest.
+  const targetId =
+    recommendation?.analysisJson?.guardrails?.targetPlannedWorkout?.id ??
+    recommendation?.plannedWorkoutId
+  const openTarget = planned.find(({ id, completed }) => id === targetId && !completed)
+  const isFollowedRest =
+    hasDecision &&
+    recommendation.recommendation === 'rest' &&
+    !workouts.some(({ id, completed }) => id === targetId && completed)
+
   // After training only advice that was made without an open workout still applies.
   const adviceApplies =
     !!recommendation &&
-    (!allDone ||
-      (recommendation.status === 'COMPLETED' &&
-        recommendation.analysisJson?.guardrails?.plannedWorkoutCandidateCount === 0 &&
-        !recommendation.userAccepted))
+    (targetId && workoutsKnown
+      ? (!!openTarget || isFollowedRest) && !allDone
+      : !allDone ||
+        (recommendation.status === 'COMPLETED' &&
+          recommendation.analysisJson?.guardrails?.plannedWorkoutCandidateCount === 0 &&
+          !recommendation.userAccepted))
 
   let lead: TodayLead = null
   if (allDone) lead = 'done'
-  else if (hasDecision) lead = 'decision'
-  else if (!training.length && isUnplannedSessionAdvice(recommendation)) lead = 'no_workout'
+  else if (hasDecision && adviceApplies) lead = 'decision'
+  else if (!training.length && adviceApplies && isUnplannedSessionAdvice(recommendation))
+    lead = 'no_workout'
 
   return {
     lead,
     allDone,
     adviceApplies,
+    /** Whether the session that the advice changes is still there to be changed. */
+    canChangeSession: adviceApplies && (!targetId || !workoutsKnown || !!openTarget),
     /** Whether training is ahead and the coach has not advised against it or changed it. */
-    clearToTrain: open.length > 0 && (!hasDecision || recommendation.recommendation === 'proceed'),
+    clearToTrain:
+      open.length > 0 &&
+      (!hasDecision || !adviceApplies || recommendation.recommendation === 'proceed'),
     open,
-    /** The next open workout leads; what is done moves below it. */
-    main: open[0] ?? training[0] ?? planned[0] ?? null
+    /**
+     * The next open workout leads; what is done moves below it. Advice against a session stands
+     * above that session, which can be a later one.
+     */
+    main:
+      (lead === 'decision' && recommendation.recommendation !== 'proceed' && openTarget) ||
+      (open[0] ?? training[0] ?? planned[0] ?? null)
   }
 }

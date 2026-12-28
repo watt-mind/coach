@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { UserUniverseCollector } from '../../../../server/utils/data-management/collector'
+import { attachStreamsToWorkouts } from '../../../../server/utils/repositories/workoutStreamRepository'
 import { createJsonStreamFromSections } from '../../../../server/utils/json-stream'
 
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
@@ -67,7 +68,7 @@ describe('UserUniverseCollector.collectSystem (CW-1163)', () => {
 })
 
 describe('UserUniverseCollector.collectActivities (CW-1224)', () => {
-  it('reads workouts and files in batches, duplicates last', async () => {
+  it('reads workouts and files in batches', async () => {
     const rows = (count: number, prefix: string) =>
       Array.from({ length: count }, (_, i) => ({ id: `${prefix}${String(i).padStart(3, '0')}` }))
     const stored: Record<string, Array<{ id: string; isDuplicate?: boolean }>> = {
@@ -85,7 +86,6 @@ describe('UserUniverseCollector.collectActivities (CW-1224)', () => {
           findMany: async ({ where, take }: any) => {
             const found = (stored[name] ?? [])
               .filter((row) => !where.id || row.id > where.id.gt)
-              .filter((row) => row.isDuplicate === where.isDuplicate)
               .slice(0, take)
             if (take) (takes[name] ||= []).push(found.length)
             return found
@@ -100,13 +100,14 @@ describe('UserUniverseCollector.collectActivities (CW-1224)', () => {
 
     const activities = (await collector.bundle()).activities as any
 
-    expect(activities.workouts.map((w: { id: string }) => w.id)).toEqual(
-      [...stored.workout!.slice(1), stored.workout![0]!].map((w) => w.id)
-    )
+    expect(activities.workouts).toEqual(stored.workout)
     expect(activities.fitFiles).toEqual(stored.fitFile)
     expect(takes).toEqual({
-      workout: [50, 10, 1],
+      workout: [50, 11],
       fitFile: [5, 2],
+      workoutTemplate: [0],
+      workoutTemplateFolder: [0],
+      calendarNote: [0],
       plannedWorkout: [0],
       metricHistory: [0]
     })
@@ -119,6 +120,9 @@ describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
   const flat = {
     weeklyTrainingPlan: ['plans', 'weeklyTrainingPlans'],
     plannedWorkout: ['activities', 'plannedWorkouts'],
+    workoutTemplate: ['activities', 'workoutTemplates'],
+    workoutTemplateFolder: ['activities', 'workoutTemplateFolders'],
+    calendarNote: ['activities', 'calendarNotes'],
     metricHistory: ['activities', 'metricHistory'],
     wellness: ['health', 'wellness'],
     dailyMetric: ['health', 'dailyMetrics'],
@@ -195,4 +199,135 @@ describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
     expect(bundle.ai.rooms[0].messages).toEqual(stored.chatMessage)
     expect(bundle.ai.rooms[0].turns).toEqual(stored.chatTurn)
   })
+})
+
+describe('UserUniverseCollector.collectSystem support tickets', () => {
+  it("exports the athlete's own tickets and messages without staff notes", async () => {
+    const calls = new Map<string, unknown>()
+    const prisma = new Proxy(
+      {},
+      {
+        get: (_target, name: string) => ({
+          findMany: async (args: unknown) => {
+            calls.set(name, args)
+            return []
+          }
+        })
+      }
+    )
+
+    const system = await new UserUniverseCollector(prisma, 'user-1').collectSystem()
+
+    expect(system).toMatchObject({ bugReports: [], supportMessages: [] })
+    expect(calls.get('bugReport')).toMatchObject({
+      where: { userId: 'user-1' },
+      omit: { metadata: true },
+      include: { comments: { where: { type: 'MESSAGE' } } }
+    })
+    expect(calls.get('supportMessage')).toMatchObject({ where: { userId: 'user-1' } })
+  })
+})
+it('exports links on reports belonging to this athlete', async () => {
+  const findMany = vi.fn().mockResolvedValue([])
+  const collector = new UserUniverseCollector(
+    { userMemory: { findMany }, report: { findMany } },
+    'a'
+  )
+  for await (const batch of (await collector.collectAI()).reports) expect(batch).toBeDefined()
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { userId: 'a' },
+      include: { workouts: true, nutrition: true }
+    })
+  )
+})
+
+it('exports the folders, favorites and sample weeks of the plan library', async () => {
+  const findMany = vi.fn(async () => [])
+  const collector = new UserUniverseCollector(
+    {
+      goal: { findMany },
+      event: { findMany },
+      trainingPlan: { findMany },
+      trainingPlanFolder: { findMany: vi.fn(async () => [{ id: 'f' }]) },
+      favoriteTrainingPlan: { findMany: vi.fn(async () => [{ id: 'fav' }]) },
+      weeklyTrainingPlan: { findMany }
+    },
+    'a'
+  )
+
+  const plans = await collector.collectPlans()
+
+  expect(plans).toMatchObject({ planFolders: [{ id: 'f' }], favoritePlans: [{ id: 'fav' }] })
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ include: expect.objectContaining({ sampleWeeks: true }) })
+  )
+})
+
+it('fails instead of leaving out recordings it could not read', async () => {
+  const collector = new UserUniverseCollector(
+    { workout: { findMany: async () => [{ id: 'w' }] } },
+    'a'
+  )
+  vi.spyOn(collector, 'exportSections').mockReturnValue([
+    { key: 'activities', collect: async () => ({ workouts: (collector as any).workoutBatches() }) }
+  ])
+  await collector.bundle()
+  expect(attachStreamsToWorkouts).toHaveBeenLastCalledWith([{ id: 'w' }], {
+    throwOnFailure: true,
+    includeMetadataOnly: true
+  })
+})
+
+it('leaves staff out of the audit log', async () => {
+  const entries = [
+    { id: '1', action: 'USER_LOGIN', ipAddress: '1.1.1.1', metadata: { isNewUser: true } },
+    { id: '2', action: 'ADMIN_USER_ACCOUNT_DEACTIVATED', ipAddress: '2.2.2.2', metadata: {} },
+    {
+      id: '3',
+      action: 'API_KEY_CREATED',
+      ipAddress: '2.2.2.2',
+      userAgent: 'x',
+      metadata: { name: 'k', impersonation: { actorUserId: 'staff' } }
+    }
+  ]
+  const prisma = new Proxy(
+    {},
+    {
+      get: (_target, name: string) => ({
+        findMany: async () => (name === 'auditLog' ? entries : [])
+      })
+    }
+  )
+  const collector = new UserUniverseCollector(prisma, 'a')
+  const exported: unknown[] = []
+  for await (const batch of (await collector.collectSystem()).auditLogs) exported.push(...batch)
+  expect(exported).toEqual([
+    entries[0],
+    { id: '2', action: 'ADMIN_USER_ACCOUNT_DEACTIVATED' },
+    { id: '3', action: 'API_KEY_CREATED', metadata: { name: 'k', impersonation: true } }
+  ])
+})
+
+it('holds every workout once when a duplicate becomes the primary one meanwhile', async () => {
+  const stored = Array.from({ length: 51 }, (_, i) => ({
+    id: `w${String(i).padStart(2, '0')}`,
+    isDuplicate: i === 1
+  }))
+  const findMany = async ({ where, take }: any) => {
+    const found = stored
+      .filter((row) => !where.id || row.id > where.id.gt)
+      .filter((row) => where.isDuplicate === undefined || row.isDuplicate === where.isDuplicate)
+      .slice(0, take)
+      .map((row) => ({ ...row }))
+    stored[0]!.isDuplicate = true
+    stored[1]!.isDuplicate = false
+    return found
+  }
+  const collector = new UserUniverseCollector({ workout: { findMany } }, 'a')
+  const ids: string[] = []
+  for await (const batch of (collector as any).workoutBatches()) {
+    ids.push(...batch.map((row: { id: string }) => row.id))
+  }
+  expect(ids).toEqual(stored.map((row) => row.id))
 })

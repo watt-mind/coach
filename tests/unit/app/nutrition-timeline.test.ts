@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
+  intraWorkoutPortions,
+  getWorkoutDate,
   getPlannedWorkoutsWithMissingStartTime,
   mapNutritionToTimeline,
   parseItemTime
@@ -15,6 +17,13 @@ describe('Nutrition Timeline Utility', () => {
     weight: 75,
     timezone: 'UTC'
   }
+
+  it('covers exactly the local day when midnight moves in Santiago', () => {
+    const windows = (date: string) =>
+      mapNutritionToTimeline({ date }, [], { ...options, timezone: 'America/Santiago' })
+    expect(windows('2027-09-05')[0]!.startTime).toEqual(new Date('2027-09-05T04:00Z'))
+    expect(windows('2027-04-03').at(-1)!.endTime).toEqual(new Date('2027-04-04T03:59:59Z'))
+  })
 
   it('should correctly map a workout to timeline windows', () => {
     const nutritionRecord = {
@@ -74,6 +83,7 @@ describe('Nutrition Timeline Utility', () => {
     const workouts = [
       {
         id: 'w2',
+        externalId: 'manual-1770768000000',
         title: 'No Time Workout',
         date: '2026-02-11T00:00:00Z',
         durationSec: 3600
@@ -163,4 +173,66 @@ describe('parseItemTime', () => {
       '2026-12-24T07:00:00.000Z'
     )
   })
+})
+
+describe('joined windows (CW-1391)', () => {
+  it('add up fluid, sodium and energy like the macros', () => {
+    const intra = (hour: string, extra: object = {}) => ({
+      type: 'INTRA_WORKOUT',
+      startTime: `2026-02-11T${hour}:00:00Z`,
+      endTime: `2026-02-11T${hour}:55:00Z`,
+      targetCarbs: 60,
+      targetProtein: 0,
+      targetFat: 0,
+      targetFluid: 700,
+      targetSodium: 500,
+      targetKcal: 240,
+      ...extra
+    })
+    const timeline = mapNutritionToTimeline(
+      {
+        date: '2026-02-11T00:00:00Z',
+        fuelingPlan: {
+          windows: [intra('08', { supplements: ['A'] }), intra('09', { supplements: ['A', 'B'] })]
+        }
+      },
+      [],
+      { timezone: 'UTC', mergeWindows: true } as any
+    )
+
+    const intraWindows = timeline.filter((w) => w.type === 'INTRA_WORKOUT')
+    expect(intraWindows).toHaveLength(1)
+    expect(intraWindows[0]).toMatchObject({
+      targetCarbs: 120,
+      targetFluid: 1400,
+      targetSodium: 1000,
+      targetKcal: 480,
+      supplements: ['A', 'B']
+    })
+  })
+})
+
+describe('intraWorkoutPortions (CW-1391)', () => {
+  const grams = (carbs: number, minutes: number) =>
+    intraWorkoutPortions(carbs, minutes).map((portion) => portion.grams)
+
+  it('adds up to the target, with what is left in the last portion', () => {
+    expect(grams(240, 240)).toEqual(Array(8).fill(30))
+    expect(grams(100, 90)).toEqual([30, 30, 30, 10])
+    expect(grams(20, 60)).toEqual([20])
+    expect(grams(0, 60)).toEqual([])
+  })
+
+  it('spreads the portions over the session', () => {
+    expect(intraWorkoutPortions(60, 90).map((portion) => portion.minute)).toEqual([30, 60])
+    const minutes = intraWorkoutPortions(240, 240).map((portion) => portion.minute)
+    expect(new Set(minutes).size).toBe(8)
+    expect(minutes.at(-1)).toBeLessThan(240)
+    expect(minutes.at(-1)).toBeGreaterThan(180)
+  })
+})
+
+it('starts a planned ride at the first valid time on the Santiago fueling timeline', () => {
+  const ride = { date: '2026-09-06', startTime: '00:30', completed: false }
+  expect(getWorkoutDate(ride, 'America/Santiago')).toBe(Date.parse('2026-09-06T04:00Z'))
 })

@@ -44,7 +44,7 @@
       <!-- Legend -->
       <div v-if="hasData[selectedType]" class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
         <div v-for="(label, i) in activeLabels" :key="label" class="flex items-center gap-1.5">
-          <div class="size-2 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
+          <div class="size-2 rounded-full" :style="{ backgroundColor: getZoneColor(i) }" />
           <span class="text-xs text-muted font-medium">{{ label.split(' ')[0] }}</span>
         </div>
       </div>
@@ -53,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { useTranslate } from '@tolgee/vue'
   import { formatDateUTC } from '~/composables/useFormat'
   import { Bar } from 'vue-chartjs'
@@ -65,11 +66,11 @@
     Tooltip,
     Legend
   } from 'chart.js'
-  import { ZONE_COLORS } from '~/utils/zone-colors'
+  import { getZoneColor } from '~/utils/zone-colors'
 
   ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
-  interface WeeklyZonesResponse {
+  export interface WeeklyZonesResponse {
     weeks: Array<{
       weekStart: string
       powerZones: number[]
@@ -83,6 +84,7 @@
   }
 
   const props = defineProps<{
+    source?: { data: WeeklyZonesResponse | null | undefined; pending: boolean }
     weeks?: number | string
     sport?: string
     tags?: string[]
@@ -100,23 +102,15 @@
   // Shared with a parent that sums up the shown measurement; null until the athlete picks one.
   const chosenType = defineModel<'power' | 'hr' | null>('type', { default: null })
 
-  const { data, pending, refresh } = await useFetch<WeeklyZonesResponse, Error, string & {}>(
-    '/api/analytics/weekly-zones',
-    {
-      query: computed(() => ({
-        weeks: props.weeks || 12,
-        sport: props.sport,
-        tags: props.tags?.join(',')
-      }))
-    }
-  )
-
-  watch(
-    () => [props.weeks, props.sport, props.tags?.join(',')],
-    () => {
-      refresh()
-    }
-  )
+  const { data, pending } = props.source
+    ? { data: computed(() => props.source?.data), pending: computed(() => props.source?.pending) }
+    : await useFetch<WeeklyZonesResponse, Error, string & {}>('/api/analytics/weekly-zones', {
+        query: computed(() => ({
+          weeks: props.weeks || 12,
+          sport: props.sport,
+          tags: joinTagQuery(props.tags)
+        }))
+      })
 
   // Every week of the period is returned, with zeros where nothing was recorded.
   const hasData = computed(() => ({
@@ -142,20 +136,17 @@
 
   const activeLabels = computed(() => {
     if (!data.value?.zoneLabels) return []
-    const labels =
-      selectedType.value === 'power' ? data.value.zoneLabels.power : data.value.zoneLabels.hr
-
-    // Filter labels to only include those that have a corresponding color
-    // AND ensure we don't try to show more zones than we have colors for
-    return labels.slice(0, ZONE_COLORS.length)
+    return selectedType.value === 'power' ? data.value.zoneLabels.power : data.value.zoneLabels.hr
   })
 
   const chartData = computed(() => {
     if (!data.value?.weeks) return { labels: [], datasets: [] }
 
-    const labels = data.value.weeks.map((w) => {
+    const { weeks } = data.value
+    const spansYears = weeks[0]?.weekStart.slice(0, 4) !== weeks.at(-1)?.weekStart.slice(0, 4)
+    const labels = weeks.map((w) => {
       const d = new Date(`${w.weekStart}T00:00:00Z`)
-      return formatDateUTC(d, 'MMM d')
+      return formatDateUTC(d, spansYears ? 'MMM d, yyyy' : 'MMM d')
     })
 
     const datasets = []
@@ -174,7 +165,7 @@
         datasets.push({
           label: activeLabels.value[z],
           data: zoneData,
-          backgroundColor: ZONE_COLORS[z],
+          backgroundColor: getZoneColor(z),
           borderRadius: z === numZones - 1 ? 4 : 0,
           stack: 'intensity'
         })
@@ -217,6 +208,7 @@
           grid: { display: false },
           ticks: {
             font: { size: 12, weight: 500 },
+            maxRotation: 0,
             autoSkip: true,
             maxTicksLimit: 8
           },

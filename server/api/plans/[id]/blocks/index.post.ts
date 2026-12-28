@@ -1,9 +1,16 @@
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftPlanDates,
+  trackPlanFueling
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
+  processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
@@ -11,11 +18,13 @@ import {
   calculateWeekTargets,
   countLoadingWeeks,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek
+  isAddedWeekRecovery,
+  rhythmWeeks
 } from '../../../../utils/plans/week-targets'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
 import { z } from 'zod/v3'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const createBlockSchema = z.object({
   name: z.string(),
@@ -48,7 +57,11 @@ export default defineEventHandler(async (event) => {
   const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
   let movedPublishedIds: string[] = []
+  let queuedRemovals = 0
+  const leftOut: string[] = []
+  const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} AND "userId" = ${user.id} FOR UPDATE`
 
@@ -70,6 +83,8 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    const linkedIds = await findPlanWorkoutIds(tx, plan.id)
+
     // 1. Shift orders and dates of existing blocks
     if (targetOrder <= plan.blocks.length) {
       // Shift orders
@@ -85,7 +100,7 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx)
+      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx, leftOut)
       movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
         id: { in: movedIds }
       })
@@ -121,7 +136,9 @@ export default defineEventHandler(async (event) => {
 
     // 4. Create weeks for the new block, inheriting the plan's loading volume (CW-318)
     const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-      plan.blocks.flatMap((b: any) => b.weeks || []),
+      plan.blocks.flatMap((b: any) =>
+        (b.weeks || []).map((week: any) => ({ ...week, blockType: b.type }))
+      ),
       { volumeMinutes: (plan as any).weeklyVolumeMinutes, today }
     )
     const recoveryRhythm = recoveryWeekIndex || (plan as any).recoveryRhythm || 4
@@ -132,6 +149,9 @@ export default defineEventHandler(async (event) => {
       startDate
     )
 
+    const before = rhythmWeeks(plan.blocks.filter((b) => b.order < targetOrder))
+    const [next] = rhythmWeeks(plan.blocks.filter((b) => b.order >= targetOrder))
+
     for (let i = 1; i <= durationWeeks; i++) {
       const weekStart = new Date(startDate)
       weekStart.setUTCDate(weekStart.getUTCDate() + (i - 1) * 7)
@@ -139,7 +159,13 @@ export default defineEventHandler(async (event) => {
       const weekEnd = new Date(weekStart)
       weekEnd.setUTCDate(weekEnd.getUTCDate() + 6)
 
-      const isRecovery = isRecoveryWeek(i, recoveryRhythm, type)
+      const isRecovery = isAddedWeekRecovery({
+        before,
+        next: i === durationWeeks ? next : undefined,
+        recoveryRhythm,
+        blockType: type
+      })
+      before.push({ isRecovery, blockType: type })
       if (!isRecovery && weekEnd >= today) loadingWeekOrdinal++
       const targets = calculateWeekTargets({
         blockType: type,
@@ -164,10 +190,16 @@ export default defineEventHandler(async (event) => {
       )
     }
 
-    return newBlock
-  })
+    await relinkPlanWorkouts(tx, plan.id, linkedIds)
+    queuedRemovals = await clearDaysTakenOver(tx, user.id, plan.id, today)
 
+    return newBlock
+  }, USER_LOCK_TRANSACTION)
+
+  await refreshFueling()
+
+  await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
-  return result
+  return leftOut.length > 0 ? { ...result, workoutsNotMoved: leftOut.length } : result
 })

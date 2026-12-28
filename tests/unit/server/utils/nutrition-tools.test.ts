@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { generateText, type ModelMessage } from 'ai'
 import { MockLanguageModelV3 } from 'ai/test'
 import { resolveApprovalToolNamesForSelection } from '../../../../server/utils/chat/skills'
@@ -51,6 +52,7 @@ vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
     calculateFuelingPlanForDate: vi.fn(),
     getMetabolicStateForDate: vi.fn(),
+    preloadMetabolicStateWindow: vi.fn(),
     getDailyTimeline: vi.fn(),
     getWaveRange: vi.fn()
   }
@@ -65,7 +67,11 @@ vi.mock('../../../../server/utils/services/mealRecommendationService', () => ({
 vi.mock('../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: {
     getGroceryList: vi.fn(),
-    lockMeal: vi.fn()
+    lockMeal: vi.fn(),
+    getLivePlan: vi.fn(),
+    findPlanForDate: vi.fn(),
+    markSavedMeals: vi.fn(),
+    reconcileAfterChange: vi.fn()
   }
 }))
 
@@ -94,6 +100,27 @@ describe('nutrition chat tools', () => {
       mealPattern: null
     } as any)
     vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([])
+  })
+
+  it('returns the fluid of the day with the totals of a logged meal (CW-1496)', async () => {
+    const tools = nutritionTools(userId, timezone, aiSettings)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({
+      id: 'nutrition-1',
+      waterMl: 500
+    } as any)
+    vi.mocked(nutritionRepository.update).mockResolvedValue({
+      id: 'nutrition-1',
+      waterMl: 500
+    } as any)
+
+    const result = await (tools.log_nutrition_meal.execute as any)({
+      date: '2026-03-10',
+      meal_type: 'snacks',
+      items: [{ name: 'Banana', calories: 100, carbs: 25, protein: 1, fat: 0 }]
+    })
+
+    expect(result.totals.water_ml).toBe(500)
   })
 
   it('returns current meal items from the normalized target meal slot', async () => {
@@ -212,10 +239,56 @@ describe('nutrition chat tools', () => {
 
     expect(fueling.error_code).toBe('INVALID_CALENDAR_DATE')
     expect(recommendations.error_code).toBe('INVALID_CALENDAR_DATE')
+    const plan = await (tools.create_nutrition_plan.execute as any)({
+      start_date: '2026-02-28',
+      end_date: '2026-02-31'
+    })
+    expect(isWriteRefusal(plan)).toBe(true)
+    expect(isWriteRefusal(lockedMeal)).toBe(true)
     expect(lockedMeal.error_code).toBe('INVALID_CALENDAR_DATE')
     expect(plannedWorkoutRepository.list).not.toHaveBeenCalled()
     expect(mealRecommendationService.getRecommendations).not.toHaveBeenCalled()
     expect(nutritionPlanService.lockMeal).not.toHaveBeenCalled()
+  })
+
+  it('changes a planned meal only while it is the one that was read', async () => {
+    const update = vi.fn(async () => ({}))
+    ;(nutritionPlanService as any).updatePlanMealStatus = update
+    const tools = nutritionTools('user-123', 'UTC', {} as any) as any
+    const seen = { meal_id: 'meal-1', current_title: 'Oats' }
+
+    await tools.swap_planned_meal.execute(
+      { ...seen, current_status: 'PLANNED', meal: { title: 'Eggs', kcal: 200 } },
+      {}
+    )
+    await tools.complete_planned_meal.execute({ ...seen, action: 'complete' }, {})
+
+    expect(update.mock.calls).toEqual([
+      [
+        'user-123',
+        'meal-1',
+        'replace',
+        { meal: { title: 'Eggs', kcal: 200 }, mealTitle: 'Oats', mealStatus: 'PLANNED' }
+      ],
+      ['user-123', 'meal-1', 'complete', { mealTitle: 'Oats' }]
+    ])
+  })
+
+  it('asks for the exact meal window when one is named', async () => {
+    const tools = nutritionTools(userId, 'UTC', aiSettings)
+    vi.mocked(mealRecommendationService.getRecommendations).mockResolvedValueOnce({} as any)
+
+    await (tools.get_meal_recommendations.execute as any)({
+      date: '2026-02-20',
+      window_type: 'PRE_WORKOUT',
+      window_key: 'PRE_WORKOUT#2'
+    })
+
+    expect(vi.mocked(mealRecommendationService.getRecommendations).mock.lastCall![2]).toMatchObject(
+      {
+        windowType: 'PRE_WORKOUT#2'
+      }
+    )
   })
 
   it('formats naive local meal timestamps without adding a ghost hour', async () => {
@@ -571,6 +644,64 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
   })
 })
 
+describe('lock_meal_to_plan for a window that is gone', () => {
+  it('returns the reason instead of ending the turn', async () => {
+    const message = 'This day has no PRE_WORKOUT#2 window any more.'
+    vi.mocked(nutritionPlanService.lockMeal).mockRejectedValueOnce(
+      Object.assign(new Error(message), { statusCode: 409 })
+    )
+    const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any)
+
+    const result = await tools.lock_meal_to_plan.execute!(
+      { date: '2026-02-16', window_type: 'PRE_WORKOUT#2', meal: { title: 'Oats', carbs: 60 } },
+      {} as any
+    )
+
+    expect(result).toEqual({ error: message })
+    expect(isWriteRefusal(result)).toBe(true)
+  })
+})
+
+describe('arguments that hold nothing to save', () => {
+  const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any)
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each(['Tofu curry', {}, { title: 'Tofu curry' }, { totals: { kcal: 500 } }, undefined])(
+    'refuses the meal %j without asking the athlete',
+    async (meal) => {
+      const input: any = { date: '2026-02-16', window_type: 'DAILY_BASE:dinner', meal }
+
+      expect(await (tools.lock_meal_to_plan.needsApproval as any)(input)).toBe(false)
+      const result = await tools.lock_meal_to_plan.execute!(input, {} as any)
+
+      expect(isWriteRefusal(result)).toBe(true)
+      expect(nutritionPlanService.lockMeal).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    { title: 'Tofu curry', totals: { kcal: '650' } },
+    { name: 'Water', calories: 0 }
+  ])('saves the meal %j', async (meal) => {
+    const input: any = { date: '2026-02-16', window_type: 'DAILY_BASE:dinner', meal }
+
+    expect(await (tools.lock_meal_to_plan.needsApproval as any)(input)).toBe(true)
+    await tools.lock_meal_to_plan.execute!(input, {} as any)
+
+    expect(nutritionPlanService.lockMeal).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{}, { name: '' }, { replaced: true }])('refuses the correction %j', async (update) => {
+    const result = await tools.patch_nutrition_items.execute!(
+      { date: '2026-02-16', meal_type: 'dinner', updates: [{ item_id: 'item-1', ...update }] },
+      {} as any
+    )
+
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(nutritionRepository.getByDate).not.toHaveBeenCalled()
+  })
+})
+
 describe('log_hydration_intake approval', () => {
   it.each([
     ['SET', true, true],
@@ -587,6 +718,17 @@ describe('log_hydration_intake approval', () => {
 })
 
 describe('log_hydration_intake SET', () => {
+  it('marks the total also when it is the first entry of the day (CW-1423)', async () => {
+    row = null
+    await hydrate(1500, 'SET')
+
+    const saved = JSON.stringify([
+      ...vi.mocked(nutritionRepository.create).mock.calls,
+      ...vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls
+    ])
+    expect(saved).toContain('"setsHydrationTotal":true')
+  })
+
   const date = '2026-03-10'
   const aiSettings = { aiRequireToolApproval: false } as any
   const coffee = { id: 'coffee', name: 'Coffee', quantity: '300ml', calories: 5 }
@@ -695,7 +837,9 @@ describe('log_hydration_intake SET', () => {
         updates: [{ item_id: id, logged_at: time }]
       })
 
-    expect(await move('around noon')).toMatchObject({ error: expect.stringContaining('HH:mm') })
+    const refused = await move('around noon')
+    expect(isWriteRefusal(refused)).toBe(true)
+    expect(refused).toMatchObject({ error: expect.stringContaining('HH:mm') })
     expect(row.snacks[0].logged_at).toBe(logged_at)
     await move('12:00')
     expect(row.snacks[0].logged_at).not.toBe(logged_at)
@@ -847,6 +991,16 @@ describe('log_hydration_intake SET', () => {
     await hydrate(500, 'ADD')
     await run(tools().delete_hydration, { date })
     expect(row).toMatchObject({ calories: null, waterMl: 0 })
+  })
+
+  it.each([true, undefined])('keeps a meal that the user named: %s', async (meal_stated) => {
+    await run(tools().log_nutrition_meal, {
+      date,
+      meal_type: 'lunch',
+      meal_stated,
+      items: [{ name: 'Rice', calories: 200, protein: 4, carbs: 50, fat: 1 }]
+    })
+    expect(row.lunch.at(-1).mealChosen).toBe(meal_stated)
   })
 
   it('confirms a saved drink when the fueling plan cannot be read', async () => {
@@ -1031,6 +1185,80 @@ describe('nutrition chat tool writes (CW-1130)', () => {
     expect(row.snacks[0]).toMatchObject({ water_ml: 0, fluidMl: 0, hydrationContributionMl: 0 })
   })
 
+  it.each(['fitbit', 'yazio'])(
+    'keeps a corrected time of a %s item at the next sync',
+    async (source) => {
+      row.snacks = [{ ...toast, id: 'water', source, logged_at: '2026-03-29T10:00:00.000Z' }]
+
+      await patch({ calories: 95 })
+      expect(row.snacks[0]).not.toHaveProperty(`${source}TimeDerived`)
+      await patch({ logged_at: '08:00' })
+      expect(row.snacks[0][`${source}TimeDerived`]).toBe(false)
+    }
+  )
+
+  it('matches the planned meals again after food is logged, edited or deleted', async () => {
+    const reconcile = vi.mocked(nutritionPlanService.reconcileAfterChange)
+    const food = { name: 'Apple', calories: 50, protein: 0, carbs: 12, fat: 0 }
+    await run(tools().log_nutrition_meal, { date, meal_type: 'snacks', items: [food] })
+    expect(reconcile).toHaveBeenCalledTimes(1)
+    await patch({ amount: 250 })
+    expect(reconcile).toHaveBeenCalledTimes(2)
+    await run(tools().delete_nutrition_item, { date, meal_type: 'snacks', item_id: 'water' })
+    expect(reconcile).toHaveBeenCalledTimes(3)
+    expect(reconcile).toHaveBeenLastCalledWith(
+      'user-123',
+      new Date(`${date}T00:00:00Z`),
+      'Europe/Budapest'
+    )
+  })
+
+  it.each([{ amount: 0 }, { amount: -5 }, { quantity: '0 g' }, { quantity: '-50 g' }])(
+    'saves nothing for a portion of %j',
+    async (portion) => {
+      const food = { name: 'Apple', calories: 50, protein: 0, carbs: 12, fat: 0, ...portion }
+      expect(await patch(portion)).toHaveProperty('error')
+      expect(
+        await run(tools().log_nutrition_meal, { date, meal_type: 'snacks', items: [food] })
+      ).toHaveProperty('error')
+      expect(row.snacks[0]).toEqual(water)
+    }
+  )
+
+  it('accepts a portion below one', async () => {
+    expect(await patch({ quantity: '0.5 l' })).not.toHaveProperty('error')
+    expect(await patch({ quantity: '0% fat, 200 g' })).not.toHaveProperty('error')
+  })
+
+  it('counts every drink of a session towards its target', async () => {
+    const at = (time: string) => `${date}T${time}:00.000Z`
+    row.snacks = [
+      { ...water, logged_at: at('07:00') },
+      { ...water, id: 'w2', logged_at: at('10:10') }
+    ]
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValue({
+      plan: {
+        windows: [
+          {
+            type: 'INTRA_WORKOUT',
+            startTime: at('10:00'),
+            endTime: at('11:00'),
+            targetFluid: 1000
+          }
+        ]
+      }
+    } as any)
+
+    const result = await run(tools().log_hydration_intake, {
+      date,
+      volume_ml: 250,
+      mode: 'ADD',
+      logged_at: at('10:30')
+    })
+
+    expect(JSON.stringify(result)).toContain('"loggedMl":750')
+  })
+
   it('follows a corrected amount', async () => {
     await patch({ amount: 250 })
 
@@ -1046,6 +1274,114 @@ describe('nutrition chat tool writes (CW-1130)', () => {
     await patch({ logged_at })
 
     expect(row.snacks[0].logged_at).toBe(expected)
+  })
+
+  it('asks which of several items with the same name to delete (CW-1411)', async () => {
+    const { id: _id, ...withoutId } = toast
+    row.snacks = [toast, water, { ...withoutId, calories: 200 }]
+
+    const result: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'snacks',
+      item_name: 'toast'
+    })
+
+    expect(result.success).toBe(false)
+    expect(row.snacks).toHaveLength(3)
+    expect(row.snacks[2].id).toEqual(expect.any(String))
+    expect(result.message).toContain(`(${row.snacks[0].id})`)
+    expect(result.message).toContain(`200 kcal (${row.snacks[2].id})`)
+
+    await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'snacks',
+      item_id: row.snacks[2].id
+    })
+    expect(row.snacks).toEqual([toast, water])
+  })
+
+  it.each([
+    ['delete_hydration', { item_id: '' }],
+    ['delete_hydration', { item_id: ' ' }],
+    ['delete_nutrition_item', { meal_type: 'snacks', item_id: '' }],
+    ['delete_nutrition_item', { meal_type: 'snacks', item_name: '', item_id: '' }]
+  ] as const)('%s deletes nothing for an empty selector %j (CW-1437)', async (name, input) => {
+    row.snacks = [toast, { ...water, entryType: 'HYDRATION' }]
+
+    const result: any = await run(tools()[name], { date, ...input })
+
+    expect(result.success).toBe(false)
+    expect(row.snacks).toHaveLength(2)
+  })
+
+  it('uses the selector that is filled in (CW-1437)', async () => {
+    row.snacks = [toast, { ...water, entryType: 'HYDRATION' }]
+
+    await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'snacks',
+      item_name: 'toast',
+      item_id: ''
+    })
+    expect(row.snacks.map((i: any) => i.id)).toEqual(['water'])
+
+    await run(tools().delete_hydration, { date, item_id: '', volume_ml: 500 })
+    expect(row.snacks).toEqual([])
+  })
+
+  it('clears the snacks but not water or custom meals (CW-1437)', async () => {
+    const drink = { ...water, entryType: 'HYDRATION' }
+    const sport = { id: 'gel', name: '[Sport] Gel', calories: 100 }
+    row.snacks = [toast, drink, sport, { id: 'nuts', name: '[Evening snack] Nuts', calories: 200 }]
+    const clear = () => run(tools().delete_nutrition_item, { date, meal_type: 'snacks' })
+
+    const result: any = await clear()
+
+    expect(row.snacks).toEqual([drink, sport])
+    expect(row).toMatchObject({ calories: 100 })
+    expect(row.waterMl).toBeGreaterThanOrEqual(500)
+    expect(result.message).toContain('[Sport] Gel (gel)')
+
+    expect(await clear()).toMatchObject({ success: false })
+    expect(row.snacks).toEqual([drink, sport])
+  })
+
+  it.each(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'water_ml'])(
+    'saves no negative %s (CW-1437)',
+    async (field) => {
+      const item = { name: 'Bar', quantity: '1 bar', calories: 0, protein: 0, carbs: 0, fat: 0 }
+
+      const logged: any = await run(tools().log_nutrition_meal, {
+        date,
+        meal_type: 'lunch',
+        items: [{ ...item, [field]: -50 }]
+      })
+      const patched: any = await patch({ [field]: -50 })
+
+      expect(logged.error).toContain('negative')
+      expect(patched.error).toContain('negative')
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    }
+  )
+
+  it('updates nothing when one of the items does not exist (CW-1411)', async () => {
+    const result: any = await run(tools().patch_nutrition_items, {
+      date,
+      meal_type: 'snacks',
+      updates: [
+        { item_id: 'water', calories: 5 },
+        { item_id: 'gone', calories: 5 }
+      ]
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.message).toContain('"gone"')
+    expect(row.snacks).toEqual([water])
+  })
+
+  it('keeps a corrected time on the day of the log (CW-1411)', async () => {
+    await patch({ logged_at: '2026-03-30T08:00:00+02:00' })
+    expect(row.snacks[0].logged_at).toBe('2026-03-29T06:00:00.000Z')
   })
 
   it('deletes items by name without crashing when Yazio product_name entries are present', async () => {
@@ -1107,6 +1443,32 @@ describe('foods the athlete excludes', () => {
     ).resolves.not.toHaveProperty('warning')
   })
 
+  it('calculates the fueling plan of a day that has none stored', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    const windows = [{ type: 'PRE_WORKOUT', startTime: '2026-03-10T14:00:00.000Z' }]
+    const meals = [{ id: 'meal-1' }]
+    vi.mocked(nutritionPlanService.getLivePlan).mockResolvedValue({
+      windows,
+      dailyTotals: { calories: 2500, carbs: 300, protein: 120, fat: 70 }
+    })
+    vi.mocked(nutritionPlanService.findPlanForDate).mockResolvedValue({ meals } as any)
+    vi.mocked(nutritionPlanService.markSavedMeals).mockReturnValue([
+      { ...windows[0], lockedMeal: { title: 'Rice' } }
+    ] as any)
+
+    const result: any = await (tools().get_fueling_recommendations as any).execute(
+      { date: '2026-03-10' },
+      {} as any
+    )
+
+    expect(result).toMatchObject({
+      status: 'FOUND',
+      plan: { windows: [{ type: 'PRE_WORKOUT', lockedMeal: { title: 'Rice' } }] },
+      daily_targets: { calories: 2500, carbs: 300, protein: 120, fat: 70 }
+    })
+    expect(nutritionPlanService.markSavedMeals).toHaveBeenCalledWith(windows, meals)
+  })
+
   it('marks a saved meal in the fueling plan', async () => {
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
       fuelingPlan: { windows: [{ type: 'PRE_WORKOUT', lockedMeal: { title: 'Peanut toast' } }] }
@@ -1148,4 +1510,102 @@ describe('get_nutrition_log with zero macros', () => {
     const result = await summary([{ calories: 2000, protein: 0, carbs: 0, fat: 0 }, known])
     expect(result.averages).toEqual({ calories: 1225, protein: 40, carbs: 50 })
   })
+})
+
+describe('daily fueling status of a day without stored targets', () => {
+  it('reports the targets of the calculated plan', async () => {
+    vi.mocked(metabolicService.preloadMetabolicStateWindow as any).mockResolvedValue({})
+    vi.mocked(metabolicService.getMetabolicStateForDate).mockResolvedValue({} as any)
+    vi.mocked(metabolicService.getDailyTimeline).mockResolvedValue({
+      points: [],
+      dayWorkouts: [],
+      dayNutrition: null,
+      liveStatus: {
+        percentage: 70,
+        state: 1,
+        breakdown: { replenishment: { value: 0 }, depletion: [] }
+      }
+    } as any)
+    vi.mocked(nutritionPlanService.getLivePlan).mockResolvedValue({
+      dailyTotals: { calories: 2800, carbs: 420.4 }
+    })
+    const tools = nutritionTools('user-123', 'UTC', { aiRequireToolApproval: false } as any)
+
+    const result = await (tools.get_daily_fueling_status.execute as any)({ date: '2030-05-05' })
+
+    expect(result.nutrition_summary).toEqual({
+      calories: { logged: null, target: 2800 },
+      carbs: { logged: null, target: 420 }
+    })
+  })
+})
+
+describe('approved changes of the nutrition plan and log', () => {
+  const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any) as any
+  const refusal = { success: false, error: 'Changed.' }
+  beforeEach(() => vi.clearAllMocks())
+
+  it('does not clear food that was added while the meal was being cleared', async () => {
+    const oats = { id: 'oats', name: 'Oats', calories: 200 }
+    const day = (breakfast: any[]) => ({ id: 'n', updatedAt: new Date(), breakfast }) as any
+    vi.mocked(nutritionRepository.getByDate)
+      .mockResolvedValueOnce(day([oats]))
+      .mockResolvedValueOnce(day([oats, { id: 'banana', name: 'Banana', calories: 100 }]))
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(
+      Symbol.for('nutrition-conflict') as any
+    )
+
+    const result = await tools.delete_nutrition_item.execute(
+      { date: '2026-02-16', meal_type: 'breakfast' },
+      { context: { refuseIfChanged: (d: any) => (d.breakfast.length === 1 ? null : refusal) } }
+    )
+
+    expect(result).toEqual(refusal)
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [{ planned_workout_ids: ['ride-b'] }, { plannedWorkoutIds: ['other'] }, ['ride-b']],
+    [{}, { plannedWorkoutIds: ['ride-b'] }, ['ride-b']]
+  ])('locks a meal to the session it was chosen for: %j, %j', async (args, context, expected) => {
+    await tools.lock_meal_to_plan.execute(
+      {
+        date: '2026-02-16',
+        window_type: 'PRE_WORKOUT#2',
+        meal: { title: 'Oats', carbs: 9 },
+        ...args
+      },
+      { context }
+    )
+
+    expect(vi.mocked(nutritionPlanService.lockMeal).mock.lastCall![5]).toMatchObject({
+      plannedWorkoutIds: expected
+    })
+  })
+
+  it('reports a refused draft range as nothing saved', async () => {
+    ;(nutritionPlanService as any).generateDraftPlan = vi.fn(async () => {
+      throw Object.assign(new Error('Start date must not be after end date'), { statusCode: 400 })
+    })
+    const result = await tools.create_nutrition_plan.execute({
+      start_date: '2026-01-10',
+      end_date: '2026-01-08'
+    })
+
+    expect(result).toEqual({ error: 'Start date must not be after end date' })
+    expect(isWriteRefusal(result)).toBe(true)
+  })
+})
+
+it('signals more meal choices beyond the first five', async () => {
+  const tools = nutritionTools('runner', 'America/Denver', {} as any)
+  for (const size of [5, 6]) {
+    vi.mocked(mealRecommendationService.getRecommendations).mockResolvedValueOnce({
+      options: Array(size).fill({ title: 'Rice' })
+    } as any)
+    expect(
+      await tools.get_meal_recommendations.execute!({ date: '2026-12-30' }, {} as any)
+    ).toMatchObject({ options: Array(5).fill({ title: 'Rice' }), has_more: size > 5 })
+  }
 })

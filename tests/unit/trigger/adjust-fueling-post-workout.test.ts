@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  adjustFuelingPostWorkoutTask,
   buildBoostedRecoveryWindow,
   calculatePlannedEnergyKj,
   findRecoveryWindowIndex,
@@ -9,6 +10,46 @@ import type {
   SerializedFuelingPlan,
   SerializedFuelingWindow
 } from '../../../server/utils/nutrition-domain'
+
+const day = vi.hoisted(() => ({ current: null as any }))
+const athlete = vi.hoisted(() => ({
+  user: { ftp: 200 } as any,
+  workout: { type: undefined as string | undefined, kilojoules: 500, intensity: 0.5 }
+}))
+
+vi.mock('@trigger.dev/sdk/v3', () => ({ task: (config: any) => config }))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: async () => athlete.user } }
+}))
+vi.mock('../../../server/utils/date', () => ({
+  getUserTimezone: async () => 'UTC',
+  getUserLocalDate: (_: string, date: Date) => date
+}))
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    getById: async () => ({
+      date: new Date('2026-07-22T06:00:00Z'),
+      durationSec: 3600,
+      kilojoules: athlete.workout.kilojoules,
+      plannedWorkout: {
+        id: 'am',
+        type: athlete.workout.type,
+        workIntensity: athlete.workout.intensity,
+        durationSec: 3600
+      }
+    })
+  }
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
+  nutritionRepository: {
+    getByDate: async () => structuredClone(day.current),
+    updateWithVersionCheck: async (_id: string, _at: Date, data: any) => {
+      day.current = { ...day.current, ...data }
+      return day.current
+    }
+  }
+}))
 
 function planWith(windows: any[]): SerializedFuelingPlan {
   return { windows, dailyTotals: {} as any, notes: [] } as any
@@ -188,5 +229,46 @@ describe('buildBoostedRecoveryWindow', () => {
 
     expect(boosted.advice).not.toContain('undefined')
     expect(boosted.advice).toContain('Boosted by +30g carbs')
+  })
+})
+
+describe('adjust-fueling-post-workout for a workout processed again', () => {
+  it('boosts its recovery once', async () => {
+    day.current = {
+      id: 'n1',
+      fuelingPlan: {
+        windows: [{ ...MORNING_POST, targetKcal: 240 }],
+        dailyTotals: { carbs: 300, protein: 100, calories: 2000 }
+      }
+    }
+    const run = (adjustFuelingPostWorkoutTask as any).run
+
+    await run({ workoutId: 'w1', userId: 'u1' })
+    await run({ workoutId: 'w1', userId: 'u1' })
+
+    expect(day.current).toMatchObject({ carbsGoal: 330, proteinGoal: 110, caloriesGoal: 2160 })
+    expect(day.current.fuelingPlan.windows[0]).toMatchObject({ targetCarbs: 70, targetKcal: 400 })
+  })
+})
+
+describe('recovery boost of an indoor ride (CW-1501)', () => {
+  it('compares the recording with the energy that the indoor FTP planned', async () => {
+    athlete.user = {
+      ftp: 250,
+      sportSettings: [{ types: ['Ride', 'VirtualRide'], ftp: 250, indoorFtp: 200 }]
+    }
+    athlete.workout = { type: 'VirtualRide', kilojoules: 700, intensity: 0.8 }
+    day.current = {
+      id: 'day-1',
+      updatedAt: new Date(),
+      fuelingPlan: {
+        windows: [{ ...MORNING_POST }],
+        dailyTotals: { calories: 2000, carbs: 250, protein: 120, fat: 60 }
+      }
+    }
+
+    await (adjustFuelingPostWorkoutTask as any).run({ workoutId: 'w-indoor', userId: 'u1' })
+
+    expect(day.current.carbsGoal).toBe(280)
   })
 })

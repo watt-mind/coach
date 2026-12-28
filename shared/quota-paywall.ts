@@ -4,6 +4,7 @@ import type { PricingTier } from '~/utils/pricing'
 export type QuotaPaywallOperation =
   | 'chat'
   | 'workout_analysis'
+  | 'analyze_plan_adherence'
   | 'daily_checkin'
   | 'activity_recommendation'
   | 'weekly_plan_generation'

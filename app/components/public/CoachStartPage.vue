@@ -26,7 +26,11 @@
         :cover-alt="startExperience.startPage.settings.heroImageAlt || startExperience.coach.name"
       >
         <div class="mt-8 flex flex-wrap gap-3">
+          <UButton v-if="isConnected" to="/coaching/team" size="xl" class="public-action">
+            {{ t('start_connected_action') }}
+          </UButton>
           <UButton
+            v-else
             size="xl"
             class="public-action"
             @click="
@@ -35,7 +39,7 @@
               }
             "
           >
-            {{ goToFormLabel }}
+            {{ pendingRequest ? t('start_pending_view') : goToFormLabel }}
           </UButton>
           <UButton
             v-if="!session"
@@ -60,7 +64,7 @@
         </div>
 
         <p
-          v-if="viewer?.hasActiveCoach && !ownerMode"
+          v-if="viewer?.hasActiveCoach && !isConnected && !ownerMode"
           class="mt-6 max-w-[56ch] border-l-2 border-warning pl-4 text-toned"
         >
           {{ t('start_already_connected', { names: viewer.activeCoachNames.join(', ') }) }}
@@ -77,6 +81,14 @@
           <p class="mt-1 text-toned">
             {{ startExperience.startPage.settings.successMessage || t('success_message') }}
           </p>
+        </div>
+        <div
+          v-else-if="pendingRequest"
+          role="status"
+          class="mt-6 max-w-[56ch] rounded-xl border border-primary p-5"
+        >
+          <p class="text-lg font-semibold text-highlighted">{{ t('start_pending_title') }}</p>
+          <p class="mt-1 text-toned">{{ pendingText }}</p>
         </div>
       </PublicPageHero>
 
@@ -228,6 +240,32 @@
         </PublicPageSection>
 
         <PublicPageSection
+          v-else-if="section.type === 'intakeForm' && isConnected && !ownerMode"
+          :title="t('start_connected_title')"
+          :intro="t('start_connected_desc')"
+        >
+          <UButton to="/coaching/team" size="xl" class="public-action">
+            {{ t('start_connected_action') }}
+          </UButton>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'intakeForm' && pendingRequest && !changingRequest"
+          :title="t('start_pending_title')"
+          :intro="pendingText"
+        >
+          <UButton
+            size="xl"
+            color="neutral"
+            variant="outline"
+            class="public-action"
+            @click="changeRequest"
+          >
+            {{ t('start_pending_change') }}
+          </UButton>
+        </PublicPageSection>
+
+        <PublicPageSection
           v-else-if="section.type === 'intakeForm'"
           :title="
             section.headline ||
@@ -242,6 +280,9 @@
           "
         >
           <div class="space-y-6 rounded-xl border border-default bg-default p-5 @2xl:p-8">
+            <p v-if="pendingRequest" class="border-l-2 border-warning pl-4 text-toned">
+              {{ t('start_pending_replace', { date: pendingDate }) }}
+            </p>
             <UFormField
               v-for="field in formFields"
               :key="field.id"
@@ -279,7 +320,20 @@
 
             <p v-if="!formFields.length && ownerMode" class="text-muted">{{ t('intake_empty') }}</p>
 
-            <div v-if="!ownerMode" class="flex flex-wrap gap-3">
+            <p v-if="viewer?.isOwner && !ownerMode" class="text-muted">{{ t('start_own_page') }}</p>
+
+            <div v-else-if="!ownerMode" class="flex flex-wrap gap-3">
+              <UButton
+                v-if="pendingRequest"
+                color="neutral"
+                variant="outline"
+                size="xl"
+                class="public-action"
+                :disabled="submitting"
+                @click="keepRequest"
+              >
+                {{ tCommon('common_cancel') }}
+              </UButton>
               <UButton
                 size="xl"
                 class="public-action"
@@ -290,7 +344,7 @@
                   }
                 "
               >
-                {{ submitButtonLabel }}
+                {{ pendingRequest ? t('start_pending_replace_action') : submitButtonLabel }}
               </UButton>
               <UButton
                 v-if="!session"
@@ -311,7 +365,11 @@
           :title="sectionTitle(section, 'footer_title')"
           :intro="section.intro || ownerHint('footer_intro')"
         >
+          <UButton v-if="isConnected" to="/coaching/team" size="xl" class="public-action">
+            {{ t('start_connected_action') }}
+          </UButton>
           <UButton
+            v-else
             size="xl"
             class="public-action"
             @click="
@@ -320,7 +378,11 @@
               }
             "
           >
-            {{ section.content?.buttonLabel || goToFormLabel }}
+            {{
+              pendingRequest
+                ? t('start_pending_view')
+                : section.content?.buttonLabel || goToFormLabel
+            }}
           </UButton>
         </PublicClosingBand>
       </div>
@@ -342,7 +404,11 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { coachDefaultBullet, coachDefaultText } from '~/utils/coachDefaultText'
+  import {
+    coachDefaultBullet,
+    coachDefaultText,
+    isDefaultAccountStep
+  } from '~/utils/coachDefaultText'
   import {
     collectDraftProfileUrls,
     formatPublicPresenceApiError,
@@ -350,7 +416,6 @@
     validateCoachStartPageDraft
   } from '~/utils/publicPresenceValidation'
   import { toSafeLinkUrl } from '../../../shared/safe-url'
-  import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
   import PublicClosingBand from './PublicClosingBand.vue'
   import PublicCoachProof from './PublicCoachProof.vue'
   import PublicFaqList from './PublicFaqList.vue'
@@ -361,6 +426,9 @@
   import PublicPageSection from './PublicPageSection.vue'
   import PublicRichText from './PublicRichText.vue'
   import PublicStepList from './PublicStepList.vue'
+  const CoachStartPageEditorRail = defineAsyncComponent(
+    () => import('./CoachStartPageEditorRail.vue')
+  )
 
   const { serverError, serverText } = useServerMessage()
 
@@ -418,6 +486,17 @@
     () => (data.value as any)?.viewer || { isOwner: false, isAuthenticated: false }
   )
   const ownerMode = computed(() => viewer.value?.isOwner && route.query.edit === '1')
+  const isConnected = computed(() => Boolean(viewer.value?.isConnected))
+  const { formatDate } = useFormat()
+  /** The athlete's request that the coach has not answered yet. */
+  const pendingRequest = computed<{ sentAt: string; answers: any[] } | null>(() =>
+    ownerMode.value ? null : viewer.value?.pendingRequest || null
+  )
+  const pendingDate = computed(() =>
+    pendingRequest.value ? formatDate(pendingRequest.value.sentAt) : ''
+  )
+  const pendingText = computed(() => t.value('start_pending_desc', { date: pendingDate.value }))
+  const changingRequest = ref(false)
   const editableStartPage = ref<any>(null)
   const attemptedSave = ref(false)
   const saving = ref(false)
@@ -617,6 +696,34 @@
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  function answersById(answers: any[] | null | undefined) {
+    return Object.fromEntries((answers || []).map((answer) => [answer.fieldId, answer.answer]))
+  }
+
+  function changeRequest() {
+    formAnswers.value = answersById(pendingRequest.value?.answers)
+    attemptedSubmit.value = false
+    changingRequest.value = true
+  }
+
+  function keepRequest() {
+    changingRequest.value = false
+    attemptedSubmit.value = false
+  }
+
+  /** Answers written without knowing of the waiting request: shown, not sent. */
+  async function offerReplacement() {
+    pendingRequestCookie.value = null
+    changingRequest.value = true
+    toast.add({
+      title: t.value('start_pending_title'),
+      description: t.value('start_pending_replace', { date: pendingDate.value }),
+      color: 'warning'
+    })
+    await nextTick()
+    scrollToForm()
+  }
+
   function serialiseAnswers() {
     const fields = startExperience.value?.startPage?.form?.fields || []
     return fields.map((field: any) => ({
@@ -628,7 +735,7 @@
   }
 
   async function submitRequest() {
-    if (ownerMode.value || !startExperience.value) return
+    if (ownerMode.value || !startExperience.value || isConnected.value) return
 
     attemptedSubmit.value = true
     if (Object.keys(formValidationErrors.value).length) {
@@ -653,11 +760,14 @@
       await $fetch<any, string & {}>(`/api/public/coaches/${slug.value}/start/request`, {
         method: 'POST',
         body: {
-          answers
+          answers,
+          replacePending: Boolean(pendingRequest.value && changingRequest.value)
         }
       })
       pendingRequestCookie.value = null
       submissionComplete.value = true
+      changingRequest.value = false
+      await refresh()
       toast.add({
         title: t.value('toast_request_sent'),
         description:
@@ -666,6 +776,15 @@
       })
       await router.replace({ query: { submitted: '1' } })
     } catch (error: any) {
+      // Connected or requested since the page was loaded: show that instead of the form.
+      if (error?.statusCode === 409) {
+        pendingRequestCookie.value = null
+        await refresh()
+        if (pendingRequest.value) {
+          await offerReplacement()
+          return
+        }
+      }
       toast.add({
         title: t.value('toast_request_failed'),
         description: serverText(
@@ -680,20 +799,19 @@
 
   watchEffect(() => {
     if (!import.meta.client) return
-    const pendingRequest = pendingRequestCookie.value
+    const savedRequest = pendingRequestCookie.value
     if (
       session.value &&
       route.query.resume === '1' &&
-      pendingRequest?.slug === slug.value &&
+      savedRequest?.slug === slug.value &&
       !submitting.value &&
       !resumeHandled.value &&
       !submissionComplete.value
     ) {
       resumeHandled.value = true
-      formAnswers.value = Object.fromEntries(
-        (pendingRequest.answers || []).map((answer: any) => [answer.fieldId, answer.answer])
-      )
-      submitRequest()
+      formAnswers.value = answersById(savedRequest.answers)
+      if (pendingRequest.value) void offerReplacement()
+      else void submitRequest()
     }
   })
 
@@ -715,11 +833,14 @@
   }
 
   const steps = computed(() =>
-    (startExperience.value?.startPage?.steps || []).map((step: any) => ({
-      id: step.id,
-      title: defaultText(step.id, 'title', step.title),
-      description: defaultText(step.id, 'description', step.description)
-    }))
+    (startExperience.value?.startPage?.steps || [])
+      // A signed-in visitor has an account already
+      .filter((step: any) => !session.value || !isDefaultAccountStep(step))
+      .map((step: any) => ({
+        id: step.id,
+        title: defaultText(step.id, 'title', step.title),
+        description: defaultText(step.id, 'description', step.description)
+      }))
   )
   const formFields = computed(() => startExperience.value?.startPage?.form?.fields || [])
 

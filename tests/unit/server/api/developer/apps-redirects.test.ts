@@ -120,5 +120,25 @@ describe('redirect URIs of developer apps (CW-979)', () => {
     await expect(patch({ homepageUrl: 'javascript:void(0)' })).rejects.toMatchObject({
       statusCode: 400
     })
+
+    // Empty string clears homepageUrl to null instead of ignoring it
+    h.updateApp.mockClear()
+    await patch({ homepageUrl: '' })
+    expect(h.updateApp).toHaveBeenCalledWith(
+      'app-1',
+      'owner-1',
+      expect.objectContaining({ homepageUrl: null })
+    )
+  })
+
+  it('returns 400 on schema validation failures for create and update', async () => {
+    await expect(
+      ((await import('../../../../../server/api/developer/apps/index.post')) as any).default({
+        context: {},
+        body: { name: 'ab', redirectUris: ['https://client.example/cb'] }
+      })
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    await expect(patch({ name: 'ab' })).rejects.toMatchObject({ statusCode: 400 })
   })
 })

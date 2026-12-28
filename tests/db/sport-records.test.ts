@@ -125,6 +125,28 @@ describe('records per sport (CW-1274)', () => {
       ELEVATION_GAIN: ['RUN', 900, 'good-run']
     })
   })
+
+  it('moves a handcycling record out of the cycling records when a ride arrives (CW-1465)', async () => {
+    await addWorkout('handcycle', 'Handcycle', 0)
+    await saveStreams('handcycle', 500)
+    await prisma.personalBest.deleteMany({ where: { userId } })
+    await storeRecord('POWER_5S', 'CYCLE', 500, 'handcycle')
+    await addWorkout('easy-ride', 'Ride', 1)
+    await saveStreams('easy-ride', 260)
+
+    expect(await storedRecords()).toEqual({
+      POWER_5S: ['CYCLE', 300, 'good-ride'],
+      HANDCYCLE_POWER_5S: ['HANDCYCLE', 500, 'handcycle']
+    })
+  })
+
+  it('gives up a running time of a wheelchair workout', async () => {
+    await addWorkout('push', 'WheelchairRun', 0)
+    await storeRecord('RUN_5K', 'RUN', 900, 'push')
+    expect(await pbDetectionService.moveMisfiledRecords(userId, ['RUN_5K'])).toBe(true)
+    expect(await storedRecords()).toEqual({})
+  })
+
   it('puts the records back as they were before a repair', async () => {
     await storeRecord('POWER_5S', 'RUN', 400, 'good-run')
     const db = prisma as any

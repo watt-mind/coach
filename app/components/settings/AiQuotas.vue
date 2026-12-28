@@ -170,15 +170,20 @@
     })
   })
 
+  /** The one that the limits follow, also from a trial or a grant. */
+  const currentTier = computed<string>(
+    () => data.value?.effectiveTier || data.value?.tier || 'FREE'
+  )
+
   const tierColor = computed(() => {
-    const tier = data.value?.tier || 'FREE'
+    const tier = currentTier.value
     if (tier === 'PRO') return 'primary'
     if (tier === 'SUPPORTER') return 'info'
     return 'neutral'
   })
 
   const tierLabel = computed(() => {
-    const tier = (data.value?.tier || 'FREE').toUpperCase()
+    const tier = currentTier.value.toUpperCase()
     if (tier === 'PRO') return t.value('billing_tier_pro')
     if (tier === 'SUPPORTER') return t.value('billing_tier_supporter')
     return t.value('billing_tier_free')

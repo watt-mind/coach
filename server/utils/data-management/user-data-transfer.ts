@@ -177,14 +177,17 @@ export async function transferUserData(
 
   // ------------------------------------------------------------------ replace
   const deletedByModel = new Map<string, number>()
+  const clearErrors = new Map<string, string>()
   if (opts.replace && !opts.dryRun) {
     // Children first, so a failed parent delete cannot orphan anything.
     for (const table of [...tables].reverse()) {
       try {
-        const { count } = await target[table.model].deleteMany({ where: table.where(targetCtx) })
+        const where = (table.deleteWhere ?? table.where)(targetCtx)
+        const { count } = await target[table.model].deleteMany({ where })
         deletedByModel.set(table.model, count)
         if (count) log(`Cleared ${count} × ${table.label}`)
       } catch (e) {
+        clearErrors.set(table.model, `could not clear: ${(e as Error).message}`)
         log(`Could not clear ${table.label}: ${(e as Error).message}`)
       }
     }
@@ -346,6 +349,12 @@ export async function transferUserData(
   }
 
   for (const t of report.tables) {
+    // Old rows are still there between the new ones, so the run did not succeed.
+    const clearError = clearErrors.get(t.model)
+    if (clearError) {
+      t.failed++
+      t.errors.unshift(clearError)
+    }
     report.totals.fetched += t.fetched
     report.totals.inserted += t.inserted
     report.totals.failed += t.failed

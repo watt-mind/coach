@@ -34,4 +34,17 @@ describe('canonical semantic validation', () => {
     })
     expect(issues).toHaveLength(0)
   })
+
+  it.each([
+    ['Swim', 0.67, 0],
+    ['Swim', 0.2, 1],
+    ['Walk', 0.6, 0],
+    ['Hike', 0.5, 0],
+    ['Run', 0.6, 1]
+  ])('has its own slowest pace for a %s at %d m/s', (type, speed, count) => {
+    const pace = { metric: 'pace', rangeMps: { min: speed, max: speed }, units: 'm/s' }
+    expect(validateCanonicalSemantics({ steps: [{ duration: 60, pace }] }, type)).toHaveLength(
+      count
+    )
+  })
 })

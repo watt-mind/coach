@@ -51,7 +51,8 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode === 429) {
       throw createError({
         statusCode: 429,
-        message: error.message || 'Quota exceeded for goal review.'
+        message: error.message || 'Quota exceeded for goal review.',
+        data: error.data
       })
     }
     throw error
@@ -63,7 +64,12 @@ export default defineEventHandler(async (event) => {
       userId,
       status: 'ACTIVE'
     },
-    select: { eventDate: true, targetDate: true }
+    select: {
+      type: true,
+      eventDate: true,
+      targetDate: true,
+      events: { where: { userId }, select: { date: true, endDate: true } }
+    }
   })
 
   if (activeGoals.length === 0) {

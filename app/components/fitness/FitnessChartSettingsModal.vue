@@ -263,6 +263,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
   import { LBS_TO_KG } from '~/utils/metrics'
+  import { inWeightUnit } from '~/utils/weight-chart-units'
 
   const props = defineProps<{
     metricKey: string
@@ -297,7 +298,6 @@
     show30dAvg: false,
     showStdDev: false,
     showMedian: false,
-    showTarget: false,
     targetValue: undefined
   }
 
@@ -313,7 +313,7 @@
   })
 
   const maxSliderValue = computed(() => {
-    if (props.metricKey === 'weight') return 150
+    if (props.metricKey === 'weight') return userStore.profile?.weightUnits === 'Pounds' ? 330 : 150
     if (props.metricKey === 'hrv') return 120
     if (props.metricKey === 'restingHr') return 100
     if (props.metricKey === 'sleep') return 10
@@ -325,40 +325,66 @@
     return 1
   })
 
+  function storedSettings() {
+    const stored = {
+      ...defaultSettings,
+      // The chart shows the target of a weight goal until the athlete turns it off
+      showTarget: props.metricKey === 'weight' && Boolean(props.weightGoal),
+      ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
+    }
+    return props.metricKey === 'weight'
+      ? inWeightUnit(stored, userStore.profile?.weightUnits)
+      : stored
+  }
+
   // Local state for the specific metric's settings
-  const settings = ref({
-    ...defaultSettings,
-    ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
-  })
+  const settings = ref(storedSettings())
+
+  let savedSettings = JSON.stringify(settings.value)
 
   // Sync with store when modal opens
   watch(
     () => isOpen.value,
     (open) => {
       if (open) {
-        settings.value = {
-          ...defaultSettings,
-          ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
-        }
+        settings.value = storedSettings()
+        savedSettings = JSON.stringify(settings.value)
       }
     }
   )
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentFitnessCharts = userStore.user?.dashboardSettings?.fitnessCharts || {}
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+    const current = JSON.stringify(settings.value)
+    if (current === savedSettings) return
+    const previous = savedSettings
+    const before = JSON.parse(previous)
+    // Before the request, so that a change made back while it runs is saved too
+    savedSettings = current
 
-    await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
-      fitnessCharts: {
-        ...currentFitnessCharts,
-        [props.metricKey]: {
-          ...currentFitnessCharts[props.metricKey],
-          ...settings.value
+    const stored = userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] ?? {}
+
+    try {
+      await userStore.updateDashboardSettings({
+        fitnessCharts: {
+          [props.metricKey]: {
+            ...stored,
+            // Only what was changed: a default that is saved along would stay when the default changes
+            ...Object.fromEntries(
+              Object.entries(settings.value).filter(
+                ([key, value]) =>
+                  key === 'unit' ||
+                  key in stored ||
+                  JSON.stringify(value) !== JSON.stringify(before[key])
+              )
+            )
+          }
         }
-      }
-    })
+      })
+    } catch (error) {
+      savedSettings = previous
+      throw error
+    }
   }, 500)
 
   watch(

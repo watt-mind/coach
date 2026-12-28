@@ -84,23 +84,24 @@
     if (!stats.value?.workoutsByDay) return { labels: [], datasets: [] }
 
     const data = stats.value.workoutsByDay
-    // Get unique dates sorted
-    const dates = [...new Set(data.map((d: any) => d.date))].sort()
+    const dates = stats.value.days
+    const counts = new Map(data.map((row) => [`${row.date}:${row.type}`, row.count]))
     // Get unique types
     const types = [...new Set(data.map((d: any) => d.type))]
 
     return {
       labels: dates.map((d: any) =>
-        new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: types.map((type: any) => {
         return {
           label: type,
           backgroundColor: getWorkoutColor(type),
-          data: dates.map((date: any) => {
-            const entry = data.find((d: any) => d.date === date && d.type === type)
-            return entry ? entry.count : 0
-          })
+          data: dates.map((date: string) => counts.get(`${date}:${type}`) ?? 0)
         }
       })
     }

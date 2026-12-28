@@ -1,5 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { getUserTimezone } from '../../utils/date'
+import { describesChangedWorkout, getTrendWorkouts } from '../../utils/score-trends'
 
 defineRouteMeta({
   openAPI: {
@@ -24,6 +26,12 @@ defineRouteMeta({
         in: 'query',
         required: true,
         schema: { type: 'string' }
+      },
+      {
+        name: 'score',
+        in: 'query',
+        description: 'The score shown now. An explanation of another one is not returned.',
+        schema: { type: 'number' }
       }
     ],
     responses: {
@@ -40,7 +48,6 @@ defineRouteMeta({
                 cached: { type: 'boolean' },
                 generatedAt: { type: 'string', format: 'date-time', nullable: true },
                 expiresAt: { type: 'string', format: 'date-time', nullable: true },
-                message: { type: 'string', nullable: true },
                 generating: { type: 'boolean', nullable: true }
               }
             }
@@ -53,14 +60,24 @@ defineRouteMeta({
   }
 })
 
+/** Whether a workout that the explanation was written from was changed or removed since. */
+async function isWorkoutChanged(userId: string, period: number, analysisData: unknown) {
+  // Those of nutrition and older ones do not know their workouts
+  if (!(analysisData as any)?.workoutFingerprints) return false
+  const timezone = await getUserTimezone(userId)
+  const workouts = await getTrendWorkouts(userId, timezone, period)
+  return describesChangedWorkout(analysisData, workouts)
+}
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['performance:read'])
 
   const query = getQuery(event)
-  const { type, period, metric } = query as {
+  const { type, period, metric, score } = query as {
     type: string
     period: string
     metric: string
+    score?: string
   }
 
   if (!type || !period || !metric) {
@@ -91,10 +108,20 @@ export default defineEventHandler(async (event) => {
       }
     })
 
+    // An explanation of another score was written before the data behind it changed
+    const isOfShownScore =
+      score === undefined || Math.abs((explanation?.score ?? NaN) - Number(score)) < 0.05
+
     // If explanation exists and hasn't expired, return it
-    if (explanation && explanation.expiresAt > new Date()) {
+    if (
+      explanation &&
+      explanation.expiresAt > new Date() &&
+      isOfShownScore &&
+      !(await isWorkoutChanged(user.id, periodNum, explanation.analysisData))
+    ) {
+      const { workoutFingerprints: _, ...analysis } = explanation.analysisData as any
       return {
-        analysis: explanation.analysisData,
+        analysis,
         score: explanation.score,
         period: explanation.period,
         cached: true,
@@ -108,7 +135,6 @@ export default defineEventHandler(async (event) => {
     return {
       analysis: null,
       cached: false,
-      message: 'No insights generated yet. Click "Generate Insights" to analyze.',
       generating: false
     }
   } catch (error) {

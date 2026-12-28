@@ -150,20 +150,20 @@
   })
 
   const tankColorClass = computed(() => {
-    if (props.percentage > 70) return 'text-success'
-    if (props.percentage > 30) return 'text-warning'
+    if (props.state === 1) return 'text-success'
+    if (props.state === 2) return 'text-warning'
     return 'text-error'
   })
 
   const actionableTip = computed(() => {
     if (props.coachTip) return props.coachTip
 
-    if (props.percentage < 35) {
+    if (props.state === 3) {
       return t.value('glycogen_modal_tip_critical', {
         grams: Math.max(40, Math.round(props.breakdown.replenishment.targetCarbs * 0.2))
       })
     }
-    if (props.percentage < 70) {
+    if (props.state === 2) {
       if (props.breakdown.depletion.length > 0) {
         return t.value('glycogen_modal_tip_drained')
       }

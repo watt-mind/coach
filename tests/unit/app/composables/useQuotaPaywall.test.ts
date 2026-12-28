@@ -153,4 +153,26 @@ describe('useQuotaPaywall Composable', () => {
     expect(paywall.getQuotaForOperation('chat')).toBeNull()
     expect(paywall.quotaSummary.value).toBeNull()
   })
+
+  it('proceeds with onAllowed when summary succeeds without an entry for the operation', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        tier: 'PRO',
+        effectiveTier: 'PRO',
+        quotas: []
+      })
+    )
+    const paywall = useQuotaPaywall()
+    const onAllowed = vi.fn()
+
+    await paywall.handleLockedAction({
+      operation: 'chat',
+      featureTitle: 'Chat',
+      onAllowed
+    })
+
+    expect(onAllowed).toHaveBeenCalledOnce()
+    expect(mockShowUpgradeModal).not.toHaveBeenCalled()
+  })
 })

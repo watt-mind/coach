@@ -28,6 +28,12 @@ defineRouteMeta({
         name: 'independentOnly',
         in: 'query',
         schema: { type: 'boolean' }
+      },
+      {
+        name: 'withoutStructure',
+        in: 'query',
+        description: 'Leaves out the steps and the settings snapshots.',
+        schema: { type: 'boolean' }
       }
     ],
     responses: {
@@ -70,12 +76,42 @@ export default defineEventHandler(async (event) => {
     : getUserLocalDate(await getUserTimezone(userId))
   const endDate = query.endDate ? new Date(query.endDate as string) : undefined
   const independentOnly = query.independentOnly === 'true'
+  const withSteps = query.withoutStructure !== 'true'
 
   const plannedWorkouts = await plannedWorkoutRepository.list(userId, {
     startDate,
     endDate,
     independentOnly,
-    limit
+    limit,
+    select: {
+      id: true,
+      userId: true,
+      externalId: true,
+      date: true,
+      title: true,
+      description: true,
+      type: true,
+      category: true,
+      durationSec: true,
+      distanceMeters: true,
+      tss: true,
+      workIntensity: true,
+      completed: true,
+      completionStatus: true,
+      startTime: true,
+      structuredWorkout: withSteps,
+      lastGenerationSettingsSnapshot: withSteps,
+      createdFromSettingsSnapshot: withSteps,
+      fuelingStrategy: true,
+      targetArea: true,
+      managedBy: true,
+      trainingWeekId: true,
+      syncStatus: true,
+      modifiedLocally: true,
+      shareToken: true,
+      createdAt: true,
+      updatedAt: true
+    }
   })
 
   return plannedWorkouts

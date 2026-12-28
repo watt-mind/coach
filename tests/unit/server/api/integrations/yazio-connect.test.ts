@@ -23,7 +23,8 @@ const prisma = vi.hoisted(() => ({
       return { count: 1 }
     }),
     upsert: mocks.upsert
-  }
+  },
+  nutrition: { findUnique: vi.fn(async () => null) }
 }))
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -181,7 +182,9 @@ it('leaves the stored password out of the data export', async () => {
     shareToken: empty,
     userNotification: empty,
     syncQueue: empty,
-    auditLog: empty
+    auditLog: empty,
+    bugReport: empty,
+    supportMessage: empty
   }
   const { integrations } = await new UserUniverseCollector(client as any, 'user-1').collectSystem()
   expect(integrations).toHaveLength(1)

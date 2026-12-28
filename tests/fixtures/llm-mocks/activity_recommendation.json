@@ -3,6 +3,7 @@
   "confidence": 0.95,
   "reasoning": "Recovery biometrics are strong with high HRV and normal resting heart rate. Planned workout is appropriate.",
   "planned_workout": {
+    "id": "planned-1",
     "original_title": "Threshold Intervals 4x8min",
     "original_tss": 75,
     "original_duration_min": 60

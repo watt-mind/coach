@@ -6,10 +6,11 @@ import {
   createGarminCourse,
   createGarminWorkout,
   createGarminWorkoutSchedule,
-  updateGarminWorkout
+  deleteGarminWorkout
 } from '../../../../../../server/utils/garmin-push'
 
 import { plannedWorkoutPublishRepository } from '../../../../../../server/utils/repositories/plannedWorkoutPublishRepository'
+import { waitForSharedLock } from '../../../../../../server/utils/shared-lock'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', vi.fn())
@@ -23,11 +24,15 @@ vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.
 
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
-    integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() }
+    integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    garminSentWorkout: { findUnique: vi.fn(async () => null), updateMany: vi.fn(), upsert: vi.fn() }
   }
 }))
 
-vi.mock('../../../../../../server/utils/garmin-push', () => ({
+vi.mock('../../../../../../server/utils/garmin-push', async (importOriginal) => ({
+  toGarminWorkoutId: (await importOriginal<any>()).toGarminWorkoutId,
+  deleteGarminWorkout: vi.fn(),
+  deleteGarminWorkoutSchedule: vi.fn(),
   buildGarminCoursePayload: vi.fn(() => ({})),
   createGarminCourse: vi.fn(),
   createGarminWorkout: vi.fn(),
@@ -38,11 +43,15 @@ vi.mock('../../../../../../server/utils/garmin-push', () => ({
 }))
 
 vi.mock('../../../../../../server/utils/repositories/plannedWorkoutPublishRepository', () => ({
-  plannedWorkoutPublishRepository: { getByProvider: vi.fn(), upsert: vi.fn() }
+  plannedWorkoutPublishRepository: { getByProvider: vi.fn(), upsert: vi.fn(async () => ({})) }
 }))
 
 vi.mock('../../../../../../server/utils/canonical-workout-serializer', () => ({
   serializeCanonicalForGarmin: vi.fn(() => ({}))
+}))
+
+vi.mock('../../../../../../server/utils/shared-lock', () => ({
+  waitForSharedLock: vi.fn(async () => vi.fn(async () => {}))
 }))
 
 vi.mock('../../../../../../server/utils/planned-workout-publish-guards', () => ({
@@ -79,9 +88,19 @@ async function publish(destination: 'training' | 'course') {
 }
 
 describe.each([
-  { destination: 'training' as const, permission: 'WORKOUT_IMPORT', create: createGarminWorkout },
-  { destination: 'course' as const, permission: 'COURSE_IMPORT', create: createGarminCourse }
-])('publishing to Garmin $destination', ({ destination, permission, create }) => {
+  {
+    destination: 'training' as const,
+    permission: 'WORKOUT_IMPORT',
+    refusal: 'does not let Coach Watts add workouts',
+    create: createGarminWorkout
+  },
+  {
+    destination: 'course' as const,
+    permission: 'COURSE_IMPORT',
+    refusal: 'COURSE_IMPORT permission is required',
+    create: createGarminCourse
+  }
+])('publishing to Garmin $destination', ({ destination, permission, refusal, create }) => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchMock.mockReset()
@@ -122,10 +141,21 @@ describe.each([
 
     await expect(publish(destination)).rejects.toMatchObject({
       statusCode: 400,
-      message: expect.stringContaining(`${permission} permission is required`)
+      message: expect.stringContaining(refusal)
     })
     // No write at all, so errorMessage keeps what the permissions webhook stored.
     expect(prisma.integration.update).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the app may write but the athlete does not allow it', async () => {
+    storedScope('PARTNER_WRITE')
+    garminAnswers(['HEALTH_EXPORT'])
+
+    await expect(publish(destination)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining(refusal)
+    })
     expect(create).not.toHaveBeenCalled()
   })
 
@@ -142,7 +172,7 @@ describe.each([
   })
 })
 
-it('retries a failed Garmin schedule with the workout it has already created', async () => {
+it('replaces the workout of a failed Garmin schedule, which may have reached Garmin', async () => {
   vi.clearAllMocks()
   storedScope('WORKOUT_IMPORT')
   vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
@@ -157,7 +187,9 @@ it('retries a failed Garmin schedule with the workout it has already created', a
     target = { ...target, ...Object.fromEntries(defined) }
     return target
   }) as any)
-  vi.mocked(createGarminWorkout).mockResolvedValue({ workoutId: 41 } as any)
+  vi.mocked(createGarminWorkout)
+    .mockResolvedValueOnce({ workoutId: 41 } as any)
+    .mockResolvedValueOnce({ workoutId: 42 } as any)
   vi.mocked(createGarminWorkoutSchedule)
     .mockRejectedValueOnce(new Error('Garmin create schedule failed (503)'))
     .mockResolvedValueOnce({} as any)
@@ -166,7 +198,29 @@ it('retries a failed Garmin schedule with the workout it has already created', a
   expect(target).toMatchObject({ externalId: '41', status: 'FAILED' })
 
   await expect(publish('training')).resolves.toMatchObject({ success: true })
-  expect(createGarminWorkout).toHaveBeenCalledTimes(1)
-  expect(updateGarminWorkout).toHaveBeenCalledWith(expect.anything(), '41', expect.anything())
-  expect(target).toMatchObject({ externalId: '41', scheduleId: 'schedule-1', status: 'SYNCED' })
+  expect(createGarminWorkout).toHaveBeenCalledTimes(2)
+  expect(deleteGarminWorkout).toHaveBeenCalledExactlyOnceWith(expect.anything(), '41')
+  expect(target).toMatchObject({ externalId: '42', scheduleId: 'schedule-1', status: 'SYNCED' })
+})
+
+it('acquires and releases a shared publish lock for Garmin training and surfaces 409 when busy', async () => {
+  vi.clearAllMocks()
+  storedScope('WORKOUT_IMPORT')
+  vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
+  vi.mocked(createGarminWorkout).mockResolvedValue({ workoutId: 99 } as any)
+  vi.mocked(createGarminWorkoutSchedule).mockResolvedValue({} as any)
+  const release = vi.fn(async () => {})
+  vi.mocked(waitForSharedLock).mockResolvedValueOnce(release)
+
+  await expect(publish('training')).resolves.toMatchObject({ success: true })
+  expect(waitForSharedLock).toHaveBeenCalledWith(
+    'garmin_training-publish:pw-1',
+    expect.objectContaining({ waitMs: 20_000 })
+  )
+  expect(release).toHaveBeenCalledTimes(1)
+
+  vi.mocked(waitForSharedLock).mockImplementationOnce(async (_key, opts) => {
+    throw opts.busyError()
+  })
+  await expect(publish('training')).rejects.toMatchObject({ statusCode: 409 })
 })

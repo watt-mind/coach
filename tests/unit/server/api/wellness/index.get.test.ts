@@ -19,6 +19,8 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    bodyMeasurementEntry: { findMany: vi.fn(async () => []) },
+    wellness: { findMany: vi.fn(async () => []) },
     llmUsage: {
       findMany: vi.fn()
     }
@@ -46,13 +48,121 @@ describe('GET /api/wellness', () => {
     vi.mocked(prisma.llmUsage.findMany).mockResolvedValue([] as any)
   })
 
+  it('anchors both default dates to the athlete day after midnight in Tokyo', async () => {
+    const handler = await getHandler()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-03-31T16:00:00Z'))
+      vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', timezone: 'Asia/Tokyo' } as any)
+      await handler({ query: {} } as any)
+      expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({
+          startDate: new Date('2026-01-01'),
+          endDate: new Date('2026-04-01')
+        })
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('returns the whole history on request, however long', async () => {
+    const handler = await getHandler()
+    await handler({ query: { allTime: 'true', endDate: '2026-12-26' } } as any)
+
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date(0), endDate: new Date('2026-12-26') })
+    )
+  })
+
+  it('gives the hours of a night that is stored in seconds only', async () => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date: new Date('2026-07-01'), sleepHours: null, sleepSecs: 28800 },
+      { id: 'w-2', date: new Date('2026-07-02'), sleepHours: 6, sleepSecs: null }
+    ] as any)
+    const handler = await getHandler()
+    const result: any = await handler({ query: { compact: 'true' } } as any)
+
+    expect(result.map((w: any) => w.sleepHours)).toEqual([8, 6])
+  })
+
+  it('projects Fitness readings and skips feedback only on request', async () => {
+    const handler = await getHandler()
+    await handler({ query: { compact: 'true' } } as any)
+    const select = vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]!.select
+    expect(select).toMatchObject({
+      hrv: true,
+      readiness: true,
+      sleepHours: true,
+      restingHr: true,
+      spO2: true
+    })
+    expect(select).not.toHaveProperty('customMetrics')
+    expect(prisma.llmUsage.findMany).not.toHaveBeenCalled()
+    await handler({ query: {} } as any)
+    expect(vi.mocked(wellnessRepository.getForUser).mock.calls[1]![1]!.select?.customMetrics).toBe(
+      true
+    )
+    expect(prisma.llmUsage.findMany).toHaveBeenCalledOnce()
+  })
+
+  it('shows a weight as the athlete corrected it in Measurements', async () => {
+    const date = new Date('2026-07-01T00:00:00.000Z')
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date, weight: 82 }
+    ] as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany)
+      .mockResolvedValueOnce([
+        {
+          sourceRefId: 'w-1',
+          metricKey: 'weight',
+          value: 72,
+          recordedAt: date,
+          customMetrics: { userEdited: true, previousValues: [82] }
+        }
+      ] as any)
+      .mockResolvedValueOnce([])
+    const handler = await getHandler()
+
+    expect(await handler({ query: {} } as any)).toMatchObject([{ weight: 72 }])
+  })
+
+  it('adds a weight that was moved to a day without a record to the chart data only', async () => {
+    const moved = {
+      userId: 'user-1',
+      sourceRefId: 'w-1',
+      metricKey: 'weight',
+      value: 70,
+      recordedAt: new Date('2026-07-02T09:00:00.000Z'),
+      customMetrics: { userEdited: true }
+    }
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([moved] as any)
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date: new Date('2026-07-01'), weight: null }
+    ] as any)
+    const handler = await getHandler()
+    const weights = async (query: object) =>
+      ((await handler({ query } as any)) as any[]).map(({ id, weight }) => [id, weight])
+
+    try {
+      expect(await weights({ compact: 'true' })).toEqual([
+        [null, 70],
+        ['w-1', null]
+      ])
+      expect(await weights({})).toEqual([['w-1', null]])
+    } finally {
+      vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([])
+    }
+  })
+
   it('defaults to the last 90 days when startDate/endDate are omitted', async () => {
     const handler = await getHandler()
-    const before = Date.now()
+    const before = new Date().setUTCHours(0, 0, 0, 0)
 
     await handler({ query: {} } as any)
 
-    const after = Date.now()
+    const after = new Date().setUTCHours(0, 0, 0, 0)
     expect(wellnessRepository.getForUser).toHaveBeenCalledTimes(1)
     const [, options] = vi.mocked(wellnessRepository.getForUser).mock.calls[0]
     expect(options!.orderBy).toEqual({ date: 'desc' })
@@ -61,8 +171,8 @@ describe('GET /api/wellness', () => {
     const spanDays =
       (options!.endDate!.getTime() - options!.startDate!.getTime()) / (24 * 60 * 60 * 1000)
     expect(spanDays).toBe(90)
-    expect(options!.endDate!.getTime()).toBeGreaterThanOrEqual(before - 1000)
-    expect(options!.endDate!.getTime()).toBeLessThanOrEqual(after + 1000)
+    expect(options!.endDate!.getTime()).toBeGreaterThanOrEqual(before)
+    expect(options!.endDate!.getTime()).toBeLessThanOrEqual(after)
   })
 
   it('forwards custom startDate and endDate to the repository', async () => {
@@ -75,11 +185,15 @@ describe('GET /api/wellness', () => {
       }
     } as any)
 
-    expect(wellnessRepository.getForUser).toHaveBeenCalledWith('user-1', {
-      startDate: new Date('2026-01-01T00:00:00.000Z'),
-      endDate: new Date('2026-07-29T00:00:00.000Z'),
-      orderBy: { date: 'desc' }
-    })
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-07-29T00:00:00.000Z'),
+        orderBy: { date: 'desc' },
+        select: expect.objectContaining({ id: true, date: true })
+      })
+    )
     expect(result).toEqual([
       expect.objectContaining({
         id: 'w-1',

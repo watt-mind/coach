@@ -17,15 +17,24 @@ const steady = (watts: number) => ({
   time: Array.from({ length: 60 }, (_, second) => second)
 })
 
+let readFields: number
 let hash: Record<string, string>
 let rides: Record<string, { version: string; watts: number }>
 
 beforeEach(() => {
   vi.clearAllMocks()
   hash = {}
+  readFields = 0
   rides = { a: { version: '1', watts: 200 }, b: { version: '1', watts: 300 } }
   vi.mocked(getFailFastRedis).mockResolvedValue({
-    hgetall: async () => ({ ...hash }),
+    hgetall: async () => {
+      readFields += Object.keys(hash).length
+      return { ...hash }
+    },
+    hmget: async (_key: string, ...ids: string[]) => {
+      readFields += ids.length
+      return ids.map((id) => hash[id] ?? null)
+    },
     hset: async (_key: string, entries: Record<string, string>) => Object.assign(hash, entries),
     expire: async () => 1
   } as any)
@@ -42,6 +51,19 @@ const best5s = (bests: Map<string, number[]>) =>
   Object.fromEntries([...bests].map(([id, watts]) => [id, watts[0]]))
 
 describe('getBestPowersByWorkout', () => {
+  it('reads only the requested power versions from a long cached history', async () => {
+    for (let i = 0; i < 4998; i++) hash['old-' + i] = '1|100'
+    hash.a = '1|200'
+    hash.b = '1|300'
+    expect(best5s(await getBestPowersByWorkout('u', ['b', 'yoga', 'a']))).toEqual({
+      b: 300,
+      a: 200
+    })
+    expect(best5s(await getBestPowersByWorkout('u', ['yoga']))).toEqual({})
+    expect(findWattsByWorkoutIds).not.toHaveBeenCalled()
+    expect(readFields).toBe(2)
+  })
+
   it('reads streams only once, and never those of workouts without power', async () => {
     expect(best5s(await getBestPowersByWorkout('u', ['a', 'b', 'yoga']))).toEqual({
       a: 200,
@@ -52,7 +74,7 @@ describe('getBestPowersByWorkout', () => {
       b: 300
     })
 
-    expect(findWattsByWorkoutIds.mock.calls).toEqual([[['a', 'b']]])
+    expect(findWattsByWorkoutIds.mock.calls).toEqual([[['a', 'b'], { numericJson: true }]])
   })
 
   it('works out only the workout whose streams were written again', async () => {
@@ -60,7 +82,7 @@ describe('getBestPowersByWorkout', () => {
     rides.b = { version: '2', watts: 250 }
 
     expect(best5s(await getBestPowersByWorkout('u', ['a', 'b']))).toEqual({ a: 200, b: 250 })
-    expect(findWattsByWorkoutIds).toHaveBeenLastCalledWith(['b'])
+    expect(findWattsByWorkoutIds).toHaveBeenLastCalledWith(['b'], { numericJson: true })
   })
 
   it('does not work out the same workouts twice for requests at the same time', async () => {

@@ -1,5 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { getTaskRun } from '../../utils/task-dispatcher'
+import { getTaskRun, wasTaskRunCanceled } from '../../utils/task-dispatcher'
 
 export default defineEventHandler(async (event) => {
   // Bearer + session; no scope gate — ownership is enforced via run tags below.
@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
   try {
     const run = await getTaskRun(runId)
     if (!run) {
+      if (await wasTaskRunCanceled(runId, user.id)) return { id: runId, status: 'CANCELED' }
       throw createError({ statusCode: 404, message: 'Run not found' })
     }
 

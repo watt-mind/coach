@@ -69,6 +69,7 @@
               :recommendation="rec"
               @toggle-pin="togglePin"
               @update-status="updateStatus"
+              @rated="onRated"
             />
           </div>
           <p v-else class="text-sm text-muted">
@@ -122,13 +123,14 @@
                 :recommendation="rec"
                 @toggle-pin="togglePin"
                 @update-status="updateStatus"
+                @rated="onRated"
               />
             </template>
           </div>
         </section>
 
         <!-- History Section -->
-        <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
+        <section v-if="historyRecs.length > 0 || historyPending">
           <div
             data-mouse-shortcut
             class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none"
@@ -144,13 +146,8 @@
                   {{ t('page_history') }}
                 </button>
               </h2>
-              <UBadge
-                v-if="sortedHistoryRecs?.length > 0"
-                color="neutral"
-                variant="subtle"
-                size="sm"
-              >
-                {{ sortedHistoryRecs.length }}
+              <UBadge v-if="historyRecs.length > 0" color="neutral" variant="subtle" size="sm">
+                {{ historyData?.total }}
               </UBadge>
             </div>
             <UButton
@@ -163,17 +160,39 @@
           </div>
 
           <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
-            <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
+            <div
+              v-if="historyPending && historyLimit === HISTORY_PAGE_SIZE"
+              class="col-span-full py-8 flex justify-center"
+            >
               <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <RecommendationCard
-                v-for="rec in sortedHistoryRecs"
+                v-for="rec in historyRecs"
                 :key="rec.id"
                 :recommendation="rec"
                 @toggle-pin="togglePin"
                 @update-status="updateStatus"
+                @rated="onRated"
               />
+              <div
+                v-if="historyRecs.length < (historyData?.total ?? 0)"
+                class="col-span-full flex justify-center"
+              >
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  :loading="historyPending"
+                  @click="
+                    () => {
+                      historyLimit += HISTORY_PAGE_SIZE
+                    }
+                  "
+                >
+                  {{ t('page_history_more') }}
+                </UButton>
+              </div>
             </template>
           </div>
         </section>
@@ -214,6 +233,7 @@
 </template>
 
 <script setup lang="ts">
+  import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import { useTranslate } from '@tolgee/vue'
   import RecommendationCard from '~/components/recommendations/RecommendationCard.vue'
 
@@ -246,36 +266,66 @@
   const showClearModal = ref(false)
   const selectedCategory = ref<string | undefined>(undefined)
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  // Open recommendations are shown in full and sorted here, by priority.
+  const OPEN_LIMIT = 1000
+
+  // History grows from the start, so that a restored or new entry cannot shift one past the end.
+  const HISTORY_PAGE_SIZE = 50
+  const historyLimit = ref(HISTORY_PAGE_SIZE)
+  // Together with the category, for a single request.
+  watch(
+    selectedCategory,
+    () => {
+      historyLimit.value = HISTORY_PAGE_SIZE
+    },
+    { flush: 'sync' }
+  )
+
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
   const { refresh: refreshUserRuns } = useUserRuns()
 
   // Global listener for ANY recommendation generation completing
   // This works even if the page was refreshed or opened in another tab
-  onTaskCompleted('generate-recommendations', async (run) => {
-    // An automatic run over its daily maximum: there is nothing new to show.
-    if (run.output?.skipped) return
-
-    // Add a small delay to ensure DB write consistency
-    setTimeout(async () => {
-      await refreshAll()
-      toast.add({
-        title: t.value('page_toast_new_title'),
-        description: t.value('page_toast_new_description'),
-        color: 'success',
-        icon: 'i-ph-check-circle-bold'
-      })
+  async function finishAdvice(outcome: ReturnType<typeof generationOutcome>, output?: any) {
+    // An automatic run over its daily maximum has nothing new to show. A repeated run has: its
+    // first attempt saved the recommendations.
+    if (outcome === 'skipped' && output?.reason !== 'ALREADY_SAVED') {
       refreshingAdvice.value = false
-    }, 1000)
-  })
-
-  onTaskFailed('generate-recommendations', async (run) => {
-    refreshingAdvice.value = false
+      return
+    }
+    if (outcome === 'failed') {
+      refreshingAdvice.value = false
+      if (output?.reason === 'QUOTA_EXCEEDED') {
+        await showQuotaPaywall({ operation: 'generate_recommendations', reason: 'quota_exceeded' })
+        return
+      }
+      toast.add({
+        title: t.value('page_toast_update_failed'),
+        description: t.value('page_toast_generate_failed'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+      return
+    }
+    try {
+      await refreshAll()
+    } finally {
+      refreshingAdvice.value = false
+    }
     toast.add({
-      title: t.value('page_toast_update_failed'),
-      description: run.error?.message || t.value('page_toast_generate_failed'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
+      title: t.value('page_toast_new_title'),
+      description: t.value('page_toast_new_description'),
+      color: 'success',
+      icon: 'i-ph-check-circle-bold'
     })
+  }
+  onTaskCompleted('generate-recommendations', async (run) => {
+    if (!run.resultUnknown) return finishAdvice(generationOutcome(run.output), run.output)
+    await refreshAll()
+    refreshingAdvice.value = false
+  })
+  onTaskFailed('generate-recommendations', (run) => finishAdvice('failed', run.output), {
+    statuses: GENERATION_FAILURE_STATUSES
   })
 
   // Fetch categories, pinned, active, and history recommendations in parallel
@@ -283,20 +333,32 @@
     { data: categories, refresh: refreshCategories },
     { data: pinnedRecs, refresh: refreshPinned },
     { data: activeRecs, pending: activePending, error: activeError, refresh: refreshActive },
-    { data: historyRecs, pending: historyPending, refresh: refreshHistory }
+    { data: historyData, pending: historyPending, refresh: refreshHistory }
   ] = await Promise.all([
     useFetch('/api/recommendations/categories'),
     useFetch('/api/recommendations', {
-      query: { isPinned: true, status: 'ACTIVE' },
+      query: { view: 'summary', isPinned: true, status: 'ACTIVE', limit: OPEN_LIMIT },
       key: 'pinned-recs'
     }),
     useFetch('/api/recommendations', {
-      query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
+      query: {
+        view: 'summary',
+        status: 'ACTIVE',
+        isPinned: false,
+        category: selectedCategory,
+        limit: OPEN_LIMIT
+      },
       key: 'active-recs',
       watch: [selectedCategory]
     }),
     useFetch('/api/recommendations', {
-      query: { status: 'CLOSED', category: selectedCategory },
+      query: {
+        view: 'summary',
+        status: 'CLOSED',
+        category: selectedCategory,
+        page: 1,
+        limit: historyLimit
+      },
       lazy: true,
       key: 'history-recs',
       watch: [selectedCategory]
@@ -389,9 +451,16 @@
     }
   }
 
+  // A rating belongs to the generation, so it shows on every card of it.
+  const ratings = ref<Record<string, { feedback: string; feedbackText: string }>>({})
+  function onRated(rec: any, rating: { feedback: string; feedbackText: string }) {
+    ratings.value[rec.llmUsageId] = rating
+  }
+  const withRatings = (recs: any[] | null | undefined): any[] =>
+    (recs ?? []).map((rec) => ({ ...rec, ...ratings.value[rec.llmUsageId] }))
+
   const sortRecommendations = (recs: any[] | null | undefined) => {
-    if (!recs) return []
-    return [...recs].sort((a, b) => {
+    return withRatings(recs).sort((a, b) => {
       // First by priority
       const weightA = priorityWeight(a.priority)
       const weightB = priorityWeight(b.priority)
@@ -410,11 +479,12 @@
       selectedCategory.value ||
       sortedPinnedRecs.value?.length ||
       sortedActiveRecs.value?.length ||
-      sortedHistoryRecs.value?.length
+      historyRecs.value.length
     )
   )
 
-  const sortedHistoryRecs = computed(() => sortRecommendations(historyRecs.value))
+  // Newest first, as it is loaded, so that older entries are added at the end.
+  const historyRecs = computed(() => withRatings(historyData.value?.recommendations))
 
   async function refreshAll() {
     await Promise.all([refreshPinned(), refreshActive(), refreshHistory(), refreshCategories()])
@@ -443,10 +513,7 @@
     try {
       await $fetch<any, string & {}>(`/api/recommendations/${rec.id}`, {
         method: 'PATCH',
-        body: {
-          status,
-          ...(status === 'COMPLETED' ? { generatedAt: rec.generatedAt } : {})
-        }
+        body: { status, generatedAt: rec.generatedAt }
       })
 
       let action = t.value('page_toast_updated')

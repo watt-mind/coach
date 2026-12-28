@@ -206,7 +206,19 @@ describe('GET /api/stats/monthly-comparison', () => {
         startDate: new Date('2026-11-01T07:00:00Z'),
         endDate: new Date('2026-12-01T07:59:59.999Z'),
         includeDuplicates: false,
-        where: { type: 'Ride' }
+        where: {
+          type: {
+            in: [
+              'Ride',
+              'VirtualRide',
+              'GravelRide',
+              'MountainBikeRide',
+              'EBikeRide',
+              'EMountainBikeRide',
+              'TrackRide'
+            ]
+          }
+        }
       })
     )
     expect(workoutRepositoryMock.getForUser).toHaveBeenNthCalledWith(
@@ -221,7 +233,17 @@ describe('GET /api/stats/monthly-comparison', () => {
       expect.objectContaining({
         where: {
           userId: 'athlete-2',
-          type: 'Ride',
+          type: {
+            in: [
+              'Ride',
+              'VirtualRide',
+              'GravelRide',
+              'MountainBikeRide',
+              'EBikeRide',
+              'EMountainBikeRide',
+              'TrackRide'
+            ]
+          },
           date: {
             gte: new Date('2026-11-01T00:00:00Z'),
             lte: new Date('2026-11-30T00:00:00Z')
@@ -234,7 +256,7 @@ describe('GET /api/stats/monthly-comparison', () => {
 })
 
 describe('GET /api/stats/monthly-comparison without TSS', () => {
-  it('counts the training load of completed workouts and selects the fields for it', async () => {
+  it('counts the training load of completed workouts, but no TRIMP, as TSS', async () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(getEffectiveUserId).mockResolvedValue('user-1')
@@ -250,11 +272,14 @@ describe('GET /api/stats/monthly-comparison without TSS', () => {
 
     const result = await (await getHandler())({ query: {} } as any)
 
-    expect(result.currentMonth.cumulative[3].tss).toBe(60)
+    expect(result.currentMonth.cumulative[3].tss).toBe(42)
     expect(workoutRepositoryMock.getForUser.mock.calls[0]![1].select).toMatchObject({
       tss: true,
       trainingLoad: true,
       hrLoad: true,
+      source: true,
+      manuallyEditedFields: true,
+      tssEstimate: true,
       trimp: true
     })
   })

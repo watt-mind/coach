@@ -1,8 +1,10 @@
+import { dateForFormat } from '../../shared/clock-time'
 import { format, toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { formatDistanceToNow, type Locale } from 'date-fns'
 import { currentDateLocale, localizedPattern } from '~/utils/date-locale'
 import { LBS_TO_KG } from '~/utils/metrics'
 import { formatActivityType } from '~/utils/enum-label'
+import { ageOn } from '../../shared/age'
 
 /**
  * Format a date in UTC without timezone shifting.
@@ -40,7 +42,8 @@ export const formatUserDate = (
   if (!date) return ''
   try {
     const locale = currentDateLocale()
-    return format(toZonedTime(new Date(date), tz), localizedPattern(formatStr, locale), { locale })
+    const local = dateForFormat(new Date(date), tz, formatStr)
+    return format(local, localizedPattern(formatStr, locale), { locale })
   } catch (e) {
     return ''
   }
@@ -61,19 +64,9 @@ export const formatStoredDay = (
 }
 
 export const calculateAge = (dob: Date | string | null | undefined): number => {
-  if (!dob) return 0
-  try {
-    const birthDate = new Date(dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const m = today.getMonth() - birthDate.getMonth()
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
-    return age
-  } catch (e) {
-    return 0
-  }
+  const now = new Date()
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+  return ageOn(dob, today) ?? 0
 }
 
 export const formatDuration = (seconds: number) => {
@@ -92,8 +85,9 @@ export { formatActivityType }
 
 export const TIMEZONE_COOKIE_NAME = 'cw_tz'
 
-export const useFormat = () => {
+export const useFormat = (zone?: Ref<string>) => {
   const { data } = useAuth()
+  const userStore = useUserStore()
   const tzCookie = useCookie<string | null>(TIMEZONE_COOKIE_NAME, {
     maxAge: 60 * 60 * 24 * 365,
     sameSite: 'lax'
@@ -101,20 +95,14 @@ export const useFormat = () => {
 
   // Reactive timezone shared between SSR and client: user profile timezone, then detected cookie,
   // falling back to UTC until the client plugin writes the browser timezone after hydration.
-  const timezone = computed(() => {
-    return (data.value?.user as any)?.timezone || tzCookie.value || 'UTC'
-  })
+  const knownZone = () => zone?.value || (data.value?.user as any)?.timezone || tzCookie.value
+  const timezone = computed(() => knownZone() || 'UTC')
 
   // "Today" is mostly read once, in setup, so it can't wait for the cookie like the formatted dates do.
-  const nowZoned = () => {
-    const known = (data.value?.user as any)?.timezone || tzCookie.value
-    const browser = import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
-    return toZonedTime(new Date(), known || browser || 'UTC')
-  }
-
-  // Helper to convert date to Zoned Date
-  const toZoned = (date: string | Date) => {
-    return toZonedTime(new Date(date), timezone.value)
+  const currentZone = () => {
+    const known = knownZone()
+    const browser = !known && import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
+    return known || browser || 'UTC'
   }
 
   const formatDate = (
@@ -133,7 +121,8 @@ export const useFormat = () => {
       }
 
       const locale = options?.locale ?? currentDateLocale()
-      return format(toZoned(date), localizedPattern(formatStr, locale), { ...options, locale })
+      const local = dateForFormat(new Date(date), timezone.value, formatStr)
+      return format(local, localizedPattern(formatStr, locale), { ...options, locale })
     } catch (e) {
       return ''
     }
@@ -153,8 +142,11 @@ export const useFormat = () => {
       if (typeof value === 'string') {
         const trimmed = value.trim()
         if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
-          const normalized = trimmed.length === 5 ? `${trimmed}:00` : trimmed
-          return format(new Date(`2000-01-01T${normalized}`), formatStr)
+          const normalized = trimmed.replace(/^(\d):/, '0$1:')
+          const locale = currentDateLocale()
+          return format(new Date(`2000-01-01T${normalized}`), localizedPattern(formatStr, locale), {
+            locale
+          })
         }
       }
 
@@ -179,7 +171,7 @@ export const useFormat = () => {
    */
   const getUserLocalDate = (): Date => {
     try {
-      const dateStr = format(nowZoned(), 'yyyy-MM-dd')
+      const dateStr = format(toZonedTime(new Date(), currentZone()), 'yyyy-MM-dd')
       return new Date(`${dateStr}T00:00:00Z`)
     } catch (e) {
       const now = new Date()
@@ -192,7 +184,7 @@ export const useFormat = () => {
    */
   const getUserLocalTime = (): string => {
     try {
-      return format(nowZoned(), 'HH:mm')
+      return format(dateForFormat(new Date(), currentZone(), 'HH:mm'), 'HH:mm')
     } catch (e) {
       const now = new Date()
       return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
@@ -223,7 +215,7 @@ export const useFormat = () => {
   ) => {
     if (weightKg === null || weightKg === undefined) return '-'
 
-    const unit = overrideUnits || (data.value?.user as any)?.weightUnits || 'Kilograms'
+    const unit = overrideUnits || userStore.profile?.weightUnits || 'Kilograms'
     let value = weightKg
 
     if (unit === 'Pounds') {

@@ -1,8 +1,15 @@
+import { asSchema } from 'ai'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { profileTools } from '../../../../../server/utils/ai-tools/profile'
 import { calculatePaceZones } from '../../../../../server/utils/zones'
 import { buildPaceZonesFromThreshold } from '../../../../../shared/sport-zones'
 import { userRepository } from '../../../../../server/utils/repositories/userRepository'
+import { bodyMeasurementRepository } from '../../../../../server/utils/repositories/bodyMeasurementRepository'
+
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
@@ -20,12 +27,17 @@ const { findUser, updateMetrics, applySportThresholdChanges, recordProfileMetric
     recordProfileMetrics: vi.fn(),
     sportSettings: { getByUserId: vi.fn(), getDefault: vi.fn(), upsertSettings: vi.fn() }
   }))
+const { findMeasurement } = vi.hoisted(() => ({ findMeasurement: vi.fn() }))
 const { report, dispatchTask } = vi.hoisted(() => ({
   report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
   dispatchTask: vi.fn()
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: findUser }, report }
+  prisma: {
+    user: { findUnique: findUser },
+    report,
+    bodyMeasurementEntry: { findFirst: findMeasurement }
+  }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -67,7 +79,128 @@ describe('profileTools', () => {
     })
   })
 
+  const call = { toolCallId: '1', messages: [], context: {} }
+
+  it('records a weigh-in that equals the stored weight, once a day (CW-1496)', async () => {
+    vi.mocked(userRepository.getById).mockResolvedValue({ weightUnits: 'Pounds' } as any)
+    findUser.mockResolvedValue({ weight: 69.85, timezone: 'UTC' })
+    const weighIn = { weight: 154, weight_unit: 'lb' }
+
+    await (tools.update_user_profile as any).execute(weighIn, call)
+    expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight: expect.any(Number) })
+    expect(updateMetrics).toHaveBeenCalledWith(
+      userId,
+      expect.objectContaining({ weight: expect.any(Number) }),
+      { weightUpdateSource: 'manual' }
+    )
+
+    recordProfileMetrics.mockClear()
+    findMeasurement.mockResolvedValueOnce({ value: 69.85 })
+    await (tools.update_user_profile as any).execute(weighIn, call)
+    expect(recordProfileMetrics).not.toHaveBeenCalled()
+
+    // Another weight was recorded after the first weigh-in
+    findMeasurement.mockResolvedValueOnce({ value: 71 })
+    await (tools.update_user_profile as any).execute(weighIn, call)
+    expect(recordProfileMetrics).toHaveBeenCalledOnce()
+  })
+
+  it('takes the weight in a profile that an MCP client sends back for no weigh-in', async () => {
+    vi.mocked(userRepository.getById).mockResolvedValue({} as any)
+    findUser.mockResolvedValue({ weight: 70, timezone: 'UTC' })
+    const mcpTools = profileTools(userId, timezone, {} as any, { scopes: new Set() } as any)
+    const save = (input: any) => (mcpTools.update_user_profile as any).execute(input)
+    recordProfileMetrics.mockClear()
+
+    await save({ weight: 70, weight_unit: 'kg', city: 'Boulder' })
+    expect(recordProfileMetrics).not.toHaveBeenCalled()
+
+    await save({ weight: 70, weight_unit: 'kg' })
+    expect(recordProfileMetrics).toHaveBeenCalledOnce()
+  })
+
+  it.each(['update_user_profile', 'update_sport_settings'] as const)(
+    '%s saves a value of today that was approved after midnight',
+    async (name) => {
+      vi.useFakeTimers({ now: new Date('2026-12-02T00:05:00Z') })
+      try {
+        const save = (effective_date: string, context = {}) =>
+          (profileTools(userId, 'UTC', {} as any)[name] as any).execute(
+            { ftp: 265, effective_date },
+            { ...call, context }
+          )
+        sportSettings.getByUserId.mockResolvedValue([])
+        sportSettings.upsertSettings.mockResolvedValue([{ id: 's', name: 'Ride' }])
+
+        expect(await save('2026-12-01', { isApproved: true })).toMatchObject({ success: true })
+        expect(await save('2026-12-01')).toMatchObject({ success: false })
+        expect(await save('2026-12-02T00:00:00')).toMatchObject({ success: true })
+        expect(await save('today')).toMatchObject({ success: true })
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it.each(['update_user_profile', 'update_sport_settings'] as const)(
+    '%s saves nothing for a value from another day (CW-1496)',
+    async (name) => {
+      const asking = profileTools(userId, timezone, { aiRequireToolApproval: true } as any)
+      const input = { ftp: 265, effective_date: '2020-01-06' }
+
+      expect(await (asking[name] as any).needsApproval(input, call)).toBe(false)
+      const result = await (asking[name] as any).execute(input, call)
+
+      expect(result).toMatchObject({ success: false })
+      expect(result.error).toContain('Nothing was saved')
+      expect(updateMetrics).not.toHaveBeenCalled()
+      expect(sportSettings.upsertSettings).not.toHaveBeenCalled()
+    }
+  )
+
+  it('records thirty inclusive local days in the report', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-01T04:30:00Z'), toFake: ['Date'] })
+    try {
+      await profileTools(userId, 'America/Denver', aiSettings).generate_athlete_profile.execute!(
+        {},
+        {} as any
+      )
+      expect(report.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          dateRangeStart: new Date('2026-12-02T07:00Z'),
+          dateRangeEnd: new Date('2027-01-01T06:59:59.999Z')
+        })
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('promises no new FTP or zones for a profile report (CW-1411)', async () => {
+    const tool = tools.generate_athlete_profile as any
+    const result = await tool.execute({}, { toolCallId: '1', messages: [], context: {} })
+
+    expect(tool.description).toContain('does not change the FTP')
+    expect(result.message).toContain('not the FTP or the zones')
+  })
+
   describe('get_user_profile', () => {
+    it('gives the newer measured weight, as the dashboard does', async () => {
+      vi.spyOn(bodyMeasurementRepository, 'getLatestForMetric').mockResolvedValueOnce({
+        value: 75,
+        recordedAt: new Date('2026-12-20'),
+        source: 'oauth:withings'
+      } as any)
+      findUser.mockResolvedValue({ id: userId, weight: 80, weightSourceMode: 'AUTO' })
+
+      const result: any = await tools.get_user_profile.execute!(
+        {},
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.weight).toBe(75)
+    })
+
     it('should return user profile data when user exists', async () => {
       const mockUser = {
         id: userId,
@@ -78,14 +211,14 @@ describe('profileTools', () => {
         aiPersona: 'Coach'
       }
 
-      vi.mocked(userRepository.getById).mockResolvedValue(mockUser as any)
+      findUser.mockResolvedValue(mockUser)
 
       const result = await tools.get_user_profile.execute(
         {},
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(userRepository.getById).toHaveBeenCalledWith(userId)
+      expect(findUser).toHaveBeenCalledWith(expect.objectContaining({ where: { id: userId } }))
       expect(result).toEqual({
         name: 'Test Athlete',
         ftp: 250,
@@ -113,13 +246,13 @@ describe('profileTools', () => {
     })
 
     it('names the unit of the stored values next to the preferred one (CW-1342)', async () => {
-      vi.mocked(userRepository.getById).mockResolvedValue({
+      findUser.mockResolvedValue({
         id: userId,
         weight: 70,
         weightUnits: 'Pounds',
         height: 180,
         heightUnits: 'ft/in'
-      } as any)
+      })
 
       expect(
         await tools.get_user_profile.execute({}, { toolCallId: '1', messages: [], context: {} })
@@ -134,19 +267,30 @@ describe('profileTools', () => {
     })
 
     it('should return error when user does not exist', async () => {
-      vi.mocked(userRepository.getById).mockResolvedValue(null)
+      findUser.mockResolvedValue(null)
 
       const result = await tools.get_user_profile.execute(
         {},
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(userRepository.getById).toHaveBeenCalledWith(userId)
+      expect(findUser).toHaveBeenCalledWith(expect.objectContaining({ where: { id: userId } }))
       expect(result).toEqual({ error: 'Profile not found' })
     })
   })
 
   describe('update_user_profile', () => {
+    it('keeps a successful update if checking the zones afterwards fails', async () => {
+      sportSettings.getDefault
+        .mockResolvedValueOnce({ ftp: 220 })
+        .mockResolvedValueOnce({ ftp: 220 })
+        .mockRejectedValueOnce(new Error('offline'))
+      const result = await tools.update_user_profile.execute!({ ftp: 250 }, {
+        toolCallId: '1',
+        messages: []
+      } as any)
+      expect(result).toMatchObject({ success: true, warning: expect.any(String) })
+    })
     it('should map gender to sex in update payload', async () => {
       vi.mocked(userRepository.update).mockResolvedValue({ id: userId, sex: 'Male' } as any)
 
@@ -226,6 +370,47 @@ describe('profileTools', () => {
       expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight })
       expect(userRepository.update).toHaveBeenCalledWith(userId, { city: 'Boulder' })
       expect(result).toMatchObject({ updated_fields: ['ftp', 'weight', 'city'] })
+    })
+
+    it('keeps the unit of an approved value when the preference changed (CW-1437)', async () => {
+      vi.mocked(userRepository.getById).mockResolvedValue({
+        id: userId,
+        weightUnits: 'Kilograms',
+        heightUnits: 'cm'
+      } as any)
+      findUser.mockResolvedValue({ weight: 80, height: 180 })
+
+      const result = await tools.update_user_profile.execute!(
+        { weight: 160, weight_unit: 'lb', height: 70, height_unit: 'in' },
+        { toolCallId: '6c', messages: [], context: {} }
+      )
+
+      expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight: 160 * 0.45359237 })
+      expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 178 })
+      expect(result).toMatchObject({ updated_fields: ['weight', 'height'] })
+
+      vi.mocked(userRepository.getById).mockResolvedValue({ weightUnits: 'Pounds' } as any)
+      await tools.update_user_profile.execute!(
+        { weight: 72, weight_unit: 'kg' },
+        { toolCallId: '6d', messages: [], context: {} }
+      )
+      expect(recordProfileMetrics).toHaveBeenLastCalledWith(userId, { weight: 72 })
+    })
+
+    it('needs the unit from the chat model, not from MCP clients (CW-1437)', async () => {
+      const validate = async (built: any, value: any) =>
+        (await asSchema(built.update_user_profile.inputSchema).validate!(value)).success
+      const mcpTools = profileTools(userId, timezone, aiSettings, {} as any)
+
+      expect(await validate(tools, { weight: 160 })).toBe(false)
+      expect(await validate(tools, { height: 70 })).toBe(false)
+      expect(await validate(tools, { weight: 160, weight_unit: 'lb' })).toBe(true)
+      expect(await validate(tools, { ftp: 250 })).toBe(true)
+      expect(await validate(mcpTools, { weight: 160 })).toBe(true)
+      expect(await asSchema(tools.update_user_profile.inputSchema).jsonSchema).toMatchObject({
+        type: 'object',
+        properties: { weight_unit: { enum: ['kg', 'lb'] } }
+      })
     })
 
     it('rounds fractional integer physiology metrics before saving', async () => {

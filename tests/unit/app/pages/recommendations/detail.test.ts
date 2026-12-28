@@ -245,4 +245,55 @@ describe('Recommendation guide polling (CW-1245)', () => {
 
     expect(polls()).toHaveLength(0)
   })
+
+  describe('the end of its job', () => {
+    const start = async (id: string, run: () => any) => {
+      const wrapper = await open(id)
+      toastAdd.mockClear()
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.endsWith('/guide')) return { jobId: 'job-1' }
+        if (url === '/api/runs/job-1') return run()
+        return recResponse.value
+      })
+      await (wrapper.vm as any).generateGuide()
+      return wrapper
+    }
+    const titles = () => toastAdd.mock.calls.map(([toast]) => toast.title)
+
+    it('waits for a guide that takes 90 seconds', async () => {
+      let status = 'EXECUTING'
+      const wrapper = await start('rec-slow', () => ({ status, output: { success: true } }))
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(titles()).toEqual(['Generating action plan'])
+
+      status = 'COMPLETED'
+      recResponse.value = buildRec({ implementationGuide: { key_actions: ['Ride'] } })
+      await vi.advanceTimersByTimeAsync(4000)
+
+      expect(titles()).toEqual(['Generating action plan', 'Action plan ready'])
+      expect((wrapper.vm as any).generatingGuide).toBe(false)
+    })
+
+    it.each([
+      ['failed', { status: 'FAILED' }, 'Action plan failed'],
+      [
+        'superseded',
+        { status: 'COMPLETED', output: { success: false, reason: 'RECOMMENDATION_CHANGED' } },
+        'Recommendation updated'
+      ]
+    ])('tells when it %s', async (name, run, title) => {
+      await start(`rec-${name}`, () => run)
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(titles()).toEqual(['Generating action plan', title])
+    })
+
+    it('reads the recommendation when the result of the job is gone', async () => {
+      await start('rec-gone', () => {
+        throw Object.assign(new Error('404'), { statusCode: 404 })
+      })
+      recResponse.value = buildRec({ implementationGuide: { key_actions: ['Ride'] } })
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(titles()).toEqual(['Generating action plan', 'Action plan ready'])
+    })
+  })
 })

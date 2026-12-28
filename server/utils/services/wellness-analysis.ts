@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { formatAthleteIdentity } from '../athlete-identity'
 import type { Prisma } from '@prisma/client'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
@@ -10,8 +11,10 @@ import { getUserLocalDate, getUserTimezone } from '../date'
 import { triggerDailyCheckinIfNeeded } from './checkin-service'
 import { checkQuota } from '../quotas/engine'
 import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from '../task-retry'
-import { formatPromptTemperature, formatPromptWeight } from '../ai-prompt-format'
+import { formatPromptSkinTemperature, formatPromptWeight } from '../ai-prompt-format'
 import {
+  ownedWhoopSleep,
+  skinTemperature,
   getMoodLabel,
   getStressLabel,
   getFatigueLabel,
@@ -22,15 +25,22 @@ import {
   normalizeStressScore,
   getCanonicalWellnessStress,
   getWellnessAnalysisInputs,
+  getWellnessEventInputs,
+  hasWellnessAnalysisData,
   WELLNESS_ANALYSIS_INPUT_FIELDS
 } from '../wellness'
 import {
   formatWellnessEventsForPrompt,
   getActiveWellnessEventsForDate,
-  getWellnessEventOverlaysForUser
+  getWellnessEventOverlaysForUser,
+  hasOutdatedEvent,
+  type WellnessEventOverlay
 } from './wellnessEventService'
+import { ANALYSIS_LOOKBACK_DAYS, analysisDaysAfter } from '../wellness-analysis-reset'
 import { formatReadiness } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
+import { isAthleteEntry } from '../wellness-edits'
+import { applyMeasurementCorrections } from './bodyMeasurementService'
 
 // Define the schema for the AI analysis
 const wellnessAnalysisSchema = {
@@ -93,7 +103,74 @@ export async function triggerReadinessCheckIfNeeded(userId: string) {
 }
 
 function getSleepHours(record: { sleepHours: number | null; sleepSecs: number | null }) {
-  return record.sleepHours ?? (record.sleepSecs != null ? record.sleepSecs / 3600 : null)
+  return toSleepHours(record.sleepHours, record.sleepSecs)
+}
+
+/** A missing measurement must not read as a value, such as `null%` or an average of 0. */
+function withUnit(value: number | null | undefined, unit = '') {
+  return value == null ? 'N/A' : `${value}${unit}`
+}
+
+function average(values: (number | null)[], decimals: number, unit: string) {
+  const known = values.filter((value): value is number => value != null)
+  if (known.length === 0) return 'N/A'
+  return `${(known.reduce((sum, value) => sum + value, 0) / known.length).toFixed(decimals)}${unit}`
+}
+
+const EARLIER_DAY_FIELDS = { id: true, date: true, history: true, tags: true, comments: true }
+type EarlierDay = Prisma.WellnessGetPayload<{ select: typeof EARLIER_DAY_FIELDS }>
+
+/** What a run reads besides its own record. */
+interface AnalysisContext {
+  earlierDays: EarlierDay[]
+  /** As corrected in Measurements */
+  weight: number | null
+  events?: {
+    read: WellnessEventOverlay[]
+    options: Parameters<typeof getWellnessEventOverlaysForUser>[1]
+  }
+}
+
+function getEarlierDays(userId: string, date: Date, ids: string[] = []) {
+  const first = new Date(date.getTime() - ANALYSIS_LOOKBACK_DAYS * 86_400_000)
+  return wellnessRepository.getForUser(userId, {
+    // By id too, so that a day that was moved away since is still compared
+    where: { OR: [{ date: { gte: first, lt: date } }, { id: { in: ids } }] },
+    select: EARLIER_DAY_FIELDS
+  }) as Promise<EarlierDay[]>
+}
+
+/** Whether an earlier day, the weight or a wellness event was corrected since the run read them. */
+async function isContextOutdated(
+  snapshot: Prisma.WellnessGetPayload<object>,
+  context: AnalysisContext
+) {
+  const [measured] = await applyMeasurementCorrections(snapshot.userId, [snapshot])
+  if (measured!.weight !== context.weight) return true
+
+  if (context.events) {
+    const { read, options } = context.events
+    const events = await getWellnessEventOverlaysForUser(snapshot.userId, options)
+    if (hasOutdatedEvent(read, events)) return true
+  }
+
+  const read = new Map(context.earlierDays.map((day) => [day.id, day]))
+  const days = await getEarlierDays(snapshot.userId, snapshot.date, [...read.keys()])
+  return days.some((day) => {
+    const before = read.get(day.id)
+    const entries = ((day.history as any[]) || [])
+      .slice(((before?.history as any[]) || []).length)
+      .filter(isAthleteEntry)
+    if (entries.length === 0) return false
+    const reach = analysisDaysAfter(
+      entries.flatMap((entry) => entry.changedFields ?? Object.keys(entry.changes ?? {})),
+      getWellnessEventInputs(before ?? {}) !== getWellnessEventInputs(day)
+    )
+    return [before?.date ?? day.date, day.date].some((date) => {
+      const distance = (snapshot.date.getTime() - date.getTime()) / 86_400_000
+      return distance > 0 && distance <= reach
+    })
+  })
 }
 
 /**
@@ -103,19 +180,34 @@ function getSleepHours(record: { sleepHours: number | null; sleepSecs: number | 
 async function saveAnalysisOutcome(
   snapshot: Prisma.WellnessGetPayload<object>,
   data: Prisma.WellnessUpdateInput,
+  context: AnalysisContext | undefined,
   attempt = 1
 ): Promise<boolean> {
   const current = await prisma.wellness.findUnique({ where: { id: snapshot.id } })
   if (!current) return false
 
-  const isCurrent = getWellnessAnalysisInputs(current) === getWellnessAnalysisInputs(snapshot)
+  const newEntries = ((current.history as any[]) || []).slice(
+    ((snapshot.history as any[]) || []).length
+  )
+  const eventsChanged = getWellnessEventInputs(current) !== getWellnessEventInputs(snapshot)
+  const isEventEdited =
+    eventsChanged &&
+    newEntries.some(
+      (entry) =>
+        isAthleteEntry(entry) &&
+        ['tags', 'comments'].some(
+          (field) => entry.changedFields?.includes(field) || entry.changes?.[field]
+        )
+    )
+  const isCurrent =
+    !isEventEdited && getWellnessAnalysisInputs(current) === getWellnessAnalysisInputs(snapshot)
   let write = data
 
   if (!isCurrent) {
     // A user edit already reset the status, so PROCESSING would then belong to a newer run.
-    const resetByEdit = ((current.history as any[]) || [])
-      .slice(((snapshot.history as any[]) || []).length)
-      .some(
+    const resetByEdit =
+      isEventEdited ||
+      newEntries.some(
         (entry) =>
           entry.source === 'manual_edit' &&
           entry.changedFields?.some((field: string) =>
@@ -124,6 +216,9 @@ async function saveAnalysisOutcome(
       )
     if (resetByEdit || current.aiAnalysisStatus !== 'PROCESSING') return false
     write = { aiAnalysisStatus: 'NOT_STARTED' }
+  } else if (context && (await isContextOutdated(snapshot, context))) {
+    // The correction has reset this day as well, so PROCESSING would belong to a newer run.
+    return false
   } else if (
     data.aiAnalysisStatus === 'FAILED' &&
     current.aiAnalyzedAt?.getTime() !== snapshot.aiAnalyzedAt?.getTime()
@@ -139,7 +234,7 @@ async function saveAnalysisOutcome(
     })
   } catch (error: any) {
     if (error.code !== 'P2025' || attempt >= 3) throw error
-    return saveAnalysisOutcome(snapshot, data, attempt + 1)
+    return saveAnalysisOutcome(snapshot, data, context, attempt + 1)
   }
 
   return isCurrent
@@ -170,6 +265,8 @@ export async function analyzeWellness(
     if (count === 0) return { success: true, skipped: true, reason: 'SUPERSEDED' }
   }
 
+  let analysisContext: AnalysisContext | undefined
+
   try {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
@@ -188,15 +285,8 @@ export async function analyzeWellness(
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
-    // 2. Check for data presence (HRV, RHR, Sleep, or Readiness)
-    const hasData =
-      wellness.hrv !== null ||
-      wellness.restingHr !== null ||
-      sleepHours !== null ||
-      wellness.recoveryScore !== null ||
-      wellness.readiness !== null
-
-    if (!hasData) {
+    // 2. Check for data presence
+    if (!hasWellnessAnalysisData(wellness)) {
       console.log(
         `[WellnessAnalysis] Skipping analysis for empty record on ${wellness.date.toISOString()}`
       )
@@ -207,25 +297,34 @@ export async function analyzeWellness(
       return { success: true, skipped: true, reason: 'EMPTY_RECORD' }
     }
 
+    // Read before what the prompt is built from, so that no correction goes unnoticed.
+    const earlierDays = await getEarlierDays(userId, wellness.date)
+    const [measured] = await applyMeasurementCorrections(userId, [wellness])
+    analysisContext = { earlierDays, weight: measured!.weight }
+
     // Fetch 30-day history for context
     const endDate = wellness.date
     const startDate = new Date(wellness.date)
-    startDate.setDate(startDate.getDate() - 30)
+    // The day itself is one of the 30
+    startDate.setUTCDate(startDate.getUTCDate() - 29)
 
     const eventContextStartDate = new Date(wellness.date)
     eventContextStartDate.setUTCDate(eventContextStartDate.getUTCDate() - 14)
 
+    const eventOptions = {
+      startDate: eventContextStartDate,
+      endDate,
+      loggedEventsTimezone: timezone
+    }
     const [user, aiSettings, wellnessEvents] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: { language: true, temperatureUnits: true, weightUnits: true }
       }),
       getUserAiSettings(userId),
-      getWellnessEventOverlaysForUser(userId, {
-        startDate: eventContextStartDate,
-        endDate
-      })
+      getWellnessEventOverlaysForUser(userId, eventOptions)
     ])
+    analysisContext.events = { read: wellnessEvents, options: eventOptions }
 
     try {
       await checkQuota(userId, 'wellness_analysis')
@@ -281,8 +380,10 @@ export async function analyzeWellness(
     const readinessScale = await getReadinessScale(userId)
 
     // Format recent history (last 5 days) for trend context
+    const firstRecentDay = new Date(wellness.date)
+    firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 4)
     const recentHistory = history
-      .slice(-5)
+      .filter((h) => h.date >= firstRecentDay)
       .map((h) => {
         const date = h.date.toISOString().split('T')[0]
         const parts = [`- ${date}:`]
@@ -291,7 +392,7 @@ export async function analyzeWellness(
         if (h.restingHr) parts.push(`RHR:${h.restingHr}`)
         const hours = getSleepHours(h)
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
-        if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
+        if (h.recoveryScore != null) parts.push(`Rec:${h.recoveryScore}%`)
         if (h.readiness != null) {
           parts.push(`Ready:${formatReadiness(h.readiness, { ...h, readinessScale })}`)
         }
@@ -310,7 +411,7 @@ export async function analyzeWellness(
 
     // 1. Sleep Metrics (Handle root level or nested structure)
     let sleepDetails = ''
-    const sleepObj = rawData?.sleep?.score ? rawData.sleep : rawData?.sleep ? rawData.sleep : null
+    const sleepObj = ownedWhoopSleep(wellness)
 
     if (sleepObj?.score) {
       const s = sleepObj.score
@@ -344,10 +445,9 @@ export async function analyzeWellness(
     if (rawData?.rampRate !== undefined && rawData?.rampRate !== null) {
       advancedContext += `- Ramp Rate: ${rawData.rampRate.toFixed(1)} (Training Load Trend)\n`
     }
-    // Check both recovery.score and nested structure just in case
-    const skinTemp = rawData?.recovery?.score?.skin_temp_celsius ?? rawData?.skinTemp
-    if (skinTemp) {
-      advancedContext += `- Skin Temp: ${formatPromptTemperature(skinTemp, user?.temperatureUnits)}\n`
+    const skinTemp = skinTemperature(wellness)
+    if (skinTemp != null) {
+      advancedContext += `- Skin Temp: ${formatPromptSkinTemperature(skinTemp, user?.temperatureUnits)}\n`
     }
 
     const prompt = `
@@ -366,15 +466,15 @@ ${formatAthleteIdentity(aiSettings)}
 
         CURRENT DAY (${wellness.date.toISOString().split('T')[0]}):
 
-        - Recovery Score: ${wellness.recoveryScore}%
+        - Recovery Score: ${withUnit(wellness.recoveryScore, '%')}
 
-        - Resting HR: ${wellness.restingHr} bpm
+        - Resting HR: ${withUnit(wellness.restingHr, ' bpm')}
 
         - HRV (rMSSD): ${wellness.hrv ? wellness.hrv + ' ms' : 'N/A'}
 
         - HRV (SDNN): ${wellness.hrvSdnn ? wellness.hrvSdnn + ' ms' : 'N/A'}
 
-        - Sleep: ${sleepHours} hours (Score: ${wellness.sleepScore})
+        - Sleep: ${withUnit(sleepHours, ' hours')} (Score: ${withUnit(wellness.sleepScore)})
 
         - Readiness: ${readinessLabel}
 
@@ -394,7 +494,7 @@ ${formatAthleteIdentity(aiSettings)}
 
                 * Injury: ${wellness.injury || 'None'} (${getInjuryLabel(wellness.injury)})
 
-              - Vitals: SpO2 ${wellness.spO2}%, Weight ${formatPromptWeight(wellness.weight, user?.weightUnits)}
+              - Vitals: SpO2 ${withUnit(wellness.spO2, '%')}, Weight ${formatPromptWeight(measured!.weight, user?.weightUnits)}
 
         ${sleepDetails}
 
@@ -410,9 +510,17 @@ ${formatAthleteIdentity(aiSettings)}
     ${recentHistory}
 
     30-DAY AVERAGES:
-    - Average HRV (rMSSD): ${Math.round(history.reduce((acc, curr) => acc + (curr.hrv || 0), 0) / (history.filter((h) => h.hrv).length || 1))} ms
-    - Average RHR: ${Math.round(history.reduce((acc, curr) => acc + (curr.restingHr || 0), 0) / (history.filter((h) => h.restingHr).length || 1))} bpm
-    - Average Sleep: ${(historySleepHours.reduce((acc, hours) => acc + hours, 0) / (historySleepHours.length || 1)).toFixed(1)} hours
+    - Average HRV (rMSSD): ${average(
+      history.map((h) => h.hrv || null),
+      0,
+      ' ms'
+    )}
+    - Average RHR: ${average(
+      history.map((h) => h.restingHr || null),
+      0,
+      ' bpm'
+    )}
+    - Average Sleep: ${average(historySleepHours, 1, ' hours')}
 
     TASK:
     Provide a comprehensive analysis of the athlete's recovery status and readiness to train.
@@ -442,11 +550,15 @@ ${formatAthleteIdentity(aiSettings)}
     )
 
     // Save the result
-    const published = await saveAnalysisOutcome(wellness, {
-      aiAnalysisJson: analysis as any, // Cast to any for Prisma JSON compatibility
-      aiAnalysisStatus: 'COMPLETED',
-      aiAnalyzedAt: new Date()
-    })
+    const published = await saveAnalysisOutcome(
+      wellness,
+      {
+        aiAnalysisJson: analysis as any, // Cast to any for Prisma JSON compatibility
+        aiAnalysisStatus: 'COMPLETED',
+        aiAnalyzedAt: new Date()
+      },
+      analysisContext
+    )
 
     if (!published) {
       return { success: false, skipped: true, reason: 'INPUTS_CHANGED' }
@@ -464,7 +576,7 @@ ${formatAthleteIdentity(aiSettings)}
     console.error('Wellness analysis failed:', error)
 
     if (!willRetryTask(error, context)) {
-      await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' })
+      await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' }, analysisContext)
     }
 
     throw error

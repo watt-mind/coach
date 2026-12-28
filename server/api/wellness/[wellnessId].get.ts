@@ -1,8 +1,11 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { normalizeStressScore } from '../../utils/wellness'
+import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
+import { normalizeStressScore, ownedWhoopSleep } from '../../utils/wellness'
 import { readinessPercent } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 defineRouteMeta({
@@ -45,11 +48,6 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(param)
-  const toSleepHours = (
-    sleepHours: number | null | undefined,
-    sleepSecs: number | null | undefined
-  ) => sleepHours ?? (sleepSecs != null ? Math.round((sleepSecs / 3600) * 10) / 10 : null)
-
   let wellnessData: any = null
   let targetDate: Date
 
@@ -121,8 +119,19 @@ export default defineEventHandler(async (event) => {
     return null
   }
 
+  if (wellnessData.rawJson?.sleep && !ownedWhoopSleep(wellnessData)) {
+    wellnessData.rawJson = { ...wellnessData.rawJson }
+    delete wellnessData.rawJson.sleep
+  }
+
+  ;[wellnessData] = await applyMeasurementCorrections(userId, [wellnessData])
+
   // Some providers send sleepSecs only. Normalize for UI consumers expecting sleepHours.
-  wellnessData.sleepHours = toSleepHours(wellnessData.sleepHours, wellnessData.sleepSecs)
+  wellnessData.sleepHours = toSleepHours(
+    wellnessData.sleepHours,
+    wellnessData.sleepSecs,
+    wellnessData.lastSource
+  )
   wellnessData.stress = normalizeStressScore(wellnessData.stress)
 
   // --- Trend Calculation Logic ---
@@ -130,7 +139,7 @@ export default defineEventHandler(async (event) => {
   const startDate = new Date(targetDate)
   startDate.setDate(startDate.getDate() - 30) // 30 days back
 
-  const [historyWellness, historyMetrics] = await Promise.all([
+  const [historyWellness, storedMetrics] = await Promise.all([
     wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
@@ -166,6 +175,8 @@ export default defineEventHandler(async (event) => {
     })
   ])
 
+  const historyMetrics = await withoutClearedMetrics(userId, storedMetrics)
+
   const readinessScale = await getReadinessScale(userId)
   // Stored readiness is out of 10 or out of 100; the trend compares percentages.
   const toReadinessPercent = (record: any) =>
@@ -182,7 +193,7 @@ export default defineEventHandler(async (event) => {
     historyMap.set(d, {
       hrv: m.hrv,
       restingHr: m.restingHr,
-      sleepHours: m.hoursSlept,
+      sleepHours: toSleepHours(m.hoursSlept, null),
       sleepScore: m.sleepScore,
       recoveryScore: m.recoveryScore,
       readiness: null
@@ -197,7 +208,7 @@ export default defineEventHandler(async (event) => {
       ...existing,
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      sleepHours: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.sleepHours,
+      sleepHours: toSleepHours(w.sleepHours, w.sleepSecs, w.lastSource) ?? existing.sleepHours,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: toReadinessPercent(w) ?? existing.readiness
@@ -253,7 +264,8 @@ export default defineEventHandler(async (event) => {
     llmUsage = await prisma.llmUsage.findFirst({
       where: {
         entityId: wellnessData.id,
-        entityType: 'Wellness'
+        entityType: 'Wellness',
+        success: true
       },
       orderBy: { createdAt: 'desc' },
       select: {

@@ -35,6 +35,11 @@
           <p class="text-muted">{{ formatGrocerySources(groceryData.excludedMeals) }}</p>
         </div>
 
+        <div v-if="groceryFailed" data-testid="grocery-failed" class="py-8 text-center text-muted">
+          <p class="text-sm font-medium text-highlighted">{{ t('grocery_load_failed_title') }}</p>
+          <p class="mx-auto mt-1 max-w-sm text-sm">{{ t('grocery_load_failed_description') }}</p>
+        </div>
+
         <div v-if="showEmpty" class="py-8 text-center text-muted">
           <p class="text-sm font-medium text-highlighted">{{ t('grocery_none') }}</p>
           <p class="mx-auto mt-1 max-w-sm text-sm">
@@ -54,8 +59,8 @@
           >
             <div class="flex items-center gap-3">
               <span class="text-sm font-medium text-highlighted">{{ item.ingredient }}</span>
-              <span class="ml-auto whitespace-nowrap text-sm tabular-nums text-default">
-                {{ formatGroceryQuantity(item.quantity) }}{{ item.unit ? ` ${item.unit}` : '' }}
+              <span class="ml-auto text-right text-sm tabular-nums text-default">
+                {{ formatGroceryQuantity(item) }}{{ item.unit ? ` ${item.unit}` : '' }}
               </span>
             </div>
             <p class="mt-0.5 text-xs text-muted">
@@ -71,6 +76,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { addDays, format, parseISO } from 'date-fns'
+  import { roundIngredientQuantity } from '#shared/meal-share'
 
   const props = defineProps<{
     /** The plan week shown on the page, for the "Week" range. */
@@ -90,6 +96,7 @@
     formatLocalizedDate(day, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   const groceryLoading = ref(false)
+  const groceryFailed = ref(false)
   const groceryRange = ref<'week' | '24h' | '48h' | '7d'>('week')
   const groceryData = ref<{
     items: any[]
@@ -104,6 +111,7 @@
   const showEmpty = computed(
     () =>
       !groceryLoading.value &&
+      !groceryFailed.value &&
       !groceryData.value.items.length &&
       !groceryData.value.excludedMeals.length
   )
@@ -115,36 +123,38 @@
     { value: '7d' as const, label: t.value('range_days', { count: 7 }) }
   ])
 
-  function getGroceryRangeDates() {
-    // 'week' covers the plan week currently shown in the dashboard; the hour-based
-    // options roll forward from today. The API treats `end` as inclusive end-of-day.
+  function getGroceryQuery() {
+    // 'week' covers the plan week currently shown in the dashboard; the hours count from now and
+    // the days from today. The API treats `end` as inclusive end-of-day.
+    if (groceryRange.value === '24h') return { hours: 24 }
+    if (groceryRange.value === '48h') return { hours: 48 }
     if (groceryRange.value === 'week') {
       return { start: props.weekStart, end: props.weekEnd }
     }
     const start = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    const daysLater = (days: number) => format(addDays(parseISO(start), days), 'yyyy-MM-dd')
-    if (groceryRange.value === '24h') {
-      return { start, end: start }
-    }
-    if (groceryRange.value === '7d') {
-      return { start, end: daysLater(6) }
-    }
-    return { start, end: daysLater(1) }
+    return { start, end: format(addDays(parseISO(start), 6), 'yyyy-MM-dd') }
   }
 
+  // An answer that arrives after another range was chosen is dropped.
+  let latestLoad = 0
+
   async function loadGroceryList() {
+    const load = ++latestLoad
     groceryLoading.value = true
+    groceryFailed.value = false
     try {
-      const range = getGroceryRangeDates()
       const response = await $fetch<any, string & {}>('/api/nutrition/grocery', {
-        query: range
+        query: getGroceryQuery()
       })
+      if (load !== latestLoad) return
       groceryData.value = {
         items: (response as any).items || [],
         excludedMeals: (response as any).excludedMeals || [],
         totals: (response as any).totals || { ingredients: 0, meals: 0 }
       }
     } catch (error: any) {
+      if (load !== latestLoad) return
+      groceryFailed.value = true
       console.error('Failed to load grocery list:', error)
       groceryData.value = {
         items: [],
@@ -157,13 +167,15 @@
         color: 'error'
       })
     } finally {
-      groceryLoading.value = false
+      if (load === latestLoad) groceryLoading.value = false
     }
   }
 
-  function formatGroceryQuantity(value: number) {
-    if (!Number.isFinite(value)) return '0'
-    return Math.round(value * 10) / 10
+  /** The sum of the numbers, and the amounts written as words beside it. */
+  function formatGroceryQuantity(item: { quantity: number; writtenQuantities?: string[] }) {
+    const sum = Number.isFinite(item.quantity) ? roundIngredientQuantity(item.quantity) : 0
+    const written = item.writtenQuantities ?? []
+    return [...(sum || !written.length ? [sum] : []), ...written].join(' + ')
   }
 
   function formatGrocerySources(sourceMeals: Array<{ date: string; title: string }> = []) {

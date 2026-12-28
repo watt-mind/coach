@@ -69,6 +69,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('uses the shared five-second clock up to the last heart rate sample', async () => {
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date() }])
+  mocks.findSeries.mockResolvedValue(
+    new Map([
+      [
+        'ride',
+        { time: Array.from({ length: 721 }, (_, i) => 5 * i), heartrate: Array(720).fill(120) }
+      ]
+    ])
+  )
+  expect((await handler(event)).weeks.at(-1)!.hrZones[0]).toBeCloseTo(1)
+})
+
 describe('weekly zones local-day upper bound', () => {
   const cases = [
     ['UTC', '2026-11-11T12:00:00Z', '2026-11-11T09:00:00Z', '2026-11-11T23:59:59.999Z'],
@@ -90,14 +103,19 @@ describe('weekly zones local-day upper bound', () => {
         mocks.timezone.mockResolvedValue({ timezone })
         mocks.query = { weeks, sport: 'Ride', tags: 'tempo' }
         const records = [morning!, end!, new Date(new Date(end!).getTime() + 1).toISOString()].map(
-          (date, i) => ({ id: String(i), date: new Date(date), type: 'Ride', tags: ['tempo'] })
+          (date, i) => ({
+            id: String(i),
+            date: new Date(date),
+            type: i === 1 ? 'GravelRide' : 'Ride',
+            tags: ['tempo']
+          })
         )
         mocks.workouts.mockImplementation(async (_user, options) =>
           records.filter(
             (w) =>
               w.date >= options.startDate &&
               w.date <= options.endDate &&
-              w.type === options.where.type &&
+              options.where.type.in.includes(w.type) &&
               options.tags.every((tag: string) => w.tags.includes(tag))
           )
         )
@@ -106,14 +124,27 @@ describe('weekly zones local-day upper bound', () => {
           'athlete',
           expect.objectContaining({
             endDate: new Date(end!),
-            where: { type: 'Ride' },
+            where: {
+              type: {
+                in: [
+                  'Ride',
+                  'VirtualRide',
+                  'GravelRide',
+                  'MountainBikeRide',
+                  'EBikeRide',
+                  'EMountainBikeRide',
+                  'TrackRide'
+                ]
+              }
+            },
             tags: ['tempo'],
             select: { id: true, date: true, ftp: true, type: true }
           })
         )
         expect(mocks.findSeries).toHaveBeenCalledWith(
           records.slice(0, 2).map((r) => r.id),
-          ['time', 'watts', 'heartrate']
+          ['time', 'watts', 'heartrate', 'extrasMeta', 'powerZoneTimes', 'hrZoneTimes'],
+          { numericJson: true }
         )
         expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
         expect(response.weeks.reduce((sum, w) => sum + w.totalDuration, 0)).toBe(0.2)
@@ -122,6 +153,42 @@ describe('weekly zones local-day upper bound', () => {
       }
     )
   }
+  it('counts untimed samples like the workout chart', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['ride', { watts: [0, 120, 180], heartrate: [0, 125, 155] }]])
+    )
+    const week = (await handler(event)).weeks.at(-1)!
+    expect(week.powerZones).toEqual([3 / 3600])
+    expect(week.hrZones).toEqual([2 / 3600])
+  })
+  it('counts imported zone times of a workout without samples (CW-1514)', async () => {
+    const two = [
+      { name: 'Z1', min: 0, max: 120 },
+      { name: 'Z2', min: 121, max: 200 }
+    ]
+    mocks.defaults.mockResolvedValue({ powerZones: zones, hrZones: two })
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue(
+      ['whoop', 'otherZones'].map((id) => ({ id, date: new Date(), type: 'Run' }))
+    )
+    mocks.findSeries.mockResolvedValue(
+      new Map([
+        ['whoop', { time: [], heartrate: [], hrZoneTimes: [0, 1800] }],
+        ['otherZones', { time: [], heartrate: [], hrZoneTimes: [600, 600, 600] }]
+      ])
+    )
+    expect((await handler(event)).weeks).toMatchObject([
+      { hrZones: [0, 0.5], powerZones: [0], totalDuration: 0.5 }
+    ])
+  })
+  it('prefers the samples to imported zone times', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['ride', { heartrate: [120, 125, 155], hrZoneTimes: [900] }]])
+    )
+    expect((await handler(event)).weeks.at(-1)!.hrZones).toEqual([3 / 3600])
+  })
   it('keeps zone times too short to show as a tenth of an hour', async () => {
     mocks.workouts.mockResolvedValue([{ id: 'short', date: new Date(), type: 'Ride' }])
     mocks.findSeries.mockResolvedValue(
@@ -204,8 +271,8 @@ describe('weekly zones athlete-local buckets (CW-914)', () => {
   }
 
   it.each([
-    ['America/New_York', '2026-11-09T17:00:00Z', '2026-08-17T04:00:00.000Z'],
-    ['Asia/Tokyo', '2026-11-09T03:00:00Z', '2026-08-16T15:00:00.000Z']
+    ['America/New_York', '2026-11-09T17:00:00Z', '2026-08-18T04:00:00.000Z'],
+    ['Asia/Tokyo', '2026-11-09T03:00:00Z', '2026-08-17T15:00:00.000Z']
   ])('starts the rolling range at local midnight in %s', async (timezone, now, start) => {
     const beforeStart = new Date(new Date(start).getTime() - 1).toISOString()
     const result = await run(timezone, now, '12', [start, beforeStart])
@@ -213,6 +280,13 @@ describe('weekly zones athlete-local buckets (CW-914)', () => {
     expect(result.weeks).toHaveLength(13)
     expect(result.weeks[0]!.weekStart).toBe('2026-08-17')
     expect(result.hours).toEqual({ '2026-08-17': 0.1 })
+  })
+
+  it('has twelve whole weeks on a Sunday', async () => {
+    const result = await run('UTC', '2026-11-15T12:00:00Z', '12', [])
+
+    expect(result.weeks).toHaveLength(12)
+    expect(result.weeks[0]!.weekStart).toBe('2026-08-24')
   })
 
   it('starts YTD on the local year east of UTC', async () => {
@@ -278,6 +352,34 @@ it('has no power zones without an FTP (CW-1160)', async () => {
   expect(response.zoneLabels.hr).not.toEqual([])
 })
 
+it('uses the Ride profile for both labels and time in zones of a Cycling recording', async () => {
+  mocks.query = { weeks: '12', sport: 'Cycling' }
+  mocks.settings.mockResolvedValue([
+    { isDefault: true, powerZones: zones, hrZones: zones },
+    {
+      isDefault: false,
+      types: ['Ride'],
+      ftp: 210,
+      powerZones: [
+        { name: 'Recovery', min: 0, max: 90 },
+        { name: 'Endurance', min: 91, max: 180 }
+      ],
+      hrZones: [
+        { name: 'Low', min: 0, max: 110 },
+        { name: 'Tempo', min: 111, max: 150 }
+      ]
+    }
+  ])
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Cycling' }])
+  const result = await handler(event)
+  expect(result.zoneLabels).toEqual({ power: ['Recovery', 'Endurance'], hr: ['Low', 'Tempo'] })
+  const week = result.weeks.at(-1)!
+  expect(week.powerZones[0]).toBe(0)
+  expect(week.hrZones[0]).toBe(0)
+  expect(week.powerZones[1]).toBeCloseTo(0.1)
+  expect(week.hrZones[1]).toBeCloseTo(0.1)
+})
+
 describe('weekly zones of a skiing type (CW-1189)', () => {
   it('uses the ski profile for the general type Ski', async () => {
     const skiZones = [{ name: 'Ski easy', min: 0, max: 300 }]
@@ -321,5 +423,91 @@ describe('weekly zones without every threshold', () => {
     const response = await handler(event)
 
     expect(response.weeks.at(-1)!.powerZones).toEqual([1])
+  })
+})
+
+it('begins All Time at the first matching local week, retaining gaps', async () => {
+  mocks.query = { weeks: '3650' }
+  mocks.timezone.mockResolvedValue({ timezone: 'Asia/Tokyo' })
+  mocks.workouts.mockResolvedValue([
+    { id: 'b', date: new Date('2026-11-11') },
+    { id: 'a', date: new Date('2026-10-25T18:00Z') }
+  ])
+  const result = await handler(event)
+  expect(mocks.workouts.mock.calls[0]![1].startDate).toBeUndefined()
+  expect(result.weeks.map((w) => w.weekStart)).toEqual(['2026-10-26', '2026-11-02', '2026-11-09'])
+  mocks.workouts.mockResolvedValue([])
+  expect((await handler(event)).weeks).toEqual([])
+})
+
+describe('weekly zones sport profile and all time (CW-1431)', () => {
+  const run = (heartrate: number) =>
+    mocks.findSeries.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            { time: [...Array(3601).keys()], heartrate: Array(3601).fill(heartrate) }
+          ])
+        )
+    )
+
+  it('uses the Run profile for a trail run, as the activity itself does', async () => {
+    const hr = (split: number) => [
+      { name: 'Z1', min: 0, max: split },
+      { name: 'Z2', min: split + 1, max: 250 }
+    ]
+    mocks.settings.mockResolvedValue([
+      { isDefault: true, hrZones: hr(140) },
+      { types: ['Run'], hrZones: hr(150) }
+    ])
+    mocks.query = { sport: 'TrailRun' }
+    mocks.workouts.mockResolvedValue([{ id: 'trail', date: new Date(), type: 'TrailRun' }])
+    run(145)
+
+    const response = await handler(event)
+
+    const hours = response.weeks.at(-1)!.hrZones
+    expect(hours[0]).toBeCloseTo(1)
+    expect(hours[1]).toBe(0)
+  })
+
+  it('does not fill years of empty weeks after a badly dated workout', async () => {
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue([
+      { id: 'bad', date: new Date('1970-01-01T00:00:00Z') },
+      { id: 'first', date: new Date('2026-10-05T10:00:00Z') },
+      { id: 'last', date: new Date('2026-10-26T10:00:00Z') }
+    ])
+    run(120)
+
+    const response = await handler(event)
+
+    expect(response.weeks.map((w: any) => w.weekStart)).toEqual([
+      '1969-12-29',
+      '2026-10-05',
+      '2026-10-12',
+      '2026-10-19',
+      '2026-10-26',
+      '2026-11-02',
+      '2026-11-09'
+    ])
+  })
+
+  it('never holds the samples of thousands of activities at once', async () => {
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue(
+      Array.from({ length: 1050 }, (_, i) => ({
+        id: String(i),
+        date: new Date('2026-11-09T10:00Z')
+      }))
+    )
+
+    const response = await handler(event)
+
+    const batches = mocks.findSeries.mock.calls.map(([ids]) => ids)
+    expect(Math.max(...batches.map((ids) => ids.length))).toBeLessThanOrEqual(100)
+    expect(new Set(batches.flat()).size).toBe(1050)
+    expect(response.weeks[0]!.powerZones[0]).toBeCloseTo((1050 * 361) / 3600)
   })
 })

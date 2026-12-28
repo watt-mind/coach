@@ -89,7 +89,7 @@
             formatStrategy(streams.pacingStrategy.strategy)
           }}</span>
           <span class="block text-sm text-muted mt-1">{{
-            streams.pacingStrategy.description
+            pacingDescriptionText(streams.pacingStrategy, t)
           }}</span>
         </div>
 
@@ -183,7 +183,7 @@
 
       <!-- Pacing Strategy Details -->
       <div
-        v-if="streams.pacingStrategy && splitVerdictApplicable"
+        v-if="streams.pacingStrategy && splitVerdictApplicable && hasEnoughSplits"
         class="pt-6 border-t border-default"
       >
         <h3 class="text-base font-semibold text-highlighted mb-4">
@@ -235,7 +235,10 @@
         session whose distance splits are not comparable. The split rows above and
         the consistency variance measurement are untouched (CW-436).
       -->
-      <div v-else-if="streams.pacingStrategy" class="pt-6 border-t border-default">
+      <div
+        v-else-if="streams.pacingStrategy && !splitVerdictApplicable"
+        class="pt-6 border-t border-default"
+      >
         <h3 class="text-base font-semibold text-highlighted mb-4">
           {{ t('pacing_split_strategy') }}
         </h3>
@@ -339,10 +342,11 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { pacingDescriptionText } from '~/utils/stored-texts'
   import {
     convertPaceSeconds,
     convertVelocity,
-    formatPace as formatPaceShared,
+    formatActivityPace,
     getVelocityUnitLabel,
     isRideWorkoutType,
     usesImperialDistance
@@ -357,7 +361,13 @@
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    /** The unit of the workout's owner on a shared page. Otherwise the reader is the owner. */
+    ownerUnits?: string | null
     activityType?: string | null
+    streamData?: any
+    /** Time on the move and distance of the workout, as the overview shows them. */
+    movingTimeSec?: number | null
+    distanceMeters?: number | null
   }>()
 
   const emit = defineEmits(['open-metric'])
@@ -370,7 +380,7 @@
 
   interface PacingStreams {
     avgPacePerKm: number
-    paceVariability: number
+    paceVariability: number | null
     pacingStrategy: {
       strategy: string
       description: string
@@ -398,14 +408,24 @@
     time: number[]
   }
 
+  const hasInitialStreamData = Boolean(
+    props.streamData &&
+    (Array.isArray(props.streamData.lapSplits) || props.streamData.pacingStrategy)
+  )
+
   const {
     data: streamsData,
-    pending: loading,
+    pending: fetchPending,
     error: fetchError
   } = await useFetch<PacingStreams, Error, string & {}>(endpoint, {
-    lazy: true
+    lazy: true,
+    immediate: !hasInitialStreamData,
+    watch: hasInitialStreamData ? false : [endpoint]
   })
-  const streams = streamsData as Ref<PacingStreams | null>
+  const streams = computed(
+    () => (props.streamData as PacingStreams | null) ?? (streamsData.value as PacingStreams | null)
+  )
+  const loading = computed(() => !props.streamData && fetchPending.value)
 
   const error = computed(() => {
     if (fetchError.value) {
@@ -416,7 +436,9 @@
 
   const showAllSurges = ref(false)
   const showSplits = ref(false)
-  const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
+  const distanceUnits = computed(
+    () => props.ownerUnits || userStore.profile?.distanceUnits || 'Kilometers'
+  )
   const isRideWorkout = computed(() => isRideWorkoutType(props.activityType))
   const speedUnit = computed(() => getVelocityUnitLabel(distanceUnits.value))
   const primaryMetricKey = computed(() => (isRideWorkout.value ? 'Average Speed' : 'Average Pace'))
@@ -446,6 +468,10 @@
     () => streams.value?.pacingStrategy?.verdictApplicable !== false
   )
 
+  const hasEnoughSplits = computed(
+    () => streams.value?.pacingStrategy?.strategy !== 'insufficient_data'
+  )
+
   // Calculate surge position as percentage of total workout time
   function getSurgePosition(surgeTime: number): number {
     if (!streams.value?.time || streams.value.time.length === 0) return 0
@@ -456,12 +482,12 @@
 
   function formatPace(paceMinPerKm: number | null | undefined): string {
     if (!paceMinPerKm) return 'N/A'
-    return formatPaceShared(paceMinPerKm * 60, distanceUnits.value)
+    return formatActivityPace(paceMinPerKm * 60, distanceUnits.value, props.activityType)
   }
 
   function formatPaceSeconds(paceSeconds: number | null | undefined): string {
     if (!paceSeconds) return 'N/A'
-    return formatPaceShared(paceSeconds, distanceUnits.value)
+    return formatActivityPace(paceSeconds, distanceUnits.value, props.activityType)
   }
 
   function paceMinPerKmToMps(paceMinPerKm: number | null | undefined): number | null {
@@ -490,7 +516,7 @@
       return isRideWorkout.value ? `${formatNumber(0, 1)} ${speedUnit.value}` : '0 s'
     if (!isRideWorkout.value) {
       // Stored per km, shown beside paces in the athlete's distance unit
-      const seconds = convertPaceSeconds(paceDifference, distanceUnits.value)
+      const seconds = convertPaceSeconds(paceDifference, distanceUnits.value, props.activityType)
       return `${seconds > 0 ? '+' : ''}${formatNumber(seconds, 1, { trimZeros: true })} s`
     }
 
@@ -532,29 +558,39 @@
     distance: number
     time: number
     pace: string
+    paceSeconds?: number
   }): string {
-    if (!isRideWorkout.value) return split.pace
+    // The stored text is in the unit of the owner, who may not be the one looking
+    if (!isRideWorkout.value)
+      return split.paceSeconds ? formatPaceSeconds(split.paceSeconds) : split.pace
     return formatSpeedFromMps(resolveSplitSpeedMps(split))
   }
 
-  const primaryMetricValue = computed(() => {
-    if (!streams.value?.avgPacePerKm) return 'N/A'
-    if (!isRideWorkout.value) return formatPace(streams.value.avgPacePerKm)
+  /** Minutes per kilometer over the moving time. The stored one can include stops. */
+  const avgPacePerKm = computed(() => {
+    const stored = streams.value?.avgPacePerKm
+    if (!stored || !props.movingTimeSec || !props.distanceMeters) return stored
+    return props.movingTimeSec / 60 / (props.distanceMeters / 1000)
+  })
 
-    const metersPerSecond = paceMinPerKmToMps(streams.value.avgPacePerKm)
+  const primaryMetricValue = computed(() => {
+    if (!avgPacePerKm.value) return 'N/A'
+    if (!isRideWorkout.value) return formatPace(avgPacePerKm.value)
+
+    const metersPerSecond = paceMinPerKmToMps(avgPacePerKm.value)
     if (!metersPerSecond) return 'N/A'
     return formatNumber(convertVelocity(metersPerSecond, distanceUnits.value), 1)
   })
 
   /** As the history has it: meters per second for a ride, else seconds per kilometer. */
   const primaryMetricNumber = computed(() => {
-    const pace = streams.value?.avgPacePerKm
+    const pace = avgPacePerKm.value
     if (!pace) return undefined
     return isRideWorkout.value ? (paceMinPerKmToMps(pace) ?? undefined) : pace * 60
   })
 
   // Without a distance or speed recording there is nothing to show here.
-  const hasPrimaryMetric = computed(() => Boolean(streams.value?.avgPacePerKm))
+  const hasPrimaryMetric = computed(() => Boolean(avgPacePerKm.value))
   const hasVariability = computed(() => streams.value?.paceVariability != null)
 
   const isEmpty = computed(
@@ -566,9 +602,9 @@
   )
 
   const formattedPrimaryMetric = computed(() => {
-    if (!streams.value?.avgPacePerKm) return 'N/A'
-    if (!isRideWorkout.value) return formatPace(streams.value.avgPacePerKm)
-    return formatSpeedFromMps(paceMinPerKmToMps(streams.value.avgPacePerKm))
+    if (!avgPacePerKm.value) return 'N/A'
+    if (!isRideWorkout.value) return formatPace(avgPacePerKm.value)
+    return formatSpeedFromMps(paceMinPerKmToMps(avgPacePerKm.value))
   })
 
   const formattedVariabilityValue = computed(() => {

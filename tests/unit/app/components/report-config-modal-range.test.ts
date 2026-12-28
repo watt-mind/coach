@@ -30,6 +30,11 @@ describe(`custom report date summary (TZ=${process.env.TZ})`, () => {
 
     expect(vm.configSummary).toContain('Mar 8, 2026')
     expect(vm.configSummary).toContain('Mar 10, 2026')
+
+    // The page closes the dialog, once the report has started
+    vm.handleGenerate()
+    expect(wrapper.emitted('generate')).toHaveLength(1)
+    expect(wrapper.emitted('close')).toBeUndefined()
     vi.unstubAllGlobals()
   })
 })

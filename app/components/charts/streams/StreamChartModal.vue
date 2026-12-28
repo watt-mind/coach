@@ -14,7 +14,7 @@
       </div>
       <div v-else-if="isGpsStream && gpsCoordinates.length > 1" class="space-y-4">
         <UiWorkoutMap
-          :coordinates="gpsCoordinates"
+          :coordinates="routeSamples"
           :streams="workoutStreams || undefined"
           :workout-id="workoutId"
           map-height="h-[22rem] sm:h-[28rem]"
@@ -57,7 +57,7 @@
           >
         </div>
       </div>
-      <div v-else-if="displayStreamData && displayStreamData.length > 0">
+      <div v-else-if="readings.length > 0">
         <BaseStreamChart
           :label="title"
           :data-points="displayStreamData"
@@ -103,14 +103,18 @@
 </template>
 
 <script setup lang="ts">
+  import { toCanonicalCadenceStream } from '#shared/cadence'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
+    convertTemperature,
     convertElevation,
     convertVelocity,
     isRideWorkoutType,
     usesImperialDistance
   } from '~/utils/metrics'
+  import { averageByTime, sampleCoverageSeconds } from '#shared/sample-clock'
+  import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
 
@@ -130,6 +134,8 @@
   const isOpen = defineModel<boolean>('open')
 
   const loading = ref(false)
+  // Only the answer for the stream chosen last may be shown
+  let latestRequest = 0
   const isExporting = ref(false)
   const error = ref<string | null>(null)
   const streamData = ref<unknown[]>([])
@@ -148,28 +154,35 @@
     () => props.streamKey === 'velocity' && isRideWorkoutType(props.activityType)
   )
   const isDistanceStream = computed(() => props.streamKey === 'distance')
-  const numericStreamData = computed(() =>
-    streamData.value.filter(
-      (value): value is number => typeof value === 'number' && Number.isFinite(value)
-    )
-  )
+  // A missing value stays in its place as a gap, because the times beside it are not filtered
+  const alignedStreamData = computed(() => {
+    const values = toStreamReadings(streamData.value, props.streamKey ?? '')
+    return props.streamKey === 'cadence'
+      ? toCanonicalCadenceStream(values, props.activityType)
+      : values
+  })
   function convertDistance(value: number) {
     return usesImperialDistance(distanceUnits.value) ? value / 1609.344 : value / 1000
   }
 
+  function convertValue(value: number) {
+    if (showVelocityAsSpeed.value) return convertVelocity(value, distanceUnits.value)
+    if (isDistanceStream.value) return convertDistance(value)
+    if (props.streamKey === 'altitude') return convertElevation(value, distanceUnits.value)
+    if (props.streamKey === 'temp')
+      return convertTemperature(value, userStore.profile?.temperatureUnits)
+    return value
+  }
+
   const displayStreamData = computed(() =>
-    showVelocityAsSpeed.value
-      ? numericStreamData.value.map((value) => convertVelocity(value, distanceUnits.value))
-      : isDistanceStream.value
-        ? numericStreamData.value.map((value) => convertDistance(value))
-        : props.streamKey === 'altitude'
-          ? numericStreamData.value.map((value) => convertElevation(value, distanceUnits.value))
-          : props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit'
-            ? numericStreamData.value.map((value) => (value * 9) / 5 + 32)
-            : numericStreamData.value
+    alignedStreamData.value.map((value) => (value === null ? null : convertValue(value)))
   )
-  const gpsCoordinates = computed<[number, number][]>(() =>
-    streamData.value.flatMap((point) => {
+  const readings = computed(() =>
+    displayStreamData.value.filter((value): value is number => value !== null)
+  )
+  // One entry per sample, null without a position, because laps and colors go by sample
+  const routeSamples = computed<([number, number] | null)[]>(() =>
+    streamData.value.map((point) => {
       if (
         Array.isArray(point) &&
         point.length >= 2 &&
@@ -178,7 +191,7 @@
         typeof point[1] === 'number' &&
         Number.isFinite(point[1])
       ) {
-        return [[point[0], point[1]] as [number, number]]
+        return [point[0], point[1]]
       }
 
       if (
@@ -191,11 +204,14 @@
         typeof point.lng === 'number' &&
         Number.isFinite(point.lng)
       ) {
-        return [[point.lat, point.lng] as [number, number]]
+        return [point.lat, point.lng]
       }
 
-      return []
+      return null
     })
+  )
+  const gpsCoordinates = computed(() =>
+    routeSamples.value.filter((point): point is [number, number] => point !== null)
   )
 
   function formatCoordinate(value?: [number, number]) {
@@ -215,31 +231,37 @@
   }
 
   const average = computed(() => {
-    if (!displayStreamData.value.length) return '-'
-    const sum = displayStreamData.value.reduce((a, b) => a + b, 0)
-    return formatStat(sum / displayStreamData.value.length)
+    if (!readings.value.length) return '-'
+    const values = displayStreamData.value.map((value) => value ?? NaN)
+    const isTimed = timeData.value.length === values.length
+    const seconds = isTimed ? sampleCoverageSeconds(timeData.value) : values.map(() => 1)
+    return formatStat(averageByTime(values, seconds) ?? 0)
   })
 
   const max = computed(() => {
-    if (!displayStreamData.value.length) return '-'
-    return formatStat(Math.max(...displayStreamData.value))
+    if (!readings.value.length) return '-'
+    return formatStat(readings.value.reduce((a, b) => Math.max(a, b)))
   })
 
   const min = computed(() => {
-    if (!displayStreamData.value.length) return '-'
-    return formatStat(Math.min(...displayStreamData.value))
+    if (!readings.value.length) return '-'
+    return formatStat(readings.value.reduce((a, b) => Math.min(a, b)))
   })
 
-  // Fetch stream data when modal opens
-  watch(isOpen, async (val) => {
-    if (val && props.workoutId && props.streamKey) {
-      await fetchStreamData()
-    }
-  })
+  // The page mounts this dialog already open, and changes the stream before it opens it again
+  watch(
+    [isOpen, () => props.workoutId, () => props.streamKey],
+    ([open]) => {
+      if (open && props.workoutId && props.streamKey) void fetchStreamData()
+    },
+    { immediate: true }
+  )
 
   async function fetchStreamData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
+    streamData.value = []
     try {
       // We reuse the existing workout detail endpoint which includes streams
       // Ideally we might want a specific endpoint for just streams if payload is large,
@@ -254,6 +276,7 @@
       // BUT the 'streamKey' passed here (e.g. 'torque') matches the DB column name.
 
       const response: any = await ($fetch as any)(`/api/workouts/${props.workoutId}`)
+      if (request !== latestRequest) return
 
       if (response && response.streams) {
         workoutStreams.value = response.streams
@@ -274,9 +297,10 @@
         error.value = t.value('stream_modal_unavailable')
       }
     } catch (e: any) {
+      if (request !== latestRequest) return
       error.value = e.message || t.value('stream_modal_load_failed')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 

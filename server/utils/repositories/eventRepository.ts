@@ -7,11 +7,15 @@ import { prisma } from '../db'
  * Returns the unique goal IDs, or throws 403 when any of them is missing or
  * belongs to another user. Both cases give the same error so IDs cannot be probed.
  */
-async function requireOwnedGoalIds(userId: string, goalIds: string[]) {
+async function requireOwnedGoalIds(
+  userId: string,
+  goalIds: string[],
+  tx: Prisma.TransactionClient
+) {
   const uniqueGoalIds = [...new Set(goalIds)]
   if (uniqueGoalIds.length === 0) return uniqueGoalIds
 
-  const ownedGoals = await prisma.goal.findMany({
+  const ownedGoals = await tx.goal.findMany({
     where: { id: { in: uniqueGoalIds }, userId },
     select: { id: true }
   })
@@ -24,6 +28,22 @@ async function requireOwnedGoalIds(userId: string, goalIds: string[]) {
   }
 
   return uniqueGoalIds
+}
+
+/** An event with an edit that Intervals.icu does not have yet. An import must leave it alone. */
+export function isUnpublishedEvent(event: { syncStatus?: string | null; source?: string | null }) {
+  return (
+    event.syncStatus === 'PENDING' ||
+    event.syncStatus === 'FAILED' ||
+    // Imported races edited without a connection used to be stored like this.
+    (event.syncStatus === 'LOCAL_ONLY' && event.source === 'intervals')
+  )
+}
+
+function isSameValue(stored: unknown, incoming: unknown) {
+  return stored instanceof Date && incoming instanceof Date
+    ? stored.getTime() === incoming.getTime()
+    : stored === incoming
 }
 
 export const eventRepository = {
@@ -77,11 +97,11 @@ export const eventRepository = {
   /**
    * Create a new event
    */
-  async create(userId: string, data: any) {
+  async create(userId: string, data: any, tx: Prisma.TransactionClient = prisma) {
     const { goalIds, ...eventData } = data
-    const ownedGoalIds = goalIds ? await requireOwnedGoalIds(userId, goalIds) : undefined
+    const ownedGoalIds = goalIds ? await requireOwnedGoalIds(userId, goalIds, tx) : undefined
 
-    return prisma.event.create({
+    return tx.event.create({
       data: {
         ...eventData,
         userId,
@@ -95,11 +115,17 @@ export const eventRepository = {
   },
 
   /**
-   * Update an existing event
+   * Update an existing event. With `seenAt`, the `updatedAt` that the athlete's form was filled
+   * from, an event that was changed since is refused.
    */
-  async update(id: string, userId: string, data: any) {
+  async update(
+    id: string,
+    userId: string,
+    data: any,
+    { tx = prisma, seenAt }: { tx?: Prisma.TransactionClient; seenAt?: Date } = {}
+  ) {
     // Verify ownership
-    const existing = await prisma.event.findUnique({
+    const existing = await tx.event.findUnique({
       where: { id },
       select: { userId: true, date: true, endDate: true }
     })
@@ -109,10 +135,10 @@ export const eventRepository = {
     }
 
     const { goalIds, ...eventData } = data
-    const ownedGoalIds = goalIds ? await requireOwnedGoalIds(userId, goalIds) : undefined
+    const ownedGoalIds = goalIds ? await requireOwnedGoalIds(userId, goalIds, tx) : undefined
 
-    return prisma.event.update({
-      where: { id },
+    const update = tx.event.update({
+      where: { id, ...(seenAt && { updatedAt: seenAt }) },
       data: {
         ...eventData,
         endDate:
@@ -126,14 +152,36 @@ export const eventRepository = {
           : undefined
       }
     })
+    if (!seenAt) return update
+
+    return update.catch((error: any) => {
+      if (error?.code !== 'P2025') throw error
+      throw createError({
+        statusCode: 409,
+        message:
+          'This event was changed in the meantime. Reload the page and make your change again.'
+      })
+    })
+  },
+
+  /**
+   * Gives events a new version when their goals change, so that a form with the old goals is
+   * refused. Call it before the goal is written: saving an event locks the two in this order.
+   */
+  async markGoalsChanged(ids: string[], userId: string, tx: Prisma.TransactionClient = prisma) {
+    if (ids.length === 0) return
+    await tx.event.updateMany({
+      where: { id: { in: ids }, userId },
+      data: { updatedAt: new Date() }
+    })
   },
 
   /**
    * Delete an event
    */
-  async delete(id: string, userId: string) {
+  async delete(id: string, userId: string, tx: Prisma.TransactionClient = prisma) {
     // Verify ownership
-    const existing = await prisma.event.findUnique({
+    const existing = await tx.event.findUnique({
       where: { id },
       select: { userId: true }
     })
@@ -142,7 +190,7 @@ export const eventRepository = {
       throw new Error('Not authorized to delete this event')
     }
 
-    return prisma.event.delete({
+    return tx.event.delete({
       where: { id }
     })
   },
@@ -158,20 +206,49 @@ export const eventRepository = {
   },
 
   /**
-   * Upsert an external event (from Intervals/Strava)
+   * Upsert an external event (from Intervals/Strava). An unpublished edit of the athlete stays, and
+   * an import without news leaves the event untouched, so that `updatedAt` only tells of changes.
+   * With `seen`, the version from before the import's data was read, nothing is written to an event
+   * that was saved, created or deleted here since.
    */
-  async upsertExternal(userId: string, source: string, externalId: string, data: any) {
+  async upsertExternal(
+    userId: string,
+    source: string,
+    externalId: string,
+    data: any,
+    tx: Prisma.TransactionClient = prisma,
+    seen?: { updatedAt: number | undefined }
+  ) {
     const where = { userId_source_externalId: { userId, source, externalId } }
+    const existing = await tx.event.findUnique({ where })
+    if (seen && existing?.updatedAt.getTime() !== seen.updatedAt) return existing
+    if (!existing) {
+      return tx.event.upsert({
+        where,
+        update: data,
+        create: { ...data, userId, source, externalId }
+      })
+    }
+    if (isUnpublishedEvent(existing)) return existing
+
     // Races on Intervals.icu take one day, so a longer event keeps its length from here.
-    return prisma.event.upsert({
-      where,
-      update: { ...data, endDate: await this.endAfterMove(where, data.date) },
-      create: {
-        ...data,
-        userId,
-        source,
-        externalId
-      }
+    const incoming = {
+      ...data,
+      ...(existing.endDate && { endDate: movedEventEnd(existing, data.date) })
+    }
+    const changes = Object.fromEntries(
+      Object.entries(incoming).filter(
+        ([key, value]) =>
+          value !== undefined && !isSameValue(existing[key as keyof typeof existing], value)
+      )
+    )
+    if (Object.keys(changes).length === 0) return existing
+
+    // Nothing is written when the athlete has saved an edit since it was read.
+    await tx.event.updateMany({
+      where: { id: existing.id, updatedAt: existing.updatedAt },
+      data: changes
     })
+    return existing
   }
 }

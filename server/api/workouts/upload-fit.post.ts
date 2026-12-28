@@ -3,7 +3,11 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import crypto from 'crypto'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { acceptFitFileAgain, isCurrentFitFile } from '../../utils/fit-file-versions'
+import {
+  acceptFitFileAgain,
+  isCurrentFitFile,
+  isRejectedFitFile
+} from '../../utils/fit-file-versions'
 
 defineRouteMeta({
   openAPI: {
@@ -29,7 +33,8 @@ defineRouteMeta({
               },
               metadata: {
                 type: 'string',
-                description: 'Optional JSON string containing raw development data (rawJson)'
+                description:
+                  'Optional JSON string containing raw development data (rawJson). With several files, send one part per file in the order of the files. A single part without a platformSessionId counts for all of them.'
               },
               refreshExisting: {
                 type: 'string',
@@ -41,7 +46,7 @@ defineRouteMeta({
                 type: 'string',
                 enum: ['true', 'false'],
                 description:
-                  'With "true", only tells whether the same file is processed. Nothing is stored or queued.'
+                  'With "true", only tells whether the same file is processed: "stored", "queued", "failed" when it holds no usable activity, or "unknown". Nothing is stored or queued.'
               }
             }
           }
@@ -106,9 +111,49 @@ defineRouteMeta({
   }
 })
 
+export const MAX_FIT_FILES_PER_REQUEST = 100
+export const MAX_FIT_FILE_BYTES = 25 * 1024 * 1024
+export const MAX_FIT_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024
+
+/** The metadata of a file, and the id of the health platform session that it names. */
+function readMetadata(data: Buffer): { rawJson: any; stableExternalId?: string } {
+  let rawJson: any = null
+  try {
+    rawJson = JSON.parse(data.toString())
+  } catch (e) {
+    console.warn('Failed to parse metadata JSON', e)
+  }
+  const healthSource =
+    rawJson?.source === 'healthkit' || rawJson?.source === 'health_connect'
+      ? rawJson.source
+      : undefined
+  const platformSessionId =
+    typeof rawJson?.platformSessionId === 'string' && rawJson.platformSessionId.trim()
+      ? rawJson.platformSessionId.trim()
+      : undefined
+  return {
+    rawJson,
+    stableExternalId:
+      healthSource && platformSessionId
+        ? `health_${healthSource}_${platformSessionId}`.slice(0, 500)
+        : undefined
+  }
+}
+
 export default defineEventHandler(async (event) => {
   // Check authentication (supports Session, API Key, and OAuth Token)
   const user = await requireAuth(event, ['workout:write'])
+
+  const rawContentLength = event.node?.req?.headers?.['content-length']
+  const contentLength = Number(
+    Array.isArray(rawContentLength) ? rawContentLength[0] : rawContentLength
+  )
+  if (Number.isFinite(contentLength) && contentLength > MAX_FIT_UPLOAD_TOTAL_BYTES) {
+    throw createError({
+      statusCode: 413,
+      statusMessage: 'Upload exceeds the 100 MB total size limit.'
+    })
+  }
 
   // Read multipart form data
   const body = await readMultipartFormData(event)
@@ -128,6 +173,31 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (fileParts.length > MAX_FIT_FILES_PER_REQUEST) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Too many files uploaded at once (maximum ${MAX_FIT_FILES_PER_REQUEST} files per request).`
+    })
+  }
+
+  let totalBytes = 0
+  for (const part of fileParts) {
+    const size = part.data?.length ?? 0
+    if (size > MAX_FIT_FILE_BYTES) {
+      throw createError({
+        statusCode: 413,
+        statusMessage: 'Uploaded file exceeds the 25 MB per-file size limit.'
+      })
+    }
+    totalBytes += size
+    if (totalBytes > MAX_FIT_UPLOAD_TOTAL_BYTES) {
+      throw createError({
+        statusCode: 413,
+        statusMessage: 'Upload exceeds the 100 MB total size limit.'
+      })
+    }
+  }
+
   const results = {
     total: fileParts.length,
     processed: 0,
@@ -145,35 +215,29 @@ export default defineEventHandler(async (event) => {
   }
 
   // Extract metadata if present
-  const metadataPart = body.find((part) => part.name === 'metadata')
+  const metadataParts = body.filter((part) => part.name === 'metadata')
   const nameParts = body
     .filter((part) => part.name === 'name')
     .map((part) => part.data.toString().trim())
     .filter(Boolean)
 
-  let rawJson: any = null
-  if (metadataPart) {
-    try {
-      rawJson = JSON.parse(metadataPart.data.toString())
-    } catch (e) {
-      console.warn('Failed to parse metadata JSON', e)
+  const metadata = metadataParts.map((part) => readMetadata(part.data))
+  if (fileParts.length > 1) {
+    const sessionIds = fileParts
+      .map((_, index) => (metadata.length === 1 ? metadata[0] : metadata[index])?.stableExternalId)
+      .filter(Boolean)
+    if (
+      (metadata.length > 1 && metadata.length !== fileParts.length) ||
+      new Set(sessionIds).size < sessionIds.length
+    ) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Send one metadata part per file, each with its own platformSessionId.'
+      })
     }
   }
 
   const oauthAppId = event.context.authType === 'oauth' ? event.context.oauthAppId : undefined
-  const healthSource =
-    rawJson?.source === 'healthkit' || rawJson?.source === 'health_connect'
-      ? rawJson.source
-      : undefined
-  const platformSessionId =
-    typeof rawJson?.platformSessionId === 'string' && rawJson.platformSessionId.trim()
-      ? rawJson.platformSessionId.trim()
-      : undefined
-  const stableExternalId =
-    healthSource && platformSessionId
-      ? `health_${healthSource}_${platformSessionId}`.slice(0, 500)
-      : undefined
-
   const hasFlag = (name: string) =>
     body.some((part) => part.name === name && part.data.toString().trim() === 'true')
   const refreshExisting = hasFlag('refreshExisting')
@@ -184,6 +248,8 @@ export default defineEventHandler(async (event) => {
     try {
       const activityName = nameParts[index] || nameParts[0] || undefined
       const filename = filePart.filename || 'upload.fit'
+      const { rawJson = null, stableExternalId } =
+        (metadata.length === 1 ? metadata[0] : metadata[index]) ?? {}
 
       const hash = crypto.createHash('sha256').update(filePart.data).digest('hex')
 
@@ -207,7 +273,7 @@ export default defineEventHandler(async (event) => {
       if (confirmOnly) {
         const file =
           processedFile && existingWorkout
-            ? { id: processedFile.id, workoutId: existingWorkout.id }
+            ? { ...processedFile, workoutId: existingWorkout.id }
             : await prisma.fitFile.findFirst({
                 where: {
                   userId: user.id,
@@ -215,9 +281,15 @@ export default defineEventHandler(async (event) => {
                   ...(existingWorkout ? { workoutId: null } : {})
                 },
                 orderBy: { workoutId: { sort: 'asc', nulls: 'last' } },
-                select: { id: true, workoutId: true }
+                select: { id: true, workoutId: true, createdAt: true }
               })
         const workoutId = file?.workoutId
+        if (file && isRejectedFitFile(file)) {
+          results.failed++
+          results.errors.push(`${filename}: The file contains no readable activity data.`)
+          results.items.push({ filename, state: 'failed', fitFileId: file.id })
+          continue
+        }
         results.items.push({
           filename,
           state: workoutId ? 'stored' : file ? 'queued' : 'unknown',
@@ -244,6 +316,11 @@ export default defineEventHandler(async (event) => {
               // A stored session can only take a file that no workout uses, from an attempt that
               // did not finish.
               ...(existingWorkout ? { workoutId: null } : {})
+            },
+            select: {
+              id: true,
+              workoutId: true,
+              workout: { select: { source: true, externalId: true } }
             }
           })
       const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
@@ -264,14 +341,27 @@ export default defineEventHandler(async (event) => {
 
       if (existing && !refreshedWorkoutId) {
         let jobId: string | undefined
+        // The athlete may have deleted a session of a multisport file. Only an upload by hand brings
+        // it back: apps send their files again by themselves.
+        const canRestore =
+          event.context.authType === 'session' &&
+          !stableExternalId &&
+          existing.workout?.source === 'fit_file' &&
+          !existing.workout.externalId.startsWith('health_')
         if (existing.workoutId && stableExternalId) {
           // Backfill durable platform identity for a hash duplicate created by
-          // an older client/server version that used a filename-derived id.
+          // an older client/server version that used a filename-derived id. A workout that belongs
+          // to another session keeps the id by which that one is corrected.
           await prisma.workout.updateMany({
-            where: { id: existing.workoutId, userId: user.id, source: 'fit_file' },
+            where: {
+              id: existing.workoutId,
+              userId: user.id,
+              source: 'fit_file',
+              NOT: { externalId: { startsWith: 'health_' } }
+            },
             data: { externalId: stableExternalId }
           })
-        } else if (!existing.workoutId) {
+        } else if (!existing.workoutId || canRestore) {
           const taskRun = await dispatchTask(
             'ingest-fit-file',
             {
@@ -280,13 +370,16 @@ export default defineEventHandler(async (event) => {
               activityName,
               rawJson,
               oauthAppId,
-              externalId: stableExternalId
+              externalId: stableExternalId,
+              ...(canRestore ? { restoreDeleted: true } : {})
             },
             { concurrencyKey: user.id, tags: [`user:${user.id}`] }
           )
           jobId = taskRun.id
         }
-        results.duplicates++
+        // A file whose import never finished is no duplicate: it is processed now.
+        if (existing.workoutId) results.duplicates++
+        else results.processed++
         results.items.push({
           filename,
           state: existing.workoutId ? 'stored' : 'queued',
@@ -308,7 +401,8 @@ export default defineEventHandler(async (event) => {
             fileData: Buffer.from(filePart.data),
             hash: hash,
             createdAt: new Date()
-          }
+          },
+          select: { id: true }
         }))
 
       const fitFileId = fitFile.id

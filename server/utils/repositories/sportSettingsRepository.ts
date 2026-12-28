@@ -7,9 +7,9 @@ import {
   toLegacyLoadPreference
 } from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
-import { resolveZonesForUpdate } from '../sport-zone-update'
+import { resolveZoneConfiguration, resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
-import { sportProfileTypes } from '../../../shared/ski-types'
+import { findSportProfile } from '../../../shared/sport-family'
 
 function resolveTargetPolicyAndLoadPreference(setting: any) {
   const targetPolicy = normalizeTargetPolicy(setting?.targetPolicy, setting?.loadPreference)
@@ -140,7 +140,7 @@ export const sportSettingsRepository = {
   /**
    * Get all sport settings for a user, ensuring a Default profile exists.
    */
-  async getByUserId(userId: string, prismaOverride?: any) {
+  async getByUserId(userId: string, prismaOverride?: any, { createDefault = true } = {}) {
     const prisma = prismaOverride || globalPrisma
     const settings = await prisma.sportSettings.findMany({
       where: { userId },
@@ -149,7 +149,7 @@ export const sportSettingsRepository = {
     const normalizedSettings = withoutExtraDefaults(settings).map(normalizePersistedSetting)
 
     // Lazy create Default if missing
-    if (!normalizedSettings.some((s: any) => s.isDefault)) {
+    if (createDefault && !normalizedSettings.some((s: any) => s.isDefault)) {
       const user = await prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -231,31 +231,21 @@ export const sportSettingsRepository = {
    * Get the applicable sport settings for a specific activity type.
    * Falls back to Default if no specific match found.
    */
-  async getForActivityType(userId: string, activityType: string, prismaOverride?: any) {
-    const allSettings = await this.getByUserId(userId, prismaOverride)
-
-    // 1. Exact match in types array (Prioritize profiles with actual data)
-    const matchingTypes = sportProfileTypes(activityType)
-    const specificMatches = allSettings.filter(
-      (s: any) => !s.isDefault && s.types && s.types.some((t: string) => matchingTypes.includes(t))
+  async getForActivityType(
+    userId: string,
+    activityType: string,
+    prismaOverride?: any,
+    options?: { createDefault?: boolean }
+  ) {
+    return this.forActivityType(
+      await this.getByUserId(userId, prismaOverride, options),
+      activityType
     )
-    if (specificMatches.length > 0) {
-      // Prefer profile with FTP or LTHR data
-      const withData = specificMatches.find((s: any) => s.ftp !== null || s.lthr !== null)
-      return withData || specificMatches[0]
-    }
+  },
 
-    // 2. Partial match (e.g. "Ride" matches "VirtualRide")?
-    const partialMatches = allSettings.filter(
-      (s: any) => !s.isDefault && s.types && s.types.some((t: string) => activityType.includes(t))
-    )
-    if (partialMatches.length > 0) {
-      const withData = partialMatches.find((s: any) => s.ftp !== null || s.lthr !== null)
-      return withData || partialMatches[0]
-    }
-
-    // 3. Fallback to Default
-    return allSettings.find((s: any) => s.isDefault)
+  /** The profile for a sport out of settings that are already loaded. */
+  forActivityType(allSettings: any[], activityType: string) {
+    return findSportProfile<any>(allSettings, activityType)
   },
 
   /**
@@ -273,7 +263,13 @@ export const sportSettingsRepository = {
       (synced || []).map((profile) => profile.externalId)
     )
 
-    return globalPrisma.sportSettings.deleteMany({ where })
+    // The workouts at Garmin follow the dates of the profiles and the user, and a deleted profile
+    // leaves none behind.
+    const [, deleted] = await globalPrisma.$transaction([
+      globalPrisma.user.update({ where: { id: userId }, data: { updatedAt: new Date() } }),
+      globalPrisma.sportSettings.deleteMany({ where })
+    ])
+    return deleted
   },
 
   /**
@@ -320,7 +316,7 @@ export const sportSettingsRepository = {
             paceZones: zones.paceZones,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            zoneConfiguration: setting.zoneConfiguration || undefined,
+            zoneConfiguration: resolveZoneConfiguration(normalizePace(existing), setting, zones),
             ...convertedPace(existing, setting, zones),
             ...resolveTargetUpdate(existing, setting)
           }
@@ -381,7 +377,14 @@ export const sportSettingsRepository = {
             paceZones: zones.paceZones || undefined,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            zoneConfiguration: setting.zoneConfiguration || undefined,
+            // Emptied power and heart rate zones stay stored here, so only the pace zones go
+            zoneConfiguration: resolveZoneConfiguration(
+              current && normalizePace(current),
+              setting,
+              {
+                paceZones: zones.paceZones
+              }
+            ),
             ...(current ? convertedPace(current, setting, zones) : {}),
             ...resolveTargetUpdate(current, setting)
           },

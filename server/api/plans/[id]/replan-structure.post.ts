@@ -9,12 +9,15 @@ const replanSchema = z.object({
       name: z.string(),
       type: z.string(),
       primaryFocus: z.string(),
-      durationWeeks: z.number().int().min(1).max(12),
+      // The service refuses more than 12, except for blocks that are already longer.
+      durationWeeks: z.number().int().min(1).max(104),
       order: z.number().int(),
       recoveryWeekIndex: z.number().int().nullable().optional(),
       progressionLogic: z.string().nullable().optional()
     })
-  )
+  ),
+  // The blocks as they were when the editor was opened. Older clients leave it out.
+  baseBlocks: z.array(z.object({ id: z.string(), updatedAt: z.string().datetime() })).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -28,10 +31,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const { blocks: newBlockConfigs } = validation.data
+  const { blocks: newBlockConfigs, baseBlocks } = validation.data
 
   try {
-    return await planService.replanStructure(user.id, planId!, newBlockConfigs)
+    return await planService.replanStructure(user.id, planId!, newBlockConfigs, baseBlocks)
   } catch (error: any) {
     throw createError({ statusCode: error.statusCode || 400, message: error.message })
   }

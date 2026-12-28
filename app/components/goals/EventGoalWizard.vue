@@ -49,9 +49,10 @@
             icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
+            :disabled="isEditMode && missingRequiredEvent"
             @click="
               () => {
-                isEditMode ? (step = 3) : (step = 1)
+                if (!isEditMode || !missingRequiredEvent) step = isEditMode ? 3 : 1
               }
             "
           />
@@ -83,6 +84,27 @@
         </div>
 
         <div
+          v-else-if="eventsFailed"
+          role="alert"
+          class="text-center py-12 border-2 border-dashed border-default rounded-lg"
+        >
+          <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+          <p class="text-muted text-sm mb-4">{{ tEvents('page_toast_load_failed') }}</p>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-ph-arrow-clockwise-bold"
+            @click="
+              () => {
+                void fetchUserEvents()
+              }
+            "
+          >
+            {{ $t({ key: 'retry', ns: 'common' }) }}
+          </UButton>
+        </div>
+
+        <div
           v-else-if="userEvents.length === 0"
           class="text-center py-12 border-2 border-dashed border-default rounded-lg"
         >
@@ -95,67 +117,69 @@
         </div>
 
         <div v-else class="space-y-3">
-          <div class="flex justify-between items-center mb-2">
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('wizard_upcoming_events') }}
-            </h4>
-            <span v-if="form.eventIds.length > 0" class="text-xs text-primary font-semibold">{{
-              t('wizard_selected', { count: form.eventIds.length })
-            }}</span>
-          </div>
-          <div
-            v-for="event in userEvents"
-            :key="event.id"
-            v-press
-            :aria-pressed="form.eventIds.includes(event.id)"
-            class="p-4 rounded-lg border cursor-pointer transition-all flex justify-between items-center group"
-            :class="
-              form.eventIds.includes(event.id)
-                ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                : 'border-default hover:border-primary/50'
-            "
-            @click="
-              () => {
-                void toggleUserEvent(event)
-              }
-            "
-          >
-            <div>
-              <div
-                class="font-medium text-lg"
-                :class="form.eventIds.includes(event.id) ? 'text-primary' : ''"
+          <template v-for="(section, index) in eventSections" :key="section.title">
+            <div class="flex justify-between items-center mb-2" :class="{ 'pt-3': index > 0 }">
+              <h4 class="text-sm font-semibold text-highlighted">{{ section.title }}</h4>
+              <span
+                v-if="index === 0 && form.eventIds.length > 0"
+                class="text-xs text-primary font-semibold"
+                >{{ t('wizard_selected', { count: form.eventIds.length }) }}</span
               >
-                {{ event.title }}
-              </div>
-              <div class="text-sm text-muted mt-1 flex items-center gap-2">
-                <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
-                {{ formatEventDays(event) }}
-                <span class="w-1 h-1 rounded-full bg-accented" />
-                {{ eventTypeLabel(tEvents, event.type) }}
-              </div>
             </div>
             <div
-              class="w-6 h-6 rounded-full border flex items-center justify-center transition-colors"
+              v-for="event in section.events"
+              :key="event.id"
+              v-press
+              :aria-pressed="form.eventIds.includes(event.id)"
+              class="p-4 rounded-lg border cursor-pointer transition-all flex justify-between items-center group"
               :class="
                 form.eventIds.includes(event.id)
-                  ? 'bg-primary border-primary text-inverted'
-                  : 'border-accented group-hover:border-primary'
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                  : 'border-default hover:border-primary/50'
+              "
+              @click="
+                () => {
+                  void toggleUserEvent(event)
+                }
               "
             >
-              <UIcon
-                v-if="form.eventIds.includes(event.id)"
-                name="i-ph-check-bold"
-                class="w-4 h-4"
-              />
+              <div>
+                <div
+                  class="font-medium text-lg"
+                  :class="form.eventIds.includes(event.id) ? 'text-primary' : ''"
+                >
+                  {{ event.title }}
+                </div>
+                <div class="text-sm text-muted mt-1 flex items-center gap-2">
+                  <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
+                  {{ formatEventDays(event) }}
+                  <span class="w-1 h-1 rounded-full bg-accented" />
+                  {{ eventTypeLabel(tEvents, event.type) }}
+                </div>
+              </div>
+              <div
+                class="w-6 h-6 rounded-full border flex items-center justify-center transition-colors"
+                :class="
+                  form.eventIds.includes(event.id)
+                    ? 'bg-primary border-primary text-inverted'
+                    : 'border-accented group-hover:border-primary'
+                "
+              >
+                <UIcon
+                  v-if="form.eventIds.includes(event.id)"
+                  name="i-ph-check-bold"
+                  class="w-4 h-4"
+                />
+              </div>
             </div>
-          </div>
+          </template>
 
           <div class="pt-6 flex justify-end">
             <UButton
               size="lg"
               color="primary"
               icon="i-ph-arrow-right-bold"
-              :disabled="form.eventIds.length === 0"
+              :disabled="missingRequiredEvent"
               @click="
                 () => {
                   step = 3
@@ -174,7 +198,7 @@
     </div>
 
     <!-- Step 3: Configuration -->
-    <div v-else-if="step === 3" class="space-y-8">
+    <div v-else-if="step === 3" ref="configuration" class="space-y-8">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <UButton
@@ -213,7 +237,7 @@
       <div class="space-y-6">
         <!-- Primary Information Group -->
         <div class="p-4 bg-muted rounded-xl border border-default space-y-6">
-          <UFormField>
+          <UFormField :error="errors.title">
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
                 <UIcon name="i-ph-tag-bold" class="w-5 h-5 text-primary" />
@@ -233,7 +257,7 @@
           </UFormField>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <UFormField>
+            <UFormField :error="errors.targetDate">
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
                   <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-primary" />
@@ -294,34 +318,34 @@
 
           <div v-else-if="selectedType === 'BODY_COMPOSITION'" class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <UFormField>
+              <UFormField :error="isWeightGoal ? errors.startValue : errors.currentValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-scales-bold" class="w-4 h-4 text-muted" />
-                    {{ t('wizard_start_weight_kg') }}
+                    {{ bodyFieldLabels.start }}
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="form.startValue"
-                  :aria-label="t('wizard_start_weight_kg')"
+                  v-model="bodyValue"
+                  :aria-label="bodyFieldLabels.start"
                   size="xl"
-                  placeholder="90.0"
+                  :placeholder="inPounds ? '200.0' : '90.0'"
                   :step="0.1"
                   class="w-full"
                 />
               </UFormField>
-              <UFormField>
+              <UFormField :error="errors.targetValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-trend-down-bold" class="w-4 h-4 text-muted" />
-                    {{ t('wizard_target_weight_kg') }}
+                    {{ bodyFieldLabels.target }}
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="form.targetValue"
-                  :aria-label="t('wizard_target_weight_kg')"
+                  v-model="targetWeight"
+                  :aria-label="bodyFieldLabels.target"
                   size="xl"
-                  placeholder="85.0"
+                  :placeholder="inPounds ? '190.0' : '85.0'"
                   :step="0.1"
                   class="w-full"
                 />
@@ -343,10 +367,15 @@
                 :items="metricItems"
                 size="xl"
                 class="w-full"
+                @update:model-value="
+                  () => {
+                    resetValuesOfOtherMetric()
+                  }
+                "
               />
             </UFormField>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <UFormField>
+              <UFormField :error="isEditMode ? errors.currentValue : errors.startValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-arrow-circle-right-bold" class="w-4 h-4 text-muted" />
@@ -381,7 +410,7 @@
                   </UButton>
                 </template>
               </UFormField>
-              <UFormField>
+              <UFormField :error="errors.targetValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-target-bold" class="w-4 h-4 text-muted" />
@@ -389,7 +418,7 @@
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="form.targetValue"
+                  v-model="targetWeight"
                   :aria-label="t('wizard_target_value')"
                   size="xl"
                   placeholder="275"
@@ -401,7 +430,7 @@
 
           <div v-else-if="selectedType === 'CONSISTENCY'" class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              <UFormField class="sm:col-span-2">
+              <UFormField class="sm:col-span-2" :error="errors.targetValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4 text-muted" />
@@ -417,7 +446,17 @@
                 />
               </UFormField>
               <UFormField :label="t('wizard_metric')">
-                <USelect v-model="form.metric" :items="unitItems" size="xl" class="w-full" />
+                <USelect
+                  v-model="form.metric"
+                  :items="unitItems"
+                  size="xl"
+                  class="w-full"
+                  @update:model-value="
+                    () => {
+                      resetValuesOfOtherMetric()
+                    }
+                  "
+                />
               </UFormField>
             </div>
             <p class="text-xs text-muted flex items-center gap-1">
@@ -552,10 +591,22 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
+  import { BODY_RANGES } from '#shared/body-ranges'
+  import { findGoalErrors } from '#shared/goal-checks'
+  import type { CheckedGoalField, GoalError } from '#shared/goal-checks'
   import { eventTypeLabel } from '~/utils/event-labels'
-  import { getGoalLiveMetric } from '../../../shared/goal-current-value'
+  import {
+    getGoalLiveMetric,
+    isActiveGoal,
+    measuresSomethingElse
+  } from '../../../shared/goal-current-value'
   import { sportForRaceType } from '../../../shared/race-types'
 
+  import { LBS_TO_KG } from '~/utils/metrics'
+
+  const toast = useToast()
+  const { serverError } = useServerMessage()
+  const user = useUserStore()
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
@@ -568,11 +619,14 @@
       description?: string
       priority?: string
       rationale?: string
+      metric?: string
+      currentValue?: number
+      targetValue?: number
     } | null
   }>()
 
   const emit = defineEmits(['close', 'created', 'updated'])
-  const { getUserLocalDate, getUserDateFromLocal, timezone } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
 
   const { t } = useTranslate('goals')
   const { t: tEvents } = useTranslate('events')
@@ -611,6 +665,7 @@
   const eventSource = ref('manual') // 'manual' or 'calendar'
   const userEvents = ref<any[]>([])
   const loadingEvents = ref(false)
+  const eventsFailed = ref(false)
   const saving = ref(false)
 
   const form = reactive({
@@ -635,19 +690,70 @@
     source: undefined as string | undefined
   })
 
+  const missingRequiredEvent = computed(() => {
+    const hadEvents = props.goal?.events?.length ?? Boolean(props.goal?.eventId)
+    return !form.eventIds.length && (!isEditMode.value || !!hadEvents)
+  })
   const blankForm = { ...form }
+  const inPounds = computed(
+    () =>
+      user.profile?.weightUnits === 'Pounds' &&
+      getGoalLiveMetric({ type: selectedType.value, metric: form.metric }) === 'weight'
+  )
+  const weightUnit = computed(() => (inPounds.value ? 'lb' : 'kg'))
+  function displayValue(value: number | undefined) {
+    return value != null && inPounds.value ? Number((value / LBS_TO_KG).toFixed(1)) : value
+  }
+  function storedValue(value: number | undefined) {
+    return value != null && inPounds.value ? value * LBS_TO_KG : value
+  }
+  function weightField(field: 'startValue' | 'targetValue') {
+    return computed({
+      get: () => displayValue(form[field]),
+      set: (value) => {
+        form[field] = storedValue(value)
+      }
+    })
+  }
+  const startWeight = weightField('startValue')
+  const targetWeight = weightField('targetValue')
 
   // A new goal's current value is its starting value; a saved goal keeps the two apart.
   const performanceValue = computed({
-    get: () => (isEditMode.value ? form.currentValue : form.startValue) ?? undefined,
+    get: () => displayValue((isEditMode.value ? form.currentValue : form.startValue) ?? undefined),
     set: (value) => {
-      if (isEditMode.value) form.currentValue = value ?? null
-      else form.startValue = value
+      if (isEditMode.value) form.currentValue = storedValue(value) ?? null
+      else form.startValue = storedValue(value)
     }
   })
 
+  const isWeightGoal = computed(
+    () => getGoalLiveMetric({ type: selectedType.value, metric: form.metric }) === 'weight'
+  )
+  // A weight goal asks for its starting weight; the form calls any other value the current one.
+  const bodyValue = computed({
+    get: () => (isWeightGoal.value ? startWeight.value : performanceValue.value),
+    set: (value) => {
+      if (isWeightGoal.value) startWeight.value = value
+      else performanceValue.value = value
+    }
+  })
+
+  const isOtherMeasure = () =>
+    isEditMode.value && measuresSomethingElse(props.goal, { ...form, type: selectedType.value })
+
+  /** The values of the old metric say nothing about the new one, so a changed goal starts anew. */
+  function resetValuesOfOtherMetric() {
+    if (!isEditMode.value) return
+    const isOther = isOtherMeasure()
+    form.startValue = isOther ? undefined : props.goal.startValue
+    form.currentValue = isOther ? undefined : initialCurrentValue
+  }
+
   /** Set when the current value follows the profile, so that a value typed here would not show. */
   const liveCurrentValue = computed(() => {
+    // A goal that has ended keeps the value it ended with.
+    if (props.goal && !isActiveGoal(props.goal)) return null
     const metric = getGoalLiveMetric({ ...form, type: selectedType.value })
     const value = metric && props.liveValues?.[metric]
     if (!value) return null
@@ -660,11 +766,60 @@
         }
       : {
           value,
-          text: `${formatNumber(value, 1, { trimZeros: true })} kg`,
+          text: `${formatNumber(displayValue(value)!, 1, { trimZeros: true })} ${weightUnit.value}`,
           hintKey: 'wizard_current_from_weight',
           settingsPath: '/profile/settings?tab=basic'
         }
   })
+
+  // Without a weight behind it, a body goal has plain values.
+  const bodyFieldLabels = computed(() =>
+    isWeightGoal.value
+      ? {
+          start: `${t.value('wizard_start_weight')} (${weightUnit.value})`,
+          target: `${t.value('wizard_target_weight')} (${weightUnit.value})`
+        }
+      : { start: t.value('wizard_current_value'), target: t.value('wizard_target_value') }
+  )
+
+  // Shown from the first attempt to save, and gone as soon as the value is right.
+  const showErrors = ref(false)
+  const configuration = ref<HTMLElement | null>(null)
+
+  const errors = computed<Partial<Record<CheckedGoalField, string>>>(() => {
+    if (!showErrors.value) return {}
+    const found = findGoalErrors(
+      {
+        type: selectedType.value,
+        metric: form.metric,
+        title: form.title,
+        targetDate: form.targetDate,
+        startValue: form.startValue,
+        currentValue: isEditMode.value ? form.currentValue : undefined,
+        // Undefined would stand for the saved target, which an emptied field replaces.
+        targetValue: form.targetValue ?? null
+      },
+      getUserLocalDate().toISOString().slice(0, 10),
+      props.goal && {
+        ...props.goal,
+        targetDate:
+          props.goal.targetDate &&
+          formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
+      }
+    )
+    return Object.fromEntries(
+      Object.entries(found).map(([field, error]) => [field, goalErrorText(error)])
+    )
+  })
+
+  function goalErrorText(error: GoalError) {
+    if (error !== 'weight') return t.value(`wizard_error_${error}`)
+    const { min, max } = BODY_RANGES.weight
+    return t.value('wizard_error_range', {
+      min: `${Math.ceil(displayValue(min)!)} ${weightUnit.value}`,
+      max: `${Math.floor(displayValue(max)!)} ${weightUnit.value}`
+    })
+  }
 
   // The race type is only saved when the user picks one, so other edits leave it alone.
   const raceTypeChosen = ref(false)
@@ -789,7 +944,25 @@
   )
 
   const selectedEvents = computed(() => {
-    return userEvents.value.filter((e) => form.eventIds.includes(e.id))
+    // Until the list is there, the goal's own copy of its events stands in.
+    const known = userEvents.value.length ? userEvents.value : (props.goal?.events ?? [])
+    return known.filter((e: any) => e.date && form.eventIds.includes(e.id))
+  })
+
+  /** Events to come or under way, then those that are over, the latest first. */
+  const eventSections = computed(() => {
+    const today = getUserLocalDate().toISOString().slice(0, 10)
+    const isOver = (event: any) => eventLastDay(event) < today
+    return [
+      {
+        title: t.value('wizard_upcoming_events'),
+        events: userEvents.value.filter((event) => !isOver(event))
+      },
+      {
+        title: t.value('wizard_past_events'),
+        events: userEvents.value.filter(isOver).reverse()
+      }
+    ].filter(({ events }) => events.length > 0)
   })
 
   function formatDistance(event: { distance?: number | null }) {
@@ -827,11 +1000,13 @@
   async function fetchUserEvents() {
     eventSource.value = 'calendar'
     loadingEvents.value = true
+    eventsFailed.value = false
     try {
       const data = (await ($fetch as any)('/api/events')) as any[]
       userEvents.value = data
     } catch (error) {
       console.error('Failed to fetch events', error)
+      eventsFailed.value = true
     } finally {
       loadingEvents.value = false
     }
@@ -841,9 +1016,20 @@
     return selectedEvents.value.map(eventLastDay).sort().at(-1)
   }
 
+  let generatedTitle = ''
+  let generatedDescription = ''
+  function updateWording(title: string, description: string) {
+    if (isEditMode.value || props.prefill) return
+    if (form.title === generatedTitle) form.title = generatedTitle = title
+    if (form.description === generatedDescription)
+      form.description = generatedDescription = description
+  }
+
   function toggleUserEvent(event: any) {
     // A deadline that was typed in stays; one taken from the events follows the selection.
-    const followsEvents = !form.targetDate || form.targetDate === latestEventDay()
+    // So does the one that an event goal kept from its deleted events.
+    const isKept = props.goal?.events?.length === 0 && form.targetDate === openedTargetDate
+    const followsEvents = !form.targetDate || form.targetDate === latestEventDay() || isKept
     const index = form.eventIds.indexOf(event.id)
     if (index === -1) {
       form.eventIds.push(event.id)
@@ -858,17 +1044,14 @@
       const primaryEvent = userEvents.value.find((e) => e.id === lastId)
 
       if (primaryEvent) {
-        // A suggestion brings its own wording
-        if (props.prefill) {
-          form.title = props.prefill.title
-        } else if (form.eventIds.length > 1) {
-          form.title = t.value('wizard_title_and_others', { title: primaryEvent.title })
-        } else {
-          form.title = primaryEvent.title
-        }
+        updateWording(
+          form.eventIds.length > 1
+            ? t.value('wizard_title_and_others', { title: primaryEvent.title })
+            : primaryEvent.title,
+          primaryEvent.description || ''
+        )
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        form.description = props.prefill?.description || primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 
         form.distance = primaryEvent.distance ?? undefined
@@ -881,7 +1064,8 @@
     } else {
       // Reset if empty
       form.eventId = undefined
-      form.title = props.prefill?.title || ''
+      updateWording('', '')
+      form.eventDate = undefined
     }
   }
 
@@ -891,6 +1075,7 @@
       const { title, description, priority } = form
       // An event goal's wording comes from its event
       const keep = selectedType.value === 'EVENT' ? { priority } : { title, description, priority }
+      generatedTitle = generatedDescription = ''
       Object.assign(form, blankForm, { eventIds: [] }, keep)
       raceTypeChosen.value = false
     }
@@ -908,6 +1093,17 @@
     form.title = props.prefill.title
     form.description = props.prefill.description || ''
     form.priority = props.prefill.priority || 'MEDIUM'
+    const objective = {
+      metric: props.prefill.metric || '',
+      startValue: props.prefill.currentValue ?? undefined,
+      targetValue: props.prefill.targetValue ?? undefined
+    }
+    // This form does not show these values, so impossible ones could not be corrected here.
+    const { title: _title, ...impossible } = findGoalErrors(
+      { type: 'EVENT', title: form.title, ...objective },
+      ''
+    )
+    if (Object.keys(impossible).length === 0) Object.assign(form, objective)
     selectType('EVENT')
   })
 
@@ -915,16 +1111,34 @@
     window.open(`/events/${eventId}`, '_blank')
   }
 
+  // Kept until the goal is saved, so that a retry after a lost answer does not create a second one.
+  let newGoalId = safeRandomUUID()
+
   async function saveGoal() {
+    if (isEditMode.value && selectedType.value === 'EVENT' && missingRequiredEvent.value) {
+      step.value = 2
+      return
+    }
+    showErrors.value = true
+    if (Object.keys(errors.value).length > 0) {
+      await nextTick()
+      configuration.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      return
+    }
+    showErrors.value = false
     saving.value = true
+    const title = form.title.trim()
 
     // Construct AI Context
-    let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}.`
+    let aiContext = `Type: ${selectedType.value}. Goal: ${title}.`
     // BASE used to be saved without being chosen, so it is not a preference.
     if (form.phase && form.phase !== 'BASE') aiContext += ` Phase Preference: ${form.phase}.`
-    if (selectedType.value === 'EVENT') {
+    // The facts of linked races are read from the races, so that they are never out of date.
+    if (selectedType.value === 'EVENT' && !form.eventIds.length) {
       if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
-      aiContext += ` Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
+      if (form.distance) aiContext += ` Distance: ${form.distance}km.`
+      if (form.elevation) aiContext += ` Elevation: ${form.elevation}m.`
+      if (form.expectedDuration) aiContext += ` Expected Duration: ${form.expectedDuration}h.`
     }
 
     if (selectedType.value === 'EVENT' && props.prefill?.rationale) {
@@ -932,15 +1146,17 @@
     }
 
     // Construct Payload
+    // A field emptied while editing also clears the saved value.
+    const cleared = isEditMode.value ? null : undefined
     const payload: any = {
-      title: form.title,
+      title,
       description: form.description,
       priority: form.priority,
       startValue:
         !isEditMode.value && selectedType.value === 'PERFORMANCE' && liveCurrentValue.value
           ? liveCurrentValue.value.value
-          : form.startValue,
-      targetValue: form.targetValue,
+          : (form.startValue ?? cleared),
+      targetValue: form.targetValue ?? cleared,
       type: selectedType.value,
       aiContext,
       // Weight goals have no metric field in this form
@@ -950,7 +1166,7 @@
           : form.metric || undefined,
       phase: form.phase || undefined,
       targetDate: form.targetDate
-        ? getUserDateFromLocal(form.targetDate, '23:59:59').toISOString()
+        ? `${form.targetDate}T00:00:00.000Z`
         : // null clears a saved deadline; a missing one is left out
           props.goal?.targetDate
           ? null
@@ -962,17 +1178,48 @@
       payload.currentValue = form.currentValue
     }
 
+    // A goal that measures something else now starts from the value entered for it.
+    if (isOtherMeasure()) {
+      payload.startValue = liveCurrentValue.value?.value ?? form.currentValue ?? null
+      payload.currentValue = payload.startValue
+    }
+
+    // A deadline that was not touched is left out: the race may have moved since the form was opened.
+    if (isEditMode.value && (form.targetDate || undefined) === openedTargetDate) {
+      delete payload.targetDate
+    }
+
     // Handle Event Specifics
     if (selectedType.value === 'EVENT') {
       payload.eventId = form.eventId
       payload.eventIds = form.eventIds
-      if (raceTypeChosen.value) payload.eventType = form.eventType
+      const openedIds = (props.goal?.events ?? []).map((event: any) => event.id)
+      const hasSameEvents =
+        openedIds.length === form.eventIds.length &&
+        openedIds.every((id: string) => form.eventIds.includes(id))
+      if (isEditMode.value && hasSameEvents) {
+        delete payload.eventId
+        delete payload.eventIds
+      }
+      if (raceTypeChosen.value) {
+        payload.eventType = form.eventType
+        payload.raceTypeChosen = true
+        // The race it was picked for: the goal may have another one by now.
+        if (isEditMode.value) {
+          payload.raceTypeEventId =
+            form.eventId && form.eventIds.includes(form.eventId)
+              ? form.eventId
+              : form.eventIds.length === 1
+                ? form.eventIds[0]
+                : undefined
+        }
+      }
 
       // Only send event metadata during creation. In edit mode, a newly picked race type is the
       // only thing that also changes the linked EVENT.
       if (!isEditMode.value) {
         if (form.eventDate) {
-          payload.eventDate = getUserDateFromLocal(form.eventDate, '00:00:00').toISOString()
+          payload.eventDate = `${form.eventDate}T00:00:00.000Z`
         }
         payload.distance = form.distance
         payload.elevation = form.elevation
@@ -984,8 +1231,7 @@
           payload.eventData = {
             externalId: form.externalId,
             source: form.source,
-            title: form.title,
-            // Events are stored as a calendar day, unlike the goal's own dates
+            title,
             date: `${form.eventDate || form.targetDate}T00:00:00.000Z`,
             type: sportForRaceType(form.eventType),
             subType: form.eventType || undefined,
@@ -1006,18 +1252,27 @@
         })
         emit('updated')
       } else {
-        await $fetch<any, string & {}>('/api/goals', { method: 'POST', body: payload })
-        emit('created')
+        const answer = await $fetch<any, string & {}>('/api/goals', {
+          method: 'POST',
+          body: { ...payload, id: newGoalId }
+        })
+        newGoalId = safeRandomUUID()
+        emit('created', answer?.goal)
       }
       emit('close')
     } catch (error) {
-      console.error('Failed to save goal', error)
+      toast.add({
+        title: t.value('wizard_save_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
     } finally {
       saving.value = false
     }
   }
 
   let initialCurrentValue: number | null | undefined
+  let openedTargetDate: string | undefined
 
   watchEffect(() => {
     if (props.goal) {
@@ -1029,9 +1284,10 @@
       initialCurrentValue = props.goal.currentValue ?? props.goal.startValue
       form.currentValue = initialCurrentValue
       form.targetValue = props.goal.targetValue
-      form.targetDate = props.goal.targetDate
+      openedTargetDate = props.goal.targetDate
         ? formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
         : undefined
+      form.targetDate = openedTargetDate
       form.eventDate = props.goal.eventDate
         ? formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
         : undefined

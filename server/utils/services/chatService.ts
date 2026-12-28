@@ -137,13 +137,25 @@ export class ChatService {
     })
   }
 
-  async prepareAI(userId: string, chatRoomId?: string) {
-    const { userProfile, systemInstruction } = await buildAthleteContext(userId)
-    const timezone = await getUserTimezone(userId)
-    const aiSettings = await getUserAiSettings(userId)
+  async prepareAI(
+    userId: string,
+    chatRoomId?: string,
+    options: { includeDomainToolInstructions?: boolean } = {
+      includeDomainToolInstructions: false
+    }
+  ) {
+    const {
+      userProfile,
+      systemInstruction,
+      aiSettings: contextAiSettings
+    } = await buildAthleteContext(userId, options)
+    const [timezone, aiSettings] = await Promise.all([
+      userProfile?.timezone ? Promise.resolve(userProfile.timezone) : getUserTimezone(userId),
+      contextAiSettings ? Promise.resolve(contextAiSettings) : getUserAiSettings(userId)
+    ])
 
     const google = createGeminiProvider()
-    const modelName = MODEL_NAMES[aiSettings.aiModelPreference]
+    const modelName = MODEL_NAMES[aiSettings.aiModelPreference as keyof typeof MODEL_NAMES]
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 
     return {

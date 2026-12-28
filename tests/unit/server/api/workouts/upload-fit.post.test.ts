@@ -122,4 +122,170 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
     await expect(upload('true')).resolves.not.toHaveProperty('refreshed')
     expect(vi.mocked(dispatchTask).mock.calls[0]![1]).not.toHaveProperty('refresh')
   })
+
+  it('enforces file count and size limits while supporting bulk uploads', async () => {
+    const mod = await import('../../../../../server/api/workouts/upload-fit.post')
+    const handler = mod.default
+
+    // Bulk upload of 25 files succeeds
+    parts.mockResolvedValueOnce(
+      Array.from({ length: 25 }, (_, i) => ({
+        name: 'file',
+        filename: `ride-${i}.fit`,
+        data: Buffer.from(`fit-${i}`)
+      }))
+    )
+    await expect(handler({ context: {} } as any)).resolves.toMatchObject({
+      success: true,
+      results: { total: 25, processed: 25 }
+    })
+
+    // Rejects Content-Length above total limit before reading body
+    await expect(
+      handler({
+        context: {},
+        node: { req: { headers: { 'content-length': String(mod.MAX_FIT_UPLOAD_TOTAL_BYTES + 1) } } }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 413 })
+
+    // Rejects more than MAX_FIT_FILES_PER_REQUEST files
+    parts.mockResolvedValueOnce(
+      Array.from({ length: mod.MAX_FIT_FILES_PER_REQUEST + 1 }, (_, i) => ({
+        name: 'file',
+        filename: `ride-${i}.fit`,
+        data: Buffer.from('x')
+      }))
+    )
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 400 })
+
+    // Rejects a single file exceeding MAX_FIT_FILE_BYTES
+    parts.mockResolvedValueOnce([
+      {
+        name: 'file',
+        filename: 'huge.fit',
+        data: Buffer.alloc(mod.MAX_FIT_FILE_BYTES + 1)
+      }
+    ])
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 413 })
+  })
+})
+
+describe('POST /api/workouts/upload-fit with several files', () => {
+  const send = async (...metadata: object[]) => {
+    parts.mockResolvedValue([
+      { name: 'file', filename: 'a.fit', data: Buffer.from('a') },
+      { name: 'file', filename: 'b.fit', data: Buffer.from('b') },
+      ...metadata.map((part) => ({ name: 'metadata', data: Buffer.from(JSON.stringify(part)) }))
+    ])
+    const handler = (await import('../../../../../server/api/workouts/upload-fit.post')).default
+    return (await handler({ context: {} } as any)) as any
+  }
+  const health = (platformSessionId: string) => ({ source: 'healthkit', platformSessionId })
+  const sent = () =>
+    vi
+      .mocked(dispatchTask)
+      .mock.calls.map(([, { externalId, rawJson }]: any) => [externalId, rawJson])
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.create).mockResolvedValue({ id: 'f' } as any)
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
+  })
+
+  it('gives each file its own metadata', async () => {
+    await expect(send(health('A'), health('B'))).resolves.toMatchObject({
+      results: { processed: 2 }
+    })
+    expect(sent()).toEqual([
+      ['health_healthkit_A', health('A')],
+      ['health_healthkit_B', health('B')]
+    ])
+  })
+
+  it('shares metadata that names no session', async () => {
+    await send({ app: 'x' })
+    expect(sent()).toEqual([
+      [undefined, { app: 'x' }],
+      [undefined, { app: 'x' }]
+    ])
+  })
+
+  it.each([
+    ['one session for both', [health('A')]],
+    ['the same session twice', [health('A'), health('A')]],
+    ['more parts than files', [{}, {}, {}]]
+  ])('refuses %s', async (_name, metadata) => {
+    await expect(send(...metadata)).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.fitFile.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/workouts/upload-fit for a file that was sent before', () => {
+  const send = async (authType: string) => {
+    parts.mockResolvedValue([{ name: 'file', filename: 'race.fit', data: Buffer.from('race') }])
+    const handler = (await import('../../../../../server/api/workouts/upload-fit.post')).default
+    return (await handler({ context: { authType } } as any)) as any
+  }
+  const file = (workoutId: string | null, workout: object | null) =>
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f1', workoutId, workout } as any)
+  const linked = { source: 'fit_file', externalId: 'fit_1_race_fit' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.fitFile.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
+  })
+
+  it('does not call a file already there whose import failed', async () => {
+    file(null, null)
+    await expect(send('session')).resolves.toMatchObject({
+      results: { processed: 1, duplicates: 0, items: [{ state: 'queued' }] }
+    })
+  })
+
+  it('looks for deleted sessions when the athlete uploads it', async () => {
+    file('w1', linked)
+    await expect(send('session')).resolves.toMatchObject({
+      results: { processed: 0, duplicates: 1, items: [{ state: 'stored', workoutId: 'w1' }] }
+    })
+    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({
+      fitFileId: 'f1',
+      restoreDeleted: true
+    })
+  })
+
+  it.each([
+    ['an app sends it', 'oauth', linked],
+    ['a script sends it', 'api_key', linked],
+    ['another source has it', 'session', { source: 'garmin', externalId: '1' }],
+    ['a health app has it', 'session', { source: 'fit_file', externalId: 'health_healthkit_1' }]
+  ])('leaves deleted sessions alone when %s', async (_name, authType, workout) => {
+    file('w1', workout)
+    await send(authType)
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/workouts/upload-fit for the file of another session', () => {
+  it('only gives an id to a workout that no health session has', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f1', workoutId: 'w1' } as any)
+
+    await expect(upload()).resolves.toMatchObject({
+      results: { duplicates: 1, items: [{ state: 'stored', workoutId: 'w1' }] }
+    })
+    expect(prisma.workout.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        id: 'w1',
+        userId: 'user-1',
+        source: 'fit_file',
+        NOT: { externalId: { startsWith: 'health_' } }
+      },
+      data: { externalId: 'health_healthkit_s1' }
+    })
+  })
 })

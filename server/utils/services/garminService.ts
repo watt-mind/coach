@@ -1,13 +1,14 @@
+import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
-import type { Integration } from '@prisma/client'
-import { registerTaskHandler } from '../task-registry'
+import type { Integration, Wellness } from '@prisma/client'
+import { getCurrentTaskExecution, registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
-import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, hasEditedTss, keepManualEdits } from '../workout-edits'
+import { normalizeTSS } from '../normalize-tss'
+import { hasEditedTss, isEstimatedTSS } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
+import { refreshFuelingAfterImport, withFuelingRefresh } from '../nutrition/refresh-stored-fueling'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -40,9 +41,12 @@ import {
   extractFitExtrasMeta,
   type FitData
 } from '../fit'
+import { completeLinkedPlan } from '../planned-workout-linking'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
+import { isRunningCadenceFamily, workoutCadenceScale } from '../../../shared/cadence'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { normalizeStressScoreForStorage } from '../wellness'
 import { parseCalendarDate } from '../date'
@@ -69,6 +73,18 @@ function inferDeviceNameFromFitData(fitData: any): string | null {
     if (candidate) return candidate
   }
   return null
+}
+
+class UnreadableGarminFile extends Error {}
+
+async function parseDownloadedFit(buffer: Buffer) {
+  try {
+    const data = await parseFitFile(buffer)
+    if (!data.sessions?.length && !data.records?.length) throw new Error('Empty FIT activity')
+    return data
+  } catch (cause) {
+    throw new UnreadableGarminFile('Cannot parse Garmin activity file', { cause })
+  }
 }
 
 /** Drop large FIT arrays so V8 can reclaim memory after stream upsert. */
@@ -239,7 +255,7 @@ export function extractGarminActivityCadence(
 ): { average: number | null; max: number | null } {
   if (!record || typeof record !== 'object') return { average: null, max: null }
 
-  if (normalizedType === 'Run') {
+  if (isRunningCadenceFamily(normalizedType)) {
     return {
       average: extractGarminNumericMetric(record, ['averageRunCadenceInStepsPerMinute']),
       max: extractGarminNumericMetric(record, ['maxRunCadenceInStepsPerMinute'])
@@ -367,6 +383,21 @@ export interface GarminBackfillTypeFailure {
   error: string
 }
 
+function garminStatus(error: unknown) {
+  const response = error as { statusCode?: number; status?: number } | null
+  return (
+    response?.statusCode ??
+    response?.status ??
+    Number(/^Garmin (?:Backfill )?API error \((\d{3})\)/.exec(errorText(error))?.[1])
+  )
+}
+
+type RecoveryRange = {
+  startTimestamp: number
+  endTimestamp: number
+  types: GarminBackfillType[]
+}
+
 export interface GarminBackfillResult {
   status: GarminBackfillStatus
   /** Types Garmin accepted a backfill request for (409 "already requested" counts as accepted). */
@@ -443,6 +474,7 @@ export const GarminService = {
       headers?: Record<string, any> | null
       /** Receives the admin events Garmin gave no clear answer about, to try again later. */
       retryAdminEvents?: (events: GarminAdminEvents) => Promise<void>
+      updateRetryPayload?: (payload: Record<string, unknown>) => Promise<void>
     }
   ) {
     console.log('[GarminService] Processing webhook payload:', Object.keys(payload))
@@ -499,9 +531,15 @@ export const GarminService = {
     const messages: string[] = []
     const unknownIds: string[] = []
     const summaryErrors: unknown[] = []
+    const unreadable = new Set<unknown>()
     for (const [externalUserId, delivery] of deliveries) {
       try {
-        const message = await this.processUserSummaries(externalUserId, delivery, pullToken)
+        const message = await this.processUserSummaries(
+          externalUserId,
+          delivery,
+          pullToken,
+          unreadable
+        )
         if (message) messages.push(message)
         else unknownIds.push(externalUserId)
       } catch (error) {
@@ -511,6 +549,13 @@ export const GarminService = {
     }
 
     const errors = adminError ? [...summaryErrors, adminError] : summaryErrors
+    if (errors.length && unreadable.size) {
+      // The per-athlete lists contain the original records from this delivery.
+      await context?.updateRetryPayload?.({
+        ...payload,
+        activityFiles: payload.activityFiles.filter((file: unknown) => !unreadable.has(file))
+      })
+    }
     if (errors.length === 1) throw errors[0]
     if (errors.length > 1) {
       throw new AggregateError(errors, errors.map(errorText).join('; '))
@@ -531,7 +576,12 @@ export const GarminService = {
   },
 
   /** Stores the summaries of one Garmin user. Returns null when no connection matches the user. */
-  async processUserSummaries(externalUserId: string, payload: any, pullToken: string | null) {
+  async processUserSummaries(
+    externalUserId: string,
+    payload: any,
+    pullToken: string | null,
+    unreadable?: Set<unknown>
+  ) {
     const integrations = await prisma.integration.findMany({
       where: { externalUserId, provider: 'garmin' }
     })
@@ -552,11 +602,16 @@ export const GarminService = {
     const dailies = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.dailies)
     const sleeps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.sleeps)
     const hrv = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.hrv)
-    const activities = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.activities)
+    const activities = [
+      ...extractGarminPushList(payload, 'activities'),
+      ...extractGarminPushList(payload, 'manuallyUpdatedActivities')
+    ]
     const activityFiles = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.activityFiles)
     const bodyComps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.bodyComps)
     const stress = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.stress)
     const userMetrics = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.userMetrics)
+    const pulseOx = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.pulseOx)
+    const respiration = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.respiration)
     const userId = integration.userId
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
@@ -566,15 +621,24 @@ export const GarminService = {
     if (wellnessEnabled && sleeps.length > 0) await this.processSleep(userId, sleeps)
     if (wellnessEnabled && hrv.length > 0) await this.processHRV(userId, hrv)
     if (wellnessEnabled && stress.length > 0) await this.processStressDetails(userId, stress)
-    if (activitiesEnabled && activities.length > 0) {
-      await this.processActivities(userId, activities, integration, pullToken)
-    }
-    if (activitiesEnabled && activityFiles.length > 0) {
-      await this.processActivityFiles(userId, activityFiles, integration)
-    }
     if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
     if (wellnessEnabled && userMetrics.length > 0) {
       await this.processUserMetrics(userId, userMetrics)
+    }
+    // After the sleeps, whose oxygen reading stands for the day.
+    if (wellnessEnabled && pulseOx.length > 0) await this.processPulseOx(userId, pulseOx)
+    if (wellnessEnabled && respiration.length > 0) {
+      await this.processRespiration(userId, respiration)
+    }
+    if (activitiesEnabled && (activities.length > 0 || activityFiles.length > 0)) {
+      await refreshFuelingAfterImport(userId, 'GarminWebhook', async () => {
+        if (activities.length > 0) {
+          await this.processActivities(userId, activities, integration, pullToken)
+        }
+        if (activityFiles.length > 0) {
+          await this.processActivityFiles(userId, activityFiles, integration, unreadable)
+        }
+      })
     }
 
     return `Processed: ${activities.length} activities, ${activityFiles.length} activity files, ${dailies.length} dailies, ${sleeps.length} sleeps, ${hrv.length} hrv`
@@ -652,7 +716,7 @@ export const GarminService = {
    * Trigger task fails the run on `no-integration` / `failed` so an incomplete backfill
    * can no longer be reported to the platform as a success.
    */
-  async startBackfill(userId: string): Promise<GarminBackfillResult> {
+  async startBackfill(userId: string, range?: RecoveryRange): Promise<GarminBackfillResult> {
     const integration = await prisma.integration.findUnique({
       where: { userId_provider: { userId, provider: 'garmin' } }
     })
@@ -667,7 +731,7 @@ export const GarminService = {
 
     // Request backfill for core + thin wellness extras (bodyComps / userMetrics).
     // Other Health types stay out of scope.
-    const types: GarminBackfillType[] = [
+    const types: GarminBackfillType[] = range?.types ?? [
       'activities',
       'dailies',
       'sleeps',
@@ -681,7 +745,12 @@ export const GarminService = {
 
     for (const type of types) {
       try {
-        await requestGarminBackfill(integration, type, thirtyDaysAgo, now)
+        await requestGarminBackfill(
+          integration,
+          type,
+          range?.startTimestamp ?? thirtyDaysAgo,
+          range?.endTimestamp ?? now
+        )
         requested.push(type)
         console.log(`[GarminService] Backfill requested for ${type}`)
       } catch (error) {
@@ -723,7 +792,12 @@ export const GarminService = {
         restingHr: record.restingHeartRateInBeatsPerMinute || null,
         recoveryScore: extractGarminBodyBatteryScore(record),
         readiness: extractGarminReadinessScore(record),
-        stress: normalizeStressScoreForStorage(record.averageStressLevel),
+        stress:
+          Number.isFinite(record.averageStressLevel) &&
+          record.averageStressLevel >= 0 &&
+          record.averageStressLevel <= 100
+            ? normalizeStressScoreForStorage(record.averageStressLevel / 10)
+            : null,
         spO2: extractGarminSpO2Percentage(record),
         respiration: record.averageRespiration || null,
         rawJson: record
@@ -754,9 +828,9 @@ export const GarminService = {
           : null,
         sleepScore: record.overallSleepScore?.value || null,
         spO2: extractGarminSpO2Percentage(record),
-        sleepDeepSecs: record.deepSleepDurationInSeconds || null,
-        sleepRemSecs: record.remSleepInSeconds || null,
-        sleepLightSecs: record.lightSleepDurationInSeconds || null,
+        sleepDeepSecs: record.deepSleepDurationInSeconds ?? null,
+        sleepRemSecs: record.remSleepInSeconds ?? null,
+        sleepLightSecs: record.lightSleepDurationInSeconds ?? null,
         rawJson: record
       }
 
@@ -824,44 +898,170 @@ export const GarminService = {
     }
   },
 
+  async processPulseOx(userId: string, data: any[]) {
+    await this.processDaySamples(userId, data, {
+      field: 'spO2',
+      rawKey: 'garminSpO2',
+      samplesKey: 'timeOffsetSpo2Values',
+      averageKey: 'averagePulseOx',
+      hasSummaryValue: (raw) => extractGarminSpO2Percentage(raw) !== null
+    })
+  },
+
+  async processRespiration(userId: string, data: any[]) {
+    await this.processDaySamples(userId, data, {
+      field: 'respiration',
+      rawKey: 'garminRespiration',
+      samplesKey: 'timeOffsetEpochToBreaths',
+      averageKey: 'averageRespiration',
+      hasSummaryValue: (raw) => raw?.averageRespiration != null
+    })
+  },
+
+  /**
+   * Garmin splits a day into several of these summaries, so each one's total is kept and the day
+   * gets the average of all of them. A value of a daily or sleep summary is left as it is.
+   */
+  async processDaySamples(
+    userId: string,
+    data: any[],
+    metric: {
+      field: 'spO2' | 'respiration'
+      rawKey: string
+      samplesKey: string
+      averageKey: string
+      hasSummaryValue: (raw: Record<string, unknown> | null) => boolean
+    }
+  ) {
+    for (const record of data) {
+      // A spot check is not the day's average.
+      if (record.onDemand === true) continue
+      const utcDate = this.resolveWellnessDate(record, {
+        dateFields: ['calendarDate'],
+        timestampField: 'startTimeInSeconds',
+        offsetField: 'startTimeOffsetInSeconds'
+      })
+      if (!utcDate) continue
+
+      // Garmin marks an unreadable sample with zero or a negative number.
+      const isReading = (value: unknown): value is number =>
+        typeof value === 'number' && value > 0 && value <= 100
+      let values = Object.values(record[metric.samplesKey] ?? {}).filter(isReading)
+      if (values.length === 0) values = [record[metric.averageKey]].filter(isReading)
+      if (values.length === 0) continue
+
+      const build = (existing: Wellness | null) => {
+        const raw = existing?.rawJson as Record<string, any> | null | undefined
+        const parts: Record<string, { sum: number; count: number }> = {
+          ...raw?.[metric.rawKey],
+          [String(record.startTimeInSeconds ?? record.summaryId)]: {
+            sum: values.reduce((sum, value) => sum + value, 0),
+            count: values.length
+          }
+        }
+        const totals = Object.values(parts).reduce((a, b) => ({
+          sum: a.sum + b.sum,
+          count: a.count + b.count
+        }))
+
+        const sampleData: any = {
+          userId,
+          date: utcDate,
+          rawJson: { [metric.rawKey]: parts }
+        }
+        if (!metric.hasSummaryValue(raw ?? null)) {
+          // Garmin measures oxygen in whole percents. A tenth would move with every part of the day,
+          // and each move drops the stored analysis.
+          const precision = metric.field === 'spO2' ? 1 : 10
+          sampleData[metric.field] = Math.round((totals.sum / totals.count) * precision) / precision
+        }
+
+        return sampleData
+      }
+
+      const stored = await wellnessRepository.getByDate(userId, utcDate)
+      const sampleData = build(stored)
+      await wellnessRepository.upsert(userId, utcDate, sampleData, sampleData, 'garmin', {
+        initialRecord: stored,
+        rebuild: build
+      })
+    }
+  },
+
   /**
    * Process Garmin Body Composition (Weight)
    */
   async processBodyComp(userId: string, data: any[]) {
-    for (const record of data) {
+    const takenAt = (record: any): number => record.measurementTimeInSeconds ?? 0
+    for (const record of [...data].sort((a, b) => takenAt(a) - takenAt(b))) {
       const utcDate = this.resolveWellnessDate(record, {
         timestampField: 'measurementTimeInSeconds',
         offsetField: 'measurementTimeOffsetInSeconds'
       })
       if (!utcDate) continue
 
-      const weightData: any = {
-        userId,
-        date: utcDate,
-        weight: record.weightInGrams ? record.weightInGrams / 1000 : null,
-        bodyFat: record.bodyFatInPercent || null,
-        rawJson: record
+      // An earlier weigh-in can arrive after a later one of the same day.
+      const build = (existing: Wellness | null) => {
+        const raw = existing?.rawJson as any
+        // A day stored without these times still holds that of its last weigh-in.
+        const measuredAt: { weight?: number; bodyFat?: number } = {
+          ...(raw?.garminBodyComp ?? {
+            ...(raw?.weightInGrams ? { weight: takenAt(raw) } : {}),
+            ...(raw?.bodyFatInPercent ? { bodyFat: takenAt(raw) } : {})
+          })
+        }
+        const newer = (metric: 'weight' | 'bodyFat', value: number | null) => {
+          if (value === null || (measuredAt[metric] ?? 0) > takenAt(record)) return null
+          measuredAt[metric] = takenAt(record)
+          return value
+        }
+        const weight = newer('weight', record.weightInGrams ? record.weightInGrams / 1000 : null)
+        const bodyFat = newer('bodyFat', record.bodyFatInPercent || null)
+        const hasReading = record.weightInGrams || record.bodyFatInPercent
+        if (hasReading && weight === null && bodyFat === null) return null
+
+        return {
+          userId,
+          date: utcDate,
+          weight,
+          bodyFat,
+          rawJson: { ...record, garminBodyComp: measuredAt }
+        }
       }
+
+      const stored = await wellnessRepository.getByDate(userId, utcDate)
+      const weightData: any = build(stored)
+      if (!weightData) continue
 
       const { record: savedRecord } = await wellnessRepository.upsert(
         userId,
         utcDate,
         weightData,
         weightData,
-        'garmin'
+        'garmin',
+        { initialRecord: stored, rebuild: build }
       )
-      await bodyMeasurementService.recordWellnessMetrics(
-        userId,
-        {
-          id: savedRecord.id,
-          date: savedRecord.date,
-          weight: weightData.weight,
-          bodyFat: weightData.bodyFat,
-          rawJson: weightData.rawJson,
-          stored: savedRecord
-        },
-        'garmin'
-      )
+      // Deliveries take turns here, so that Measurements also ends up with the last weigh-in.
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        const day = await tx.wellness.findUnique({ where: { id: savedRecord.id } })
+        const measuredAt = (day?.rawJson as any)?.garminBodyComp
+        const isLast = (metric: 'weight' | 'bodyFat') => measuredAt?.[metric] === takenAt(record)
+        await bodyMeasurementService.recordWellnessMetrics(
+          userId,
+          {
+            id: savedRecord.id,
+            date: savedRecord.date,
+            weight: isLast('weight') && record.weightInGrams ? record.weightInGrams / 1000 : null,
+            bodyFat: isLast('bodyFat') ? record.bodyFatInPercent || null : null,
+            rawJson: record,
+            stored: day ?? savedRecord
+          },
+          'garmin',
+          [],
+          tx
+        )
+      }, USER_LOCK_TRANSACTION)
     }
   },
 
@@ -1021,7 +1221,18 @@ export const GarminService = {
     }
   },
 
-  async processActivityFiles(userId: string, data: any[], integration: any) {
+  async processActivityFiles(
+    userId: string,
+    data: any[],
+    integration: any,
+    unreadable?: Set<unknown>
+  ) {
+    const failures: unknown[] = []
+    const recordFailure = (error: unknown) => {
+      const status = (error as { statusCode?: number })?.statusCode
+      if (status && status >= 400 && status < 500 && ![408, 425, 429].includes(status)) return
+      failures.push(error)
+    }
     let hasMultisportFile = false
     for (const record of data) {
       const callbackUrl =
@@ -1048,8 +1259,9 @@ export const GarminService = {
         // Download and parse FIT file immediately before token expires, creating the workout record.
         try {
           const buffer = await fetchGarminActivityFileByCallbackUrl(integration, callbackUrl)
-          const primaryExternalId = candidateExternalIds[0] || 'unknown'
-          const fitData = await parseFitFile(buffer)
+          const primaryExternalId =
+            this.getPrimaryActivityFileExternalId(record) || candidateExternalIds[0] || 'unknown'
+          const fitData = await parseDownloadedFit(buffer)
 
           // The summary may have been stored during the download. It knows more than the file.
           workout = await prisma.workout.findFirst({
@@ -1085,6 +1297,11 @@ export const GarminService = {
                 type: 'OTHER',
                 durationSec: 0
               }
+          // A FIT file that arrives first can report strides. Match the Garmin summary units.
+          if ('averageCadence' in workoutData && workoutCadenceScale(workoutData) === 2) {
+            if (workoutData.averageCadence) workoutData.averageCadence *= 2
+            if (workoutData.maxCadence) workoutData.maxCadence *= 2
+          }
           workoutData.source = 'garmin'
           workoutData.externalId = primaryExternalId
 
@@ -1109,7 +1326,14 @@ export const GarminService = {
             `[GarminService] Created workout and ingested FIT file from out-of-order activityFiles push for ${primaryExternalId}`
           )
         } catch (e) {
-          if (isGarminDownloadTokenError(e)) {
+          if (e instanceof UnreadableGarminFile) {
+            unreadable?.add(record)
+            console.warn(
+              '[GarminService] Skipping unreadable FIT file',
+              candidateExternalIds,
+              e.cause
+            )
+          } else if (isGarminDownloadTokenError(e)) {
             await this.handleExpiredActivityFileDownloadToken({
               workoutId: null,
               externalId: candidateExternalIds[0] || 'unknown',
@@ -1117,8 +1341,9 @@ export const GarminService = {
               startTimeInSeconds:
                 typeof record?.startTimeInSeconds === 'number' ? record.startTimeInSeconds : null,
               error: e
-            })
+            }).catch(recordFailure)
           } else {
+            recordFailure(e)
             console.error(
               `[GarminService] Failed to ingest early activity file for candidate externalIds ${candidateExternalIds.join(', ')}`,
               e
@@ -1141,7 +1366,14 @@ export const GarminService = {
         await this.ingestFitArtifactsForWorkout(userId, workout.id, workout.externalId, buffer)
         hasMultisportFile ||= isMultisportSummary(workout.rawJson)
       } catch (e) {
-        if (isGarminDownloadTokenError(e)) {
+        if (e instanceof UnreadableGarminFile) {
+          unreadable?.add(record)
+          console.warn(
+            '[GarminService] Skipping unreadable FIT file',
+            candidateExternalIds,
+            e.cause
+          )
+        } else if (isGarminDownloadTokenError(e)) {
           await this.handleExpiredActivityFileDownloadToken({
             workoutId: workout.id,
             externalId: workout.externalId,
@@ -1153,8 +1385,9 @@ export const GarminService = {
                   ? Math.floor(new Date(workout.date).getTime() / 1000)
                   : null,
             error: e
-          })
+          }).catch(recordFailure)
         } else {
+          recordFailure(e)
           console.error(
             `[GarminService] Failed to ingest activity file for workout ${workout.id} (${workout.externalId})`,
             e
@@ -1168,6 +1401,24 @@ export const GarminService = {
       await this.splitWholeFiles(userId)
       await triggerWorkoutDeduplicationIfEnabled(userId)
     }
+    if (failures.length)
+      throw new AggregateError(
+        failures,
+        `Failed to ingest ${failures.length} Garmin activity files`
+      )
+  },
+
+  getPrimaryActivityFileExternalId(record: any): string | null {
+    if (typeof record?.summaryId === 'string' && record.summaryId.trim()) {
+      const summaryId = record.summaryId.trim()
+      return summaryId.endsWith('-file') ? summaryId.slice(0, -5) : summaryId
+    }
+
+    if (record?.activityId !== undefined && record?.activityId !== null) {
+      return String(record.activityId)
+    }
+
+    return null
   },
 
   getActivityFileExternalIds(record: any): string[] {
@@ -1325,10 +1576,15 @@ export const GarminService = {
     })
     if (!file) return
 
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: { isDuplicate: false, duplicateOf: null }
-    })
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workout = await tx.workout.update({
+        where: { id: workoutId },
+        data: { isDuplicate: false, duplicateOf: null },
+        select: { plannedWorkoutId: true }
+      })
+      await completeLinkedPlan(tx, workout.plannedWorkoutId)
+    }, USER_LOCK_TRANSACTION)
     await this.ingestFitArtifactsForWorkout(
       userId,
       workoutId,
@@ -1353,6 +1609,7 @@ export const GarminService = {
     preParsed?: FitData,
     replacesOtherSession = false
   ) {
+    const fitData = preParsed ?? (await parseDownloadedFit(buffer))
     const hash = crypto.createHash('sha256').update(buffer).digest('hex')
 
     await prisma.fitFile.upsert({
@@ -1371,7 +1628,6 @@ export const GarminService = {
       }
     })
 
-    const fitData = preParsed ?? (await parseFitFile(buffer))
     try {
       await this.storeFitData(
         userId,
@@ -1417,24 +1673,18 @@ export const GarminService = {
           averageWatts: null,
           maxWatts: null,
           normalizedPower: null,
+          intensity: null,
           tss: fitMetrics?.tss ?? null,
           hrLoad: null
         }),
       ...(fitDeviceName && { deviceName: fitDeviceName }),
       ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
       ...(fitMetrics?.maxWatts && { maxWatts: fitMetrics.maxWatts }),
-      ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower })
+      ...(fitMetrics?.normalizedPower && { normalizedPower: fitMetrics.normalizedPower }),
+      ...(fitMetrics?.avgTemp != null && { avgTemp: fitMetrics.avgTemp })
     }
     if (Object.keys(workoutUpdate).length > 0) {
-      const stored = await prisma.workout.findUnique({
-        where: { id: workoutId },
-        select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
-      })
-      const updated = await prisma.workout.update({
-        where: { id: workoutId },
-        data: keepManualEdits(workoutUpdate, stored)
-      })
-      await discardAdherenceIfRemeasured(stored, updated)
+      await workoutRepository.updateFromImport(workoutId, () => workoutUpdate)
     }
 
     await workoutStreamRepository.upsert(workoutId, {
@@ -1460,7 +1710,15 @@ export const GarminService = {
       const isEstimate = isEstimatedTSS(workout)
       if (!hasEditedTss(workout) && (!workout.tss || isEstimate)) {
         if (deviceTss && deviceTss > 0) {
-          await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
+          // Unless the athlete has entered a load meanwhile
+          await prisma.workout.updateMany({
+            where: {
+              id: workoutId,
+              tss: workout.tss,
+              NOT: { manuallyEditedFields: { has: 'tss' } }
+            },
+            data: { tss: deviceTss }
+          })
         } else {
           // Forced for an estimate, so that a corrected summary updates it too.
           await normalizeTSS(workoutId, userId, isEstimate)
@@ -1513,6 +1771,7 @@ export const GarminService = {
         `[GarminService] Failed to request activities backfill after download token expiry for ${params.externalId}`,
         backfillError
       )
+      throw backfillError
     }
   },
 
@@ -1627,6 +1886,11 @@ export const GarminService = {
     startTimestamp?: number
     endTimestamp?: number
     manualSync?: boolean
+    retryRanges?: RecoveryRange[]
+    hadSuccess?: boolean
+    hadRefusal?: boolean
+    /** What earlier attempts of this run have saved. */
+    savedCounts?: Record<GarminBackfillType, number>
   }) {
     const { userId } = payload
 
@@ -1681,29 +1945,72 @@ export const GarminService = {
       const bodyComps: Awaited<ReturnType<typeof fetchGarminBodyComps>> = []
       const userMetrics: Awaited<ReturnType<typeof fetchGarminUserMetrics>> = []
       const activities: Awaited<ReturnType<typeof fetchGarminActivities>> = []
-      const results: PromiseSettledResult<unknown>[] = []
+      const retryRanges: RecoveryRange[] = []
+      const failures: string[] = []
+      let backfillTriggered = false
+      let historyNotShared = false
+      let hadSuccess = payload.hadSuccess ?? false
+      let hadRefusal = payload.hadRefusal ?? false
+      let unauthorized = false
 
-      for (const slice of timeSlices) {
+      const enabled: GarminBackfillType[] = []
+      if (wellnessEnabled) enabled.push('dailies', 'sleeps', 'hrv', 'bodyComps', 'userMetrics')
+      if (workoutsEnabled) enabled.push('activities')
+
+      for (const slice of payload.retryRanges ??
+        timeSlices.map((range) => ({ ...range, types: enabled }))) {
         const { startTimestamp: from, endTimestamp: to } = slice
         const collect = async <T>(items: T[], request: Promise<T[]>) => {
           items.push(...(await request))
         }
-        // Only requests that are really made may count as successful ones below.
-        const requests: Promise<void>[] = []
-        if (wellnessEnabled) {
-          requests.push(
-            collect(dailies, fetchGarminDailies(integration, from, to)),
-            collect(sleeps, fetchGarminSleeps(integration, from, to)),
-            collect(hrv, fetchGarminHRV(integration, from, to)),
-            collect(bodyComps, fetchGarminBodyComps(integration, from, to)),
-            collect(userMetrics, fetchGarminUserMetrics(integration, from, to))
+        const pulls = {
+          dailies: () => collect(dailies, fetchGarminDailies(integration, from, to)),
+          sleeps: () => collect(sleeps, fetchGarminSleeps(integration, from, to)),
+          hrv: () => collect(hrv, fetchGarminHRV(integration, from, to)),
+          bodyComps: () => collect(bodyComps, fetchGarminBodyComps(integration, from, to)),
+          userMetrics: () => collect(userMetrics, fetchGarminUserMetrics(integration, from, to)),
+          activities: () => collect(activities, fetchGarminActivities(integration, from, to))
+        }
+        const types = slice.types.filter((type) => enabled.includes(type))
+        const results = await Promise.allSettled(types.map((type) => pulls[type]()))
+        const restricted: GarminBackfillType[] = []
+        const failed: GarminBackfillType[] = []
+        const fail = (type: GarminBackfillType, error: unknown) => {
+          const status = garminStatus(error)
+          if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+            hadRefusal = true
+            unauthorized ||= status === 401
+          } else {
+            failed.push(type)
+          }
+          failures.push(`${type} [${from}, ${to}]: ${errorText(error)}`)
+        }
+        results.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            hadSuccess = true
+            return
+          }
+          const type = types[index]!
+          if (
+            garminStatus(result.reason) !== 401 &&
+            errorText(result.reason).includes('InvalidPullTokenException')
           )
+            restricted.push(type)
+          else fail(type, result.reason)
+        })
+        if (restricted.length) {
+          const backfill = await this.startBackfill(userId, { ...slice, types: restricted })
+          historyNotShared ||= backfill.status === 'history-not-shared'
+          for (const type of restricted) {
+            if (backfill.requested.includes(type)) {
+              backfillTriggered = true
+              hadSuccess = true
+            } else if (backfill.status !== 'history-not-shared') {
+              fail(type, backfill.failed.find((f) => f.type === type)?.error ?? backfill.status)
+            }
+          }
         }
-        if (workoutsEnabled) {
-          requests.push(collect(activities, fetchGarminActivities(integration, from, to)))
-        }
-
-        results.push(...(await Promise.allSettled(requests)))
+        if (failed.length) retryRanges.push({ ...slice, types: failed })
       }
 
       if (dailies.length > 0) await GarminService.processWellness(userId, dailies)
@@ -1714,60 +2021,31 @@ export const GarminService = {
       if (activities.length > 0)
         await GarminService.processActivities(userId, activities, integration)
 
-      if (results.length > 0 && results.every((r) => r.status === 'rejected')) {
-        const firstFailure = results.find(
-          (r): r is PromiseRejectedResult => r.status === 'rejected'
-        )
-        const failureMessage =
-          firstFailure?.reason instanceof Error
-            ? firstFailure.reason.message
-            : String(firstFailure?.reason || 'All Garmin API requests failed')
+      const saved = payload.savedCounts
+      const counts = {
+        dailies: dailies.length + (saved?.dailies ?? 0),
+        sleeps: sleeps.length + (saved?.sleeps ?? 0),
+        hrv: hrv.length + (saved?.hrv ?? 0),
+        bodyComps: bodyComps.length + (saved?.bodyComps ?? 0),
+        userMetrics: userMetrics.length + (saved?.userMetrics ?? 0),
+        activities: activities.length + (saved?.activities ?? 0)
+      }
 
-        const isPullTokenError = results.some(
-          (r) =>
-            r.status === 'rejected' &&
-            String(r.reason instanceof Error ? r.reason.message : r.reason || '').includes(
-              'InvalidPullTokenException'
-            )
-        )
-
-        if (isPullTokenError) {
-          console.log(
-            `[GarminService] Direct REST pull restricted by Garmin for user ${userId}. Initiating asynchronous backfill...`
-          )
-          const backfill = await this.startBackfill(userId)
-          const historyNotShared = backfill.status === 'history-not-shared'
-
-          await prisma.integration.update({
-            where: { id: integration.id },
-            data: {
-              syncStatus: 'SUCCESS',
-              lastSyncAt: new Date(),
-              // `undefined` keeps the explanation `startBackfill` just wrote.
-              errorMessage: historyNotShared
-                ? undefined
-                : await unlessHistoryNotShared(
-                    integration.id,
-                    'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
-                  )
-            }
+      if (unauthorized || (hadRefusal && !hadSuccess && !retryRanges.length)) {
+        throw new AbortTaskRunError(failures.join('; '))
+      }
+      if (retryRanges.length) {
+        const task = getCurrentTaskExecution()
+        if (task?.taskId === 'ingest-garmin') {
+          await task.updateRetryPayload?.({
+            ...payload,
+            retryRanges,
+            hadSuccess,
+            hadRefusal,
+            savedCounts: counts
           })
-
-          return {
-            success: true,
-            backfillTriggered: !historyNotShared,
-            counts: {
-              dailies: 0,
-              sleeps: 0,
-              hrv: 0,
-              bodyComps: 0,
-              userMetrics: 0,
-              activities: 0
-            }
-          }
         }
-
-        throw new Error(failureMessage)
+        throw new Error(failures.join('; '))
       }
 
       await prisma.integration.update({
@@ -1775,25 +2053,23 @@ export const GarminService = {
         data: {
           syncStatus: 'SUCCESS',
           lastSyncAt: new Date(),
-          errorMessage: await unlessHistoryNotShared(
-            integration.id,
-            results.some((r) => r.status === 'rejected')
-              ? 'Some data types failed to sync. Check logs for details.'
-              : null
-          )
+          errorMessage: historyNotShared
+            ? undefined
+            : await unlessHistoryNotShared(
+                integration.id,
+                hadRefusal
+                  ? 'Garmin shared only some of the requested data.'
+                  : backfillTriggered
+                    ? 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                    : null
+              )
         }
       })
 
       return {
         success: true,
-        counts: {
-          dailies: dailies.length,
-          sleeps: sleeps.length,
-          hrv: hrv.length,
-          bodyComps: bodyComps.length,
-          userMetrics: userMetrics.length,
-          activities: activities.length
-        }
+        backfillTriggered,
+        counts
       }
     } catch (error) {
       await prisma.integration.update({
@@ -1811,4 +2087,11 @@ export const GarminService = {
   }
 }
 
-registerTaskHandler('ingest-garmin', (payload) => GarminService.runIngestGarmin(payload))
+registerTaskHandler(
+  'ingest-garmin',
+  withFuelingRefresh(
+    'IngestGarmin',
+    (payload: Parameters<typeof GarminService.runIngestGarmin>[0]) =>
+      GarminService.runIngestGarmin(payload)
+  )
+)

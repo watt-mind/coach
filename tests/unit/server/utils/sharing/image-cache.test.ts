@@ -36,7 +36,7 @@ describe('workout image cache key', () => {
     })
 
     expect(first).toBe(second)
-    expect(first).toContain('share:image:share-image-v2:workout-1:pulse:default:story:')
+    expect(first).toContain('share:image:share-image-v3:workout-1:pulse:default:story:')
   })
 
   it('changes when render-relevant workout data changes', () => {
@@ -58,4 +58,43 @@ describe('workout image cache key', () => {
 
     expect(first).not.toBe(second)
   })
+})
+
+it('renders and caches distance and pace in the owner’s units', async () => {
+  const { imageGenerator } = await import('../../../../../server/utils/sharing/image-generator')
+  const workout = {
+    ...baseWorkout,
+    streams: null,
+    distanceMeters: 1609.344,
+    durationSec: 480,
+    averageSpeed: null,
+    distanceUnits: 'Miles'
+  }
+  const options = { style: 'map', variant: 'default', ratio: 'story' } as const
+  expect.soft(buildWorkoutImageCacheKey({ ...options, workout })).not.toBe(
+    buildWorkoutImageCacheKey({
+      ...options,
+      workout: { ...workout, distanceUnits: 'Kilometers' }
+    })
+  )
+  for (const averageSpeed of [null, 1609.344 / 480]) {
+    expect(imageGenerator.prepareImageData({ ...workout, averageSpeed })).toMatchObject({
+      heroValue: '1.0',
+      heroUnit: 'MI',
+      stat1Value: '8:00',
+      stat1Unit: '/MI'
+    })
+  }
+})
+
+it('keys images by recording revision without serializing any samples', () => {
+  const key = (updatedAt: string, heartrate: number[]) =>
+    buildWorkoutImageCacheKey({
+      workout: { ...baseWorkout, streams: { id: 's', updatedAt, heartrate } },
+      style: 'pulse',
+      variant: 'default',
+      ratio: 'story'
+    })
+  expect(key('2026-01-01', [90])).not.toBe(key('2026-01-02', [90]))
+  expect(key('2026-01-01', [90])).toBe(key('2026-01-01', []))
 })

@@ -16,12 +16,16 @@ const prefsSchema = z.object({
   COACH_MESSAGE: z.boolean().optional()
 })
 
-const bodySchema = z.union([z.object({ preferences: prefsSchema }), prefsSchema])
-
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
   rejectWhileActingAsAthlete(event.context.session)
-  const body = bodySchema.parse(await readBody(event))
-  const prefs = 'preferences' in body ? body.preferences : body
-  return updateMobilePushPreferences(user.id, prefs)
+  const body = await readBody(event)
+  // Not a union: a wrapper with an invalid value would pass as an empty flat object
+  const validation = prefsSchema.safeParse(
+    body && typeof body === 'object' && 'preferences' in body ? body.preferences : body
+  )
+  if (!validation.success) {
+    throw createError({ statusCode: 400, message: validation.error.message })
+  }
+  return updateMobilePushPreferences(user.id, validation.data)
 })

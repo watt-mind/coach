@@ -15,7 +15,6 @@
   const router = useRouter()
   const toast = useToast()
 
-  const showWizard = computed(() => !!route.query.new || !!route.query.edit)
   const editingGoalId = computed(() => route.query.edit as string)
 
   const { data, pending: loading, error: goalsError, refresh } = await useFetch('/api/goals')
@@ -33,8 +32,11 @@
   )
   const activeGoals = computed(() => goals.value.filter((g: any) => g.status === 'ACTIVE'))
   const editingGoal = computed(() => goals.value.find((g: any) => g.id === editingGoalId.value))
+  // Without the goal to edit, the wizard would create a new one.
+  const showWizard = computed(() => (editingGoalId.value ? !!editingGoal.value : !!route.query.new))
 
   const showDeleteModal = ref(false)
+  const deleting = ref(false)
   const goalToDelete = ref<string | null>(null)
 
   // AI Features
@@ -43,7 +45,13 @@
   const suggestions = ref<any>(null)
   const review = ref<any>(null)
   const showSuggestions = ref(false)
+  watch(suggestionsLoading, (busy) => {
+    if (!busy && !suggestions.value) showSuggestions.value = false
+  })
   const showReview = ref(false)
+  watch(reviewLoading, (busy) => {
+    if (!busy && !review.value) showReview.value = false
+  })
   const acceptingSuggestionKeys = ref<string[]>([])
   const acceptedSuggestionKeys = ref<string[]>([])
 
@@ -51,18 +59,20 @@
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
+  // The place in the whole list goes along, because two suggestions can have the same title.
   const visibleSuggestions = computed(() =>
-    (suggestions.value?.suggested_goals || []).filter(
-      (_: any, index: number) => !acceptedSuggestionKeys.value.includes(getSuggestionKey(_, index))
-    )
+    ((suggestions.value?.suggested_goals || []) as any[])
+      .map((suggestion, index) => ({ suggestion, index }))
+      .filter(({ index }) => !acceptedSuggestionKeys.value.includes(getSuggestionKey(index)))
   )
 
-  function getSuggestionKey(suggestion: any, index: string | number) {
-    return suggestion?.title || suggestion?.metric || `suggestion-${index}`
+  const suggestionsRunId = ref('')
+  function getSuggestionKey(index: number) {
+    return `${suggestionsRunId.value}:${index}`
   }
 
-  function isAcceptingSuggestion(suggestion: any, index: string | number) {
-    return acceptingSuggestionKeys.value.includes(getSuggestionKey(suggestion, index))
+  function isAcceptingSuggestion(index: number) {
+    return acceptingSuggestionKeys.value.includes(getSuggestionKey(index))
   }
 
   function getPriorityColor(priority?: string) {
@@ -103,6 +113,10 @@
 
   function formatGoalType(type?: string) {
     return enumLabel('type', type) || t.value('enum_type_goal')
+  }
+
+  function adjustmentReason(adjustments?: { reasoningText?: string; reasoning?: string }) {
+    return adjustments?.reasoningText || adjustments?.reasoning
   }
 
   function getGoalBalanceColor(balance?: string) {
@@ -151,6 +165,7 @@
     const output = run.output ?? (await fetchRunOutput(run.id))
 
     if (output?.suggestions) {
+      suggestionsRunId.value = run.id
       suggestions.value = output.suggestions
       suggestionsLoading.value = false
       toast.add({
@@ -212,23 +227,32 @@
     reviewLoading.value = false
   })
 
-  onTaskFailed('suggest-goals', async (run) => {
-    suggestionsLoading.value = false
-    toast.add({
-      title: t.value('page_toast_suggestion_failed'),
-      description: run.error?.message || t.value('page_toast_suggestion_failed_desc'),
-      color: 'error'
-    })
-  })
+  const failureOptions = { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED'] }
+  onTaskFailed(
+    'suggest-goals',
+    async (run) => {
+      suggestionsLoading.value = false
+      toast.add({
+        title: t.value('page_toast_suggestion_failed'),
+        description: run.error?.message || t.value('page_toast_suggestion_failed_desc'),
+        color: 'error'
+      })
+    },
+    failureOptions
+  )
 
-  onTaskFailed('review-goals', async (run) => {
-    reviewLoading.value = false
-    toast.add({
-      title: t.value('page_toast_review_failed'),
-      description: run.error?.message || t.value('page_toast_review_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'review-goals',
+    async (run) => {
+      reviewLoading.value = false
+      toast.add({
+        title: t.value('page_toast_review_failed'),
+        description: run.error?.message || t.value('page_toast_review_failed_desc'),
+        color: 'error'
+      })
+    },
+    failureOptions
+  )
 
   function handleEdit(goal: any) {
     router.push({ query: { edit: goal.id } })
@@ -271,7 +295,8 @@
   }
 
   async function confirmDelete() {
-    if (!goalToDelete.value) return
+    if (!goalToDelete.value || deleting.value) return
+    deleting.value = true
 
     try {
       await $fetch<any, string & {}>(`/api/goals/${goalToDelete.value}`, {
@@ -285,10 +310,11 @@
     } catch (error) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: t.value('page_toast_delete_failed'),
+        description: serverError(error) || t.value('page_toast_delete_failed'),
         color: 'error'
       })
     } finally {
+      deleting.value = false
       showDeleteModal.value = false
       goalToDelete.value = null
     }
@@ -300,6 +326,7 @@
     suggestions.value = null
     acceptedSuggestionKeys.value = []
     acceptingSuggestionKeys.value = []
+    suggestedGoalIds.clear()
     showSuggestions.value = true
 
     try {
@@ -314,7 +341,7 @@
     } catch (error) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: t.value('page_toast_generate_failed'),
+        description: serverError(error) || t.value('page_toast_generate_failed'),
         color: 'error'
       })
       suggestionsLoading.value = false
@@ -355,8 +382,11 @@
     }
   }
 
-  async function acceptSuggestion(suggestion: any, index: string | number) {
-    const suggestionKey = getSuggestionKey(suggestion, index)
+  // One goal per suggestion, also when it is accepted again after a lost answer.
+  const suggestedGoalIds = new Map<string, string>()
+
+  async function acceptSuggestion(suggestion: any, index: number) {
+    const suggestionKey = getSuggestionKey(index)
     if (acceptingSuggestionKeys.value.includes(suggestionKey)) return
 
     // An event goal needs an event, which the athlete picks in the wizard
@@ -366,7 +396,10 @@
         title: suggestion.title,
         description: suggestion.description,
         priority: suggestion.priority,
-        rationale: suggestion.rationale
+        rationale: suggestion.rationale,
+        metric: suggestion.metric,
+        currentValue: suggestion.currentValue,
+        targetValue: suggestion.targetValue
       }
       openNewGoal()
       return
@@ -374,10 +407,14 @@
 
     acceptingSuggestionKeys.value = [...acceptingSuggestionKeys.value, suggestionKey]
 
+    const goalId = suggestedGoalIds.get(suggestionKey) ?? safeRandomUUID()
+    suggestedGoalIds.set(suggestionKey, goalId)
+
     try {
       await $fetch<any, string & {}>('/api/goals', {
         method: 'POST',
         body: {
+          id: goalId,
           type: suggestion.type,
           title: suggestion.title,
           description: suggestion.description,
@@ -402,7 +439,7 @@
     } catch (error) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: t.value('page_toast_create_failed'),
+        description: serverError(error) || t.value('page_toast_create_failed'),
         color: 'error'
       })
     } finally {
@@ -556,8 +593,8 @@
 
                 <TransitionGroup name="suggestion-card" tag="div" class="grid gap-4 lg:grid-cols-2">
                   <div
-                    v-for="(suggestion, index) in visibleSuggestions"
-                    :key="getSuggestionKey(suggestion, index)"
+                    v-for="{ suggestion, index } in visibleSuggestions"
+                    :key="getSuggestionKey(index)"
                     class="group relative overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:"
                   >
                     <div class="space-y-4">
@@ -590,7 +627,7 @@
                           size="sm"
                           variant="solid"
                           icon="i-ph-plus-bold"
-                          :loading="isAcceptingSuggestion(suggestion, index)"
+                          :loading="isAcceptingSuggestion(index)"
                           @click="
                             () => {
                               void acceptSuggestion(suggestion, index)
@@ -839,7 +876,8 @@
                         v-if="
                           goalReview.suggested_adjustments?.targetValue ||
                           goalReview.suggested_adjustments?.targetDate ||
-                          goalReview.suggested_adjustments?.priority
+                          goalReview.suggested_adjustments?.priority ||
+                          adjustmentReason(goalReview.suggested_adjustments)
                         "
                         class="grid gap-3 sm:grid-cols-2"
                       >
@@ -868,14 +906,14 @@
                           </p>
                         </div>
                         <div
-                          v-if="goalReview.suggested_adjustments?.reasoning"
+                          v-if="adjustmentReason(goalReview.suggested_adjustments)"
                           class="rounded-xl bg-muted p-3 sm:col-span-2"
                         >
                           <p class="text-xs font-semibold text-primary">
                             {{ t('page_adjustment_reasoning') }}
                           </p>
                           <p class="mt-2 text-sm leading-6 text-default">
-                            {{ goalReview.suggested_adjustments.reasoning }}
+                            {{ adjustmentReason(goalReview.suggested_adjustments) }}
                           </p>
                         </div>
                       </div>
@@ -1103,6 +1141,7 @@
                 "
               />
               <UButton
+                :loading="deleting"
                 :label="t('page_delete_confirm')"
                 color="error"
                 @click="

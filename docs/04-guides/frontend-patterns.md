@@ -143,6 +143,7 @@ The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templ
 - **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
 - **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
 - **Changes on the page** that nobody asked for with a click, such as a finished analysis or an answer in the chat, go in an element with `aria-live="polite"`. Toasts do this already.
+- **Pages translated by the browser.** Chrome replaces texts with `<font>` elements while Vue still holds the old text nodes. `app/utils/translated-page.ts` keeps new elements from breaking such a page, so don't add `<font>` elements or `translate="no"` to whole areas.
 - **Dragging** is never the only way. Give a draggable list `UiReorderButtons` (and `data-reorder-list` on the list), and a drag onto a target a button or menu entry that calls the same handler.
 
 ## Windows and Dialogs
@@ -179,6 +180,7 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 
 - A calendar shows the sessions. A day has the sport, duration, title and load of each workout, and its race or goal. Everything else about the day (recovery, nutrition, personal bests, notes, zones) is one click away in the opened day, `CalendarDayPanel`. An athlete can switch some of it on for the month in the calendar settings; a new extra is off by default (`app/utils/calendar-settings.ts`).
 - Done is a filled sport icon on a quiet surface with a check, planned a light icon in an outline. Missed and skipped are written out. No legend: an entry that needs one is not clear enough.
+- An extra row under a week, such as the energy strip, uses the columns of the calendar (`grid-cols-subgrid`) and is left out of weeks where it has nothing to say. It names the one number that differs between days, and says when that number is an estimate.
 - Texts of an entry (duration, distance, load, status) come from `useCalendarActivity()`, in that order, on every screen size.
 - A result stands next to what was planned: "1.2 / 8.3 h", or "Shorter than planned" with "planned 1h 15m" in muted text. Before anything is done, the plan is the number, not a zero. A week without training shows no numbers.
 - A panel that opens a dialog stands before that dialog in the template, or the dialog opens underneath it.

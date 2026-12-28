@@ -1,9 +1,9 @@
 import { formatNumber } from './number-format'
-import { MPS_TO_KPH } from '#shared/units'
+import { isSwimActivity, SWIM_PACE_METERS, swimPaceText } from '#shared/swim-pace'
+import { MPS_TO_KPH, MPS_TO_MPH } from '#shared/units'
 
 export const KG_TO_LBS = 2.20462262185
 export const LBS_TO_KG = 0.45359237
-const MPS_TO_MPH = 2.2369362921
 const KM_TO_MILE_PACE_FACTOR = 1.609344
 const METERS_TO_FEET = 3.28084
 
@@ -65,11 +65,13 @@ export function ftInToCm(ft: number, inches: number): number {
   return Math.round(totalInches * 2.54)
 }
 
-/** A duration per kilometre, such as a pace difference, per the athlete's distance unit. */
+/** A duration per kilometre, such as a pace difference, per the distance its sport is read in. */
 export function convertPaceSeconds(
   secondsPerKm: number,
-  distanceUnits: string | null | undefined
+  distanceUnits: string | null | undefined,
+  activityType?: string | null
 ): number {
+  if (isSwimActivity(activityType)) return (secondsPerKm * SWIM_PACE_METERS) / 1000
   return usesImperialDistance(distanceUnits) ? secondsPerKm * KM_TO_MILE_PACE_FACTOR : secondsPerKm
 }
 
@@ -109,12 +111,31 @@ export function formatDistance(meters: number | null | undefined, units: string)
 }
 
 /**
+ * Wellness skin temperature is the sensor reading (WHOOP, Ultrahuman) or the change from the
+ * athlete's baseline (Oura, manual entry). The size tells them apart: skin is never below 15°C,
+ * and a change never reaches it. A change converts without the 32 degree offset.
+ */
+export function isAbsoluteSkinTemperature(celsius: number | null | undefined) {
+  return celsius != null && Math.abs(celsius) >= 15
+}
+
+export function formatSkinTemperature(celsius: number, units: string): string {
+  if (isAbsoluteSkinTemperature(celsius)) return formatTemperature(celsius, units)
+  const isFahrenheit = units === 'Fahrenheit'
+  const change = isFahrenheit ? (celsius * 9) / 5 : celsius
+  return `${change > 0 ? '+' : ''}${formatNumber(change, 1)}${isFahrenheit ? '°F' : '°C'}`
+}
+
+/**
  * Convert Celsius to Fahrenheit
  */
+export function convertTemperature(celsius: number, units?: string | null) {
+  return units === 'Fahrenheit' ? (celsius * 9) / 5 + 32 : celsius
+}
 export function formatTemperature(celsius: number | null | undefined, units: string): string {
   if (celsius === null || celsius === undefined) return 'N/A'
   if (units === 'Fahrenheit') {
-    const fahrenheit = (celsius * 9) / 5 + 32
+    const fahrenheit = convertTemperature(celsius, units)
     return `${formatNumber(fahrenheit, 1)}°F`
   }
   return `${formatNumber(celsius, 1)}°C`
@@ -226,4 +247,27 @@ export function formatPace(
       : Math.round(remainingSeconds).toString().padStart(2, '0')
 
   return `${minutes}:${secondsLabel}${unitLabel}`
+}
+
+/** Whether the speed of a sport is read as pace. */
+export function isPaceSport(activityType: string | null | undefined): boolean {
+  return /run|treadmill|walk|hike|swim/i.test(activityType ?? '')
+}
+
+/** The pace of an activity as its sport is read: a swim per 100 m, all others as `formatPace`. */
+export function formatActivityPace(
+  secondsPerKm: number | null | undefined,
+  distanceUnits: string | null | undefined,
+  activityType: string | null | undefined
+): string {
+  if (isSwimActivity(activityType)) return swimPaceText(secondsPerKm) ?? 'N/A'
+  return formatPace(secondsPerKm, distanceUnits)
+}
+
+/** The unit that `formatActivityPace` writes. */
+export function getPaceUnitLabel(
+  distanceUnits: string | null | undefined,
+  activityType?: string | null
+): string {
+  return isSwimActivity(activityType) ? '/100m' : `/${getDistanceUnitLabel(distanceUnits)}`
 }

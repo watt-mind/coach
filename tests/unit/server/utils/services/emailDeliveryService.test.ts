@@ -6,6 +6,8 @@ import { EmailDeliveryService } from '../../../../../server/utils/services/email
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma),
+    $executeRaw: vi.fn(),
     user: { findUnique: vi.fn() },
     emailSuppression: { findFirst: vi.fn() },
     emailDelivery: {
@@ -23,6 +25,52 @@ vi.mock('../../../../../server/utils/email', () => ({
 
 describe('dispatch consent revalidation', () => {
   let row: any
+  it('reserves one delivery when two workout notifications finish rendering together', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    let created = false
+    let tail = Promise.resolve()
+    const lock = vi.mocked(prisma.$executeRaw)
+    const transaction = vi.spyOn(prisma, '$transaction').mockImplementation((async (cb: any) => {
+      let release!: () => void
+      const previous = tail
+      tail = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      try {
+        return await cb({
+          ...prisma,
+          $executeRaw: async (...args: any[]) => {
+            await previous
+            return lock(...(args as [any]))
+          }
+        })
+      } finally {
+        release()
+      }
+    }) as any)
+    vi.mocked(prisma.emailDelivery.findFirst).mockImplementation(() => (created ? row : null))
+    vi.mocked(prisma.emailDelivery.create).mockImplementation(() => {
+      created = true
+      return row
+    })
+    await Promise.all(
+      ['Ride 1', 'Ride 2'].map((workoutTitle) =>
+        EmailDeliveryService.runSendEmail({
+          userId: user.id,
+          templateKey: 'WorkoutAnalysisReady',
+          eventKey: 'ready',
+          idempotencyKey: workoutTitle,
+          audience: 'ENGAGEMENT',
+          subject: 'Ready',
+          props: { workoutTitle }
+        })
+      )
+    )
+    transaction.mockRestore()
+    expect(lock).toHaveBeenCalledTimes(2)
+    expect(lock.mock.calls[0]![1]).toBe('email-cooldown:user-1:WORKOUT_INSIGHTS')
+    expect(prisma.emailDelivery.create).toHaveBeenCalledTimes(1)
+  })
   let user: any
   let suppression: any
   const send = vi.fn()
@@ -72,8 +120,54 @@ describe('dispatch consent revalidation', () => {
     )
   })
 
+  it.each([
+    ['2026-12-25', ['SATURDAY'], 'SUPPRESSED'],
+    ['2026-12-26', ['FRIDAY'], 'SUPPRESSED'],
+    ['2026-12-26', ['SATURDAY'], 'SENT']
+  ] as const)(
+    'checks the local day %s and weekdays %j at delivery',
+    async (localDay, days, status) => {
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime(new Date('2026-12-25T23:10:00Z'))
+        user.timezone = 'Europe/Berlin'
+        Object.assign(user.emailPreferences[0], { dailyCoach: true, dailyCoachDays: days })
+        Object.assign(row, { templateKey: 'DailyRecommendation', metadata: { localDay } })
+        expect((await EmailDeliveryService.dispatch(row.id)).status).toBe(status)
+        expect(send).toHaveBeenCalledTimes(status === 'SENT' ? 1 : 0)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+  it('queues a localized subscription subject for the purchased tier', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    user.uiLanguage = 'de-DE'
+    vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) => ({
+      ...row,
+      ...data
+    })) as any)
+    const result = await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      templateKey: 'SubscriptionStarted',
+      eventKey: 'subscription',
+      audience: 'TRANSACTIONAL',
+      subject: 'Welcome to Coach Watts SUPPORTER!',
+      props: { tier: 'SUPPORTER' }
+    })
+    expect(result?.status).toBe('QUEUED')
+    expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.metadata).toMatchObject({
+      lang: 'de',
+      copy: { heading: 'SUPPORTER ist aktiv', action: 'Coach Watts öffnen' }
+    })
+    expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.subject).toBe(
+      'Willkommen bei Coach Watts Supporter!'
+    )
+    expect(send).not.toHaveBeenCalled()
+  })
+
   for (const status of ['QUEUED', 'FAILED']) {
-    for (const gate of ['global', 'template', 'status', 'suppression']) {
+    for (const gate of ['global', 'template', 'status', 'suppression', 'deactivated']) {
       it(`suppresses ${status} after ${gate} changes following queueing`, async () => {
         vi.stubEnv('DISABLE_EMAILS', 'true')
         vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) => {
@@ -96,17 +190,52 @@ describe('dispatch consent revalidation', () => {
         if (gate === 'template') user.emailPreferences[0].workoutAnalysis = false
         if (gate === 'status') user.emailStatus = 'BOUNCED'
         if (gate === 'suppression') suppression = { active: true }
+        if (gate === 'deactivated') user.deactivatedAt = new Date('2026-01-01T00:00:00Z')
         const result = await EmailDeliveryService.dispatch(row.id)
         expect(result.status).toBe('SUPPRESSED')
         expect(result.errorMessage).toBeTruthy()
         expect(result.errorMessage).not.toContain('@')
         expect(send).not.toHaveBeenCalled()
-        expect(prisma.emailSuppression.findFirst).toHaveBeenLastCalledWith({
-          where: { email: 'destination@example.com', active: true }
-        })
+        if (gate !== 'deactivated') {
+          expect(prisma.emailSuppression.findFirst).toHaveBeenLastCalledWith({
+            where: { email: 'destination@example.com', active: true }
+          })
+        }
       })
     }
   }
+
+  it('skips queueing non-transactional emails for deactivated accounts while allowing transactional ones', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'true')
+    vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) => {
+      Object.assign(row, data)
+      return { ...row }
+    }) as any)
+    user.deactivatedAt = new Date('2026-01-01T00:00:00Z')
+
+    const engagementResult = await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      toEmail: row.toEmail,
+      templateKey: 'WorkoutAnalysisReady',
+      audience: 'ENGAGEMENT',
+      eventKey: 'test',
+      subject: row.subject,
+      props: { workoutTitle: 'Ride', workoutId: 'workout-1' }
+    })
+    expect(engagementResult).toBeUndefined()
+    expect(prisma.emailDelivery.create).not.toHaveBeenCalled()
+
+    const transactionalResult = await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      toEmail: row.toEmail,
+      templateKey: 'AccountDeletionScheduled',
+      audience: 'TRANSACTIONAL',
+      eventKey: 'ACCOUNT_DELETION_SCHEDULED',
+      subject: 'Deletion scheduled',
+      props: { name: 'Athlete', initiatedBy: 'self', requestedAt: '2026-01-01T00:00:00Z' }
+    })
+    expect(transactionalResult?.status).toBe('QUEUED')
+  })
 
   it('looks up address-only recipients and checks their preferences', async () => {
     row.userId = null
@@ -132,6 +261,7 @@ describe('dispatch consent revalidation', () => {
     async (audience) => {
       row.audience = audience
       if (audience === 'TRANSACTIONAL') {
+        user.deactivatedAt = new Date('2026-01-01T00:00:00Z')
         user.emailStatus = 'BOUNCED'
         user.emailPreferences[0].globalUnsubscribe = true
         user.emailPreferences[0].workoutAnalysis = false

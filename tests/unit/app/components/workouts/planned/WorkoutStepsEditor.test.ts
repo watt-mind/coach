@@ -7,6 +7,7 @@ import {
   confirmStructureDiscard,
   hasStructureDraft
 } from '../../../../../../app/utils/structure-draft'
+import { computeStructuredWorkoutMetrics } from '../../../../../../server/utils/structured-workout-persistence'
 import StructureActions from '../../../../../../app/components/workouts/planned/StructureActions.vue'
 import WorkoutStepRow from '../../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
@@ -34,6 +35,10 @@ vi.mock('vuedraggable', () => ({
         )
     }
   })
+}))
+
+vi.mock('../../../../../../app/composables/useDistanceUnits', () => ({
+  useDistanceUnits: () => ({ units: { value: 'Kilometers' } })
 }))
 
 const UInput = defineComponent({
@@ -188,9 +193,83 @@ describe('WorkoutStepsEditor nested heart rate steps', () => {
     await nextTick()
 
     const [first, second] = (await save(wrapper))[2].steps
-    const added = event === 'add-after' ? second : first.steps[0]
+    const added = event === 'add-after' ? second : first.steps[1]
     expect(added).toMatchObject({ heartRate: { units: 'LTHR' }, primaryTarget: 'heartRate' })
     expect(added).not.toHaveProperty('hr')
+  })
+})
+
+describe('adding a nested step', () => {
+  const single = {
+    type: 'Active',
+    name: 'Tempo',
+    durationSeconds: 600,
+    duration: 600,
+    distance: 3000,
+    cadence: 92,
+    power: { value: 0.75, units: '%' }
+  }
+  const added = { durationSeconds: 60, power: { value: 1, units: '%' } }
+  const rows = (wrapper: ReturnType<typeof mountEditor>) =>
+    wrapper.findAllComponents(WorkoutStepRow)
+
+  it('keeps the effort of the step as the first of the set, done once', async () => {
+    const wrapper = mountEditor({ steps: [single] })
+    rows(wrapper)[0]!.vm.$emit('add-nested')
+    await nextTick()
+
+    const [set] = await save(wrapper)
+    expect(set).toEqual({
+      uid: expect.any(String),
+      type: 'Active',
+      name: 'Tempo',
+      reps: 1,
+      steps: [expect.objectContaining(single), expect.objectContaining(added)]
+    })
+    expect(set.steps[0].uid).not.toBe(set.uid)
+    expect(set.steps[0]).not.toHaveProperty('reps')
+  })
+
+  it('leaves the repeats of a step on the set, at every depth', async () => {
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Outer', reps: 2, steps: [{ ...single, repeat: 3 }] }]
+    })
+    rows(wrapper)[1]!.vm.$emit('add-nested')
+    await nextTick()
+
+    const [outer] = await save(wrapper)
+    expect(outer.reps).toBe(2)
+    expect(outer.steps).toHaveLength(1)
+    const [set] = outer.steps
+    expect(set).toMatchObject({ reps: 3, name: 'Tempo' })
+    for (const field of ['durationSeconds', 'distance', 'power', 'cadence', 'repeat']) {
+      expect(set).not.toHaveProperty(field)
+    }
+    expect(set.steps).toEqual([expect.objectContaining(single), expect.objectContaining(added)])
+  })
+
+  it('gives the set no target when the metric changes', async () => {
+    const wrapper = mountEditor({ steps: [single] })
+    rows(wrapper)[0]!.vm.$emit('add-nested')
+    await nextTick()
+    ;(wrapper.vm as any).applyMetricChange('hr', '')
+
+    const [set] = await save(wrapper)
+    expect(set).not.toHaveProperty('heartRate')
+    expect(set.steps[0].heartRate).toMatchObject({ value: 0.75, units: 'LTHR' })
+  })
+
+  it('removes the set together with its last step', async () => {
+    const wrapper = mountEditor({
+      steps: [
+        { type: 'Active', name: 'Outer', reps: 2, steps: [{ name: 'Set', steps: [single] }] },
+        { ...single, name: 'After' }
+      ]
+    })
+    rows(wrapper)[2]!.vm.$emit('remove')
+    await nextTick()
+
+    expect((await save(wrapper)).map((saved: any) => saved.name)).toEqual(['After'])
   })
 })
 
@@ -236,6 +315,118 @@ describe('cadence unit of a step', () => {
 
     expect(wrapper.text()).toContain('spm')
     expect(wrapper.text()).not.toContain('rpm')
+  })
+})
+
+describe('what a step row shows', () => {
+  const texts = (wrapper: ReturnType<typeof mountEditor>) => wrapper.text().replace(/\s+/g, ' ')
+  const pace = { value: 1, units: 'pace' }
+
+  it('gives a swim its pace per 100 m, its distance and strokes', async () => {
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Main', distance: 400, pace, primaryTarget: 'pace' }],
+      preference: 'pace',
+      workoutType: 'Swim',
+      sportSettings: { thresholdPace: 100 / 92 }
+    })
+    expect(texts(wrapper)).toContain('1:32/100 m')
+    expect(texts(wrapper)).toContain('spm')
+    expect(texts(wrapper)).not.toContain('rpm')
+
+    const distance = wrapper
+      .findAll('input')
+      .find((i) => i.attributes('aria-label')?.includes('Distance'))!
+    await distance.setValue('800')
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ distance: 800, prescribedBy: 'distance' })
+  })
+
+  it.each([
+    [1000, 240, ['3', '30', '300', '3000'], 720],
+    [1000, 240, ['1', '15', '150', '1500'], 360],
+    [400, 480, ['', '1', '12', '120', '1200'], 1440]
+  ])('keeps the speed of a %s m step in %s s while typing %o', async (m, seconds, keys, result) => {
+    const wrapper = mountEditor({
+      steps: [
+        {
+          type: 'Active',
+          name: 'Main',
+          distance: m,
+          durationSeconds: seconds,
+          heartRate: { value: 0.8, units: 'LTHR' },
+          primaryTarget: 'heartRate'
+        }
+      ],
+      preference: 'hr',
+      workoutType: 'Swim',
+      sportSettings: { lthr: 160 }
+    })
+    const distance = wrapper
+      .findAll('input')
+      .find((i) => i.attributes('aria-label')?.includes('Distance'))!
+    for (const key of keys) await distance.setValue(key)
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ distance: Number(keys.at(-1)), durationSeconds: result })
+  })
+
+  it('carries seconds over to the next minute', () => {
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Run', durationSeconds: 60, pace }],
+      workoutType: 'Run',
+      sportSettings: { thresholdPace: 1000 / 239.7 }
+    })
+    expect(texts(wrapper)).toContain('4:00/km')
+  })
+
+  it('shows a single value that was saved as a narrow range', () => {
+    const range = (start: number, end: number, extra = {}) => ({
+      power: { range: { start, end }, units: '%', ...extra }
+    })
+    const wrapper = mountEditor({
+      steps: [
+        step('Main', range(0.98, 1.02)),
+        step('Easy', { type: 'Warmup', ...range(0.58, 0.62) }),
+        step('Build', { type: 'Warmup', ...range(0.58, 0.62, { ramp: true }) })
+      ],
+      userFtp: 250
+    })
+    expect(
+      (wrapper.vm as any).editedSteps.map((s: any) => [s._intensityStartPct, s._isRamp])
+    ).toEqual([
+      [100, false],
+      [60, false],
+      [58, true]
+    ])
+    expect(texts(wrapper)).toContain('250W')
+  })
+
+  it('keeps a warm-up range steady when it says so, and takes it as a ramp when it does not', () => {
+    const range = (extra = {}) => ({
+      type: 'Warmup',
+      power: { range: { start: 0.4, end: 0.6 }, units: '%', ...extra }
+    })
+    const steps = [step('Steady', range({ ramp: false })), step('Open', range())]
+    const ramps = (props = {}) =>
+      (mountEditor({ steps, userFtp: 250, ...props }).vm as any).editedSteps.map(
+        (s: any) => s._isRamp
+      )
+    expect(ramps()).toEqual([false, true])
+    expect(ramps({ isImport: true })).toEqual([false, false])
+  })
+
+  it('shows the power of a step among steps with a pace', () => {
+    const wrapper = mountEditor({
+      steps: [
+        step('Hill', { durationSeconds: 60 }),
+        { type: 'Active', name: 'Run', durationSeconds: 60, pace }
+      ],
+      preference: 'pace',
+      workoutType: 'Run',
+      sportSettings: { thresholdPace: 4, ftp: 300 }
+    })
+    expect((wrapper.vm as any).activeMetric).toBe('pace')
+    expect((wrapper.vm as any).editedSteps[0]._intensityStartPct).toBe(80)
+    expect(texts(wrapper)).toContain('240W')
   })
 })
 
@@ -375,6 +566,63 @@ describe('WorkoutStepsEditor length and metric', () => {
 
     await inputs.find((i) => (i.element as HTMLInputElement).value === '4.52')!.setValue('')
     expect((await save(wrapper))[0].distance).toBe(1000)
+  })
+
+  it('knows that an old import with a distance is planned by it', async () => {
+    const steps = [step('Block', { durationSeconds: 600, distance: 2000 })]
+    const [imported] = await save(mountEditor({ steps, workoutType: 'Run', isImport: true }))
+    expect(imported).toMatchObject({ distance: 2000, prescribedBy: 'distance' })
+    const [own] = await save(mountEditor({ steps, workoutType: 'Run' }))
+    expect(own).not.toHaveProperty('prescribedBy')
+  })
+
+  it('times a step planned by distance by its pace, as saving does', async () => {
+    const thresholdPace = 4
+    const pace = { value: 4, units: 'm/s' }
+    const rep = {
+      type: 'Active',
+      name: 'Rep',
+      distance: 1200,
+      durationSeconds: 300,
+      prescribedBy: 'distance',
+      pace,
+      primaryTarget: 'pace'
+    }
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Set', reps: 3, steps: [rep] }],
+      preference: 'pace',
+      workoutType: 'Run',
+      sportSettings: { thresholdPace }
+    })
+    const input = wrapper
+      .findAll('input')
+      .find((i) => (i.element as HTMLInputElement).value === '100')!
+    await input.setValue('80')
+
+    const saved = await save(wrapper)
+    const stored = computeStructuredWorkoutMetrics(
+      { steps: saved },
+      {
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace },
+        fallbackOrder: ['pace'],
+        workoutType: 'Run'
+      }
+    )
+    expect(saved[0].steps[0]).toMatchObject({ distance: 1200, durationSeconds: 375 })
+    expect((wrapper.vm as any).totalDuration).toBe(1125)
+    expect(stored.durationSec).toBe(1125)
+  })
+
+  it('counts wall rests in the total and does not write them into the steps', async () => {
+    const wrapper = mountEditor({
+      steps: [step('100', { reps: 4, durationSeconds: 100, restSeconds: 20 })],
+      workoutType: 'Swim'
+    })
+    expect((wrapper.vm as any).totalDuration).toBe(480)
+    await nameInputs(wrapper)[0]!.setValue('Hundreds')
+    const saved = await save(wrapper)
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ reps: 4, durationSeconds: 100, restSeconds: 20 })
   })
 
   it('opens in the metric the steps name, over the preference', () => {

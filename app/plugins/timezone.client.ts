@@ -4,8 +4,15 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Only run on client-side
   if (import.meta.server) return
 
+  const coaching = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
+    readonly: true
+  })
+  const actingForAnother = () => coaching.isCoachingMode || impersonation.value?.impersonatedUserId
+
   // Persist the browser timezone in a cookie after hydration so SSR and client agree on subsequent loads.
   onNuxtReady(() => {
+    if (actingForAnother()) return
     try {
       const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
       if (!detected) return
@@ -22,6 +29,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   })
 
   nuxtApp.hook('app:mounted', async () => {
+    if (actingForAnother()) return
     const { data, getSession } = useAuth()
 
     // We wait for the session to be ready/fetched
@@ -37,6 +45,7 @@ export default defineNuxtPlugin((nuxtApp) => {
 
     // Check if timezone is missing or empty
     if (!user.timezone) {
+      const userStore = useUserStore()
       try {
         const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -50,7 +59,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           })
 
           // Refresh session to update the user object locally with the new timezone
-          await getSession()
+          await Promise.all([getSession(), userStore.fetchProfile(true)])
 
           // Notify the user (optional, but good UX so they know why it changed)
           const toast = useToast()
@@ -61,20 +70,8 @@ export default defineNuxtPlugin((nuxtApp) => {
           })
         }
       } catch (e) {
+        if (actingForAnother()) return
         console.warn('[Timezone] Failed to auto-detect or save timezone:', e)
-        // Fallback mechanism:
-        // If browser detection fails completely (rare), we could default to 'UTC' explicitly
-        // or just let the backend handle the 'null' case as UTC (which it already does).
-        // Explicitly setting UTC might be better for consistency if the user is truly in a weird environment.
-        try {
-          await ($fetch as any)('/api/profile', {
-            method: 'PATCH',
-            body: { timezone: 'UTC' }
-          })
-          await getSession()
-        } catch (err) {
-          console.error('[Timezone] Fallback to UTC failed:', err)
-        }
       }
     }
   })

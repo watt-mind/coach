@@ -12,6 +12,7 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => {
   const error = new Error(err.message)
   ;(error as any).statusCode = err.statusCode
+  ;(error as any).data = err.data
   return error
 })
 
@@ -40,6 +41,10 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
 
 vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => ({
   writeCanonicalPlannedWorkoutStructure: vi.fn()
+}))
+
+vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
 }))
 
 vi.mock('../../../../../../server/utils/planned-workout-manual-structure-edit', () => ({
@@ -134,7 +139,9 @@ describe('planned workout conflict resolution', () => {
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
       id: 'pw-1',
       userId: 'user-1',
-      syncConflict: true
+      syncConflict: true,
+      structureRevision: 4,
+      remoteStructureHash: 'remote-1'
     } as any)
     vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({
       id: 'pw-1',
@@ -147,12 +154,60 @@ describe('planned workout conflict resolution', () => {
     } as any)
 
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
-      where: { id: 'pw-1' },
+      where: {
+        id: 'pw-1',
+        syncConflict: true,
+        structureRevision: 4,
+        remoteStructureHash: 'remote-1'
+      },
       data: expect.objectContaining({
         syncConflict: false,
         syncStatus: 'PENDING',
         structureRevision: { increment: 1 }
       })
+    })
+  })
+
+  describe('a conflict that changed since the athlete saw it', () => {
+    const conflict = {
+      id: 'pw-1',
+      userId: 'user-1',
+      syncConflict: true,
+      structureRevision: 4,
+      remoteStructureHash: 'remote-2',
+      pendingRemoteStructuredWorkout: { steps: [{ duration: 600, power: { value: 0.6 } }] }
+    }
+    const refused = { statusCode: 409, data: { code: 'structure_changed' } }
+    const resolve = async (body: any) =>
+      (await getHandler())({ params: { id: 'pw-1' }, body } as any)
+
+    beforeEach(() => {
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(conflict as any)
+    })
+
+    it.each([
+      ['keep_local', { structureRevision: 3, remoteStructureHash: 'remote-2' }],
+      ['accept_remote', { structureRevision: 4, remoteStructureHash: 'remote-1' }],
+      ['regenerate', { structureRevision: 4, remoteStructureHash: 'remote-1' }]
+    ])('refuses %s', async (resolution, seen) => {
+      await expect(resolve({ resolution, ...seen })).rejects.toMatchObject(refused)
+      expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+      expect(enqueuePlannedWorkoutStructureGeneration).not.toHaveBeenCalled()
+    })
+
+    it('refuses when it changes during the request', async () => {
+      vi.mocked(prisma.plannedWorkout.update).mockRejectedValue({ code: 'P2025' })
+      await expect(resolve({ resolution: 'keep_local' })).rejects.toMatchObject(refused)
+
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ stale: true } as any)
+      await expect(resolve({ resolution: 'accept_remote' })).rejects.toMatchObject(refused)
+      expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedStructureRevision: 4,
+          expectedRemoteStructureHash: 'remote-2'
+        })
+      )
     })
   })
 })

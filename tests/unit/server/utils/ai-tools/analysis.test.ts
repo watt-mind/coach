@@ -1,10 +1,15 @@
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import type { AiSettings } from '../../../../../server/utils/ai-user-settings'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { checkQuota } from '../../../../../server/utils/quotas/engine'
 import { prisma } from '../../../../../server/utils/db'
 import {
+  addOpenLoad,
+  calculatePMCForDateRange,
+  getCurrentFitnessSummary,
   getInitialPMCValues,
   calculateProjectedPMC
 } from '../../../../../server/utils/training-stress'
@@ -18,10 +23,14 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma = {
+    $queryRaw: vi.fn(),
+    $transaction: (run: any) => run(prisma),
     report: {
       create: vi.fn(),
+      findMany: async () => [],
       update: vi.fn()
     },
     plannedWorkout: {
@@ -35,10 +44,15 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     }
   }
-}))
+  return { prisma }
+})
 
 vi.mock('../../../../../server/utils/training-stress', () => ({
-  getInitialPMCValues: vi.fn(),
+  calculatePMCForDateRange: vi.fn(async () => []),
+  getInitialPMCValues: vi.fn(async () => ({ ctl: 0, atl: 0 })),
+  // Nothing is recorded unless a test says so
+  getCurrentFitnessSummary: vi.fn(async () => ({ ctl: 0, atl: 0, day: null })),
+  addOpenLoad: vi.fn(),
   calculateProjectedPMC: vi.fn()
 }))
 
@@ -58,7 +72,85 @@ describe('analysisTools', () => {
     vi.clearAllMocks()
   })
 
+  it('gives a hypothetical rest day no load', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+
+    await tools.forecast_training_load.execute!(
+      {
+        start_date: '2099-01-01',
+        end_date: '2099-01-02',
+        planned_workouts: [{ date: '2099-01-01', type: 'Rest', duration_minutes: 60 }]
+      },
+      { toolCallId: '1', messages: [], context: {} }
+    )
+
+    const workloads = vi.mocked(calculateProjectedPMC).mock.calls[0]![4]
+    expect(workloads).toEqual([{ date: new Date('2099-01-01T00:00:00Z'), tss: 0 }])
+  })
+
   describe('analyze_training_load', () => {
+    it('does not query workouts for a wholly future range', async () => {
+      const result = await tools.analyze_training_load.execute!(
+        { start_date: '2099-01-01', end_date: '2099-01-02' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(workoutRepository.getForUser).not.toHaveBeenCalled()
+      expect(result).toMatchObject({ error: expect.stringMatching(/no data/i) })
+    })
+
+    it('uses the adjusted dashboard form when the range ends today', async () => {
+      vi.useFakeTimers({ now: new Date('2026-03-09T05:30:00Z'), toFake: ['Date'] })
+      try {
+        const date = new Date('2026-03-08')
+        vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+        vi.mocked(calculatePMCForDateRange).mockResolvedValueOnce([
+          { date, ctl: 45, atl: 55, tsb: -10 }
+        ] as any)
+        vi.mocked(getCurrentFitnessSummary).mockResolvedValueOnce({
+          day: date,
+          ctl: 42,
+          atl: 35,
+          tsb: 7
+        } as any)
+        const tool = analysisTools(
+          userId,
+          'America/Los_Angeles',
+          mockSettings
+        ).analyze_training_load
+        const result = await tool.execute!(
+          { start_date: '2026-03-08', end_date: '2026-03-10' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        const today = { date: '2026-03-08', ctl: 42, atl: 35, tsb: 7 }
+        expect(result).toMatchObject({ metrics: { start: today, end: today } })
+        expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+          userId,
+          expect.objectContaining({ endDate: new Date('2026-03-09T06:59:59.999Z') })
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('totals the whole of today, also workouts stored at noon that is still ahead', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.analyze_training_load.execute!(
+        { start_date: '2026-12-26' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      vi.useRealTimers()
+
+      expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ endDate: new Date('2026-12-26T23:59:59.999Z') })
+      )
+    })
+
     it('should calculate aggregated metrics', async () => {
       const mockWorkouts = [
         { tss: 50, durationSec: 3600 },
@@ -77,8 +169,68 @@ describe('analysisTools', () => {
         total_workouts: 2,
         total_tss: 150,
         avg_tss: 75,
-        metrics: expect.any(String)
+        metrics: { start: null, end: null }
       })
+    })
+
+    it('counts all rides but only averages known TSS, including an entered zero', async () => {
+      const ride = {
+        source: 'garmin',
+        tss: 0,
+        manuallyEditedFields: [],
+        type: 'Ride',
+        durationSec: 1800,
+        date: new Date('2023-01-02')
+      }
+      const rides = [
+        { ...ride, id: 'fallback', hrLoad: 48 },
+        { ...ride, id: 'entered', manuallyEditedFields: ['tss'] },
+        { ...ride, id: 'missing' },
+        { ...ride, id: 'trimp', trimp: 60 }
+      ]
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue(rides as any)
+      const result = await tools.analyze_training_load.execute(
+        { start_date: '2023-01-01' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({
+        total_workouts: 4,
+        total_tss: 48,
+        avg_tss: 24,
+        total_trimp: 60
+      })
+    })
+
+    it('keeps TRIMP apart from TSS and returns the loads it names', async () => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([{ trimp: 80 }, { tss: 50 }] as any)
+      vi.mocked(getInitialPMCValues).mockResolvedValueOnce({ ctl: 40, atl: 50 })
+      vi.mocked(calculatePMCForDateRange).mockResolvedValueOnce([
+        { date: new Date('2023-01-01T00:00:00Z'), ctl: 40.04, atl: 50, tsb: -9.96 },
+        { date: new Date('2023-01-02T00:00:00Z'), ctl: 41, atl: 55, tsb: -14 }
+      ] as any)
+
+      const result = await tools.analyze_training_load.execute!(
+        { start_date: '2023-01-01', end_date: '2023-01-02' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({
+        total_tss: 50,
+        avg_tss: 50,
+        trimp_workouts: 1,
+        total_trimp: 80,
+        metrics: {
+          start: { date: '2023-01-01', ctl: 40, atl: 50, tsb: -10 },
+          end: { date: '2023-01-02', ctl: 41, atl: 55, tsb: -14 }
+        }
+      })
+      expect(calculatePMCForDateRange).toHaveBeenCalledWith(
+        new Date('2023-01-01T00:00:00Z'),
+        new Date('2023-01-02T00:00:00Z'),
+        userId,
+        40,
+        50
+      )
     })
 
     it('should use the athlete local-day boundaries (not raw UTC) when timezone is behind UTC', async () => {
@@ -106,6 +258,19 @@ describe('analysisTools', () => {
   })
 
   describe('generate_report', () => {
+    it('allows retry of an unavailable report type before creation', async () => {
+      const tool = analysisTools(userId, timezone, {
+        ...mockSettings,
+        nutritionTrackingEnabled: false
+      }).generate_report
+      const result = await tool.execute!({ type: 'WEEKLY_NUTRITION' } as any, {
+        toolCallId: '1',
+        messages: [],
+        context: {}
+      })
+      expect(isWriteRefusal(result)).toBe(true)
+      expect(prisma.report.create).not.toHaveBeenCalled()
+    })
     it('marks the report failed when its job cannot be started', async () => {
       vi.mocked(prisma.report.create).mockResolvedValue({ id: 'r1' } as any)
       vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('queue down'))
@@ -115,11 +280,26 @@ describe('analysisTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
+      expect(isWriteRefusal(result)).toBe(false)
       expect(result).toMatchObject({ error: expect.stringContaining('queue down') })
       expect(prisma.report.update).toHaveBeenCalledWith({
         where: { id: 'r1' },
         data: { status: 'FAILED' }
       })
+    })
+
+    it('starts nothing when the allowance is used up', async () => {
+      vi.mocked(checkQuota).mockRejectedValueOnce(new Error('Quota exceeded'))
+
+      await expect(
+        tools.generate_report.execute!(
+          { type: 'WEEKLY_TRAINING' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+      ).rejects.toThrow('Quota exceeded')
+
+      expect(prisma.report.create).not.toHaveBeenCalled()
+      expect(dispatchTask).not.toHaveBeenCalled()
     })
 
     it('covers seven days, today included, in a weekly report', async () => {
@@ -176,6 +356,7 @@ describe('analysisTools', () => {
       beforeEach(async () => {
         const actual = await vi.importActual<any>('../../../../../server/utils/training-stress')
         vi.mocked(calculateProjectedPMC).mockImplementation(actual.calculateProjectedPMC)
+        vi.mocked(addOpenLoad).mockImplementation(actual.addOpenLoad)
         vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 50, atl: 50 })
         vi.mocked(prisma.workout.findMany).mockResolvedValue([])
         const calendar = [
@@ -193,6 +374,43 @@ describe('analysisTools', () => {
           )) as any)
         vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
         vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      })
+
+      const recordedToday = () =>
+        vi.mocked(getCurrentFitnessSummary).mockResolvedValueOnce({
+          ctl: 60,
+          atl: 40,
+          day: new Date('2026-03-03T00:00:00Z')
+        } as any)
+
+      it("starts from today's recorded loads", async () => {
+        vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+        recordedToday()
+
+        const result = await forecast({ start_date: '2026-03-04', end_date: '2026-03-04' })
+
+        expect(result.predictions).toEqual([
+          { date: '2026-03-04', ctl: 58.6, atl: 34.3, tsb: 24.3 }
+        ])
+      })
+
+      it('forecasts the same rest with a dated rest entry or an empty schedule', async () => {
+        const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
+        const rest = await forecast({ ...range, planned_workouts: [] })
+        const given = await forecast({
+          ...range,
+          planned_workouts: [{ date: range.start_date, type: 'Rest', duration_minutes: 60 }]
+        })
+        expect(given.predictions).toEqual(rest.predictions)
+      })
+      it('simulates rest for an empty schedule', async () => {
+        const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
+        const calendar = await forecast(range)
+        const rest = await forecast({ ...range, planned_workouts: [] })
+
+        expect(rest.predictions[0].atl).toBeLessThan(50)
+        expect(calendar.predictions[0].atl).toBeGreaterThan(50)
       })
 
       it('counts the training between today and a later start', async () => {
@@ -270,6 +488,27 @@ describe('analysisTools', () => {
       })
     })
 
+    it('counts a completed workout without a load as 0, and estimates a planned one (CW-1411)', async () => {
+      vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { date: new Date('2026-03-01T00:00:00Z'), tss: null, durationSec: 3600, type: 'Walk' }
+      ] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { date: new Date('2099-03-03T00:00:00Z'), tss: null, durationSec: 3600, type: 'Ride' }
+      ] as any)
+      vi.mocked(calculateProjectedPMC).mockReturnValue([])
+
+      await tools.forecast_training_load.execute(
+        { start_date: '2026-03-01', end_date: '2099-03-03' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(vi.mocked(calculateProjectedPMC).mock.lastCall![4]).toEqual([
+        { date: new Date('2026-03-01T00:00:00Z'), tss: 0 },
+        { date: new Date('2099-03-03T00:00:00Z'), tss: 50 }
+      ])
+    })
+
     it('should include completed workouts before future planned projection windows', async () => {
       vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
@@ -309,6 +548,9 @@ describe('analysisTools', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true,
           durationSec: true,
           type: true
@@ -366,6 +608,9 @@ describe('analysisTools', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true,
           durationSec: true,
           type: true

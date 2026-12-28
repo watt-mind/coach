@@ -12,4 +12,9 @@ export interface McpAuthContext {
   authInfo: AuthInfo
 }
 
+export interface McpToolRuntimeContext {
+  scopes: ReadonlySet<string>
+  enabledPhases: ReadonlySet<'read' | 'write' | 'async'>
+}
+
 export type McpToolCallResult = CallToolResult

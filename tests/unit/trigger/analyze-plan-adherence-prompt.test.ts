@@ -106,3 +106,57 @@ describe('buildPlanAdherencePrompt run cadence', () => {
     expect(prompt).toContain('- Avg Cadence: 166spm')
   })
 })
+
+describe('buildPlanAdherencePrompt strength', () => {
+  const plan = {
+    title: 'Squats',
+    type: 'WeightTraining',
+    durationSec: 1800,
+    structuredWorkout: {
+      blocks: [
+        {
+          type: 'superset',
+          title: 'Main',
+          steps: [
+            {
+              name: 'Squat',
+              prescriptionMode: 'reps',
+              loadMode: 'weight_lb',
+              setRows: [1, 2, 3].map(() => ({ value: '5', loadValue: '175' }))
+            }
+          ]
+        }
+      ]
+    }
+  }
+  const promptFor = (exercises: any[]) =>
+    buildPlanAdherencePrompt(
+      { type: 'WeightTraining', durationSec: 1800, user: {}, rawJson: {}, exercises },
+      plan
+    )
+  const squats = (...sets: any[]) => [{ exercise: { title: 'Squat (Barbell)' }, sets }]
+
+  it('shows the prescribed and the completed sets in one unit', () => {
+    const prompt = promptFor(
+      squats(
+        { reps: 5, weight: 40, weightUnit: 'kg', type: 'WARMUP' },
+        { reps: 5, weight: 80, weightUnit: 'kg', rpe: 8, type: 'NORMAL' },
+        { reps: 8, weight: -25, weightUnit: 'lb', type: 'NORMAL' }
+      )
+    )
+
+    expect(prompt).toContain('superset: one set of each exercise in turn')
+    expect(prompt).toContain('3 sets x 5 reps @ 175 lb (79.4 kg)')
+    expect(prompt).toContain('- **Squat (Barbell)**')
+    expect(prompt).toContain('Set 1 [WARMUP]: 5 reps, @ 40 kg')
+    expect(prompt).toContain('Set 2: 5 reps, @ 80 kg, RPE 8')
+    expect(prompt).toContain('Set 3: 8 reps, @ -25 lb (-11.3 kg)')
+    expect(prompt).not.toContain('no structured steps')
+  })
+})
+
+it('does not double the steps of a walk-heavy Garmin run', () => {
+  const run = { type: 'Run', durationSec: 3600, source: 'garmin', averageCadence: 110, user: {} }
+  const plan = { type: 'Run', durationSec: 3600 }
+  expect(buildPlanAdherencePrompt(run, plan)).toContain('- Avg Cadence: 110spm')
+})

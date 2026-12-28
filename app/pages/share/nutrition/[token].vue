@@ -59,14 +59,34 @@
         </div>
 
         <div
-          v-if="nutrition.aiAnalysis"
+          v-if="analysis || nutrition.aiAnalysis"
           class="rounded-xl border border-default bg-default p-4 sm:p-6"
         >
           <h2 class="flex items-center gap-2 text-lg font-semibold text-highlighted">
             <UIcon name="i-ph-sparkle-bold" class="size-5 text-primary" />
             {{ t('nutrition_ai_analysis') }}
           </h2>
-          <p class="mt-3 max-w-3xl whitespace-pre-wrap leading-relaxed text-toned">
+          <!-- The plain text is Markdown with English headings: only for days without the parts -->
+          <div v-if="analysis" class="mt-3 max-w-3xl space-y-4">
+            <p class="leading-relaxed text-toned">{{ analysis.executive_summary }}</p>
+            <div v-for="section in analysis.sections" :key="section.title">
+              <h3 class="text-sm font-semibold text-highlighted">{{ section.title }}</h3>
+              <ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-toned">
+                <li v-for="point in section.analysis_points" :key="point">{{ point }}</li>
+              </ul>
+            </div>
+            <div v-for="advice in analysis.recommendations" :key="advice.title">
+              <h3 class="text-sm font-semibold text-highlighted">{{ advice.title }}</h3>
+              <p class="mt-1 text-sm text-toned">{{ advice.description }}</p>
+            </div>
+            <div v-for="list in highlights" :key="list.title">
+              <h3 class="text-sm font-semibold text-highlighted">{{ list.title }}</h3>
+              <ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-toned">
+                <li v-for="point in list.points" :key="point">{{ point }}</li>
+              </ul>
+            </div>
+          </div>
+          <p v-else class="mt-3 max-w-3xl whitespace-pre-wrap leading-relaxed text-toned">
             {{ nutrition.aiAnalysis }}
           </p>
         </div>
@@ -96,7 +116,11 @@
     error: fetchError
   } = (await useAsyncData<any>(
     () => `share-resource-nutrition-${token.value}`,
-    () => ($fetch as any)(`/api/share/${token.value}`),
+    async () => {
+      const resource = await ($fetch as any)(`/api/share/${token.value}`)
+      if (resource?.resourceType !== 'NUTRITION') throw createError({ statusCode: 404 })
+      return resource
+    },
     { watch: [token] }
   )) as any
 
@@ -107,6 +131,13 @@
 
   const nutrition = computed(() => shareData.value?.data)
   const user = computed(() => shareData.value?.user)
+  const analysis = computed(() => nutrition.value?.aiAnalysisJson ?? null)
+  const highlights = computed(() =>
+    [
+      { title: t.value('workout_strengths'), points: analysis.value?.strengths },
+      { title: t.value('workout_areas_improve'), points: analysis.value?.areas_for_improvement }
+    ].filter((list) => list.points?.length)
+  )
 
   const error = computed(() => {
     if (fetchError.value) {

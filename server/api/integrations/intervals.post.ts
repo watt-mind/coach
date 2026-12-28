@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { fetchIntervalsAthlete } from '../../utils/intervals'
-import { dispatchTask } from '../../utils/task-dispatcher'
+import { startImportAfterConnect } from '../../utils/deferred-provider-ingest'
 import { isExternalAccountConflict } from '../../utils/integration-conflict'
 
 defineRouteMeta({
@@ -119,7 +119,8 @@ export default defineEventHandler(async (event) => {
           scope: null,
           expiresAt: null,
           externalUserId: finalAthleteId,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
           // Don't reset initialSyncCompleted if it's already true
         }
       })
@@ -137,16 +138,9 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Trigger profile auto-detection
-    // This will check if the profile is incomplete and update it from Intervals.icu
-    await dispatchTask(
-      'autodetect-intervals-profile',
-      { userId: user.id },
-      {
-        concurrencyKey: user.id,
-        tags: [`user:${user.id}`]
-      }
-    )
+    // Started here, so that closing the browser after connecting cannot lose it. It also
+    // detects the profile from Intervals.icu.
+    await startImportAfterConnect(user.id, 'intervals')
 
     return {
       success: true,

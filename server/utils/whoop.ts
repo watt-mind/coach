@@ -317,38 +317,65 @@ export async function fetchWhoopWorkouts(
   }
 }
 
+async function fetchWhoopResource<T>(
+  integration: Integration,
+  path: string,
+  label: string
+): Promise<T | null> {
+  let validIntegration = await ensureValidToken(integration)
+  let refreshed = false
+
+  while (true) {
+    const response = await fetch(`https://api.prod.whoop.com/developer/v2/${path}`, {
+      headers: {
+        Authorization: `Bearer ${validIntegration.accessToken}`
+      }
+    })
+
+    if (response.status === 404) {
+      return null
+    }
+
+    if (response.status === 401 && !refreshed) {
+      validIntegration = await refreshWhoopToken(validIntegration)
+      refreshed = true
+      continue
+    }
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '')
+      console.error(`[Whoop] Failed to fetch ${label}:`, {
+        status: response.status,
+        statusText: response.statusText,
+        error: excerptUpstreamBody(errorText)
+      })
+      throw new IntegrationProviderError({
+        provider: 'whoop',
+        integrationId: integration.id,
+        statusCode: response.status,
+        message: `Whoop API error fetching ${label}: ${response.status} ${response.statusText}`
+      })
+    }
+
+    return (await response.json()) as T
+  }
+}
+
 export async function fetchWhoopWorkout(
   integration: Integration,
   workoutId: string
 ): Promise<WhoopWorkout | null> {
-  try {
-    const validIntegration = await ensureValidToken(integration)
-
-    const response = await fetch(
-      `https://api.prod.whoop.com/developer/v2/activity/workout/${workoutId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${validIntegration.accessToken}`
-        }
-      }
-    )
-
-    if (!response.ok) {
-      console.error(`Failed to fetch workout ${workoutId}:`, response.status)
-      return null
-    }
-
-    return await response.json()
-  } catch (error) {
-    console.error(`Error fetching workout ${workoutId}:`, error)
-    return null
-  }
+  return fetchWhoopResource<WhoopWorkout>(
+    integration,
+    `activity/workout/${encodeURIComponent(workoutId)}`,
+    `workout ${workoutId}`
+  )
 }
 
-export async function fetchWhoopRecoveryBySleepId(
+export async function fetchWhoopRecoveryWithSleep(
   integration: Integration,
   sleepId: string
-): Promise<WhoopRecovery | null> {
+): Promise<{ recovery: WhoopRecovery; sleep: WhoopSleep } | null> {
   // 1. Fetch the sleep to get the timestamp
   const sleep = await fetchWhoopSleep(integration, sleepId)
   if (!sleep) {
@@ -358,7 +385,6 @@ export async function fetchWhoopRecoveryBySleepId(
 
   // 2. Define a search window around the sleep.
   // Sleep start time is a good anchor. Recovery is usually generated after sleep.
-  // We'll search from sleep start to sleep end + some buffer, or just a generic 2-day window around it.
   const sleepDate = new Date(sleep.start)
   const startDate = new Date(sleepDate)
   startDate.setDate(startDate.getDate() - 1)
@@ -370,36 +396,26 @@ export async function fetchWhoopRecoveryBySleepId(
 
   // 4. Find the one matching the sleepId
   const match = recoveries.find((r) => r.sleep_id === sleepId)
-  return match || null
+  return match ? { recovery: match, sleep } : null
+}
+
+export async function fetchWhoopRecoveryBySleepId(
+  integration: Integration,
+  sleepId: string
+): Promise<WhoopRecovery | null> {
+  const result = await fetchWhoopRecoveryWithSleep(integration, sleepId)
+  return result?.recovery ?? null
 }
 
 export async function fetchWhoopSleep(
   integration: Integration,
   sleepId: string
 ): Promise<WhoopSleep | null> {
-  try {
-    // Ensure we have a valid token before making the request
-    const validIntegration = await ensureValidToken(integration)
-
-    const response = await fetch(
-      `https://api.prod.whoop.com/developer/v2/activity/sleep/${sleepId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${validIntegration.accessToken}`
-        }
-      }
-    )
-
-    if (!response.ok) {
-      console.error(`Failed to fetch sleep ${sleepId}:`, response.status)
-      return null
-    }
-
-    return await response.json()
-  } catch (error) {
-    console.error(`Error fetching sleep ${sleepId}:`, error)
-    return null
-  }
+  return fetchWhoopResource<WhoopSleep>(
+    integration,
+    `activity/sleep/${encodeURIComponent(sleepId)}`,
+    `sleep ${sleepId}`
+  )
 }
 
 export async function fetchWhoopUser(tokenOrIntegration: string | Integration): Promise<WhoopUser> {

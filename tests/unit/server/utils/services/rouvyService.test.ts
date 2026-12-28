@@ -4,6 +4,7 @@ import {
   rouvyService,
   type IngestRouvyFitPayload
 } from '../../../../../server/utils/services/rouvyService'
+import { keepManualEdits } from '../../../../../server/utils/workout-edits'
 import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task-registry'
 
 const {
@@ -21,13 +22,10 @@ const {
     },
     fitFile: {
       upsert: vi.fn()
-    },
-    workout: {
-      findUnique: vi.fn()
     }
   },
   workoutRepositoryMock: {
-    update: vi.fn()
+    updateFromImport: vi.fn()
   },
   workoutStreamRepositoryMock: {
     upsert: vi.fn()
@@ -94,10 +92,41 @@ describe('rouvyService', () => {
     vi.clearAllMocks()
   })
 
+  /** What the file writes to the workout as it is stored. */
+  const imported = (stored: any = {}): any => {
+    const [id, build] = workoutRepositoryMock.updateFromImport.mock.calls[0]!
+    expect(id).toBe(payload.workoutId)
+    return keepManualEdits(build(stored), stored)
+  }
+
   it('registers ingest-rouvy-fit task handler in task registry', () => {
     expect(hasTaskHandler('ingest-rouvy-fit')).toBe(true)
     expect(getTaskHandler('ingest-rouvy-fit')).toBe(ingestRouvyFitFile)
   })
+
+  it.each([
+    [{ tss: 82, trainingLoad: 82 }, undefined],
+    [{ tss: 0, trainingLoad: 0 }, 100],
+    [{ tss: 36, trainingLoad: 0, tssEstimate: 36 }, 100],
+    [{ tss: 0, trainingLoad: null }, 100],
+    [{ tss: 36, tssEstimate: 36, manuallyEditedFields: ['tss'] }, undefined],
+    [{ tss: 36, tssEstimate: 36 }, 100]
+  ])(
+    'keeps confirmed loads and refreshes estimates after storing power (%o)',
+    async (stored, expected) => {
+      prismaMock.integration.findUnique.mockResolvedValue(mockIntegration)
+      rouvyMock.fetchRouvyActivityFitFile.mockResolvedValue(mockFitBuffer)
+      fitMock.parseFitFile.mockResolvedValue({ sessions: [{}], records: [] })
+      fitMock.normalizeFitSession.mockReturnValue({ tss: 100 })
+      fitMock.extractFitStreams.mockReturnValue({ watts: Array(3600).fill(200) })
+      fitMock.extractFitExtrasMeta.mockReturnValue({})
+      await ingestRouvyFitFile(payload)
+      expect(imported(stored).tss).toBe(expected)
+      expect(workoutStreamRepositoryMock.upsert).toHaveBeenCalledBefore(
+        stressMock.calculateWorkoutStress
+      )
+    }
+  )
 
   it('successfully ingests a Rouvy FIT file and calculates pacing and stress', async () => {
     prismaMock.integration.findUnique.mockResolvedValue(mockIntegration)
@@ -142,7 +171,6 @@ describe('rouvyService', () => {
     pacingMock.analyzePacingStrategy.mockReturnValue('even')
     pacingMock.detectSurges.mockReturnValue([])
 
-    workoutRepositoryMock.update.mockResolvedValue({ id: payload.workoutId })
     workoutStreamRepositoryMock.upsert.mockResolvedValue({})
     prismaMock.fitFile.upsert.mockResolvedValue({})
     stressMock.calculateWorkoutStress.mockResolvedValue({})
@@ -180,7 +208,7 @@ describe('rouvyService', () => {
       type: _type,
       ...fitDetails
     } = mockNormalizedWorkout as Record<string, unknown>
-    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', fitDetails)
+    expect(imported()).toEqual(fitDetails)
 
     expect(workoutStreamRepositoryMock.upsert).toHaveBeenCalledWith('workout_456', {
       ...mockStreams,
@@ -233,6 +261,22 @@ describe('rouvyService', () => {
       'user_123',
       'rouvy_activity_789.fit'
     )
+  })
+
+  it('keeps the date and duration of the workout when the file states none', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue(mockIntegration)
+    rouvyMock.fetchRouvyActivityFitFile.mockResolvedValue(mockFitBuffer)
+    fitMock.parseFitFile.mockResolvedValue({ sessions: [{ sport: 'cycling' }], records: [] })
+    fitMock.normalizeFitSession.mockReturnValue({
+      date: new Date(),
+      durationSec: 0,
+      averageWatts: 200
+    })
+    fitMock.extractFitStreams.mockReturnValue({})
+
+    await ingestRouvyFitFile(payload)
+
+    expect(imported()).toEqual({ averageWatts: 200 })
   })
 
   it('throws an error if ROUVY integration is not found', async () => {

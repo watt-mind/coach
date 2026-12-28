@@ -45,3 +45,43 @@ describe('parseLiftosaurWorkout', () => {
     )
   })
 })
+
+describe('Liftosaur set notation with more than a bare count', () => {
+  const read = (sets: string) =>
+    parseLiftosaurWorkout(`2026-03-01T10:00:00Z / exercises: {\nPlank / ${sets}\n}`)
+
+  it.each([
+    ['3x1 45s', 45],
+    ['3x1 45 s', 45],
+    ['3x1 45 sec', 45],
+    ['3x1 2 min', 120]
+  ])('reads the duration of %s', (sets, durationSec) => {
+    const parsed = read(sets)
+    expect(parsed.exercises[0]!.sets.map((set) => set.durationSec)).toEqual(
+      Array(3).fill(durationSec)
+    )
+    expect(parsed.hasUnreadSets).toBe(false)
+  })
+
+  it('tells that a set was read only in part', () => {
+    const parsed = read('3x5 100kg 40m')
+    expect(parsed.exercises[0]!.sets).toHaveLength(3)
+    expect(parsed.hasUnreadSets).toBe(true)
+  })
+
+  it.each(['1x5 135lb @8+ (Set 2)', '3x5 +10kg rpe: 7', '3x5+ 60 kg'])(
+    'takes all of %s',
+    (sets) => {
+      expect(read(sets).hasUnreadSets).toBe(false)
+    }
+  )
+})
+
+it('takes the weight of the set, not one that a label names', () => {
+  const { exercises, hasUnreadSets } = parseLiftosaurWorkout(
+    '2026-01-01T10:00:00Z / exercises: {\nSquat / 1x5 (target 80 kg today) 60 kg\n}'
+  )
+
+  expect(exercises[0]!.sets[0]).toMatchObject({ weight: 60, weightUnit: 'kg' })
+  expect(hasUnreadSets).toBe(false)
+})

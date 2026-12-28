@@ -5,6 +5,7 @@ import { calculateLlmCost } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
 import { shortenText } from '../llm-text-limits'
+import { getToolResultError } from './tool-execution'
 
 export const CHAT_SKILL_IDS = [
   'support',
@@ -100,14 +101,9 @@ export function expandSkillSelectionForRequest(
     expanded.push('workout_read')
   }
 
-  const skillIds = sortSkillIds(uniq(expanded)).filter((skillId) => skillId !== 'general_chat')
-
-  // Stripping general_chat can empty the selection outright when the caller
-  // deliberately chose a tool-enabled general_chat turn (see
-  // getDirectTimeQuestionSkillSelection). Expansion may only ADD companion
-  // domains, so an empty result means there was nothing to expand — keep the
-  // original selection rather than silently handing the model zero tools.
-  if (!skillIds.length) return selection
+  // A tool-enabled selection only has general_chat to offer the time and date tools (see
+  // getDirectTimeQuestionSkillSelection and addTimeTools), so it has to stay.
+  const skillIds = sortSkillIds(uniq(expanded))
 
   if (
     skillIds.length === selection.skillIds.length &&
@@ -127,7 +123,7 @@ export function expandSkillSelectionForRequest(
 
 type ChatSkillRouterParams = {
   userId: string
-  turnId: string
+  turnId?: string
   messages: any[]
   roomMetadata?: Record<string, any> | null
   requireToolApproval?: boolean
@@ -250,7 +246,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Never ask for approval in plain text without first invoking the relevant planning mutation tool.
 - If the user approves a prepared planning action, immediately execute that exact approved planning tool call.
 - After approval, do not just acknowledge the action in text. Execute the tool first, then report the result.
-- When the athlete names the steps of a new workout (for example 5 x 3 min at 110 %), call create_planned_workout with generate_structure: false and then set_planned_workout_structure with exactly those steps.
+- When the athlete names the steps of a new workout (for example 5 x 3 min at 110 %), call create_planned_workout once, with exactly those steps in structured_workout.
 - When a tool call is refused or reports an error, tell the athlete which part was not done. Do not describe the workout as they asked for it unless the saved steps match.
 - Do not call patch_planned_workout_structure or set_planned_workout_structure on the same workout in the same turn as generate_planned_workout_structure or adjust_planned_workout — async jobs overwrite direct edits.
 - Before publish_planned_workout, call get_planned_workout_details when sync status, conflicts, or generation state are unclear. Do not publish when sync_conflict is true or structure_generation_in_flight is true.
@@ -312,7 +308,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Use \`update_workout\` for edits to completed workout records.
 - Use \`update_workout_notes\` to append or replace personal notes.
 - Use \`update_workout_tags\` to manage local workout tags.
-- Use \`analyze_activity\` when the user explicitly asks for a deep performance re-analysis.
+- A new analysis of an already analyzed workout cannot be started from chat: link the athlete to the workout page (\`/workouts/<workout id>\`).
 - Verify the target workout first when the request is ambiguous.
 - If the user refers to a workout by title, date, or description rather than by ID, search for it first. Do not ask for an ID if the toolset can discover it.
 - Preserve existing user-entered content unless the user explicitly asks to overwrite it.
@@ -375,15 +371,21 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   recommendations: {
     id: 'recommendations',
     description:
-      'Recommendation workflows: inspect recommendation details, list pending recommendations, or generate a workout recommendation.',
-    toolNames: ['recommend_workout', 'get_recommendation_details', 'list_pending_recommendations'],
+      'Recommendation workflows: inspect recommendation details, list pending recommendations, generate a workout recommendation, or accept one that was shown.',
+    toolNames: [
+      'recommend_workout',
+      'get_recommendation_details',
+      'list_pending_recommendations',
+      'accept_recommendation'
+    ],
     instructionFragment: `## Recommendations Skill
 
 - Use recommendation tools when the athlete asks what workout is recommended, wants recommendation details, or wants to review pending recommendations.
 - Ground recommendation summaries in tool output; do not invent recommendation records.
-- If the user asks for a recommendation now, call the recommendation tool rather than improvising one from scratch.`,
+- If the user asks for a recommendation now, call the recommendation tool rather than improvising one from scratch.
+- When the user wants to follow a recommendation that was shown, call \`accept_recommendation\` with its ID. Do not claim it was accepted unless the tool actually ran successfully.`,
     contextFlags: ['recommendations', 'planning'],
-    approvalToolNames: [],
+    approvalToolNames: ['accept_recommendation'],
     priority: 78,
     fallbackSkill: 'general_chat'
   },
@@ -555,27 +557,33 @@ function getRecentConversationSummary(messages: any[], limit = 4) {
   return normalized.join('\n')
 }
 
-function getLatestUserText(messages: any[]) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (message?.role !== 'user') continue
+function getLatestUserMessage(messages: any[]) {
+  return messages.findLast((message) => message?.role === 'user')
+}
 
-    if (typeof message.content === 'string' && message.content.trim()) {
-      return message.content.trim()
-    }
-
-    const text = Array.isArray(message.parts)
-      ? message.parts
-          .filter((part: any) => part?.type === 'text' && typeof part.text === 'string')
-          .map((part: any) => part.text)
-          .join(' ')
-          .trim()
-      : ''
-
-    if (text) return text
+/** Empty for a message with only a file: an older message says nothing about that one. */
+function getLatestUserText(messages: any[]): string {
+  const message = getLatestUserMessage(messages)
+  if (typeof message?.content === 'string' && message.content.trim()) {
+    return message.content.trim()
   }
 
-  return ''
+  return Array.isArray(message?.parts)
+    ? message.parts
+        .filter((part: any) => part?.type === 'text' && typeof part.text === 'string')
+        .map((part: any) => part.text)
+        .join(' ')
+        .trim()
+    : ''
+}
+
+function getLatestUserFileTypes(messages: any[]): string[] {
+  const { parts } = getLatestUserMessage(messages) || {}
+  return Array.isArray(parts)
+    ? parts
+        .filter((part: any) => part?.type === 'file')
+        .map((part: any) => String(part.mediaType || 'unknown type'))
+    : []
 }
 
 function getLatestAssistantText(messages: any[]) {
@@ -605,21 +613,36 @@ function latestUserLooksLikeMissingReplyComplaint(messages: any[]) {
   const latestUserText = getLatestUserText(messages).toLowerCase()
   if (!latestUserText) return false
 
+  if (
+    /\bwhy (?:no (?:text back|reply|response)|(?:arent|aren't|aren’t) you replying)/.test(
+      latestUserText
+    )
+  ) {
+    return true
+  }
+
+  // In a longer message, or with "needed", these words are usually part of a request.
+  if (
+    countWords(latestUserText) > 6 ||
+    /\b(?:need|needed|necessary|required)\b/.test(latestUserText)
+  ) {
+    return false
+  }
+
   const patterns = [
     'no text back',
     'no reply',
     'not replying',
-    'why no text back',
-    'why no reply',
-    'why arent you replying',
-    "why aren't you replying",
-    'why no response',
     'text back',
     'reply back',
     'write back'
   ]
 
   return patterns.some((pattern) => latestUserText.includes(pattern))
+}
+
+function countWords(text: string) {
+  return text.split(/\s+/).filter(Boolean).length
 }
 
 const DIRECT_TIME_QUESTION_PATTERNS = [
@@ -631,6 +654,7 @@ const DIRECT_TIME_QUESTION_PATTERNS = [
   /\bdo you know what time it is\b/i,
   // Hungarian
   /\bhány óra van\b/i,
+  /\bmennyi az idő(?!\p{L})/iu,
   // German
   /\bwie spät ist es\b/i,
   /\bwie viel uhr ist es\b/i,
@@ -640,7 +664,16 @@ const DIRECT_TIME_QUESTION_PATTERNS = [
   /\bque hora es\b/i,
   // French
   /\bquelle heure est[- ]il\b/i,
-  /\bquelle heure il est\b/i
+  /\bquelle heure il est\b/i,
+  // Italian
+  /\bche ore sono\b/i,
+  /\bche ora è(?!\p{L})/iu,
+  // Dutch
+  /\bhoe laat is het\b/i,
+  // Russian, Japanese and Chinese have no word boundaries that \b knows
+  /(?<!\p{L})(?:который (?:сейчас )?час|сколько (?:сейчас )?времени$)(?!\p{L})/iu,
+  /(?:今|いま)(?:は)?何時(?:ですか)?/u,
+  /(?:现在|現在)(?:是)?(?:几点|幾點)(?:了)?/u
 ]
 
 const NON_TIME_DOMAIN_PATTERN =
@@ -691,6 +724,34 @@ export function looksLikeDirectTimeQuestion(text: string) {
     if (NON_TIME_DOMAIN_PATTERN.test(clause)) return false
     return DIRECT_TIME_QUESTION_PATTERNS.some((pattern) => pattern.test(clause))
   })
+}
+
+const TIME_QUESTION_FILLER_PATTERN =
+  /\b(?:hey|hi|hello|ok|okay|so|and|also|please|thanks|thank you|coach|can you|could you|do you know|tell me|right now|now|today|exactly|for me|here)\b/gi
+
+/** Whether the message asks for the time and nothing else. */
+function asksOnlyForTheTime(text: string) {
+  return splitIntoClauses(text)
+    .map((clause) =>
+      DIRECT_TIME_QUESTION_PATTERNS.reduce((rest, pattern) => rest.replace(pattern, ''), clause)
+        .replace(TIME_QUESTION_FILLER_PATTERN, '')
+        .replace(/[^\p{L}\p{N}]/gu, '')
+    )
+    .every((rest) => !rest)
+}
+
+/** Keeps the clock available when the router chose the tools for the rest of the message. */
+function addTimeTools(selection: ChatSkillSelection, messages: any[]): ChatSkillSelection {
+  const timeQuestion = getDirectTimeQuestionSkillSelection(messages)
+  if (!timeQuestion) return selection
+  if (!selection.useTools) {
+    return {
+      ...timeQuestion,
+      extractMemories: selection.extractMemories,
+      memoryReason: selection.memoryReason
+    }
+  }
+  return { ...selection, skillIds: uniq([...selection.skillIds, 'general_chat']) }
 }
 
 export function getDirectTimeQuestionSkillSelection(messages: any[]): ChatSkillSelection | null {
@@ -871,6 +932,7 @@ function buildRouterPrompt(params: {
   nutritionTrackingEnabled?: boolean
 }) {
   const latestUserText = getLatestUserText(params.messages)
+  const fileTypes = getLatestUserFileTypes(params.messages)
   const recentConversation = getRecentConversationSummary(params.messages)
   const historySummary =
     typeof params.roomMetadata?.historySummary === 'string'
@@ -897,7 +959,7 @@ Rules:
 - Use "workout_update" for edits to a completed workout record.
 - Use "profile" for athlete profile, sport settings, zones, units, or preference changes.
 - Use "availability" for schedule slots, training availability, gym access, or day constraints.
-- Use "recommendations" for workout recommendations or recommendation details.
+- Use "recommendations" for workout recommendations or recommendation details, and when the user accepts a recommendation that was shown.
 - Use "wellness" for recovery metrics, symptom logging, sleep, soreness, fatigue, or wellness history.
 - Use "analysis" for training-load analysis, forecasting, explicit math, pace/zones calculations, or charts.
 - Use "nutrition" for meal, hydration, fueling, or nutrition-log requests.
@@ -906,6 +968,7 @@ Rules:
 - If a write workflow is already in progress and the user reports a problem with approval UI, missing buttons, or asks what happened, keep the original write skill in the bundle. You may add "support", but do not replace the write skill with support-only routing.
 - Preserve helper tool access when needed. Example: nutrition logging "right now" still needs time-related helper tools; relative-day writes still need temporal resolution tools.
 - Never route a turn to tool-free behavior if the assistant still needs tools to safely complete or explain an in-progress mutation.
+- If the latest user message has files but no text, you can't see what they show. Unless the assistant just asked for the file, choose "nutrition" (a meal photo), "planning_write" (a training plan) and "workout_read" (a finished workout) with useTools true and full confidence.
 - If unsure, return skillIds ["general_chat"] and useTools false.
 - This router must work across languages. Infer intent semantically, not by English-only wording.
 - No more than 3 skills.
@@ -922,7 +985,7 @@ Recent conversation:
 ${recentConversation || '(none)'}
 
 Latest user message:
-${latestUserText || '(empty)'}
+${latestUserText || '(no text)'}${fileTypes.length > 0 ? `\nAttached files: ${fileTypes.join(', ')}` : ''}
 
 Guardrails:
 - Do not route to "support" just because the user says things like "why no text back", "why no reply", or similar conversational complaints when the recent conversation already shows the assistant replying normally.
@@ -994,28 +1057,57 @@ function inferToolNameFromPart(part: any) {
   return null
 }
 
+function getPartsOf(message: any): any[] {
+  if (Array.isArray(message?.parts)) return message.parts
+  return Array.isArray(message?.content) ? message.content : []
+}
+
 function getPendingApprovalToolNames(messages: any[]) {
   const toolNames = new Set<string>()
+  // The message that asked keeps its request after the answer. A refused action can be approved again.
+  const answeredIds = new Set<string>(
+    messages
+      .filter((message) => message?.role === 'tool')
+      .flatMap(getPartsOf)
+      .filter(
+        (part) =>
+          part?.type === 'tool-approval-response' ||
+          (part?.type === 'tool-result' && !getToolResultError(part.result))
+      )
+      .flatMap((part) => [part.toolCallId, part.approvalId])
+      .filter(Boolean)
+  )
 
-  for (const message of messages) {
+  const latestUserIndex = messages.findLastIndex((message) => message?.role === 'user')
+  // A reply in between cancelled the draft, as in approval-continuation.ts. One sent while the draft
+  // was still being generated did not.
+  const isCancelled = (index: number) => {
+    const finishedAt = messages[index].metadata?.turnFinishedAt
+    return messages
+      .slice(index + 1, latestUserIndex)
+      .some(
+        (reply) =>
+          reply?.role === 'user' &&
+          (!finishedAt || new Date(reply.createdAt) > new Date(finishedAt))
+      )
+  }
+
+  for (const [index, message] of messages.entries()) {
+    if (isCancelled(index)) continue
     const metadata = message?.metadata || {}
     const pendingApprovals = Array.isArray(metadata?.pendingApprovals)
       ? metadata.pendingApprovals
       : []
 
     for (const pending of pendingApprovals) {
+      if (answeredIds.has(pending?.toolCallId)) continue
       if (typeof pending?.toolName === 'string' && pending.toolName) {
         toolNames.add(pending.toolName)
       }
     }
 
-    const parts = Array.isArray(message?.parts)
-      ? message.parts
-      : Array.isArray(message?.content)
-        ? message.content
-        : []
-
-    for (const part of parts) {
+    for (const part of getPartsOf(message)) {
+      if (answeredIds.has(part?.toolCallId) || answeredIds.has(part?.approval?.id)) continue
       const state = typeof part?.state === 'string' ? part.state : ''
       const toolName = inferToolNameFromPart(part)
       if (state === 'approval-requested' && toolName) {
@@ -1113,43 +1205,20 @@ function latestUserLooksLikeApprovalContinuation(messages: any[]) {
   return phrasePatterns.some((pattern) => latestUserText.includes(pattern))
 }
 
+/** Phrases that ask for a repeat wherever they stand. */
+const RETRY_PHRASE_PATTERN =
+  /(?<!\p{L})(?:retry|try (?:(?:it|that|this) )?again|run (?:it|that|this) again|pr[óo]b[áa]l\p{L}* (?:meg )?[úu]jra)(?!\p{L})/u
+
+/** Words that ask for a repeat only in a short message: "I had oats again" is something else. */
+const RETRY_WORD_PATTERN = /(?<!\p{L})(?:again|once more|[úu]jra|megint)(?!\p{L})/u
+
 function latestUserLooksLikeRetryRequest(messages: any[]) {
   const latestUserText = getLatestUserText(messages).trim().toLowerCase()
-  if (!latestUserText) return false
 
-  const exactMatches = new Set([
-    'retry',
-    'retry it',
-    'try again',
-    'again',
-    'once more',
-    'please retry',
-    'run it again',
-    'probaljuk meg ujra',
-    'próbáljuk meg újra',
-    'ujra',
-    'újra',
-    'megint'
-  ])
-
-  if (exactMatches.has(latestUserText)) {
-    return true
-  }
-
-  const phrasePatterns = [
-    'retry',
-    'try again',
-    'once more',
-    'again',
-    'run it again',
-    'probaljuk meg ujra',
-    'próbáljuk meg újra',
-    'ujra',
-    'újra',
-    'megint'
-  ]
-
-  return phrasePatterns.some((pattern) => latestUserText.includes(pattern))
+  return (
+    RETRY_PHRASE_PATTERN.test(latestUserText) ||
+    (countWords(latestUserText) <= 6 && RETRY_WORD_PATTERN.test(latestUserText))
+  )
 }
 
 function looksLikeRetryableToolFailureAssistantMessage(message: any) {
@@ -1289,42 +1358,34 @@ export function getRetryContinuationSkillSelection(messages: any[]): ChatSkillSe
     return null
   }
 
-  for (let index = messages.length - 2; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (!looksLikeRetryableToolFailureAssistantMessage(message)) {
-      continue
-    }
+  // Only the latest answer: after a later one, an old failure is no longer what "again" means.
+  const message = messages.findLast((entry) => entry?.role === 'assistant')
+  if (!looksLikeRetryableToolFailureAssistantMessage(message)) return null
 
-    const skillIds = sortSkillIds(
-      uniq(
-        ((message?.metadata?.skillSelection?.skillIds as ChatSkillId[]) || []).filter(
-          (skillId) => skillId !== 'general_chat'
-        )
+  const skillIds = sortSkillIds(
+    uniq(
+      (message.metadata.skillSelection.skillIds as ChatSkillId[]).filter(
+        (skillId) => skillId !== 'general_chat'
       )
     )
+  )
+  if (!skillIds.length) return null
 
-    if (!skillIds.length) {
-      continue
-    }
-
-    return {
-      skillIds,
-      confidence: 1,
-      useTools: true,
-      extractMemories: false,
-      reason:
-        'Retry the most recent failed tool-enabled action instead of falling back to general chat.',
-      usedFallback: false,
-      source: 'retry_continuation'
-    }
+  return {
+    skillIds,
+    confidence: 1,
+    useTools: true,
+    extractMemories: false,
+    reason:
+      'Retry the most recent failed tool-enabled action instead of falling back to general chat.',
+    usedFallback: false,
+    source: 'retry_continuation'
   }
-
-  return null
 }
 
 async function logRouterUsage(params: {
   userId: string
-  turnId: string
+  turnId?: string
   provider: string
   model: string
   success: boolean
@@ -1445,7 +1506,7 @@ export async function classifyChatSkills(
   }
 
   const directTimeQuestion = getDirectTimeQuestionSkillSelection(params.messages)
-  if (directTimeQuestion) {
+  if (directTimeQuestion && asksOnlyForTheTime(getLatestUserText(params.messages))) {
     await logRouterUsage({
       userId: params.userId,
       turnId: params.turnId,
@@ -1489,7 +1550,10 @@ export async function classifyChatSkills(
         : AbortSignal.timeout(ROUTER_TIMEOUT_MS)
     })
 
-    const selection = normalizeChatSkillSelection(object as ChatSkillSelection)
+    const selection = addTimeTools(
+      normalizeChatSkillSelection(object as ChatSkillSelection),
+      params.messages
+    )
 
     await logRouterUsage({
       userId: params.userId,
@@ -1506,15 +1570,18 @@ export async function classifyChatSkills(
     return selection
   } catch (error: any) {
     // Read tools only: without them the answer couldn't use any of the athlete's data.
-    const selection: ChatSkillSelection = {
-      skillIds: ['planning_read', 'workout_read', 'wellness'],
-      confidence: 0,
-      useTools: true,
-      extractMemories: false,
-      reason: 'Router error fallback.',
-      usedFallback: true,
-      source: 'fallback'
-    }
+    const selection = addTimeTools(
+      {
+        skillIds: ['planning_read', 'workout_read', 'wellness'],
+        confidence: 0,
+        useTools: true,
+        extractMemories: false,
+        reason: 'Router error fallback.',
+        usedFallback: true,
+        source: 'fallback'
+      },
+      params.messages
+    )
 
     await logRouterUsage({
       userId: params.userId,

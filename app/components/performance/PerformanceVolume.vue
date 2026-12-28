@@ -5,7 +5,7 @@
       <UiStatCard
         flat
         :label="t('highlights_total_distance')"
-        :value="distanceValue(data?.period.totalDistance)"
+        :value="data ? distanceValue(data.period.totalDistance) : '–'"
         :unit="distanceUnit"
       />
       <UiStatCard
@@ -17,7 +17,7 @@
       <UiStatCard
         flat
         :label="t('highlights_training_load')"
-        :value="formatNumber(data?.period.totalTSS || 0)"
+        :value="formatNumber(data?.period.totalTSS)"
         :unit="t('highlights_points')"
       />
       <UiStatCard
@@ -25,7 +25,7 @@
         :label="t('highlights_load_ratio')"
         :value="hasRatio ? formatNumber(data!.load.workloadRatio, 2) : '–'"
       >
-        <template #badge>
+        <template v-if="data" #badge>
           <UBadge :color="ratio.color" size="sm" variant="subtle" class="ml-1">
             {{ ratio.label }}
           </UBadge>
@@ -41,15 +41,22 @@
         </template>
       </UiStatCard>
     </div>
+    <div v-if="error" class="mt-3 flex flex-wrap items-center gap-2">
+      <p class="text-sm text-muted" role="alert">{{ t('pmc_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="refresh()">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { useTranslate } from '@tolgee/vue'
 
   interface ActivityHighlightsResponse {
     period: { totalDuration: number; totalDistance: number; totalTSS: number }
-    load: { workloadRatio: number; hasEnoughHistory: boolean }
+    load: { chronicLoad: number; workloadRatio: number; hasEnoughHistory: boolean }
   }
 
   const props = defineProps<{
@@ -61,25 +68,27 @@
   const { t } = useTranslate('performance')
   const { distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { data } = await useFetch<ActivityHighlightsResponse, Error, string & {}>(
+  const { data, error, refresh } = await useFetch<ActivityHighlightsResponse, Error, string & {}>(
     '/api/activity/highlights',
     {
       query: computed(() => ({
         days: props.period,
         sport: props.sport,
-        tags: props.tags?.join(',')
+        tags: joinTagQuery(props.tags)
       }))
     }
   )
 
   const formatDuration = (seconds: number | undefined) => {
+    if (seconds === undefined) return '–'
     if (!seconds) return '0'
     return formatNumber(seconds / 3600, 1)
   }
 
   // After one or two weeks the long-term load is still near zero, and any session looks risky.
+  // A ratio of 0 is a week off; it is unknown only without any long-term load.
   const hasRatio = computed(() =>
-    Boolean(data.value?.load.workloadRatio && data.value.load.hasEnoughHistory)
+    Boolean(data.value?.load.chronicLoad && data.value.load.hasEnoughHistory)
   )
 
   const ratio = computed(() => {

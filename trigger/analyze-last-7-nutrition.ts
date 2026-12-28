@@ -15,12 +15,15 @@ import {
   getUserLocalDate
 } from '../server/utils/date'
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
+import { withRecordFigures } from '../server/utils/report-records'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 // Analysis schema for nutrition reports
 const nutritionAnalysisSchema = {
@@ -233,25 +236,34 @@ export const analyzeLast7NutritionTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }, context) => {
+  run: async (
+    /** `timezone`: the one the athlete had at the request. Older jobs have none. */
+    payload: { userId: string; reportId: string; timezone?: string },
+    context
+  ) => {
     const { userId, reportId } = payload
 
     logger.log('Starting Last 7 Days Nutrition analysis', { userId, reportId })
 
-    const timezone = await getUserTimezone(userId)
+    const timezone = payload.timezone ?? (await getUserTimezone(userId))
 
     // Update report status to PROCESSING
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
-      // Calculate date range (last 7 days)
-      const startDate = getStartOfDaysAgoUTC(timezone, 6)
+      // The days up to the request, also when the job starts after midnight
+      const report = await prisma.report.findUnique({
+        where: { id: reportId },
+        select: { dateRangeEnd: true }
+      })
+      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const startDate = getStartOfDaysAgoUTC(timezone, 6, requestedAt)
 
       // Fetch nutrition data
       // Planning rows of future days and days without intake must not take up the limit
       const nutritionDays = await nutritionRepository.getForUser(userId, {
-        startDate,
-        endDate: getUserLocalDate(timezone),
+        startDate: getUserLocalDate(timezone, startDate),
+        endDate: getUserLocalDate(timezone, requestedAt),
         where: { calories: { gt: 0 } },
         limit: 7,
         orderBy: { date: 'desc' }
@@ -290,6 +302,8 @@ export const analyzeLast7NutritionTask = task({
         }
       })
 
+      if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+
       // Build the analysis prompt
       const prompt = buildAnalysisPrompt(nutritionDays, user, timezone)
 
@@ -303,10 +317,11 @@ export const analyzeLast7NutritionTask = task({
         {
           userId,
           operation: 'unified_report_generation',
-          entityType: 'Nutrition',
-          entityId: undefined
+          entityType: 'Report',
+          entityId: reportId
         }
       )) as any
+      assertReportHasContent(structuredAnalysis, nutritionAnalysisSchema)
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)
@@ -332,7 +347,9 @@ export const analyzeLast7NutritionTask = task({
           data: {
             status: 'COMPLETED',
             markdown: markdownAnalysis,
-            analysisJson: structuredAnalysis as any,
+            analysisJson: withRecordFigures(structuredAnalysis, {
+              nutrition: nutritionDays
+            }) as any,
             modelVersion: 'gemini-2.0-flash-thinking-exp-1219',
             dateRangeStart,
             dateRangeEnd

@@ -64,6 +64,15 @@ export default defineEventHandler(async (event) => {
       })
     : []
 
+  const isConnected = activeRelationships.some((rel: any) => rel.coach.id === user.id)
+  const pendingRequest =
+    viewerId && viewerId !== user.id && !isConnected
+      ? await (prisma as any).coachingRequest.findFirst({
+          where: { coachId: user.id, athleteId: viewerId, status: 'PENDING' },
+          select: { updatedAt: true, answers: true }
+        })
+      : null
+
   const profile = resolveCoachPublicProfile(user)
   const viewerIsOwner = viewerId === user.id
 
@@ -77,7 +86,13 @@ export default defineEventHandler(async (event) => {
       isOwner: viewerIsOwner,
       isAuthenticated: Boolean(viewerId),
       hasActiveCoach: activeRelationships.length > 0,
-      activeCoachNames: activeRelationships.map((rel: any) => rel.coach.name || rel.coach.email)
+      activeCoachNames: activeRelationships.map((rel: any) => rel.coach.name || rel.coach.email),
+      // With this coach: the request route refuses these athletes.
+      isConnected,
+      // Waiting for the coach's answer. Sending again replaces it.
+      pendingRequest: pendingRequest
+        ? { sentAt: pendingRequest.updatedAt, answers: pendingRequest.answers ?? [] }
+        : null
     },
     start: buildCoachStartExperience({
       user,

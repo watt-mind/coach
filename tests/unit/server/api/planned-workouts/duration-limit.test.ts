@@ -4,12 +4,19 @@ const h = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('readBody', async (event: any) => event.body)
+  vi.stubGlobal('getRouterParam', (event: any, name: string) => event.context.params[name])
   vi.stubGlobal('getValidatedRouterParams', async (event: any) => event.context.params)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
-  return { create: vi.fn(async () => 'created'), update: vi.fn(async () => 'updated') }
+  return {
+    create: vi.fn(async () => 'created'),
+    update: vi.fn(async () => 'updated'),
+    stored: vi.fn(async (): Promise<any> => null)
+  }
 })
 
-vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { plannedWorkout: { findFirst: h.stored } }
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
@@ -48,7 +55,10 @@ describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
     { durationSec: 86401 },
     { durationSec: -1 },
     { durationSec: '3600' },
-    { duration_minutes: 1441 }
+    { duration_minutes: 1441 },
+    { tss: -10 },
+    { tss: 99999 },
+    { tss: 'much' }
   ])('refuses %o', async (body) => {
     await expect(send(body)).rejects.toMatchObject({ statusCode: 400 })
     expect(save).not.toHaveBeenCalled()
@@ -59,9 +69,23 @@ describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
     { durationSec: null },
     { durationSec: 0 },
     { durationSec: 86400 },
-    { duration_minutes: 1440 }
+    { duration_minutes: 1440 },
+    { tss: 5000 }
   ])('accepts %o', async (body) => {
     await send(body)
     expect(save).toHaveBeenCalledOnce()
   })
+})
+
+it.each([routes[1]!, routes[3]!])('%s takes odd stored values back', async (_name, load, save) => {
+  h.stored.mockResolvedValue({ tss: 5500, durationSec: 90000 })
+  save.mockClear()
+  const { default: handler } = await load()
+  const send = (body: object) =>
+    (handler as any)({ context: { params: { id: 'w1', workoutId: 'w1' } }, body })
+
+  await send({ title: 'Race', tss: 5500, durationSec: 90000 })
+  expect(save).toHaveBeenCalledOnce()
+  await expect(send({ tss: 5600 })).rejects.toMatchObject({ statusCode: 400 })
+  await expect(send({ durationSec: 90001 })).rejects.toMatchObject({ statusCode: 400 })
 })

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bodyLengthUnit,
+  bodyValue,
+  bodyValueToStored,
+  bodyWeightUnit,
   chartUnitForField,
   distanceInputToKm,
   distanceInputValue,
@@ -53,4 +57,34 @@ describe('charts', () => {
     expect(localizeStream('distance', [1609.344], 'm', 'Miles').data).toEqual([1])
     expect(localizeStream('watts', [200], 'W', 'Miles')).toEqual({ data: [200], unit: 'W' })
   })
+})
+
+describe('body measurements', () => {
+  it('shows and stores them in the units of the athlete', () => {
+    const pounds = bodyWeightUnit('Pounds')
+    expect(bodyValue(59.87, pounds)).toBe(132)
+    expect(bodyValueToStored(132, pounds)).toBe(59.87)
+    expect(bodyValue(81.3, bodyLengthUnit('ft/in'))).toBe(32)
+    expect(bodyValueToStored(70.25, bodyWeightUnit('Kilograms'))).toBe(70.25)
+  })
+})
+
+it('uses body and temperature preferences independently of distance', () => {
+  expect(localizeChartValue(70, 'kg', 'Kilometers', 'Pounds')).toEqual({
+    value: 154.3,
+    unit: 'lbs'
+  })
+  expect(localizeStream('temp', [20, null, 0], '°C', 'Kilometers', 'Fahrenheit')).toEqual({
+    data: [68, null, 32],
+    unit: '°F'
+  })
+})
+
+it('rounds converted temperatures for chart readings', () => {
+  expect(localizeStream('temp', [5.9, null, -1.7], '°C', 'Miles', 'Fahrenheit').data).toEqual([
+    42.6,
+    null,
+    28.9
+  ])
+  expect(localizeStream('temp', 5.9, '°C', 'Miles', 'Fahrenheit').data).toBe(42.6)
 })

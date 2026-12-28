@@ -44,6 +44,7 @@ let files = 0
 const records = (samples: number, values: object = {}) =>
   Array.from({ length: samples }, (_, i) => ({
     timestamp: new Date(start + i * 1000),
+    elapsed_time: i,
     heart_rate: 140,
     power: 200,
     cadence: 85,
@@ -55,7 +56,12 @@ const records = (samples: number, values: object = {}) =>
     ...values
   }))
 
-async function upload(sessions: object[], payload: object = {}, samples: object[] = []) {
+async function upload(
+  sessions: object[],
+  payload: object = {},
+  samples: object[] = [],
+  filename?: string
+) {
   vi.mocked(parseFitFile).mockResolvedValue({
     protocolVersion: 32,
     profileVersion: 2100,
@@ -67,7 +73,7 @@ async function upload(sessions: object[], payload: object = {}, samples: object[
   } as any)
   const name = `upload-${++files}`
   const file = await prisma.fitFile.create({
-    data: { userId, filename: `${name}.fit`, fileData: Buffer.from(name), hash: name }
+    data: { userId, filename: filename ?? `${name}.fit`, fileData: Buffer.from(name), hash: name }
   })
   return runIngestFitFile({ userId, fitFileId: file.id, ...payload })
 }
@@ -98,6 +104,28 @@ describe('a recording that arrives again under another name', () => {
     const full = { avg_heart_rate: 140, avg_power: 200, max_power: 420, total_ascent: 60 }
     await upload([session(full)], {}, records(60))
     await upload([session(full)], {}, records(60))
+    expect(await stored()).toHaveLength(1)
+  })
+
+  it('is recognized in another encoding, with rounded samples', async () => {
+    const full = { avg_heart_rate: 140 }
+    await upload([session(full)], {}, records(60, { altitude: 100.4, speed: 3.04 }))
+    const rounded = records(60, { altitude: 100, speed: undefined, enhanced_speed: 3 })
+    await upload([session(full)], {}, rounded)
+    expect(await stored()).toHaveLength(1)
+  })
+
+  it('is recognized when we worked out what the file does not state', async () => {
+    const minute = session({ total_timer_time: 60 })
+    const { workoutId } = (await upload([minute], {}, records(60))) as any
+    await upload([minute], {}, records(60))
+    expect(await stored()).toMatchObject([{ id: workoutId, averageHr: 140, averageWatts: 200 }])
+    // An import from before that has none of them
+    await prisma.workout.update({
+      where: { id: workoutId },
+      data: { averageHr: null, averageWatts: null, normalizedPower: null, maxWatts: null }
+    })
+    await upload([minute], {}, records(60))
     expect(await stored()).toHaveLength(1)
   })
 
@@ -153,6 +181,15 @@ describe('another recording with the same start', () => {
     expect(await stored()).toHaveLength(2)
   })
 
+  it('is stored when its samples differ, also with the same averages', async () => {
+    const swapped = (first: number, second: number) =>
+      records(60).map((record, i) => ({ ...record, power: i < 30 ? first : second }))
+    const summary = session({ avg_power: 200, max_power: 300 })
+    await upload([summary], {}, swapped(100, 300))
+    await upload([summary], {}, swapped(300, 100))
+    expect(await stored()).toHaveLength(2)
+  })
+
   it('is stored when only one of its sessions is known', async () => {
     await upload([session()])
     await upload([session(), session({}, 40)])
@@ -165,6 +202,18 @@ describe('another recording with the same start', () => {
     await upload([session()])
     expect(await stored()).toHaveLength(2)
   })
+
+  it.each(['same.fit', undefined])(
+    'is stored when it only states another elapsed time, as %s',
+    async (filename) => {
+      const summary = { total_distance: undefined, total_calories: undefined }
+      await upload([session(summary)], {}, [], filename)
+      const ride = { ...summary, sport: 'cycling', total_timer_time: undefined }
+      await upload([session({ ...ride, total_elapsed_time: 3600 })], {}, [], filename)
+      expect((await stored()).map((workout) => workout.durationSec).sort()).toEqual([1800, 3600])
+      expect(await prisma.fitFile.count({ where: { userId } })).toBe(2)
+    }
+  )
 
   it('is stored when the sender names it itself', async () => {
     await upload([session()])

@@ -67,3 +67,16 @@ it.each([
   expect(wrapper.text()).not.toContain('card_progress')
   expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
 })
+
+const weekly = { type: 'CONSISTENCY', metric: 'Workouts', startValue: 1, targetValue: 4 }
+
+it('shows how much of a weekly commitment is done this week', async () => {
+  const wrapper = await mountGoal({ ...weekly, currentValue: 3 })
+  expect(wrapper.text()).toContain('card_progress_week metric_workouts | 3 | 4')
+  expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('75')
+})
+
+it('shows no week for a commitment that has ended', async () => {
+  const wrapper = await mountGoal({ ...weekly, currentValue: 3, status: 'COMPLETED' })
+  expect(wrapper.text()).not.toContain('card_progress')
+})

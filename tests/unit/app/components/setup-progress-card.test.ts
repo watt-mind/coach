@@ -48,4 +48,17 @@ describe('SetupProgressCard', () => {
     await retry!.trigger('click')
     expect(card.emitted('start-insight')).toEqual([[true]])
   })
+
+  it('warns about a failed service while the others deliver, and offers a retry', async () => {
+    const card = await mountCard({
+      insightState: 'ready',
+      workoutCount: 3,
+      failedProviders: ['oura']
+    })
+
+    expect(card.find('[data-testid="partial-import"]').exists()).toBe(true)
+    const retry = card.findAll('button').find((b) => b.text() === 'setup_progress_retry_sync')
+    await retry!.trigger('click')
+    expect(card.emitted('sync')).toHaveLength(1)
+  })
 })

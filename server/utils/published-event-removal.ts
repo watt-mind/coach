@@ -1,6 +1,7 @@
 import type { Integration, Prisma } from '@prisma/client'
-import { deleteIntervalsPlannedWorkout } from './intervals'
+import { deleteIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
 import { queuePlannedWorkoutRemoval } from './intervals-sync'
+import { withAnalysesLosingPlans } from './workout-analysis-result'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
 /** The fields that `isCompletedPlannedWorkout` needs. */
@@ -27,12 +28,17 @@ export function isCompletedPlannedWorkout(workout: {
  * Deletes planned workouts and queues the removal of the events Coach Watts published for them, so
  * that the transaction does not wait on Intervals.icu. Imported events stay, and so do those of
  * completed workouts, next to their activity. Pass `queued` to `processQueuedRemovals` after the
- * commit.
+ * commit. With `includeImported`, imported events are removed too, or the next import would bring
+ * them back. The events named in `keptEventIds` stay in any case.
  */
 export async function deletePlannedWorkoutsAndQueueRemovals(
   tx: Prisma.TransactionClient,
   userId: string,
-  where: Prisma.PlannedWorkoutWhereInput
+  where: Prisma.PlannedWorkoutWhereInput,
+  {
+    includeImported = false,
+    keptEventIds = []
+  }: { includeImported?: boolean; keptEventIds?: string[] } = {}
 ): Promise<{ deleted: Prisma.BatchPayload; queued: number }> {
   const scoped = { ...where, userId }
   const candidates = await tx.plannedWorkout.findMany({
@@ -48,9 +54,10 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0 }
 
   const ids = candidates.map((w) => w.id)
-  const deleted = await tx.plannedWorkout.deleteMany({
-    where: { ...scoped, id: { in: ids } }
-  })
+  const recordedIds = candidates.filter((w) => w.completedWorkouts?.length).map((w) => w.id)
+  const { result: deleted } = await withAnalysesLosingPlans(tx, recordedIds, () =>
+    tx.plannedWorkout.deleteMany({ where: { ...scoped, id: { in: ids } } })
+  )
   // Published events are removed whether or not planned workouts are synchronized.
   const integration = await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
   if (!integration) return { deleted, queued: 0 }
@@ -63,8 +70,10 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   const removals = candidates.flatMap((workout) => {
     if (survivors.some((s) => s.id === workout.id)) return []
     if (isCompletedPlannedWorkout(workout)) return []
-    const externalId = getPublishedEventId(workout)
-    if (!externalId) return []
+    const externalId =
+      getPublishedEventId(workout) ??
+      (includeImported && isIntervalsEventId(workout.externalId) ? workout.externalId : null)
+    if (!externalId || keptEventIds.includes(externalId)) return []
     return {
       userId,
       entityType: 'planned_workout',

@@ -1,15 +1,19 @@
 <script setup lang="ts">
+  import { SERVER_MESSAGES } from '../../../shared/server-messages'
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { isFailedToolResult } from '~/utils/chat-message-state'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
+  import { formatStepTarget } from '~/utils/step-target-text'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { errorText } = useServerMessage()
+  const { errorText, serverText } = useServerMessage()
 
   const props = defineProps<{
     toolName: string
@@ -38,6 +42,10 @@
     'SYSTEM_FAILURE'
   ])
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
+  const POLL_TIMEOUT_MS = 15_000
+  // About two minutes of failed checks in a visible tab
+  const MAX_WORKOUT_FAILURES = 30
+  const MAX_RUN_FAILURES = 40
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
     'create_planned_workout',
@@ -73,6 +81,8 @@
     return response.run_id || response.taskId || null
   })
 
+  const isFailed = computed(() => isFailedToolResult(props.response))
+
   const structureEnqueueFailed = computed(() => {
     return (
       props.response?.structure_generation === 'failed' || Boolean(props.response?.structure_error)
@@ -91,15 +101,22 @@
       )
     }
 
+    // Rebuilds the steps only on request, and says so only then.
     if (props.toolName === 'update_planned_workout') {
       return (
-        props.args?.generate_structure !== false &&
+        Boolean(props.response?.structure_generation || runId.value) &&
         props.response?.structure_generation !== 'skipped'
       )
     }
 
     return true
   })
+
+  const runFailed = computed(
+    () =>
+      Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) &&
+      runStatus.value !== 'COMPLETED'
+  )
 
   const runStatusLabel = computed(() => {
     if (!runStatus.value) return null
@@ -240,7 +257,8 @@
     }
 
     const status = (plannedWorkout.value?.syncStatus || props.response?.status || '').toUpperCase()
-    const waitingForStructure = expectsStructure.value && !hasVisualization.value
+    const waitingForStructure =
+      expectsStructure.value && !hasVisualization.value && !runFailed.value
     const structureJobActive = Boolean(runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value))
 
     if (structureJobActive && waitingForStructure) return t.value('planned_generating')
@@ -258,17 +276,15 @@
   })
 
   const operationStatusText = computed(() => {
-    if (props.response?.success === false) {
+    if (isFailed.value) {
       return props.response?.error || t.value('planned_op_failed')
     }
 
-    if (props.response?.structure_error) return props.response.structure_error
-    if (props.response?.structure_generation === 'failed') {
-      return t.value('planned_generation_start_failed')
-    }
+    if (structureEnqueueFailed.value) return serverText(SERVER_MESSAGES.chat_intervals_failed)
 
     if (runError.value) return runError.value
     if (pollError.value) return pollError.value
+    if (runFailed.value) return runStatusLabel.value
     if (isStructureRunning.value) return syncStatusLabel.value
     if (isJobRunning.value) return runStatusLabel.value
     if (syncStatusLabel.value) return syncStatusLabel.value
@@ -282,7 +298,7 @@
   )
 
   const isOperationComplete = computed(() => {
-    if (props.response?.success === false) return false
+    if (isFailed.value) return false
     if (structureEnqueueFailed.value) return true
     if (runError.value || pollError.value) return false
     if (runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value)) return false
@@ -293,9 +309,9 @@
   })
 
   const showStatusLine = computed(() => {
-    if (props.response?.success === false) return true
+    if (isFailed.value) return true
     if (structureEnqueueFailed.value) return true
-    if (runError.value || pollError.value) return true
+    if (runError.value || pollError.value || runFailed.value) return true
     if (runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value)) return true
     if (SYNC_PENDING_STATUSES.has(currentSyncStatus.value)) return true
     return !isOperationComplete.value
@@ -389,29 +405,15 @@
     return issues
   })
 
-  let runPollTimer: ReturnType<typeof setInterval> | null = null
-  let workoutPollTimer: ReturnType<typeof setInterval> | null = null
+  const runPoll = useVisiblePolling()
+  const workoutPoll = useVisiblePolling()
   let cardActive = true
   // Only the newest startPolling() call may create timers after its requests resolve
   let latestPollingStart = 0
 
-  const clearRunPolling = () => {
-    if (runPollTimer) {
-      clearInterval(runPollTimer)
-      runPollTimer = null
-    }
-  }
-
-  const clearWorkoutPolling = () => {
-    if (workoutPollTimer) {
-      clearInterval(workoutPollTimer)
-      workoutPollTimer = null
-    }
-  }
-
   const clearPolling = () => {
-    clearRunPolling()
-    clearWorkoutPolling()
+    runPoll.stop()
+    workoutPoll.stop()
     isPolling.value = false
     pollStartedAt.value = null
   }
@@ -420,7 +422,9 @@
     if (!cardActive || !workoutId.value) return
 
     try {
-      const data = (await ($fetch as any)(`/api/workouts/planned/${workoutId.value}`)) as {
+      const data = (await ($fetch as any)(`/api/workouts/planned/${workoutId.value}`, {
+        timeout: POLL_TIMEOUT_MS
+      })) as {
         workout?: any
         sportSettings?: any
       }
@@ -433,40 +437,60 @@
         liveSportSettings.value = data.sportSettings
       }
       pollError.value = null
+      return 'loaded'
     } catch (error: any) {
       pollError.value = errorText(error) || t.value('planned_refresh_failed')
+      return (error?.statusCode ?? error?.status) === 404 ? 'missing' : 'failed'
     }
   }
+
+  const isWorkoutPending = () => {
+    const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
+    const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
+    const shouldContinueForStructure =
+      expectsStructure.value && !hasVisualization.value && !runFailed.value
+    return shouldContinueForSync || shouldContinueForStructure
+  }
+
+  let runOverAt: number | null = null
+  let runFailures = 0
 
   const fetchRunStatus = async () => {
     if (!cardActive || !runId.value) return
 
     try {
-      const run = (await ($fetch as any)(`/api/runs/${runId.value}`)) as {
+      const run = (await ($fetch as any)(`/api/runs/${runId.value}`, {
+        timeout: POLL_TIMEOUT_MS
+      })) as {
         status?: string
         error?: any
       }
+      runFailures = 0
       runStatus.value = run?.status || null
+      if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) runOverAt ??= Date.now()
       runError.value =
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
+      const isFinal = [401, 403, 404].includes(error?.statusCode ?? error?.status)
+      if (!isFinal && ++runFailures < MAX_RUN_FAILURES) return
+      runStatus.value = null
       runError.value = errorText(error) || t.value('planned_run_read_failed')
-      clearRunPolling()
+      runOverAt ??= Date.now()
     }
   }
 
   const checkStructureWaitTimeout = () => {
+    const waitingSince = runId.value ? runOverAt : pollStartedAt.value
     if (
-      runId.value ||
       !expectsStructure.value ||
       hasVisualization.value ||
       structureEnqueueFailed.value ||
-      !pollStartedAt.value
+      !waitingSince
     ) {
       return false
     }
 
-    return Date.now() - pollStartedAt.value > STRUCTURE_WAIT_TIMEOUT_MS
+    return Date.now() - waitingSince > STRUCTURE_WAIT_TIMEOUT_MS
   }
 
   const startPolling = async () => {
@@ -474,6 +498,10 @@
     const pollingStart = ++latestPollingStart
     const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
+    runStatus.value = null
+    runError.value = null
+    runOverAt = null
+    runFailures = 0
     pollStartedAt.value = Date.now()
 
     if (props.toolName === 'create_planned_workout' && !workoutId.value) {
@@ -487,59 +515,73 @@
 
     isPolling.value = true
 
-    if (hasWorkout) {
-      await fetchWorkout()
-      if (isSuperseded()) return
-      workoutPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearPolling()
-          return
-        }
-        if (checkStructureWaitTimeout()) {
-          pollError.value = t.value('planned_no_generation')
-          clearPolling()
-          return
-        }
-
-        await fetchWorkout()
-
-        const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
-        const hasStructure = hasVisualization.value
-        const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
-        const shouldContinueForStructure = expectsStructure.value && !hasStructure
-
-        if (!shouldContinueForSync && !shouldContinueForStructure && !hasRun) {
-          clearPolling()
-        }
-      }, 4000)
-    }
-
     if (hasRun) {
       await fetchRunStatus()
       if (isSuperseded()) return
-      runPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearRunPolling()
-          return
+    }
+
+    let needsFreshWorkout = false
+    let failures = 0
+
+    const readWorkout = async () => {
+      // Completion during this read requires another one, even if this one succeeds.
+      needsFreshWorkout = false
+      const result = await fetchWorkout()
+      if (isSuperseded()) return
+      if (result === 'missing') return clearPolling()
+      if (result === 'loaded') {
+        failures = 0
+      } else {
+        needsFreshWorkout = true
+        failures++
+        if (failures >= MAX_WORKOUT_FAILURES) {
+          workoutPoll.stop()
+          if (!runPoll.isActive()) clearPolling()
         }
+      }
+    }
+
+    const checkWorkout = async (resumed: boolean) => {
+      if (!resumed && !needsFreshWorkout && checkStructureWaitTimeout()) {
+        pollError.value = t.value('planned_no_generation')
+        clearPolling()
+        return
+      }
+
+      await readWorkout()
+      if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending() && !runPoll.isActive()) {
+        clearPolling()
+      }
+    }
+
+    if (hasWorkout) {
+      await readWorkout()
+      if (isSuperseded() || !isPolling.value) return
+    }
+
+    if (hasRun && runOverAt === null) {
+      runPoll.start(async () => {
         await fetchRunStatus()
+        if (isSuperseded() || !isPolling.value || runOverAt === null) return
 
-        if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) {
-          clearRunPolling()
-
-          if (hasWorkout) {
-            await fetchWorkout()
-          }
-
-          const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
-          const waitingSync = SYNC_PENDING_STATUSES.has(syncStatus)
-          const waitingStructure = expectsStructure.value && !hasVisualization.value
-          if (!waitingSync && !waitingStructure) {
-            clearWorkoutPolling()
-            isPolling.value = false
-          }
+        runPoll.stop()
+        if (!hasWorkout) return clearPolling()
+        if (runStatus.value === 'COMPLETED') {
+          failures = 0
+          needsFreshWorkout = true
+          if (!workoutPoll.isActive()) workoutPoll.start(checkWorkout, 4000)
         }
+        if (workoutPoll.isActive()) await workoutPoll.refresh()
+        else clearPolling()
       }, 3000)
+    }
+
+    if (hasWorkout && (needsFreshWorkout || isWorkoutPending() || runPoll.isActive())) {
+      workoutPoll.start(checkWorkout, 4000)
+    }
+
+    if (!workoutPoll.isActive() && !runPoll.isActive()) {
+      isPolling.value = false
     }
   }
 
@@ -560,22 +602,6 @@
     if (hours === 0) return `${minutes}m`
     if (minutes === 0) return `${hours}h`
     return `${hours}h ${minutes}m`
-  }
-
-  const formatStepTarget = (step: any) => {
-    if (step?.power?.range) {
-      return `${Math.round(step.power.range.start * 100)}-${Math.round(step.power.range.end * 100)}% FTP`
-    }
-    if (step?.power?.value) return `${Math.round(step.power.value * 100)}% FTP`
-    if (step?.heartRate?.range) {
-      return `${Math.round(step.heartRate.range.start * 100)}-${Math.round(step.heartRate.range.end * 100)}% LTHR`
-    }
-    if (step?.heartRate?.value) return `${Math.round(step.heartRate.value * 100)}% LTHR`
-    if (step?.pace?.range) {
-      return `${Math.round(step.pace.range.start * 100)}-${Math.round(step.pace.range.end * 100)}% pace`
-    }
-    if (step?.pace?.value) return `${Math.round(step.pace.value * 100)}% pace`
-    return '-'
   }
 
   const formatStepDuration = (step: any) => {
@@ -658,11 +684,7 @@
         <div
           v-if="showStatusLine && (operationStatusText || isPolling)"
           class="text-xs mt-1"
-          :class="
-            props.response?.success === false || structureEnqueueFailed
-              ? 'text-error'
-              : 'text-success'
-          "
+          :class="isFailed || structureEnqueueFailed || runFailed ? 'text-error' : 'text-success'"
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
             <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin" />

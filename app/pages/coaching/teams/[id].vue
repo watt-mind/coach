@@ -39,6 +39,24 @@
             <UBadge v-if="myRole" color="neutral" variant="soft" class="font-semibold">
               {{ roleLabel(myRole) }}
             </UBadge>
+            <UButton
+              v-if="canManageMembers"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              icon="i-ph-pencil-simple-bold"
+              :label="t('edit_team_title')"
+              @click="isRenameModalOpen = true"
+            />
+            <CoachingEditNameModal
+              v-model:open="isRenameModalOpen"
+              :endpoint="`/api/coaching/teams/${team.id}`"
+              :current="team"
+              :title="t('edit_team_title')"
+              :description="t('edit_team_desc')"
+              :name-label="t('team_name_label')"
+              @saved="refreshTeam"
+            />
           </div>
           <p class="max-w-2xl mt-1 text-sm text-muted">
             {{ team.description || t('team_detail_no_description', 'No description provided.') }}
@@ -187,7 +205,6 @@
                   :key="rel.id"
                   :athlete="rel.athlete"
                   @view="viewAthlete"
-                  @message="messageAthlete"
                   @act-as="actAsAthlete"
                 >
                   <template v-if="canManageMembers && rel.athlete?.id" #actions>
@@ -315,7 +332,8 @@
                 v-model:active-group-id="activeGroupId"
                 :groups="team.groups"
                 :athletes="roster"
-                :teams="[{ team: team }]"
+                :teams="[{ team, role: myRole }]"
+                :default-team-id="team.id"
                 @refresh="refreshTeam"
               />
 
@@ -389,7 +407,12 @@
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                       <USelect
-                        v-if="canManageMembers && member.userId !== currentUserId"
+                        v-if="
+                          canManageMembers &&
+                          member.status === 'ACTIVE' &&
+                          member.userId !== currentUserId &&
+                          (member.role !== 'OWNER' || myRole === 'OWNER')
+                        "
                         :model-value="member.role"
                         :aria-label="`${member.user.name || member.user.email}: ${$t({ key: 'role', ns: 'a11y' })}`"
                         :items="staffRoleOptions"
@@ -400,7 +423,9 @@
                             void updateMemberRole(member.userId, String(role))
                           }
                         "
-                      />
+                      >
+                        {{ roleLabel(member.role) }}
+                      </USelect>
                       <UBadge v-else color="neutral" variant="soft" size="xs">{{
                         roleLabel(member.role)
                       }}</UBadge>
@@ -640,7 +665,7 @@
             t('team_invite_modal_role_help', 'Determine the level of access for the new member.')
           "
         >
-          <USelect v-model="newInvite.role" :items="inviteRoleOptions" class="w-full" />
+          <USelect v-model="newInvite.role" :items="staffRoleOptions" class="w-full" />
         </UFormField>
         <UFormField
           v-if="newInvite.role === 'ATHLETE'"
@@ -824,10 +849,10 @@
               "
             >
               <UInput
-                v-model="athleteCodeToJoin"
+                :model-value="athleteCodeToJoin"
                 placeholder="INVITE-CODE"
                 class="text-center text-xl w-full"
-                maxlength="10"
+                @update:model-value="athleteCodeToJoin = extractInviteCode(String($event ?? ''))"
               />
             </UFormField>
             <UButton
@@ -863,6 +888,7 @@
 </template>
 
 <script setup lang="ts">
+  import { extractInviteCode } from '~/utils/invite-code'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
@@ -879,7 +905,6 @@
   const router = useRouter()
   const toast = useToast()
   const coachingStore = useCoachingStore()
-  const { messageAthlete } = useCoachingMessageAthlete()
   const currentUserId = computed(() => useUserStore().user?.id)
 
   const team = ref<any>(null)
@@ -897,6 +922,7 @@
   const creatingInvite = ref(false)
   const creatingAthleteInvite = ref(false)
   const isInviteModalOpen = ref(false)
+  const isRenameModalOpen = ref(false)
   const isQuickAddModalOpen = ref(false)
   const quickAdding = ref(false)
   const selectedAthleteToQuickAdd = ref('')
@@ -907,23 +933,22 @@
   const leavingTeam = ref(false)
   const updatingRoleId = ref<string | null>(null)
 
-  const staffRoleOptions = computed(() => [
-    { label: t.value('team_role_coach', 'Coach'), value: 'COACH' },
-    { label: t.value('team_role_admin', 'Admin'), value: 'ADMIN' },
-    { label: t.value('team_role_owner', 'Owner'), value: 'OWNER' }
-  ])
-
   const inviteRoleOptions = computed(() => [
     { label: t.value('team_role_athlete', 'Athlete'), value: 'ATHLETE' },
     { label: t.value('team_role_coach', 'Coach'), value: 'COACH' },
     { label: t.value('team_role_admin', 'Admin'), value: 'ADMIN' }
   ])
 
-  function roleLabel(role: string) {
-    return (
-      inviteRoleOptions.value.concat(staffRoleOptions.value).find((option) => option.value === role)
-        ?.label ?? role
+  const staffRoleOptions = computed(() => {
+    if (!canManageMembers.value) return []
+    return inviteRoleOptions.value.filter(
+      ({ value }) => value !== 'ADMIN' || myRole.value === 'OWNER'
     )
+  })
+
+  function roleLabel(role: string) {
+    if (role === 'OWNER') return t.value('team_role_owner', 'Owner')
+    return inviteRoleOptions.value.find((option) => option.value === role)?.label ?? role
   }
 
   const quickAddTabs = computed(() => [
@@ -1117,7 +1142,7 @@
     try {
       await $fetch<any, string & {}>(`/api/coaching/teams/${team.value.id}/join-by-code`, {
         method: 'POST',
-        body: { code: athleteCodeToJoin.value.toUpperCase() }
+        body: { code: athleteCodeToJoin.value }
       })
       toast.add({
         title: t.value('team_detail_toast_athlete_added_code', 'Athlete added via code!'),
@@ -1252,7 +1277,9 @@
       await refreshTeam()
     } catch (e) {
       toast.add({
-        title: t.value('team_detail_toast_invite_create_failed', 'Failed to create invite'),
+        title:
+          serverError(e) ||
+          t.value('team_detail_toast_invite_create_failed', 'Failed to create invite'),
         color: 'error'
       })
     } finally {

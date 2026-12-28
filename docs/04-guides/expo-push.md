@@ -21,7 +21,8 @@ sends.
 ## Current send behavior
 
 1. Honor per-user preference gates (`isMobilePushTypeEnabled`).
-2. Load all registered device tokens for the user.
+2. Load all registered device tokens for the user. With `minAppVersion`,
+   leave out devices whose app is older or didn't send its version.
 3. POST the messages to Expo’s push API (with optional access-token header), in
    batches of 100, which is Expo’s limit per request. A failed batch is logged and
    the other batches are still sent.

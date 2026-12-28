@@ -329,6 +329,72 @@ describe('an active plan that Stripe does not know', () => {
     await deliver('evt_2', 'EXPIRATION')
     expect(db.users[0]).toMatchObject(active)
   })
+
+  it('is not dropped by a store webhook when the user has no Stripe ids', async () => {
+    db.seed({ ...user, stripeCustomerId: null, stripeSubscriptionId: null }, [])
+    const deliver = async (id: string, type: string) =>
+      (await import('../../../../../server/api/webhooks/revenuecat.post')).default(
+        event({
+          event: {
+            id,
+            type,
+            event_timestamp_ms: Date.now(),
+            app_user_id: 'user_1',
+            store: 'APP_STORE',
+            product_id: 'store_supporter',
+            expiration_at_ms: future.getTime()
+          }
+        })
+      )
+
+    await deliver('evt_no_stripe_1', 'INITIAL_PURCHASE')
+    expect(db.users[0]).toMatchObject(active)
+    expect(
+      db.rows.some(
+        (item) =>
+          item.provider === 'STRIPE' &&
+          item.externalId === 'sub_old_account_user_1' &&
+          item.rawStatus === OLD_STRIPE_ACCOUNT_STATUS
+      )
+    ).toBe(true)
+
+    await deliver('evt_no_stripe_2', 'EXPIRATION')
+    expect(db.users[0]).toMatchObject(active)
+  })
+
+  it('does not keep a canceled plan without Stripe ids whose period end is in the past', async () => {
+    db.seed(
+      {
+        ...user,
+        stripeCustomerId: null,
+        stripeSubscriptionId: null,
+        subscriptionStatus: 'CANCELED',
+        subscriptionPeriodEnd: past
+      },
+      []
+    )
+    const deliver = async (id: string, type: string) =>
+      (await import('../../../../../server/api/webhooks/revenuecat.post')).default(
+        event({
+          event: {
+            id,
+            type,
+            event_timestamp_ms: Date.now(),
+            app_user_id: 'user_1',
+            store: 'APP_STORE',
+            product_id: 'store_supporter',
+            expiration_at_ms: future.getTime()
+          }
+        })
+      )
+
+    await deliver('evt_past_1', 'INITIAL_PURCHASE')
+    expect(db.users[0]).toMatchObject({
+      subscriptionTier: 'SUPPORTER',
+      subscriptionStatus: 'ACTIVE'
+    })
+    expect(db.rows.some((item) => item.rawStatus === OLD_STRIPE_ACCOUNT_STATUS)).toBe(false)
+  })
 })
 
 describe('a wrong Stripe key', () => {

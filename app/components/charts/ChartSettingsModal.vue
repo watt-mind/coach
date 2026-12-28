@@ -282,6 +282,8 @@
       showEstimatedFtpOption?: boolean
       showWellnessEventsOption?: boolean
       defaultType?: 'line' | 'bar'
+      /** What the chart shows without a stored setting, where that differs from the form's own. */
+      defaults?: Record<string, unknown>
     }>(),
     {
       unit: '',
@@ -292,7 +294,8 @@
       showFreshnessBandsOption: false,
       showEstimatedFtpOption: false,
       showWellnessEventsOption: false,
-      defaultType: 'line'
+      defaultType: 'line',
+      defaults: () => ({})
     }
   )
 
@@ -317,7 +320,8 @@
     showStdDev: false,
     showMedian: false,
     showTarget: false,
-    targetValue: undefined
+    targetValue: undefined,
+    ...props.defaults
   }
 
   // Local state for the specific metric's settings
@@ -325,6 +329,8 @@
     ...defaultSettings,
     ...(userStore.user?.dashboardSettings?.[props.groupKey]?.[props.metricKey] || {})
   })
+
+  let saved = JSON.stringify(settings.value)
 
   // Sync with store when modal opens
   watch(
@@ -335,25 +341,37 @@
           ...defaultSettings,
           ...(userStore.user?.dashboardSettings?.[props.groupKey]?.[props.metricKey] || {})
         }
+        saved = JSON.stringify(settings.value)
       }
     }
   )
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentGroupSettings = userStore.user?.dashboardSettings?.[props.groupKey] || {}
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    const previous = saved
+    const before = JSON.parse(previous)
+    // Before the request, so that a change made back while it runs is saved too
+    saved = current
 
-    await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
-      [props.groupKey]: {
-        ...currentGroupSettings,
-        [props.metricKey]: {
-          ...currentGroupSettings[props.metricKey],
-          ...settings.value
+    try {
+      await userStore.updateDashboardSettings({
+        [props.groupKey]: {
+          // Only what was changed: a default saved along would stay when the default changes, and
+          // the rest can have been changed in another tab
+          [props.metricKey]: Object.fromEntries(
+            Object.entries(settings.value)
+              .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]))
+              // Left out of the request, a cleared value would keep the stored one
+              .map(([key, value]) => [key, value ?? null])
+          )
         }
-      }
-    })
+      })
+    } catch (error) {
+      saved = previous
+      throw error
+    }
   }, 500)
 
   watch(

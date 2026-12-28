@@ -37,6 +37,7 @@
             </UButton>
             <UButton
               :loading="analyzingNutrition"
+              :disabled="loading"
               color="neutral"
               variant="outline"
               size="sm"
@@ -570,7 +571,10 @@
 
 <script setup lang="ts">
   import { hasExplanationPeriod } from '~/utils/score-explanations'
-  import { knownIntake } from '~~/shared/nutrition-intake'
+  import { hasLoggedIntake, knownIntake } from '~~/shared/nutrition-intake'
+  import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
+  import { fetchAllPages } from '~/utils/fetch-all-pages'
+  import { createLatestRequest } from '~/utils/latest-request'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -613,6 +617,7 @@
   const { t } = useTranslate('nutrition')
   const { t: tPerformance } = useTranslate('performance')
   const { t: tGoals } = useTranslate('goals')
+  const { t: tWorkout } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackNutritionView, trackNutritionAnalyze, trackTabFilterChange } = useAnalytics()
 
@@ -629,7 +634,6 @@
   const theme = useTheme()
   const toast = useToast()
   const loading = ref(true)
-  const analyzingNutrition = ref(false)
   const generatingExplanations = ref(false)
   const allNutrition = ref<any[]>([])
   const currentPage = ref(1)
@@ -637,7 +641,6 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   // Period selection for nutrition scores
   const selectedPeriod = ref<number | string>(30)
@@ -651,48 +654,53 @@
   ])
 
   // Listeners
-  onTaskCompleted('analyze-nutrition', async () => {
-    await fetchNutrition()
-    analyzingNutrition.value = false
-    toast.add({
-      title: t.value('history_analysis_complete_title'),
-      description: t.value('history_analysis_complete_desc'),
-      color: 'success',
-      icon: 'i-ph-check-circle-bold'
-    })
-  })
+  const { isRunning: analyzingNutrition, start: startAnalyses } = useAnalysisBatch(
+    'analyze-nutrition',
+    {
+      refresh: () => Promise.all([fetchNutrition(), refreshNuxtData('nutrition-history-trends')]),
+      announce({ completed, failure }) {
+        if (completed) {
+          toast.add({
+            title: t.value('history_analysis_complete_title'),
+            description: t.value('history_analysis_complete_desc'),
+            color: 'success',
+            icon: 'i-ph-check-circle-bold'
+          })
+        }
+        if (failure) {
+          toast.add({
+            title: t.value('history_analysis_failed_title'),
+            description: failure.error?.message || t.value('detail_analyze_error_desc'),
+            color: 'error',
+            icon: 'i-ph-warning-circle-bold'
+          })
+        }
+      }
+    }
+  )
 
-  onTaskCompleted('generate-score-explanations', async () => {
-    await refreshNuxtData('nutrition-trends')
-    await fetchAllRecommendations()
-    generatingExplanations.value = false
-    nutritionExplanations.value = {}
-    toast.add({
-      title: t.value('history_insights_ready_title'),
-      description: t.value('history_insights_ready_desc'),
-      color: 'success',
-      icon: 'i-ph-sparkle-bold'
-    })
-  })
-
-  onTaskFailed('analyze-nutrition', async (run) => {
-    analyzingNutrition.value = false
-    toast.add({
-      title: t.value('history_analysis_failed_title'),
-      description: run.error?.message || t.value('detail_analyze_error_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
-  onTaskFailed('generate-score-explanations', async (run) => {
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('history_insights_failed_title'),
-      description: run.error?.message || t.value('detail_analyze_error_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
+  useScoreExplanationResults({
+    async refresh() {
+      generatingExplanations.value = false
+      nutritionExplanations.value = {}
+      await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
+    },
+    ready() {
+      toast.add({
+        title: t.value('history_insights_ready_title'),
+        description: t.value('history_insights_ready_desc'),
+        color: 'success',
+        icon: 'i-ph-sparkle-bold'
+      })
+    },
+    failed(run) {
+      toast.add({
+        title: t.value('history_insights_failed_title'),
+        description: run.error?.message || t.value('detail_analyze_error_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    }
   })
 
   // Fetch nutrition score trends (renamed to avoid conflict with chart data)
@@ -702,13 +710,12 @@
     error: nutritionTrendsError,
     refresh: refreshNutritionTrends
   } = await useFetch('/api/scores/nutrition-trends', {
+    key: 'nutrition-history-trends',
     query: { days: selectedPeriod }
   })
 
   // Opening the nutrition page stores a day with targets only, so a stored day is not enough.
-  const isEmpty = computed(
-    () => !loading.value && !allNutrition.value.some((day) => day.calories || day.waterMl)
-  )
+  const isEmpty = computed(() => !loading.value && !allNutrition.value.some(hasLoggedIntake))
 
   // The three buttons of the bar don't fit on a phone.
   const mobileActions = computed(() => [
@@ -720,12 +727,13 @@
     {
       label: t.value('history_nav_insights'),
       icon: 'i-ph-sparkle-bold',
-      onSelect: () => void generateExplanations()
+      onSelect: (): void => void generateExplanations()
     },
     {
       label: t.value('history_nav_analyze'),
       icon: 'i-ph-sparkle-bold',
-      onSelect: () => void analyzeAllNutrition()
+      disabled: loading.value || analyzingNutrition.value,
+      onSelect: (): void => void analyzeAllNutrition()
     }
   ])
 
@@ -772,23 +780,28 @@
   // Fetch all nutrition data
   const loadFailed = ref(false)
 
+  // Each finished analysis reloads the history; an older, slower reload must not win.
+  const historyRequest = createLatestRequest(() => null)
+
   async function fetchNutrition() {
+    const isLatest = historyRequest.begin()
     loading.value = true
     loadFailed.value = false
     try {
       const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-      const response: any = await $fetch<any, string & {}>('/api/nutrition', {
-        query: {
-          limit: 3650,
-          endDate: today
-        }
+      // Page through the whole history: days that only hold targets would fill a fixed limit
+      const history = await fetchAllPages<any>(async (offset, limit) => {
+        const response: any = await $fetch<any, string & {}>('/api/nutrition', {
+          query: { limit, offset, compact: true, endDate: today }
+        })
+        return response.nutrition || []
       })
-      allNutrition.value = response.nutrition || []
+      if (isLatest()) allNutrition.value = history
     } catch (error) {
       console.error('Error fetching nutrition:', error)
-      loadFailed.value = true
+      if (isLatest()) loadFailed.value = true
     } finally {
-      loading.value = false
+      if (isLatest()) loading.value = false
     }
   }
 
@@ -800,7 +813,7 @@
       if (filterAnalysis.value === 'NOT_STARTED') {
         nutrition = nutrition.filter((n) => {
           const status = (n as any).aiAnalysisStatus
-          return !status || status === 'NOT_STARTED'
+          return !status || ['NOT_STARTED', 'OUTDATED'].includes(status)
         })
       } else {
         nutrition = nutrition.filter((n) => (n as any).aiAnalysisStatus === filterAnalysis.value)
@@ -821,20 +834,24 @@
     return nutrition
   })
 
-  const totalNutrition = computed(() => allNutrition.value.length)
+  // A day also has a row when only its targets were calculated, which the figures leave out
+  const loggedNutrition = computed(() => allNutrition.value.filter(hasLoggedIntake))
+  const totalNutrition = computed(() => loggedNutrition.value.length)
   const analyzedNutrition = computed(
-    () => allNutrition.value.filter((n) => (n as any).aiAnalysisStatus === 'COMPLETED').length
+    () => loggedNutrition.value.filter((n) => (n as any).aiAnalysisStatus === 'COMPLETED').length
   )
   const avgScore = computed(() => {
-    const withScores = allNutrition.value.filter((n) => (n as any).overallScore)
+    const withScores = loggedNutrition.value.filter((n) => (n as any).overallScore)
     if (withScores.length === 0) return null
     return withScores.reduce((sum, n) => sum + (n as any).overallScore, 0) / withScores.length
   })
   const avgCalories = computed(() => {
-    const withCalories = allNutrition.value.filter((n) => n.calories)
+    const withCalories = loggedNutrition.value.filter((n) => n.calories)
     if (withCalories.length === 0) return null
     return withCalories.reduce((sum, n) => sum + n.calories, 0) / withCalories.length
   })
+
+  useClampedPage(currentPage, () => filteredNutrition.value.length, itemsPerPage)
 
   const paginatedNutrition = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage
@@ -940,13 +957,20 @@
   }
 
   async function analyzeAllNutrition() {
-    analyzingNutrition.value = true
     trackNutritionAnalyze('bulk')
+    const isFiltered = filterAnalysis.value || filterCalories.value
+    const body = isFiltered
+      ? { nutritionIds: filteredNutrition.value.map(({ id }) => id) }
+      : undefined
     try {
-      const response: any = await $fetch<any, string & {}>('/api/nutrition/analyze-all', {
-        method: 'POST'
-      })
-      refreshRuns()
+      const response = await startAnalyses(() =>
+        $fetch<any, string & {}>('/api/nutrition/analyze-all', { method: 'POST', body })
+      )
+      if (!response.triggered) {
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: tWorkout.value(key), color, icon })
+        return
+      }
 
       toast.add({
         title: t.value('history_analysis_started_title'),
@@ -955,8 +979,6 @@
         icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
-      analyzingNutrition.value = false
-
       if (error.statusCode === 429 || error.status === 429) {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
@@ -1000,7 +1022,7 @@
       return
     }
 
-    const cacheKey = `${selectedPeriod.value}-${metric}`
+    const cacheKey = `${selectedPeriod.value}-${metric}-${score}`
 
     // Check memory cache first
     if (nutritionExplanations.value[cacheKey]) {
@@ -1016,7 +1038,8 @@
         query: {
           type: 'nutrition',
           period: selectedPeriod.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -1033,10 +1056,12 @@
         modalData.value.explanation = t.value('generating_first')
 
         // Auto-retry after 3 seconds
-        setTimeout(async () => {
+        if (explanationRetryTimer) clearTimeout(explanationRetryTimer)
+        explanationRetryTimer = setTimeout(async () => {
+          explanationRetryTimer = null
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-              query: { type: 'nutrition', period, metric }
+              query: { type: 'nutrition', period, metric, score }
             })
             if (request !== latestModalRequest) return
 
@@ -1052,7 +1077,7 @@
         }, 3000)
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights')
+        modalData.value.explanation = t.value('no_insights')
       }
     } catch (error) {
       if (request !== latestModalRequest) return
@@ -1064,6 +1089,15 @@
       }
     }
   }
+
+  let explanationRetryTimer: ReturnType<typeof setTimeout> | null = null
+
+  onBeforeUnmount(() => {
+    if (explanationRetryTimer) {
+      clearTimeout(explanationRetryTimer)
+      explanationRetryTimer = null
+    }
+  })
 
   function shortDate(date: string | Date) {
     return formatLocalizedDate(new Date(`${String(date).slice(0, 10)}T12:00:00`), {
@@ -1245,41 +1279,44 @@
   async function fetchAllRecommendations() {
     const request = ++latestRecommendationsRequest
     const period = selectedPeriod.value
-    const recommendations: any[] = []
-    const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
+    const metrics = hasExplanationPeriod(period)
+      ? ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
+      : []
 
-    for (const metric of hasExplanationPeriod(period) ? metrics : []) {
-      try {
-        const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-          query: {
-            type: 'nutrition',
-            period,
-            metric
-          }
-        })
-        // Another period was chosen while this one was loading
-        if (request !== latestRecommendationsRequest) return
-
-        if (response.cached && response.analysis?.recommendations) {
-          // Add metric name to each recommendation
-          response.analysis.recommendations.forEach((rec: any) => {
-            recommendations.push({
+    const results = await Promise.all(
+      metrics.map(async (metric) => {
+        try {
+          const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
+            query: {
+              type: 'nutrition',
+              period,
+              metric
+            }
+          })
+          if (response.cached && response.analysis?.recommendations) {
+            return response.analysis.recommendations.map((rec: any) => ({
               ...rec,
               metric
-            })
-          })
+            }))
+          }
+        } catch (error) {
+          console.error(`Error fetching recommendations for ${metric}:`, error)
         }
-      } catch (error) {
-        console.error(`Error fetching recommendations for ${metric}:`, error)
-      }
-    }
+        return []
+      })
+    )
+
+    // Another period was chosen while this one was loading
+    if (request !== latestRecommendationsRequest) return
+
+    const recommendations = results.flat()
 
     // Sort by priority (high first, then medium, then low)
     const priorityOrder = { high: 0, medium: 1, low: 2 }
     recommendations.sort((a, b) => {
       return (
-        (priorityOrder[a.priority as keyof typeof priorityOrder] || 99) -
-        (priorityOrder[b.priority as keyof typeof priorityOrder] || 99)
+        (priorityOrder[a.priority as keyof typeof priorityOrder] ?? 99) -
+        (priorityOrder[b.priority as keyof typeof priorityOrder] ?? 99)
       )
     })
 
@@ -1289,14 +1326,12 @@
   // Watch for period changes and refetch nutrition trends
   watch(selectedPeriod, async () => {
     trackTabFilterChange('nutrition_history', 'period_days', selectedPeriod.value)
-    await refreshNuxtData('nutrition-trends')
-    await fetchAllRecommendations()
+    await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
   })
 
   // Load data on mount
   onMounted(async () => {
     trackNutritionView('history')
-    await fetchNutrition()
-    await fetchAllRecommendations()
+    await Promise.all([fetchNutrition(), fetchAllRecommendations()])
   })
 </script>

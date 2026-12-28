@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { summaryTools } from '../../../../../server/utils/ai-tools/summary'
 
-const db = vi.hoisted(() => ({ wellness: [] as any[], workouts: [] as any[] }))
+const db = vi.hoisted(() => ({
+  wellness: [] as any[],
+  workouts: [] as any[],
+  planned: [] as any[]
+}))
 
 vi.mock('../../../../../server/utils/db', () => {
   const before = (row: any, { date }: any) =>
@@ -16,7 +20,7 @@ vi.mock('../../../../../server/utils/db', () => {
   return {
     prisma: {
       user: { findUnique: vi.fn() },
-      plannedWorkout: { findMany: async () => [] },
+      plannedWorkout: { findMany: async () => db.planned },
       workout: table(() => db.workouts),
       wellness: table(() => db.wellness)
     }
@@ -47,7 +51,7 @@ const summary = (date?: string) =>
 
 describe('get_daily_summary training load', () => {
   beforeEach(() => {
-    Object.assign(db, { wellness: [], workouts: [] })
+    Object.assign(db, { wellness: [], workouts: [], planned: [] })
     vi.useFakeTimers({ now: new Date('2026-12-24T20:00:00.000Z') })
   })
   afterEach(() => vi.useRealTimers())
@@ -73,6 +77,22 @@ describe('get_daily_summary training load', () => {
     expect((await summary('2026-12-25')).training_load.ctl).toBeNull()
   })
 
+  it('counts both recorded and manually completed sessions', async () => {
+    db.planned.push(
+      { completed: true, completionStatus: 'PENDING', completedWorkouts: [] },
+      { completed: false, completionStatus: 'PENDING', completedWorkouts: [{ id: 'run' }] }
+    )
+    expect((await summary()).planned_workouts).toMatchObject(
+      Array(2).fill({ completed: true, completion_status: 'COMPLETED' })
+    )
+  })
+  it('says which sessions were skipped', async () => {
+    db.planned.push({ id: 'p1', completed: false, completionStatus: 'SKIPPED' })
+    expect((await summary()).planned_workouts).toMatchObject([
+      { id: 'p1', completed: false, completion_status: 'SKIPPED' }
+    ])
+  })
+
   it('has no loads when nothing is recorded', async () => {
     for (const date of [undefined, '2026-12-18']) {
       expect((await summary(date)).training_load).toEqual({
@@ -82,6 +102,11 @@ describe('get_daily_summary training load', () => {
         as_of_workout: null
       })
     }
+  })
+
+  it('keeps a withdrawn night out of the daily summary', async () => {
+    db.wellness.push({ date: new Date('2026-12-24'), sleepHours: 0, sleepSecs: 0 })
+    expect((await summary()).wellness.sleepHours).toBeNull()
   })
 
   it('derives wellness sleepHours from sleepSecs when sleepHours is null', async () => {
@@ -103,5 +128,43 @@ describe('get_daily_summary training load', () => {
     const today = await summary()
     expect(today.wellness.sleepHours).toBe(7.5)
     expect(today.wellness.sleepSecs).toBeUndefined()
+  })
+
+  it('computes recent_activity_window for the exact local date even in UTC+14 timezones', async () => {
+    const res = (await summaryTools('user-1', 'Pacific/Kiritimati').get_daily_summary.execute!(
+      { date: '2026-04-15' },
+      { toolCallId: '1', messages: [], context: {} }
+    )) as any
+
+    // 2026-04-15 00:00:00+14:00 = 2026-04-14T10:00:00.000Z
+    // 2026-04-15 23:59:59.999+14:00 = 2026-04-15T09:59:59.999Z
+    expect(res.date).toBe('2026-04-15')
+    expect(res.recent_activity_window).toEqual({
+      start: '2026-04-14T10:00:00.000Z',
+      end: '2026-04-15T09:59:59.999Z'
+    })
+  })
+
+  it('omits unpermitted sections and lists them in not_permitted for scoped MCP callers', async () => {
+    db.wellness.push({ date: new Date('2026-12-24T00:00:00.000Z'), recoveryScore: 81 })
+    const res = (await summaryTools('user-1', 'America/Los_Angeles', {
+      scopes: new Set(['profile:read', 'health:read']),
+      enabledPhases: new Set(['read'])
+    }).get_daily_summary.execute!(
+      { date: '2026-12-24' },
+      { toolCallId: '1', messages: [], context: {} }
+    )) as any
+
+    expect(res.wellness).toBeTruthy()
+    expect(res.planned_workouts).toBeUndefined()
+    expect(res.activity_recommendation).toBeUndefined()
+    expect(res.pending_profile_recommendations).toBeUndefined()
+    expect(res.training_load).toBeUndefined()
+    expect(res.not_permitted).toEqual([
+      'planned_workouts',
+      'activity_recommendation',
+      'pending_profile_recommendations',
+      'training_load'
+    ])
   })
 })

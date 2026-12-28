@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dispatchTask, dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
 import { ingestAllTask } from '../../../trigger/ingest-all'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../../../server/utils/workout-analysis-enqueue'
+import { getCurrentTaskExecution } from '../../../server/utils/task-registry'
 import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 
 const h = vi.hoisted(() => ({
   integrations: vi.fn(),
   deduplicate: vi.fn(),
   findRecommendation: vi.fn(),
+  recentWorkouts: vi.fn(),
   report: {
     findFirst: vi.fn(async () => null),
     create: vi.fn(async () => ({ id: 'report-1' })),
@@ -21,12 +23,20 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
   task: (config: any) => config
 }))
 vi.mock('../../../trigger/init', () => ({}))
+vi.mock('../../../server/utils/task-registry', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentTaskExecution: vi.fn()
+}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
     report: h.report,
+    auditLog: { createMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
+}))
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { count: h.recentWorkouts }
 }))
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: h.deduplicate
@@ -39,7 +49,8 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi
 vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
 }))
-vi.mock('../../../server/utils/recommendation-inputs', () => ({
+vi.mock('../../../server/utils/recommendation-inputs', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   findTodaysRecommendationRun: h.findRecommendation
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
@@ -60,6 +71,7 @@ describe('ingest-all', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    h.recentWorkouts.mockResolvedValue(1)
     h.integrations.mockResolvedValue([
       { provider: 'oura', lastSyncAt: null },
       { provider: 'polar', lastSyncAt: null }
@@ -109,6 +121,15 @@ describe('ingest-all', () => {
     h.deduplicate.mockResolvedValueOnce(false)
     await run()
     expect(enqueueAutomaticWorkoutAnalysesForUser).toHaveBeenLastCalledWith('user-1', undefined)
+  })
+
+  it('writes no profile when the new workouts are all older than its 30 days', async () => {
+    outputs['ingest-oura'] = { success: true, counts: { workouts: 1 } }
+    h.recentWorkouts.mockResolvedValue(0)
+
+    await run()
+
+    expect(h.report.create).not.toHaveBeenCalled()
   })
 
   it('marks the profile report as failed when its job cannot be started', async () => {
@@ -216,6 +237,33 @@ describe('ingest-all date ranges', () => {
   })
 })
 
+describe('ingest-all and the waiting Intervals.icu changes', () => {
+  // The chat starts the same sync without this flag.
+  it.each([true, undefined])('sends those of the athlete at once: %s', async (manualSync) => {
+    vi.mocked(dispatchTaskAndWait).mockReset()
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
+    h.integrations.mockResolvedValue([])
+    await (ingestAllTask as any)
+      .run({ userId: 'u1', startDate: '2026-02-01', endDate: '2026-02-10', manualSync })
+      .catch(() => {})
+    expect(dispatchTaskAndWait).toHaveBeenCalledWith('process-sync-queue', {
+      retryUserId: 'u1'
+    })
+  })
+})
+
+it.each([
+  [1, 1],
+  [2, 0]
+])('sends the waiting changes in attempt %i %i times (CW-1514)', async (attemptNumber, times) => {
+  vi.mocked(dispatchTaskAndWait).mockReset()
+  vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: {} } as any)
+  vi.mocked(getCurrentTaskExecution).mockReturnValueOnce({ attemptNumber } as any)
+  h.integrations.mockResolvedValue([])
+  await run()
+  expect(dispatchTaskAndWait).toHaveBeenCalledTimes(times)
+})
+
 describe('ingest-all with Strava switched off (CW-1222)', () => {
   it('leaves it out instead of reporting a failure', async () => {
     vi.stubEnv('NUXT_PUBLIC_STRAVA_ENABLED', 'false')
@@ -249,5 +297,21 @@ describe('ingest-all with Strava switched off (CW-1222)', () => {
     )
     expect(starts['ingest-intervals']).toBe('2025-03-11T00:00:00.000Z')
     expect(starts['ingest-whoop']).toBe('2026-03-01T00:00:00.000Z')
+  })
+})
+
+describe('ingest-all with an old Fitbit connection (CW-1448)', () => {
+  it('leaves it out instead of reporting a failure', async () => {
+    vi.mocked(dispatchTaskAndWait).mockClear()
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
+    h.integrations.mockResolvedValue([
+      { provider: 'fitbit', lastSyncAt: new Date() },
+      { provider: 'oura', lastSyncAt: new Date() }
+    ])
+
+    expect(await run()).toMatchObject({ success: true, successCount: 1, failedCount: 0 })
+    expect(vi.mocked(dispatchTaskAndWait).mock.calls.map(([taskId]) => taskId)).not.toContain(
+      'ingest-fitbit'
+    )
   })
 })

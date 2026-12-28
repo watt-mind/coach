@@ -107,6 +107,7 @@
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
+    withEventDays,
     type WellnessOverlayEvent
   } from '~/utils/wellness-events'
   import {
@@ -152,7 +153,12 @@
   const pmcData = ref<any>(null)
   const rawWellnessEvents = ref<RecoveryContextItem[]>([])
   const withLabels = useRecoveryContextLabels()
-  const wellnessEvents = computed<WellnessOverlayEvent[]>(() => withLabels(rawWellnessEvents.value))
+  const { timezone } = useFormat()
+  const wellnessEvents = computed<WellnessOverlayEvent[]>(() =>
+    withEventDays(withLabels(rawWellnessEvents.value), (item) =>
+      recoveryItemDay(item, timezone.value)
+    )
+  )
   const trainingLoadDisplayMode = computed(
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
@@ -293,8 +299,12 @@
     showExplanation.value = true
   }
 
+  // Only the answer for the latest selection may be shown
+  let latestRequest = 0
+
   // Fetch PMC data
   async function fetchPMCData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
 
@@ -308,24 +318,33 @@
           query: { days: String(days) }
         })
       ])
+      if (request !== latestRequest) return
       pmcData.value = data
       rawWellnessEvents.value = eventData || []
     } catch (e: any) {
       console.error('Error fetching PMC data:', e)
+      if (request !== latestRequest) return
       error.value = errorText(e) || t.value('pmc_load_error')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
   const hasLoad = computed(() => (pmcData.value?.data || []).some((day: any) => day.ctl || day.atl))
 
   const dates = computed<string[]>(() => (pmcData.value?.data || []).map((day: any) => day.date))
-  const labels = computed(() =>
-    dates.value.map((date) =>
-      formatLocalizedDate(new Date(date), { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const labels = computed(() => {
+    const days = dates.value
+    const spansYears = days[0]?.slice(0, 4) !== days.at(-1)?.slice(0, 4)
+    return days.map((date) =>
+      formatLocalizedDate(date, {
+        month: 'short',
+        day: 'numeric',
+        year: spansYears ? 'numeric' : undefined,
+        timeZone: 'UTC'
+      })
     )
-  )
+  })
 
   function line(key: 'ctl' | 'atl' | 'tsb', label: string, color: string, width: number) {
     return {

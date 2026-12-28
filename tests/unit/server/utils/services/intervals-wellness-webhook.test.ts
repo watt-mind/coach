@@ -14,6 +14,7 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
     getForUser: vi.fn(async () => []),
     getByDate: vi.fn(),
+    advanceRevision: vi.fn(async () => true),
     upsert: vi.fn(async () => ({
       record: { id: 'w1', date: new Date('2026-12-23') },
       isNew: false
@@ -43,6 +44,17 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
     vi.mocked(wellnessRepository.getByDate).mockResolvedValue({ rawJson: imported } as any)
   })
 
+  it('keeps the wellness revision when only fitness load arrives', async () => {
+    await IntervalsService.ingestWebhookWellnessRecords('user-1', [{ ...imported, ctl: 45 }], {
+      mode: 'fitness'
+    })
+    const [, , create, update] = vi.mocked(wellnessRepository.upsert).mock.calls[0]!
+    for (const patch of [create, update]) {
+      expect(patch.ctl).toBe(45)
+      expect(patch.rawJson).not.toHaveProperty('updated')
+    }
+  })
+
   it('does not import a day again when only its nutrition changed', async () => {
     await ingest({
       ...imported,
@@ -53,6 +65,18 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
       updated: '2026-12-23T12:00:00Z'
     })
     expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('compares a nutrition change again when the day changed in the meantime', async () => {
+    vi.mocked(wellnessRepository.getByDate)
+      .mockResolvedValueOnce({ rawJson: imported } as any)
+      .mockResolvedValue({ rawJson: { ...imported, restingHR: 40 } } as any)
+    vi.mocked(wellnessRepository.advanceRevision).mockResolvedValueOnce(false)
+
+    await ingest({ ...imported, kcalConsumed: 2100, updated: '2026-12-23T12:00:00Z' })
+
+    expect(wellnessRepository.advanceRevision).toHaveBeenCalledTimes(1)
+    expect(wellnessRepository.upsert).toHaveBeenCalledTimes(1)
   })
 
   it('applies only the newest recent weight of the records, once', async () => {
@@ -70,6 +94,21 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
       { weightUpdateSource: 'sync' }
     )
     expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies the later of two weights of one day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T12:00:00Z') })
+    await IntervalsService.ingestWebhookWellnessRecords('user-1', [
+      { id: '2026-12-24', weight: 70 },
+      { id: '2026-12-24', weight: 72 }
+    ])
+    vi.useRealTimers()
+
+    expect(athleteMetricsService.updateMetrics).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      { weight: 72, date: new Date('2026-12-24T00:00:00Z') },
+      { weightUpdateSource: 'sync' }
+    )
   })
 
   it.each([
@@ -94,4 +133,14 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
     await ingest(record)
     expect(wellnessRepository.upsert).toHaveBeenCalledTimes(1)
   })
+})
+
+it('does not reapply a rejected weight revision to the profile', async () => {
+  vi.clearAllMocks()
+  vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({
+    record: { id: 'w' },
+    stale: true
+  } as any)
+  await ingest({ ...imported, weight: 70 })
+  expect(bodyMeasurementService.recordWellnessMetrics).not.toHaveBeenCalled()
 })

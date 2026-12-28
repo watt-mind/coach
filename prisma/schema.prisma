@@ -26,6 +26,7 @@ model User {
   trainingConsistencyScore           Int?
   profileLastUpdated                 DateTime?
   personalBestsBackfilledAt          DateTime?
+  runningRecordsV1At                 DateTime?
   currentFitnessExplanation          String?
   recoveryCapacityExplanation        String?
   nutritionComplianceExplanation     String?
@@ -111,7 +112,8 @@ model User {
   pendingSubscriptionTier            SubscriptionTier?
   pendingSubscriptionPeriodEnd       DateTime?
   aiDeepAnalysisEnabled              Boolean                      @default(false)
-  aiProactivityEnabled               Boolean                      @default(false)
+  aiProactivityEnabled               Boolean                      @default(true)
+  aiWeeklySummaryEnabled             Boolean                      @default(true)
   aiAutoAnalyzeReadiness             Boolean                      @default(false)
   aiRequireToolApproval              Boolean                      @default(false)
   aiConversationalEngagement         Boolean                      @default(true)
@@ -168,6 +170,8 @@ model User {
   mobilePushDevices                  MobilePushDevice[]
   mobilePushPreference               MobilePushPreference?
   syncQueue                          SyncQueue[]
+  garminSentWorkouts                 GarminSentWorkout[]
+  planProposals                      PlanProposal[]
   trainingAvailability               TrainingAvailability[]
   trainingPlans                      TrainingPlan[]
   systemMessageDismissals            UserSystemMessageDismissal[]
@@ -401,6 +405,7 @@ model McpToolExecution {
 
   @@index([userId, createdAt])
   @@index([appId, createdAt])
+  @@index([createdAt])
   @@index([requestId])
   @@index([tokenId])
 }
@@ -438,6 +443,7 @@ model AuditLog {
   @@index([userId])
   @@index([action])
   @@index([createdAt])
+  @@index([userId, action, createdAt(sort: Desc)])
 }
 
 model ShareToken {
@@ -602,6 +608,7 @@ model Event {
   @@unique([userId, source, externalId])
   @@index([userId])
   @@index([date])
+  @@index([userId, date])
 }
 
 model Account {
@@ -1018,6 +1025,7 @@ model PlannedWorkout {
   tss               Float?
   workIntensity     Float?
   completed         Boolean?                 @default(false)
+  completedManually Boolean?
   rawJson           Json?
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
@@ -1102,6 +1110,30 @@ model PlannedWorkoutPublishTarget {
   @@unique([plannedWorkoutId, provider])
   @@index([provider, externalId])
   @@index([status])
+}
+
+/// A workout in an athlete's Garmin calendar. It outlives the planned workout, so that a deleted
+/// one can be removed there too.
+model GarminSentWorkout {
+  id               String   @id @default(uuid())
+  userId           String
+  plannedWorkoutId String   @unique
+  garminWorkoutId  String
+  garminScheduleId String?
+  // Integration.externalUserId of the Garmin account that has the workout
+  garminUserId     String?
+  date             DateTime @db.Date
+  contentHash      String
+  // PlannedWorkout.updatedAt of the version that Garmin has
+  workoutUpdatedAt DateTime
+  attempts         Int      @default(0)
+  error            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([date])
 }
 
 model CalendarNote {
@@ -1629,6 +1661,22 @@ model TrainingPlanPublicSampleWeek {
   @@index([weekId])
 }
 
+/// A change of the plan that the athlete accepts or declines on Today
+model PlanProposal {
+  id         String    @id @default(uuid())
+  userId     String
+  kind       String // MISSED, UNWELL, LOW_WEEK
+  status     String    @default("OPEN") // OPEN, ACCEPTED, DISMISSED, UNDONE, EXPIRED
+  changes    Json // PlanChange[]
+  before     Json? // ShortenedSession[], for undoing an accepted proposal
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  answeredAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
 model TrainingAvailability {
   id             String   @id @default(uuid())
   userId         String
@@ -1720,6 +1768,7 @@ model Recommendation {
   @@index([generatedAt])
   @@index([status])
   @@index([isPinned])
+  @@index([userId, status, generatedAt(sort: Desc)])
 }
 
 model DailyCheckin {
@@ -1740,6 +1789,7 @@ model DailyCheckin {
 
   @@unique([userId, date])
   @@index([userId, date])
+  @@index([date])
 }
 
 model ChatRoom {
@@ -1817,6 +1867,7 @@ model ChatMessage {
   @@index([roomId, createdAt])
   @@index([roomId, updatedAt(sort: Desc)])
   @@index([turnId])
+  @@index([createdAt])
 }
 
 model ChatTurn {
@@ -1846,6 +1897,8 @@ model ChatTurn {
 
   @@index([roomId, createdAt])
   @@index([userId, createdAt])
+  @@index([userMessageId, createdAt])
+  @@index([status, createdAt])
   @@index([status, lastHeartbeatAt])
   @@index([lineageId, createdAt])
 }
@@ -2108,6 +2161,7 @@ model WebhookLog {
   createdAt    DateTime  @default(now())
 
   @@index([provider, eventType])
+  @@index([provider, createdAt])
   @@index([createdAt])
   @@index([status, createdAt])
 }
@@ -2244,6 +2298,8 @@ model BugReport {
   context     Json?
   logs        String?
   status      BugStatus          @default(OPEN)
+  /// Set on status transitions by the bug_report_resolution trigger.
+  resolvedAt  DateTime?
   priority    String?            @default("MEDIUM")
   metadata    Json?
   reactions   Json?
@@ -2486,6 +2542,7 @@ model EmailDelivery {
   @@index([eventKey, createdAt])
   @@index([status, createdAt])
   @@index([toEmail, createdAt])
+  @@index([createdAt])
 }
 
 model EmailSuppression {
@@ -2524,6 +2581,7 @@ model MetricHistory {
   @@index([userId])
   @@index([type])
   @@index([date])
+  @@index([userId, date])
   @@index([workoutId])
 }
 

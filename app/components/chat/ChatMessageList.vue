@@ -471,6 +471,8 @@
   }
 
   const getSpeakableText = (message: any) => {
+    // A notice of the app is not an answer: nothing to read aloud or to remember.
+    if (message?.metadata?.systemNotice) return ''
     const parts = message?.parts?.length
       ? message.parts
       : typeof message?.content === 'string'
@@ -727,6 +729,10 @@
   onBeforeUnmount(() => {
     if (!import.meta.client) return
     listActive = false
+    if (streamingScrollRaf !== null) {
+      cancelAnimationFrame(streamingScrollRaf)
+      streamingScrollRaf = null
+    }
     heightObserver?.disconnect()
     touchMediaQuery?.removeEventListener('change', updateTouchMode)
     document.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true })
@@ -779,6 +785,17 @@
     }
   )
 
+  let streamingScrollRaf: number | null = null
+  const scheduleStreamingScroll = () => {
+    if (streamingScrollRaf !== null) return
+    streamingScrollRaf = requestAnimationFrame(() => {
+      streamingScrollRaf = null
+      if (messageListRef.value && followsBottom) {
+        messageListRef.value.scrollTop = messageListRef.value.scrollHeight
+      }
+    })
+  }
+
   watch(
     scrollSignature,
     async (nextSignature, previousSignature) => {
@@ -788,7 +805,13 @@
         return
       }
 
-      if (followsBottom) await scrollToBottom('smooth')
+      if (!followsBottom) return
+      if (props.status === 'streaming' || props.status === 'submitted') {
+        scheduleStreamingScroll()
+        return
+      }
+
+      await scrollToBottom('smooth')
     },
     { flush: 'post' }
   )

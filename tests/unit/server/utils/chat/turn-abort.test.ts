@@ -121,7 +121,8 @@ vi.mock('../../../../../server/utils/ws-state', () => ({
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: h.summary }))
 vi.mock('../../../../../server/utils/chat/approval-continuation', () => ({
-  denyCancelledApproval: async (_room: string, messages: any[]) => messages
+  denyCancelledApproval: async (_room: string, messages: any[]) => messages,
+  findPendingApproval: async () => null
 }))
 vi.mock('../../../../../server/utils/chat/skills', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -322,6 +323,27 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
     expect(h.statuses.at(-1)!.status).toBe('FAILED')
     expect(h.statuses.map((s) => s.status)).not.toContain('COMPLETED')
     expect(chatUsage()).toEqual([])
+  })
+
+  it.each([
+    ['create_planned_workout', 1],
+    ['update_planned_workout', 0]
+  ])('asks before %s when an edited message kept a created workout', async (toolName, waiting) => {
+    addTool('create_planned_workout')
+    h.messages = [
+      {
+        id: 'm1',
+        role: 'user',
+        parts: [{ type: 'text', text: 'Plan a ride' }],
+        metadata: { keptAdditions: ['create_planned_workout'] }
+      }
+    ]
+    h.model = scriptedModel(callTool(toolName), answer('Done.'))
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    expect(h.executions).toHaveLength(1 - waiting)
+    expect(h.drafts.at(-1)!.metadata.pendingApprovals ?? []).toHaveLength(waiting)
   })
 
   it('fails when the retry reaches the provider but its answer breaks after a tool step', async () => {

@@ -13,7 +13,9 @@ vi.mock('../../../../../server/utils/db', () => {
   return {
     prisma: {
       goal: { findUnique: vi.fn(), ...writes() },
-      trainingPlan: writes(),
+      trainingPlan: { ...writes(), updateMany: vi.fn() },
+      $queryRaw: vi.fn(),
+      $transaction: vi.fn(),
       trainingBlock: writes(),
       trainingWeek: writes(),
       plannedWorkout: writes()
@@ -28,6 +30,7 @@ const active = { status: 'ACTIVE', isTemplate: false }
 const ownedGoal = { id: 'goal-1', userId: 'user-1', trainingPlans: [] }
 
 function expectNoWrites() {
+  expect(prisma.trainingPlan.updateMany).not.toHaveBeenCalled()
   for (const model of [
     prisma.goal,
     prisma.trainingPlan,
@@ -44,26 +47,67 @@ function expectNoWrites() {
 describe('DELETE /api/goals/:id plan protection', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+    vi.mocked(prisma.trainingPlan.updateMany).mockResolvedValue({ count: 1 })
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(prisma.goal.findUnique).mockResolvedValue(ownedGoal as any)
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
-  it.each(['ACTIVE', 'COMPLETED', 'ABANDONED', 'ARCHIVED', 'PAUSED', 'FUTURE_STATUS'])(
-    'rejects a non-template %s plan without writes',
+  it.each(['COMPLETED', 'ABANDONED', 'ARCHIVED', 'PAUSED', 'FUTURE_STATUS'])(
+    'preserves a %s plan in the delete transaction',
     async (status) => {
       vi.mocked(prisma.goal.findUnique).mockResolvedValue({
         ...ownedGoal,
         trainingPlans: [{ status, isTemplate: false }]
       } as any)
-      const handler = await getHandler()
-      await expect(handler(event)).rejects.toMatchObject({
-        statusCode: 400,
-        statusMessage: expect.stringContaining('abandoned or archived')
+      await expect((await getHandler())(event)).resolves.toEqual({ success: true })
+      expect(prisma.$transaction).toHaveBeenCalledOnce()
+      expect(prisma.trainingPlan.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { goalId: 'goal-1', OR: [{ isTemplate: true }, { status: { not: 'DRAFT' } }] },
+        data: { goalId: null }
       })
-      expectNoWrites()
+      expect(prisma.goal.delete).toHaveBeenCalledExactlyOnceWith({ where: { id: 'goal-1' } })
+      const detachOrder = vi.mocked(prisma.trainingPlan.updateMany).mock.invocationCallOrder[0]!
+      const deleteOrder = vi.mocked(prisma.goal.delete).mock.invocationCallOrder[0]!
+      expect(detachOrder).toBeLessThan(deleteOrder)
+      expect(prisma.trainingPlan.delete).not.toHaveBeenCalled()
+      expect(prisma.trainingPlan.deleteMany).not.toHaveBeenCalled()
     }
   )
+
+  it('keeps non-template drafts attached for cascade deletion', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      trainingPlans: [draft, { ...draft, isTemplate: true }]
+    } as any)
+    await (
+      await getHandler()
+    )(event)
+    expect(prisma.trainingPlan.updateMany).toHaveBeenCalledWith({
+      where: { goalId: 'goal-1', OR: [{ isTemplate: true }, { status: { not: 'DRAFT' } }] },
+      data: { goalId: null }
+    })
+    expect(prisma.goal.delete).toHaveBeenCalledOnce()
+  })
+  it('retries serialization conflicts and rechecks linked plans', async () => {
+    vi.mocked(prisma.goal.delete).mockRejectedValueOnce({ code: 'P2034' })
+    await expect((await getHandler())(event)).resolves.toEqual({ success: true })
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2)
+    expect(prisma.goal.findUnique).toHaveBeenCalledTimes(2)
+  })
+  it.each(['ACTIVE'])('rejects a non-template %s plan without writes', async (status) => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      trainingPlans: [{ status, isTemplate: false }]
+    } as any)
+    const handler = await getHandler()
+    await expect(handler(event)).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: expect.stringContaining('abandoned or archived')
+    })
+    expectNoWrites()
+  })
 
   it('checks every linked plan, including a protected plan after eligible plans', async () => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({

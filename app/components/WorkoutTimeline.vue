@@ -38,7 +38,7 @@
     <div v-else :class="executionMetric ? 'space-y-4' : 'space-y-10'">
       <ExecutionChart
         v-if="executionMetric"
-        :streams="streamData"
+        :streams="(!publicToken && recording) || streamData"
         :metric="executionMetric"
         :planned-blocks="plannedBlocks"
         :format-value="formatValue"
@@ -110,7 +110,10 @@
 </template>
 
 <script setup lang="ts">
+  import { localizeStream } from '~/utils/display-units'
+  import { sampleTimeline } from './workouts/detail/sampleTimeline'
   import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
+  import { toStreamReadings } from '#shared/stream-readings'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -128,7 +131,14 @@
     Legend,
     Filler
   } from 'chart.js'
-  import { convertElevation, getElevationUnitLabel, usesImperialDistance } from '~/utils/metrics'
+  import {
+    convertElevation,
+    convertVelocity,
+    getVelocityUnitLabel,
+    getDistanceUnitLabel,
+    getElevationUnitLabel,
+    usesImperialDistance
+  } from '~/utils/metrics'
   import { ensureChartJsAnnotationDefaults, safeChartUpdate } from '~/utils/chartjs-annotation'
 
   const { serverError } = useServerMessage()
@@ -151,9 +161,13 @@
 
   interface Props {
     workoutId: string
+    recording?: Record<string, unknown> | null
     publicToken?: string
     /** Sport of the workout, which decides how its cadence reads. */
     activityType?: string | null
+    /** The unit of the workout's owner on a shared page. Otherwise the reader is the owner. */
+    ownerUnits?: string | null
+    ownerTemperatureUnits?: string | null
     /** Leads with one large chart of this metric against the plan; the other streams are optional. */
     executionMetric?: ChartMetric
     plannedBlocks?: PlannedBlock[]
@@ -161,17 +175,30 @@
   }
 
   const props = withDefaults(defineProps<Props>(), {
+    recording: undefined,
     publicToken: undefined,
     activityType: undefined,
+    ownerUnits: undefined,
+    ownerTemperatureUnits: undefined,
     executionMetric: undefined,
     plannedBlocks: () => [],
     formatValue: (value: number) => formatNumber(value)
   })
   const userStore = useUserStore()
+  const distanceUnits = computed(() => props.ownerUnits || userStore.profile?.distanceUnits)
 
   const loading = ref(true)
   const error = ref<string | null>(null)
   const streamData = ref<any>(null)
+  const temperature = computed(() =>
+    localizeStream(
+      'temp',
+      streamData.value?.temp ?? [],
+      '°C',
+      distanceUnits.value,
+      props.publicToken ? props.ownerTemperatureUnits : userStore.profile?.temperatureUnits
+    )
+  )
   const selectedMetrics = ref<string[]>([])
   const hoverIndex = ref<number | null>(null)
   const chartRefs = ref<any[]>([])
@@ -211,7 +238,7 @@
         key: 'altitude',
         label: t.value('timeline_altitude'),
         color: chartColors.green,
-        unit: getElevationUnitLabel(userStore.profile?.distanceUnits)
+        unit: getElevationUnitLabel(distanceUnits.value)
       })
     }
     if (streamData.value.velocity && streamData.value.velocity.length > 0) {
@@ -219,7 +246,7 @@
         key: 'velocity',
         label: t.value('timeline_velocity'),
         color: chartColors.blue,
-        unit: 'm/s'
+        unit: getVelocityUnitLabel(distanceUnits.value)
       })
     }
     if (streamData.value.watts && streamData.value.watts.length > 0) {
@@ -251,7 +278,7 @@
         key: 'distance',
         label: t.value('timeline_distance'),
         color: chartColors.gray,
-        unit: userStore.distanceUnitLabel
+        unit: getDistanceUnitLabel(distanceUnits.value)
       })
     }
     if (streamData.value.moving && streamData.value.moving.length > 0) {
@@ -275,7 +302,7 @@
         key: 'temp',
         label: t.value('timeline_temp'),
         color: chartColors.cyan,
-        unit: 'deg'
+        unit: temperature.value.unit
       })
     }
     if (streamData.value.respiration && streamData.value.respiration.length > 0) {
@@ -328,8 +355,9 @@
     return availableMetrics.value.filter(({ key }) => !drawn.includes(key))
   })
 
-  // Fetch stream data
+  let latestRequest = 0
   async function fetchStreamData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
 
@@ -338,8 +366,15 @@
         ? `/api/share/workouts/${props.publicToken}/streams`
         : `/api/workouts/${props.workoutId}/streams`
 
-      const data = await $fetch<any, string & {}>(endpoint)
-      streamData.value = data
+      const data =
+        !props.publicToken && props.recording !== undefined
+          ? sampleTimeline(props.recording)
+          : await $fetch<any, string & {}>(endpoint)
+      if (request !== latestRequest) return
+      // 0 bpm is a dropout of the sensor, not a reading
+      streamData.value = data?.heartrate
+        ? { ...data, heartrate: toStreamReadings(data.heartrate, 'heartrate') }
+        : data
 
       // Auto-select appropriate metrics:
       // 1. If HR exists, select it (most important for most workouts)
@@ -356,10 +391,11 @@
         }
       }
     } catch (e: any) {
+      if (request !== latestRequest) return
       console.error('Error fetching stream data:', e)
       error.value = serverError(e) || t.value('timeline_load_failed')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
@@ -399,23 +435,30 @@
     const numeric = Number(value)
     if (Number.isNaN(numeric)) return '-'
     if (metricKey === 'distance') return formatNumber(numeric, 2)
+    if (metricKey === 'temp' || metricKey === 'velocity') return formatNumber(numeric, 1)
     return formatNumber(numeric)
   }
 
   function getMetricStreamValues(metricKey: string): any[] {
     if (!streamData.value) return []
+    if (metricKey === 'temp') return temperature.value.data
     if (metricKey === 'distance') {
       const rawDistance = streamData.value.distance || []
-      const divisor = usesImperialDistance(userStore.profile?.distanceUnits) ? 1609.344 : 1000
+      const divisor = usesImperialDistance(distanceUnits.value) ? 1609.344 : 1000
       return rawDistance.map((value: unknown) =>
         typeof value === 'number' && Number.isFinite(value) ? value / divisor : value
+      )
+    }
+    if (metricKey === 'velocity') {
+      return (streamData.value.velocity || []).map((value: unknown) =>
+        typeof value === 'number' ? convertVelocity(value, distanceUnits.value) : value
       )
     }
     if (metricKey === 'altitude') {
       const rawAltitude = streamData.value.altitude || []
       return rawAltitude.map((value: unknown) =>
         typeof value === 'number' && Number.isFinite(value)
-          ? convertElevation(value, userStore.profile?.distanceUnits)
+          ? convertElevation(value, distanceUnits.value)
           : value
       )
     }
@@ -559,7 +602,7 @@
               size: 12
             },
             callback: function (value: any) {
-              if (metricKey === 'distance') {
+              if (metricKey === 'distance' || metricKey === 'temp' || metricKey === 'velocity') {
                 return formatNumber(value, 1)
               }
               return formatNumber(value)
@@ -583,6 +626,8 @@
 
   // Load data on mount
   onMounted(() => {
-    fetchStreamData()
+    watch(() => [props.workoutId, props.publicToken, props.recording], fetchStreamData, {
+      immediate: true
+    })
   })
 </script>

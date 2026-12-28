@@ -37,10 +37,14 @@ export const BACKGROUND_AI_RETRY = {
 export interface TaskAttemptContext {
   attemptNumber?: number
   maxAttempts?: number
-  ctx?: { attempt?: { number?: number }; run?: { maxAttempts?: number } }
+  /** The worker died during an attempt and the queue started the job again, with the same number. */
+  isRestart?: boolean
+  ctx?: { attempt?: { number?: number; isRestart?: boolean }; run?: { maxAttempts?: number } }
 }
 
+/** Whether an earlier attempt of the same job may have left work behind. */
 export function isRetryAttempt(context?: TaskAttemptContext): boolean {
+  if (context?.ctx?.attempt?.isRestart ?? context?.isRestart) return true
   return (context?.ctx?.attempt?.number ?? context?.attemptNumber ?? 1) > 1
 }
 
@@ -59,4 +63,36 @@ export function getRetryDelayMs(retry: TaskRetryPolicy, attemptsMade: number): n
   const spread = retry.randomize ? 1 + Math.random() : 1
   const delay = spread * (retry.minTimeoutInMs ?? 1000) * (retry.factor ?? 2) ** (attemptsMade - 1)
   return Math.round(Math.min(retry.maxTimeoutInMs ?? 60_000, delay))
+}
+
+/**
+ * Aborts the signal once a task has run for `maxDurationSec`, or when the task it runs in is
+ * aborted. Waiting for a slot does not count.
+ */
+export async function runWithDeadline<T>(
+  taskId: string,
+  maxDurationSec: number,
+  work: (signal: AbortSignal) => Promise<T>,
+  parentSignal?: AbortSignal
+): Promise<T> {
+  const abortController = new AbortController()
+  const timer =
+    maxDurationSec > 0
+      ? setTimeout(
+          () =>
+            abortController.abort(
+              new DOMException(
+                `Task ${taskId} exceeded its time limit of ${maxDurationSec}s`,
+                'TimeoutError'
+              )
+            ),
+          maxDurationSec * 1000
+        )
+      : undefined
+  const { signal } = abortController
+  try {
+    return await work(parentSignal ? AbortSignal.any([parentSignal, signal]) : signal)
+  } finally {
+    clearTimeout(timer)
+  }
 }

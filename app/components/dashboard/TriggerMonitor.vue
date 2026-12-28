@@ -91,8 +91,8 @@
                 </span>
               </div>
 
-              <!-- Status Badge (Hidden on hover if running) -->
-              <div :class="{ 'group-hover:opacity-0 transition-opacity': isRunning(run.status) }">
+              <!-- Status Badge (Hidden on hover if it can be stopped) -->
+              <div :class="{ 'group-hover:opacity-0 transition-opacity': canStop(run) }">
                 <Transition mode="out-in" name="slide-fade">
                   <UBadge
                     :key="run.status"
@@ -105,9 +105,9 @@
                 </Transition>
               </div>
 
-              <!-- Cancel Button (Shown on hover if running) -->
+              <!-- Cancel Button (Shown on hover) -->
               <div
-                v-if="isRunning(run.status)"
+                v-if="canStop(run)"
                 class="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-opacity"
               >
                 <UTooltip :text="t('trigger_monitor_stop_task')">
@@ -170,7 +170,7 @@
   import { backgroundTaskLabel, backgroundTaskStatusKey } from '~/utils/background-task-label'
 
   const { t } = useTranslate('dashboard')
-  const STALE_ACTIVE_RUN_MS = 60 * 60 * 1000
+  const toast = useToast()
 
   const props = defineProps<{
     modelValue: boolean
@@ -191,19 +191,12 @@
     return ACTIVE_STATUSES.includes(status)
   }
 
-  const isStaleActiveRun = (run: TriggerRun) => {
-    if (!isRunning(run.status) || !run.startedAt) return false
-
-    const startedAt = new Date(run.startedAt).getTime()
-    if (Number.isNaN(startedAt)) return false
-
-    return now.value.getTime() - startedAt > STALE_ACTIVE_RUN_MS
-  }
-
-  const visibleRuns = computed(() => runs.value.filter((run) => !isStaleActiveRun(run)))
+  // The server can only take back a job of its own queue before the job has started.
+  const canStop = (run: TriggerRun) =>
+    isRunning(run.status) && !(run.status === 'EXECUTING' && run.id.startsWith('redis:'))
 
   const activeCount = computed(
-    () => visibleRuns.value.filter((run) => ACTIVE_STATUSES.includes(run.status)).length
+    () => runs.value.filter((run) => ACTIVE_STATUSES.includes(run.status)).length
   )
 
   watch(
@@ -227,7 +220,7 @@
     const history: any[] = []
 
     // Runs are already sorted by date desc from the store
-    visibleRuns.value.forEach((run) => {
+    runs.value.forEach((run) => {
       if (isRunning(run.status)) {
         active.push(run)
       } else {
@@ -239,7 +232,7 @@
   })
 
   const hasMoreHistory = computed(() => {
-    const historyCount = visibleRuns.value.filter((run) => !isRunning(run.status)).length
+    const historyCount = runs.value.filter((run) => !isRunning(run.status)).length
     return historyCount > historyLimit.value
   })
 
@@ -281,8 +274,9 @@
     cancellingId.value = runId
     try {
       await cancelRun(runId)
-    } catch (e) {
-      // Error handled in composable but we could show a toast here
+    } catch {
+      toast.add({ title: t.value('trigger_monitor_stop_failed'), color: 'error' })
+      void refresh()
     } finally {
       cancellingId.value = null
     }

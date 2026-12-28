@@ -12,7 +12,11 @@
       <div>
         <div class="flex items-center gap-3">
           <USkeleton class="size-12 rounded-lg" />
-          <div class="flex-1 space-y-2">
+          <div v-if="summary" class="min-w-0 flex-1">
+            <h2 class="break-words text-2xl font-semibold text-highlighted">{{ summary.title }}</h2>
+            <p v-if="summary.details" class="text-sm text-muted">{{ summary.details }}</p>
+          </div>
+          <div v-else class="flex-1 space-y-2">
             <USkeleton class="h-7 w-1/2" />
             <USkeleton class="h-4 w-1/3" />
           </div>
@@ -28,3 +32,7 @@
     </div>
   </div>
 </template>
+
+<script setup lang="ts">
+  defineProps<{ summary?: { title: string; details: string } | null }>()
+</script>

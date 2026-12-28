@@ -4,7 +4,9 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone } from '../../utils/date'
+import { goalRaceDate } from '../../utils/goal-context'
+import { calculateAge, formatStoredDay, getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { addUtcDays } from '../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 
@@ -12,12 +14,23 @@ import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRep
 import {
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
-  isRecoveryWeek
+  describeRecoveryRhythm,
+  isRecoveryWeek,
+  rhythmWeeksBefore
 } from '../../utils/plans/week-targets'
-import { fitBlocksToWeeks, linearBlocks, type BlockConfig } from '../../utils/plans/block-durations'
+import {
+  fallbackDescription,
+  fitBlocksToWeeks,
+  linearBlocks,
+  type BlockConfig
+} from '../../utils/plans/block-durations'
+import { dailyRecommendationLocale } from '../../utils/daily-recommendation-i18n'
+import { UI_LOCALE_TO_AI_LANGUAGE } from '../../../shared/ui-locale'
 import { isGoalDay } from '../../utils/plans/goal-days'
 import { eventLastDay } from '../../../shared/event-dates'
-import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
+import { describeRace, multiDayEventGuidance } from '../../utils/event-schedule'
+import { describeGoalTarget } from '../../utils/goal-target'
+import { availabilityRepository } from '../../utils/repositories/availabilityRepository'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
 import {
   findPlannedWorkoutDates,
@@ -110,10 +123,14 @@ export default defineEventHandler(async (event) => {
   const user = await prisma.user.findUnique({
     where: { id: userId }
   })
-  const age = user?.dob ? new Date().getFullYear() - new Date(user.dob).getFullYear() : 30
+  const age = calculateAge(user?.dob, timezone)
 
-  let targetDate = endDate ? new Date(endDate) : goal.targetDate || goal.eventDate
-  if (!targetDate && goal.events.length > 0 && goal.events[0] && !endDate) {
+  const locale = dailyRecommendationLocale(user)
+
+  let targetDate = goal.targetDate || goal.eventDate
+  if (endDate) targetDate = new Date(endDate)
+  else if (durationWeeks) targetDate = addUtcDays(start, durationWeeks * 7)
+  if (!targetDate && goal.events.length > 0 && goal.events[0]) {
     targetDate = new Date(eventLastDay(goal.events[0]))
   }
 
@@ -133,24 +150,28 @@ export default defineEventHandler(async (event) => {
 
   // 3. AI Structural Decision (Gemini)
   // We ask Gemini to determine the macro-structure details based on the user context.
+  const typedRaceDate = goalRaceDate(goal)
   const allEventsContext =
     goal.events.length > 0
-      ? goal.events
-          .map((e) => {
-            return `- [Priority ${e.priority || 'B'}] ${e.title} (${e.subType || e.type || 'General'}) on ${describeEventDates(e)}. Distance: ${e.distance || 'N/A'}`
-          })
-          .join('\n    ')
-      : 'No specific events linked (General Fitness Goal).'
+      ? goal.events.map((e) => `- ${describeRace(e)}`).join('\n    ')
+      : typedRaceDate
+        ? `- ${goal.title}: ${formatStoredDay(typedRaceDate, timezone)}`
+        : 'No specific events linked (General Fitness Goal).'
+
+  const goalTarget = describeGoalTarget(goal, {
+    availability: await availabilityRepository.getFullSchedule(userId)
+  })
 
   const structurePrompt = `
-    Design the complete periodization block structure for a ${age}-year-old athlete.
+    Design the complete periodization block structure for ${age === null ? 'an athlete of unknown age' : `a ${age}-year-old athlete`}.
     
     Context:
     - Goal: ${goal.title}
+    - Goal Type: ${goal.type}${goalTarget && `\n    - ${goalTarget}`}
     - Total Duration Available: ${totalWeeks} weeks
     - Strategy: ${strategy}
     - Current Readiness (Start Phase): ${startingPhase}
-    - Recovery Rhythm Preference: ${recoveryRhythm === 3 ? 'High Recovery (2:1)' : 'Standard (3:1)'}
+    - Recovery Rhythm Preference: ${describeRecoveryRhythm(recoveryRhythm)}
 
     Scheduled Events:
     ${allEventsContext}
@@ -168,6 +189,7 @@ export default defineEventHandler(async (event) => {
     4. Align blocks so that "Race" or "Peak" blocks coincide with the A-Priority events if possible.
     5. Block Types: [BASE, BUILD, PEAK, RACE, TRANSITION].
     6. Focus: [AEROBIC_ENDURANCE, SWEET_SPOT, TEMPO, THRESHOLD, VO2_MAX, ANAEROBIC_CAPACITY, RACE_SPECIFIC].
+    7. Write the block names and the rationale in ${UI_LOCALE_TO_AI_LANGUAGE[locale]}. Keep the values of type and focus as listed above.
     
     Output a JSON object with a 'rationale' string and a 'blocks' array.
   `
@@ -212,7 +234,7 @@ export default defineEventHandler(async (event) => {
 
   // 4. Define Blocks
   const aiBlocks = fitBlocksToWeeks(aiStructure?.blocks || [], totalWeeks)
-  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks)
+  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks, locale, startingPhase)
 
   // 4.5 Ramp-rate cap (CW-320): base the on-ramp on what the athlete actually
   // trained in the last 4 weeks, so a plan can't jump straight to a multiple
@@ -220,7 +242,10 @@ export default defineEventHandler(async (event) => {
   // requested volume; it never raises targets.
   const requestedBaseMinutes = baseWeeklyVolumeMinutes(volumeHours, volumePreference)
   const rampBaseMinutes = await getRampBaseMinutes(userId)
+  const today = getUserLocalDate(timezone, requestedAt)
   let loadingWeekOrdinal = 0
+
+  const orderedBlocks = finalBlocksConfig.map((block, index) => ({ ...block, order: index + 1 }))
 
   // 5. Create Plan Skeleton
   const planData: Prisma.TrainingPlanUncheckedCreateInput = {
@@ -235,9 +260,13 @@ export default defineEventHandler(async (event) => {
     activityTypes: preferredActivityTypes,
     customInstructions: customInstructions,
     recoveryRhythm,
-    description: (aiBlocks && aiStructure?.rationale) || 'Generated Training Plan',
+    weeklyVolumeMinutes: requestedBaseMinutes,
+    description: aiBlocks
+      ? aiStructure?.rationale || 'Generated Training Plan'
+      : fallbackDescription(locale),
     blocks: {
       create: finalBlocksConfig.map((blockConfig, index) => {
+        const rhythmOffset = rhythmWeeksBefore(orderedBlocks, index + 1)
         // Calculate Start Date for this block
         const blockStartDate = new Date(start)
         let weeksPrior = 0
@@ -264,8 +293,13 @@ export default defineEventHandler(async (event) => {
               // Determine recovery week based on rhythm
               // e.g. Rhythm 4 (3:1) -> Weeks 4, 8, 12 are recovery
               // But specifically for Taper/Race blocks, usually the whole thing is recovery/taper logic handled by workout generator
-              const isRecovery = isRecoveryWeek(i + 1, recoveryRhythm, blockConfig.type)
-              if (!isRecovery) loadingWeekOrdinal++
+              const isRecovery = isRecoveryWeek(
+                rhythmOffset + i + 1,
+                recoveryRhythm,
+                blockConfig.type
+              )
+              // Weeks that are over trained nobody, so they are no steps of the ramp.
+              if (!isRecovery && weekEnd >= today) loadingWeekOrdinal++
 
               const targets = calculateWeekTargets({
                 blockType: blockConfig.type,

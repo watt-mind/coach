@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import {
@@ -9,6 +10,7 @@ import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 import {
   getUserTimezone,
+  isValidCalendarDate,
   parseDateTimeInTimezone,
   parseIsoDateOrTimestamp,
   toStoredDay
@@ -18,8 +20,22 @@ import {
   recalculateTotalsAfterItemChange
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
+import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
+import {
+  appliedUploadEntry,
+  appliedUploads,
+  hasAppliedUpload,
+  withAppliedUploads,
+  withProviderSnapshot
+} from '../../utils/nutrition/synced-day'
 
 const foodItemSchema = z.object({
+  id: z
+    .string()
+    .uuid()
+    .transform((id) => id.toLowerCase())
+    .optional()
+    .catch(undefined),
   name: z.string().optional(),
   calories: z.number().optional(),
   carbs: z.number().optional(),
@@ -33,8 +49,21 @@ const foodItemSchema = z.object({
   quantity: z.string().optional()
 })
 
+const hashOf = (content: unknown) => createHash('sha256').update(JSON.stringify(content))
+
+/** The same ID each time the same content is sent, shaped as a UUID. */
+function contentId(content: unknown) {
+  const hex = hashOf(content).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+/** The same moment lies up to two calendar days apart in the outermost time zones. */
+const MAX_DAY_SHIFT_MS = 2 * 24 * 60 * 60 * 1000
+
 const nutritionUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
+  // Not refused when unusable: apps may already send a field of this name
+  requestId: z.string().trim().min(1).max(200).optional().catch(undefined),
   items: z.array(foodItemSchema).optional(),
   // Totals can still be provided as overrides
   calories: z.number().int().optional(),
@@ -86,6 +115,7 @@ defineRouteMeta({
             type: 'object',
             required: ['logged_at'],
             properties: {
+              id: { type: 'string', format: 'uuid' },
               name: {
                 type: 'string',
                 description: 'Optional item name. Defaults to "Unknown item".'
@@ -110,6 +140,11 @@ defineRouteMeta({
             required: ['date'],
             properties: {
               date: { type: 'string', format: 'date', description: 'YYYY-MM-DD or ISO string' },
+              requestId: {
+                type: 'string',
+                description:
+                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again within 7 days after an error: it is then applied only once. Use a new ID for each correction.'
+              },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
               calories: { type: 'integer', description: 'Optional override for daily total' },
               carbs: { type: 'number', description: 'Optional override for daily total' },
@@ -144,8 +179,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const { date, items = [], rawJson, ...totals } = result.data
+  const { date, requestId, items = [], rawJson, ...totals } = result.data
   const userId = user.id
+  for (const item of items) assertPlausibleFood(item)
 
   // 3. Setup date and timezone
   if (!parseIsoDateOrTimestamp(date)) {
@@ -182,7 +218,31 @@ export default defineEventHandler(async (event) => {
   // Source attribution
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
-  for (const item of items) {
+  // With its content, so that a correction under the same ID still counts, and the app that sent it.
+  const app = source === 'manual' ? '' : String(event.context.oauthAppId).slice(0, 8)
+  const contentKey =
+    requestId && app + hashOf([requestId, items, totals]).digest('base64url').slice(0, 14)
+  // The date as sent finds it on another day: the day it stands for changes with the time zone. On
+  // the same day it doesn't count, because a retry can send its own time.
+  const uploadKey = contentKey && `${contentKey}.${hashOf(date).digest('base64url').slice(0, 5)}`
+
+  // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
+  // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
+  // within the athlete's day.
+  const append = event.context.authType === 'oauth' || items.some((item) => item.id)
+  const repeats = new Map<string, number>()
+  const entries = items.map((item) => {
+    if (item.id || !append) return item
+    const content = JSON.stringify([targetDate, item])
+    const repeat = repeats.get(content) ?? 0
+    repeats.set(content, repeat + 1)
+    return { ...item, id: contentId([content, repeat]) }
+  })
+
+  const clientIds = new Set<string>()
+  for (const item of entries) {
+    if (item.id && clientIds.has(item.id)) continue
+    if (item.id) clientIds.add(item.id)
     const itemDate = new Date(item.logged_at)
     // Use formatUserTime to get HH and mm in user's timezone
     const localTimeStr = formatUserTime(itemDate, timezone, 'H:m')
@@ -193,7 +253,7 @@ export default defineEventHandler(async (event) => {
     const enrichedItem = {
       ...item,
       name: item.name?.trim() || 'Unknown item',
-      id: crypto.randomUUID(),
+      id: item.id ?? crypto.randomUUID(),
       source,
       absorptionType: item.absorptionType || 'BALANCED'
     }
@@ -219,22 +279,66 @@ export default defineEventHandler(async (event) => {
     mealGroups[bestBucket].push(enrichedItem)
   }
 
+  // Safe to repeat: a retry does it again, in case the first request stopped after saving
+  const refreshPlan = async (day = targetDate) => {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, day, {
+        persist: true
+      })
+      await nutritionPlanService.reconcileLoggedMealsForDate(userId, day, timezone)
+    } catch (err) {
+      console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
+    }
+  }
+
+  if (uploadKey && !isValidCalendarDate(date)) {
+    // The first request can have counted for another day, in another time zone.
+    const nearbyDays = await nutritionRepository.getForUser(userId, {
+      startDate: new Date(targetDate.getTime() - MAX_DAY_SHIFT_MS),
+      endDate: new Date(targetDate.getTime() + MAX_DAY_SHIFT_MS)
+    })
+    const appliedTo = nearbyDays.find((day) => hasAppliedUpload(day.rawJson, [uploadKey]))
+    if (appliedTo) {
+      await refreshPlan(appliedTo.date)
+      return { success: true, data: appliedTo }
+    }
+  }
+
   // IDs and buckets are fixed above; each retry merges against a fresh committed day.
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
+    const applied = appliedUploads(existing?.rawJson)
+    if (existing && contentKey && hasAppliedUpload(existing.rawJson, [contentKey])) {
+      await refreshPlan()
+      return { success: true, data: existing }
+    }
 
-    // OAuth / companion clients often POST one item at a time. Append for oauth so
-    // incremental quick-logs do not wipe prior same-source items. Session/API-key
-    // uploads still replace-by-source within meals that include incoming items.
-    // Buckets with no incoming items are left untouched (avoids clearing other meals).
+    const storedIds = new Set<string>()
+    let replay = false
+    if (existing && clientIds.size) {
+      for (const meal of [existing.breakfast, existing.lunch, existing.dinner, existing.snacks]) {
+        if (Array.isArray(meal))
+          for (const entry of meal) {
+            if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string')
+              storedIds.add(entry.id)
+          }
+      }
+      replay = entries.every((item) => item.id && storedIds.has(item.id))
+      if (replay && rawJson === undefined && Object.keys(totals).length === 0) {
+        await refreshPlan()
+        return { success: true, data: existing }
+      }
+    }
+    // Identified items are incremental logs. Unidentified session/API-key uploads
+    // retain the replace-by-source behavior for the meals they supply.
     const mergeMeal = (mealKey: 'breakfast' | 'lunch' | 'dinner' | 'snacks') => {
       const existingItems = ((existing as any)?.[mealKey] as any[]) || []
-      const incoming = (mealGroups[mealKey] as any[]) || []
+      const incoming = (mealGroups[mealKey] as any[]).filter((item) => !storedIds.has(item.id))
       if (incoming.length === 0) {
         return existingItems
       }
-      if (event.context.authType === 'oauth') {
+      if (append) {
         return [...existingItems, ...incoming]
       }
       const kept = existingItems.filter((item) => item?.source !== source)
@@ -250,20 +354,23 @@ export default defineEventHandler(async (event) => {
 
     const finalData: any = {
       ...finalMeals,
-      rawJson: rawJson || (existing as any)?.rawJson || null
+      rawJson: withAppliedUploads(
+        withProviderSnapshot(rawJson, existing?.rawJson),
+        uploadKey ? [...applied, appliedUploadEntry(uploadKey)] : applied
+      )
     }
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of
     // daily totals). A replacing upload counts the items of the merged day.
-    const mergedTotals: Record<string, any> =
-      event.context.authType === 'oauth'
-        ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
-        : recalculateNutritionTotals(finalData)
+    const mergedTotals: Record<string, any> = append
+      ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
+      : recalculateNutritionTotals(finalData)
     mergedTotals.calories = Math.round(mergedTotals.calories)
 
     // Without new items the food of the day stays as it is, and so do its stored totals, which can
     // hold more than the items.
-    const baseTotals: Record<string, any> = items.length === 0 && existing ? existing : mergedTotals
+    const baseTotals: Record<string, any> =
+      (items.length === 0 || replay) && existing ? existing : mergedTotals
 
     // Explicit values override the totals of the merged day.
     for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {
@@ -271,6 +378,7 @@ export default defineEventHandler(async (event) => {
     }
     finalData.fiber = baseTotals.fiber
     finalData.sugar = baseTotals.sugar
+    assertPlausibleDay(finalData, existing)
 
     const saved = await nutritionRepository.saveWithVersionCheck(
       userId,
@@ -292,14 +400,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // 7. REACTIVE: Recalculate fueling plan
-  try {
-    await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-      persist: true
-    })
-    await nutritionPlanService.reconcileLoggedMealsForDate(userId, targetDate, timezone)
-  } catch (err) {
-    console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
-  }
+  await refreshPlan()
 
   return {
     success: true,

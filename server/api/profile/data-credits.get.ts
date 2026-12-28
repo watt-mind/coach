@@ -28,18 +28,29 @@ export default defineEventHandler(async (event) => {
   await requireAuth(event, ['profile:read'])
   const userId = await getEffectiveUserId(event)
 
-  // Garmin has to be credited however its data arrived, so the device name counts too.
-  const [workout, wellness, stravaWorkout] = await Promise.all([
+  // Check indexed source lookups first; fall back to deviceName scan only when needed.
+  const [garminWorkout, wellness, stravaWorkout] = await Promise.all([
     prisma.workout.findFirst({
-      where: {
-        userId,
-        OR: [{ source: 'garmin' }, { deviceName: { contains: 'garmin', mode: 'insensitive' } }]
-      },
+      where: { userId, source: 'garmin' },
       select: { id: true }
     }),
     prisma.wellness.findFirst({ where: { userId, lastSource: 'garmin' }, select: { id: true } }),
     prisma.workout.findFirst({ where: { userId, source: 'strava' }, select: { id: true } })
   ])
 
-  return { garmin: Boolean(workout || wellness), strava: Boolean(stravaWorkout) }
+  const garminDeviceWorkout =
+    garminWorkout || wellness
+      ? null
+      : await prisma.workout.findFirst({
+          where: {
+            userId,
+            deviceName: { contains: 'garmin', mode: 'insensitive' }
+          },
+          select: { id: true }
+        })
+
+  return {
+    garmin: Boolean(garminWorkout || wellness || garminDeviceWorkout),
+    strava: Boolean(stravaWorkout)
+  }
 })

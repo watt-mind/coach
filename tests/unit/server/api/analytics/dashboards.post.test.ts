@@ -24,14 +24,16 @@ describe('POST /api/analytics/dashboards', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    vi.stubGlobal('prisma', {
+    const client = {
       dashboard: {
         findFirst: mocks.findFirst,
         update: mocks.update,
         create: mocks.create,
         count: vi.fn().mockResolvedValue(1)
-      }
-    })
+      },
+      $queryRaw: vi.fn()
+    }
+    vi.stubGlobal('prisma', { ...client, $transaction: (run: any) => run(client) })
     mocks.findFirst.mockResolvedValue({
       id,
       layout: [{ _meta: { type: 'dashboard-scope', scope, dateRange: range } }]
@@ -64,6 +66,64 @@ describe('POST /api/analytics/dashboards', () => {
     await handler({})
 
     expect(mocks.update.mock.calls[0]![0].data).toMatchObject({ name: 'Renamed', layout })
+  })
+
+  it('keeps the stored charts and name when only the date range is sent', async () => {
+    const layout = [{ _meta: { type: 'dashboard-scope', scope, dateRange: range } }, { id: 'w1' }]
+    mocks.findFirst.mockResolvedValue({ id, layout })
+    const dateRange = { type: 'rolling', value: '180d' }
+    mocks.body.mockResolvedValue({ id, dateRange })
+    await handler({})
+
+    const { data } = mocks.update.mock.calls[0]![0]
+    expect(data.name).toBeUndefined()
+    expect(data.layout).toEqual([
+      { _meta: { type: 'dashboard-scope', scope, dateRange } },
+      { id: 'w1' }
+    ])
+  })
+
+  it('refuses charts made from an older version, and only those', async () => {
+    const updatedAt = new Date('2026-12-27T08:00:00.123Z')
+    const older = '2026-12-27T07:00:00.000Z'
+    mocks.findFirst.mockResolvedValue({ id, layout: [{ id: 'w1' }], updatedAt })
+
+    mocks.body.mockResolvedValue({ id, layout: [], updatedAt: older })
+    await expect(handler({})).rejects.toMatchObject({
+      statusCode: 409,
+      data: { code: 'DASHBOARD_CHANGED' }
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+
+    for (const body of [
+      { layout: [], updatedAt: updatedAt.toISOString() },
+      // A client that knows no versions
+      { layout: [] },
+      { dateRange: range, updatedAt: older }
+    ]) {
+      mocks.update.mockClear()
+      mocks.body.mockResolvedValue({ id, ...body })
+      await handler({})
+      expect(mocks.update).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('adds a pinned chart to the charts that are stored', async () => {
+    mocks.findFirst.mockResolvedValue({ id, layout: [{ id: 'w1' }] })
+    mocks.body.mockResolvedValue({ id, addWidgets: [{ id: 'w2' }] })
+    await handler({})
+
+    expect(mocks.update.mock.calls[0]![0].data.layout.slice(1)).toEqual([
+      { id: 'w1' },
+      { id: 'w2' }
+    ])
+  })
+
+  it('does not create a dashboard without a name', async () => {
+    mocks.body.mockResolvedValue({ layout: [] })
+
+    await expect(handler({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(mocks.create).not.toHaveBeenCalled()
   })
 
   it('clears the date range when it is null', async () => {

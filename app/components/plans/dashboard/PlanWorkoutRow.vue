@@ -32,6 +32,9 @@
       <div class="text-sm tabular-nums text-muted">
         {{ meta }}
       </div>
+      <div v-if="isSkipped" class="text-sm font-medium text-muted">
+        {{ $t({ key: 'status_skipped', ns: 'a11y' }) }}
+      </div>
       <div v-if="hasProfile" class="mt-1 sm:hidden">
         <MiniWorkoutChart :workout="workout" class="h-6 w-full max-w-48" />
       </div>
@@ -98,6 +101,9 @@
   const { distanceText } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
 
+  const isSkipped = computed(
+    () => !props.workout.completed && props.workout.completionStatus === 'SKIPPED'
+  )
   const weekday = computed(() =>
     formatLocalizedDate(props.workout.date, { weekday: 'short', timeZone: 'UTC' })
   )

@@ -46,6 +46,29 @@ describe('PATCH /api/body-measurements/:id user-edit marker', () => {
     }
   )
 
+  it.each([
+    ['withings', { isDeleted: true }, 1],
+    ['withings', { value: 79 }, 1],
+    ['withings', { recordedAt: '2026-03-02' }, 0],
+    ['manual_measurement', { isDeleted: true }, 0]
+  ])('takes a %s reading back from the profile for %o', async (source, body, calls) => {
+    const { athleteMetricsService } =
+      await import('../../../../../server/utils/athleteMetricsService')
+    vi.spyOn(athleteMetricsService, 'withFuelingFollowingWeight').mockImplementation(
+      async (_userId, write) => write()
+    )
+    const release = vi.spyOn(athleteMetricsService, 'releaseSyncedWeight').mockResolvedValue()
+    release.mockClear()
+    const entry = await prisma.bodyMeasurementEntry.findFirst({})
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue({ ...entry!, source })
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+
+    await handler({ params: { id: 'entry-1' }, body } as any)
+
+    expect(release).toHaveBeenCalledTimes(calls)
+    vi.restoreAllMocks()
+  })
+
   it('keeps the stored kilograms when only a unit is sent', async () => {
     const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
     await handler({ params: { id: 'entry-1' }, body: { unit: 'lb' } } as any)
@@ -59,6 +82,17 @@ describe('PATCH /api/body-measurements/:id user-edit marker', () => {
 
     await expect(handler({ params: { id: 'entry-1' }, body: { value } } as any)).rejects.toThrow()
     expect(prisma.bodyMeasurementEntry.update).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 for an entry that was removed while it was being corrected', async () => {
+    vi.mocked(prisma.bodyMeasurementEntry.update).mockRejectedValue(
+      Object.assign(new Error('Record not found'), { code: 'P2025' })
+    )
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+
+    await expect(
+      handler({ params: { id: 'entry-1' }, body: { value: 79 } } as any)
+    ).rejects.toMatchObject({ statusCode: 404 })
   })
 
   it('leaves the entry open to syncs when only the notes change', async () => {

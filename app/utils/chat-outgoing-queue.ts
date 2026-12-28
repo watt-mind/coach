@@ -1,9 +1,89 @@
+import { ref } from 'vue'
+
 export const CHAT_OUTGOING_QUEUE_STORAGE_KEY = 'coach-chat-outgoing-queue'
+
+/** Counts the clearings, so that an open chat page drops its copy instead of storing it again. */
+export const chatOutgoingClearings = ref(0)
 
 export function clearChatOutgoingQueue() {
   if (!import.meta.client) return
-  sessionStorage.removeItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY)
+  chatOutgoingClearings.value++
+  try {
+    sessionStorage.removeItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY)
+  } catch (error) {
+    console.warn('[Chat] Could not clear the unsent messages:', error)
+  }
 }
+
+type StoredChatOutgoing = {
+  id: string
+  /** Whose message it is. It must never go out under another account of the same browser. */
+  accountId: string
+  createdAt: Date
+  sending?: boolean
+}
+type ChatOutgoingByRoom<T> = Record<string, T[]>
+
+function readStoredQueue(): ChatOutgoingByRoom<any> {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY) || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+
+function writeStoredQueue(queue: ChatOutgoingByRoom<any>) {
+  try {
+    sessionStorage.setItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY, JSON.stringify(queue))
+  } catch (error) {
+    // Full or blocked storage must not stop the message itself.
+    console.warn('[Chat] Could not keep the unsent messages:', error)
+  }
+}
+
+export function loadChatOutgoingQueue<T extends StoredChatOutgoing>(
+  accountId: string
+): ChatOutgoingByRoom<T> {
+  if (!import.meta.client || !accountId) return {}
+  return Object.fromEntries(
+    Object.entries(readStoredQueue()).map(([roomId, messages]) => [
+      roomId,
+      messages
+        .filter((message) => !message.accountId || message.accountId === accountId)
+        // The page that was sending it is gone.
+        .map(({ sending: _sending, ...message }) => ({
+          ...message,
+          accountId,
+          // An earlier version of the app stored no account. Such a message counts as old, so it
+          // goes back to the message field of its room and is not sent by itself.
+          createdAt: new Date(message.accountId ? message.createdAt : 0)
+        }))
+    ])
+  )
+}
+
+export function storeChatOutgoingQueue<T extends StoredChatOutgoing>(queue: ChatOutgoingByRoom<T>) {
+  if (import.meta.client) writeStoredQueue(queue)
+}
+
+/** For a message that arrived after its page was left, when nothing else updates the storage. */
+export function removeStoredChatOutgoing(id: string) {
+  if (!import.meta.client) return
+  writeStoredQueue(
+    Object.fromEntries(
+      Object.entries(readStoredQueue()).map(([roomId, messages]) => [
+        roomId,
+        messages.filter((message) => message.id !== id)
+      ])
+    )
+  )
+}
+
+const MAX_UNATTENDED_AGE_MS = 60 * 60 * 1000
+
+/** Too old to go out by itself: the athlete may not remember it, or want it any more. */
+export const isStaleChatOutgoing = (message: { createdAt: Date }) =>
+  Date.now() - message.createdAt.getTime() > MAX_UNATTENDED_AGE_MS
 
 const MAX_AUTOMATIC_RETRIES = 3
 

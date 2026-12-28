@@ -133,6 +133,7 @@
   const coachingStore = useCoachingStore()
   const showUpgradeBanner = useLocalStorage('ai-settings-upgrade-banner', true)
   const hasSuccessBypass = computed(() => route.query.success === 'true')
+  const { updateCachedVoiceSettings } = useChatVoiceSettings()
 
   // Fetch AI settings
   const { data: aiSettings, refresh: refreshSettings } = await useFetch('/api/settings/ai', {
@@ -169,6 +170,17 @@
       await $fetch<any, string & {}>('/api/settings/ai', {
         method: 'POST',
         body: settings
+      })
+
+      updateCachedVoiceSettings({
+        ...(settings?.aiTtsStyle !== undefined ? { aiTtsStyle: settings.aiTtsStyle } : {}),
+        ...(settings?.aiTtsVoiceName !== undefined
+          ? { aiTtsVoiceName: settings.aiTtsVoiceName }
+          : {}),
+        ...(settings?.aiTtsSpeed !== undefined ? { aiTtsSpeed: settings.aiTtsSpeed } : {}),
+        ...(settings?.aiTtsAutoReadMessages !== undefined
+          ? { aiTtsAutoReadMessages: settings.aiTtsAutoReadMessages }
+          : {})
       })
 
       toast.add({

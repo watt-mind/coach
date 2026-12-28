@@ -35,7 +35,7 @@
           </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto px-5 py-5">
+        <div :inert="saving" class="flex-1 overflow-y-auto px-5 py-5">
           <div class="grid gap-8 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-6">
             <aside class="min-w-0">
               <div class="flex items-baseline justify-between gap-3">

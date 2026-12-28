@@ -2,6 +2,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getUserTimezone, getStartOfYearUTC, getUserLocalDate } from '../../utils/date'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -12,7 +13,8 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        schema: { type: 'integer', default: 14 }
+        description: "Number of days including today, 'YTD', or 'all' (also 3650).",
+        schema: { type: ['integer', 'string'], default: 14 }
       },
       {
         name: 'sport',
@@ -33,11 +35,11 @@ defineRouteMeta({
                   type: 'object',
                   properties: {
                     total: { type: 'integer' },
-                    avgOverall: { type: 'number' },
-                    avgMacroBalance: { type: 'number' },
-                    avgQuality: { type: 'number' },
-                    avgAdherence: { type: 'number' },
-                    avgHydration: { type: 'number' }
+                    avgOverall: { type: 'number', nullable: true },
+                    avgMacroBalance: { type: 'number', nullable: true },
+                    avgQuality: { type: 'number', nullable: true },
+                    avgAdherence: { type: 'number', nullable: true },
+                    avgHydration: { type: 'number', nullable: true }
                   }
                 }
               }
@@ -67,6 +69,7 @@ export default defineEventHandler(async (event) => {
     where: { email: session.user.email },
     select: {
       id: true,
+      timezone: true,
       nutritionTrackingEnabled: true
     }
   })
@@ -83,57 +86,66 @@ export default defineEventHandler(async (event) => {
       nutrition: [],
       summary: {
         total: 0,
-        avgOverall: 0,
-        avgMacroBalance: 0,
-        avgQuality: 0,
-        avgAdherence: 0,
-        avgHydration: 0
+        avgOverall: null,
+        avgMacroBalance: null,
+        avgQuality: null,
+        avgAdherence: null,
+        avgHydration: null
       }
     }
   }
 
-  const timezone = await getUserTimezone(user.id)
+  const timezone = user.timezone || 'UTC'
   // Nutrition days are calendar dates, stored as UTC midnight
   const today = getUserLocalDate(timezone)
   const startDate = new Date(today)
 
-  if (query.days === 'YTD') {
+  if (isAllTime(query.days)) {
+    startDate.setTime(0)
+  } else if (query.days === 'YTD') {
     startDate.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 14
     startDate.setUTCDate(startDate.getUTCDate() - (daysRequested - 1))
   }
 
-  const nutrition = (await nutritionRepository.getForUser(user.id, {
+  const nutritionWithScores = (await nutritionRepository.getForUser(user.id, {
     startDate,
     endDate: today,
-    orderBy: { date: 'asc' }
-    // Note: 'select' is not directly exposed in getForUser options currently, returning full objects.
-    // If performance is an issue, we can add 'select' to nutritionRepository.
-    // For now, fetching full objects is acceptable as per standard repo pattern.
+    orderBy: { date: 'asc' },
+    where: { overallScore: { not: null } },
+    select: {
+      id: true,
+      date: true,
+      calories: true,
+      protein: true,
+      carbs: true,
+      fat: true,
+      waterMl: true,
+      overallScore: true,
+      macroBalanceScore: true,
+      qualityScore: true,
+      adherenceScore: true,
+      hydrationScore: true
+    }
   })) as any[]
 
-  const nutritionWithScores = nutrition.filter((n: any) => n.overallScore != null)
+  // Not every scored day has every score
+  const getAverage = (key: string) => {
+    const scores = nutritionWithScores.map((n) => n[key]).filter((s) => typeof s === 'number')
+    if (scores.length === 0) return null
+    return scores.reduce((sum: number, score: number) => sum + score, 0) / scores.length
+  }
 
   return {
     nutrition: nutritionWithScores,
     summary: {
       total: nutritionWithScores.length,
-      avgOverall:
-        nutritionWithScores.reduce((sum: number, n: any) => sum + (n.overallScore || 0), 0) /
-          nutritionWithScores.length || 0,
-      avgMacroBalance:
-        nutritionWithScores.reduce((sum: number, n: any) => sum + (n.macroBalanceScore || 0), 0) /
-          nutritionWithScores.length || 0,
-      avgQuality:
-        nutritionWithScores.reduce((sum: number, n: any) => sum + (n.qualityScore || 0), 0) /
-          nutritionWithScores.length || 0,
-      avgAdherence:
-        nutritionWithScores.reduce((sum: number, n: any) => sum + (n.adherenceScore || 0), 0) /
-          nutritionWithScores.length || 0,
-      avgHydration:
-        nutritionWithScores.reduce((sum: number, n: any) => sum + (n.hydrationScore || 0), 0) /
-          nutritionWithScores.length || 0
+      avgOverall: getAverage('overallScore'),
+      avgMacroBalance: getAverage('macroBalanceScore'),
+      avgQuality: getAverage('qualityScore'),
+      avgAdherence: getAverage('adherenceScore'),
+      avgHydration: getAverage('hydrationScore')
     }
   }
 })

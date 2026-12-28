@@ -6,7 +6,11 @@
       </UFormField>
 
       <UFormField :label="t('template_type')">
-        <USelect v-model="localTemplate.type" :items="typeOptions" />
+        <USelect
+          :model-value="localTemplate.type"
+          :items="typeOptions"
+          @update:model-value="changeType"
+        />
       </UFormField>
 
       <UFormField :label="t('template_category')">
@@ -37,9 +41,9 @@
       />
     </UFormField>
 
-    <USeparator />
+    <USeparator v-if="showIntervals" />
 
-    <div class="space-y-4">
+    <div v-if="showIntervals" class="space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('template_structure') }}
@@ -75,46 +79,79 @@
             {{ Number(index) + 1 }}
           </div>
 
-          <div class="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_7rem]">
+          <div class="grid flex-1 grid-cols-2 gap-2">
             <UInput
               v-model="step.name"
               :aria-label="`${Number(index) + 1}. ${t('template_step_name')}`"
               :placeholder="t('template_step_name')"
               size="sm"
-              class="w-full max-sm:col-span-2"
             />
-
-            <UInput
-              :model-value="stepMinutes(step)"
-              :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_duration_minutes', ns: 'planned-workout' })}`"
-              type="number"
-              min="0"
-              size="sm"
-              @update:model-value="setStepMinutes(step, Number($event))"
-            >
-              <template #trailing><span class="text-xs text-muted">min</span></template>
-            </UInput>
-
-            <UInput
-              v-if="stepPercent(step) != null"
-              :model-value="stepPercent(step) ?? undefined"
-              :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_intensity', ns: 'planned-workout' })} (% FTP)`"
-              type="number"
-              min="0"
-              max="300"
-              size="sm"
-              @update:model-value="setStepPercent(step, Number($event))"
-            >
-              <template #trailing><span class="text-xs text-muted">% FTP</span></template>
-            </UInput>
 
             <USelect
               v-model="step.type"
-              :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
+              :aria-label="`${stepLabel(step, index)}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
               :items="stepTypeOptions"
               size="sm"
               class="w-full"
             />
+
+            <template v-if="!step.steps?.length">
+              <UInput
+                :model-value="stepMinutes(step) || (step.distance ? undefined : 0)"
+                :aria-label="`${stepLabel(step, index)}: ${tp('detail_duration_minutes')}`"
+                type="number"
+                min="0"
+                size="sm"
+                @update:model-value="setStepMinutes(step, Number($event))"
+              >
+                <template #trailing><span class="text-xs text-muted">min</span></template>
+              </UInput>
+
+              <UInput
+                v-if="plansByDistance(localTemplate.type)"
+                :model-value="step.distance"
+                :aria-label="`${stepLabel(step, index)}: ${t('editor_distance')} (m)`"
+                :placeholder="t('editor_distance')"
+                type="number"
+                min="1"
+                size="sm"
+                @update:model-value="setStepDistance(step, Number($event))"
+              >
+                <template #trailing><span class="text-xs text-muted">m</span></template>
+              </UInput>
+
+              <USelect
+                v-if="metricOptions(step).length > 1"
+                :model-value="stepMetric(step) ?? 'none'"
+                :aria-label="`${stepLabel(step, index)}: ${t('template_step_target')}`"
+                :items="metricOptions(step)"
+                size="sm"
+                class="w-full"
+                @update:model-value="changeMetric(step, $event)"
+              />
+
+              <div v-if="stepPercents(step)" class="flex items-center gap-2">
+                <UInput
+                  v-for="edge in percentEdges(step)"
+                  :key="edge"
+                  :model-value="stepPercents(step)![edge === 'end' ? 'end' : 'start']"
+                  :aria-label="percentName(step, index, edge)"
+                  type="number"
+                  min="0"
+                  max="300"
+                  size="sm"
+                  class="min-w-0 flex-1"
+                  @update:model-value="setStepPercent(step, Number($event), edge)"
+                >
+                  <template #trailing>
+                    <span class="text-xs text-muted">{{ percentLabel(step) }}</span>
+                  </template>
+                </UInput>
+              </div>
+              <p v-else-if="targetText(step)" class="self-center text-sm text-muted">
+                {{ targetText(step) }}
+              </p>
+            </template>
           </div>
 
           <UButton
@@ -161,10 +198,31 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { getSportSettingsForActivity } from '~/utils/sportSettings'
+  import { enteredTargetText } from '~/utils/step-pace'
+  import {
+    convertOldTemplateSteps,
+    createStepsConverter,
+    newTemplateStep,
+    percentLabel,
+    plansByDistance,
+    setStepDistance,
+    setStepMetric,
+    setStepMinutes,
+    setStepPercent,
+    sportOfType,
+    stepMetric,
+    stepMinutes,
+    stepPercents,
+    templateMetrics
+  } from '~/utils/template-steps'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
+  const { t: tp } = useTranslate('planned-workout')
+  const { t: ta } = useTranslate('a11y')
+  const userStore = useUserStore()
   const props = defineProps<{
     template?: any
     ownerScope?: 'athlete' | 'coach'
@@ -231,20 +289,110 @@
     void ensureFoldersLoaded()
   })
 
-  const storedSteps = JSON.stringify(props.template?.structuredWorkout?.steps)
+  const version = props.template?.updatedAt
   convertOldTemplateSteps(localTemplate.value.structuredWorkout?.steps)
 
+  const initial = JSON.parse(JSON.stringify(localTemplate.value))
+  const showIntervals = computed(
+    () =>
+      sportOfType(localTemplate.value.type) !== 'Strength' &&
+      !localTemplate.value.structuredWorkout?.blocks?.length &&
+      !localTemplate.value.structuredWorkout?.exercises?.length
+  )
   function addStep() {
     if (!localTemplate.value.structuredWorkout) {
       localTemplate.value.structuredWorkout = { steps: [] }
     }
-    localTemplate.value.structuredWorkout.steps.push({
-      name: 'Interval',
-      type: 'Active',
-      durationSeconds: 600,
-      power: { value: 0.8 }
-    })
+    localTemplate.value.structuredWorkout.steps ??= []
+    const { type } = localTemplate.value
+    localTemplate.value.structuredWorkout.steps.push(
+      newTemplateStep(t.value('template_step_default_name'), type, thresholdsFor(type))
+    )
   }
+
+  /** A coach plans for athletes with thresholds of their own, so that every target is on offer. */
+  const thresholdsFor = (type: string) =>
+    activeOwnerScope.value === 'coach' || !userStore.profile
+      ? undefined
+      : getSportSettingsForActivity(userStore.profile.sportSettings || [], type)
+
+  const convertSteps = createStepsConverter()
+
+  function changeType(type: string) {
+    const { type: previous, structuredWorkout } = localTemplate.value
+    const toStrength = sportOfType(type) === 'Strength'
+    if (structuredWorkout && toStrength !== (sportOfType(previous) === 'Strength')) {
+      // Exercises and intervals cannot be turned into each other.
+      const dropped = toStrength ? ['steps'] : ['blocks', 'exercises']
+      if (dropped.some((key) => structuredWorkout[key]?.length)) {
+        if (!window.confirm(t.value('template_confirm_drop_structure'))) return
+      }
+      for (const key of dropped) Reflect.deleteProperty(structuredWorkout, key)
+      // An older strength template can have steps, which stay.
+      if (!toStrength) {
+        structuredWorkout.steps =
+          convertSteps(structuredWorkout.steps, previous, type, thresholdsFor) ?? []
+      }
+    } else if (structuredWorkout) {
+      structuredWorkout.steps = convertSteps(structuredWorkout.steps, previous, type, thresholdsFor)
+    }
+    localTemplate.value.type = type
+    localTemplate.value.sport = sportOfType(type)
+  }
+
+  const stepLabel = (step: any, index: string | number) => step.name || Number(index) + 1
+
+  const METRIC_LABELS = {
+    power: 'steps_metric_power_ftp',
+    hr: 'steps_metric_hr_lthr',
+    pace: 'steps_metric_pace_threshold'
+  } as const
+
+  /** The targets of the sport, and the one a step has already. */
+  function metricOptions(step: any) {
+    const current = stepMetric(step)
+    const metrics = new Set(
+      templateMetrics(localTemplate.value.type, thresholdsFor(localTemplate.value.type))
+    )
+    if (current) metrics.add(current)
+    return [
+      ...[...metrics].map((metric) => ({ label: tp.value(METRIC_LABELS[metric]), value: metric })),
+      { label: t.value('template_step_no_target'), value: 'none' }
+    ]
+  }
+
+  function changeMetric(step: any, metric: string) {
+    setStepMetric(
+      step,
+      metric === 'power' || metric === 'hr' || metric === 'pace' ? metric : null,
+      thresholdsFor(localTemplate.value.type)
+    )
+  }
+
+  /** A single value has one input, a range one for each end. */
+  function percentEdges(step: any) {
+    const percents = stepPercents(step)
+    return percents && percents.start !== percents.end
+      ? (['start', 'end'] as const)
+      : (['both'] as const)
+  }
+
+  function percentName(step: any, index: string | number, edge: 'both' | 'start' | 'end') {
+    const names = {
+      both: tp.value('detail_intensity'),
+      start: ta.value('intensity_start'),
+      end: ta.value('intensity_end')
+    }
+    return `${stepLabel(step, index)}: ${names[edge]} (${percentLabel(step)})`
+  }
+
+  /** A target in watts, beats or a pace, which has no percent to edit. */
+  const targetText = (step: any) =>
+    enteredTargetText(step, {
+      workoutType: localTemplate.value.type,
+      distanceUnits: userStore.profile?.distanceUnits,
+      paceLabel: tp.value('steps_metric_upper_pace')
+    })
 
   function removeStep(index: number) {
     localTemplate.value.structuredWorkout.steps.splice(index, 1)
@@ -267,12 +415,16 @@
       await $fetch<any, string & {}>(url, {
         method,
         body: {
-          ...localTemplate.value,
-          // The server adds up the duration again when the steps are not the stored ones.
-          durationSec:
-            JSON.stringify(localTemplate.value.structuredWorkout?.steps) === storedSteps
-              ? localTemplate.value.durationSec
-              : undefined,
+          ...(isNew
+            ? localTemplate.value
+            : {
+                ...Object.fromEntries(
+                  Object.entries(localTemplate.value).filter(
+                    ([key, value]) => JSON.stringify(initial[key]) !== JSON.stringify(value)
+                  )
+                ),
+                expectedUpdatedAt: version
+              }),
           ownerScope: activeOwnerScope.value
         }
       })

@@ -173,9 +173,9 @@ describe('chat files', () => {
         findUnique: async ({ where }: any) => (where.id ? { id: 'user-1' } : null),
         create: async ({ data }: any) => data
       },
-      chatRoom: { create: vi.fn() },
-      chatParticipant: { create: vi.fn() },
-      chatMessage: { create: vi.fn(), update }
+      chatRoom: { createMany: vi.fn(), deleteMany: vi.fn() },
+      chatParticipant: { createMany: vi.fn() },
+      chatMessage: { createMany: vi.fn(), update }
     }
     prisma.$transaction = (run: any) => run(prisma)
     vi.spyOn(console, 'log').mockImplementationOnce(() => {})

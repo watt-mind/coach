@@ -208,10 +208,7 @@
             <div class="flex items-start justify-between gap-6">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-                  <span>
-                    {{ formatDateWeekday(workout.date) }}, {{ formatDatePrimary(workout.date) }} ·
-                    {{ formatTime(workout.date) }}
-                  </span>
+                  <span> {{ formatLongDate(workout.date) }} · {{ formatTime(workout.date) }} </span>
                   <span class="flex items-center">
                     <UButton
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -268,7 +265,7 @@
                 </div>
               </div>
               <NuxtLink
-                v-if="workout.summaryPolyline"
+                v-if="workout.summaryPolyline && shouldShowMap(workout)"
                 :to="`/workouts/${workout.id}/map`"
                 :aria-label="t('map_analysis')"
                 class="hidden h-24 w-28 shrink-0 overflow-hidden rounded-xl border border-default bg-muted hover:border-accented sm:block"
@@ -279,6 +276,17 @@
                   class="text-primary"
                 />
               </NuxtLink>
+              <!-- The map page needs the recorded points: without them there is only the outline. -->
+              <div
+                v-else-if="workout.summaryPolyline"
+                class="hidden h-24 w-28 shrink-0 overflow-hidden rounded-xl border border-default bg-muted sm:block"
+              >
+                <UiWorkoutRoutePreview
+                  :polyline="workout.summaryPolyline"
+                  size="w-full h-full"
+                  class="text-primary"
+                />
+              </div>
             </div>
 
             <div v-if="showTagEditor" class="mt-4 space-y-3 border-t border-default pt-4">
@@ -327,7 +335,7 @@
               :aria-expanded="isDescriptionOpen"
               @click="isDescriptionOpen = !isDescriptionOpen"
             >
-              {{ workout.description }}
+              {{ workoutDescriptionText(workout.description, t) }}
             </button>
           </header>
 
@@ -357,6 +365,7 @@
             class="scroll-mt-20"
             :workout-id="workout.id"
             :activity-type="workout.type"
+            :recording="workout.streams"
             :metric="executionMetric"
             :planned-blocks="plannedBlocks"
             :intervals="intervalAnalysis?.intervals ?? []"
@@ -432,6 +441,7 @@
               :workout="workout"
               :estimate="nutritionEstimate"
               :planned-kilojoules="plannedKilojoules"
+              @rated="workout.customMetrics = { ...workout.customMetrics, stomachFeel: $event }"
             />
           </UiFold>
 
@@ -440,7 +450,10 @@
             v-bind="foldProps('power-curve')"
             :summary="powerCurveSummary"
           >
-            <PowerCurveChart :workout-id="workout.id" />
+            <LazyPowerCurveChart
+              :workout-id="workout.id"
+              :recording-version="workout.streams?.updatedAt"
+            />
           </UiFold>
 
           <UiFold
@@ -474,6 +487,7 @@
           >
             <AdvancedWorkoutMetrics
               :workout-id="workout.id"
+              :activity-type="workout.type"
               :analysis="intervalAnalysis"
               class="border-0! p-0!"
               @open-metric="handleOpenMetric"
@@ -516,6 +530,9 @@
             <PacingAnalysis
               :workout-id="workout.id"
               :activity-type="workout.type"
+              :stream-data="workout.streams"
+              :moving-time-sec="workout.durationSec"
+              :distance-meters="workout.distanceMeters"
               class="border-0! p-0!"
               @open-metric="handleOpenMetric"
             />
@@ -558,15 +575,16 @@
           <UiFold
             v-if="isSectionEnabled('notes')"
             v-bind="foldProps('notes')"
+            :open="hasUnsavedNotes()"
             :summary="notesSummary"
           >
-            <NotesEditor
+            <LazyNotesEditor
               v-model="workout.notes"
               hide-title
               :notes-updated-at="workout.notesUpdatedAt"
               :api-endpoint="`/api/workouts/${workout.id}/notes`"
               class="border-0! p-0!"
-              @update:notes-updated-at="workout.notesUpdatedAt = $event"
+              @update:notes-updated-at="onNotesSaved"
             />
           </UiFold>
 
@@ -628,7 +646,7 @@
           </UiFold>
 
           <UiFold v-if="isSectionEnabled('raw-data')" v-bind="foldProps('raw-data')" summary="JSON">
-            <JsonViewer
+            <LazyJsonViewer
               :title="t('detail_raw_data_json')"
               :data="workout.rawJson"
               filename="workout-raw.json"
@@ -641,8 +659,8 @@
   </UDashboardPanel>
 
   <!-- Metric Detail Modal -->
-  <WorkoutsMetricDetailModal
-    v-if="activeMetric"
+  <LazyWorkoutsMetricDetailModal
+    v-if="activeMetric && hasMetricModalOpened"
     v-model="isMetricModalOpen"
     :metric-key="activeMetric.key"
     :label="activeMetric.label"
@@ -735,7 +753,7 @@
 
   <!-- Stream Chart Modal -->
   <StreamChartModal
-    v-if="selectedStream"
+    v-if="selectedStream && hasStreamModalOpened"
     v-model:open="isStreamModalOpen"
     :workout-id="workout?.id"
     :stream-key="selectedStream.key"
@@ -753,8 +771,8 @@
     :ui="{ content: 'max-w-5xl' }"
   >
     <template #body>
-      <JsonViewer
-        v-if="extrasMetaData"
+      <LazyJsonViewer
+        v-if="extrasMetaData && hasExtrasMetaModalOpened"
         :title="t('detail_fit_extras_title')"
         :data="extrasMetaData"
         :deep="2"
@@ -766,11 +784,11 @@
   </UModal>
 
   <!-- Edit Workout Modal -->
-  <WorkoutsEditModal
-    v-if="workout"
+  <LazyWorkoutsEditModal
+    v-if="workout && hasEditModalOpened"
     v-model:open="isEditModalOpen"
     :workout="workout"
-    @updated="fetchWorkout"
+    @updated="fetchWorkout()"
     @delete="onDeleteRequested"
   />
 
@@ -782,7 +800,7 @@
   >
     <template v-if="shouldShowSyncSourceNote(workout)" #body>
       <p class="text-sm text-muted">
-        {{ t('modal_delete_sync_note_desc', { source: getWorkoutSourceLabel(workout) }) }}
+        {{ t('modal_delete_sync_note_desc', { source: getWorkoutSourceLabel(workout, t) }) }}
       </p>
     </template>
     <template #footer>
@@ -852,23 +870,25 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    formatCadenceWithUnit,
-    isRunningCadenceFamily,
-    resolveCadenceUnit,
-    toCanonicalCadence
-  } from '#shared/cadence'
+  import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
+  import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
-  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useIntervalFn, useNow } from '@vueuse/core'
-  import { markRaw, nextTick } from 'vue'
+  import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { isAnalysisInProgress } from '#shared/analysis-status'
+  import {
+    isAnalysisInProgress,
+    isAnalysisOutdated,
+    STALE_PROCESSING_MS
+  } from '#shared/analysis-status'
+  import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
+  import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
+  import type { TriggerRun } from '~/utils/user-runs-client'
   import type { ChartMetric } from '#shared/workout-render-model'
-  import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
   import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
   import AnalysisFacts from '~/components/workouts/detail/AnalysisFacts.vue'
   import KeyNumbers from '~/components/workouts/detail/KeyNumbers.vue'
@@ -878,12 +898,16 @@
   import WorkoutFueling from '~/components/workouts/detail/WorkoutFueling.vue'
   import WorkoutVerdict from '~/components/workouts/detail/WorkoutVerdict.vue'
   import WorkoutVersions from '~/components/workouts/detail/WorkoutVersions.vue'
+  import { notesFirstLine } from '~/utils/publicRichText'
+  import { unsavedNotes, unsavedNotesKey } from '~/utils/unsaved-notes'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
   import {
     getExecutionMetric,
     getPlannedBlocks,
     getPlannedKilojoules,
+    getPlannedSeconds,
     getWorkIntervalRows,
     summarizeIntervalSet
   } from '~/utils/workout-execution'
@@ -891,11 +915,12 @@
     convertElevation,
     formatDistance as formatDist,
     formatElevation as formatElev,
-    formatPace,
+    formatActivityPace,
     formatTemperature,
     formatVelocity,
     getElevationUnitLabel,
     getVelocityUnitLabel,
+    isPaceSport as isPaceSportType,
     isRideWorkoutType
   } from '~/utils/metrics'
 
@@ -909,7 +934,7 @@
 
   const { units, distanceValue, distanceUnit, distanceText, elevationValue, elevationUnit } =
     useDistanceUnits()
-  const { formatTime } = useFormat()
+  const { formatTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
   const isPageActive = ref(true)
@@ -1014,7 +1039,9 @@
   // after 5 minutes, when the analyze endpoint accepts a new request for it.
   const isAnalyzingWorkout = computed(() => {
     const { aiAnalysisStatus: status, updatedAt } = workout.value || {}
-    return analyzingWorkout.value || isAnalysisInProgress(status, updatedAt)
+    return (
+      analyzingWorkout.value || isAnalysisInProgress(status, updatedAt, quotaClock.value.getTime())
+    )
   })
   const unlinkingPlannedWorkout = ref(false)
   const promoting = ref(false)
@@ -1025,7 +1052,11 @@
 
   const isPromoteModalOpen = ref(false)
   const isShareModalOpen = ref(false)
+  const StreamChartModal = defineAsyncComponent(
+    () => import('~/components/charts/streams/StreamChartModal.vue')
+  )
   const isExtrasMetaModalOpen = ref(false)
+  const hasExtrasMetaModalOpened = useOpenedOnce(isExtrasMetaModalOpen)
   const isWorkoutSectionsModalOpen = ref(false)
   const isDuplicateUnlinkModalOpen = ref(false)
   const shareExpiryValue = ref('never')
@@ -1039,13 +1070,14 @@
   function toggleWorkoutComparison() {
     if (!workout.value?.id) return
 
-    comparisonStore.toggleWorkout({
+    const changed = comparisonStore.toggleWorkout({
       id: workout.value.id,
       title: workout.value.title || 'Workout',
       type: workout.value.type || null,
       date: workout.value.date || null,
       athleteName: userStore.profile?.name || userStore.user?.email || 'Athlete'
     })
+    if (!changed) return
 
     toast.add({
       title: comparisonStore.isSelected(workout.value.id)
@@ -1139,11 +1171,16 @@
   )
 
   const canPublishSummaryToIntervals = computed(() => {
-    return workout.value?.source === 'intervals' && isAnalyzed.value
+    return (
+      workout.value?.source === 'intervals' &&
+      isAnalyzed.value &&
+      !isAnalysisOutdated(workout.value)
+    )
   })
 
   // Metric modal state
   const isMetricModalOpen = ref(false)
+  const hasMetricModalOpened = useOpenedOnce(isMetricModalOpen)
   const activeMetric = ref<{
     key: string
     label?: string
@@ -1161,6 +1198,7 @@
 
   // Stream modal state
   const isStreamModalOpen = ref(false)
+  const hasStreamModalOpened = useOpenedOnce(isStreamModalOpen)
   const selectedStream = ref<{
     key: string
     label: string
@@ -1194,6 +1232,7 @@
   })
 
   const isEditModalOpen = ref(false)
+  const hasEditModalOpened = useOpenedOnce(isEditModalOpen)
   const isDeleteModalOpen = ref(false)
 
   const onDeleteRequested = () => {
@@ -1208,8 +1247,12 @@
   })
 
   const fitSessionSummary = computed(() => {
-    return extrasMetaData.value?.fitSession || null
+    return readFitSession(extrasMetaData.value)
   })
+
+  const hasTss = computed(
+    () => workout.value?.tss != null && formatStressScore(workout.value) !== null
+  )
 
   // Available metrics computed property
   const availableMetrics = computed(() => {
@@ -1235,7 +1278,7 @@
       })
 
     // Intensity & Load
-    if (workout.value.tss)
+    if (hasTss.value)
       metrics.push({
         key: 'tss',
         label: t.value('metrics_tss'),
@@ -1327,10 +1370,7 @@
         label: t.value('metrics_avg_cadence'),
         metricKey: 'Avg Cadence',
         value: formatCadenceWithUnit(
-          toCanonicalCadence(
-            workout.value.averageCadence,
-            isRunningCadenceFamily(workout.value.type)
-          ),
+          workoutCadence(workout.value, workout.value.averageCadence),
           workout.value.type
         )
       })
@@ -1408,7 +1448,7 @@
       })
 
     // Training status
-    if (workout.value.ctl)
+    if (workout.value.ctl != null)
       metrics.push({
         key: 'ctl',
         label: t.value('detail_ctl_fitness'),
@@ -1416,7 +1456,7 @@
         value: formatNumber(workout.value.ctl, 1),
         numericValue: workout.value.ctl
       })
-    if (workout.value.atl)
+    if (workout.value.atl != null)
       metrics.push({
         key: 'atl',
         label: t.value('detail_atl_fatigue'),
@@ -1424,7 +1464,7 @@
         value: formatNumber(workout.value.atl, 1),
         numericValue: workout.value.atl
       })
-    if (workout.value.ftp)
+    if (workout.value.ftp && hasFtpOfItsSport(workout.value))
       metrics.push({
         key: 'ftp',
         label: t.value('detail_ftp_at_time'),
@@ -1508,7 +1548,11 @@
           source: 'fit'
         })
 
-      if (sessionSummary.totalDistance !== null && sessionSummary.totalDistance !== undefined)
+      if (
+        !workout.value.distanceMeters &&
+        sessionSummary.totalDistance !== null &&
+        sessionSummary.totalDistance !== undefined
+      )
         metrics.push({
           key: 'fitTotalDistance',
           label: t.value('metrics_distance'),
@@ -1538,7 +1582,13 @@
           source: 'fit'
         })
 
-      if (sessionSummary.totalCalories !== null && sessionSummary.totalCalories !== undefined)
+      if (
+        !workout.value.calories &&
+        // Calories the athlete cleared stay empty
+        !workout.value.manuallyEditedFields?.includes('calories') &&
+        sessionSummary.totalCalories !== null &&
+        sessionSummary.totalCalories !== undefined
+      )
         metrics.push({
           key: 'fitTotalCalories',
           label: t.value('metrics_calories'),
@@ -1587,8 +1637,9 @@
         })
 
       if (
-        sessionSummary.trainingStressScore !== null &&
-        sessionSummary.trainingStressScore !== undefined
+        !hasTss.value &&
+        // A device writes 0 when it had nothing to work it out from
+        sessionSummary.trainingStressScore > 0
       )
         metrics.push({
           key: 'fitTss',
@@ -1690,7 +1741,10 @@
       intervals: hasIntervalSection(currentWorkout),
       advanced: shouldShowDetailedPacing(currentWorkout),
       map: shouldShowMap(currentWorkout),
-      pacing: shouldShowDetailedPacing(currentWorkout),
+      // Without a recording, the splits of the provider are all there is to analyze
+      pacing:
+        shouldShowDetailedPacing(currentWorkout) ||
+        (!currentWorkout?.streams && hasProviderSplits(currentWorkout)),
       timeline: executionMetric.value !== null,
       zones: hasZoneSection(currentWorkout),
       efficiency: hasEfficiencyMetrics(currentWorkout),
@@ -1805,7 +1859,7 @@
   const getBlocks = (metric: ChartMetric) =>
     getPlannedBlocks(workout.value?.plannedWorkout, metric, sportSettings.value)
 
-  const isPaceSport = computed(() => /run|walk|hike|swim/i.test(workout.value?.type ?? ''))
+  const isPaceSport = computed(() => isPaceSportType(workout.value?.type))
   const executionMetric = computed(() =>
     getExecutionMetric(
       workout.value?.streams?.time?.length ? workout.value.streams : null,
@@ -1822,7 +1876,7 @@
     if (metric === 'hr') return `${Math.round(value)} bpm`
     // Runs, walks and swims are read as pace, everything else as speed.
     if (!isPaceSport.value) return formatVelocity(value, units.value)
-    return value > 0 ? formatPace(1000 / value, units.value) : '–'
+    return value > 0 ? formatActivityPace(1000 / value, units.value, workout.value?.type) : '–'
   }
 
   // Shared by the execution table, the interval section and the advanced section.
@@ -1832,41 +1886,102 @@
       (intervalAnalysis.value?.intervals ?? []).filter(({ type }: any) => type === 'WORK').length
   )
 
-  async function fetchIntervalAnalysis() {
+  /** What the shown analysis was made from. */
+  let analyzedInputs = ''
+
+  function intervalInputs(current: any) {
+    return JSON.stringify([
+      ...['type', 'date', 'durationSec', 'ftp', 'maxHr', 'averageHr'].map((key) => current[key]),
+      ...['averageWatts', 'normalizedPower', 'decoupling', 'wPrime'].map((key) => current[key]),
+      current.streams?.updatedAt,
+      current.plannedWorkout?.structuredWorkout,
+      current.rawJson?.icu_intervals
+    ])
+  }
+
+  async function fetchIntervalAnalysis(request: number) {
     const id = workout.value?.id
-    intervalAnalysis.value = null
-    if (!id || !shouldShowDetailedPacing(workout.value)) return
+    if (!id || !shouldShowDetailedPacing(workout.value)) {
+      intervalAnalysis.value = null
+      return
+    }
+    const inputs = intervalInputs(workout.value)
     try {
-      const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`)
-      if (isPageActive.value && workout.value?.id === id) intervalAnalysis.value = result
+      const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`, {
+        query: { includeSeries: false }
+      })
+      if (!isPageActive.value || request !== latestRequest) return
+      intervalAnalysis.value = result
+      analyzedInputs = inputs
     } catch (e) {
       console.error('Error fetching interval analysis:', e)
+      // An older analysis would show the values from before a change. Without one, the sections
+      // load their own and tell when that fails.
+      if (request === latestRequest && inputs !== analyzedInputs) intervalAnalysis.value = null
     }
   }
 
-  // Fetch workout data
-  async function fetchWorkout() {
+  // Only the answer to the latest request may be shown
+  let latestRequest = 0
+  let loadedRouteId: unknown = null
+
+  /**
+   * Loads the workout. A workout that is already shown stays on the page meanwhile, with the note
+   * the athlete may be writing; `reload` starts over, for when its recording was replaced.
+   */
+  async function fetchWorkout({ reload = false, background = false } = {}) {
     if (!isPageActive.value) return
-    loading.value = true
+    const request = ++latestRequest
+    const isCurrent = () => isPageActive.value && request === latestRequest
+    const id = route.params.id
+    const isRefresh = !reload && loadedRouteId === id
+    if (!isRefresh) {
+      loading.value = true
+      intervalAnalysis.value = null
+    }
     error.value = null
     try {
-      const id = route.params.id
       const result = await $fetch<any, string & {}>(`/api/workouts/${id}`)
-      if (!isPageActive.value) return
+      if (!isCurrent()) return
       if (result?.streams) {
         result.streams = markRaw(result.streams)
       }
       workout.value = result
-      void fetchIntervalAnalysis()
+      loadedRouteId = id
+      void fetchIntervalAnalysis(request)
     } catch (e: any) {
-      if (!isPageActive.value) return
-      error.value = errorText(e) || t.value('error_failed_to_load')
+      if (!isCurrent()) return
       console.error('Error fetching workout:', e)
-    } finally {
-      if (isPageActive.value) {
-        loading.value = false
+      const message = errorText(e) || t.value('error_failed_to_load')
+      // Deleted elsewhere: what is shown no longer exists
+      const isGone = isRefresh && e?.statusCode === 404
+      if (isGone) {
+        workout.value = null
+        loadedRouteId = null
       }
+      if (!isRefresh || isGone) error.value = message
+      else if (!background) toast.add({ title: message, color: 'error' })
+    } finally {
+      if (isCurrent()) loading.value = false
     }
+  }
+
+  // Follows edits and deletions made elsewhere
+  useActivityRealtime(
+    () => (deleting.value ? undefined : fetchWorkout({ background: true })),
+    (event) => {
+      if (event.entityType === 'bulk') return true
+      if (event.entityType === 'planned_workout') {
+        return Boolean(event.entityId) && event.entityId === workout.value?.plannedWorkoutId
+      }
+      return event.entityType === 'workout' && event.entityId === route.params.id
+    }
+  )
+
+  function onNotesSaved(updatedAt: Date | string | null) {
+    workout.value.notesUpdatedAt = updatedAt
+    // The analysis may have been about the earlier note
+    if (isAnalyzed.value) void fetchWorkout()
   }
 
   async function saveLocalTags() {
@@ -1907,7 +2022,7 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Analyze workout function
   async function analyzeWorkout() {
@@ -1935,8 +2050,11 @@
         return
       }
 
-      // Update status
+      // From here on the status says whether the run is still expected
       workout.value.aiAnalysisStatus = result.status
+      workout.value.updatedAt = new Date().toISOString()
+      analyzingWorkout.value = false
+      if (result.jobId) startedRunIds.add(result.jobId)
       refreshRuns()
 
       // Show processing message
@@ -1974,10 +2092,14 @@
     if (!workout.value) return
 
     analyzingAdherence.value = true
+    const before = { startedAt: Date.now(), updatedAt: workout.value.planAdherence?.updatedAt }
     try {
-      await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}/analyze-adherence`, {
-        method: 'POST'
-      })
+      const result = await $fetch<any, string & {}>(
+        `/api/workouts/${workout.value.id}/analyze-adherence`,
+        { method: 'POST' }
+      )
+      adherenceBefore = before
+      if (result?.taskId) startedRunIds.add(result.taskId)
       refreshRuns()
 
       toast.add({
@@ -1992,7 +2114,7 @@
 
       if (e.data?.statusCode === 429 || e.status === 429) {
         await showQuotaPaywall({
-          operation: 'workout_analysis',
+          operation: 'analyze_plan_adherence',
           title: t.value('detail_quota_reached'),
           featureTitle: t.value('detail_adherence_analysis'),
           reason: 'quota_exceeded'
@@ -2014,7 +2136,8 @@
     unlinkingPlannedWorkout.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}/unlink`, {
-        method: 'POST'
+        method: 'POST',
+        body: { plannedWorkoutId: workout.value.plannedWorkoutId }
       })
 
       toast.add({
@@ -2033,6 +2156,8 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
+      // It is linked to another plan by now
+      if (e?.statusCode === 409) await fetchWorkout()
     } finally {
       unlinkingPlannedWorkout.value = false
     }
@@ -2068,13 +2193,69 @@
     }
   }
 
+  let adherenceBefore: { startedAt: number; updatedAt?: string } | null = null
+
+  // The message that a run has ended can get lost, so the stored state is looked up as well.
+  useIntervalFn(async () => {
+    if (document.hidden) return
+    const { id, aiAnalysisStatus, updatedAt } = workout.value ?? {}
+    const wasAnalyzing = isAnalysisInProgress(aiAnalysisStatus, updatedAt)
+    if (!id || (!wasAnalyzing && !analyzingAdherence.value)) return
+    if (
+      analyzingAdherence.value &&
+      adherenceBefore &&
+      Date.now() - adherenceBefore.startedAt >= STALE_PROCESSING_MS
+    ) {
+      analyzingAdherence.value = false
+    }
+    const latest = await $fetch<any, string & {}>(`/api/workouts/${id}?includeStreams=false`).catch(
+      () => null
+    )
+    if (!latest || !isPageActive.value || workout.value?.id !== id) return
+
+    const { planAdherence: adherence } = latest
+    const isAdherenceDone =
+      analyzingAdherence.value &&
+      adherenceBefore &&
+      adherence &&
+      adherence.updatedAt !== adherenceBefore.updatedAt &&
+      !isAnalysisInProgress(adherence.analysisStatus, adherence.updatedAt)
+    if (wasAnalyzing) {
+      workout.value.aiAnalysisStatus = latest.aiAnalysisStatus
+      workout.value.updatedAt = latest.updatedAt
+    }
+    const isAnalysisDone =
+      wasAnalyzing && !isAnalysisInProgress(latest.aiAnalysisStatus, latest.updatedAt)
+
+    if (isAdherenceDone) analyzingAdherence.value = false
+    if (isAdherenceDone || isAnalysisDone) await fetchWorkout()
+  }, 60_000)
+
+  const startedRunIds = new Set<string>()
+  const isRunOfThisWorkout = (run: TriggerRun) =>
+    startedRunIds.has(run.id) || Boolean(run.tags?.includes(`workout:${workout.value?.id}`))
+
+  /** The run ended without a new result, for example because the quota is used up. */
+  function showNoResult(run: TriggerRun) {
+    if (generationOutcome(run.output) !== 'failed') return
+    toast.add({
+      title: t.value('analyzing_failed_title'),
+      description:
+        run.output?.reason === 'QUOTA_EXCEEDED' ? t.value('analyze_all_quota_reached') : undefined,
+      color: 'warning',
+      icon: 'i-ph-warning-circle-bold'
+    })
+  }
+
   // Listen for completion
-  onTaskCompleted('analyze-workout', async () => {
-    if (!isPageActive.value) return
+  onTaskCompleted('analyze-workout', async (run) => {
+    if (!isPageActive.value || !isRunOfThisWorkout(run)) return
     try {
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingWorkout.value = false
+      if (run.resultUnknown) return
+      if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('analyzing_ready_title'),
         description: t.value('detail_analysis_generated'),
@@ -2089,12 +2270,14 @@
     }
   })
 
-  onTaskCompleted('analyze-plan-adherence', async () => {
-    if (!isPageActive.value) return
+  onTaskCompleted('analyze-plan-adherence', async (run) => {
+    if (!isPageActive.value || !isRunOfThisWorkout(run)) return
     try {
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingAdherence.value = false
+      if (run.resultUnknown) return
+      if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('detail_adherence_complete'),
         color: 'success',
@@ -2108,28 +2291,39 @@
     }
   })
 
-  onTaskFailed('analyze-workout', async (run) => {
-    if (!isPageActive.value) return
-    analyzingWorkout.value = false
-    await fetchWorkout()
-    toast.add({
-      title: t.value('analyzing_failed_title'),
-      description: run.error?.message || t.value('detail_ai_analysis_failed'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-workout',
+    async (run) => {
+      if (!isPageActive.value || !isRunOfThisWorkout(run)) return
+      analyzingWorkout.value = false
+      await fetchWorkout()
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('analyzing_failed_title'),
+        description: run.error?.message || t.value('detail_ai_analysis_failed'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('analyze-plan-adherence', async (run) => {
-    if (!isPageActive.value) return
-    analyzingAdherence.value = false
-    toast.add({
-      title: t.value('detail_adherence_failed'),
-      description: run.error?.message || t.value('detail_plan_adherence_failed'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-plan-adherence',
+    async (run) => {
+      if (!isPageActive.value || !isRunOfThisWorkout(run)) return
+      analyzingAdherence.value = false
+      await fetchWorkout()
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('detail_adherence_failed'),
+        description: run.error?.message || t.value('detail_plan_adherence_failed'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   function openDuplicateUnlinkConfirm(workoutId: string, workoutTitle?: string | null) {
     duplicateUnlinkTargetId.value = workoutId
@@ -2159,7 +2353,7 @@
       isDuplicateUnlinkModalOpen.value = false
       duplicateUnlinkTargetId.value = null
       duplicateUnlinkTargetName.value = ''
-      await fetchWorkout()
+      await fetchWorkout({ reload: true })
     } catch (e: any) {
       console.error('Failed to unlink duplicate workout:', e)
       toast.add({
@@ -2189,7 +2383,7 @@
       })
 
       // Refresh to reflect changes
-      await fetchWorkout()
+      await fetchWorkout({ reload: true })
       isPromoteModalOpen.value = false
     } catch (e: any) {
       console.error('Failed to promote workout:', e)
@@ -2219,7 +2413,8 @@
       })
 
       // Navigate back to activities/history
-      router.push('/activities')
+      // Awaited, so that the event about the deletion does not load the workout again
+      await router.push('/activities')
     } catch (e: any) {
       console.error('Failed to delete workout:', e)
       toast.add({
@@ -2234,16 +2429,16 @@
   }
 
   // Utility functions
-  function formatDatePrimary(date: string | Date) {
+  /** Weekday and date in the order of the interface language. */
+  function formatLongDate(date: string | Date) {
     if (!date) return ''
-    const d = new Date(date)
-    return formatLocalizedDate(d, { month: 'long', day: 'numeric', year: 'numeric' })
-  }
-
-  function formatDateWeekday(date: string | Date) {
-    if (!date) return ''
-    const d = new Date(date)
-    return formatLocalizedDate(d, { weekday: 'long' })
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   function navigateDate(direction: number) {
@@ -2254,9 +2449,11 @@
       navigateTo(`/workouts/${neighborId}`)
     } else {
       // Fallback: if no neighbor, go to activities for that date range
-      const baseDate = new Date(workout.value.date)
-      const targetDate = new Date(baseDate)
-      targetDate.setDate(baseDate.getDate() + direction)
+      // The day before or after the athlete's own day; UTC keeps the calculation free of clock changes
+      const targetDate = new Date(
+        new Date(workout.value.date).toLocaleDateString('en-CA', { timeZone: timezone.value })
+      )
+      targetDate.setUTCDate(targetDate.getUTCDate() + direction)
       navigateTo({
         path: '/activities',
         query: { date: targetDate.toISOString().split('T')[0] }
@@ -2320,6 +2517,14 @@
     return workout.streams.heartrate || workout.streams.watts || workout.streams.velocity
   }
 
+  function hasProviderSplits(workout: any) {
+    const splits = workout?.rawJson?.splits_metric || workout?.rawJson?.splits_standard
+    return (
+      Array.isArray(splits) &&
+      splits.some((split) => split?.distance > 0 && (split.moving_time || split.elapsed_time) > 0)
+    )
+  }
+
   function hasEfficiencyMetrics(workout: any) {
     if (!workout) return false
     return (
@@ -2341,7 +2546,7 @@
     const { distanceMeters, durationSec } = workout.value ?? {}
     if (!distanceMeters || !durationSec) return ''
     return isPaceSport.value
-      ? formatPace((durationSec / distanceMeters) * 1000, units.value)
+      ? formatActivityPace((durationSec / distanceMeters) * 1000, units.value, workout.value?.type)
       : formatVelocity(distanceMeters / durationSec, units.value)
   })
 
@@ -2364,7 +2569,7 @@
         value: distanceValue(w.distanceMeters),
         unit: distanceUnit.value
       },
-      getStressScore(w) > 0 && {
+      (getStressScore(w) > 0 || w.tss === 0) && {
         key: 'load',
         label: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : t.value('detail_tss_load'),
         value: formatNumber(getStressScore(w))
@@ -2410,7 +2615,7 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type)),
+        value: workoutCadence(w, w.averageCadence),
         unit: resolveCadenceUnit(w.type)
       },
       energy.kilojoules && {
@@ -2499,31 +2704,32 @@
     if (!w) return []
     const form = calculateForm(w)
     const load = Math.round(getStressScore(w))
+    const isTrimp = getStressScoreUnit(w) === 'TRIMP'
     return [
       {
         key: 'Fitness (CTL)',
         label: t.value('detail_fitness_ctl'),
         help: tt.value('fitness_ctl'),
-        metric: w.ctl ? Math.round(w.ctl) : 0,
-        value: w.ctl ? Math.round(w.ctl) : '-'
+        metric: w.ctl != null ? Math.round(w.ctl) : '-',
+        value: w.ctl != null ? Math.round(w.ctl) : '-'
       },
       {
         key: 'Fatigue (ATL)',
         label: t.value('detail_fatigue_atl'),
         help: tt.value('fatigue_atl'),
-        metric: w.atl ? Math.round(w.atl) : 0,
-        value: w.atl ? Math.round(w.atl) : '-'
+        metric: w.atl != null ? Math.round(w.atl) : '-',
+        value: w.atl != null ? Math.round(w.atl) : '-'
       },
       {
         key: 'Form (TSB)',
         label: t.value('detail_form_tsb'),
         help: tt.value('form_tsb'),
-        metric: form || 0,
+        metric: form ?? '-',
         value: form === null ? '-' : `${form > 0 ? '+' : ''}${form}`
       },
       {
-        key: 'TSS (Load)',
-        label: t.value('detail_load_tss'),
+        key: isTrimp ? 'TRIMP' : 'TSS (Load)',
+        label: isTrimp ? 'TRIMP' : t.value('detail_load_tss'),
         help: tt.value('tss_load'),
         metric: load,
         value: formatNumber(load)
@@ -2589,12 +2795,14 @@
     )
   })
 
-  const notesSummary = computed(() => {
-    const text = String(workout.value?.notes ?? '')
-      .replace(/[#*_>`]/g, '')
-      .trim()
-    return text.split('\n')[0] || t.value('notes_empty_title')
-  })
+  /** Notes that were being edited when the page reloaded its data stay in view. */
+  const hasUnsavedNotes = () =>
+    unsavedNotes.has(
+      unsavedNotesKey(userStore.user?.id, `/api/workouts/${workout.value?.id}/notes`)
+    )
+  const notesSummary = computed(
+    () => notesFirstLine(workout.value?.notes) || t.value('notes_empty_title')
+  )
 
   const versionsSummary = computed(() =>
     joinSummary(
@@ -2606,7 +2814,7 @@
   )
 
   function calculateForm(workout: any) {
-    if (!workout || workout.ctl === null || workout.atl === null) return null
+    if (workout?.ctl == null || workout.atl == null) return null
     return Math.round(workout.ctl - workout.atl)
   }
 
@@ -2688,8 +2896,11 @@
   )
 
   const plannedKilojoules = computed(() => {
-    const work = getPlannedKilojoules(getBlocks('power'))
-    if (work > 0) return work
+    const work = getPlannedKilojoules(
+      getBlocks('power'),
+      getPlannedSeconds(workout.value?.plannedWorkout)
+    )
+    if (work) return work
     const tss = workout.value?.plannedWorkout?.tss
     return tss ? Math.round(tss * 8.5) : null
   })

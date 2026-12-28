@@ -54,7 +54,7 @@
               size="xs"
               class="font-semibold text-xs"
             >
-              {{ getWorkoutSourceLabel(workout) }}
+              {{ getWorkoutSourceLabel(workout, t) }}
             </UBadge>
           </div>
         </div>
@@ -180,7 +180,7 @@
               </div>
 
               <div
-                v-if="workout.plannedWorkout.tss || workout.tss"
+                v-if="workout.plannedWorkout.tss || getEffectiveTss(workout) != null"
                 class="grid grid-cols-3 gap-4 items-center"
               >
                 <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
@@ -228,7 +228,7 @@
             <template #body>
               <div class="bg-muted rounded-xl p-5 border border-default mt-2">
                 <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
-                  {{ workout.description }}
+                  {{ workoutDescriptionText(workout.description, t) }}
                 </p>
               </div>
             </template>
@@ -363,10 +363,17 @@
 </template>
 
 <script setup lang="ts">
-  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { formatDuration } from '~/composables/useFormat'
+  import {
+    getEffectiveTss,
+    formatStressScore,
+    getStressScore,
+    getStressScoreUnit
+  } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { workoutDescriptionText } from '~/utils/stored-texts'
   import { readWorkoutEnergy } from '~~/shared/workout-energy'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -398,9 +405,11 @@
   const isUnlinking = ref(false)
   const showDeleteConfirm = ref(false)
   const showUnlinkConfirm = ref(false)
+  const unlinkPlanId = ref<string | null>()
   /** The workout a confirmation was opened for. */
   const confirmTargetId = ref<string | null>(null)
   const toast = useToast()
+  const { serverError } = useServerMessage()
 
   watch(
     () => props.workout?.id,
@@ -428,6 +437,7 @@
   function unlinkWorkout() {
     if (!props.workout?.id) return
     confirmTargetId.value = props.workout.id
+    unlinkPlanId.value = props.workout.plannedWorkoutId
     showUnlinkConfirm.value = true
   }
 
@@ -444,7 +454,8 @@
     isUnlinking.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${id}/unlink`, {
-        method: 'POST'
+        method: 'POST',
+        body: { plannedWorkoutId: unlinkPlanId.value }
       })
 
       toast.add({
@@ -456,13 +467,18 @@
       emit('updated', id)
       // The athlete may be looking at another workout by now
       if (props.workout?.id === id) closeModal()
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to unlink workout:', error)
       toast.add({
         title: t.value('quick_error'),
-        description: t.value('quick_unlink_failed'),
+        description: serverError(error) || t.value('quick_unlink_failed'),
         color: 'error'
       })
+      // It is linked to another plan by now, which this window does not show
+      if (error?.statusCode === 409) {
+        emit('updated', id)
+        if (props.workout?.id === id) closeModal()
+      }
     } finally {
       isUnlinking.value = false
       if (props.workout?.id === id) showUnlinkConfirm.value = false
@@ -507,20 +523,11 @@
     }
   }
 
-  function formatDuration(seconds: number): string {
-    const h = Math.floor(seconds / 3600)
-    const m = Math.floor((seconds % 3600) / 60)
-
-    if (h > 0) {
-      return `${h}h ${m}m`
-    }
-    return `${m}m`
-  }
-
   const stats = computed(() => {
     const workout = props.workout
     if (!workout) return []
     const { kilojoules } = readWorkoutEnergy(workout)
+    const load = getEffectiveTss(workout)
     return [
       {
         label: t.value('quick_duration'),
@@ -528,7 +535,7 @@
       },
       {
         label: getStressScoreUnit(workout),
-        value: getStressScore(workout) ? Math.round(getStressScore(workout)) : null
+        value: load != null ? Math.round(load) : null
       },
       {
         label: t.value('quick_distance'),
@@ -546,7 +553,7 @@
         unit: 'kJ'
       },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }
-    ].filter((stat) => stat.value)
+    ].filter((stat) => stat.value || (stat.label === 'TSS' && load === 0))
   })
 
   function getComplianceColor(

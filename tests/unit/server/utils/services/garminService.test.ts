@@ -12,6 +12,7 @@ import {
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
     integration: {
       findUnique: vi.fn(),
@@ -30,6 +31,13 @@ const { prismaMock } = vi.hoisted(() => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
+}))
+
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => null),
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 // CW-95: keep every real SDK export, but make `task()` hand back the raw run function so the
@@ -384,6 +392,62 @@ describe('GarminService.getActivityFileExternalIds', () => {
     ])
     expect(GarminService.getActivityFileExternalIds({})).toEqual([])
   })
+
+  it('picks primaryExternalId matching processActivities precedence (stripped summaryId before activityId)', () => {
+    expect(GarminService.getPrimaryActivityFileExternalId({ summaryId: '22047215050-file' })).toBe(
+      '22047215050'
+    )
+    expect(
+      GarminService.getPrimaryActivityFileExternalId({
+        activityId: 999,
+        summaryId: 'summary-1-file'
+      })
+    ).toBe('summary-1')
+    expect(GarminService.getPrimaryActivityFileExternalId({ activityId: 999 })).toBe('999')
+  })
+
+  it('stores body composition and metrics before a file failure reaches the worker', async () => {
+    prismaMock.integration.findMany.mockResolvedValueOnce([garminRow()])
+    const body = vi.spyOn(GarminService, 'processBodyComp').mockResolvedValue(undefined)
+    const metrics = vi.spyOn(GarminService, 'processUserMetrics').mockResolvedValue(undefined)
+    vi.spyOn(GarminService, 'processActivityFiles').mockRejectedValue(new Error('download failed'))
+    const payload = {
+      bodyComps: [{ weightInGrams: 70000 }],
+      userMetrics: [{ vo2Max: 50 }],
+      activityFiles: [{ activityId: 1 }]
+    }
+    await expect(GarminService.processUserSummaries('garmin-1', payload, null)).rejects.toThrow(
+      'download failed'
+    )
+    expect(body).toHaveBeenCalledWith('user-1', payload.bodyComps)
+    expect(metrics).toHaveBeenCalledWith('user-1', payload.userMetrics)
+  })
+
+  it('processes both activities and manuallyUpdatedActivities in the same push payload', async () => {
+    prismaMock.integration.findMany.mockResolvedValueOnce([garminRow()])
+    const processActivitiesSpy = vi
+      .spyOn(GarminService, 'processActivities')
+      .mockResolvedValue(undefined)
+
+    await GarminService.processUserSummaries(
+      'garmin-1',
+      {
+        activities: [{ userId: 'garmin-1', summaryId: 'a1' }],
+        manuallyUpdatedActivities: [{ userId: 'garmin-1', summaryId: 'm1' }]
+      },
+      null
+    )
+
+    expect(processActivitiesSpy).toHaveBeenCalledWith(
+      'user-1',
+      [
+        { userId: 'garmin-1', summaryId: 'a1' },
+        { userId: 'garmin-1', summaryId: 'm1' }
+      ],
+      expect.anything(),
+      null
+    )
+  })
 })
 
 describe('GarminService.resolveWellnessDate', () => {
@@ -615,7 +679,7 @@ describe('extractGarminActivityCadence (CW-97)', () => {
     })
   })
 
-  it('extracts running cadence from run cadence fields', () => {
+  it.each(['Run', 'TrailRun', 'VirtualRun'])('extracts the cadence of a %s in steps', (type) => {
     const record = {
       activityType: 'RUNNING',
       averageRunCadenceInStepsPerMinute: 172.4,
@@ -624,7 +688,7 @@ describe('extractGarminActivityCadence (CW-97)', () => {
       averageBikeCadenceInRoundsPerMinute: undefined
     }
 
-    expect(extractGarminActivityCadence(record, 'Run')).toEqual({
+    expect(extractGarminActivityCadence(record, type)).toEqual({
       average: 172.4,
       max: 188.1
     })
@@ -833,11 +897,17 @@ describe('GarminService.processBodyComp measurements', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     const { bodyMeasurementService } =
       await import('../../../../../server/utils/services/bodyMeasurementService')
+    vi.spyOn(wellnessRepository, 'getByDate').mockResolvedValue(null)
     vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({
       record: { id: 'wellness-1', date: new Date('2026-03-10'), weight: 70, bodyFat: 18 } as any,
       isNew: false,
       isChanged: true
     })
+    let last = 1773097200
+    const day = async () => ({ rawJson: { garminBodyComp: { weight: last } } })
+    prismaMock.$transaction.mockImplementation(async (run: any) =>
+      run({ $queryRaw: vi.fn(), wellness: { findUnique: day } })
+    )
     const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
 
     await GarminService.processBodyComp('user-1', [
@@ -847,12 +917,185 @@ describe('GarminService.processBodyComp measurements', () => {
     expect(record).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({ id: 'wellness-1', weight: 71, bodyFat: null }),
-      'garmin'
+      'garmin',
+      [],
+      expect.anything()
     )
+
+    // A later weigh-in was saved before this one reached Measurements
+    last += 3600
+    await GarminService.processBodyComp('user-1', [
+      { measurementTimeInSeconds: 1773097200, weightInGrams: 71000 }
+    ])
+    expect(record.mock.lastCall![1]).toMatchObject({ weight: null })
+  })
+})
+
+describe('GarminService.processBodyComp order', () => {
+  it('keeps the later weigh-in of a day when an earlier one arrives afterwards', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    const { bodyMeasurementService } =
+      await import('../../../../../server/utils/services/bodyMeasurementService')
+    let stored: any = null
+    prismaMock.$transaction.mockImplementation(async (run: any) =>
+      run({ $queryRaw: vi.fn(), wellness: { findUnique: async () => stored } })
+    )
+    vi.spyOn(wellnessRepository, 'getByDate').mockImplementation(async () => stored)
+    const upsert = vi
+      .spyOn(wellnessRepository, 'upsert')
+      .mockImplementation(async (_userId, date, data: any) => {
+        stored = { id: 'wellness-1', date, ...data }
+        return { record: stored, isNew: false, isChanged: true }
+      })
+    vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
+    upsert.mockClear()
+
+    const evening = { measurementTimeInSeconds: 1773165600, weightInGrams: 72000 }
+    const morning = { measurementTimeInSeconds: 1773126000, weightInGrams: 70000 }
+    await GarminService.processBodyComp('user-1', [evening])
+    await GarminService.processBodyComp('user-1', [morning])
+    expect(upsert).toHaveBeenCalledTimes(1)
+
+    // A value only the earlier one has is still news
+    await GarminService.processBodyComp('user-1', [{ ...morning, bodyFatInPercent: 19 }])
+    expect(upsert.mock.calls[1]![2]).toMatchObject({ weight: null, bodyFat: 19 })
   })
 })
 
 describe('GarminService.runIngestGarmin', () => {
+  const recovery = {
+    userId: 'user-1',
+    retryRanges: [
+      {
+        startTimestamp: 100,
+        endTimestamp: 200,
+        types: ['activities', 'dailies'] as ('activities' | 'dailies')[]
+      }
+    ]
+  }
+
+  async function mockRecovery() {
+    prismaMock.integration.findUnique.mockResolvedValue(
+      garminRow({ ingestWorkouts: true, settings: {} })
+    )
+    const api = await import('../../../../../server/utils/garmin')
+    vi.spyOn(api, 'refreshGarminIntegrationPermissions').mockImplementation(async (row) => row)
+    return {
+      activities: vi.spyOn(api, 'fetchGarminActivities').mockResolvedValue([]),
+      dailies: vi
+        .spyOn(api, 'fetchGarminDailies')
+        .mockRejectedValue(new Error('Garmin API error (403): denied'))
+    }
+  }
+
+  it.each(['pull', 'backfill'])('records a partial sync when Garmin refuses a %s', async (path) => {
+    const { dailies } = await mockRecovery()
+    if (path === 'backfill') {
+      dailies.mockRejectedValue(new Error('InvalidPullTokenException'))
+      const api = await import('../../../../../server/utils/garmin')
+      vi.spyOn(api, 'requestGarminBackfill').mockRejectedValue(
+        new Error('Garmin Backfill API error (403): denied')
+      )
+    }
+    await GarminService.runIngestGarmin(recovery)
+    expect(prismaMock.integration.update.mock.lastCall?.[0].data).toMatchObject({
+      syncStatus: 'SUCCESS',
+      lastSyncAt: expect.any(Date),
+      errorMessage: 'Garmin shared only some of the requested data.'
+    })
+  })
+
+  it.each([401, 403])(
+    'stops retries on authentication failure or total refusal (%i)',
+    async (status) => {
+      const { activities, dailies } = await mockRecovery()
+      if (status === 401)
+        dailies.mockRejectedValue(new Error('Garmin API error (401): unauthorized'))
+      else activities.mockRejectedValue(new Error('Garmin API error (403): denied'))
+      await expect(GarminService.runIngestGarmin(recovery)).rejects.toMatchObject({
+        name: 'AbortTaskRunError'
+      })
+      expect(prismaMock.integration.update.mock.lastCall?.[0].data.syncStatus).toBe('FAILED')
+    }
+  )
+
+  it.each([408, 429, 503])(
+    'retries only temporary failures (%i) and retains the partial sync note',
+    async (status) => {
+      const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
+      const { activities } = await mockRecovery()
+      activities.mockRejectedValueOnce(new Error(`Garmin API error (${status}): transient`))
+      const updateRetryPayload = vi.fn()
+      await expect(
+        executeRegisteredTask('ingest-garmin', recovery, { updateRetryPayload })
+      ).rejects.toThrow('transient')
+      const retry = updateRetryPayload.mock.calls[0]![0]
+      expect(retry.retryRanges[0].types).toEqual(['activities'])
+      await GarminService.runIngestGarmin(retry)
+      expect(prismaMock.integration.update.mock.lastCall?.[0].data.errorMessage).toBe(
+        'Garmin shared only some of the requested data.'
+      )
+    }
+  )
+
+  it('counts what the attempts before a retry have saved', async () => {
+    const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
+    const { activities, dailies } = await mockRecovery()
+    dailies.mockResolvedValue([{}, {}] as any)
+    const save = vi.spyOn(GarminService, 'processWellness').mockResolvedValue(undefined as any)
+    activities.mockRejectedValueOnce(new Error('Garmin API error (503): transient'))
+    const updateRetryPayload = vi.fn()
+    await expect(
+      executeRegisteredTask('ingest-garmin', recovery, { updateRetryPayload })
+    ).rejects.toThrow('transient')
+
+    const result = await GarminService.runIngestGarmin(updateRetryPayload.mock.calls[0]![0])
+    expect(result.counts).toMatchObject({ dailies: 2, activities: 0 })
+    expect(save).toHaveBeenCalledTimes(1)
+    save.mockRestore()
+  })
+
+  it('retries only the activity slice that neither pull nor backfill recovered', async () => {
+    const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
+    prismaMock.integration.findUnique.mockResolvedValue(
+      garminRow({ ingestWorkouts: true, settings: {} })
+    )
+    const api = await import('../../../../../server/utils/garmin')
+    vi.spyOn(api, 'refreshGarminIntegrationPermissions').mockImplementation(async (row) => row)
+    for (const key of [
+      'fetchGarminDailies',
+      'fetchGarminSleeps',
+      'fetchGarminHRV',
+      'fetchGarminBodyComps',
+      'fetchGarminUserMetrics'
+    ] as const) {
+      vi.spyOn(api, key).mockResolvedValue([])
+    }
+    const activities = vi
+      .spyOn(api, 'fetchGarminActivities')
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('InvalidPullTokenException'))
+      .mockResolvedValue([])
+    const backfill = vi
+      .spyOn(api, 'requestGarminBackfill')
+      .mockRejectedValue(new Error('unavailable'))
+    const updateRetryPayload = vi.fn()
+    const payload = { userId: 'user-1', startTimestamp: 100, endTimestamp: 100000 }
+    await expect(
+      executeRegisteredTask('ingest-garmin', payload, { updateRetryPayload })
+    ).rejects.toThrow('activities [86500, 100000]: unavailable')
+    expect(backfill).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'activities', 86500, 100000)
+    expect(prismaMock.integration.update.mock.lastCall?.[0].data.syncStatus).toBe('FAILED')
+    const retry = updateRetryPayload.mock.calls[0]![0]
+    expect(retry.retryRanges).toEqual([
+      { startTimestamp: 86500, endTimestamp: 100000, types: ['activities'] }
+    ])
+    await GarminService.runIngestGarmin(retry)
+    expect(activities).toHaveBeenCalledTimes(3)
+    expect(api.fetchGarminDailies).toHaveBeenCalledTimes(2)
+  })
+
   it('triggers backfill when direct REST pulls fail with InvalidPullTokenException', async () => {
     prismaMock.integration.findUnique.mockResolvedValue({
       id: 'int-123',
@@ -896,7 +1139,11 @@ describe('GarminService.runIngestGarmin', () => {
 
     expect(result.success).toBe(true)
     expect(result.backfillTriggered).toBe(true)
-    expect(startBackfillSpy).toHaveBeenCalledWith('user-123')
+    expect(startBackfillSpy).toHaveBeenCalledWith('user-123', {
+      startTimestamp: expect.any(Number),
+      endTimestamp: expect.any(Number),
+      types: ['dailies', 'sleeps', 'hrv', 'bodyComps', 'userMetrics', 'activities']
+    })
     expect(prismaMock.integration.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'int-123' },
@@ -974,6 +1221,7 @@ describe('GarminService activity push stream & file ingestion', () => {
     ;(prismaMock as any).workout = {
       findFirst: vi.fn().mockResolvedValue(null),
       findUnique: vi.fn().mockResolvedValue({ rawJson: null }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({}),
       update: vi.fn().mockResolvedValue({})
     } as any
     ;(prismaMock as any).fitFile = {
@@ -1032,6 +1280,92 @@ describe('GarminService activity push stream & file ingestion', () => {
       expect.objectContaining({ externalId: '23703759997', source: 'garmin' }),
       expect.objectContaining({ externalId: '23703759997', source: 'garmin' })
     )
+  })
+
+  it('does not retry parser failures with or without a summary, but retries a failed download', async () => {
+    const api = await import('../../../../../server/utils/garmin')
+    const fit = await import('../../../../../server/utils/fit')
+    const { workoutStreamRepository } =
+      await import('../../../../../server/utils/repositories/workoutStreamRepository')
+    ;(prismaMock as any).workout = {
+      findFirst: vi.fn(async ({ where }: any) =>
+        where.externalId.in[0] === '1' ? null : { id: 'w', externalId: '2' }
+      )
+    }
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn(async () => null), upsert: vi.fn() }
+    vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockResolvedValue(false)
+    const parse = vi.spyOn(fit, 'parseFitFile').mockRejectedValue(new Error('unreadable'))
+    const download = vi
+      .spyOn(api, 'fetchGarminActivityFileByCallbackUrl')
+      .mockResolvedValue(Buffer.from('bad'))
+    const files = [1, 2].map((activityId) => ({ activityId, callbackURL: 'url' + activityId }))
+    await expect(GarminService.processActivityFiles('u', files, {})).resolves.toBeUndefined()
+    expect(parse).toHaveBeenCalledTimes(2)
+    const timeout = new Error('timeout')
+    download.mockRejectedValueOnce(timeout)
+    await expect(GarminService.processActivityFiles('u', files, {})).rejects.toMatchObject({
+      errors: [timeout]
+    })
+  })
+
+  it('removes unreadable files from a delivery retried for another download', async () => {
+    prismaMock.integration.findMany.mockResolvedValue([garminRow()])
+    ;(prismaMock as any).workout = { findFirst: vi.fn(async () => null) }
+    const api = await import('../../../../../server/utils/garmin')
+    const fit = await import('../../../../../server/utils/fit')
+    vi.spyOn(fit, 'parseFitFile').mockRejectedValue(new Error('bad bytes'))
+    vi.spyOn(api, 'fetchGarminActivityFileByCallbackUrl')
+      .mockResolvedValueOnce(Buffer.from('bad'))
+      .mockRejectedValueOnce(new Error('timeout'))
+    const activityFiles = [1, 2].map((activityId) => ({
+      userId: 'garmin-1',
+      activityId,
+      callbackURL: 'url' + activityId
+    }))
+    const updateRetryPayload = vi.fn()
+    await expect(
+      GarminService.processWebhookEvent({ activityFiles }, { updateRetryPayload })
+    ).rejects.toThrow()
+    expect(updateRetryPayload).toHaveBeenCalledWith({ activityFiles: [activityFiles[1]] })
+  })
+
+  it('finishes the batch and skips completed files when retrying failed downloads', async () => {
+    const garmin = await import('../../../../../server/utils/garmin')
+    const { workoutStreamRepository } =
+      await import('../../../../../server/utils/repositories/workoutStreamRepository')
+    const completed = new Set<string>()
+    ;(prismaMock as any).workout = {
+      findFirst: vi.fn().mockImplementation(({ where }) => {
+        const id = where.externalId.in[0]
+        return id === '1' ? null : { id, externalId: id }
+      })
+    }
+    ;(prismaMock as any).fitFile = {
+      findUnique: vi
+        .fn()
+        .mockImplementation(({ where }) => (completed.has(where.workoutId) ? { id: 'fit' } : null))
+    }
+    vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockImplementation(async (id) =>
+      completed.has(id)
+    )
+    const download = vi
+      .spyOn(garmin, 'fetchGarminActivityFileByCallbackUrl')
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue(Buffer.from('fit'))
+    const save = vi
+      .spyOn(GarminService, 'ingestFitArtifactsForWorkout')
+      .mockImplementation(async (_, id) => {
+        completed.add(id)
+      })
+    const batch = [1, 2, 3].map((activityId) => ({ activityId, callbackURL: 'url' + activityId }))
+    await expect(GarminService.processActivityFiles('u', batch, {})).rejects.toMatchObject({
+      errors: [expect.any(Error), expect.any(Error)]
+    })
+    expect(completed).toEqual(new Set(['3']))
+    await GarminService.processActivityFiles('u', batch.slice(1), {})
+    expect(download).toHaveBeenCalledTimes(4)
+    expect(save).toHaveBeenCalledTimes(2)
   })
 
   it('marks file ingestion expired and requests backfill when activityFiles download token is invalid', async () => {
@@ -1641,8 +1975,11 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         findUnique: vi.fn(
           async () => row && { tss: null, trainingLoad: null, trimp: null, hrLoad: null, ...row }
         ),
-        update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
+        findUniqueOrThrow: vi.fn(async () => ({ ...row })),
+        update: vi.fn(async ({ data }: any) => Object.assign(row!, data)),
+        updateMany: vi.fn(async ({ data }: any) => Object.assign(row!, data))
       },
+      plannedWorkout: { updateMany: vi.fn() },
       fitFile: {
         findUnique: vi.fn(async () =>
           hasFile ? { id: 'file-1', fileData: Buffer.from('fit') } : null
@@ -1653,6 +1990,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       }
     })
 
+    prismaMock.$transaction.mockImplementation(async (run: any) => run(prismaMock))
     const garmin = await import('../../../../../server/utils/garmin')
     vi.spyOn(garmin, 'fetchGarminActivityFileByCallbackUrl').mockResolvedValue(Buffer.from('fit'))
     const fitModule = await import('../../../../../server/utils/fit')
@@ -1796,10 +2134,14 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
 
     it('undoes a merge from before the summary only once', async () => {
       await steps.fit()
-      Object.assign(row!, { isDuplicate: true, duplicateOf: 'other' })
+      Object.assign(row!, { isDuplicate: true, duplicateOf: 'other', plannedWorkoutId: 'plan-1' })
       Object.assign(summary, { parentSummaryId: 900 })
       await steps.summary()
       expect(row).toMatchObject({ isDuplicate: false, duplicateOf: null })
+      expect((prismaMock as any).plannedWorkout.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: expect.objectContaining({ id: 'plan-1' }),
+        data: { completed: true, completionStatus: 'COMPLETED' }
+      })
 
       Object.assign(row!, { isDuplicate: true, duplicateOf: 'other' })
       await steps.summary()
@@ -1880,7 +2222,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         date: at(min),
         rawJson: { parentSummaryId: 900 }
       })
-      const update = vi.fn()
+      const update = vi.fn(async ({ where, data }: any) => ({ ...where, ...data }))
       Object.assign((prismaMock as any).workout, {
         findMany: vi.fn(async () => [
           part('swim', -12),
@@ -1965,4 +2307,41 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     expect(Object.keys(row!)).not.toEqual(expect.arrayContaining(['averageWatts']))
     expect(row).not.toHaveProperty('normalizedPower')
   })
+})
+
+it('accepts a corrected Garmin night with zero REM', async () => {
+  const { wellnessRepository } =
+    await import('../../../../../server/utils/repositories/wellnessRepository')
+  const write = vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({} as any)
+  await GarminService.processSleep('u', [
+    { calendarDate: '2026-03-29', durationInSeconds: 28800, remSleepInSeconds: 0 }
+  ])
+  expect(write.mock.calls.at(-1)?.[3].sleepRemSecs).toBe(0)
+  write.mockRestore()
+})
+
+it('converts the entire Garmin stress scale before wellness normalization', async () => {
+  const { wellnessRepository } =
+    await import('../../../../../server/utils/repositories/wellnessRepository')
+  const write = vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({} as any)
+  try {
+    await GarminService.processWellness(
+      'u',
+      [0, 10, 11, 55, 100, -1, null].map((averageStressLevel) => ({
+        calendarDate: '2026-03-29',
+        averageStressLevel
+      }))
+    )
+    expect(write.mock.calls.slice(-7).map((call) => call[3].stress)).toEqual([
+      0,
+      1,
+      1,
+      6,
+      10,
+      null,
+      null
+    ])
+  } finally {
+    write.mockRestore()
+  }
 })

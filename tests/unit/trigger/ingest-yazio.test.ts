@@ -4,6 +4,7 @@ import { ingestYazioTask } from '../../../trigger/ingest-yazio'
 
 const mocks = vi.hoisted(() => ({
   getByDate: vi.fn(),
+  reconcile: vi.fn(),
   save: vi.fn(async (..._args: unknown[]) => ({ id: 'n1' })),
   status: vi.fn(async (_id: string, _data: Record<string, unknown>) => true),
   product: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     integration: { findUnique: vi.fn(async () => ({ id: 'int-1', settings: {} })) },
     yazioProductCache: { findUnique: vi.fn(async () => null), upsert: vi.fn() }
   }
@@ -33,6 +35,9 @@ vi.mock('../../../server/utils/integration-settings', () => ({
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
   nutritionRepository: { getByDate: mocks.getByDate, saveWithVersionCheck: mocks.save }
+}))
+vi.mock('../../../server/utils/services/nutritionPlanService', () => ({
+  nutritionPlanService: { reconcileAfterChange: mocks.reconcile }
 }))
 vi.mock('../../../server/utils/yazio', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/yazio')>()),
@@ -73,6 +78,7 @@ describe('ingest-yazio empty days', () => {
     const data = mocks.save.mock.calls[0]![3] as any
     expect(data.lunch).toEqual([manual])
     expect(data.calories).toBe(80)
+    expect(mocks.reconcile).toHaveBeenCalledWith('user-1', expect.any(Date), 'UTC')
   })
 
   it('skips the day when no Yazio items are stored', async () => {
@@ -158,7 +164,22 @@ describe('ingest-yazio empty days', () => {
           product_name: 'Unknown Product',
           unresolved_product: true
         }
-      ]
+      ],
+      rawJson: {
+        summary: { water_intake: 0, meals: {} },
+        items: {
+          products: [
+            {
+              id: 'y1',
+              product_id: 'p1',
+              daytime: 'lunch',
+              amount: 1,
+              product_name: 'Unknown Product',
+              unresolved_product: true
+            }
+          ]
+        }
+      }
     })
     mocks.items.mockResolvedValue({
       products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }]
@@ -168,9 +189,25 @@ describe('ingest-yazio empty days', () => {
     await run()
     expect(mocks.save).not.toHaveBeenCalled()
 
-    mocks.product.mockResolvedValue({ name: 'Rice', nutrients: { 'energy.energy': 320 } })
+    // Other changes of the day do not wait for the lookup
+    mocks.summary.mockResolvedValue({ water_intake: 750, meals: {} })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }],
+      simple_products: [
+        { id: 's1', name: 'Stew', daytime: 'dinner', nutrients: { 'energy.energy': 600 } }
+      ]
+    })
     await run()
     expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save.mock.calls[0]![3]).toMatchObject({
+      waterMl: 750,
+      lunch: [{ unresolved_product: true }],
+      dinner: [{ name: 'Stew' }]
+    })
+
+    mocks.product.mockResolvedValue({ name: 'Rice', nutrients: { 'energy.energy': 320 } })
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(2)
   })
 
   it("takes Yazio's day figures when a new product cannot be looked up", async () => {
@@ -187,5 +224,47 @@ describe('ingest-yazio empty days', () => {
     await run()
 
     expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 400, carbs: 45 })
+  })
+
+  it('applies edits and deletions on older days within the sync range', async () => {
+    vi.setSystemTime(new Date('2026-07-25T12:00:00Z'))
+    mocks.getByDate.mockResolvedValue({
+      date: new Date('2026-07-21T00:00:00Z'),
+      breakfast: [{ id: 'y1', source: 'yazio', product_name: 'Oats', calories: 300 }]
+    })
+
+    // All items deleted on an older day (4 days ago)
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect((mocks.save.mock.calls[0]![3] as any).breakfast).toBeNull()
+
+    // Edited meal on an older day where breakfast already had product_name
+    mocks.save.mockClear()
+    mocks.summary.mockResolvedValue({ water_intake: 500, meals: {} })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y2', product_id: 'p2', daytime: 'breakfast', amount: 1 }],
+      simple_products: [],
+      recipe_portions: []
+    })
+    mocks.product.mockResolvedValue({ name: 'Eggs', nutrients: { 'energy.energy': 210 } })
+
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 210, waterMl: 500 })
+  })
+
+  it('includes today when startDate has a clock time and endDate is UTC midnight', async () => {
+    mocks.getByDate.mockResolvedValue(null)
+    await (ingestYazioTask as any).run({
+      userId: 'user-1',
+      startDate: '2026-07-19T14:35:00.000Z',
+      endDate: '2026-07-21T00:00:00.000Z'
+    })
+
+    expect(mocks.summary.mock.calls.map((c) => c[1])).toEqual([
+      '2026-07-19',
+      '2026-07-20',
+      '2026-07-21'
+    ])
   })
 })

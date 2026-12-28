@@ -9,7 +9,9 @@ import { chatTurnService } from '../../utils/services/chatTurnService'
 import {
   extractApprovalIdFromToolMessage,
   findExistingApprovalResponseMessage,
+  isDeclinedResponse,
   findTurnForApprovalResponseMessage,
+  isUnansweredApprovalResponse,
   resolveApprovalOriginLineageId,
   buildCanonicalApprovalResponse
 } from '../../utils/chat/approval-continuation'
@@ -74,25 +76,23 @@ export default defineEventHandler(async (event) => {
     lastMessage?.role === 'tool' &&
     messageParts.some((part: any) => part?.type === 'tool-approval-response')
 
-  // The request that prepared an action already used an allowance. Approving it is checked again
-  // when the turn runs.
-  const isApproval =
-    isLastToolApprovalResponse &&
-    messageParts.every(
-      (part: any) => part?.type !== 'tool-approval-response' || part.approved !== false
-    )
   // A repeated send of a message that is already being answered costs nothing.
-  const isAccepted =
-    typeof lastMessage?.id === 'string' &&
-    !!(await chatTurnService.findLatestTurnForMessage(lastMessage.id))
-  if (!isApproval && !isAccepted) {
+  const existingLastMessageTurn =
+    typeof lastMessage?.id === 'string'
+      ? await chatTurnService.findLatestTurnForMessage(lastMessage.id)
+      : null
+  const isAccepted = Boolean(existingLastMessageTurn)
+  // The request that prepared an action already used an allowance. The answer to it is always
+  // stored, and the quota is checked again when the turn runs.
+  if (!isLastToolApprovalResponse && !isAccepted) {
     try {
       await checkQuota(userId, 'chat')
     } catch (error: any) {
       if (error.statusCode === 429) {
         throw createError({
           statusCode: 429,
-          message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.'
+          message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.',
+          data: error.data
         })
       }
       throw error
@@ -158,6 +158,15 @@ export default defineEventHandler(async (event) => {
   const approvalIdForContinuation = isLastToolApprovalResponse
     ? extractApprovalIdFromToolMessage(lastMessage)
     : null
+  const buildApprovalResponse = (approvalId: string) => {
+    const approvalPart = messageParts.find((part: any) => part?.type === 'tool-approval-response')
+    return buildCanonicalApprovalResponse({
+      roomId,
+      approvalId,
+      approved: approvalPart?.approved !== false,
+      reason: typeof approvalPart?.reason === 'string' ? approvalPart.reason : null
+    })
+  }
   let persistedMessage = existingMessage
 
   if (approvalIdForContinuation) {
@@ -166,48 +175,72 @@ export default defineEventHandler(async (event) => {
       approvalIdForContinuation
     )
 
-    if (existingApprovalResponse && existingApprovalResponse.id !== incomingMessageId) {
+    if (existingApprovalResponse) {
       const existingTurn = await findTurnForApprovalResponseMessage(existingApprovalResponse)
-      const stream = createUIMessageStream({
-        execute: ({ writer }) => {
-          if (existingTurn) {
-            writer.write({
-              type: 'data-chat-turn',
-              data: {
-                turnId: existingTurn.id,
-                status: existingTurn.status
-              },
-              transient: true
-            } as any)
+      const isAnswered =
+        Boolean(existingTurn) ||
+        !isUnansweredApprovalResponse(existingApprovalResponse, approvalIdForContinuation)
+      // The same message sent again carries on below with the turn it already has.
+      if (isAnswered && existingApprovalResponse.id !== incomingMessageId) {
+        const stream = createUIMessageStream({
+          execute: ({ writer }) => {
+            if (existingTurn) {
+              writer.write({
+                type: 'data-chat-turn',
+                data: {
+                  turnId: existingTurn.id,
+                  status: existingTurn.status
+                },
+                transient: true
+              } as any)
+            }
           }
-        }
-      })
+        })
 
-      return createUIMessageStreamResponse({ stream })
+        return createUIMessageStreamResponse({ stream })
+      }
+
+      // Nothing was done with the saved answer yet, so this newer one takes its place, also
+      // when it comes with the same message ID.
+      // A saved denial is never replaced: it is carried out now.
+      if (!isAnswered) {
+        let metadata = (existingApprovalResponse.metadata as Record<string, any> | null) || {}
+        if (!isDeclinedResponse(metadata, approvalIdForContinuation)) {
+          const response = await buildApprovalResponse(approvalIdForContinuation)
+          metadata = { ...metadata, toolResponse: [response] }
+          await prisma.chatMessage.updateMany({
+            where: {
+              id: existingApprovalResponse.id,
+              turnId: null,
+              // A denial saved in the meantime stays.
+              ...(response.approved
+                ? { metadata: { path: ['toolResponse', '0', 'approved'], equals: true } }
+                : {})
+            },
+            data: { metadata }
+          })
+        }
+        persistedMessage = {
+          id: existingApprovalResponse.id,
+          roomId,
+          senderId: 'system_tool',
+          metadata
+        }
+      }
     }
   }
 
-  if (shouldPersistIncomingMessage && !existingMessage) {
+  if (shouldPersistIncomingMessage && !persistedMessage) {
     const metadata: any = {}
     if (lastMessage.role === 'tool') {
-      const approvalId = extractApprovalIdFromToolMessage(lastMessage)
-      const approvalPart = messageParts.find((part: any) => part?.type === 'tool-approval-response')
-
-      if (!approvalId) {
+      if (!approvalIdForContinuation) {
         throw createError({
           statusCode: 400,
           message: 'Tool approval response is missing an approval identifier.'
         })
       }
 
-      metadata.toolResponse = [
-        await buildCanonicalApprovalResponse({
-          roomId,
-          approvalId,
-          approved: approvalPart?.approved !== false,
-          reason: typeof approvalPart?.reason === 'string' ? approvalPart.reason : null
-        })
-      ]
+      metadata.toolResponse = [await buildApprovalResponse(approvalIdForContinuation)]
     }
 
     persistedMessage = await chatService.saveUserMessage({
@@ -232,7 +265,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Could not identify the triggering message.' })
   }
 
-  let turn = await chatTurnService.findLatestTurnForMessage(triggerMessageId)
+  let turn =
+    triggerMessageId === lastMessage?.id
+      ? existingLastMessageTurn
+      : await chatTurnService.findLatestTurnForMessage(triggerMessageId)
 
   if (!turn) {
     const approvalLineageId = isToolContinuationTurn
@@ -245,8 +281,10 @@ export default defineEventHandler(async (event) => {
       userMessageId: triggerMessageId,
       ...(approvalIdForContinuation ? { approvalId: approvalIdForContinuation } : {}),
       ...(approvalLineageId ? { lineageId: approvalLineageId } : {}),
+      ...(persistedMessage
+        ? { messageMetadata: (persistedMessage.metadata as Record<string, any> | null) || {} }
+        : {}),
       request: {
-        messages: await chatTurnService.buildStableRequestMessages(roomId, triggerMessageId, 25),
         files: attachedFiles,
         replyMessage,
         lastMessageId: triggerMessageId,
@@ -261,22 +299,6 @@ export default defineEventHandler(async (event) => {
     turn = messageTurn
 
     if (created) {
-      await prisma.chatMessage
-        .updateMany({
-          where: {
-            id: triggerMessageId
-          },
-          data: {
-            turnId: turn.id,
-            metadata: {
-              ...(((persistedMessage?.metadata as any) || {}) ?? {}),
-              turnId: turn.id,
-              turnStatus: turn.status
-            } as any
-          }
-        })
-        .catch(() => null)
-
       await chatTurnService.enqueueTurn(turn.id, userId)
     } else if (approvalIdForContinuation && turn.userMessageId !== triggerMessageId) {
       // The same approval was sent twice at once. Only the message that started the turn counts.

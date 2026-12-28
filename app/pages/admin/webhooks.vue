@@ -18,7 +18,11 @@
     watch: [page]
   })
 
-  const { data: stats, pending: statsPending } = await useFetch('/api/admin/webhook-stats')
+  const {
+    data: stats,
+    pending: statsPending,
+    refresh: refreshStats
+  } = await useFetch('/api/admin/webhook-stats')
 
   const columns = [
     {
@@ -103,7 +107,7 @@
             @click="
               () => {
                 refresh()
-                refreshNuxtData('/api/admin/webhook-stats')
+                refreshStats()
               }
             "
           />

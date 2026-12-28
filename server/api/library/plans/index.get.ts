@@ -24,6 +24,8 @@ export default defineEventHandler(async (event) => {
   // 1. Determine base owner IDs for templates
   const ownerIds = getReadableLibraryOwnerIds(context, scope)
 
+  const editableOwnerIds = getReadableLibraryOwnerIds(context, 'all')
+
   // 2. Fetch user's teams to include team-shared plans if needed
   const userTeams = await prisma.teamMember.findMany({
     where: { userId, status: 'ACTIVE' },
@@ -36,6 +38,11 @@ export default defineEventHandler(async (event) => {
     isTemplate: true
   }
 
+  const publicPlan = {
+    visibility: 'PUBLIC',
+    accessState: { in: ['FREE', 'RESTRICTED'] },
+    user: { deactivatedAt: null }
+  }
   if (type === 'favorites') {
     // Favorite membership never grants read access: intersect the session
     // user's favorites with the currently readable templates (own scope,
@@ -45,7 +52,7 @@ export default defineEventHandler(async (event) => {
       {
         OR: [
           { userId: { in: ownerIds } },
-          { visibility: 'PUBLIC' },
+          publicPlan,
           { visibility: 'TEAM', teamId: { in: teamIds } }
         ]
       }
@@ -56,13 +63,29 @@ export default defineEventHandler(async (event) => {
       { userId: { in: ownerIds } } // Coaches still see their own templates
     ]
   } else if (type === 'public') {
-    where.visibility = 'PUBLIC'
+    Object.assign(where, publicPlan)
   } else {
     // Default: filtered by ownerIds (my/coach templates)
     where.userId = { in: ownerIds }
     // A query can't carry null, so plans outside every folder have a word of their own.
-    if (folderId) {
-      where.folderId = folderId === 'unfiled' ? null : folderId
+    if (folderId === 'unfiled') {
+      where.folderId = null
+    } else if (folderId) {
+      // A folder lists what its count includes: the plans of its subfolders too.
+      const folders = await prisma.trainingPlanFolder.findMany({
+        where: { userId: { in: ownerIds } },
+        select: { id: true, parentId: true }
+      })
+      const folderIds = [folderId]
+      for (const id of folderIds) {
+        folderIds.push(
+          ...folders
+            // Folders moved into each other must not be followed forever
+            .filter((f) => f.parentId === id && !folderIds.includes(f.id))
+            .map((f) => f.id)
+        )
+      }
+      where.folderId = { in: folderIds }
     }
   }
 
@@ -98,7 +121,7 @@ export default defineEventHandler(async (event) => {
     isFavorite: template.favorites.length > 0,
     ownerUserId: template.userId,
     ownerScope: getLibraryOwnerScope(context, template.userId),
-    isEditable: template.userId === userId
+    isEditable: editableOwnerIds.includes(template.userId)
   }))
 
   if (scope === 'all' && !type && !folderId) {

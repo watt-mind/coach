@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
+import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import { nutritionSettingsRepository } from '../../../../../server/utils/repositories/nutritionSettingsRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -32,7 +33,9 @@ vi.mock('../../../../../server/utils/date', () => ({
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { update: vi.fn() } }
+  prisma: {
+    $transaction: (run: any) => run({ user: { update: vi.fn() }, $queryRaw: vi.fn() })
+  }
 }))
 
 const VALID = { currentCarbMax: 60, ultimateCarbGoal: 90 }
@@ -76,6 +79,33 @@ describe('POST /api/profile/nutrition relational validation', () => {
 
     expect(nutritionSettingsRepository.upsert).toHaveBeenCalled()
     expect(response).toEqual({ settings: { id: 'settings-1' } })
+  })
+
+  it('rejects a meal schedule without a meal', async () => {
+    const err = await postExpectingError({ ...VALID, mealPattern: [] })
+
+    expect(err.data[0].path).toEqual(['mealPattern'])
+    expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('says when the settings are saved but the plans were not recalculated', async () => {
+    // The mocked service has no range calculation, so it throws.
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValueOnce(true)
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+
+    expect(await post(VALID)).toEqual({
+      settings: { id: 'settings-1' },
+      recalculationFailed: true
+    })
+  })
+
+  it('recalculates again without writing any setting', async () => {
+    const stored = { currentCarbMax: 80, ultimateCarbGoal: 100 }
+    vi.mocked(nutritionSettingsRepository.getByUserId).mockResolvedValue(stored as any)
+
+    expect(await post({ recalculateOnly: true, ...VALID })).toEqual({ settings: stored })
+    expect(isNutritionTrackingEnabled).toHaveBeenCalled()
+    expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
   })
 
   it('rejects duplicate meal-slot names', async () => {
@@ -141,10 +171,51 @@ describe('POST /api/profile/nutrition relational validation', () => {
     expect(nutritionSettingsRepository.upsert).toHaveBeenCalled()
   })
 
+  it('refuses an empty meal list unless it was stored empty', async () => {
+    const getStored = vi.mocked(nutritionSettingsRepository.getByUserId)
+    const payload = { ...VALID, mealPattern: [] }
+    getStored.mockResolvedValueOnce({ mealPattern: [{ name: 'Lunch', time: '12:00' }] } as any)
+    expect((await postExpectingError(payload)).message).toMatch(/At least one meal/)
+
+    getStored.mockResolvedValueOnce({ mealPattern: [] } as any)
+    await expect(post(payload)).resolves.toBeDefined()
+  })
+
   it('surfaces a readable message the settings form can show', async () => {
     // NutritionSettings.vue renders err.data.message, so the reason has to be prose.
     const err = await postExpectingError({ ...VALID, fuelState3Max: 1 })
 
     expect(err.message).toMatch(/Hard day carb maximum/)
+  })
+
+  it('checks a first save against the defaults the record gets', async () => {
+    // Below the usual easy-day minimum of 2.5 g/kg
+    const err = await postExpectingError({ ...VALID, fuelState1Max: 2.2 })
+
+    expect(err.statusCode).toBe(400)
+    expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('takes a request with only what was changed', async () => {
+    vi.mocked(nutritionSettingsRepository.getByUserId).mockResolvedValue({
+      baseCaloriesMode: 'MANUAL_NON_EXERCISE',
+      nonExerciseBaseCalories: 2000
+    } as any)
+
+    await post({ baseCaloriesMode: 'MANUAL_NON_EXERCISE' })
+    await post({ quickAddVolumes: [300, 500, 750] })
+
+    expect(nutritionSettingsRepository.upsert).toHaveBeenCalledTimes(2)
+    const [, data] = vi.mocked(nutritionSettingsRepository.upsert).mock.calls[1]!
+    expect(data.foodAllergies).toBeUndefined()
+    expect(data.currentCarbMax).toBeUndefined()
+  })
+
+  it('refuses a new sweat rate of zero, but not one that is stored', async () => {
+    const err = await postExpectingError({ sweatRate: 0 })
+    expect(err.message).toBe('Sweat rate must be above 0 L/h.')
+
+    vi.mocked(nutritionSettingsRepository.getByUserId).mockResolvedValue({ sweatRate: 0 } as any)
+    await expect(post({ sweatRate: 0 })).resolves.toBeDefined()
   })
 })

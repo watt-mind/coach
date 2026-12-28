@@ -55,6 +55,9 @@ export default defineEventHandler(async (event) => {
     where: { id: userId },
     data: {
       currentFitnessScore: null,
+      hrPowerAlignmentScore: null,
+      hrPowerAlignmentExplanation: null,
+      hrPowerAlignmentExplanationJson: Prisma.DbNull,
       recoveryCapacityScore: null,
       nutritionComplianceScore: null,
       trainingConsistencyScore: null,

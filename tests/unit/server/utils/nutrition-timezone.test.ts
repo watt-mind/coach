@@ -64,6 +64,7 @@ vi.mock('../../../../server/utils/training-metrics', () => ({
 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
+    preloadMetabolicStateWindow: vi.fn(),
     getMetabolicStateForDate: vi.fn(),
     getDailyTimeline: vi.fn()
   }
@@ -202,8 +203,13 @@ describe('Nutrition Timezone Handling', () => {
     vi.mocked(metabolicService.getDailyTimeline).mockResolvedValue({
       points: [
         { time: '08:00', level: 4 },
-        { time: '12:00', level: 2, eventType: 'workout', event: 'Workout A' },
-        { time: '15:00', level: 8, eventType: 'workout', event: 'Workout B' }
+        { time: '12:00', level: 2, eventType: 'workout', event: 'Ride' },
+        { time: '15:00', level: 32, eventType: 'workout', event: 'Ride' }
+      ],
+      // Two sessions with the same name are two workouts
+      dayWorkouts: [
+        { id: 'w-a', title: 'Ride', durationSec: 3600 },
+        { id: 'w-b', title: 'Ride', durationSec: 1800 }
       ],
       dayNutrition: {
         calories: 1401,
@@ -238,6 +244,8 @@ describe('Nutrition Timezone Handling', () => {
     expect(result.fuel_tank.breakdown.baseline).toBe(3)
     expect(result.fuel_tank.breakdown.replenished).toBe(19)
     expect(result.workouts_on_day).toBe(2)
+    // 32% is critical for the classifier, although it is above 30
+    expect(result.energy_timeline.critical_drop_periods).toBe('08:00 - 15:00')
     expect(result.nutrition_summary.calories.logged).toBe(1401)
   })
 })

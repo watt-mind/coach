@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { buildWidgetConfig } from '~/utils/analytics-builder'
 
   const { serverError } = useServerMessage()
 
@@ -71,6 +72,12 @@
     return fields.map((field: any) => ({ ...field, label: fieldText(field) }))
   })
 
+  /** A chart with an unknown field cannot be drawn, here or on a dashboard. */
+  const hasValidMetrics = computed(() => {
+    const keys = new Set(availableFields.value.map((field: any) => field.key))
+    return state.value.metrics.every((metric) => keys.has(metric.field) && metric.aggregation)
+  })
+
   function addMetric() {
     if (availableFields.value.length === 0) {
       toast.add({ title: t.value('builder_toast_no_fields'), color: 'warning' })
@@ -87,16 +94,11 @@
     state.value.metrics.splice(index, 1)
   }
 
+  /** The config of the chart being edited, as it was saved. */
+  const savedConfig = shallowRef<Record<string, any> | null>(null)
+
   // Live preview config
-  const previewConfig = computed(() => {
-    return {
-      ...state.value,
-      timeRange: {
-        type: state.value.timeRange.value === 'ytd' ? 'ytd' : 'rolling',
-        value: state.value.timeRange.value
-      }
-    }
-  })
+  const previewConfig = computed(() => buildWidgetConfig(savedConfig.value, state.value))
 
   const saving = ref(false)
 
@@ -148,6 +150,7 @@
     (widget) => {
       if (!widget) return
       const config = (widget as any).config || {}
+      savedConfig.value = config
       state.value = {
         name: (widget as any).name || '',
         source: config.source || 'workouts',
@@ -176,12 +179,16 @@
   }
 
   async function saveChart() {
-    if (!state.value.name) {
+    if (!state.value.name.trim()) {
       toast.add({ title: t.value('builder_toast_name_required'), color: 'error' })
       return
     }
     if (state.value.metrics.length === 0) {
       toast.add({ title: t.value('builder_toast_metric_required'), color: 'error' })
+      return
+    }
+    if (!hasValidMetrics.value) {
+      toast.add({ title: t.value('builder_toast_field_required'), color: 'error' })
       return
     }
 
@@ -191,7 +198,7 @@
         method: 'POST',
         body: {
           id: widgetId.value || undefined,
-          name: state.value.name,
+          name: state.value.name.trim(),
           config: previewConfig.value
         }
       })
@@ -364,8 +371,7 @@
                       v-model="metric.field"
                       :items="availableFields"
                       class="w-full"
-                      label-attribute="label"
-                      value-attribute="key"
+                      value-key="key"
                     />
                   </UFormField>
 
@@ -418,6 +424,14 @@
                 </div>
                 <p class="text-sm font-semibold text-muted">
                   {{ t('builder_preview_empty') }}
+                </p>
+              </div>
+              <div
+                v-else-if="!hasValidMetrics"
+                class="h-full flex items-center justify-center text-center p-12"
+              >
+                <p class="text-sm font-semibold text-muted">
+                  {{ t('builder_toast_field_required') }}
                 </p>
               </div>
               <AnalyticsBaseWidget v-else :config="previewConfig" />

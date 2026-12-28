@@ -39,3 +39,18 @@ it.each([
   await flushPromises()
   expect(trackModalOpen).toHaveBeenCalledTimes(times)
 })
+
+it('stays closed after it was closed with the cross or Escape (CW-1493)', async () => {
+  useUserStore().user = {
+    id: 'user-1',
+    subscriptionTier: 'FREE',
+    trialEndsAt: new Date(Date.now() - 86_400_000),
+    entitlements: { tier: 'FREE' }
+  } as any
+  const wrapper = await mountSuspended(TrialEndedModal)
+  await flushPromises()
+  wrapper.findComponent({ name: 'UModal' }).vm.$emit('update:open', false)
+  await mountSuspended(TrialEndedModal)
+  await flushPromises()
+  expect(trackModalOpen).toHaveBeenCalledTimes(1)
+})

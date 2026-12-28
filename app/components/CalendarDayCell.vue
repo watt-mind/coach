@@ -77,7 +77,7 @@
       @click.stop="$emit('activity-click', goal)"
     >
       <UIcon
-        :name="goal.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
+        :name="isTopPriority(goal) ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
         class="mt-px size-3.5 shrink-0 text-warning"
       />
       <span
@@ -101,7 +101,7 @@
             @drop.stop="(e) => onDrop(e, activity)"
           >
             <button
-              v-if="activity.source === 'note'"
+              v-if="activity.source === 'note' || activity.status === 'note'"
               type="button"
               class="flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-elevated"
               @click.stop="$emit('activity-click', activity)"
@@ -167,7 +167,7 @@
                   activity.atl
                 "
                 class="block text-2xs tabular-nums text-muted"
-                :title="t('calendar_cell_tsb', { status: tsbText(activity.ctl - activity.atl) })"
+                :title="t('calendar_cell_tsb', { status: tsbText(activity.ctl, activity.atl) })"
               >
                 TSB {{ activity.ctl - activity.atl > 0 ? '+' : ''
                 }}{{ formatNumber(activity.ctl - activity.atl) }}
@@ -206,6 +206,7 @@
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import type { CalendarSettings } from '~/utils/calendar-settings'
+  import { isOutOfTraining } from '~~/shared/training-load'
   import {
     getDayFuelState,
     getDayNutrition,
@@ -218,6 +219,7 @@
     date: Date
     activities: CalendarActivity[]
     isOtherMonth: boolean
+    isToday?: boolean
     settings?: CalendarSettings
   }>()
 
@@ -234,21 +236,21 @@
 
   const { t } = useTranslate('activities')
   const { milestoneTitle } = useMilestoneText()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
   const { durationText, loadText, startText, startSortKey, isDone, statusKey } =
     useCalendarActivity()
 
   const dayNumber = computed(() => formatDateUTC(props.date, 'd'))
   const dayLabel = computed(() => formatDateUTC(props.date, 'PPPP'))
   const dayDateKey = computed(() => formatDateUTC(props.date, 'yyyy-MM-dd'))
-  const isToday = computed(
-    () => dayDateKey.value === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-  )
+  function isTopPriority(activity: CalendarActivity) {
+    return activity.source === 'event' ? activity.priority === 'A' : activity.priority === 'HIGH'
+  }
 
   const goals = computed(() =>
     props.activities
-      .filter((a) => a.source === 'goal')
-      .sort((a, b) => Number(b.priority === 'HIGH') - Number(a.priority === 'HIGH'))
+      .filter((a) => a.source === 'goal' || a.source === 'event')
+      .sort((a, b) => Number(isTopPriority(b)) - Number(isTopPriority(a)))
   )
   const thresholds = computed(() => props.activities.filter((a) => a.source === 'threshold'))
   const bests = computed(() => props.activities.filter((a) => a.source === 'pb'))
@@ -305,8 +307,9 @@
     return items
   })
 
-  function tsbText(tsb: number): string {
-    if (tsb > 25) return t.value('calendar_cell_tsb_resting')
+  function tsbText(ctl: number, atl: number): string {
+    const tsb = ctl - atl
+    if (tsb > 25 || isOutOfTraining(ctl, atl)) return t.value('calendar_cell_tsb_resting')
     if (tsb > 5) return t.value('calendar_cell_tsb_fresh')
     if (tsb > -10) return t.value('calendar_cell_tsb_maintaining')
     if (tsb > -25) return t.value('calendar_cell_tsb_building')
@@ -332,6 +335,7 @@
           id: activity.id,
           title: activity.title,
           source: activity.source,
+          status: activity.status,
           date: activity.date // Include date to check if it's a reschedule
         })
       )
@@ -357,8 +361,15 @@
 
           if (sourceActivity.id === targetActivity.id) return
 
-          // Dropped on a card that it can't be linked to: it means the day.
-          if (sourceActivity.source === 'planned' && targetActivity.source !== 'completed') {
+          // Dropped on a card that it can't be linked to: it means the day. A note links to nothing,
+          // and a plan only to a workout of its own day.
+          if (
+            sourceActivity.source === 'planned' &&
+            (targetActivity.source !== 'completed' ||
+              sourceActivity.status === 'note' ||
+              formatDateUTC(new Date(sourceActivity.date), 'yyyy-MM-dd') !==
+                formatDateUTC(props.date, 'yyyy-MM-dd'))
+          ) {
             onDayDrop(event)
             return
           }

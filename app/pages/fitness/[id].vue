@@ -286,14 +286,14 @@
             </template>
             <div>
               <WellnessMetricRow
-                v-if="wellness.sleepHours"
+                v-if="sleepHours"
                 :label="t('detail_duration')"
-                :value="`${formatNumber(wellness.sleepHours, 1)} h`"
+                :value="`${formatNumber(sleepHours, 1)} h`"
               />
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
                 :label="t('detail_quality_score')"
-                :value="`${wellness.sleepQuality}/10`"
+                :value="formatSleepQuality(wellness.sleepQuality)"
               />
               <SleepAnalysis v-if="sleepData" :sleep="sleepData" class="mt-5" />
             </div>
@@ -401,7 +401,7 @@
             <WellnessMetricRow
               v-if="wellness.abdomen"
               :label="t('detail_abdomen')"
-              :value="`${wellness.abdomen} cm`"
+              :value="`${formatNumber(bodyValue(wellness.abdomen, lengthUnit), 1, { trimZeros: true })} ${lengthUnit.label}`"
             />
             <WellnessMetricRow
               v-if="wellness.vo2max"
@@ -409,10 +409,10 @@
               :value="formatNumber(wellness.vo2max, 1)"
             />
             <WellnessMetricRow
-              v-if="wellness.skinTemp"
+              v-if="wellness.skinTemp != null"
               :label="t('detail_skin_temp')"
               :value="
-                formatTemperature(
+                formatSkinTemperature(
                   wellness.skinTemp,
                   userStore.profile?.temperatureUnits || 'Celsius'
                 )
@@ -424,6 +424,26 @@
               :value="wellness.menstrualPhase"
               class="text-muted"
             />
+          </div>
+        </section>
+
+        <section v-if="hasNotes" class="rounded-xl border border-default bg-default p-4 sm:p-5">
+          <h2 class="mb-2 text-base font-semibold text-highlighted">
+            {{ t('detail_notes_title') }}
+          </h2>
+          <WellnessMetricRow
+            v-if="wellness.injury"
+            :label="t('wellness_edit_injury')"
+            :value="wellness.injury"
+          />
+          <WellnessMetricRow
+            v-if="wellness.tags"
+            :label="t('wellness_edit_tags')"
+            :value="wellness.tags"
+          />
+          <div v-if="wellness.comments" class="py-2">
+            <h3 class="text-xs font-medium text-muted">{{ t('wellness_edit_comments') }}</h3>
+            <p class="mt-1 whitespace-pre-line text-sm text-default">{{ wellness.comments }}</p>
           </div>
         </section>
 
@@ -486,12 +506,14 @@
 
 <script setup lang="ts">
   import { formatReadiness } from '#shared/readiness'
+  import { formatSleepQuality } from '#shared/sleep-quality'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
-  import { formatHeight, formatTemperature } from '~/utils/metrics'
-  import { normalizeStressScore } from '~/utils/wellness'
+  import { formatHeight, formatSkinTemperature } from '~/utils/metrics'
+  import { isRunForOtherWellness, normalizeStressScore, withSleepHours } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError, errorText } = useServerMessage()
 
@@ -525,11 +547,13 @@
   )
 
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
-  onTaskCompleted('analyze-wellness', async () => {
+  onTaskCompleted('analyze-wellness', async (run) => {
+    if (isRunForOtherWellness(run, wellness.value?.id)) return
     await fetchWellness()
     analyzingWellness.value = false
+    if (run.resultUnknown) return
     toast.add({
       title: t.value('detail_toast_complete_title'),
       description: t.value('detail_toast_complete_description'),
@@ -538,18 +562,24 @@
     })
   })
 
-  onTaskFailed('analyze-wellness', async (run) => {
-    analyzingWellness.value = false
-    if (wellness.value) {
-      wellness.value.aiAnalysisStatus = 'FAILED'
-    }
-    toast.add({
-      title: t.value('detail_toast_failed_title'),
-      description: run.error?.message || t.value('detail_toast_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-wellness',
+    async (run) => {
+      if (isRunForOtherWellness(run, wellness.value?.id)) return
+      analyzingWellness.value = false
+      if (wellness.value) {
+        wellness.value.aiAnalysisStatus = 'FAILED'
+      }
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('detail_toast_failed_title'),
+        description: run.error?.message || t.value('detail_toast_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   // Computed
   const navTitle = computed(() => {
@@ -569,32 +599,26 @@
     const hasStageBreakdown = Boolean(
       wellness.value?.sleepDeepSecs ||
       wellness.value?.sleepRemSecs ||
-      wellness.value?.sleepLightSecs ||
-      wellness.value?.sleepAwakeSecs
+      wellness.value?.sleepLightSecs
     )
 
-    // Fallback to generic fields
-    if (wellness.value?.sleepSecs || hasStageBreakdown) {
-      const computedAwake = hasStageBreakdown
-        ? Math.max(
-            0,
-            (wellness.value.sleepSecs || 0) -
-              ((wellness.value.sleepDeepSecs || 0) +
-                (wellness.value.sleepRemSecs || 0) +
-                (wellness.value.sleepLightSecs || 0))
-          )
-        : null
+    // Without stages there is nothing to show beside the duration.
+    if (hasStageBreakdown) {
       return {
         totalSecs: wellness.value.sleepSecs,
         deepSecs: wellness.value.sleepDeepSecs,
         remSecs: wellness.value.sleepRemSecs,
         lightSecs: wellness.value.sleepLightSecs,
-        awakeSecs: wellness.value.sleepAwakeSecs ?? computedAwake
+        awakeSecs: wellness.value.sleepAwakeSecs
       }
     }
 
     return null
   })
+
+  const lengthUnit = computed(() => bodyLengthUnit(userStore.profile?.heightUnits))
+
+  const sleepHours = computed(() => wellness.value && withSleepHours(wellness.value).sleepHours)
 
   const summaryMetrics = computed(() => {
     const w = wellness.value
@@ -621,15 +645,17 @@
         },
         { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
       ]
-        // A readiness of 0 is a reading; the other metrics have none at 0.
-        .filter((metric) => (metric.key === 'readiness' ? metric.value != null : w[metric.key]))
+        // Readiness and recovery of 0 are readings; the other metrics have none at 0.
+        .filter((metric) =>
+          ['readiness', 'recoveryScore'].includes(metric.key) ? metric.value != null : w[metric.key]
+        )
         .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
     )
   })
 
   const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])
   const hasSleep = computed(
-    () => Boolean(sleepData.value) || hasAny(['sleepScore', 'sleepHours', 'sleepQuality'])
+    () => Boolean(sleepData.value || sleepHours.value) || hasAny(['sleepScore', 'sleepQuality'])
   )
   const hasSubjective = computed(() =>
     hasAny(['soreness', 'fatigue', 'stress', 'mood', 'motivation'])
@@ -637,6 +663,8 @@
   const hasBodyMetrics = computed(() =>
     hasAny(['weight', 'bodyFat', 'abdomen', 'vo2max', 'skinTemp', 'menstrualPhase'])
   )
+
+  const hasNotes = computed(() => hasAny(['injury', 'tags', 'comments']))
 
   // Fetch wellness data
   async function fetchWellness() {

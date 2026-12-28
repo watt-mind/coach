@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import type { Integration } from '@prisma/client'
 import {
@@ -17,6 +18,7 @@ import {
   isIntegrationProviderError
 } from '../integration-errors'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { withProviderSnapshots } from '../repositories/providerSnapshots'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -112,14 +114,12 @@ export const polarService = {
     const exercises = await listPolarExercises(integration)
     let count = 0
 
-    for (const exercise of exercises) {
-      // Check if exists
-      const existing = await workoutRepository.getByExternalId(
-        integration.userId,
-        'polar',
-        exercise.id
-      )
-      if (existing) continue
+    for await (const { item: exercise, existing } of withProviderSnapshots(
+      integration.userId,
+      'polar',
+      exercises
+    )) {
+      if (existing && isDeepStrictEqual(existing.rawJson, exercise)) continue
 
       const normalized = normalizePolarExercise(exercise, integration.userId)
       // normalizePolarExercise returns an object suitable for Prisma create
@@ -127,7 +127,19 @@ export const polarService = {
       if (!normalized) continue
 
       try {
-        const workout = await workoutRepository.create(normalized)
+        // Polar does not report ascent. Keep values obtained from another recording.
+        const { elevationGain: _elevationGain, ...summary } = normalized
+        const workout = existing
+          ? (
+              await workoutRepository.upsert(
+                integration.userId,
+                'polar',
+                exercise.id,
+                normalized,
+                summary
+              )
+            ).record
+          : await workoutRepository.create(normalized)
         count++
         try {
           await calculateWorkoutStress(workout.id, integration.userId)
@@ -136,7 +148,7 @@ export const polarService = {
         }
       } catch (error) {
         // Written since the check above (overlapping sync, or a repeated id): already imported.
-        if ((error as { code?: string } | null)?.code !== 'P2002') throw error
+        if (existing || (error as { code?: string } | null)?.code !== 'P2002') throw error
       }
     }
     return count
@@ -145,6 +157,7 @@ export const polarService = {
   async syncSleep(integration: Integration) {
     const sleepsList = await listPolarSleeps(integration)
     let count = 0
+    let firstError: unknown = null
 
     for (const entry of sleepsList) {
       const isComplete = isCompletePolarSleep(entry)
@@ -173,6 +186,8 @@ export const polarService = {
         )
         count++
       } catch (error) {
+        if (isIntegrationAuthError(error)) throw error
+        firstError ??= error
         console.warn('[Polar] Failed to ingest sleep entry', {
           userId: integration.userId,
           date: entry?.date,
@@ -181,6 +196,9 @@ export const polarService = {
         })
       }
     }
+
+    // One bad night must not fail every sync while it stays in Polar's list.
+    if (firstError && count === 0) throw firstError
     return count
   },
 
@@ -192,14 +210,18 @@ export const polarService = {
       const normalized = normalizePolarNightlyRecharge(recharge, integration.userId)
       // The night's own score is more exact, and each sync would switch between the two.
       const stored = await wellnessRepository.getByDate(integration.userId, normalized.date)
-      if (stored?.sleepScore != null) normalized.sleepScore = null
+      const raw = stored?.rawJson as Record<string, unknown> | null
+      const previousEstimate =
+        raw?.sleep_score == null && (raw?.sleep_charge_status != null || raw?.sleep_charge != null)
+      if (stored?.sleepScore != null && !previousEstimate) normalized.sleepScore = null
 
       await wellnessRepository.upsert(
         integration.userId,
         normalized.date,
         normalized,
         normalized,
-        'polar'
+        'polar',
+        { initialRecord: stored }
       )
       count++
     }

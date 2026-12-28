@@ -10,6 +10,19 @@
       </p>
     </div>
 
+    <div v-else-if="hasFailed" class="flex h-24 flex-col items-center justify-center gap-3">
+      <p class="text-sm text-muted text-center">{{ t('chart_load_failed') }}</p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-ph-arrows-clockwise-bold"
+        @click="fetchPowerCurve()"
+      >
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+
     <div v-else-if="!hasPowerData" class="flex h-24 items-center justify-center">
       <p class="text-sm text-muted text-center">{{ t('chart_empty') }}</p>
     </div>
@@ -56,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
@@ -97,6 +111,8 @@
     // If provided, fetches data for a specific workout
     workoutId?: string
     publicToken?: string
+    /** Changes when the recording of the workout does. */
+    recordingVersion?: string | null
 
     // If provided, fetches aggregate data for a period (Performance Page mode)
     days?: number | string
@@ -107,6 +123,7 @@
 
   const theme = useTheme()
   const loading = ref(true)
+  const hasFailed = ref(false)
   const powerData = ref<any>(null)
 
   const chartSettings = computed(() => ({
@@ -174,6 +191,7 @@
   async function fetchPowerCurve() {
     const request = ++latestRequest
     loading.value = true
+    hasFailed.value = false
 
     try {
       let endpoint = ''
@@ -189,7 +207,7 @@
         query = {
           days: props.days || 90,
           sport: props.sport,
-          tags: props.tags?.join(',')
+          tags: joinTagQuery(props.tags)
         }
       }
 
@@ -200,6 +218,7 @@
       console.error('Error fetching power curve:', e)
       if (isChartActive.value && request === latestRequest) {
         powerData.value = null
+        hasFailed.value = true
       }
     } finally {
       if (isChartActive.value && request === latestRequest) {
@@ -207,6 +226,9 @@
       }
     }
   }
+
+  // The streams of a workout can be replaced under the same ID
+  watch(() => props.recordingVersion, fetchPowerCurve)
 
   // Watch for prop changes to refetch
   watch(
@@ -440,11 +462,19 @@
               return `${context.dataset.label}: ${context.parsed.y} W`
             }
 
-            const reached =
-              typeof point.daysSince === 'number'
-                ? ` · ${formatRelativeTime(new Date(Date.now() - point.daysSince * 86_400_000))}`
-                : ''
-            return `${context.dataset.label}: ${context.parsed.y} W${reached}`
+            const reached = point.bestDate ? ` · ${formatRelativeTime(point.bestDate)}` : ''
+            const result = `${context.dataset.label}: ${context.parsed.y} W${reached}`
+
+            // The freshness colors judge the last near-best effort, which can be another one
+            if (!point.lastValidatingDate || point.lastValidatingDate === point.bestDate) {
+              return result
+            }
+            return [
+              result,
+              t.value('chart_last_near_best', {
+                time: formatRelativeTime(point.lastValidatingDate)
+              })
+            ]
           }
         }
       }
