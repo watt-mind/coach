@@ -57,12 +57,21 @@ describe('the analysis request per sport', () => {
       ftp: 250,
       powerZones: [{ name: 'Z2', min: 140, max: 190 }]
     }
-    const workout = { id: 'w1', date: new Date(), type, streams: { powerZoneTimes: [0, 600] } }
+    const workout = {
+      id: 'w1',
+      date: new Date(),
+      type,
+      source: 'strava',
+      ftp: 250,
+      averageWatts: 260,
+      streams: { powerZoneTimes: [0, 600] }
+    }
     const data = buildWorkoutAnalysisData(workout, { sportSettings: general })
     const text = buildWorkoutAnalysisPrompt(data, 'UTC', 'Supportive', general, {} as any)
 
     expect(Boolean(data.power_zone_times)).toBe(given)
     expect(text.includes('**FTP**: 250 W')).toBe(given)
+    expect(text.includes('FTP at time: 250W')).toBe(given)
     expect(text.includes('Z2: 140-190 W')).toBe(given)
   })
 })
