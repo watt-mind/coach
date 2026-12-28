@@ -3,7 +3,7 @@ import { deleteIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
 import { hiddenWorkout } from './hidden-workout'
 import { NO_INTEGRATION_ERROR, queuePlannedWorkoutRemoval } from './intervals-sync'
 import { withAnalysesLosingPlans } from './workout-analysis-result'
-import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { eventAccount, getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
 /** The fields that `isCompletedPlannedWorkout` needs. */
 export const COMPLETION_FIELDS = {
@@ -46,12 +46,17 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   }: { includeImported?: boolean; hideImported?: boolean; keptEventIds?: string[] } = {}
 ): Promise<{ deleted: Prisma.BatchPayload; queued: number; hidden: number }> {
   const scoped = { ...where, userId }
+  // Published events are removed whether or not planned workouts are synchronized.
+  const isConnected = Boolean(
+    await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
+  )
   const candidates = await tx.plannedWorkout.findMany({
     where: scoped,
     select: {
       id: true,
       externalId: true,
       managedBy: true,
+      ...(!isConnected && { rawJson: true }),
       ...COMPLETION_FIELDS,
       publishTargets: PUBLISHED_EVENT_TARGETS
     }
@@ -62,10 +67,6 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   const recordedIds = candidates.filter((w) => w.completedWorkouts?.length).map((w) => w.id)
   const { result: deleted } = await withAnalysesLosingPlans(tx, recordedIds, () =>
     tx.plannedWorkout.deleteMany({ where: { ...scoped, id: { in: ids } } })
-  )
-  // Published events are removed whether or not planned workouts are synchronized.
-  const isConnected = Boolean(
-    await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
   )
 
   // A workout that no longer matches, for example one completed meanwhile, survives the delete.
@@ -87,7 +88,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
       entityType: 'planned_workout',
       entityId: workout.id,
       operation: 'DELETE',
-      payload: { externalId },
+      payload: { externalId, ...(!isConnected && eventAccount(workout.rawJson)) },
       status: 'PENDING',
       ...(!isConnected && { error: NO_INTEGRATION_ERROR }),
       attempts: 0
@@ -135,7 +136,7 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
 export async function removePublishedEventsNow(
   userId: string,
   integration: Integration | null,
-  workouts: Array<Parameters<typeof getPublishedEventId>[0] & { id: string }>
+  workouts: Array<Parameters<typeof getPublishedEventId>[0] & { id: string; rawJson?: unknown }>
 ) {
   let removedCount = 0
   let pendingCount = 0
@@ -152,7 +153,14 @@ export async function removePublishedEventsNow(
       } catch (error) {
         if (integration) console.error(`Failed to delete Intervals workout ${eventId}:`, error)
         try {
-          await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
+          const account = integration ? {} : eventAccount(workout.rawJson)
+          await queuePlannedWorkoutRemoval(
+            userId,
+            workout.id,
+            eventId,
+            error,
+            ...(account.athleteId ? [account] : [])
+          )
           pendingCount++
         } catch (queueError) {
           console.error(`Kept workout ${workout.id}, its removal was not queued:`, queueError)

@@ -388,8 +388,8 @@ async function requeueUnpublishedRaces(userId: string) {
  * Sends the removals of what was deleted while the athlete was disconnected. What is on the calendar
  * again, because an older version imported it once more, stays.
  */
-async function requeueOfflineRemovals(userId: string) {
-  const removals = await prisma.syncQueue.findMany({
+async function requeueOfflineRemovals(userId: string, connectedAccount: string | null) {
+  const failed = await prisma.syncQueue.findMany({
     where: {
       userId,
       entityType: { in: ['planned_workout', 'racing_event'] },
@@ -399,6 +399,15 @@ async function requeueOfflineRemovals(userId: string) {
     },
     select: { id: true, entityType: true, payload: true }
   })
+  // Intervals.icu numbers accounts with and without an "i". Of older removals the account is unknown.
+  const plainId = (account: unknown) => String(account).replace(/^i/, '')
+  const isOfOtherAccount = ({ payload }: { payload: unknown }) => {
+    const { athleteId } = (payload ?? {}) as { athleteId?: string }
+    // Zero stands for the owner of the API key.
+    const connected = plainId(connectedAccount ?? 0)
+    return Boolean(athleteId) && connected !== '0' && plainId(athleteId) !== connected
+  }
+  const removals = failed.filter((removal) => !isOfOtherAccount(removal))
   if (removals.length === 0) return
 
   const eventIdOf = ({ payload }: { payload: unknown }) => String((payload as any)?.externalId)
@@ -1900,6 +1909,8 @@ export const IntervalsService = {
       console.log(
         `[Intervals Sync] ⏭️ Skipping planned workout sync for user ${userId} (disabled in settings)`
       )
+      // Removals do not depend on the setting.
+      await requeueOfflineRemovals(userId, integration.externalUserId)
       return { plannedWorkouts: 0, events: 0, notes: 0 }
     }
 
@@ -2171,7 +2182,7 @@ export const IntervalsService = {
     }
 
     await requeueUnpublishedRaces(userId)
-    await requeueOfflineRemovals(userId)
+    await requeueOfflineRemovals(userId, integration.externalUserId)
 
     return { plannedWorkouts: plannedUpserted, events: eventsUpserted, notes: notesUpserted }
   },

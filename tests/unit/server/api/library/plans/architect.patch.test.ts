@@ -686,6 +686,27 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     expect(deleteOrder(prisma.trainingBlock)).toBeGreaterThan(deleteOrder(prisma.trainingWeek))
   })
 
+  it('keeps the age of targets that a save leaves as they are (CW-1538)', async () => {
+    const updatedAt = new Date('2026-12-01')
+    const stored = structuredClone(plan) as any
+    const { volumeTargetMinutes, tssTarget } = baseBlockPayload.weeks[0]!
+    const [first, second] = stored.blocks.flatMap((b: any) => b.weeks)
+    Object.assign(first, { volumeTargetMinutes, tssTarget, updatedAt })
+    Object.assign(second, { volumeTargetMinutes, tssTarget: tssTarget + 1, updatedAt })
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(stored)
+
+    await save([
+      block('block-1', [week('week-1', ['workout-1']), week('week-2', ['workout-2'])]),
+      block('block-2', [week('week-3', ['workout-3'])])
+    ])
+
+    const saved = (id: string) =>
+      vi.mocked(prisma.trainingWeek.update).mock.calls.find(([args]) => args.where.id === id)![0]
+        .data
+    expect(saved('week-1')).toMatchObject({ updatedAt })
+    expect(saved('week-2')).not.toHaveProperty('updatedAt')
+  })
+
   it('keeps a week that moved to another block when its old block is removed', async () => {
     await save([block('block-2', [week('week-3', ['workout-3']), week('week-1', ['workout-1'])])])
 

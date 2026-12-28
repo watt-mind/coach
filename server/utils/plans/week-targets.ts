@@ -32,14 +32,29 @@ export const ownTssTarget = (week: {
   return Math.max(week.tssTarget, usualTss)
 }
 
+/**
+ * The target to save with a change of a week that leaves its targets alone. Any change makes the
+ * week recent for `ownTssTarget`, which would then trust a target that an older one left behind.
+ */
+export function outdatedTssTarget(
+  week: Parameters<typeof ownTssTarget>[0],
+  change: { volumeTargetMinutes?: number; tssTarget?: number }
+): { tssTarget?: number } {
+  if (!week.updatedAt) return {}
+  if (change.volumeTargetMinutes !== undefined || change.tssTarget !== undefined) return {}
+  const tssTarget = ownTssTarget(week)
+  return tssTarget && tssTarget !== week.tssTarget ? { tssTarget } : {}
+}
+
 /** The TSS target that belongs to a week's new volume: the week keeps its TSS per hour. */
 export function scaleTssTargetToVolume(
-  week: { volumeTargetMinutes: number; tssTarget: number },
+  week: Parameters<typeof ownTssTarget>[0],
   volumeTargetMinutes: number
 ): number {
+  const tssTarget = week.updatedAt ? ownTssTarget(week) : week.tssTarget
   const tssPerHour =
-    week.volumeTargetMinutes > 0 && week.tssTarget > 0
-      ? (week.tssTarget / week.volumeTargetMinutes) * 60
+    week.volumeTargetMinutes > 0 && tssTarget
+      ? (tssTarget / week.volumeTargetMinutes) * 60
       : TSS_PER_HOUR
   return Math.round((volumeTargetMinutes / 60) * tssPerHour)
 }

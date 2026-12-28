@@ -554,6 +554,11 @@ export default defineEventHandler(async (event) => {
           if (weekId) {
             // id already verified against this plan's weeks
             const clearFocus = wData.focus !== undefined && wData.focus !== existingWeek?.focus
+            // Every save writes all weeks. One that keeps its targets keeps their age too, by which
+            // `ownTssTarget` knows a target that an older change of the volume left behind.
+            const keepsTargets =
+              wData.volumeTargetMinutes === existingWeek?.volumeTargetMinutes &&
+              wData.tssTarget === existingWeek?.tssTarget
             await tx.trainingWeek.update({
               where: { id: weekId },
               data: {
@@ -561,6 +566,7 @@ export default defineEventHandler(async (event) => {
                 weekNumber: wData.weekNumber,
                 volumeTargetMinutes: wData.volumeTargetMinutes,
                 tssTarget: wData.tssTarget,
+                ...(keepsTargets && { updatedAt: existingWeek?.updatedAt }),
                 ...(shiftDays ? { startDate: weekStartDate, endDate: weekEndDate } : {}),
                 focus: wData.focus,
                 focusKey:
@@ -719,10 +725,13 @@ export default defineEventHandler(async (event) => {
       // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
       // Workouts go first: deleting a week only detaches the workouts still in it.
       if (workoutsToDelete.length > 0) {
-        const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, planOwnerId, {
-          id: { in: workoutsToDelete },
-          trainingWeek: { block: { trainingPlanId: id } }
-        })
+        const removal = await deletePlannedWorkoutsAndQueueRemovals(
+          tx,
+          planOwnerId,
+          { id: { in: workoutsToDelete }, trainingWeek: { block: { trainingPlanId: id } } },
+          // Or the next import would bring the imported ones back.
+          { hideImported: true }
+        )
         queuedRemovals = removal.queued
         if (isActivePlan) {
           fuelingDates.push(

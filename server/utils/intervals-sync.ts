@@ -16,7 +16,12 @@ import {
 } from './planned-workout-structure-sync'
 import { savePublishedEvent } from './canonical-planned-workout-write'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
-import { findEventToAdopt, isHeldBySkip, PUBLISHED_EVENT_TARGETS } from './published-event'
+import {
+  eventAccount,
+  findEventToAdopt,
+  isHeldBySkip,
+  PUBLISHED_EVENT_TARGETS
+} from './published-event'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 
@@ -35,7 +40,7 @@ function isPlannedWorkoutSyncOn({ settings }: Pick<Integration, 'settings'>) {
 async function queueRemoval(
   userId: string,
   entityType: 'planned_workout' | 'racing_event',
-  { id, externalId }: { id: string; externalId?: string | null }
+  { id, externalId, rawJson }: { id: string; externalId?: string | null; rawJson?: unknown }
 ) {
   if (!isIntervalsEventId(externalId)) return
   await queueSyncOperation({
@@ -43,7 +48,7 @@ async function queueRemoval(
     entityType,
     entityId: id,
     operation: 'DELETE',
-    payload: { id, externalId },
+    payload: { id, externalId, ...eventAccount(rawJson) },
     error: NO_INTEGRATION_ERROR
   })
 }
@@ -655,14 +660,15 @@ export async function queuePlannedWorkoutRemoval(
   userId: string,
   workoutId: string,
   externalId: string,
-  error: unknown
+  error: unknown,
+  account: ReturnType<typeof eventAccount> = {}
 ) {
   await queueSyncOperation({
     userId,
     entityType: 'planned_workout',
     entityId: workoutId,
     operation: 'DELETE',
-    payload: { id: workoutId, externalId },
+    payload: { id: workoutId, externalId, ...account },
     error: error instanceof Error ? error.message : String(error)
   })
 }

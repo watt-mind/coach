@@ -2,7 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { trainingWeekRepository } from '../../../utils/repositories/trainingWeekRepository'
 import { recoveryTargets, saveWeekOff } from '../../../utils/plans/change-week'
 import { completeWeekFocus } from '../../../utils/plans/complete-week-focus'
-import { scaleTssTargetToVolume } from '../../../utils/plans/week-targets'
+import { outdatedTssTarget, scaleTssTargetToVolume } from '../../../utils/plans/week-targets'
 import { GOAL_MESSAGES } from '../../../utils/goal-errors'
 import { isRestWeek } from '../../../../shared/rest-week'
 import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../../shared/goal-checks'
@@ -62,6 +62,7 @@ export default defineEventHandler(async (event) => {
   if (data.isRecovery !== undefined && !hasTargets) {
     Object.assign(data, await recoveryTargets(week, planId, data.isRecovery))
   }
+  Object.assign(data, outdatedTssTarget(week, data))
 
   // Update the week
   const isWeekOff = data.volumeTargetMinutes !== undefined && isRestWeek(data)
