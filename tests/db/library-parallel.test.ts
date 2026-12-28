@@ -155,3 +155,48 @@ it.each(['plan', 'workout'])(
     await expect(pending).rejects.toMatchObject({ statusCode: 404 })
   }
 )
+
+const createWorkout = (await import('../../server/api/library/workouts/index.post')).default
+const createPlan = (await import('../../server/api/library/plans/index.post')).default
+const moveWorkouts = (await import('../../server/api/library/workouts/bulk-move.post')).default
+const movePlans = (await import('../../server/api/library/plans/bulk-move.post')).default
+
+it.each([
+  ['create workout', createWorkout],
+  ['create plan', createPlan],
+  ['move workouts', moveWorkouts],
+  ['move plans', movePlans]
+] as const)('handles removal of a folder while saving items into it (%s)', async (action, save) => {
+  const isPlan = action.includes('plan')
+  const data = { id: userId, userId, name: 'Folder' }
+  if (isPlan) await prisma.trainingPlanFolder.create({ data })
+  else await prisma.workoutTemplateFolder.create({ data })
+  if (action === 'move plans')
+    await prisma.trainingPlan.create({ data: { id: userId, userId, isTemplate: true } })
+  if (action === 'move workouts')
+    await prisma.workoutTemplate.create({
+      data: { id: userId, userId, title: 'Ride', type: 'Ride', durationSec: 600 }
+    })
+  const body = {
+    name: 'Base',
+    title: 'Ride',
+    type: 'Ride',
+    durationSec: 600,
+    folderId: userId,
+    templateIds: [userId],
+    planIds: [userId]
+  }
+  let pending!: Promise<unknown>
+  await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
+    if (isPlan) await tx.trainingPlanFolder.delete({ where: { id: userId } })
+    else await tx.workoutTemplateFolder.delete({ where: { id: userId } })
+    pending = Promise.resolve(save(request('POST', body)))
+    await waitForWriters(1)
+  })
+  await expect(pending).rejects.toMatchObject({ statusCode: 404 })
+  const items = isPlan
+    ? await prisma.trainingPlan.findMany({ where: { userId } })
+    : await prisma.workoutTemplate.findMany({ where: { userId } })
+  expect(items.map((i) => i.folderId)).toEqual(action.startsWith('move') ? [null] : [])
+})
