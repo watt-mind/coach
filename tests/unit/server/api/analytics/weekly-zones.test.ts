@@ -549,3 +549,16 @@ it('counts recorded indoor power against the normal zone boundaries', async () =
   expect(result.weeks.at(-1)!.powerZones[0]).toBeCloseTo(0.1)
   expect(result.weeks.at(-1)!.powerZones[1]).toBe(0)
 })
+
+it('computes sample coverage once for duration, power and heart rate', async () => {
+  const time = [0, 5, 10, 300, 305]
+  const map = vi.spyOn(time, 'map')
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+  mocks.findSeries.mockResolvedValue(
+    new Map([['ride', { time, watts: Array(5).fill(100), heartrate: Array(5).fill(120) }]])
+  )
+  const week = (await handler(event)).weeks.at(-1)!
+  expect(week.hrZones[0]).toBeCloseTo(25 / 3600, 6)
+  expect(week.powerZones).toEqual(week.hrZones)
+  expect(map.mock.calls.length).toBeLessThanOrEqual(2)
+})
