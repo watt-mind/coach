@@ -70,6 +70,9 @@ export function isEstimatedTSS(workout: {
  */
 export const PENDING_LOAD = 'pendingLoad'
 
+/** Among the edited fields of a workout that the athlete chose to show instead of its copies. */
+export const CHOSEN_COPY = 'chosenCopy'
+
 /** Whether an edit was saved, but the calculation of the load that follows it never ended. */
 export function isLoadPending(
   workout: Parameters<typeof isEstimatedTSS>[0] & { manuallyEditedFields?: string[] | null }

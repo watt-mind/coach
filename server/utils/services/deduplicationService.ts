@@ -8,11 +8,12 @@ import {
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
 import { normalizeTSS } from '../normalize-tss'
-import { hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-edits'
+import { CHOSEN_COPY, hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-edits'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { discardAnalysisOfMissingData, discardResultsOfOldLoad } from '../workout-analysis-result'
 import { refusedEffortFields } from '../power-metrics'
 import { workoutRepository } from '../repositories/workoutRepository'
+import { V2_HAS_DATA_SQL } from '../repositories/workoutStreamRepository'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { sportFamily } from '../../../shared/sport-family'
 import { workoutCadence } from '../../../shared/cadence'
@@ -573,6 +574,13 @@ function isSettledRepeatedUpload(copies: any[]): boolean {
   )
 }
 
+/** Whether the athlete chose to show this workout instead of its copies. */
+const isChosenCopy = (workout: any): boolean =>
+  !workout.isDuplicate && Boolean(workout.manuallyEditedFields?.includes(CHOSEN_COPY))
+
+const hasStreams = (workout: any): boolean =>
+  Boolean(workout.streams && (!Array.isArray(workout.streams) || workout.streams.length > 0))
+
 /** The workouts a hidden one is linked to in turn, ending with the visible one if there is one. */
 function followDuplicateLinks(workout: any, workoutsById: Map<string, any>): any[] {
   const chain = [workout]
@@ -843,20 +851,25 @@ type ManualChoices = Partial<
 >
 
 /**
- * What the athlete corrected, without the link: a merge can move that one. The load comes with its
- * value, because a merge copies it.
+ * What the athlete corrected, without the link: a merge can move that one. Which copy the athlete
+ * chose to show is no correction. The load comes with its value, because a merge copies it.
  */
 const editedValues = (w: ManualChoices) =>
   [
-    ...(w.manuallyEditedFields ?? []).filter((field) => field !== 'plannedWorkoutId').sort(),
+    ...(w.manuallyEditedFields ?? [])
+      .filter((field) => field !== 'plannedWorkoutId' && field !== CHOSEN_COPY)
+      .sort(),
     ...(w.manuallyEditedFields?.includes('tss') ? [w.tss, w.trainingLoad] : [])
   ].join()
 
 const hasSameChoices = (a: ManualChoices, b: ManualChoices) =>
   (a.plannedWorkoutId ?? null) === (b.plannedWorkoutId ?? null) &&
   Boolean(a.autoLinkDisabledAt) === Boolean(b.autoLinkDisabledAt) &&
-  Boolean(a.manuallyEditedFields?.includes('plannedWorkoutId')) ===
-    Boolean(b.manuallyEditedFields?.includes('plannedWorkoutId')) &&
+  ['plannedWorkoutId', CHOSEN_COPY].every(
+    (field) =>
+      Boolean(a.manuallyEditedFields?.includes(field)) ===
+      Boolean(b.manuallyEditedFields?.includes(field))
+  ) &&
   editedValues(a) === editedValues(b)
 
 export const deduplicationService = {
@@ -988,6 +1001,7 @@ export const deduplicationService = {
           scoredWorkouts.sort(
             (a, b) =>
               Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
+              Number(isChosenCopy(b)) - Number(isChosenCopy(a)) ||
               b.completenessScore - a.completenessScore ||
               // The order of the rows can change, and equal copies would then swap on each sync
               Number(a.isDuplicate) - Number(b.isDuplicate) ||
@@ -999,7 +1013,8 @@ export const deduplicationService = {
           const mostDataId = scoredWorkouts[0].id
           const settledId = findVisiblePrimary(scoredWorkouts[0], workoutsById)?.id
           const isLeg = duplicates.some((w) => legs.has(w.id))
-          if (!isLeg && (!settledId || duplicates.some((w) => w.id === settledId))) {
+          const isChosen = isChosenCopy(scoredWorkouts[0])
+          if (!isLeg && !isChosen && (!settledId || duplicates.some((w) => w.id === settledId))) {
             preferWhole(
               scoredWorkouts,
               (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
@@ -1038,13 +1053,21 @@ export const deduplicationService = {
           // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
           // This prevents re-surfacing resolved groups in the UI
           // A hidden winner is not resolved: merging the group makes it visible again.
+          // A chosen workout without a recording still has to get the one of a copy.
+          const needsRecording =
+            isChosen &&
+            !hasStreams(bestWorkout) &&
+            scoredWorkouts.some(
+              (w) => hasStreams(w) && !isWholeCopy(w) && !isCutShort(w, bestWorkout)
+            )
           const alreadyResolved = keepWinnerHidden
             ? toDelete.length === 0
             : !bestWorkout.isDuplicate &&
               scoredWorkouts
                 .slice(1)
                 .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id) &&
-              toShow.length === 0
+              toShow.length === 0 &&
+              !needsRecording
 
           if (!alreadyResolved) {
             groups.push({
@@ -1853,7 +1876,7 @@ export const deduplicationService = {
     if (workout.elevationGain && workout.elevationGain > 0) score += 5
 
     // High value for having streams (time-series data)
-    if (workout.streams && (Array.isArray(workout.streams) ? workout.streams.length > 0 : true)) {
+    if (hasStreams(workout)) {
       score += 50
     }
 
@@ -1918,6 +1941,13 @@ export const deduplicationService = {
       if (!stored) continue
       // The value beside a new correction is not known here.
       if (editedValues(stored) !== editedValues(workout)) {
+        return { deletedCount: 0, keptCount: 0, skipped: true }
+      }
+      // The athlete chose this one since the group was computed
+      const isNewChoice =
+        stored.manuallyEditedFields?.includes(CHOSEN_COPY) &&
+        !workout.manuallyEditedFields?.includes(CHOSEN_COPY)
+      if (isNewChoice && workout.id !== group.bestWorkoutId) {
         return { deletedCount: 0, keptCount: 0, skipped: true }
       }
       // An earlier group of the run, or the athlete, can have linked it since.
@@ -2313,15 +2343,34 @@ export const deduplicationService = {
           }
 
           // V2 streams are independent of legacy streams and may exist alone.
-          const existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
+          let existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
             where: { workoutId: bestWorkout.id },
             select: { id: true }
           })
+          // An import can leave an empty row, which makes room for the recording of a copy.
+          const recordedDonor =
+            fullestDonor ??
+            group.workouts.find(
+              (w) => group.toDelete.includes(w.id) && isStreamDonor(w.id) && hasStreams(w)
+            )
+          if (existingBestStreamV2 && recordedDonor && !hasStreams(bestWorkout)) {
+            const hasDonorRow = await tx.workoutStreamV2.findUnique({
+              where: { workoutId: recordedDonor.id },
+              select: { id: true }
+            })
+            if (hasDonorRow) {
+              // In one statement, because an import can fill the row at any moment
+              const deleted = await tx.$executeRaw`
+                DELETE FROM "WorkoutStreamV2"
+                WHERE "id" = ${existingBestStreamV2.id} AND NOT ${V2_HAS_DATA_SQL}`
+              if (deleted > 0) existingBestStreamV2 = null
+            }
+          }
           if (!existingBestStreamV2) {
             const findDonor = (workoutId: string | { in: string[] }) =>
               tx.workoutStreamV2.findFirst({ where: { workoutId }, select: { id: true } })
             const donorV2 =
-              (fullestDonor && (await findDonor(fullestDonor.id))) ||
+              (recordedDonor && (await findDonor(recordedDonor.id))) ||
               (await findDonor({ in: group.toDelete.filter(isStreamDonor) }))
             if (donorV2) {
               await tx.workoutStreamV2.update({
@@ -2362,9 +2411,13 @@ export const deduplicationService = {
 
           // 5. Mark duplicates with both boolean and explicit link
           for (const id of group.toDelete) {
+            const fields = currentChoices.get(id)?.manuallyEditedFields
             await tx.workout.update({
               where: { id },
               data: {
+                ...(fields?.includes(CHOSEN_COPY) && {
+                  manuallyEditedFields: fields.filter((field) => field !== CHOSEN_COPY)
+                }),
                 isDuplicate: true,
                 duplicateOf: group.bestWorkoutId,
                 // Copies share the state of the winner, in case one of them replaces it later
