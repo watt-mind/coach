@@ -203,6 +203,40 @@ it('loads days that are more than ten years apart (CW-1517)', async () => {
   wrapper.unmount()
 })
 
+it.each([
+  ['plannedWorkouts', 'plannedWorkouts', 'planned'],
+  ['fitnessData', 'wellness', 'compact'],
+  ['fitnessData', 'wellness', 'complete']
+])(
+  'keeps the newer %s and %s count when the %s request arrives late',
+  async (rows, count, slow) => {
+    const pending = Promise.withResolvers<any[]>()
+    let synced = false
+    const current = [{ id: 'day', date: '2026-01-01', hrv: 80 }]
+    vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+      if (url === '/api/workouts/count') return { count: 0 }
+      if (url === '/api/nutrition') return { total: 0, nutrition: [] }
+      if (url === '/api/events') return []
+      const request =
+        url === '/api/planned-workouts' ? 'planned' : options.query.compact ? 'compact' : 'complete'
+      return !synced && request === slow ? pending.promise : current
+    })
+    const wrapper = await mountSuspended(DataPage, { shallow: true })
+    await flushPromises()
+    synced = true
+    await mocks.onCompleted.get('ingest-all')!({})
+    pending.resolve([
+      { ...current[0], hrv: 40 },
+      { id: 'old', date: '2025-12-30', hrv: 55 }
+    ])
+    await flushPromises()
+    const page = wrapper.vm as any
+    expect(page[rows]).toEqual(current)
+    expect(page.dataSummary[count]).toBe(1)
+    wrapper.unmount()
+  }
+)
+
 it('refreshes the tables behind the new counts when a sync finishes', async () => {
   let synced = false
   const days = Array.from({ length: 15 }, (_, i) => ({

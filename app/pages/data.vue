@@ -1155,10 +1155,12 @@
     }
   }
 
-  // Fetch planned workouts
+  const plannedRequest = createLatestRequest(() => null)
   async function fetchPlannedWorkouts() {
+    const isLatest = plannedRequest.begin()
     try {
       const planned = await $fetch<any, string & {}>('/api/planned-workouts')
+      if (!isLatest()) return
       plannedWorkoutsTotalItems.value = planned.length
       plannedWorkoutsPage.value = existingPage(
         plannedWorkoutsPage.value,
@@ -1199,10 +1201,12 @@
     return days.flat()
   }
 
-  // Fetch fitness data
+  const fitnessRequest = createLatestRequest(() => null)
   async function fetchFitnessData() {
+    const isLatest = fitnessRequest.begin()
     try {
       const wellness = await fetchAllWellness()
+      if (!isLatest()) return
 
       // Sort by date descending
       const sorted = [...wellness].sort(
@@ -1215,8 +1219,7 @@
       const start = (page - 1) * fitnessItemsPerPage
       const shown = sorted.slice(start, start + fitnessItemsPerPage)
       const complete = await fetchCompleteWellness(shown)
-      // Another page was chosen meanwhile
-      if (page !== fitnessPage.value) return
+      if (!isLatest() || page !== fitnessPage.value) return
       const completeById = new Map(complete.map((day: any) => [day.id, day]))
       fitnessData.value = shown.map((day: any) => completeById.get(day.id) ?? day)
     } catch (error) {
