@@ -352,11 +352,13 @@ function isAsAccepted(
   if (change.action === 'SKIP') return workout.completionStatus === 'SKIPPED'
   const session = shortened.find(({ id }) => id === change.workoutId)
   if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
-  if (!session?.after) return true
+  if (!session) return true
   // Steps that were only generated since, with their own load, are not an edit.
   if (!session.structuredWorkout && workout.lastStructureEditSource === 'AI') {
     return !hasEnteredLoad(workout)
   }
+  // Not noted by an older version that was cut off: only the load can tell of an edit
+  if (!session.after) return change.toTss === null || workout.tss === change.toTss
   return workout.tss === session.after.tss && workout.structureHash === session.after.structureHash
 }
 
@@ -468,7 +470,7 @@ export async function getCurrentPlanProposal(
     }
     changes = acceptable
   } else {
-    if (!canUndo(proposal)) return null
+    if ((await finishStoppedUndo(userId, proposal)) || !canUndo(proposal)) return null
     const workouts = await findWorkouts(userId, changes)
     changes = undoableChanges(changes, workouts, shortenedOf(proposal))
     if (!changes.length) return null
@@ -501,8 +503,13 @@ export async function preparePlanProposal(
   })
   if (recent.some(({ createdAt }) => getTimestampDateKey(createdAt, timezone) === today))
     return none
+  let isUndoOffered = false
+  for (const earlier of recent) {
+    const isFinished = await finishStoppedUndo(userId, earlier)
+    if (!isFinished && canUndo(earlier)) isUndoOffered = true
+  }
   // A new proposal would take the place of the one that can still be undone.
-  if (recent.some(canUndo)) return none
+  if (isUndoOffered) return none
 
   const proposal = proposalFor(await loadProposalInputs(userId, timezone, now))
   if (!proposal) return none
@@ -635,19 +642,14 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
   const restoreOwner = async (tx: Prisma.TransactionClient) => {
     if (!before) return
     const { managedBy, title, description, type, fuelingStrategy, startTime } = before
-    // So does one that was taken out of its week. Older suggestions did not note the week.
+    // So does one that was taken out of its week.
     const { trainingWeekId } = before
+    const noted = { title, description, type, fuelingStrategy, startTime, trainingWeekId }
+    // Prisma leaves out an undefined condition. Older suggestions did not note all of these, so
+    // nothing tells whether the athlete changed the session.
+    if (Object.values(noted).includes(undefined)) return
     await tx.plannedWorkout.updateMany({
-      where: {
-        id: workoutId,
-        userId,
-        title,
-        description,
-        type,
-        fuelingStrategy,
-        startTime,
-        trainingWeekId
-      },
+      where: { id: workoutId, userId, ...noted },
       data: { managedBy }
     })
   }
@@ -666,7 +668,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
           durationSec: change.toSec,
           completed: { not: true },
           completedWorkouts: { none: { isDuplicate: false } },
-          ...after
+          ...(after ?? (change.toTss !== null && { tss: change.toTss }))
         },
         data: {
           ...buildStructureEditFields(structuredWorkout, 'USER'),
@@ -845,16 +847,42 @@ async function finishInterrupted(userId: string, changes: PlanChange[]) {
     userId,
     skipped.map(({ workoutId }) => workoutId)
   )
-  if (skipped.length) {
-    const dates = skipped.map(({ date }) => new Date(date))
-    await refreshStoredFuelingPlans(userId, dates, 'PlanProposal')
-  }
+  // Publishing below only refreshes the day that a moved session is on now
+  const dates = changes.flatMap((change) => {
+    if (change.action === 'SKIP') return [new Date(change.date)]
+    return change.action === 'MOVE' ? [new Date(change.date), new Date(change.to)] : []
+  })
+  if (dates.length) await refreshStoredFuelingPlans(userId, dates, 'PlanProposal')
   for (const { action, workoutId } of changes) {
     if (action === 'SKIP') continue
     await updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL).catch((error) =>
       console.error('[PlanProposal] Could not publish a session again:', error)
     )
   }
+}
+
+/**
+ * Finishes an undo that stopped midway with nothing left that the athlete could take back, also
+ * because its day is over. Otherwise Undo stays on offer and does this. Returns whether it did.
+ */
+async function finishStoppedUndo(userId: string, proposal: PlanProposal) {
+  if (proposal.status !== 'UNDOING') return false
+  if (proposal.updatedAt.getTime() > Date.now() - UNDO_LIMIT_MS) return false
+  const all = changesOf(proposal)
+  const left = undoableChanges(all, await findWorkouts(userId, all), shortenedOf(proposal))
+  if (left.length && canUndo(proposal)) return false
+  try {
+    await claim(proposal, 'UNDOING', proposal.answeredAt)
+    await finishInterrupted(
+      userId,
+      all.filter((change) => !left.includes(change))
+    )
+    await claim(proposal, 'UNDONE', proposal.answeredAt)
+  } catch (error) {
+    // Another request may be at it. Else the next one tries again.
+    console.error('[PlanProposal] Could not finish an undo:', error)
+  }
+  return true
 }
 
 async function undoProposal(userId: string, proposal: PlanProposal) {
