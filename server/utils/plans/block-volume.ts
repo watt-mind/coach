@@ -78,6 +78,9 @@ export const MIN_REMAINING_SHARE = 0.4
 /** Below this share of the load that its free days can take, an answer is no complete week. */
 const MIN_COMPLETE_SHARE = 0.25
 
+/** 15 minutes at 100 TSS an hour, the most that an athlete can hold for that long. */
+export const SHORTEST_HARD_SESSION_TSS = 25
+
 const REST_TYPES = new Set(['Rest'])
 
 function isRest(workout: GeneratedBlockWorkout): boolean {
@@ -169,6 +172,15 @@ export function lacksSessions(week: GeneratedBlockWeek, target: WeekVolumeTarget
       countsForWeek(w, target) ||
       (allowsRest && isRest(w) && (allowedDaysOfWeek?.includes(w.dayOfWeek) ?? true))
   )
+}
+
+/**
+ * Whether the locked sessions of a week with targets leave too little load for a short hard session,
+ * so that the clamp can have taken out all new ones.
+ */
+export function leavesNoRoomForLoad(target: WeekVolumeTarget): boolean {
+  const limit = tssLimit(target)
+  return Boolean(limit) && limit! - takenTss(target) < SHORTEST_HARD_SESSION_TSS
 }
 
 /**

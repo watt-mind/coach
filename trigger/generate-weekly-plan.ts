@@ -32,6 +32,7 @@ import {
   describeInterruptions,
   isIllOrInjured,
   loadInterruptions,
+  mentionsRest,
   namesDay,
   plain
 } from '../server/utils/plans/interruptions'
@@ -99,6 +100,8 @@ import {
   isCoveredByLocked,
   isFarBelowTarget,
   lacksSessions,
+  leavesNoRoomForLoad,
+  SHORTEST_HARD_SESSION_TSS,
   staysOverLoaded,
   type GeneratedBlockWeek,
   type WeekVolumeTarget
@@ -118,6 +121,7 @@ import {
 } from '../server/utils/plans/session-intensity'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { getRunCreatedAt, type TaskAttemptContext } from '../server/utils/task-retry'
 import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 
 const weeklyPlanSchema = {
@@ -394,8 +398,6 @@ const MIN_EXTRA_TSS = 25
 const FEW_FREE_DAYS = 2
 /** A race can shorten the training of the two weeks before it. */
 const TAPER_DAYS = 14
-/** 15 minutes at 100 TSS an hour, the most that an athlete can hold for that long. */
-const SHORTEST_HARD_SESSION_TSS = 25
 
 export async function runGenerateWeeklyPlan(payload: {
   userId: string
@@ -1366,7 +1368,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     raceDays.length > 0 ||
     illDays.length > 0 ||
     Boolean(athleteInstructions) ||
-    Boolean(planInstructions) ||
+    mentionsRest(planInstructions) ||
     freeDaysOfWeek.every((day) =>
       isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day))
     )
@@ -1988,6 +1990,25 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           )
         )
       }
+      // The answer had sessions, but none for the days that are still open: the week keeps what it has.
+      const savedTargets = currentTargets.map((target) =>
+        withTakenLoad(target, loadOfLocked(currentLocked), currentExtra)
+      )[0]!
+      const isStillOpen = (date: string) =>
+        !isDayOff(date, '') &&
+        !settledDays.has(date) &&
+        !keptDays.has(date) &&
+        !current.some((w) => formatDateUTC(w.date) === date && isDayShared(w))
+      const isSession = (w: { type: string }) => w.type !== 'Rest'
+      if (
+        workoutsToCreate.some(isSession) &&
+        !newWorkouts.some(isSession) &&
+        !isCoveredByLocked(savedTargets) &&
+        !leavesNoRoomForLoad(savedTargets) &&
+        freeDays.some(isStillOpen)
+      ) {
+        return { ...UNUSABLE_RESULT, unusable: true }
+      }
       // What is added from here on stays as well.
       const replaceable = {
         ...scope,
@@ -2153,18 +2174,25 @@ export const generateWeeklyPlanTask = task({
   // Up to two AI calls of 240s and three checks of 60s, then one Intervals.icu upload per workout.
   maxDuration: 900,
   queue: userBackgroundQueue,
-  run: async (payload: {
-    userId: string
-    startDate: Date
-    daysToPlan: number
-    userInstructions?: string
-    trainingWeekId?: string
-    anchorWorkoutIds?: string[]
-    planId?: string
-    preview?: boolean
-    planFromDate?: string
-    requestedAt?: string
-  }) => {
-    return runGenerateWeeklyPlan(payload)
+  run: async (
+    payload: {
+      userId: string
+      startDate: Date
+      daysToPlan: number
+      userInstructions?: string
+      trainingWeekId?: string
+      anchorWorkoutIds?: string[]
+      planId?: string
+      preview?: boolean
+      planFromDate?: string
+      requestedAt?: string
+    },
+    context?: TaskAttemptContext
+  ) => {
+    // A run that an earlier version queued does not say when it was asked for.
+    return runGenerateWeeklyPlan({
+      ...payload,
+      requestedAt: payload.requestedAt ?? getRunCreatedAt(context)
+    })
   }
 })

@@ -21,9 +21,11 @@ import {
   withNeighbourDays
 } from '../server/utils/start-time-slots'
 import {
+  asksForRestWeek,
   describeInterruptions,
   isIllOrInjured,
   loadInterruptions,
+  mentionsRest,
   namesDay
 } from '../server/utils/plans/interruptions'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
@@ -89,6 +91,8 @@ import {
   formatMissingWeeksFeedback,
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
+  lacksSessions,
+  leavesNoRoomForLoad,
   staysOverLoaded,
   weekScheduledTss,
   type GeneratedBlockWeek,
@@ -229,7 +233,9 @@ export async function runGenerateTrainingBlock(
           focus: true,
           focusKey: true,
           focusLabel: true,
-          workouts: { select: { id: true, date: true } }
+          workouts: {
+            select: { id: true, date: true, structureGenerationRuns: RUNNING_ADJUSTMENTS }
+          }
         },
         orderBy: { weekNumber: 'asc' }
       }
@@ -552,7 +558,15 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     to: blockEnd,
     exceptIds: [...(anchorWorkoutIds ?? []), ...(payload.leftOutWorkoutIds ?? [])]
   })
-  const lockedSessions = [...anchoredSessions, ...ownSessions].sort(
+  // A session that the athlete is having adjusted stays, also when the adjustment ends meanwhile.
+  const adjustedSessions = await findAdjustedSessions(prisma, {
+    userId,
+    ids: block.weeks
+      .flatMap((week) => week.workouts ?? [])
+      .filter((w) => isBeingAdjusted(w) && w.date >= userLocalToday && !anchoredIds.includes(w.id))
+      .map((w) => w.id)
+  })
+  const lockedSessions = [...anchoredSessions, ...ownSessions, ...adjustedSessions].sort(
     (a, b) => a.date.getTime() - b.date.getTime()
   )
   const lockedDays = new Set(lockedSessions.map((w) => formatDateUTC(w.date)))
@@ -843,12 +857,15 @@ Return valid JSON matching the schema provided.`
         schedule.validDays.filter(
           (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
         ).length < 7 ||
-        Boolean(customInstructions.trim()) ||
+        mentionsRest(customInstructions) ||
         freeDays.every((d) =>
           isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === d.getUTCDay()))
         )
     }
   })
+
+  const isRestAskedFor = (weekNumber: number) =>
+    asksForRestWeek(customInstructions, [weekNumber, globalWeekStart + weekNumber - 1])
 
   // A week without sessions would lose its workouts and get no new ones, so no answer with a
   // missing or empty week is saved.
@@ -869,12 +886,15 @@ Return valid JSON matching the schema provided.`
     const feedback = formatMissingWeeksFeedback(generated.missing, weekSchedules.length)
     generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
     isRetried = true
-    // A week that may be one of rest can also stay empty: one such week, as the last days before a
-    // Monday, must not cost the athlete the whole block.
+    // A week with few days can have an empty answer, as the last days before a Monday: it must not
+    // cost the athlete the whole block, and keeps the sessions that it has.
     const unusable = generated.missing.filter(
       (number) =>
-        !weekTargets.find((target) => target.weekNumber === number)?.allowsRest ||
-        !generated.weeks.some((week) => week.weekNumber === number)
+        !generated.weeks.some((week) => week.weekNumber === number) ||
+        !(
+          isRestAskedFor(number) ||
+          weekTargets.find((target) => target.weekNumber === number)?.allowsRest
+        )
     )
     if (unusable.length > 0) {
       throw new Error(`AI returned no usable entry for week ${unusable.join(', ')}`)
@@ -1019,7 +1039,7 @@ Return valid JSON matching the schema provided.`
         const weekIds = existingWeeks.map((w) => w.id)
         // The day can have changed while the model answered. What is past by now stays.
         const currentDay = getUserLocalDate(timezone)
-        const keptIds = [...anchoredIds]
+        const keptIds = [...anchoredIds, ...adjustedSessions.map((w) => w.id)]
         const keptRaceIds = new Set<string>()
         let blockWorkoutIds = new Set<string>()
 
@@ -1126,73 +1146,6 @@ Return valid JSON matching the schema provided.`
           for (const workout of keptWorkouts) {
             if (isAthleteRace(workout, historyRaceIds)) keptRaceIds.add(workout.id)
           }
-
-          const replacementWhere = {
-            trainingWeekId: { in: weekIds },
-            id: { notIn: [...(anchorWorkoutIds || []), ...keptIds] },
-            managedBy: { not: 'USER' },
-            // The opposite of the kept rows above, checked again by the delete itself.
-            AND: [
-              { OR: [{ completed: false }, { completed: null }] },
-              { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
-              { completedWorkouts: { none: { isDuplicate: false } } },
-              { date: { gte: currentDay } }
-            ]
-          }
-          const replacedWorkouts = await tx.plannedWorkout.findMany({
-            where: replacementWhere,
-            select: {
-              id: true,
-              userId: true,
-              externalId: true,
-              date: true,
-              managedBy: true,
-              publishTargets: PUBLISHED_EVENT_TARGETS
-            }
-          })
-          changedDates.push(...replacedWorkouts.map((workout) => workout.date))
-
-          // Keep remote identities durable before deleting rows and cascading targets.
-          for (const workout of replacedWorkouts) {
-            const externalId = getPublishedEventId(workout)
-            if (!externalId) continue
-
-            const queued = await tx.syncQueue.create({
-              data: {
-                userId: workout.userId,
-                entityType: 'planned_workout',
-                entityId: workout.id,
-                operation: 'DELETE',
-                structureRevision: null,
-                payload: { externalId },
-                status: 'PENDING',
-                attempts: 0
-              }
-            })
-            intervalsDeleteItems.push(queued)
-          }
-
-          await tx.plannedWorkout.updateMany({
-            where: {
-              id: {
-                in: [...(anchorWorkoutIds || []), ...keptIds, ...keptWorkouts.map((w) => w.id)]
-              },
-              trainingWeekId: { in: weekIds }
-            },
-            data: { trainingWeekId: null }
-          })
-          await tx.plannedWorkout.updateMany({
-            where: {
-              trainingWeekId: { in: weekIds },
-              id: { notIn: anchorWorkoutIds || [] },
-              managedBy: 'USER'
-            },
-            data: { trainingWeekId: null }
-          })
-          await tx.plannedWorkout.deleteMany({
-            where: replacementWhere
-          })
-          await tx.trainingWeek.deleteMany({ where: { blockId } })
         }
 
         // The athlete can move a kept workout to another day while the model answers.
@@ -1222,23 +1175,8 @@ Return valid JSON matching the schema provided.`
           knownIds: ownSessions.map((w) => w.id)
         })
 
-        // What stays on these days keeps its time; new workouts go around it.
-        const firstDay = weekSchedules[0]?.startDate
-        const lastDay = weekSchedules.at(-1)?.endDate
-        // They can also change when they can train.
+        // The athlete can also change when they can train.
         const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
-        const booked = hasStartTimes(currentAvailability, user?.defaultWorkoutStartTime)
-          ? await tx.plannedWorkout.findMany({
-              where: { userId, date: withNeighbourDays(firstDay!, lastDay!) },
-              select: BOOKED_WORKOUT_FIELDS
-            })
-          : []
-        const pickStartTime = createStartTimePicker({
-          availability: currentAvailability,
-          defaultStartTime: user?.defaultWorkoutStartTime,
-          booked,
-          timezone
-        })
 
         // The athlete can move a race into the block while the model answers.
         const currentEventDays = await loadEventDays(
@@ -1320,6 +1258,122 @@ Return valid JSON matching the schema provided.`
         if (staysOverLoaded(weeksToSave, currentTargets)) {
           throw new Error('AI returned sessions that do not fit the weekly targets')
         }
+
+        // Only now is it known what the weeks get, and nothing has been removed from them yet.
+        const leftWorkouts: Array<{ id: string; date: Date }> = []
+        if (weekIds.length > 0) {
+          const replacementWhere = {
+            trainingWeekId: { in: weekIds },
+            id: { notIn: [...(anchorWorkoutIds || []), ...keptIds] },
+            managedBy: { not: 'USER' },
+            // The opposite of the kept rows above, checked again by the delete itself.
+            AND: [
+              { OR: [{ completed: false }, { completed: null }] },
+              { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
+              { completedWorkouts: { none: { isDuplicate: false } } },
+              { date: { gte: currentDay } }
+            ]
+          }
+          const replaceable = await tx.plannedWorkout.findMany({
+            where: replacementWhere,
+            select: {
+              id: true,
+              userId: true,
+              externalId: true,
+              date: true,
+              managedBy: true,
+              publishTargets: PUBLISHED_EVENT_TARGETS
+            }
+          })
+
+          // A week that would get no session, without a reason for it, keeps those it has.
+          const emptyWeeks = weekSchedules.filter((schedule, i) => {
+            const week = weeksToSave.find((w) => w.weekNumber === schedule.weekNumber)
+            const target = currentTargets[i]!
+            return (
+              !isRestAskedFor(schedule.weekNumber) &&
+              !leavesNoRoomForLoad(target) &&
+              lacksSessions(week ?? { weekNumber: schedule.weekNumber }, target)
+            )
+          })
+          for (const { weekNumber, startDate, endDate } of emptyWeeks) {
+            const left = replaceable.filter((w) => w.date >= startDate && w.date <= endDate)
+            leftWorkouts.push(...left)
+            if (
+              left.length === 0 &&
+              !weekTargets.find((t) => t.weekNumber === weekNumber)?.allowsRest
+            ) {
+              throw new Error(`AI returned no usable session for week ${weekNumber}`)
+            }
+          }
+          const leftIds = leftWorkouts.map((w) => w.id)
+          const replacedWorkouts = replaceable.filter((w) => !leftIds.includes(w.id))
+          replacementWhere.id.notIn.push(...leftIds)
+          changedDates.push(...replacedWorkouts.map((workout) => workout.date))
+
+          // Keep remote identities durable before deleting rows and cascading targets.
+          for (const workout of replacedWorkouts) {
+            const externalId = getPublishedEventId(workout)
+            if (!externalId) continue
+
+            const queued = await tx.syncQueue.create({
+              data: {
+                userId: workout.userId,
+                entityType: 'planned_workout',
+                entityId: workout.id,
+                operation: 'DELETE',
+                structureRevision: null,
+                payload: { externalId },
+                status: 'PENDING',
+                attempts: 0
+              }
+            })
+            intervalsDeleteItems.push(queued)
+          }
+
+          await tx.plannedWorkout.updateMany({
+            where: {
+              id: {
+                in: [
+                  ...(anchorWorkoutIds || []),
+                  ...keptIds,
+                  ...leftIds,
+                  ...keptWorkouts.map((w) => w.id)
+                ]
+              },
+              trainingWeekId: { in: weekIds }
+            },
+            data: { trainingWeekId: null }
+          })
+          await tx.plannedWorkout.updateMany({
+            where: {
+              trainingWeekId: { in: weekIds },
+              id: { notIn: anchorWorkoutIds || [] },
+              managedBy: 'USER'
+            },
+            data: { trainingWeekId: null }
+          })
+          await tx.plannedWorkout.deleteMany({
+            where: replacementWhere
+          })
+          await tx.trainingWeek.deleteMany({ where: { blockId } })
+        }
+
+        // What stays on these days keeps its time; new workouts go around it.
+        const firstDay = weekSchedules[0]?.startDate
+        const lastDay = weekSchedules.at(-1)?.endDate
+        const booked = hasStartTimes(currentAvailability, user?.defaultWorkoutStartTime)
+          ? await tx.plannedWorkout.findMany({
+              where: { userId, date: withNeighbourDays(firstDay!, lastDay!) },
+              select: BOOKED_WORKOUT_FIELDS
+            })
+          : []
+        const pickStartTime = createStartTimePicker({
+          availability: currentAvailability,
+          defaultStartTime: user?.defaultWorkoutStartTime,
+          booked,
+          timezone
+        })
 
         // 5. Create New Weeks
         for (let i = 0; i < weekSchedules.length; i++) {
@@ -1404,6 +1458,7 @@ Return valid JSON matching the schema provided.`
           // An own session stays in the plan only if it was a part of this block.
           const linkable = [
             ...currentAnchors,
+            ...leftWorkouts,
             ...currentOwn.filter((w) => blockWorkoutIds.has(w.id))
           ]
           if (linkable.length > 0) {
@@ -1552,6 +1607,42 @@ async function findOwnSessions(
       (knownIds.includes(w.id) ||
         !(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts.length))
   )
+}
+
+/** Those of the generated sessions being adjusted that hold a day of the block. */
+async function findAdjustedSessions(
+  client: Prisma.TransactionClient,
+  { userId, ids }: { userId: string; ids: string[] }
+) {
+  if (ids.length === 0) return []
+  const workouts = await client.plannedWorkout.findMany({
+    where: {
+      id: { in: ids },
+      userId,
+      managedBy: { not: 'USER' },
+      completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] }
+    },
+    select: {
+      id: true,
+      externalId: true,
+      managedBy: true,
+      date: true,
+      title: true,
+      type: true,
+      category: true,
+      durationSec: true,
+      tss: true,
+      completed: true,
+      completionStatus: true,
+      completedWorkouts: RECORDINGS
+    }
+  })
+  const raceIds = await findRaceIds(
+    client,
+    userId,
+    workouts.map((w) => w.externalId)
+  )
+  return workouts.filter((w) => !isPlannedNote(w) && !isAthleteRace(w, raceIds))
 }
 
 /** The generated weeks with no load that contradicts the duration and level of its session. */

@@ -39,7 +39,16 @@ export interface TaskAttemptContext {
   maxAttempts?: number
   /** The worker died during an attempt and the queue started the job again, with the same number. */
   isRestart?: boolean
-  ctx?: { attempt?: { number?: number; isRestart?: boolean }; run?: { maxAttempts?: number } }
+  ctx?: {
+    attempt?: { number?: number; isRestart?: boolean }
+    run?: { maxAttempts?: number; createdAt?: Date | string }
+  }
+}
+
+/** ISO time at which the run was queued. The Redis worker and Trigger.dev know it. */
+export function getRunCreatedAt(context?: TaskAttemptContext): string | undefined {
+  const createdAt = context?.ctx?.run?.createdAt
+  return createdAt && new Date(createdAt).toISOString()
 }
 
 /** Whether an earlier attempt of the same job may have left work behind. */

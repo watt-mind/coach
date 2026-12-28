@@ -5,6 +5,8 @@ export interface TaskExecutionContext {
   signal?: AbortSignal
   attemptNumber?: number
   maxAttempts?: number
+  /** When the job was queued. */
+  createdAt?: Date
   isRestart?: boolean
   updateRetryPayload?: (payload: unknown) => Promise<void>
 }

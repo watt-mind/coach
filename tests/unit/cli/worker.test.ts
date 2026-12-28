@@ -1136,6 +1136,15 @@ describe('Main task worker deadline', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('tells the task when it was queued (CW-1538)', async () => {
+    handler.mockResolvedValue('done')
+    const timestamp = Date.UTC(2026, 11, 28, 10)
+
+    await processMainTaskJob(Object.assign(makeJob(), { timestamp }), runNow)
+
+    expect(handler.mock.calls[0]![1]).toMatchObject({ createdAt: new Date(timestamp) })
+  })
+
   it('tells the task when a stalled job runs again with the same attempt number', async () => {
     handler.mockResolvedValue('done')
 

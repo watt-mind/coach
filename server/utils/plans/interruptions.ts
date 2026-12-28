@@ -123,3 +123,54 @@ export function namesDay(
   }
   return false
 }
+
+const word = (words: string) => `(?<!\\p{L})(${words})(?!\\p{L})`
+
+const WEEK =
+  'weeks?(?!-?end)|\\p{L}*wochen?(?!\\p{L}*ende)|semanas?|semaines?|het(e[nt]|et)?|settiman[ae]|weken|недел\\p{L}*'
+/** Words for a time without training, when they go with a week. */
+const OFF_WORDS =
+  'off(?! work)|rest(?!-?\\s?(days?|of|between))|(trainings?)?(pause|frei)\\p{L}*|ruhe(?!tag)\\p{L}*|descans\\p{L}*|libre|repos|pihen(?!onap)\\p{L}*|szabad|riposo|vrij|rust|отдых\\p{L}*'
+/** Words for no training at all. */
+const NO_TRAINING =
+  "rustwe(ek|ken)|pihenohet\\p{L}*|no (training|workouts?|sessions?)|(not|cannot|cant|can't|wont|won't) (be able to )?(train|work ?out)|kein(e|en)? (training|einheiten)|nicht trainieren|(no|sin) (entrenar|entrenamientos?|entreno)|no (puedo|podre) entrenar|(pas|sans|aucun) (d'|de |d’)?entrainements?|(nem|nincs) (edzes|edzek|tudok edzeni)|(nessun|niente|senza) allenament[oi]|non (posso|potro) allenarmi|geen training(en)?|niet trainen|без тренировок|не (буду|могу) тренироваться"
+/** Words that limit such a sentence to a part of the day or the load. */
+const PARTLY =
+  'more|longer|over|after|before|until|between|hard|intense|evenings?|mornings?|mehr|langer|abends|morgens|mas|plus|tobb\\p{L}*|piu|meer|больше|дольше'
+
+const REST_WEEK = new RegExp(
+  `(?=.*${word(WEEK)})(?=.*${word(OFF_WORDS)})|(?=.*[週周])(?=.*休)`,
+  'u'
+)
+const NO_TRAINING_AT_ALL = new RegExp(
+  `${word(NO_TRAINING)}|不训练|不能训练|(トレーニング|練習)(なし|しない|できない)`,
+  'u'
+)
+const ONLY_PARTLY = new RegExp(word(PARTLY), 'u')
+const WEEK_NUMBERS = new RegExp(`${word(WEEK)}\\s*(?<numbers>\\d+(\\D{1,5}\\d+)*)`, 'u')
+
+/**
+ * Whether the athlete's words ask for a week without any training. Rest on a weekday is no such
+ * week. Where they number the weeks, one of `weekNumbers` has to be among them. When in doubt the
+ * answer is no: the week then keeps what is planned.
+ */
+export function asksForRestWeek(
+  instructions: string | null | undefined,
+  weekNumbers: number[] = []
+): boolean {
+  return plain(instructions ?? '')
+    .split(/[.!?;](?=\s|$)|[。！？；\n]/u)
+    .some((sentence) => {
+      if (!REST_WEEK.test(sentence) && !NO_TRAINING_AT_ALL.test(sentence)) return false
+      if (ONLY_PARTLY.test(sentence) || WEEKDAY_PATTERNS.some((day) => day.test(sentence))) {
+        return false
+      }
+      const numbers = WEEK_NUMBERS.exec(sentence)?.groups?.numbers?.match(/\d+/g)?.map(Number)
+      if (!numbers || weekNumbers.length === 0) return true
+      return weekNumbers.some((n) => n >= Math.min(...numbers) && n <= Math.max(...numbers))
+    })
+}
+
+/** Whether the athlete's words may be about rest, so that rest days can be what they asked for. */
+export const mentionsRest = (instructions: string | null | undefined) =>
+  NEGATION.test(plain(instructions ?? '')) || asksForRestWeek(instructions)
