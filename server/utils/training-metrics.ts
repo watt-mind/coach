@@ -17,6 +17,7 @@ import {
   currentZoneTimes,
   getZoneIndex,
   isValidHeartRate,
+  storedPowerZoneTimes,
   type Zone
 } from '../../shared/zone-times'
 import { prisma } from './db'
@@ -280,12 +281,13 @@ async function zonesForWorkouts(
       cached?.hrZoneTimes,
       isValidHeartRate
     )
+    const watts = stream && measuredPower(stream)
     addZoneTimes(
       power,
       zones.power,
       stream?.time,
-      stream && measuredPower(stream),
-      cached?.powerZoneTimes
+      watts,
+      storedPowerZoneTimes(watts, cached?.powerZoneTimes)
     )
   }
 
