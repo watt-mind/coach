@@ -91,6 +91,35 @@ describe('keepGoalDeadlines', () => {
     expect(db.trainingPlan.update).not.toHaveBeenCalled()
   })
 
+  describe('a race over several days', () => {
+    const weekend = (first: string, last: string) => ({
+      ...race,
+      date: day(first),
+      endDate: day(last) as any
+    })
+    const before = weekend('2026-10-09', '2026-10-11')
+
+    it('takes dates on its first day along, and a plan that ends there (CW-1562)', async () => {
+      db.trainingPlan.findMany.mockResolvedValue([{ id: 'plan', targetDate: day('2026-10-09') }])
+      const dates = { eventDate: day('2026-10-09'), targetDate: day('2026-10-09') }
+      await change({ type: 'EVENT', ...dates }, [before], [weekend('2026-10-23', '2026-10-25')])
+
+      const moved = day('2026-10-23')
+      expect(db.goal.update.mock.calls).toEqual([
+        [{ where: { id: 'goal' }, data: { eventDate: moved, targetDate: moved } }]
+      ])
+      expect(db.trainingPlan.update.mock.calls).toEqual([
+        [{ where: { id: 'plan' }, data: { targetDate: moved } }]
+      ])
+    })
+
+    it('keeps its first day when only the last one changes, and a date of its own', async () => {
+      const dates = { eventDate: day('2026-10-09'), targetDate: day('2026-11-30') }
+      await change({ type: 'EVENT', ...dates }, [before], [weekend('2026-10-09', '2026-10-12')])
+      expect(db.goal.update).not.toHaveBeenCalled()
+    })
+  })
+
   it('lets changes of the same athlete take turns before it reads the goals', async () => {
     await change({ targetDate: day('2026-10-10') }, [race], [movedTo('2026-10-24')])
 
