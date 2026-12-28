@@ -94,3 +94,17 @@ it('shows the elevation of a flat race', async () => {
     'table_elevation'
   )
 })
+
+it('keeps the selected event available for another delete attempt', async () => {
+  const request = vi.fn().mockResolvedValue([])
+  vi.stubGlobal('$fetch', request)
+  const vm = (await mountSuspended(EventsPage, { shallow: true })).vm as any
+  await flushPromises()
+  vm.confirmDeleteEvent({ id: 'race', title: 'Race' })
+  request.mockRejectedValueOnce(new Error('offline'))
+  await vm.deleteEvent()
+  expect(vm.isDeleteModalOpen).toBe(true)
+  expect(vm.eventToDelete.id).toBe('race')
+  await vm.deleteEvent()
+  expect(vm.isDeleteModalOpen).toBe(false)
+})

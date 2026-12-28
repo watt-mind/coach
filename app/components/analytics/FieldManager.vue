@@ -48,6 +48,7 @@
     try {
       await $fetch<any, string & {}>('/api/analytics/fields/definitions', {
         method: 'POST',
+        timeout: 60_000,
         body: newField.value
       })
       toast.add({ title: t.value('fields_toast_defined'), color: 'success' })
@@ -150,8 +151,9 @@
     </div>
 
     <!-- Create Modal -->
-    <UModal
+    <UiSaveModal
       v-model:open="isCreateModalOpen"
+      :saving="loading"
       :title="t('fields_modal_title')"
       :description="t('fields_modal_description')"
     >
@@ -210,6 +212,6 @@
           "
         />
       </template>
-    </UModal>
+    </UiSaveModal>
   </div>
 </template>

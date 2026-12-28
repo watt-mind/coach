@@ -535,6 +535,7 @@
   "data_analysis_not_started": "Not started",
   "data_admin_stats_country_chart": "Pie chart of users by country",
   "data_admin_stats_checkins_chart": "Bar chart of daily check-ins over the last 30 days",
+  "notifications_read_failed": "Could not mark notifications as read",
   "notifications_mark_all_read": "Mark all as read",
   "notifications_load_error_desc": "Notifications could not be loaded.",
   "notifications_retry": "Retry",

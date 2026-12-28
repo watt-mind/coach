@@ -16,6 +16,7 @@ vi.mock('@tolgee/vue', () => ({
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: (date: string) => date

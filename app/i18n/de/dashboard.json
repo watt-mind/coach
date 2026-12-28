@@ -225,6 +225,7 @@
   "navigation_search_nutrition_yesterday": "Gestern",
   "navigation_strength": "Kraft",
   "navigation_swimming": "Schwimmen",
+  "notifications_read_failed": "Benachrichtigungen konnten nicht als gelesen markiert werden",
   "notifications_mark_all_read": "Alle als gelesen markieren",
   "notifications_mark_read": "Als gelesen markieren",
   "notifications_load_error_desc": "Benachrichtigungen konnten nicht geladen werden.",

@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "Voir le journal IA",
   "ai_feedback_modal_title": "Aidez-nous à nous améliorer",
   "ai_feedback_modal_desc": "Vos retours aident à améliorer le coach IA.",
+  "ai_feedback_failed": "Impossible d’enregistrer votre avis",
   "feedback_form_question": "Qu'est-ce qui n'allait pas dans cette réponse ? (facultatif)",
   "feedback_form_placeholder": "Le conseil était trop générique...",
   "feedback_form_skip": "Passer",

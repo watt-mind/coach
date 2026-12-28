@@ -712,7 +712,7 @@ type StreamPresenceRow = {
  * the whole series: an empty array takes up to 16 bytes, one with an element at
  * least 25.
  */
-const V2_HAS_DATA_SQL = Prisma.sql`COALESCE(
+export const V2_HAS_DATA_SQL = Prisma.sql`COALESCE(
   COALESCE(pg_column_size("time"), 0) > 16
   OR COALESCE(pg_column_size("heartrate"), 0) > 16
   OR COALESCE(pg_column_size("watts"), 0) > 16
