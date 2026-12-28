@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { v5 as uuidv5 } from 'uuid'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import {
@@ -51,11 +52,8 @@ const foodItemSchema = z.object({
 
 const hashOf = (content: unknown) => createHash('sha256').update(JSON.stringify(content))
 
-/** The same ID each time the same content is sent, shaped as a UUID. */
-function contentId(content: unknown) {
-  const hex = hashOf(content).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
+/** The same ID each time the same content is sent. */
+const contentId = (content: unknown) => uuidv5(JSON.stringify(content), uuidv5.URL)
 
 /** The same moment lies up to two calendar days apart in the outermost time zones. */
 const MAX_DAY_SHIFT_MS = 2 * 24 * 60 * 60 * 1000
