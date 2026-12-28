@@ -1007,13 +1007,23 @@ async function structureFieldsAfterEdit(
     existing.durationSec || getStructuredWorkoutStepDurationSec(existing.structuredWorkout)
   const factor = oldDurationSec ? edit.durationSec! / oldDurationSec : 1
   const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
+  // The calculated load follows along, or the stretched one would count as entered by hand.
+  const structure: any = scaled ?? existing.structuredWorkout
+  const loadRating = hasOnlySteps(structure) &&
+    structure?.loadRating && {
+      ...structure.loadRating,
+      tss: stretch(structure.loadRating.tss)
+    }
+  const rated = loadRating ? { ...structure, loadRating } : structure
   return {
     fields: {
       ...superseded,
-      ...(scaled && {
-        ...buildStructureEditFields(scaled, 'USER'),
-        structureRevision: { increment: 1 }
-      }),
+      ...(scaled
+        ? {
+            ...buildStructureEditFields(rated, 'USER'),
+            structureRevision: { increment: 1 }
+          }
+        : loadRating && { structuredWorkout: rated }),
       ...(hasOnlySteps(existing.structuredWorkout) && {
         distanceMeters: stretch(existing.distanceMeters),
         tss: stretch(existing.tss)

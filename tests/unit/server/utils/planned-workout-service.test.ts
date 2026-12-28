@@ -522,6 +522,19 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
   })
 
   it.each([
+    ['', 3600],
+    [' that they have already', 7200]
+  ])('stretches the rating of a calculated load to a duration%s', async (_name, durationSec) => {
+    const loadRating = { tss: 60, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+    const data = await edit(
+      { durationSec: durationSec === 3600 ? 1800 : 3600 },
+      { durationSec, structuredWorkout: { ...structuredWorkout, loadRating } }
+    )
+    expect(data.tss).toBe(30)
+    expect(data.structuredWorkout.loadRating).toEqual({ ...loadRating, tss: 30 })
+  })
+
+  it.each([
     ['the same values', { type: 'Ride', durationSec: 3600, title: 'New' }, false],
     ['a form of the same sport', { type: 'VirtualRide' }, false],
     ['a duration that the steps have already', { duration_minutes: 60 }, true, 3000]
