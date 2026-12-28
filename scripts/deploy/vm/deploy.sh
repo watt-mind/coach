@@ -193,6 +193,13 @@ move_visitors() {
   start_worker "$2" || { log "The worker did not report the new version." && return 1; }
 }
 
+# Images in use stay, also those of stopped copies. The label limits this to our own. There can be
+# dozens of releases a day, and all of them can be downloaded again.
+remove_old_images() {
+  docker image prune -af --filter until=12h \
+    --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >>.deploy.log 2>&1 || true
+}
+
 deploy() {
   local new=$1 active idle old old_worker old_previous back=yes
   active=$(active_color)
@@ -204,6 +211,8 @@ deploy() {
 
   log "$active serves $old. Starting $new as $idle."
   set_setting "${idle^^}_TAG" "$new"
+  # Also before the download, so that a full disk does not stop every later release.
+  remove_old_images
   compose_quietly pull -q "app-$idle" || fail "The image could not be downloaded. Nothing was changed."
   if ! { compose_quietly up -d --no-deps --pull never "app-$idle" &&
     wait_for_copy "$idle" "$new" && smoke_test "$idle"; }; then
@@ -231,9 +240,7 @@ deploy() {
   # Requests that are under way finish on the old copy.
   sleep "$DRAIN_SECONDS"
   compose_quietly stop "app-$active" || log "::warning::$active could not be stopped. It gets no visitors."
-  # Images in use stay, also those of stopped copies. The label limits this to our own.
-  docker image prune -af --filter until=48h \
-    --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >>.deploy.log 2>&1 || true
+  remove_old_images
   log "Done. $idle serves $new."
 }
 
