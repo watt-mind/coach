@@ -478,20 +478,32 @@ export const ingestAllTask = task({
             logger.log(
               `🤖 [Auto-Analyze] Found ${unanalyzedNutrition.length} unanalyzed nutrition records. Triggering analysis...`
             )
+            const failed: string[] = []
             for (const record of unanalyzedNutrition) {
-              await dispatchTask(
-                'analyze-nutrition',
-                { nutritionId: record.id, source: 'AUTOMATIC' },
-                { tags: [`user:${userId}`, `nutrition:${record.id}`] }
-              )
-              // Log the action
-              await auditLogRepository.log({
-                userId,
-                action: 'AUTO_ANALYZE_NUTRITION',
-                resourceType: 'Nutrition',
-                resourceId: record.id,
-                metadata: { date: record.date.toISOString() }
-              })
+              try {
+                await dispatchTask(
+                  'analyze-nutrition',
+                  { nutritionId: record.id, source: 'AUTOMATIC' },
+                  { tags: [`user:${userId}`, `nutrition:${record.id}`] }
+                )
+                // Log the action
+                await auditLogRepository.log({
+                  userId,
+                  action: 'AUTO_ANALYZE_NUTRITION',
+                  resourceType: 'Nutrition',
+                  resourceId: record.id,
+                  metadata: { date: record.date.toISOString() }
+                })
+              } catch (error) {
+                failed.push(record.id)
+                logger.error('❌ [Auto-Analyze] Failed to queue a nutrition analysis', {
+                  nutritionId: record.id,
+                  error
+                })
+              }
+            }
+            if (failed.length > 0) {
+              logger.warn('[Auto-Analyze] Nutrition records left unanalyzed', { userId, failed })
             }
           }
         }

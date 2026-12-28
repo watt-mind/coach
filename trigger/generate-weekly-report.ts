@@ -80,29 +80,33 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
   metricsSummaryDescription: 'Key metrics across the period'
 })
 
-/** Activities of the day before this period that last week's automatic report did not have. */
-async function loadLateWorkouts(
-  userId: string,
-  reportId: string,
-  timezone: string,
-  requestedAt: Date,
-  periodStart: Date
-) {
-  const dayStart = getStartOfDaysAgoUTC(timezone, 7, requestedAt)
+/** Between the ends of two weeks that follow each other, also after a flight around the world. */
+const MAX_WEEK_GAP_MS = 2 * 24 * 60 * 60 * 1000
+
+/**
+ * Activities from before this period, of the week of the last automatic report, that this report did
+ * not have. That week was counted in the time zone of its time, which can end before or after this
+ * one begins.
+ */
+async function loadLateWorkouts(userId: string, reportId: string, periodStart: Date) {
   const previous = await prisma.report.findFirst({
     where: {
       userId,
       id: { not: reportId },
       type: 'WEEKLY_ANALYSIS',
       status: 'COMPLETED',
-      dateRangeStart: { lt: dayStart },
-      dateRangeEnd: { gte: dayStart, lt: periodStart },
+      dateRangeStart: { lt: periodStart },
+      dateRangeEnd: {
+        gte: new Date(periodStart.getTime() - MAX_WEEK_GAP_MS),
+        lt: new Date(periodStart.getTime() + MAX_WEEK_GAP_MS)
+      },
       // Only an automatic report says where its data ends. A requested one can be newer than it.
       analysisJson: { path: ['data_cutoff'], string_contains: 'T' }
     },
     orderBy: { createdAt: 'desc' },
     select: {
       analysisJson: true,
+      dateRangeStart: true,
       workouts: { select: { workoutId: true, workout: { select: { duplicateOf: true } } } }
     }
   })
@@ -112,10 +116,12 @@ async function loadLateWorkouts(
     previous.workouts.flatMap(({ workoutId, workout }) => [workoutId, workout.duplicateOf])
   )
   const found = await workoutRepository.getForUser(userId, {
-    startDate: dayStart,
+    startDate: previous.dateRangeStart,
     endDate: new Date(periodStart.getTime() - 1),
     orderBy: { date: 'asc' },
-    includeDuplicates: false
+    includeDuplicates: false,
+    // Others were hidden or had another date then.
+    where: { createdAt: { gte: new Date((previous.analysisJson as any).data_cutoff) } }
   })
   return found.filter(({ id }) => !known.has(id))
 }
@@ -273,9 +279,7 @@ export const generateWeeklyReportTask = task({
       // An automatic report is written before the week is over. It says where its data ends, and
       // the next one takes up what came after.
       const dataCutoff = automatic && readAt < endDate ? readAt : null
-      const lateWorkouts = automatic
-        ? await loadLateWorkouts(userId, reportId, timezone, requestedAt, startDate)
-        : []
+      const lateWorkouts = automatic ? await loadLateWorkouts(userId, reportId, startDate) : []
 
       const aiSettings = await getUserAiSettings(userId)
       const readinessScale = await getReadinessScale(userId)
@@ -342,7 +346,7 @@ WORKOUTS (Last 7 days):
 ${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 ${planText}
-${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-MM-dd HH:mm')}. Later activities are not in this data, so do not call a session of that day missed.\n` : ''}${lateWorkouts.length ? `\nDONE ON THE DAY BEFORE THIS PERIOD, AFTER LAST WEEK'S REPORT WAS WRITTEN (mention it; not part of this week's totals):\n${buildWorkoutSummary(lateWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}\n` : ''}
+${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-MM-dd HH:mm')}. Later activities are not in this data, so do not call a session of that day missed.\n` : ''}${lateWorkouts.length ? `\nDONE BEFORE THIS PERIOD, BUT ADDED AFTER LAST WEEK'S REPORT WAS WRITTEN (mention these; not part of this week's totals):\n${buildWorkoutSummary(lateWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}\n` : ''}
 DAILY METRICS (Recovery & Sleep):
 ${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}
 ${goalsContext}

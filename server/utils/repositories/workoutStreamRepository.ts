@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { THRESHOLD_METRICS } from '../detected-thresholds'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { replaceImplausiblePower, WHOLE_NUMBER_OFFSET } from '../stream-plausibility'
 
@@ -1545,6 +1546,10 @@ export const workoutStreamRepository = {
       channels.length > 0 ? await readThresholdChannels(workoutId).catch(() => channels) : []
     const hasNewChannel = channels.some((channel) => !stored.includes(channel))
 
+    const detectedIn = DETECTION_COLUMNS.some((column) => column in updateData)
+      ? await readRecordingWithThresholds(workoutId)
+      : null
+
     const write = () =>
       (prisma as any).workoutStreamV2.upsert({
         where: { workoutId },
@@ -1580,10 +1585,11 @@ export const workoutStreamRepository = {
       })
     }
 
-    if (hasNewChannel) {
-      const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
-      await thresholdDetectionService.detectFromLateStreams(workoutId)
+    const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
+    if (detectedIn && hasOtherSamples(detectedIn, updateData)) {
+      await thresholdDetectionService.recheckAfterCorrection(workoutId)
     }
+    if (hasNewChannel) await thresholdDetectionService.detectFromLateStreams(workoutId)
 
     return saved
   }
@@ -1591,6 +1597,35 @@ export const workoutStreamRepository = {
 
 /** The channels that tell a threshold of the athlete. */
 const THRESHOLD_CHANNELS = ['heartrate', 'watts', 'velocity'] as const
+
+const DETECTION_COLUMNS = ['time', ...THRESHOLD_CHANNELS] as const
+
+/** What is stored of a recording that a threshold was detected in. Null for any other one. */
+async function readRecordingWithThresholds(workoutId: string) {
+  try {
+    const detected = await prisma.metricHistory.findFirst({
+      where: { workoutId, source: 'AUTOMATIC', type: { in: THRESHOLD_METRICS } },
+      select: { id: true }
+    })
+    if (!detected) return null
+    return ((await workoutStreamRepository.findByWorkoutId(workoutId)) ?? {}) as Record<string, any>
+  } catch (error) {
+    console.error('[workoutStreamRepository] Failed to read the recording of a threshold', {
+      workoutId,
+      error
+    })
+    return null
+  }
+}
+
+/** Every sync saves its recordings again, mostly with the same samples. */
+const hasOtherSamples = (stored: Record<string, any>, written: Record<string, any>) =>
+  DETECTION_COLUMNS.some((column) => {
+    if (!(column in written)) return false
+    const before: number[] = stored[column] ?? []
+    const after: number[] = written[column] ?? []
+    return before.length !== after.length || after.some((value, index) => value !== before[index])
+  })
 
 /** Which of them a stored recording has readings of. A missing sensor can be stored as zeros. */
 async function readThresholdChannels(workoutId: string) {

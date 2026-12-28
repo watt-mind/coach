@@ -167,6 +167,29 @@ describe('workout analysis enqueue', () => {
     })
   })
 
+  it('goes on after one workout that cannot be queued (CW-1540)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue(
+      ['w-1', 'w-2'].map((id) => ({
+        id,
+        title: id,
+        date: new Date(),
+        type: 'Ride',
+        aiAnalysisStatus: 'NOT_STARTED'
+      })) as any
+    )
+    vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 } as any)
+    vi.mocked(dispatchTask)
+      .mockRejectedValueOnce(new Error('Redis is busy'))
+      .mockResolvedValue({ id: 'run-1' })
+
+    await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toEqual({
+      enabled: true,
+      queued: 1,
+      failed: ['w-1']
+    })
+  })
+
   it('queues a workout that was edited during its first analysis', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
     vi.mocked(prisma.workout.findMany).mockResolvedValue([

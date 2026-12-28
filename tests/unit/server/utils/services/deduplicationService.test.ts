@@ -1018,6 +1018,7 @@ describe('deduplicationService.findProposedLink', () => {
         type: true,
         category: true,
         durationSec: true,
+        distanceMeters: true,
         startTime: true,
         date: true,
         completed: true,

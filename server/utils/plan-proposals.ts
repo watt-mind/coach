@@ -31,12 +31,14 @@ import {
   updatePlannedWorkoutForUser
 } from './planned-workout-service'
 import {
+  isAwayDay,
   isKeySession,
   isUnwellDay,
   KEY_TSS,
-  missedKeySessions,
+  missedSessions,
   sessionsDoneUnlinked
 } from './proactive-alerts'
+import { COMPLETED_WITHOUT_RECORDING, NOT_NOTE_WHERE } from './planned-sessions'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import type { CurrentSession } from './repositories/plannedWorkoutRepository'
 import { availabilityRepository } from './repositories/availabilityRepository'
@@ -70,11 +72,22 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const from = plusDays(today, -PAST_DAYS)
   const until = plusDays(today, NEXT_DAYS)
-  const [planned, workouts, wellness, notes, eventDays, availability, logged] = await Promise.all([
+  const [sessions, workouts, wellness, notes, eventDays, availability, logged] = await Promise.all([
     prisma.plannedWorkout.findMany({
-      where: { userId, date: { gte: from, lte: until }, ...OPEN_PLANNED_WORKOUT_WHERE },
+      where: {
+        userId,
+        OR: [
+          { date: { gte: from, lte: until }, ...OPEN_PLANNED_WORKOUT_WHERE },
+          {
+            date: { gte: plusDays(today, -MONTH_DAYS), lte: until },
+            ...NOT_NOTE_WHERE,
+            ...COMPLETED_WITHOUT_RECORDING
+          }
+        ]
+      },
       select: {
         id: true,
+        completed: true,
         date: true,
         title: true,
         type: true,
@@ -134,6 +147,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     })
   ])
 
+  const planned = sessions.filter(({ completed }) => !completed)
+  const doneByHand = sessions.filter(({ completed, type }) => completed && type !== 'Rest')
   const activitySyncFailed = await isActivitySyncFailing(userId, now)
 
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
@@ -146,6 +161,12 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     .filter((w) => !w.plannedWorkoutId)
     .map((w) => ({ ...w, day: localDay(w) }))
   const idsOf = (sessions: typeof planned) => new Set(sessions.map(({ id }) => id))
+  // The load of one with a workout that is just not linked is that of the workout.
+  const recordedIds = idsOf(sessionsDoneUnlinked(doneByHand, unplanned))
+  const loadByHand = (since: Date) =>
+    doneByHand
+      .filter(({ id, date }) => date >= since && date < today && !recordedIds.has(id))
+      .reduce((total, { tss }) => total + (tss ?? 0), 0)
   const [hour, minute] = formatUserTime(now, timezone, 'HH:mm').split(':').map(Number)
   const periodOf = (note: (typeof notes)[number]) => {
     const endDate = getCalendarNoteDisplayEndDate(note)
@@ -175,17 +196,19 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       planned.filter(({ type }) => type !== 'Rest').map(({ date }) => formatDateUTC(date))
     ),
     missedIds: idsOf(
-      missedKeySessions(
+      missedSessions(
         planned.filter(({ date }) => date < today),
         unplanned
       )
     ),
     doneIds: idsOf(sessionsDoneUnlinked(planned, unplanned)),
     trainedDays,
+    doneByHandDays: new Set(doneByHand.map(({ date }) => formatDateUTC(date))),
     hardDays: new Set([
       ...planned
         .filter((s) => s.date >= today && isKeySession(s))
         .map((s) => formatDateUTC(s.date)),
+      ...doneByHand.filter(isKeySession).map((s) => formatDateUTC(s.date)),
       ...workouts
         .filter(
           (workout) =>
@@ -209,7 +232,9 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         .filter(({ first, last }) => last > first)
         .map(({ last }) => formatDateUTC(last))
     ),
-    isAway: daysOf(begun.filter(({ category }) => category === 'HOLIDAY')).length > 0,
+    isAway:
+      wellness.some(isAwayDay) ||
+      daysOf(begun.filter(({ category }) => category === 'HOLIDAY')).length > 0,
     blockedDays: new Set(daysOf(notes)),
     eventDays,
     findStart: (session: PlanSession, date: Date) =>
@@ -219,8 +244,11 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         session,
         date.getTime() === today.getTime() ? hour! * 60 + minute! : 0
       ),
-    weekTss: lastWeek.reduce((total, workout) => total + getStressScore(workout), 0),
-    monthTss: lastMonth.reduce((total, workout) => total + getStressScore(workout), 0)
+    weekTss:
+      lastWeek.reduce((total, workout) => total + getStressScore(workout), 0) + loadByHand(from),
+    monthTss:
+      lastMonth.reduce((total, workout) => total + getStressScore(workout), 0) +
+      loadByHand(plusDays(today, -MONTH_DAYS))
   }
 }
 

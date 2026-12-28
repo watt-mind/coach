@@ -336,14 +336,12 @@ describe('analysis emails that must not be sent', () => {
     await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
   })
 
-  it('sends no analysis email while no preferences are stored', async () => {
-    await expectSkipped(
-      'on-analysis-ready',
-      { date: new Date() },
-      null,
-      'email_preference_disabled'
-    )
-  })
+  it.each(['on-analysis-ready', 'on-adherence-ready'] as const)(
+    'sends no analysis email while no preferences are stored (%s)',
+    async (triggerType) => {
+      await expectSkipped(triggerType, { date: new Date() }, null, 'email_preference_disabled')
+    }
+  )
 
   it('skips workout insight and threshold emails when the user is deactivated', async () => {
     const { prisma } = await import('../../../../server/utils/db')
@@ -553,5 +551,31 @@ describe('threshold email', () => {
 
   it('is not sent for an activity from an import of older days', async () => {
     expect(await queueFor({}, new Date(Date.now() - 7 * 24 * hour))).toBeUndefined()
+  })
+})
+
+it('links the threshold email to the recommendation that applies the value (CW-1540)', async () => {
+  const { prisma } = await import('../../../../server/utils/db')
+  const { queueEmail } = await import('../../../../server/utils/email-service')
+  const { queueThresholdUpdateEmail } =
+    await import('../../../../server/utils/workout-insight-email')
+  vi.mocked(queueEmail).mockClear()
+  vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ date: new Date() } as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: 'Athlete' } as any)
+  vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce(null)
+
+  await queueThresholdUpdateEmail({
+    userId: 'user',
+    workoutId: 'ride',
+    recommendationId: 'advice',
+    metric: 'FTP',
+    oldValue: 240,
+    newValue: 255,
+    unit: 'W',
+    peakValue: 268
+  })
+
+  expect(vi.mocked(queueEmail).mock.calls[0]![0].props).toMatchObject({
+    recommendationUrl: expect.stringMatching(/\/recommendations\/advice$/)
   })
 })

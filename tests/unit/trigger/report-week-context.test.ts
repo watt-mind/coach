@@ -182,6 +182,7 @@ it("takes up what came in after last week's automatic report", async () => {
   })
   h.previous.mockResolvedValue({
     analysisJson: { data_cutoff: '2026-11-09T03:15:00Z' },
+    dateRangeStart: new Date('2026-11-02T08:00:00Z'),
     workouts: [{ workoutId: 'seen', workout: { duplicateOf: null } }]
   })
   const week = [{ id: 'w', type: 'Run', durationSec: 60, date: new Date() }]
@@ -198,8 +199,9 @@ it("takes up what came in after last week's automatic report", async () => {
     string_contains: 'T'
   })
   expect(h.workouts.mock.calls[1]![1]).toMatchObject({
-    startDate: new Date('2026-11-08T08:00:00Z'),
-    endDate: new Date('2026-11-09T07:59:59.999Z')
+    startDate: new Date('2026-11-02T08:00:00Z'),
+    endDate: new Date('2026-11-09T07:59:59.999Z'),
+    where: { createdAt: { gte: new Date('2026-11-09T03:15:00Z') } }
   })
   expect(h.generate.mock.calls[0]![0]).toMatch(/AFTER LAST WEEK'S REPORT[^\n]*\nlate-race\n/)
 })

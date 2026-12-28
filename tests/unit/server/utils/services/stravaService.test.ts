@@ -80,6 +80,7 @@ vi.mock('../../../../../server/utils/db', () => ({
         workoutExercise: { findMany: vi.fn(async () => []) },
         $queryRaw: vi.fn(async () => []),
         personalBest: { findMany: vi.fn(async () => []) },
+        userNotification: { deleteMany: vi.fn() },
         user: {
           findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
           update: vi.fn(async () => ({ updatedAt: new Date() }))
