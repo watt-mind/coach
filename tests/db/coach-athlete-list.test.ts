@@ -27,6 +27,7 @@ const athletes: {
   wellnessLoads?: Loads
 }[] = [
   { id: 'list-nothing' },
+  { id: 'list-recent-only', timezone: 'America/Los_Angeles', workouts: [0, 7, 149] },
   { id: 'list-own-loads', workouts: [1, 3, 8, 20], workoutLoads: { ctl: 40, atl: 50 } },
   { id: 'list-no-loads', timezone: 'America/Los_Angeles', workouts: [0, 2, 5, 100, 300] },
   {
@@ -190,5 +191,7 @@ describe("a coach's list of athletes", () => {
 
     expect(askedFor).toContainEqual({ in: ids })
     expect(askedFor).not.toContain('list-own-loads')
+    expect(askedFor).not.toContain('list-recent-only')
+    expect(askedFor).not.toContain('list-nothing')
   })
 })

@@ -28,3 +28,31 @@ it('creates one default room for first visits made at once', async () => {
     await prisma.chatRoom.deleteMany({ where: { id: rooms[0]!.id } })
   }
 })
+
+it('looks up only the newest message per room and keeps empty rooms', async () => {
+  await prisma.user.create({ data: { id: userId, email: `${userId}@example.com` } })
+  const at = new Date('2026-07-01T10:00:00Z')
+  for (const name of ['First', 'Second', 'Empty']) {
+    await prisma.chatRoom.create({
+      data: {
+        name,
+        users: { create: { userId } },
+        messages: {
+          create:
+            name === 'Empty'
+              ? []
+              : [
+                  { senderId: 'ai_agent', content: name, createdAt: at },
+                  { senderId: userId, content: 'Older', createdAt: new Date(at.getTime() - 1000) }
+                ]
+        }
+      }
+    })
+  }
+  const rooms = await listRooms({})
+  expect(rooms).toHaveLength(3)
+  for (const room of rooms) {
+    if (room.roomName === 'Empty') expect(room.lastMessage).toBeNull()
+    else expect(room.lastMessage).toMatchObject({ content: room.roomName, senderId: 'ai_agent' })
+  }
+})

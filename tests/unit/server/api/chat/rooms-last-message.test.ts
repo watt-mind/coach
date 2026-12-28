@@ -10,13 +10,10 @@ const at = new Date('2026-07-01T10:00:00Z')
 const room = { id: 'room-1', name: 'Room', avatar: null, createdAt: at, lastMessageAt: at }
 vi.stubGlobal('prisma', {
   chatRoom: {
-    findMany: vi
-      .fn()
-      .mockResolvedValue([
-        { ...room, messages: [{ content: 'Hi', senderId: 'ai_agent', createdAt: at }] }
-      ]),
+    findMany: vi.fn().mockResolvedValue([room]),
     create: vi.fn().mockResolvedValue({ ...room, users: [], messages: [] })
-  }
+  },
+  $queryRaw: vi.fn().mockResolvedValue([{ roomId: room.id, content: 'Hi', senderId: 'ai_agent' }])
 })
 
 const list = (await import('../../../../../server/api/chat/rooms.get')).default

@@ -790,9 +790,13 @@
     loading.value = true
     const tags = joinTagQuery(selectedWorkoutTags.value)
     try {
-      // Page through the whole history so All Time totals are complete
-      const workouts = await fetchAllPages<any>((offset, limit) =>
-        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags, compact: true } })
+      // A 5,000-workout history fits in one compact response, with room to detect the end.
+      const workouts = await fetchAllPages<any>(
+        (offset, limit) =>
+          $fetch<any, string & {}>('/api/workouts', {
+            query: { limit, offset, tags, compact: true }
+          }),
+        6000
       )
       // A tag change while paging starts a newer fetch; drop this stale result
       if (fetchId !== latestFetch) return

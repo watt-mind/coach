@@ -41,6 +41,26 @@ describe('activity list filters', () => {
   }
   const ids = (rows: any[]) => rows.map((row) => row.id)
 
+  it('keeps the complete compact history in order across large pages', async () => {
+    const history = Array.from({ length: 6002 }, (_, index) =>
+      workout(String(index), 'Ride', '2025-01-01T10:00:00Z')
+    )
+    const pages: number[] = []
+    fetchMock.mockImplementation(async (url: string, options: any) => {
+      if (url !== '/api/workouts') return []
+      const { offset, limit, compact } = options.query
+      expect(compact).toBe(true)
+      pages.push(offset)
+      return history.slice(offset, offset + limit)
+    })
+
+    const vm = await mount()
+    vm.selectedPeriod = 3650
+    expect(pages).toEqual([0, 5999])
+    expect(ids(vm.allWorkouts)).toEqual(ids(history))
+    expect(vm.totalWorkouts).toBe(history.length)
+  })
+
   it('uses each local day once across periods and both load charts', async () => {
     const vm = await mount()
     const date = vi.fn(() => '2025-01-02T10:00:00Z')

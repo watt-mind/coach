@@ -10,6 +10,7 @@
     provide
   } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useNow } from '@vueuse/core'
   import { chatRoomName } from '~/utils/stored-texts'
   import { Chat } from '@ai-sdk/vue'
@@ -93,7 +94,7 @@
   let visualViewportListener: (() => void) | null = null
   let previousDocumentOverflow = ''
   let previousBodyOverflow = ''
-  let turnPollingTimer: ReturnType<typeof setInterval> | null = null
+  const turnPolling = useVisiblePolling()
   let turnPollingGraceUntil = 0
   let chatWs: WebSocket | null = null
   let hasConnectedChatWsOnce = false
@@ -102,7 +103,7 @@
   const slowTurnNoticeIds = new Set<string>()
   const queueReconcileTimersByRoom: Record<string, ReturnType<typeof setTimeout> | undefined> = {}
   const terminalSyncTimersByRoom: Record<string, ReturnType<typeof setTimeout> | undefined> = {}
-  const approvalSyncTimersByRoom: Record<string, ReturnType<typeof setInterval> | undefined> = {}
+  const approvalPolling = useVisiblePolling()
   let chatPageActive = true
   const loadMessagesInFlight: Record<string, boolean> = {}
   const loadMessagesPending: Record<string, boolean> = {}
@@ -401,12 +402,6 @@
     clearTimeout(timer)
     terminalSyncTimersByRoom[roomId] = undefined
   }
-  const clearApprovalSyncTimer = (roomId: string) => {
-    const timer = approvalSyncTimersByRoom[roomId]
-    if (!timer) return
-    clearInterval(timer)
-    approvalSyncTimersByRoom[roomId] = undefined
-  }
   const getLatestAssistantTurnTimestamp = () => {
     const latestAssistant = [...((chat.messages as any[]) || [])]
       .reverse()
@@ -424,16 +419,15 @@
   const startApprovalSync = (roomId: string, approvalSubmittedAtMs: number) => {
     if (!roomId || roomId !== currentRoomId.value) return
 
-    clearApprovalSyncTimer(roomId)
-
     const startedAtMs = Date.now()
-    approvalSyncTimersByRoom[roomId] = setInterval(async () => {
+    approvalPolling.start(async () => {
       if (!currentRoomId.value || roomId !== currentRoomId.value) {
-        clearApprovalSyncTimer(roomId)
+        approvalPolling.stop()
         return
       }
 
       await loadMessages(roomId, { silent: true })
+      if (roomId !== currentRoomId.value) return
 
       const latestAssistantTimestampMs = getLatestAssistantTurnTimestamp()
       const hasFreshAssistantMessage = latestAssistantTimestampMs > approvalSubmittedAtMs
@@ -441,12 +435,12 @@
         awaitingTurnStart.value || hasActiveChatTurn((chat.messages as any[]) || [])
 
       if (hasFreshAssistantMessage && !turnStillActive) {
-        clearApprovalSyncTimer(roomId)
+        approvalPolling.stop()
         return
       }
 
       if (Date.now() - startedAtMs >= 15000) {
-        clearApprovalSyncTimer(roomId)
+        approvalPolling.stop()
       }
     }, 1200)
   }
@@ -1052,11 +1046,11 @@
       visualViewportListener = null
     }
 
-    stopTurnPolling()
+    turnPolling.stop()
     cleanupChatWebSocket()
     clearFailedRetryTimer()
     Object.keys(queueReconcileTimersByRoom).forEach((roomId) => clearQueueReconcileTimer(roomId))
-    Object.keys(approvalSyncTimersByRoom).forEach((roomId) => clearApprovalSyncTimer(roomId))
+    approvalPolling.stop()
     Object.keys(terminalSyncTimersByRoom).forEach((roomId) => clearTerminalSyncTimer(roomId))
   })
 
@@ -1218,13 +1212,6 @@
     }
   }
 
-  function stopTurnPolling() {
-    if (turnPollingTimer) {
-      clearInterval(turnPollingTimer)
-      turnPollingTimer = null
-    }
-  }
-
   async function fetchRoomState(roomId: string) {
     return (await ($fetch as any)(`/api/chat/rooms/${roomId}/state`)) as ChatRoomStateSnapshot
   }
@@ -1235,7 +1222,7 @@
       turnPollingGraceUntil = Date.now() + options.forceForMs
     }
 
-    stopTurnPolling()
+    turnPolling.stop()
     const activeTurn = hasActiveChatTurn(chat.messages as any[])
     const hasAssistantMessage = (chat.messages as any[]).some(
       (message) => message?.role === 'assistant'
@@ -1249,12 +1236,16 @@
       return
     }
 
-    turnPollingTimer = setInterval(async () => {
+    turnPolling.start(async (resumed) => {
       if (!chatPageActive || !currentRoomId.value) {
-        stopTurnPolling()
+        turnPolling.stop()
         return
       }
 
+      if (resumed) {
+        if (!approvalPolling.isActive()) await loadMessages(currentRoomId.value, { silent: true })
+        return
+      }
       if (isRealtimeConnected.value && Date.now() - lastChatRealtimeEventAt.value < 5000) return
       if (awaitingTurnStart.value && Date.now() - awaitingTurnSince > 20000) {
         awaitingTurnStart.value = false
@@ -1302,7 +1293,7 @@
         !awaitingTurnStart.value &&
         (nextHasAssistantMessage || Date.now() >= turnPollingGraceUntil)
       ) {
-        stopTurnPolling()
+        turnPolling.stop()
         if (didReloadMessages) {
           clearQueueReconcileTimer(currentRoomId.value)
         }
@@ -1545,7 +1536,7 @@
 
   async function selectRoom(roomId: string, options?: { skipLoad?: boolean }) {
     if (currentRoomId.value && currentRoomId.value !== roomId) {
-      clearApprovalSyncTimer(currentRoomId.value)
+      approvalPolling.stop()
     }
     if (roomId !== currentRoomId.value) {
       chat.messages = []
@@ -1558,7 +1549,7 @@
       loadingMessages.value = false
       messagesLoadError.value = null
       setRoomStateSignature(roomId, serializeRoomState(buildRoomStateFromMessages([])))
-      stopTurnPolling()
+      turnPolling.stop()
     } else {
       await loadMessages(roomId)
     }
