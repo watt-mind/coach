@@ -147,7 +147,7 @@ describe('generateCustomReportTask', () => {
     await expect(run()).rejects.toThrow('Gemini unavailable')
 
     expect(reportUpdate).toHaveBeenLastCalledWith({
-      where: { id: 'report-1' },
+      where: { id: 'report-1', status: { not: 'COMPLETED' } },
       data: { status: 'FAILED' }
     })
   })
