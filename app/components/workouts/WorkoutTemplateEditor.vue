@@ -230,7 +230,7 @@
 
   const emit = defineEmits(['save', 'cancel'])
   const toast = useToast()
-  const saving = ref(false)
+  const saving = defineModel<boolean>('saving', { default: false })
   const activeOwnerScope = computed(
     () => props.template?.ownerScope || props.ownerScope || 'athlete'
   )
@@ -428,7 +428,7 @@
         ownerScope: activeOwnerScope.value
       }
       const send = (creationId?: string) =>
-        $fetch<any, string & {}>(url, { method, body: { ...body, creationId } })
+        $fetch<any, string & {}>(url, { method, timeout: 60_000, body: { ...body, creationId } })
       await (isNew ? createTemplateOnce(JSON.stringify(body), send) : send())
 
       toast.add({

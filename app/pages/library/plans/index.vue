@@ -83,6 +83,15 @@
           </div>
         </div>
 
+        <UAlert
+          v-if="folderError"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="folderError"
+          :actions="[{ label: t('retry'), onClick: refreshFolders }]"
+        />
+
         <PastPlans v-if="selectedTab === 'past'" :search="searchQuery" />
 
         <div v-else :class="showFolders && 'grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]'">
@@ -342,8 +351,9 @@
 
   <PlanUseModal v-model:open="isUseModalOpen" :plan="planToUse" />
 
-  <UModal
+  <UiSaveModal
     v-model:open="isFolderModalOpen"
+    :saving="savingFolder"
     :title="folderModalMode === 'rename' ? tl('plans_rename_folder') : tl('plans_new_folder')"
   >
     <template #body>
@@ -378,7 +388,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isDeleteFolderModalOpen"
@@ -559,6 +569,7 @@
   const {
     tree: folderTree,
     flat: loadedFolders,
+    error: folderError,
     counts: folderCounts,
     selectedScope,
     selectedFolderLabel,
@@ -906,12 +917,14 @@
         await createFolderOnce(`folder:${JSON.stringify(body)}`, (creationId) =>
           $fetch<any, string & {}>('/api/library/plan-folders', {
             method: 'POST',
+            timeout: 60_000,
             body: { ...body, creationId }
           })
         )
       } else {
         await $fetch<any, string & {}>(`/api/library/plan-folders/${activeFolder.value.id}`, {
           method: 'PATCH',
+          timeout: 60_000,
           body: { name: folderFormName.value.trim(), ownerScope: librarySource.value }
         })
       }

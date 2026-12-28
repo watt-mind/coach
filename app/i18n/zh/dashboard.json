@@ -225,6 +225,7 @@
   "navigation_search_nutrition_yesterday": "昨天",
   "navigation_strength": "力量",
   "navigation_swimming": "游泳",
+  "notifications_read_failed": "无法将通知标为已读",
   "notifications_mark_all_read": "全部标为已读",
   "notifications_mark_read": "标为已读",
   "notifications_load_error_desc": "无法加载通知。",

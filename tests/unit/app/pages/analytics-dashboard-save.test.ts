@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clearNuxtData } from '#imports'
 import Page from '../../../../app/pages/analytics/index.vue'
 
@@ -60,6 +60,59 @@ describe('analytics dashboard autosave', () => {
         .map(([, options]) => options)
     return { wrapper, page: wrapper.vm as any, saves }
   }
+
+  it('reuses the dashboard ID only until creation is confirmed', async () => {
+    let lost = true
+    const { page, saves, wrapper } = await openPage((_url, options) => {
+      if (options?.method !== 'POST') return
+      if (lost) throw new TypeError('Failed to fetch')
+      return { id: options.body.creationId }
+    })
+    page.newDashboardName = 'Base'
+    await page.createDashboard()
+    lost = false
+    await page.createDashboard()
+    page.newDashboardName = 'Base'
+    await page.createDashboard()
+
+    const ids = saves().map((request) => request.body.creationId)
+    expect(ids[0]).toBeTruthy()
+    expect(ids[1]).toEqual(ids[0])
+    expect(ids[2]).toBeTruthy()
+    expect(ids[2]).not.toEqual(ids[0])
+    wrapper.unmount()
+  })
+
+  it.each(['add', 'remove', 'rename', 'pin'])(
+    'reports a failed widget %s once and retries the same draft on request',
+    async (operation) => {
+      let offline = true
+      const { wrapper, page, saves } = await openPage((_url, options) => {
+        if (options?.method === 'POST' && offline) throw new Error('offline')
+      })
+      onTestFinished(() => wrapper.unmount())
+      toast.mockClear()
+      vi.useFakeTimers()
+      if (operation === 'add') page.addWidget({ name: 'Load' })
+      if (operation === 'remove') page.removeWidget('w1')
+      if (operation === 'rename') {
+        page.openRenameWidget({ instanceId: 'w1', name: 'Training' })
+        page.renameWidgetName = 'New name'
+        page.saveWidgetRename()
+      }
+      if (operation === 'pin') page.pinCurrentScopeToWidget('w1')
+      await vi.advanceTimersByTimeAsync(1500)
+
+      expect(saves()).toHaveLength(1)
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ title: 'hub_toast_save_failed', color: 'error' })
+      )
+      offline = false
+      await toast.mock.calls[0]![0].actions[0].onClick()
+      expect(saves()).toHaveLength(2)
+      expect(saves()[1].body).toEqual(saves()[0].body)
+    }
+  )
 
   it('sends a new chart at once, in a request that outlives the page', async () => {
     const { wrapper, page, saves } = await openPage(() => undefined)

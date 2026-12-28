@@ -1,7 +1,8 @@
 <template>
   <!-- Configure Custom Report Modal (Legacy/Advanced) -->
-  <UModal
+  <UiSaveModal
     v-model:open="showConfigModal"
+    :saving="startingCustomReport"
     :title="t('config_title', 'Configure Custom Report')"
     :description="
       t(
@@ -18,7 +19,7 @@
         @close="showConfigModal = false"
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Select Report Template Modal (New) -->
   <UModal

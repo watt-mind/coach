@@ -1615,7 +1615,8 @@
   async function deleteRoom(roomId: string) {
     try {
       await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
       setQueuedOutgoingMessages(roomId, [])
       const index = rooms.value.findIndex((r) => r.roomId === roomId)
@@ -1646,6 +1647,7 @@
         title: t.value('toast_room_deleted'),
         color: 'success'
       })
+      return true
     } catch (err: any) {
       console.error('Failed to delete room:', err)
       useToast().add({
@@ -1653,31 +1655,13 @@
         description: t.value('toast_room_delete_failed'),
         color: 'error'
       })
+      return false
     }
   }
 
-  async function renameRoom(roomId: string, newName: string) {
-    try {
-      await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
-        method: 'PATCH',
-        body: { name: newName }
-      })
-
-      // Update locally or refresh
-      await loadRooms(false)
-
-      useToast().add({
-        title: t.value('toast_room_renamed'),
-        color: 'success'
-      })
-    } catch (err: any) {
-      console.error('Failed to rename room:', err)
-      useToast().add({
-        title: t.value('common_error_title'),
-        description: t.value('toast_room_rename_failed'),
-        color: 'error'
-      })
-    }
+  function onRoomRenamed(roomId: string, newName: string) {
+    const room = rooms.value.find((entry) => entry.roomId === roomId)
+    if (room) room.roomName = newName
   }
 
   // Get current room info
@@ -2413,9 +2397,9 @@
           :rooms="rooms"
           :current-room-id="currentRoomId"
           :loading="loadingRooms"
+          :delete-room="deleteRoom"
           @select="selectRoom"
-          @delete="deleteRoom"
-          @rename="renameRoom"
+          @rename="onRoomRenamed"
         />
 
         <!-- Chat Area -->
