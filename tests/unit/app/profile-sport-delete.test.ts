@@ -36,8 +36,12 @@ mockNuxtImport('useFetch', () => async (url: string) => ({
 const patched: any[] = []
 const answer = async (body: any) => ({ profile: { sportSettings: body?.sportSettings } })
 let patch = answer
+let stored: any[] | null = null
 vi.stubGlobal('$fetch', async (_url: string, options: any = {}) => {
-  if (options.method !== 'PATCH') return Promise.reject(new TypeError('Failed to fetch'))
+  if (options.method !== 'PATCH') {
+    if (stored) return { profile: { sportSettings: stored } }
+    return Promise.reject(new TypeError('Failed to fetch'))
+  }
   patched.push(options.body)
   return patch(options.body)
 })
@@ -188,5 +192,23 @@ describe('sport profile deletion payload', () => {
     await flushPromises()
 
     expect(patched[1].sportSettings).toEqual([{ id: 'run', name: 'Trail' }])
+  }, 120_000)
+
+  it('deletes a removed profile whose creation answer was lost', async () => {
+    const child = await mountSports()
+    patched.length = 0
+    const swim = { name: 'Swim', types: ['Swim'], externalId: 'manual_3', source: 'manual' }
+    patch = async () => Promise.reject(new TypeError('Failed to fetch'))
+    child.vm.$emit('update:settings', [fallback, run, swim])
+    await flushPromises()
+
+    // The server had stored it
+    stored = [fallback, run, { ...swim, id: 'swim' }]
+    patch = answer
+    child.vm.$emit('update:settings', [fallback, run])
+    await flushPromises()
+
+    expect(patched[1].deletedSportSettingIds).toEqual(['swim'])
+    stored = null
   }, 120_000)
 })

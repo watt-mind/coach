@@ -1231,7 +1231,18 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
     const { updateMany } = await run('plan', 1, true)
     expect(updateMany.mock.calls[0]![0].data).toEqual({
       plannedWorkoutId: 'plan',
-      manuallyEditedFields: ['title', 'plannedWorkoutId']
+      manuallyEditedFields: ['title', 'plannedWorkoutId'],
+      customMetrics: {
+        movedByMerge: {
+          plan: {
+            from: 'copy',
+            planId: 'plan',
+            manual: true,
+            wasManual: false,
+            autoLinkDisabledAt: null
+          }
+        }
+      }
     })
   })
 
@@ -1239,7 +1250,20 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
     const { tx, updateMany } = await run('plan', 1)
     expect(updateMany).toHaveBeenCalledExactlyOnceWith({
       where: expect.objectContaining({ id: 'visible', plannedWorkoutId: null }),
-      data: { plannedWorkoutId: 'plan' }
+      data: {
+        plannedWorkoutId: 'plan',
+        customMetrics: {
+          movedByMerge: {
+            plan: {
+              from: 'copy',
+              planId: 'plan',
+              manual: false,
+              wasManual: false,
+              autoLinkDisabledAt: null
+            }
+          }
+        }
+      }
     })
     expect(tx.plannedWorkout.update).not.toHaveBeenCalled()
   })

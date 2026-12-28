@@ -8,7 +8,13 @@ import { withIndoorFtp } from '#shared/indoor-ftp'
 import { getSportSettingsForActivity } from '~/utils/sportSettings'
 import { findZoneIndex, getStepZones } from '~/utils/step-zones'
 import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
-import { targetMidpoint, toThresholdShare, type TargetMetric } from '~/utils/workout-target-share'
+import { zoneTargetBounds } from '#shared/step-zone-targets'
+import {
+  isZoneTarget,
+  targetMidpoint,
+  toThresholdShare,
+  type TargetMetric
+} from '~/utils/workout-target-share'
 import {
   chartUserFtp,
   getStructuredWorkoutPayload,
@@ -60,7 +66,12 @@ const METRICS = [
 ] as const satisfies { key: TargetMetric; metric: string; zones: string }[]
 
 /** Index of the zone a step is planned in. A step without a target counts as easy. */
-function getStepZoneIndex(step: any, settings: any, metric?: TargetMetric): number {
+function getStepZoneIndex(
+  step: any,
+  settings: any,
+  metric?: TargetMetric,
+  heartRateRows?: { max: number }[]
+): number {
   const hasTarget = (target: any) =>
     typeof target === 'number' || typeof target?.value === 'number' || Boolean(target?.range)
   const targeted = METRICS.filter(({ key }) => hasTarget(step[key]))
@@ -78,6 +89,18 @@ function getStepZoneIndex(step: any, settings: any, metric?: TargetMetric): numb
     settings,
     own
   )
+  if (chosen.key === 'heartRate' && heartRateRows?.length) {
+    // The target stays in the zones of its sport; only its bpm are placed in the rows
+    const band = isZoneTarget(target) ? zoneTargetBounds(target, own) : null
+    const bpm = band
+      ? (band.low + band.high) / 2
+      : share.absolute
+        ? targetMidpoint(share)
+        : settings.lthr > 0 && share.zone === undefined
+          ? targetMidpoint(share) * settings.lthr
+          : null
+    if (bpm !== null) return findZoneIndex(bpm, heartRateRows)
+  }
   if (typeof share.zone === 'number') return share.zone - 1
   if (share.absolute) {
     // Watts, bpm or m/s of an athlete without a threshold: their zones are in the same unit.
@@ -112,7 +135,9 @@ export function useZoneDistribution(
   workouts: ZoneDistributionWorkout[] | undefined | null,
   athlete: ZoneDistributionAthlete = {},
   // For rows of one kind of zone: a step with a target of this kind counts by it
-  metric?: TargetMetric
+  metric?: TargetMetric,
+  // Rows in bpm that are not the zones of the sports of these workouts
+  heartRateRows?: { max: number }[]
 ) {
   const distribution: Zone[] = [
     { name: 'Strength', min: -1, max: -1, duration: 0, color: chartColors.gray },
@@ -186,7 +211,7 @@ export function useZoneDistribution(
             refs: { thresholdPace: settings.thresholdPace },
             workoutType: w.type
           })
-        const index = getStepZoneIndex(step, settings, metric)
+        const index = getStepZoneIndex(step, settings, metric, heartRateRows)
         const zone = intensityZones[Math.min(index, intensityZones.length - 1)]
         if (zone) zone.duration += duration
       })

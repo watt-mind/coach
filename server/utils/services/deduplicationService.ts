@@ -27,6 +27,7 @@ import {
   isRepeatedUpload
 } from '../repeated-uploads'
 import { lockUser } from '../user-lock'
+import { mergeRecord } from '../merge-record'
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { thresholdDetectionService } from './thresholdDetectionService'
 
@@ -795,6 +796,8 @@ function newerValues(read: MergeInputs, stored: MergeInputs): MergeInputs {
 /** How often a merge starts again because an import changed its workouts meanwhile. */
 const MAX_MERGE_ATTEMPTS = 3
 
+const pickMetrics = (w: any) => (w ? { customMetrics: w.customMetrics } : {})
+
 /** What a merge decides from and the athlete can change by hand while it is prepared. */
 async function readManualChoices(db: Pick<Prisma.TransactionClient, 'workout'>, ids: string[]) {
   const workouts = await db.workout.findMany({
@@ -804,6 +807,8 @@ async function readManualChoices(db: Pick<Prisma.TransactionClient, 'workout'>, 
       plannedWorkoutId: true,
       autoLinkDisabledAt: true,
       manuallyEditedFields: true,
+      // Keeps the record of earlier merges when this one adds to it
+      customMetrics: true,
       ...MERGE_INPUT_SELECT
     }
   })
@@ -1880,6 +1885,14 @@ export const deduplicationService = {
     const visibleDonors = donors.filter((w) => !w.isDuplicate)
     const plansOfVisible = plansOf(visibleDonors)
     const plansOfHidden = plansOf(donors.filter((w) => w.isDuplicate))
+    const planDonor = (planId: string | undefined) => {
+      if (!planId) return undefined
+      const id = (
+        visibleDonors.find((w) => w.plannedWorkoutId === planId) ??
+        donors.find((w) => w.plannedWorkoutId === planId)
+      )?.id
+      return group.workouts.find((w) => w.id === id)
+    }
     const isManualPlan = (planId: string) => {
       const donor =
         visibleDonors.find((w) => w.plannedWorkoutId === planId) ??
@@ -2175,9 +2188,29 @@ export const deduplicationService = {
 
           // 1. Update primary workout with merged fields and completeness score.
           //    Kept first so a deleted primary surfaces as P2025 here — see above.
+          const transferred = {
+            load:
+              correctedLoad &&
+              duplicatesList.find(
+                (w) =>
+                  !w.isDuplicate &&
+                  w.tss === correctedLoad.tss &&
+                  w.manuallyEditedFields?.includes('tss')
+              ),
+            plan: bestWorkout.plannedWorkoutId
+              ? undefined
+              : planDonor(updates.plannedWorkoutId as string | undefined)
+          }
+          const withRecord = (w: any) => ({ ...w, ...pickMetrics(currentChoices.get(w.id)) })
           await tx.workout.update({
             where: { id: group.bestWorkoutId },
-            data: updates
+            data: {
+              ...updates,
+              ...mergeRecord(withRecord(bestWorkout), updates, {
+                load: transferred.load && withRecord(transferred.load),
+                plan: transferred.plan && withRecord(transferred.plan)
+              })
+            }
           })
 
           // 2. Update planned workout status if linked
@@ -2305,8 +2338,12 @@ export const deduplicationService = {
           if (planForVisible && visibleId) {
             const visible = await tx.workout.findUnique({
               where: { id: visibleId },
-              select: { manuallyEditedFields: true }
+              select: { manuallyEditedFields: true, customMetrics: true }
             })
+            const data = {
+              plannedWorkoutId: planForVisible,
+              ...transferredPlanEdits(visible?.manuallyEditedFields, isManualPlan(planForVisible))
+            }
             const { count } = await tx.workout.updateMany({
               where: {
                 id: visibleId,
@@ -2315,8 +2352,10 @@ export const deduplicationService = {
                 autoLinkDisabledAt: null
               },
               data: {
-                plannedWorkoutId: planForVisible,
-                ...transferredPlanEdits(visible?.manuallyEditedFields, isManualPlan(planForVisible))
+                ...data,
+                ...mergeRecord({ ...visible, id: visibleId }, data, {
+                  plan: planDonor(planForVisible)
+                })
               }
             })
             if (count > 0) await completeLinkedPlan(tx, planForVisible)

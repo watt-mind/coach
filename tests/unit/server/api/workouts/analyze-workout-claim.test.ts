@@ -64,4 +64,21 @@ describe('POST /api/workouts/:id/analyze (CW-1122)', () => {
     await handler({} as H3Event)
     expect(mocks.dispatch).toHaveBeenCalledOnce()
   })
+
+  it('starts the analysis of a result that was outdated before the claim', async () => {
+    mocks.getById
+      .mockResolvedValueOnce({ aiAnalysisStatus: 'COMPLETED', updatedAt: new Date() })
+      .mockResolvedValue({ aiAnalysisStatus: 'OUTDATED', updatedAt: new Date() })
+    mocks.updateMany.mockResolvedValueOnce({ count: 0 })
+    await expect(handler({} as H3Event)).resolves.toMatchObject({ jobId: 'run-1' })
+    expect(mocks.updateMany.mock.calls[1]![0]).toMatchObject({ aiAnalysisStatus: 'OUTDATED' })
+  })
+
+  it('reports a conflict, not a start, when the claim keeps failing', async () => {
+    vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+    mocks.getById.mockResolvedValue({ aiAnalysisStatus: 'COMPLETED', updatedAt: new Date() })
+    mocks.updateMany.mockResolvedValue({ count: 0 })
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 409 })
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+  })
 })

@@ -1,0 +1,155 @@
+import type { Prisma, Workout } from '@prisma/client'
+import { discardPlanAdherence } from './outdated-adherence'
+import { workoutRepository } from './repositories/workoutRepository'
+import { discardResultsOfOldLoad } from './workout-analysis-result'
+
+/** Where `customMetrics` keeps what a merge moved to a workout, so that a separation can undo it. */
+const KEY = 'movedByMerge'
+const LOAD_FIELDS = ['tss', 'trainingLoad']
+
+interface MovedLoad {
+  from: string
+  tss: number
+  trainingLoad: number | null
+  before: { tss: number | null; trainingLoad: number | null; marks: string[] }
+}
+interface MovedPlan {
+  from: string
+  planId: string
+  manual: boolean
+  wasManual: boolean
+  autoLinkDisabledAt: string | null
+}
+interface MergeRecord {
+  load?: MovedLoad
+  plan?: MovedPlan
+}
+
+type Row = Partial<Workout> & { id: string }
+
+const readMetrics = (row: Row) => (row.customMetrics ?? {}) as Record<string, unknown>
+const readRecord = (row: Row) => (readMetrics(row)[KEY] ?? {}) as MergeRecord
+const isManualPlan = (fields: string[] | undefined) => !!fields?.includes('plannedWorkoutId')
+const holdsLoad = (row: Row, load: MovedLoad) =>
+  row.tss === load.tss &&
+  (row.trainingLoad ?? null) === load.trainingLoad &&
+  !!row.manuallyEditedFields?.includes('tss')
+
+function withRecord(row: Row, record: MergeRecord) {
+  const { [KEY]: _, ...metrics } = readMetrics(row)
+  return (
+    record.load || record.plan ? { ...metrics, [KEY]: record } : metrics
+  ) as Prisma.InputJsonValue
+}
+
+/**
+ * The record to write with a merge that moves the load or the planned workout of a copy to
+ * `receiver`, given the values before the merge and the `update` it writes.
+ */
+export function mergeRecord(
+  receiver: Row,
+  update: Record<string, any>,
+  donors: { load?: Row; plan?: Row }
+): { customMetrics?: Prisma.InputJsonValue } {
+  const record = { ...readRecord(receiver) }
+  const { load, plan } = donors
+  if (load && update.tss != null) {
+    // A donor that got the load from another copy passes on whose it is
+    const earlier = readRecord(load).load
+    record.load = {
+      from: earlier && holdsLoad(load, earlier) ? earlier.from : load.id,
+      tss: update.tss,
+      trainingLoad: update.trainingLoad ?? null,
+      before: {
+        tss: receiver.tss ?? null,
+        trainingLoad: receiver.trainingLoad ?? null,
+        marks: LOAD_FIELDS.filter((field) => receiver.manuallyEditedFields?.includes(field))
+      }
+    }
+  }
+  if (plan && update.plannedWorkoutId) {
+    const earlier = readRecord(plan).plan
+    record.plan = {
+      from: earlier?.planId === update.plannedWorkoutId ? earlier!.from : plan.id,
+      planId: update.plannedWorkoutId,
+      manual: isManualPlan(update.manuallyEditedFields ?? receiver.manuallyEditedFields),
+      wasManual: isManualPlan(receiver.manuallyEditedFields),
+      autoLinkDisabledAt: receiver.autoLinkDisabledAt
+        ? new Date(receiver.autoLinkDisabledAt).toISOString()
+        : null
+    }
+  }
+  if (!record.load && !record.plan) return {}
+  return { customMetrics: withRecord(receiver, record) }
+}
+
+/**
+ * Takes back what merges moved between a workout and the copies it is separated from, where the
+ * value is still the moved one. Returns the dates of the workouts that changed.
+ */
+export async function returnMovedValues(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  separatedId: string,
+  otherIds: string[]
+): Promise<Date[]> {
+  if (otherIds.length === 0) return []
+  const rows = await tx.workout.findMany({
+    where: { userId, id: { in: [separatedId, ...otherIds] } }
+  })
+  const isParted = (row: Row, from: string) =>
+    row.id === separatedId ? otherIds.includes(from) : from === separatedId
+
+  const dates: Date[] = []
+  for (const row of rows) {
+    const { load, plan } = readRecord(row)
+    const isLoadParted = !!load && isParted(row, load.from)
+    const isPlanParted = !!plan && isParted(row, plan.from)
+    if (!isLoadParted && !isPlanParted) continue
+
+    const data: Record<string, any> = {}
+    let fields = row.manuallyEditedFields ?? []
+    const restoredLoad =
+      isLoadParted && holdsLoad(row, load!)
+        ? { tss: load!.before.tss, trainingLoad: load!.before.trainingLoad }
+        : null
+    if (restoredLoad) {
+      fields = [...fields.filter((field) => !LOAD_FIELDS.includes(field)), ...load!.before.marks]
+      Object.assign(data, restoredLoad, { manuallyEditedFields: fields })
+    }
+    const isPlanReturned =
+      isPlanParted &&
+      row.plannedWorkoutId === plan!.planId &&
+      isManualPlan(fields) === plan!.manual &&
+      rows.some((other) => other.id === plan!.from && other.plannedWorkoutId === plan!.planId)
+    if (isPlanReturned) {
+      fields = fields.filter((field) => field !== 'plannedWorkoutId')
+      if (plan!.wasManual) fields.push('plannedWorkoutId')
+      Object.assign(data, {
+        plannedWorkoutId: null,
+        manuallyEditedFields: fields,
+        autoLinkDisabledAt:
+          row.autoLinkDisabledAt ??
+          (plan!.autoLinkDisabledAt ? new Date(plan!.autoLinkDisabledAt) : null)
+      })
+    }
+
+    await tx.workout.update({
+      where: { id: row.id },
+      data: {
+        ...data,
+        customMetrics: withRecord(row, {
+          load: isLoadParted ? undefined : load,
+          plan: isPlanParted ? undefined : plan
+        })
+      }
+    })
+    if (restoredLoad) await discardResultsOfOldLoad(row, restoredLoad, tx)
+    if (isPlanReturned) {
+      await discardPlanAdherence(row.id, tx)
+      await workoutRepository.markAnalysisOutdated(row.id, undefined, tx)
+    }
+    if (restoredLoad || isPlanReturned) dates.push(row.date)
+  }
+  return dates
+}

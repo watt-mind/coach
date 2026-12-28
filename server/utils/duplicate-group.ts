@@ -30,7 +30,8 @@ export async function findDuplicateGroup(
         tss: true,
         tssEstimate: true,
         trainingLoad: true,
-        manuallyEditedFields: true
+        manuallyEditedFields: true,
+        customMetrics: true
       }
     })
     for (const workout of workouts) {
