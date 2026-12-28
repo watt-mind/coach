@@ -52,7 +52,12 @@ vi.mock('../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: { resolveEffectiveWeight: async () => ({ value: 70 }) }
 }))
 vi.mock('../../../server/utils/db', () => {
-  const report = { update: h.update, findUnique: h.findReport, findFirst: h.previous }
+  const report = {
+    update: h.update,
+    updateMany: h.update,
+    findUnique: h.findReport,
+    findFirst: h.previous
+  }
   return {
     prisma: {
       user: {
@@ -99,6 +104,7 @@ const runTemplate = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  h.update.mockResolvedValue({ count: 1 })
   h.generate.mockResolvedValue({
     title: 'Week',
     executive_summary: 'Solid',
@@ -155,7 +161,10 @@ const runAutomatic = async (at: string) => {
 }
 
 it('says where the data of an automatic report ends', async () => {
-  h.findReport.mockResolvedValue({ dateRangeEnd: new Date('2026-11-09T03:00:00Z') })
+  h.findReport.mockResolvedValue({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-11-09T03:00:00Z')
+  })
   h.workouts.mockResolvedValue([{ id: 'w', type: 'Run', durationSec: 60, date: new Date() }])
 
   await runAutomatic('2026-11-09T03:15:00Z')
@@ -167,7 +176,10 @@ it('says where the data of an automatic report ends', async () => {
 })
 
 it("takes up what came in after last week's automatic report", async () => {
-  h.findReport.mockResolvedValue({ dateRangeEnd: new Date('2026-11-16T03:00:00Z') })
+  h.findReport.mockResolvedValue({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-11-16T03:00:00Z')
+  })
   h.previous.mockResolvedValue({
     analysisJson: { data_cutoff: '2026-11-09T03:15:00Z' },
     workouts: [{ workoutId: 'seen', workout: { duplicateOf: null } }]

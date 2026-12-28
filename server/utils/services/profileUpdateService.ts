@@ -1,5 +1,6 @@
 import { DEFAULT_TIMEZONE, getStartOfDayUTC, getUserLocalDate } from '../date'
 import { prisma } from '../db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
 import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
@@ -258,9 +259,13 @@ export const profileUpdateService = {
 
   /** Saves sport profiles the athlete edited or deleted, and follows up on changed thresholds. */
   async updateSportSettings(userId: string, settings: any[], deletedIds: string[] = []) {
-    const stored = await sportSettingsRepository.getByUserId(userId)
-    assertPossibleSportSettings(settings, stored)
-    const updated = await sportSettingsRepository.upsertSettings(userId, settings)
+    const { stored, updated } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const stored = await sportSettingsRepository.getByUserId(userId, tx)
+      assertPossibleSportSettings(settings, stored)
+      const updated = await sportSettingsRepository.upsertSettings(userId, settings, tx)
+      return { stored, updated }
+    }, USER_LOCK_TRANSACTION)
     // After the upsert, so that a deletion wins over a stale entry in the list
     if (deletedIds.length > 0) await sportSettingsRepository.deleteSettings(userId, deletedIds)
     await athleteMetricsService.applySportThresholdChanges(userId, stored, settings)
