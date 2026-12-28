@@ -2,7 +2,6 @@
  * Shared chart/editor render helpers. Uses canonical envelope fields only; never
  * infers pace units from numeric magnitude.
  */
-import { formatPace } from '../app/utils/metrics'
 import { heartRateShareOfThreshold, isMaxHeartRateUnit } from './heart-rate-units'
 import { withReadUnit } from './planned-step-reading'
 import { powerZoneTargetWatts, zoneTargetBounds } from './step-zone-targets'
@@ -156,7 +155,8 @@ export function formatStepTargetLabel(
     if (pace?.kind === 'zone') return `Z${pace.zone}`
     const mps = resolveCanonicalPaceMps(pace, snapshot)
     if (mps === null) return 'Unresolved pace'
-    return formatPace(1000 / mps, 'Kilometers')
+    const total = Math.round(1000 / mps)
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}/km`
   }
   if (metric === 'hr') {
     const hr = withReadUnit(step?.heartRate, 'heartRate')
