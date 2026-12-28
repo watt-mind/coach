@@ -107,6 +107,45 @@ describe('distance of a time-based structure', () => {
     }
 
     it.each([
+      [90, 90],
+      [0, 0],
+      [64, 36]
+    ])('regenerates steps for a planned load of %i', async (tss, expected) => {
+      const previous = {
+        steps: [watts(200)],
+        ...(tss === 0
+          ? { isLoadHandSet: true }
+          : { loadRating: { tss: 64, refs: { ...none, ftp: 250 } } })
+      }
+      const data = await save(
+        'Ride',
+        previous.steps,
+        [watts(150)],
+        { tss, workIntensity: 0.8 },
+        {
+          previous,
+          write: { source: 'AI_GENERATION', refs: { ...none, ftp: 250 } }
+        }
+      )
+      expect(data).toMatchObject({ tss: expected, workIntensity: 0.6 })
+      if (tss === 0) expect(data.structuredWorkout).toMatchObject({ isLoadHandSet: true })
+    })
+
+    it('keeps the explicit zero of an AI adjustment for the next edit', async () => {
+      const data = await save(
+        'Ride',
+        [watts(200)],
+        [watts(150)],
+        { tss: 0, workIntensity: 0.8 },
+        {
+          previous: { isLoadHandSet: true },
+          write: { source: 'AI_GENERATION', extra: { tss: 0 } }
+        }
+      )
+      expect(data).toMatchObject({ tss: 0, structuredWorkout: { isLoadHandSet: true } })
+    })
+
+    it.each([
       [65, 250],
       [100, 200]
     ])('keeps an override of %i TSS when editing at an FTP of %i', async (tss, ftp) => {

@@ -1216,17 +1216,16 @@ export async function writeCanonicalPlannedWorkoutStructure(
   if (options.messagesOnly) {
     // Left out when nothing was published, as a first publication may just be under way.
     data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
-    if (isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout)) {
-      data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
-    }
   } else if (
-    options.source === 'MANUAL_EDIT' &&
+    !keepsTotals &&
+    (options.source === 'MANUAL_EDIT' || options.source === 'AI_GENERATION') &&
     loadMode !== 'recalculate' &&
     options.extra?.tss === undefined
   ) {
     const context = metricsContext(options)
     // The author's thresholds that rated these steps are no longer known.
     const keepsRating =
+      options.source === 'MANUAL_EDIT' &&
       previous?.tss &&
       hasUnratedSteps(previous.structuredWorkout, context) &&
       hasSameThresholds(previous.structuredWorkout, context.refs) &&
@@ -1240,8 +1239,13 @@ export async function writeCanonicalPlannedWorkoutStructure(
       if (loadRating) data.structuredWorkout = { ...canonical, loadRating }
       if (previous.workIntensity) data.workIntensity = previous.workIntensity
     }
-    // Only the mark tells that a zero was chosen, also at the next edit.
-    if (load === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+  }
+  // An adjustment can supply the load separately from the new steps.
+  if (
+    data.tss === 0 ||
+    (keepsTotals && isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout))
+  ) {
+    data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
   }
 
   // A total that came from the replaced structure must not outlive it. A distance that was
