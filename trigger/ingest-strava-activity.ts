@@ -196,6 +196,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
             workoutLocalDate
           )
         }
+        await metabolicService.recloseDays(userId, [workoutLocalDate])
       }
     } catch (err) {
       logger.error('Failed to trigger fueling plan update', { err })

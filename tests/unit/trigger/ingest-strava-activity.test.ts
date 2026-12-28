@@ -55,7 +55,7 @@ vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshCompletedDays: h.refreshDays
 }))
 vi.mock('../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: h.calculate }
+  metabolicService: { calculateFuelingPlanForDate: h.calculate, recloseDays: vi.fn() }
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<object>()),
