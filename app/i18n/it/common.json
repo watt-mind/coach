@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "Vedi log IA",
   "ai_feedback_modal_title": "Aiutaci a migliorare",
   "ai_feedback_modal_desc": "Il tuo feedback aiuta a migliorare il coach IA.",
+  "ai_feedback_failed": "Impossibile salvare il tuo feedback",
   "feedback_form_question": "Cosa non andava in questa risposta? (facoltativo)",
   "feedback_form_placeholder": "Il consiglio era generico...",
   "feedback_form_skip": "Salta",

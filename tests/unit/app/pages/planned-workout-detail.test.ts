@@ -105,7 +105,7 @@ function buildWorkoutResponse(overrides: Record<string, any> = {}) {
 // stubbing replaces those components (and their slot content) entirely, so
 // we give them slot-preserving stubs while still shallow-stubbing everything
 // else (Nuxt UI primitives, nested workout view components, modals, ...).
-async function mountPage() {
+async function mountPage(renderForm = false) {
   const wrapper = await mountSuspended(PlannedWorkoutDetailPage, {
     shallow: true,
     global: {
@@ -118,6 +118,11 @@ async function mountPage() {
         // These two gate ALL of the page's #body content behind *named*
         // slots, which renderStubDefaultSlot does not cover, so they need
         // explicit slot-preserving templates.
+        ...(renderForm && {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UInput: { template: '<input />' },
+          UiSaveModal: false
+        }),
         UDashboardPanel: {
           template: '<div><slot name="header" /><slot name="body" /><slot /></div>'
         },
@@ -161,6 +166,32 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
+
+  it.each([
+    ['openTimeModal', 'submitTime', 'showTimeModal', 'date'],
+    ['openTssModal', 'submitTss', 'showTssModal', 'number']
+  ] as const)(
+    'protects the submitted fields until %s can be retried',
+    async (open, submit, visible, type) => {
+      const wrapper = await mountPage(true)
+      const page = wrapper.vm as any
+      page[open]()
+      await nextTick()
+      const input = () => wrapper.get(`input[type="${type}"]`).element as HTMLInputElement
+      const locked = () => input().disabled || !!input().closest('fieldset:disabled, [inert]')
+      expect(locked()).toBe(false)
+      const request = Promise.withResolvers<never>()
+      fetchMock.mockReturnValueOnce(request.promise)
+      const saving = page[submit]()
+      await nextTick()
+      expect(locked()).toBe(true)
+      request.reject(new Error('offline'))
+      await saving
+      await nextTick()
+      expect(page[visible]).toBe(true)
+      expect(locked()).toBe(false)
+    }
+  )
 
   it('saves to the library once while the request runs', async () => {
     const answered = fetchMock.getMockImplementation()!

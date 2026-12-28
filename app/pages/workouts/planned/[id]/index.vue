@@ -1064,9 +1064,10 @@
     </template>
   </UModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
+    :saving="updatingTime"
     :title="t('detail_set_schedule')"
     :description="t('detail_schedule_desc')"
   >
@@ -1121,11 +1122,12 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showTssModal"
     v-model:open="showTssModal"
+    :saving="updatingTss"
     :title="t('detail_tss_title')"
     :description="t('detail_tss_desc')"
   >
@@ -1172,7 +1174,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-if="showStructureModal"
@@ -3062,6 +3064,7 @@
     try {
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
+        timeout: 60_000,
         body: {
           date: timeForm.date,
           startTime: timeForm.startTime,
@@ -3110,6 +3113,7 @@
     try {
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
+        timeout: 60_000,
         body: { tss: nextTss }
       })) as { workout?: any; syncStatus?: string }
 

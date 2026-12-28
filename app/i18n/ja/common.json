@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "AIログを表示",
   "ai_feedback_modal_title": "改善にご協力ください",
   "ai_feedback_modal_desc": "フィードバックはAIコーチの改善に役立ちます。",
+  "ai_feedback_failed": "フィードバックを保存できませんでした",
   "feedback_form_question": "この回答のどこに問題がありましたか？（任意）",
   "feedback_form_placeholder": "アドバイスが一般的すぎた...",
   "feedback_form_skip": "スキップ",

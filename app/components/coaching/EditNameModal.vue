@@ -1,5 +1,5 @@
 <template>
-  <UModal v-model:open="open" :title="title" :description="description">
+  <UiSaveModal v-model:open="open" :saving="saving" :title="title" :description="description">
     <template #body>
       <div class="space-y-4">
         <UFormField :label="nameLabel" :error="nameError" required>
@@ -20,7 +20,7 @@
       />
       <UButton :label="t('edit_name_submit')" :loading="saving" @click="save" />
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
@@ -67,7 +67,11 @@
     if (nameError.value) return
     saving.value = true
     try {
-      await $fetch<any, string & {}>(props.endpoint, { method: 'PATCH', body: form.value })
+      await $fetch<any, string & {}>(props.endpoint, {
+        method: 'PATCH',
+        timeout: 60_000,
+        body: form.value
+      })
       toast.add({ title: t.value('edit_name_saved'), color: 'success' })
       open.value = false
       emit('saved')

@@ -167,7 +167,11 @@ describe('manual duplicate groups', () => {
     ]
     await merge('a', 'b')
     expect(db.workouts[0].tss).toBe(expected)
-    if (expected === 0) expect(db.workouts[0]).toMatchObject(corrected)
+    if (expected !== 0) return
+    expect(db.workouts[0]).toMatchObject({
+      ...corrected,
+      manuallyEditedFields: [...corrected.manuallyEditedFields, 'chosenCopy']
+    })
   })
 
   it('keeps the choice of the plan that comes with a corrected load', async () => {
@@ -183,6 +187,7 @@ describe('manual duplicate groups', () => {
     await merge('a', 'b')
     expect(db.workouts[0]).toMatchObject({ tss: 0, plannedWorkoutId: 'p' })
     expect(db.workouts[0].manuallyEditedFields.sort()).toEqual([
+      'chosenCopy',
       'plannedWorkoutId',
       'trainingLoad',
       'tss'
@@ -285,7 +290,7 @@ describe('manual duplicate groups', () => {
     await promote('b')
     expect(db.workouts[1]).toMatchObject({
       plannedWorkoutId: 'p',
-      manuallyEditedFields: ['type', 'plannedWorkoutId']
+      manuallyEditedFields: ['type', 'plannedWorkoutId', 'chosenCopy']
     })
   })
 

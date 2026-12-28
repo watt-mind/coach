@@ -250,7 +250,11 @@
         </UModal>
 
         <!-- Delete Confirmation Modal -->
-        <UModal v-model:open="isDeleteModalOpen" :title="t('page_delete_title')">
+        <UiSaveModal
+          v-model:open="isDeleteModalOpen"
+          :saving="deleting"
+          :title="t('page_delete_title')"
+        >
           <template #body>
             <p>
               {{ deleteConfirmParts[0] }}<strong>{{ event?.title }}</strong
@@ -266,7 +270,7 @@
               {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
             </UButton>
           </template>
-        </UModal>
+        </UiSaveModal>
       </template>
     </UDashboardPanel>
   </NuxtLayout>
@@ -392,14 +396,16 @@
   }
 
   async function deleteEvent() {
-    if (!event.value) return
+    if (!event.value || deleting.value) return
 
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/events/${event.value.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
+      isDeleteModalOpen.value = false
       toast.add({
         title: t.value('page_toast_success'),
         description: t.value('page_toast_deleted'),
@@ -415,7 +421,6 @@
       })
     } finally {
       deleting.value = false
-      isDeleteModalOpen.value = false
     }
   }
 

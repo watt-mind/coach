@@ -15,6 +15,9 @@ import {
 } from '../../server/utils/planned-workout-linking'
 import { GarminService } from '../../server/utils/services/garminService'
 import { lockUser } from '../../server/utils/user-lock'
+import { CHOSEN_COPY } from '../../server/utils/workout-edits'
+import { groupByRecording } from '../../server/utils/repeated-uploads'
+import { loadWorkoutsToDeduplicate } from '../../server/utils/workouts-to-deduplicate'
 
 const userId = 'merge-locks-user'
 
@@ -86,6 +89,138 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     await prisma.$disconnect()
   })
   const [a, b, c] = ['a', 'b', 'c'].map((name) => `merge-locks-${name}`) as [string, string, string]
+
+  describe('and a sync after the athlete chose which copy to show (CW-1544)', () => {
+    const sync = async () => {
+      const workouts = await loadWorkoutsToDeduplicate(prisma, userId)
+      const groups = await groupByRecording(prisma, workouts, (all) =>
+        deduplicationService.findDuplicateGroups(all, {
+          compareAgainSince: new Date('2026-11-01T00:00:00Z'),
+          leaveSettled: true
+        })
+      )
+      for (const group of groups) await deduplicationService.mergeDuplicateGroup(group)
+      return groups.length
+    }
+    const addStreams = (workoutId: string) =>
+      prisma.workoutStreamV2.create({ data: { workoutId, time: [0, 1], heartrate: [100, 101] } })
+    const markers = async () =>
+      (
+        await prisma.workout.findMany({
+          where: { userId, manuallyEditedFields: { has: CHOSEN_COPY } }
+        })
+      ).map(({ id }) => id)
+
+    beforeEach(async () => {
+      await prisma.workout.update({ where: { id: a }, data: { averageHr: 120, averageWatts: 200 } })
+    })
+
+    it('keeps the promoted copy, until another one is chosen', async () => {
+      await addStreams(a)
+      await addStreams(b)
+      await sync()
+      expect(await visible()).toEqual([a])
+
+      await promoteHandler({ context: { params: { id: b } } })
+      expect(await sync()).toBe(0)
+      expect(await visible()).toEqual([b])
+      // Also when another copy arrives that has more in it
+      await prisma.workout.create({
+        data: {
+          id: 'merge-locks-d',
+          userId,
+          source: 'garmin',
+          externalId: 'd',
+          type: 'Ride',
+          title: 'd',
+          date: new Date('2026-11-20T08:00:00Z'),
+          durationSec: 3600,
+          averageHr: 120,
+          averageWatts: 200,
+          normalizedPower: 210
+        }
+      })
+      expect(await sync()).toBe(1)
+      expect(await visible()).toEqual([b])
+
+      await promoteHandler({ context: { params: { id: c } } })
+      await sync()
+      expect(await visible()).toEqual([c])
+      expect(await markers()).toEqual([c])
+    })
+
+    it.each([
+      ['samples', { time: [0, 1], velocity: [3, 4] }],
+      ['zone times', { hrZoneTimes: [60, 30] }]
+    ])('never replaces %s that arrive after the groups were computed', async (_name, data) => {
+      await addStreams(a)
+      await merge(b, a)
+      await prisma.workoutStreamV2.create({ data: { workoutId: b } })
+      const [group] = deduplicationService.findDuplicateGroups(
+        await loadWorkoutsToDeduplicate(prisma, userId)
+      )
+      expect(group!.bestWorkoutId).toBe(b)
+      await prisma.workoutStreamV2.update({ where: { workoutId: b }, data })
+      await deduplicationService.mergeDuplicateGroup(group!)
+      expect(await prisma.workoutStreamV2.findUnique({ where: { workoutId: b } })).toMatchObject(
+        data
+      )
+      expect(await prisma.workoutStreamV2.count()).toBe(2)
+    })
+
+    it('forgets the choice of a workout that is merged into another chosen one', async () => {
+      await prisma.workout.updateMany({
+        where: { id: { in: [a, b] } },
+        data: { manuallyEditedFields: [CHOSEN_COPY] }
+      })
+      await sync()
+      expect(await visible()).toEqual([a])
+      expect(await markers()).toEqual([a])
+    })
+
+    it('does not hide one that was chosen after the groups were computed', async () => {
+      const workouts = await loadWorkoutsToDeduplicate(prisma, userId)
+      const [group] = deduplicationService.findDuplicateGroups(workouts)
+      expect(group!.bestWorkoutId).toBe(a)
+      await prisma.workout.create({
+        data: {
+          id: 'merge-locks-d',
+          userId,
+          source: 'garmin',
+          externalId: 'd',
+          type: 'Run',
+          title: 'd',
+          date: new Date('2026-11-22T08:00:00Z'),
+          durationSec: 600
+        }
+      })
+      await merge(b, 'merge-locks-d')
+      expect(await deduplicationService.mergeDuplicateGroup(group!)).toMatchObject({
+        skipped: true
+      })
+      await sync()
+      expect(await visible()).toEqual([b])
+    })
+
+    it.each([
+      ['no row', false],
+      ['an empty row of an import', true]
+    ])(
+      'keeps the one merged into, which gets a recording in place of %s',
+      async (_name, isEmpty) => {
+        await addStreams(a)
+        if (isEmpty) await prisma.workoutStreamV2.create({ data: { workoutId: b } })
+        await merge(b, a)
+        await merge(b, c)
+        expect(await sync()).toBe(1)
+        expect(await visible()).toEqual([b])
+        expect(await prisma.workoutStreamV2.findMany({ select: { workoutId: true } })).toEqual([
+          { workoutId: b }
+        ])
+        expect(await sync()).toBe(0)
+      }
+    )
+  })
 
   it('does not hide a workout behind one that is being deleted', async () => {
     let merging: Promise<unknown> | undefined

@@ -307,8 +307,9 @@
   </UModal>
 
   <!-- Create Team Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isCreateTeamModalOpen"
+    :saving="creatingTeam"
     :title="t('team_create_title')"
     :description="t('team_create_desc')"
   >
@@ -352,7 +353,7 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Join Team Modal -->
   <UModal
@@ -516,6 +517,7 @@
     try {
       await $fetch<any, string & {}>('/api/coaching/teams', {
         method: 'POST',
+        timeout: 60_000,
         body: newTeam.value
       })
       toast.add({ title: t.value('team_toast_created'), color: 'success' })

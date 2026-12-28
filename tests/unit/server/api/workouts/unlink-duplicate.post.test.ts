@@ -271,7 +271,7 @@ describe('separating what a merge moved', () => {
     expect(row('a')).toMatchObject({
       tss: 40,
       trainingLoad: 40,
-      manuallyEditedFields: [],
+      manuallyEditedFields: ['chosenCopy'],
       plannedWorkoutId: null,
       customMetrics: {}
     })
@@ -321,6 +321,9 @@ describe('separating what a merge moved', () => {
 
     await separate('b')
 
-    expect(row('a')).toMatchObject({ tss: 90, manuallyEditedFields: ['tss', 'trainingLoad'] })
+    expect(row('a')).toMatchObject({
+      tss: 90,
+      manuallyEditedFields: ['tss', 'trainingLoad', 'chosenCopy']
+    })
   })
 })
