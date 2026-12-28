@@ -225,6 +225,7 @@
   "navigation_search_nutrition_yesterday": "昨日",
   "navigation_strength": "筋力",
   "navigation_swimming": "水泳",
+  "notifications_read_failed": "通知を既読にできませんでした",
   "notifications_mark_all_read": "すべて既読にする",
   "notifications_mark_read": "既読にする",
   "notifications_load_error_desc": "通知を読み込めませんでした。",

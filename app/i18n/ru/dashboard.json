@@ -225,6 +225,7 @@
   "navigation_search_nutrition_yesterday": "Вчера",
   "navigation_strength": "Сила",
   "navigation_swimming": "Плавание",
+  "notifications_read_failed": "Не удалось отметить уведомления как прочитанные",
   "notifications_mark_all_read": "Отметить все прочитанными",
   "notifications_mark_read": "Отметить прочитанным",
   "notifications_load_error_desc": "Не удалось загрузить уведомления.",

@@ -19,6 +19,14 @@ export const useNotificationStore = defineStore('notifications', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
+  const markingAll = ref(false)
+  const toast = useToast()
+  const { t } = useAppTranslate('dashboard')
+
+  function reportReadFailure() {
+    toast.add({ title: t('notifications_read_failed'), color: 'error' })
+  }
+
   let request = 0
   /** The page that is shown, or on its way. */
   const page = ref(1)
@@ -96,10 +104,11 @@ export const useNotificationStore = defineStore('notifications', () => {
     try {
       await ($fetch as any)('/api/notifications/read', {
         method: 'PATCH',
+        timeout: 60_000,
         body: { id }
       })
-    } catch (error) {
-      console.error('Failed to mark notification as read:', error)
+    } catch {
+      reportReadFailure()
       // Roll back the optimistic update since the server never persisted it.
       if (n && wasUnread && version === request) {
         n.read = false
@@ -111,20 +120,24 @@ export const useNotificationStore = defineStore('notifications', () => {
   }
 
   const markAllAsRead = async () => {
+    if (markingAll.value) return
+    markingAll.value = true
     const interrupted = loading.value
     invalidate()
     const version = request
     try {
       await ($fetch as any)('/api/notifications/read', {
         method: 'PATCH',
+        timeout: 60_000,
         body: { all: true }
       })
       if (version !== request) return
       notifications.value.forEach((n) => (n.read = true))
       unreadCount.value = 0
-    } catch (error) {
-      console.error('Failed to mark all notifications as read:', error)
+    } catch {
+      reportReadFailure()
     } finally {
+      markingAll.value = false
       if (interrupted || version !== request) await fetchNotifications(page.value, currentLimit)
     }
   }
@@ -166,6 +179,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     fetchNotifications,
     markAsRead,
     markAllAsRead,
+    markingAll,
     addNotification,
     applyRead,
     reload,
