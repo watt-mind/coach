@@ -166,6 +166,7 @@
   import CalendarRecordingError from './activities/CalendarRecordingError.vue'
   import { plannedPowerZone, plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
+  import { useZoneDistribution } from '~/composables/useZoneDistribution'
   import { getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
 
@@ -173,6 +174,8 @@
   const zoneLabel = useZoneLabel()
 
   const { distanceText } = useDistanceUnits()
+
+  const userStore = useUserStore()
 
   const props = defineProps<{
     modelValue: boolean
@@ -297,6 +300,24 @@
       zones
     )
   }
+  // The same reading of targets as the summary of the plan, in the heart rate zones of the rows,
+  // which the recordings are counted in as well
+  function calculatePlannedHrZones() {
+    const result = new Array<number>(8).fill(0)
+    const { hrZones } = props.userZones
+    const sportSettings = userStore.profile?.sportSettings?.map((settings: any) => ({
+      ...settings,
+      hrZones
+    }))
+    const zones = useZoneDistribution(
+      (props.weekData?.plannedActivities ?? []).filter((workout) => workout.status !== 'skipped'),
+      { sportSettings, userFtp: props.ftp }
+    ).filter((zone) => zone.name !== 'Strength')
+    const last = Math.min(result.length, hrZones?.length || result.length) - 1
+    zones.forEach(({ duration }, index) => (result[Math.min(index, last)]! += duration))
+    return result
+  }
+
   function sampleDuration(stream: any, index: number) {
     const covered = stream.sampleSeconds?.[index]
     if (covered != null) return covered
@@ -336,11 +357,11 @@
       // Even if no completed workouts, we might have planned ones
       // But we need to initialize
       aggregatedZones.value = new Array(8).fill(0)
-      aggregatedPlannedZones.value = calculatePlannedZones()
+      const plannedPower = calculatePlannedZones()
       // Default to power if we have planned power
-      if (aggregatedPlannedZones.value.some((v) => v > 0)) {
-        zoneType.value = 'power'
-      }
+      zoneType.value = plannedPower.some((v) => v > 0) ? 'power' : 'hr'
+      aggregatedPlannedZones.value =
+        zoneType.value === 'power' ? plannedPower : calculatePlannedHrZones()
       return
     }
 
@@ -379,7 +400,6 @@
       }
     })
 
-    // Calculate Planned (Always Power for now)
     const plannedZones = calculatePlannedZones()
     aggregatedPlannedZones.value = plannedZones
 
@@ -395,8 +415,7 @@
       aggregatedZones.value = powerZoneTimes
     } else {
       aggregatedZones.value = hrZoneTimes
-      // Reset planned for HR mode as we don't have planned HR zones implemented yet
-      aggregatedPlannedZones.value = new Array(8).fill(0)
+      aggregatedPlannedZones.value = calculatePlannedHrZones()
     }
   }
 
@@ -424,7 +443,8 @@
       props.streams,
       props.weekData,
       props.streamsLoading,
-      props.ftp
+      props.ftp,
+      userStore.profile?.sportSettings
     ],
     ([isOpen]) => {
       if (isOpen && !props.streamsLoading && props.weekData && props.userZones) {

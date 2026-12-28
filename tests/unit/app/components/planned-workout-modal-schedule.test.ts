@@ -159,6 +159,7 @@ describe('note dialogs', () => {
     await vm.saveNote()
     expect(fetch).toHaveBeenCalledWith('/api/coaching/athletes/a1/planned-workouts/n1', {
       method: 'PATCH',
+      timeout: 60_000,
       body: { title: 'Travel', description: '' }
     })
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'modal_note_saved' }))
@@ -185,5 +186,35 @@ describe('planned workout modal activity lookup', () => {
     offline = false
     await vm.fetchAvailableWorkouts()
     expect(vm.workoutsFailed).toBe(false)
+  })
+})
+
+describe('a note that is being saved', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('takes no typing that the save would drop', async () => {
+    const fetchMock = vi.fn((_url: string, _options?: any) => new Promise(() => {}))
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      shallow: true,
+      props: { modelValue: true, plannedWorkout: { ...planned('n1', '2026-12-28'), type: 'Note' } },
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UFormField: { template: '<div><slot /></div>' }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.openNoteModal()
+    await flushPromises()
+    const text = () => wrapper.findAllComponents({ name: 'UTextarea' }).at(-1)!
+    expect(text().props('disabled')).toBe(false)
+    void vm.saveNote()
+    await flushPromises()
+    expect(text().props('disabled')).toBe(true)
+    // Else a request without an answer would keep it locked
+    expect(fetchMock.mock.lastCall?.[1]).toHaveProperty('timeout')
   })
 })

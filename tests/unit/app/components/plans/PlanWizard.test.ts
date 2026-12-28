@@ -393,6 +393,8 @@ describe('PlanWizard goals and late answers (CW-1428)', () => {
     vm.independentWorkouts = [{ id: 'open' }, { id: 'left-out' }]
     vm.anchorWorkoutIds = ['open']
     await vm.confirmPlan()
+    const activation = fetchMock.mock.calls.find(([url]) => url === '/api/plans/plan-1/activate')
+    expect(activation![1].body.leftOutWorkoutIds).toEqual(['left-out'])
     expect(wrapper.emitted('plan-created')![0]![1]).toEqual({
       blockJobs: [{ blockId: 'b1', jobId: 'j1' }],
       anchorWorkoutIds: ['open'],

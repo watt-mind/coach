@@ -321,6 +321,7 @@
   "amount_positive": "请输入大于 0 的数量",
   "save_failed": "保存失败",
   "save_failed_desc": "无法保存该食物记录。",
+  "conflict_kept": "期间已在别处更改：{changes}。你的输入仍然保留。再次保存即可替换已存储的值。",
   "delete_item_confirm": "确定要删除该项目吗？",
   "delete_failed": "删除失败",
   "delete_failed_desc": "无法删除该食物记录。",

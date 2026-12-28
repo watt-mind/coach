@@ -206,6 +206,7 @@
             icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
+            :disabled="saving"
             @click="
               () => {
                 isEditMode ? emit('close') : selectedType === 'EVENT' ? (step = 2) : (step = 1)
@@ -234,7 +235,8 @@
         />
       </div>
 
-      <div class="space-y-6">
+      <!-- Typing made while the goal saves would be lost when the wizard closes -->
+      <div class="space-y-6" :inert="saving">
         <!-- Primary Information Group -->
         <div class="p-4 bg-muted rounded-xl border border-default space-y-6">
           <UFormField :error="errors.title">
@@ -537,7 +539,7 @@
                     t('wizard_elevation')
                   }}</span>
                   <span class="text-sm font-medium">{{
-                    event.elevation
+                    event.elevation != null
                       ? `${formatNumber(elevationValue(event.elevation))} ${elevationUnit}`
                       : t('wizard_not_available')
                   }}</span>
@@ -1146,6 +1148,9 @@
     }
 
     // Construct Payload
+    const leaveOut = (field: string) => {
+      if (!unconfirmed.has(field)) Reflect.deleteProperty(payload, field)
+    }
     // A field emptied while editing also clears the saved value.
     const cleared = isEditMode.value ? null : undefined
     const payload: any = {
@@ -1168,14 +1173,18 @@
       targetDate: form.targetDate
         ? `${form.targetDate}T00:00:00.000Z`
         : // null clears a saved deadline; a missing one is left out
-          props.goal?.targetDate
+          props.goal?.targetDate || unconfirmed.has('targetDate')
           ? null
           : undefined
     }
 
     // Only send the current value when it was changed, not the one the goal was opened with.
-    if (isEditMode.value && !liveCurrentValue.value && form.currentValue !== initialCurrentValue) {
-      payload.currentValue = form.currentValue
+    if (
+      isEditMode.value &&
+      !liveCurrentValue.value &&
+      (form.currentValue !== initialCurrentValue || unconfirmed.has('currentValue'))
+    ) {
+      payload.currentValue = form.currentValue ?? null
     }
 
     // A goal that measures something else now starts from the value entered for it.
@@ -1186,7 +1195,38 @@
 
     // A deadline that was not touched is left out: the race may have moved since the form was opened.
     if (isEditMode.value && (form.targetDate || undefined) === openedTargetDate) {
-      delete payload.targetDate
+      leaveOut('targetDate')
+    }
+
+    // Another tab may have changed what was left alone here, so only changes are sent.
+    if (isEditMode.value) {
+      const same = (...fields: (keyof typeof form)[]) =>
+        fields.every((field) => form[field] === opened[field])
+      if (title === opened.title.trim()) leaveOut('title')
+      for (const field of ['description', 'priority', 'phase'] as const) {
+        if (same(field)) leaveOut(field)
+      }
+      // The values are in the unit of the metric, so they go with a new one
+      if (!isOtherMeasure()) {
+        if (same('startValue')) leaveOut('startValue')
+        if (same('targetValue')) leaveOut('targetValue')
+      }
+      // A weight goal saved without a metric still gets one
+      if (opened.metric && same('metric')) leaveOut('metric')
+      const sameType = selectedType.value === props.goal.type
+      if (sameType) leaveOut('type')
+      // The context repeats these values, so it only changes with them.
+      const sameEvents =
+        form.eventIds.length === opened.eventIds.length &&
+        opened.eventIds.every((id) => form.eventIds.includes(id))
+      const contextFields = ['eventType', 'distance', 'elevation', 'expectedDuration'] as const
+      if (
+        sameType &&
+        sameEvents &&
+        title === opened.title.trim() &&
+        same('phase', ...contextFields)
+      )
+        leaveOut('aiContext')
     }
 
     // Handle Event Specifics
@@ -1198,8 +1238,8 @@
         openedIds.length === form.eventIds.length &&
         openedIds.every((id: string) => form.eventIds.includes(id))
       if (isEditMode.value && hasSameEvents) {
-        delete payload.eventId
-        delete payload.eventIds
+        leaveOut('eventId')
+        leaveOut('eventIds')
       }
       if (raceTypeChosen.value) {
         payload.eventType = form.eventType
@@ -1248,19 +1288,26 @@
       if (isEditMode.value) {
         await $fetch<any, string & {}>(`/api/goals/${props.goal.id}`, {
           method: 'PATCH',
+          // The form is locked while it saves
+          timeout: 60_000,
           body: payload
         })
         emit('updated')
       } else {
         const answer = await $fetch<any, string & {}>('/api/goals', {
           method: 'POST',
+          timeout: 60_000,
           body: { ...payload, id: newGoalId }
         })
         newGoalId = safeRandomUUID()
         emit('created', answer?.goal)
       }
       emit('close')
-    } catch (error) {
+    } catch (error: any) {
+      // A refusal stored nothing; anything else may have
+      if (isEditMode.value && !(error?.statusCode >= 400 && error.statusCode < 500)) {
+        for (const field in payload) unconfirmed.add(field)
+      }
       toast.add({
         title: t.value('wizard_save_failed'),
         description: serverError(error),
@@ -1273,6 +1320,10 @@
 
   let initialCurrentValue: number | null | undefined
   let openedTargetDate: string | undefined
+  // The form as the goal filled it
+  let opened = { ...form }
+  // Sent in a save whose answer never came: the server may hold either value
+  const unconfirmed = new Set<string>()
 
   watchEffect(() => {
     if (props.goal) {
@@ -1304,6 +1355,10 @@
       form.eventId = props.goal.eventId
       form.eventIds =
         props.goal.events?.map((e: any) => e.id) || (props.goal.eventId ? [props.goal.eventId] : []) // Note: events relation usually returns Event objects with id, not join table with eventId
+      // toRaw, so that typing does not fill the form again
+      const filled = toRaw(form)
+      unconfirmed.clear()
+      opened = { ...filled, eventIds: [...filled.eventIds] }
 
       if (selectedType.value === 'EVENT') {
         fetchUserEvents()

@@ -89,6 +89,28 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('returns the stored food with a conflicting edit, so that the editor can keep its draft', async () => {
+    const day = baseNutrition()
+    day.breakfast[0] = { ...day.breakfast[0]!, amount: 150 } as any
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(day as any)
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: 'n1' },
+        body: {
+          action: 'update',
+          mealType: 'breakfast',
+          item: { id: 'item-1', name: 'Eggs', amount: 175 },
+          original: { id: 'item-1', name: 'Eggs', amount: 100 }
+        }
+      } as any)
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reload: true, mealType: 'breakfast', stored: { amount: 150 } }
+    })
+  })
+
   it('refuses a day that is not in the calendar', async () => {
     const handler = await getHandler()
 

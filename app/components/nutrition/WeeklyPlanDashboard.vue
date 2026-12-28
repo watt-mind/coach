@@ -966,10 +966,13 @@
       const missingCount = windows.filter(isUnplanned).length
       const plannableCount = windows.filter(isPlannable).length
 
-      const keyMeals = windows
-        .filter((window) => window.mealTitle)
-        .map((window) => window.mealTitle)
-        .slice(0, 2)
+      // A skipped meal is not eaten, and one meal can show in several windows.
+      const titles = new Map(
+        windows
+          .filter((window) => hasAssignedMeal(window) && window.mealTitle)
+          .map((window) => [window.planMealId, window.mealTitle])
+      )
+      const keyMeals = [...titles.values()].slice(0, 2)
 
       const syncLabel = (key: string) => (integrationStore.intervalsConnected ? t.value(key) : '')
       const trainingSourceLabel = workoutsFromRange.length

@@ -165,6 +165,13 @@ const activate = async (event: H3Event): Promise<Activation> => {
     await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
   }
 
+  // Older clients send only the chosen sessions, so every other one counts as left out.
+  const omitted = z.array(z.string()).optional().safeParse(body?.leftOutWorkoutIds)
+  if (!omitted.success) {
+    throw createError({ statusCode: 400, message: 'Invalid left-out workouts.' })
+  }
+  const omittedWorkoutIds = omitted.data
+
   const weekIds = plan.blocks.flatMap((block) =>
     'weeks' in block ? block.weeks.map((week) => week.id) : []
   )
@@ -636,7 +643,10 @@ const activate = async (event: H3Event): Promise<Activation> => {
           userId,
           managedBy: 'USER',
           date: { gte: today },
-          id: { notIn: anchorWorkoutIds }
+          id: {
+            notIn: anchorWorkoutIds,
+            ...(omittedWorkoutIds && { in: omittedWorkoutIds })
+          }
         },
         select: { id: true }
       })

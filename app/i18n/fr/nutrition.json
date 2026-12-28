@@ -321,6 +321,7 @@
   "amount_positive": "Saisissez une quantité supérieure à 0",
   "save_failed": "Échec de l'enregistrement",
   "save_failed_desc": "Impossible d'enregistrer cet aliment.",
+  "conflict_kept": "Modifié entre-temps ailleurs : {changes}. Vos saisies sont conservées. Enregistrez à nouveau pour remplacer les valeurs enregistrées.",
   "delete_item_confirm": "Voulez-vous vraiment supprimer cet élément ?",
   "delete_failed": "Échec de la suppression",
   "delete_failed_desc": "Impossible de supprimer cet aliment.",

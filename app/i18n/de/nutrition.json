@@ -321,6 +321,7 @@
   "amount_positive": "Gib eine Menge größer als 0 ein",
   "save_failed": "Speichern fehlgeschlagen",
   "save_failed_desc": "Der Eintrag konnte nicht gespeichert werden.",
+  "conflict_kept": "Inzwischen an anderer Stelle geändert: {changes}. Deine Eingaben sind noch da. Speichere erneut, um die gespeicherten Werte zu ersetzen.",
   "delete_item_confirm": "Möchtest du diesen Eintrag wirklich löschen?",
   "delete_failed": "Löschen fehlgeschlagen",
   "delete_failed_desc": "Der Eintrag konnte nicht gelöscht werden.",

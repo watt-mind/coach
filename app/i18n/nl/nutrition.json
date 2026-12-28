@@ -321,6 +321,7 @@
   "amount_positive": "Voer een hoeveelheid groter dan 0 in",
   "save_failed": "Opslaan mislukt",
   "save_failed_desc": "Dit item kon niet worden opgeslagen.",
+  "conflict_kept": "Intussen elders gewijzigd: {changes}. Je invoer staat er nog. Sla opnieuw op om de opgeslagen waarden te vervangen.",
   "delete_item_confirm": "Weet je zeker dat je dit item wilt verwijderen?",
   "delete_failed": "Verwijderen mislukt",
   "delete_failed_desc": "Dit item kon niet worden verwijderd.",

@@ -319,6 +319,19 @@ describe('plan activation generation quota', () => {
     )
   })
 
+  it.each([
+    ['the listed sessions, so that one added meanwhile is kept', ['w2'], { in: ['w2'] }],
+    ['an empty list: nothing was left out', [], { in: [] }],
+    ['every unchosen one for a client that names none', undefined, undefined]
+  ])('counts as left out %s (CW-1525)', async (_name, leftOutWorkoutIds, among) => {
+    await activate({ body: { anchorWorkoutIds: ['w1'], leftOutWorkoutIds } })
+
+    const lookup = prisma.plannedWorkout.findMany.mock.calls
+      .map(([args]: any) => args.where)
+      .find((where: any) => where.managedBy === 'USER')
+    expect(lookup.id).toEqual({ notIn: ['w1'], ...among })
+  })
+
   it('leaves the draft and the current plan when nothing could be queued', async () => {
     dispatchTask.mockRejectedValue(new Error('queue down'))
 

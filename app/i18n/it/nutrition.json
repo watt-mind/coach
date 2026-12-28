@@ -321,6 +321,7 @@
   "amount_positive": "Inserisci una quantità maggiore di 0",
   "save_failed": "Salvataggio non riuscito",
   "save_failed_desc": "Impossibile salvare questa voce.",
+  "conflict_kept": "Modificato nel frattempo altrove: {changes}. I tuoi dati sono ancora qui. Salva di nuovo per sostituire i valori salvati.",
   "delete_item_confirm": "Vuoi davvero eliminare questa voce?",
   "delete_failed": "Eliminazione non riuscita",
   "delete_failed_desc": "Impossibile eliminare questa voce.",

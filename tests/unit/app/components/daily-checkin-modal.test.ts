@@ -206,6 +206,17 @@ describe('DailyCheckinModal notes', () => {
     expect(vm.answers.q).toBe('NO')
     expect(vm.userNotes).toBe('Draft')
   })
+  it('keeps a choice for an unchanged question after a conflict', async () => {
+    const questions = [{ id: 'q', text: 'Rested?' }]
+    const { vm, fetchMock } = await openWith({ ...checkin, status: 'COMPLETED', questions })
+    vm.answers.q = 'YES'
+    fetchMock.mockRejectedValueOnce({
+      statusCode: 409,
+      data: { data: { questions, status: 'COMPLETED' } }
+    })
+    await vm.submit()
+    expect(vm.answers).toEqual({ q: 'YES' })
+  })
   it('does not carry answers from a history entry over to today', async () => {
     const today = { ...checkin, status: 'COMPLETED', questions: [{ id: 'q', text: 'Rested?' }] }
     const { vm, sentBody } = await openWith(today)

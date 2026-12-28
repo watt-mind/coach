@@ -1804,6 +1804,8 @@
             startDate: generatedPlan.value.startDate,
             // Without the list on screen the athlete has left nothing out.
             anchorWorkoutIds: isListed ? anchorWorkoutIds.value : undefined,
+            // A session added since the list was shown is not among them, so it is kept.
+            leftOutWorkoutIds: isListed ? leftOutWorkoutIds : undefined,
             customInstructions: customInstructions.value
           }
         }

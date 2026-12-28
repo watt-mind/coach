@@ -166,11 +166,17 @@ export default defineEventHandler(async (event) => {
 
   const mealsList = ['breakfast', 'lunch', 'dinner', 'snacks']
   const expectedUpdatedAt = nutrition.updatedAt
+  // With the food as it is stored now, the editor can keep what was typed and be saved again
   const rejectStaleEditor = (): never => {
+    const storedIn = mealsList.find((m) =>
+      ((nutrition[m] as any[]) || []).some((i) => i?.id === item?.id)
+    )
+    const stored =
+      item?.id && (nutrition[storedIn!] as any[] | undefined)?.find((i) => i?.id === item.id)
     throw createError({
       statusCode: 409,
       message: 'This nutrition entry was updated elsewhere. Please refresh and try again.',
-      data: { reload: true }
+      data: { reload: true, ...(stored ? { stored, mealType: storedIn } : {}) }
     })
   }
 
