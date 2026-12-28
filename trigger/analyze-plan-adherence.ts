@@ -16,6 +16,7 @@ import {
 } from './utils/planned-workout-targets'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findWorkoutFtp } from '../server/utils/workout-ftp'
+import { resolveWorkoutExportContext } from '../server/utils/workout-export-settings'
 import { indoorFtpFor, isIndoorRide } from '../shared/indoor-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
@@ -259,22 +260,34 @@ export function findIndoorPlanFtp(workout: any, plan: any, sportSettings: any): 
   return Number(snapshot?.thresholds?.ftp) || indoorFtpFor(plan.type, sportSettings)
 }
 
+/**
+ * The FTP that the watts of the plan's export came from, which the athlete rode to. Null where the
+ * plan kept none, and for an indoor ride from Intervals.icu, which has the FTP that applied to it.
+ */
+function findSentPlanFtp(workout: any, plan: any): number | null {
+  if (workout.source === 'intervals' && workout.ftp && isIndoorRide(plan?.type)) return null
+  return resolveWorkoutExportContext({ workout: plan }).ftp
+}
+
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
   const ftp = sportSettings?.ftp || workout.ftp || null
+  // The effort is measured against the FTP of the ride, the plan's watts against the one they had
+  const plannedFtp = findSentPlanFtp(workout, plan) ?? ftp
+  const planSettings = plannedFtp === ftp ? sportSettings : { ...sportSettings, plannedFtp }
   const isStrengthPlan = isStrengthStructure(plan.structuredWorkout)
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {
-    ftp,
+    ftp: plannedFtp,
     thresholdPace: sportSettings?.thresholdPace,
     workoutType: plan.type || workout.type
   })
   // Without the general FTP, which `findWorkoutFtp` refused where none is set
   const athlete = { lthr: workout.user?.lthr, maxHr: workout.user?.maxHr }
-  const refs = resolveIntervalRefs(workout, sportSettings, athlete)
+  const refs = resolveIntervalRefs(workout, planSettings, athlete)
   const actualIntervals = formatActualIntervalsForPrompt(workout, plan, refs)
   const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan, refs)
   const adherenceFacts = buildWorkoutAnalysisFactsV2({
     workout,
-    sportSettings,
+    sportSettings: planSettings,
     plannedWorkout: plan,
     userProfile: {
       ...athlete,
@@ -292,6 +305,8 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
   if (sportSettings) {
     zoneDefinitions += `\n      ## Defined Training Zones (Reference)\n`
     if (sportSettings.ftp) zoneDefinitions += `      - **FTP**: ${sportSettings.ftp} W\n`
+    if (sportSettings.ftp && plannedFtp !== ftp)
+      zoneDefinitions += `      - The plan's power targets were set with an FTP of ${plannedFtp} W\n`
     if (sportSettings.lthr) zoneDefinitions += `      - **LTHR**: ${sportSettings.lthr} bpm\n`
 
     if (sportSettings.hrZones && Array.isArray(sportSettings.hrZones)) {

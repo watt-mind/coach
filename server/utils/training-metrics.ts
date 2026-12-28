@@ -650,7 +650,11 @@ export async function generateTrainingContext(
   const currentTSB = calculateTSB(currentCTL, currentATL)
 
   // Calculate weekly TSS average
-  const daysDiff = Math.max(1, (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+  // Whole days: a period with a clock change is an hour short or long of them.
+  const daysDiff = Math.max(
+    1,
+    Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+  )
   const totalLoad = workouts.reduce((sum, w) => sum + calculateTSS(w), 0)
   const weeklyTSSAvg = (totalLoad / daysDiff) * 7
 

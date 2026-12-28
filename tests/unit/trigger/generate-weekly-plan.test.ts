@@ -532,7 +532,7 @@ describe('generateWeeklyPlan task', () => {
         vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(discover ? discovered : null)
         vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(discovered)
         vi.mocked(generateStructuredAnalysis).mockResolvedValue({
-          days: [day('2026-11-09', 30), day('2026-11-15', 30)],
+          days: [day('2026-11-09', 150), day('2026-11-15', 150)],
           weekSummary: 'Standalone',
           totalTSS: 100
         } as any)
@@ -570,6 +570,111 @@ describe('generateWeeklyPlan task', () => {
         ).toBe(true)
       }
     )
+
+    describe('a request without a plan week', () => {
+      const weekOf = (id: string, start: string, end: string, targets: object) => ({
+        ...trainingWeek,
+        id,
+        startDate: new Date(start),
+        endDate: new Date(end),
+        ...targets
+      })
+
+      it('holds the recovery week of its days to the targets of that week', async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const recovery = weekOf('week-1', '2026-03-16', '2026-03-22', {
+          isRecovery: true,
+          volumeTargetMinutes: 180,
+          tssTarget: 150
+        })
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(recovery as any)
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+          days: [day('2026-03-16', 90, 75), day('2026-03-18', 90, 75)],
+          weekSummary: 'Recovery',
+          totalTSS: 150
+        } as any)
+
+        await runGenerateWeeklyPlan({ userId: user.id, startDate: '2026-03-16', daysToPlan: 7 })
+
+        const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+        expect(prompt).toContain('Recovery Week: Yes')
+        expect(prompt).toContain('Weekly TSS target: about 150, as set by the master plan')
+        expect(prompt).not.toContain('210 - 220')
+      })
+
+      it('takes the share of each of two plan weeks', async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
+        vi.mocked(prisma.trainingWeek.findMany).mockImplementation((async ({ where }: any) =>
+          where.volumeTargetMinutes === 0
+            ? []
+            : [
+                weekOf('week-1', '2026-03-12', '2026-03-18', {
+                  volumeTargetMinutes: 420,
+                  tssTarget: 350
+                }),
+                weekOf('week-2', '2026-03-19', '2026-03-25', {
+                  isRecovery: true,
+                  volumeTargetMinutes: 210,
+                  tssTarget: 140
+                })
+              ]) as any)
+
+        await runGenerateWeeklyPlan({
+          userId: user.id,
+          startDate: '2026-03-16',
+          daysToPlan: 7
+        }).finally(() => vi.mocked(prisma.trainingWeek.findMany).mockResolvedValue([]))
+
+        const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+        // Three days of 350 and four of 140 a week
+        expect(prompt).toContain('Weekly TSS target: about 230, as set by the master plan')
+        expect(prompt).toContain('300 minutes')
+      })
+    })
+
+    it('counts a session recorded in another week of the current timezone only there (CW-1562)', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        ...user,
+        timezone: 'America/Los_Angeles'
+      } as any)
+      // Monday's session, ridden just after midnight in Tokyo: Sunday where the athlete is now
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        {
+          id: 'monday',
+          date: new Date('2026-03-16T00:00:00Z'),
+          title: 'Endurance',
+          type: 'Ride',
+          durationSec: 3600,
+          tss: 100,
+          completed: true,
+          managedBy: 'COACH_WATTS',
+          completedWorkouts: [
+            {
+              id: 'w1',
+              date: new Date('2026-03-15T15:30:00Z'),
+              title: 'Ride',
+              type: 'Ride',
+              durationSec: 3600,
+              tss: 100
+            }
+          ]
+        }
+      ] as any)
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: compliantDays,
+        weekSummary: 'Week',
+        totalTSS: 100
+      } as any)
+
+      await runGenerateWeeklyPlan({ userId: user.id, trainingWeekId: 'week-1' })
+
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+      expect(prompt).toContain('it counts for that week, not for this one')
+      // 300 new minutes fit the 300 of the week: no retry to make room for the ride
+      expect(generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    })
 
     describe('standalone week boundaries (CW-1244)', () => {
       const LA = 'America/Los_Angeles'

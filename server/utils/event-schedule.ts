@@ -12,7 +12,7 @@ const MAX_UNRANKED_RACE_DAYS = 21
 type RankedEvent = EventDates & { priority?: string | null }
 
 /** A longer event without a priority is rather a holiday or a camp, and training goes on. */
-function isRacing(event: RankedEvent): boolean {
+export function isRacing(event: RankedEvent): boolean {
   return Boolean(event.priority) || eventDayCount(event) <= MAX_UNRANKED_RACE_DAYS
 }
 
