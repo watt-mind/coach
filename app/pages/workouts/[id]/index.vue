@@ -2671,9 +2671,9 @@
         plan?.distanceMeters &&
         planned(`${distanceValue(plan.distanceMeters)} ${distanceUnit.value}`),
       load:
-        plan?.tss != null &&
-        getStressScoreUnit(workout.value) === 'TSS' &&
-        planned(formatNumber(Math.round(plan.tss)))
+        plan?.tss != null && getStressScoreUnit(workout.value) === 'TSS'
+          ? planned(formatNumber(Math.round(plan.tss)))
+          : undefined
     }
     const set = intervalSet.value
     const metric = executionMetric.value
