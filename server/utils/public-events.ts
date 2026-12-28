@@ -6,8 +6,6 @@ import { isValidSlug, normalizeSlug } from '../../shared/slug'
 import { eventRepository } from './repositories/eventRepository'
 import { keepGoalDeadlines } from './goal-deadlines'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
-import { processQueuedRemovals } from './planned-workout-service'
-import { clearNewRaceDays } from './race-day-sessions'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
 
@@ -180,6 +178,9 @@ export async function joinPublicEventAsGoal(
   const priority = options.priority ?? 'HIGH'
   const phase = options.phase ?? 'BUILD'
 
+  // The Intervals.icu sync needs this module through the quotas, so loading these up front is a cycle.
+  const { clearNewRaceDays } = await import('./race-day-sessions')
+  const { processQueuedRemovals } = await import('./planned-workout-service')
   let cleared: Awaited<ReturnType<typeof clearNewRaceDays>> | undefined
   const joined = await prisma.$transaction(async (tx) => {
     const where = {

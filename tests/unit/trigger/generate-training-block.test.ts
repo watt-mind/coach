@@ -249,7 +249,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       plan: {
         recoveryRhythm: 4,
         goal: { title: 'Race', events: [] },
-        blocks: [{ id: 'block-1', durationWeeks: 2 }]
+        blocks: [{ id: 'block-1', startDate: new Date('2026-10-12T00:00:00Z'), durationWeeks: 2 }]
       }
     })
     mocks.prisma.user.findUnique.mockResolvedValue({ language: 'English' })
@@ -1528,6 +1528,19 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         expect(prompt).not.toContain('has no race')
       }
     )
+
+    it.each([
+      [
+        '2026-11-08',
+        'The plan ends on 2026-10-25, 14 days (2 weeks) before the race on 2026-11-08'
+      ],
+      ['2026-10-24', null]
+    ])('knows whether the last week leads into the race on %s (CW-1562)', async (day, gap) => {
+      const race = { title: 'Marathon', date: new Date(`${day}T00:00:00Z`), endDate: null }
+      const prompt = await promptFor({ goal: { title: 'Run', type: 'EVENT', events: [race] } })
+      if (gap) expect(prompt).toContain(gap)
+      else expect(prompt).not.toContain('The plan ends on')
+    })
 
     it('keeps the date of a race that is stored without an event', async () => {
       const goal = { title: 'Marathon', type: 'EVENT', events: [] }

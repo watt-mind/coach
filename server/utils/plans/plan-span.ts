@@ -22,6 +22,11 @@ export function planLastDay(blocks: PlanBlockDates[]): string | null {
   )
 }
 
+/** The first day of the first block of a plan as YYYY-MM-DD, or null for a plan without blocks. */
+export function planFirstDay(blocks: PlanBlockDates[]): string | null {
+  return blocks.map(({ startDate }) => formatDateUTC(startDate)).sort()[0] ?? null
+}
+
 /**
  * Whether every week of a plan is over. Nothing changes its status then: it stays ACTIVE, so that
  * the athlete can still extend it, but it is no longer what they train by.
@@ -48,8 +53,9 @@ export function describePlanRaceGap(
   timezone: string,
   today: Date
 ): string {
+  if (!goal) return ''
   const planEnd = planLastDay(plan.blocks)
-  if (!planEnd || !goal) return ''
+  if (!planEnd) return ''
   const typedDay = goal.eventDate ?? (goal.type === 'EVENT' ? goal.targetDate : null)
   const races = goal.events?.length
     ? goal.events.map((race) => ({ first: formatDateUTC(race.date), last: eventLastDay(race) }))

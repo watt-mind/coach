@@ -3,6 +3,7 @@ import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
+import { describePlanOfDay, readPlanOfDay } from '../plans/plan-of-day'
 import type { Prisma } from '@prisma/client'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
@@ -317,7 +318,7 @@ export async function runGenerateDailyCheckin(
       rawActiveGoals,
       pastCheckins,
       futureWorkouts,
-      currentPlan,
+      planOfDay,
       upcomingEvents,
       calendarNotes,
       journeyEvents,
@@ -401,25 +402,7 @@ export async function runGenerateDailyCheckin(
         orderBy: { date: 'asc' }
       }),
 
-      prisma.trainingPlan.findFirst({
-        where: { userId, status: 'ACTIVE' },
-        select: {
-          id: true,
-          name: true,
-          status: true,
-          recoveryRhythm: true,
-          blocks: {
-            orderBy: { order: 'asc' },
-            select: {
-              id: true,
-              name: true,
-              type: true,
-              primaryFocus: true,
-              durationWeeks: true
-            }
-          }
-        }
-      }),
+      readPlanOfDay(userId, today),
 
       prisma.event.findMany({
         where: {
@@ -591,12 +574,15 @@ ${formatAthleteIdentity(aiSettings)}
       if (plannedWorkout.description) prompt += `- Description: ${plannedWorkout.description}\n`
     }
 
+    const currentPlan = planOfDay.endedOn ? null : planOfDay.plan
+    const planNotes = describePlanOfDay(planOfDay, userTimezone, today)
     if (currentPlan) {
       prompt += `\nACTIVE TRAINING PLAN:\n- Name: ${currentPlan.name || 'Untitled'}\n`
       if (currentPlan.blocks?.length) {
         prompt += `- Blocks: ${currentPlan.blocks.map((b) => `${b.name} (${b.type})`).join(', ')}\n`
       }
     }
+    if (planNotes.length > 0) prompt += `${planNotes.join(' ')}\n`
 
     if (upcomingEvents.length > 0) {
       prompt += `\nUPCOMING EVENTS:\n`

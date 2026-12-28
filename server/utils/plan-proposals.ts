@@ -23,6 +23,7 @@ import {
   type PlanProposalKind,
   type PlanSession
 } from './plan-proposal-rules'
+import { findUpcomingPlanStart } from './plans/plan-of-day'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { buildStructureEditFields } from './planned-workout-structure-sync'
 import {
@@ -190,15 +191,25 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   const begun = notes.filter(({ startDate }) => startDate < plusDays(today, 1))
   const notedUnwell = notes.filter(({ category }) => category !== 'HOLIDAY')
 
+  // Until the active plan starts, the sessions of the plan it replaced are the athlete's training.
+  const nextPlanStart = planned.some(
+    ({ trainingWeek }) => trainingWeek?.block.plan.status === 'ARCHIVED'
+  )
+    ? await findUpcomingPlanStart(prisma, userId, today)
+    : null
+
   return {
     today,
     planSessions: planned.flatMap(({ trainingWeek, ...session }) => {
       // It may be done, but not imported yet.
       if (activitySyncFailed && session.date < today) return []
       const plan = trainingWeek?.block.plan
-      return plan?.status === 'ACTIVE' && !plan.isTemplate
-        ? [{ ...session, weekEnd: trainingWeek!.endDate }]
-        : []
+      if (!plan || plan.isTemplate) return []
+      const { endDate } = trainingWeek!
+      if (plan.status === 'ACTIVE') return [{ ...session, weekEnd: endDate }]
+      if (plan.status !== 'ARCHIVED' || !nextPlanStart || session.date >= nextPlanStart) return []
+      const lastDay = plusDays(nextPlanStart, -1)
+      return [{ ...session, weekEnd: endDate < lastDay ? endDate : lastDay }]
     }),
     plannedDays: new Set(
       planned.filter(({ type }) => type !== 'Rest').map(({ date }) => formatDateUTC(date))

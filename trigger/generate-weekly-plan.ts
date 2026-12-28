@@ -47,6 +47,7 @@ import {
   planSportsOf,
   textSessionRule
 } from '../shared/plan-sports'
+import { describePlanRaceGap } from '../server/utils/plans/plan-span'
 import { weekFocus } from '../app/utils/week-focus'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -511,7 +512,22 @@ export async function runGenerateWeeklyPlan(payload: {
   const plannedWeek = trainingWeekId
     ? await prisma.trainingWeek.findUnique({
         where: { id: trainingWeekId },
-        include: { block: { include: { plan: { include: { goal: true } } } } }
+        include: {
+          block: {
+            include: {
+              plan: {
+                include: {
+                  goal: {
+                    include: {
+                      events: { where: { userId }, select: { date: true, endDate: true } }
+                    }
+                  },
+                  blocks: { select: { startDate: true, durationWeeks: true } }
+                }
+              }
+            }
+          }
+        }
       })
     : null
   // The week of a draft is only shown in the draft; the live calendar stays as it is.
@@ -905,6 +921,9 @@ CONTEXT FROM MASTER PLAN:
     }
     // Override phase instruction with strict block context
     phaseInstruction = `\nCURRENT PHASE: ${plannedWeek.block.type}. Focus strictly on ${plannedWeek.block.primaryFocus}. This is Week ${plannedWeek.weekNumber} of the block.`
+    const { plan } = plannedWeek.block
+    const raceGap = describePlanRaceGap(plan, plan.goal, timezone, getUserLocalDate(timezone))
+    if (raceGap) phaseInstruction += ` ${raceGap}`
   }
 
   if (!phaseInstruction && primaryGoal) {

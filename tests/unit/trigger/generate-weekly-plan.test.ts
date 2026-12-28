@@ -1052,6 +1052,31 @@ describe('generateWeeklyPlan task', () => {
       expect(saved.planJson.trainingPlanId).toBe('plan-1')
     })
 
+    it('does not call the last week a taper once the race lies after the plan (CW-1562)', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+        ...trainingWeek,
+        block: {
+          ...trainingWeek.block,
+          type: 'PEAK',
+          plan: {
+            ...trainingWeek.block.plan,
+            goal: { type: 'EVENT', events: [{ date: new Date('2026-04-05'), endDate: null }] },
+            blocks: [{ startDate: new Date('2026-03-16'), durationWeeks: 1 }]
+          }
+        }
+      } as any)
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        days: [day('2026-03-17', 60)],
+        weekSummary: 's',
+        totalTSS: 50
+      } as any)
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toMatch(
+        /CURRENT PHASE: PEAK.*The plan ends on 2026-03-22, 14 days \(2 weeks\) before the race on 2026-04-05/
+      )
+    })
+
     it('keeps existing workouts when no generated day can be saved', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({

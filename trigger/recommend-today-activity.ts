@@ -1,5 +1,6 @@
 import { toSleepHours } from '../shared/sleep-quality'
 import { readCurrentPlan } from '../server/utils/plans/live-week'
+import { describePlanOfDay } from '../server/utils/plans/plan-of-day'
 import {
   dailyRecommendationCopy,
   dailyRecommendationLocale
@@ -875,6 +876,8 @@ CURRENT TRAINING PLAN:
 - Scheduled This Week: ${week.workoutCount} workouts, ${week.totalTss} TSS
 `
     }
+    const planNotes = describePlanOfDay(currentPlan.planOfDay, userTimezone, today)
+    if (planNotes.length > 0) planContext += `\nTRAINING PLAN NOTES: ${planNotes.join(' ')}\n`
 
     // Build upcoming events summary
     let eventsContext = ''
