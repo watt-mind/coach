@@ -223,9 +223,12 @@ export async function findMatchingPlannedWorkoutForWorkout(
   const workoutType = (workout.type || '').toLowerCase()
 
   const matchesSport = (plan: Pick<PlannedWorkout, 'type' | 'title'>) => {
+    const plannedType = (plan.type || '').toLowerCase()
+    // A recording can be as unspecific as its plan: both of the type Other.
+    if (plannedType === workoutType) return true
     const type = isMultisportPlan(plan)
       ? (raceFormat(plan.type) ?? raceFormat(plan.title) ?? 'multisport')
-      : (plan.type || '').toLowerCase()
+      : plannedType
     return workoutTypeMatchesPlan(workoutType, type)
   }
 

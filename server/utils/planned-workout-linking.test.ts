@@ -1292,7 +1292,7 @@ describe('planned workout linking', () => {
       ['Brick: bike and run', 'Multisport', true],
       ['Duathlon', 'Duathlon', true],
       ['Duathlon', 'Triathlon', false],
-      ['Brick: bike and run', 'Other', false],
+      ['Brick: bike and run', 'Other', true],
       ['Brick: bike and run', 'Ride', false]
     ] as const)(
       'checks a plan titled %s against one %s recording',

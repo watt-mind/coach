@@ -1545,6 +1545,7 @@ export const WorkoutConverter = {
         const getHrStr = () => formatMetric(heartRate, 'hr')
         const getPaceStr = () => {
           // A whole second per 100 m can change the time of every repeat in a yard pool.
+          // Intervals.icu knows the unit as "/100y".
           if (distanceStr.endsWith('yd') && pace?.units === 'm/s' && rawPace?.kind === 'absolute') {
             const start = pace.range?.start ?? pace.value
             const end = pace.range?.end ?? start
@@ -1555,7 +1556,7 @@ export const WorkoutConverter = {
                 return Math.round(length.value / ((speed(start) + speed(end)) / 2))
               }
               if (atSplit(100) !== seconds && atSplit(91.44) === seconds) {
-                return formatSpeed(start, end, { meters: 91.44, label: '100yd' })
+                return formatSpeed(start, end, { meters: 91.44, label: '100y' })
               }
             }
           }
