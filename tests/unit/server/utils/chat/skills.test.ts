@@ -417,3 +417,29 @@ describe('routing by the latest message (CW-1437)', () => {
     })
   })
 })
+
+describe('whole training weeks', () => {
+  const all = Object.fromEntries(
+    ['generate_training_week', 'get_generation_status', 'resolve_temporal_reference'].map(
+      (name) => [name, {}]
+    )
+  )
+
+  it('offers their generation to changes only, and the status to every planning question', () => {
+    const names = (skillId: 'planning_write' | 'planning_read') =>
+      Object.keys(selectToolsForSkills(all, [skillId], { useTools: true }))
+    expect(names('planning_write')).toEqual(Object.keys(all))
+    expect(names('planning_read')).toEqual(['get_generation_status', 'resolve_temporal_reference'])
+  })
+
+  it.each([true, false])('explains them with approvals set to %s', (aiRequireToolApproval) => {
+    const text = composeSkillInstructions('BASE', ['planning_write'], {
+      useTools: true,
+      aiRequireToolApproval,
+      approvalToolNames: ['generate_training_week']
+    })
+    expect(text).toMatch(/whole week .*`generate_training_week`, never a series/)
+    expect(text).toMatch(/lighter, .*`update_training_week` changes only the target/)
+    expect(text).toMatch(/cannot create a new training plan.*`\/plan`/)
+  })
+})

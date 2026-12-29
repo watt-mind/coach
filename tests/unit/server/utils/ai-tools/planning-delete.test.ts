@@ -65,3 +65,43 @@ describe.each(['delete_planned_workout', 'delete_workout'] as const)('%s', (name
     expect(h.delete).toHaveBeenCalled()
   })
 })
+
+describe.each(['delete_planned_workout', 'delete_workout'] as const)('%s by date', (name) => {
+  const run = (current_date: string) =>
+    (tools[name] as any).execute({ workout_id: 'pw-1', current_date }, options)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.getById.mockResolvedValue(workout('COACH_WATTS'))
+    h.delete.mockImplementation(async (_id, _userId, beforeDelete) => {
+      const stored = workout('COACH_WATTS')
+      await beforeDelete(stored, {
+        plannedWorkout: { findUniqueOrThrow: async () => ({ ...stored, externalId: 'local' }) },
+        syncQueue: { create: h.remember }
+      })
+    })
+  })
+
+  it('keeps a session that has moved to another day', async () => {
+    const result = await run('2026-02-18')
+
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringContaining('on 2026-02-19 now, not on 2026-02-18')
+    })
+    expect(h.sync).not.toHaveBeenCalled()
+    expect(h.remember).not.toHaveBeenCalled()
+  })
+
+  it('deletes a session that is still on that day', async () => {
+    await expect(run('2026-02-19')).resolves.toMatchObject({ success: true })
+  })
+
+  it('needs the date from the chat model, and not from an outside client', () => {
+    const schema = (mcpContext?: any) =>
+      (planningTools('user-1', 'UTC', {} as any, mcpContext)[name] as any).inputSchema
+
+    expect(schema().safeParse({ workout_id: 'pw-1' }).success).toBe(false)
+    expect(schema({}).safeParse({ workout_id: 'pw-1' }).success).toBe(true)
+  })
+})

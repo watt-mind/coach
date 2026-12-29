@@ -34,8 +34,17 @@ const weekOf = (date: Date) => {
 const isRace = ({ type, category }: Session) =>
   type === 'Race' || RACE_CATEGORIES.includes(category ?? '')
 
+// The reasons are worded as in shared/server-messages.ts, so that they can be translated.
+const OPENING = 'Saved as asked, but it is far more than the athlete is used to: '
+
+/** The reasons of a warning, for answers that no model writes. */
+export function loadWarningReasons(text: unknown): string[] {
+  if (typeof text !== 'string' || !text.startsWith(OPENING)) return []
+  return text.slice(OPENING.length, text.indexOf('. Tell the athlete')).split('; ')
+}
+
 const warning = (reasons: string[]) =>
-  `Saved as asked, but it is far more than the athlete is used to: ${reasons.join('; ')}. Tell the athlete so in one or two friendly sentences, with these numbers, say that such jumps raise the risk of injury and overload, and offer a lighter version. Don't undo or change it unless they ask.`
+  `${OPENING}${reasons.join('; ')}. Tell the athlete so in one or two friendly sentences, with these numbers, say that such jumps raise the risk of injury and overload, and offer a lighter version. Don't undo or change it unless they ask.`
 
 /** Nothing here may fail a change that is already saved. */
 async function orNothing(find: () => Promise<string | undefined>) {
@@ -58,20 +67,39 @@ function asksForMore(session: Session, before?: Omit<Session, 'id'> | null) {
   )
 }
 
+/** What the changes of one turn added, by session. Their calls run side by side. */
+export type AddedLoads = Map<string, { week: number; seconds: number; budgetTss: number }>
+
 export function sessionLoadWarning(
   userId: string,
   timezone: string,
   session: Session,
-  before?: Omit<Session, 'id'> | null
+  before?: Omit<Session, 'id'> | null,
+  addedInTurn: AddedLoads = new Map()
 ): Promise<string | undefined> {
   return orNothing(async () => {
     const today = getUserLocalDate(timezone)
     const isTraining = !isRace(session) && !['Rest', 'Note'].includes(session.type ?? '')
     if (session.date < today || !isTraining || !asksForMore(session, before)) return
+
+    const week = weekOf(session.date)
+    const now = sessionLoad(session)
+    const earlier =
+      before && weekOf(before.date).start.getTime() === week.start.getTime()
+        ? sessionLoad(before)
+        : { seconds: 0, budgetTss: 0 }
+    // Noted before anything is read, so that the last of them to get here counts all of them.
+    const counted = addedInTurn.get(session.id)
+    const kept = counted?.week === week.start.getTime() ? counted : { seconds: 0, budgetTss: 0 }
+    addedInTurn.set(session.id, {
+      week: week.start.getTime(),
+      seconds: kept.seconds + now.seconds - earlier.seconds,
+      budgetTss: kept.budgetTss + now.budgetTss - earlier.budgetTss
+    })
+
     const recent = await loadRecentTraining(userId)
     if (!recent) return
 
-    const week = weekOf(session.date)
     const limits = generatedWeekLimits(recent, {
       weeksAhead: weeksAhead(today, week.end),
       hasPlanTargets: false
@@ -147,25 +175,27 @@ export function sessionLoadWarning(
     )
     const maxTss = Math.max(limits.maxTss!, (planWeek?.tssTarget || 0) * TSS_TOLERANCE)
 
-    const now = sessionLoad(session)
-    const earlier =
-      before && weekOf(before.date).start.getTime() === week.start.getTime()
-        ? sessionLoad(before)
-        : { seconds: 0, budgetTss: 0 }
-    const addedMinutes = (now.seconds - earlier.seconds) / 60
-    const addedTss = now.budgetTss - earlier.budgetTss
+    const stored = new Set([session.id, ...planned.map((row) => row.id)])
+    const additions = [...addedInTurn].filter(
+      ([id, added]) => stored.has(id) && added.week === week.start.getTime()
+    )
+    const addedMinutes = additions.reduce((sum, [, { seconds }]) => sum + seconds, 0) / 60
+    const addedTss = additions.reduce((sum, [, { budgetTss }]) => sum + budgetTss, 0)
     const isWorthAWarning = (total: number, added: number, max: number, large: number) =>
       total > max && added > 0 && (total - added <= max || added >= large)
-    const label = `the week from ${formatDateUTC(week.start)}`
-    if (isWorthAWarning(weekMinutes, addedMinutes, maxMinutes, NEW_WARNING_MINUTES)) {
+    const isTooLong = isWorthAWarning(weekMinutes, addedMinutes, maxMinutes, NEW_WARNING_MINUTES)
+    const isTooHard = !isTooLong && isWorthAWarning(weekTss, addedTss, maxTss, NEW_WARNING_MINUTES)
+    if (isTooLong) {
       reasons.push(
-        `${label} now has ${weekMinutes} minutes of training, against ${Math.round(recent.weeklyMinutes)} minutes a week lately`
+        `the week from ${formatDateUTC(week.start)} now has ${weekMinutes} minutes of training, against ${Math.round(recent.weeklyMinutes)} minutes a week lately`
       )
-    } else if (isWorthAWarning(weekTss, addedTss, maxTss, NEW_WARNING_MINUTES)) {
+    } else if (isTooHard) {
       reasons.push(
-        `${label} now has a load of ${weekTss} TSS, against ${Math.round(recent.weeklyTss)} a week lately`
+        `the week from ${formatDateUTC(week.start)} now has a load of ${weekTss} TSS, against ${Math.round(recent.weeklyTss)} a week lately`
       )
     }
+    // Told once: a later change of this turn counts only for what it adds itself.
+    if (isTooLong || isTooHard) for (const [id] of additions) addedInTurn.delete(id)
     return reasons.length ? warning(reasons) : undefined
   })
 }

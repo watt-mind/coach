@@ -10,6 +10,7 @@ import { athleteTakeoverFields } from '../planned-workout-takeover'
 import { COMPLETION_FIELDS } from '../published-event-removal'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
+import type { Prisma } from '@prisma/client'
 import { tool } from 'ai'
 import { createError } from 'h3'
 import { z } from 'zod/v3'
@@ -44,8 +45,9 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { outdatedTssTarget, scaleTssTargetToVolume } from '../plans/week-targets'
-import { sessionLoadWarning, weekTargetWarning } from '../plans/load-warning'
+import { sessionLoadWarning, weekTargetWarning, type AddedLoads } from '../plans/load-warning'
 import { recoveryTargets, saveWeekOff } from '../plans/change-week'
+import { isSameTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { completeWeekFocus } from '../plans/complete-week-focus'
 import { isRestWeek } from '../../../shared/rest-week'
 import type { AiSettings } from '../ai-user-settings'
@@ -149,6 +151,47 @@ const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'
   synced: 'SYNCED',
   pending: 'QUEUED_FOR_SYNC',
   local: 'LOCAL_ONLY'
+}
+
+const deletedSessionSchema = (mcpContext: McpToolRuntimeContext | undefined) => {
+  const schema = z.object({
+    workout_id: z.string(),
+    current_date: z
+      .string()
+      .optional()
+      .describe(
+        'Always pass it: the date (YYYY-MM-DD) the workout is on now, as you read it. Nothing is deleted when it has moved since.'
+      ),
+    reason: z.string().optional()
+  })
+  // Outside clients may leave the date out.
+  return mcpContext
+    ? schema
+    : (schema.refine((input) => Boolean(input.current_date), {
+        message:
+          'current_date is needed: the date the workout is on now, as you read it. Call the tool again with it.'
+      }) as unknown as typeof schema)
+}
+
+/** Refuses, during the delete, a workout that was approved otherwise or is on another day now. */
+function assertStillTheOne(
+  options: { context?: unknown } | undefined,
+  args: { current_date?: string }
+) {
+  const approved = assertAsApproved(options)
+  if (!args.current_date) return { assertCurrent: approved }
+  const observed = parsePlanningDateInput('current_date', args.current_date, args)
+  if ('error' in observed) return { refused: observed.error }
+  return {
+    assertCurrent: (workout: Record<string, unknown> & { date: Date }) => {
+      approved?.(workout)
+      if (workout.date.getTime() === observed.date.getTime()) return
+      throw createError({
+        statusCode: 409,
+        message: `This workout is on ${formatDateUTC(workout.date)} now, not on ${formatDateUTC(observed.date)}. Nothing was deleted. Tell the user, and ask before you delete it.`
+      })
+    }
+  }
 }
 
 const structureGenerationInFlightError =
@@ -1207,7 +1250,9 @@ export const planningTools = (
   userId: string,
   timezone: string,
   aiSettings: AiSettings,
-  mcpContext?: McpToolRuntimeContext
+  mcpContext?: McpToolRuntimeContext,
+  // The tools are built for each turn, so this holds what the calls of one turn added.
+  addedThisTurn: AddedLoads = new Map()
 ) => ({
   get_planned_workouts: tool({
     description: 'Get a list of planned workouts for a specific date range.',
@@ -1341,10 +1386,17 @@ export const planningTools = (
 
   get_current_plan: tool({
     description:
-      'Get the current plan: this week with its daily workouts and summary (`plan`), and the multi-week training plan with its blocks (`training_plan`). That plan is over if it has `ended_on`. If a plan that starts later has replaced it, that one is `next_training_plan`.',
-    inputSchema: z.object({}),
-    execute: async () => {
-      const today = getUserLocalDate(timezone)
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the multi-week training plan with its blocks (`training_plan`). That plan is over if it has `ended_on`. If a plan that starts later has replaced it, that one is `next_training_plan`. Pass a date to get the week of that day instead, with its `week_id`, dates and targets, also when it has no workouts yet.',
+    inputSchema: z.object({
+      date: z
+        .string()
+        .optional()
+        .describe('YYYY-MM-DD, any day of the week to read. Defaults to today.')
+    }),
+    execute: async ({ date }) => {
+      const asked = date ? parsePlanningDateInput('date', date, { date }) : null
+      if (asked && 'error' in asked) return asked.error
+      const today = asked?.date ?? getUserLocalDate(timezone)
       const current = await readCurrentPlan(userId, today)
       const { weeklyPlan, endedWeeklyPlan, planOfDay, trainingPlan, trainingWeek, week } = current
       const { nextPlan, startsOn, endedOn } = planOfDay
@@ -1362,7 +1414,8 @@ export const planningTools = (
           primary_focus: block.primaryFocus
         }))
       })
-      const notes = describePlanOfDay(planOfDay, timezone, today)
+      // The notes speak of today.
+      const notes = asked ? [] : describePlanOfDay(planOfDay, timezone, today)
       const training = trainingPlan
         ? {
             training_plan: describePlan(trainingPlan),
@@ -1384,6 +1437,8 @@ export const planningTools = (
             status: weeklyPlan?.status,
             target_tss: week.targetTss,
             target_minutes: week.targetMinutes,
+            focus: trainingWeek ? weekFocus(trainingWeek) || undefined : undefined,
+            is_recovery: trainingWeek?.isRecovery,
             total_tss: week.totalTss,
             total_minutes: week.totalMinutes,
             workout_count: week.workoutCount,
@@ -1406,7 +1461,7 @@ export const planningTools = (
       const last = await readLiveWeek(userId, endedWeeklyPlan)
       return {
         ...training,
-        message: `No weekly plan covers today. The last one ended on ${formatDateUTC(endedWeeklyPlan.weekEndDate)}.`,
+        message: `No weekly plan covers ${asked ? date : 'today'}. The last one ended on ${formatDateUTC(endedWeeklyPlan.weekEndDate)}.`,
         suggestion: 'Ask me to plan your week',
         last_plan: {
           id: endedWeeklyPlan.id,
@@ -1422,18 +1477,21 @@ export const planningTools = (
 
   update_training_week: tool({
     description:
-      'Update a training week target or focus. Use this when the user wants to change weekly TSS, volume, recovery status, or focus for an existing plan week. A volume of 0 takes the week off and removes its open generated workouts, but none that the athlete added or edited.',
+      'Update only the target or focus of a training week: weekly TSS, volume, recovery status, or focus of an existing plan week. The workouts on the calendar stay as they are, so this does not make a week lighter by itself: for that, generate the week again. A volume of 0 takes the week off and removes its open generated workouts, but none that the athlete added or edited.',
     inputSchema: trainingWeekUpdateSchema,
     needsApproval: async () => true,
-    execute: async ({
-      week_id,
-      workout_id,
-      tss_target,
-      volume_target_minutes,
-      focus_key,
-      focus_label,
-      is_recovery
-    }) => {
+    execute: async (
+      {
+        week_id,
+        workout_id,
+        tss_target,
+        volume_target_minutes,
+        focus_key,
+        focus_label,
+        is_recovery
+      },
+      options
+    ) => {
       const updateData: Record<string, unknown> = {}
 
       if (tss_target !== undefined) updateData.tssTarget = tss_target
@@ -1528,11 +1586,33 @@ export const planningTools = (
         })
       }
       const isWeekOff = volume_target_minutes !== undefined && isRestWeek(updateData)
-      const updatedWeek = isWeekOff
-        ? await saveWeekOff(userId, week, week.block.plan.id, (tx) =>
-            trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
-          )
-        : await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      const assertApproved = assertAsApproved(options)
+      let updatedWeek
+      try {
+        updatedWeek = isWeekOff
+          ? await saveWeekOff(userId, week, week.block.plan.id, async (tx) => {
+              // Extending an earlier block moves the week to other days, whose sessions must stay.
+              const current = await tx.trainingWeek.findUnique({
+                where: { id: targetWeekId! },
+                select: TRAINING_WEEK_IDENTITY
+              })
+              if (!isSameTrainingWeek(current, { ...week, id: targetWeekId! })) {
+                throw createError({
+                  statusCode: 409,
+                  message: 'The dates of this training week were changed in the meantime.'
+                })
+              }
+              assertApproved?.(current!)
+              return trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
+            })
+          : await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      } catch (error: any) {
+        if (error?.statusCode !== 409) throw error
+        return refuseWrite({
+          success: false,
+          error: `${error.message} Nothing was changed. Read the week again and ask the athlete.`
+        })
+      }
       const loadWarning = await weekTargetWarning(userId, timezone, updatedWeek, week)
 
       return {
@@ -1554,7 +1634,7 @@ export const planningTools = (
         ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         message: isWeekOff
           ? 'Training week updated successfully. It is off now, so its open generated workouts were removed.'
-          : 'Training week updated successfully.'
+          : 'The target of the training week was updated. The workouts on the calendar were not changed.'
       }
     }
   }),
@@ -2109,19 +2189,24 @@ export const planningTools = (
       const durationSec = Number(structure?.fields.durationSec || plannedDurationSec)
       const givenLoad = args.is_tss_from_user ? args.tss : undefined
 
+      // Picked as the workout is saved: calls of one step run in parallel.
+      const defaultStartTime = startTime ? null : await getDefaultWorkoutStartTime(userId)
+      const pickStartTime = async (client: Prisma.TransactionClient) => ({
+        startTime: await pickStartTimeForDay({
+          userId,
+          date: parsedDate.date,
+          type: args.type,
+          durationSec,
+          defaultStartTime,
+          client
+        })
+      })
+
       // Create a PlannedWorkout, not a Workout
-      const workout = await plannedWorkoutRepository.create({
+      const data = {
         userId,
         date: parsedDate.date,
-        startTime:
-          startTime ||
-          (await pickStartTimeForDay({
-            userId,
-            date: parsedDate.date,
-            type: args.type,
-            durationSec,
-            defaultStartTime: await getDefaultWorkoutStartTime(userId)
-          })),
+        ...(startTime && { startTime }),
         title: args.title,
         description:
           args.description &&
@@ -2142,14 +2227,57 @@ export const planningTools = (
               }
             : { rawJson: enteredLoadMark(givenLoad) })),
         externalId: deterministicExternalId,
-        syncStatus: 'LOCAL_ONLY',
-        completionStatus: 'PENDING'
-      })
+        syncStatus: 'LOCAL_ONLY' as const,
+        completionStatus: 'PENDING' as const
+      }
+      const workout = await plannedWorkoutRepository.create(
+        data,
+        ...(startTime ? [] : [pickStartTime])
+      )
 
-      const loadWarning = await sessionLoadWarning(userId, timezone, workout)
+      const loadWarning = await sessionLoadWarning(
+        userId,
+        timezone,
+        workout,
+        undefined,
+        addedThisTurn
+      )
+
+      await refreshFuelingTargets(userId, workout.date)
+
+      let structureStatus: StructureGenerationStatus = shouldGenerate ? 'failed' : 'skipped'
+      let runId: string | undefined
+      let generationRunId: string | undefined
+      let structureError: string | undefined
+      // Other sessions can take what was left when this call was checked.
+      let isOutOfAllowance = false
+      if (shouldGenerate) {
+        try {
+          const queued = await enqueuePlannedWorkoutStructureGeneration({
+            userId,
+            plannedWorkoutId: workout.id,
+            targetingOverride: args.targeting_override || null,
+            source: 'chat',
+            quotaCheckedAtEnqueue: true
+          })
+          if (queued.status !== 'queued') throw new Error(queued.error)
+          structureStatus = 'queued'
+          runId = queued.runId
+          generationRunId = queued.generationRunId
+        } catch (e) {
+          isOutOfAllowance = isQuotaExceededError(e)
+          if (isOutOfAllowance) {
+            structureStatus = 'skipped'
+          } else {
+            console.error('Failed to trigger structured workout generation:', e)
+            structureStatus = 'failed'
+            structureError = e instanceof Error ? e.message : String(e)
+          }
+        }
+      }
 
       let uploadPending = false
-      if (!shouldGenerate) {
+      if (!shouldGenerate || isOutOfAllowance) {
         try {
           const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
             id: workout.id,
@@ -2170,32 +2298,6 @@ export const planningTools = (
         }
       }
 
-      await refreshFuelingTargets(userId, workout.date)
-
-      let structureStatus: StructureGenerationStatus = shouldGenerate ? 'failed' : 'skipped'
-      let runId: string | undefined
-      let generationRunId: string | undefined
-      let structureError: string | undefined
-      if (shouldGenerate) {
-        try {
-          const queued = await enqueuePlannedWorkoutStructureGeneration({
-            userId,
-            plannedWorkoutId: workout.id,
-            targetingOverride: args.targeting_override || null,
-            source: 'chat',
-            quotaCheckedAtEnqueue: true
-          })
-          if (queued.status !== 'queued') throw new Error(queued.error)
-          structureStatus = 'queued'
-          runId = queued.runId
-          generationRunId = queued.generationRunId
-        } catch (e) {
-          console.error('Failed to trigger structured workout generation:', e)
-          structureStatus = 'failed'
-          structureError = e instanceof Error ? e.message : String(e)
-        }
-      }
-
       return {
         workout_id: workout.id,
         // A later move has to name them, and the start time is often picked here
@@ -2213,25 +2315,28 @@ export const planningTools = (
         ...(generationSkippedByPolicy
           ? { structure_generation_skipped_reason: 'ai_generation_not_permitted' }
           : {}),
+        ...(isOutOfAllowance ? { structure_generation_skipped_reason: 'quota_exceeded' } : {}),
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
         ...(uploadPending ? { status: 'PENDING', intervals_synced: false } : {}),
         ...(loadWarning ? { training_load_warning: loadWarning } : {}),
-        message: uploadPending
-          ? 'Planned workout saved. Intervals.icu sync is pending.'
-          : generationSkippedByPolicy
-            ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
-            : structure
-              ? 'Planned workout created with the steps you named.'
-              : !requestedGenerate && args.type !== 'Rest'
-                ? // Approvals from before structured_workout was added leave out the named steps.
-                  'Planned workout created without steps. If you named steps or intervals, ask me to add them now.'
-                : buildStructureGenerationMessage({
-                    outcome: 'created',
-                    requested: shouldGenerate,
-                    status: structureStatus
-                  }),
+        message: isOutOfAllowance
+          ? "Workout saved without steps: your plan's allowance for generating intervals is used up. Add them once it refills."
+          : uploadPending
+            ? 'Planned workout saved. Intervals.icu sync is pending.'
+            : generationSkippedByPolicy
+              ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
+              : structure
+                ? 'Planned workout created with the steps you named.'
+                : !requestedGenerate && args.type !== 'Rest'
+                  ? // Approvals from before structured_workout was added leave out the named steps.
+                    'Planned workout created without steps. If you named steps or intervals, ask me to add them now.'
+                  : buildStructureGenerationMessage({
+                      outcome: 'created',
+                      requested: shouldGenerate,
+                      status: structureStatus
+                    }),
         ...generationOutcome(structureStatus)
       }
     }
@@ -2369,7 +2474,13 @@ export const planningTools = (
         : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
       if ('refused' in saved) return saved.refused
       const { workout, syncStatus } = saved
-      const loadWarning = await sessionLoadWarning(userId, timezone, workout, existing)
+      const loadWarning = await sessionLoadWarning(
+        userId,
+        timezone,
+        workout,
+        existing,
+        addedThisTurn
+      )
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
@@ -2507,7 +2618,13 @@ export const planningTools = (
       )
       if ('refused' in saved) return saved.refused
       const { workout: updated, syncStatus } = saved
-      const loadWarning = await sessionLoadWarning(userId, timezone, updated, existing)
+      const loadWarning = await sessionLoadWarning(
+        userId,
+        timezone,
+        updated,
+        existing,
+        addedThisTurn
+      )
 
       return {
         success: true,
@@ -2627,7 +2744,13 @@ export const planningTools = (
       ]
       let loadWarning: string | undefined
       for (const [index, workout] of after.entries()) {
-        loadWarning ??= await sessionLoadWarning(userId, timezone, workout, before[index])
+        loadWarning ??= await sessionLoadWarning(
+          userId,
+          timezone,
+          workout,
+          before[index],
+          addedThisTurn
+        )
       }
       return {
         success: true,
@@ -2813,16 +2936,15 @@ export const planningTools = (
 
   delete_planned_workout: tool({
     description: 'Delete a planned workout from the calendar.',
-    inputSchema: z.object({
-      workout_id: z.string(),
-      reason: z.string().optional()
-    }),
+    inputSchema: deletedSessionSchema(mcpContext),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id }, options) => {
+    execute: async (args, options) => {
+      const { assertCurrent, refused } = assertStillTheOne(options, args)
+      if (refused) return refused
       try {
-        const deleted = await deletePlannedWorkoutForUser(userId, workout_id, {
+        const deleted = await deletePlannedWorkoutForUser(userId, args.workout_id, {
           publishedOnly: true,
-          assertCurrent: assertAsApproved(options)
+          assertCurrent
         })
         return {
           success: true,
@@ -2834,26 +2956,26 @@ export const planningTools = (
         }
       } catch (e: any) {
         if (e.statusCode === 404) return { success: false, error: 'Planned workout not found.' }
-        return { success: false, error: e.message || 'Failed to delete planned workout.' }
+        const failure = { success: false, error: e.message || 'Failed to delete planned workout.' }
+        return e.statusCode === 409 ? refuseWrite(failure) : failure
       }
     }
   }),
 
   delete_workout: tool({
     description: 'Delete a workout (planned or completed).',
-    inputSchema: z.object({
-      workout_id: z.string(),
-      reason: z.string().optional()
-    }),
+    inputSchema: deletedSessionSchema(mcpContext),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
       const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
       // Try deleting PlannedWorkout first when permitted
       if (canWritePlanned) {
+        const { assertCurrent, refused } = assertStillTheOne(options, args)
+        if (refused) return refused
         try {
           const deleted = await deletePlannedWorkoutForUser(userId, args.workout_id, {
             publishedOnly: true,
-            assertCurrent: assertAsApproved(options)
+            assertCurrent
           })
           return {
             success: true,
@@ -2865,7 +2987,11 @@ export const planningTools = (
           }
         } catch (e: any) {
           if (e.statusCode !== 404) {
-            return { success: false, error: e.message || 'Failed to delete planned workout.' }
+            const failure = {
+              success: false,
+              error: e.message || 'Failed to delete planned workout.'
+            }
+            return e.statusCode === 409 ? refuseWrite(failure) : failure
           }
         }
       }
@@ -2928,7 +3054,7 @@ export const planningTools = (
 
   modify_training_plan_structure: tool({
     description:
-      'Modify the structure of the active training plan (add, remove, or resize training blocks).',
+      'Modify the structure of the active training plan (add, remove, or resize training blocks). It cannot create a new plan.',
     inputSchema: z.object({
       plan_id: z.string().describe('`training_plan.id` from get_current_plan, not `plan.id`'),
       operations: z.array(

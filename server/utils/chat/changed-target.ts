@@ -60,6 +60,7 @@ const TARGET_RULES: Record<string, TargetRule> = {
       'is_recovery'
     )
   },
+  generate_training_week: { range: ['start_date', 'end_date'] },
   modify_training_plan_structure: {
     ids: ['plan_id'],
     parts: ({ operations }) => listOf(operations, 'block_id')

@@ -3,8 +3,7 @@ import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
 import { checkQuota } from '../../utils/quotas/engine'
-import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
-import { dispatchTask } from '../../utils/task-dispatcher'
+import { startWeekGeneration } from '../../utils/plans/start-week-generation'
 import { isPreviewOnlyPlan } from '../../utils/plans/draft-preview'
 
 export default defineEventHandler(async (event) => {
@@ -79,25 +78,19 @@ export default defineEventHandler(async (event) => {
       })
     ).map((workout) => workout.id)
 
-  const handle = await dispatchTask(
-    'generate-weekly-plan',
-    {
-      userId,
-      startDate: week.startDate,
-      daysToPlan: 7, // Always plan the full week
-      userInstructions: instructions, // Pass the new instructions
-      trainingWeekId: week.id, // Pass the specific training week ID to link to
+  const handle = await startWeekGeneration({
+    userId,
+    week: {
+      id: week.id,
       planId: block.plan.id,
       preview: isPreview,
-      anchorWorkoutIds: keptWorkoutIds,
-      requestedAt
+      startDate: week.startDate,
+      endDate: week.endDate
     },
-    {
-      tags: [`user:${userId}`]
-    }
-  )
-
-  await publishTaskRunStartedEvent(userId, 'generate-weekly-plan', handle)
+    userInstructions: instructions,
+    anchorWorkoutIds: keptWorkoutIds,
+    requestedAt
+  })
 
   return {
     success: true,
