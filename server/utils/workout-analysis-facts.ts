@@ -50,6 +50,7 @@ import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
 } from '../../shared/planned-step-traversal'
+import { expandWallRests } from '../../shared/planned-wall-rests'
 
 type FactConfidence = 'low' | 'medium' | 'high'
 type FactSeverity = 'low' | 'moderate' | 'high' | 'unknown'
@@ -1673,7 +1674,9 @@ function getTimedPlanSteps(plan: any, refs: AnalysisRefs, workoutType?: string |
       isSpeedUnknown: targetDistanceStepSeconds(step, context) === null
     }
   }
-  return getStructuredSteps(plan?.structuredWorkout).map(addTime)
+  return expandWallRests(getStructuredSteps(plan?.structuredWorkout), {
+    thresholdPace: refs.thresholdPace
+  }).map(addTime)
 }
 
 function getTargetValue(target: any): number | null {

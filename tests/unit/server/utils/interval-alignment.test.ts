@@ -838,6 +838,35 @@ describe('pauses, short efforts and skipped intervals (CW-1329)', () => {
   })
 })
 
+it.each([{ restSeconds: 20 }, { sendoffSeconds: 120 }])(
+  'keeps wall rests out of swimming pace for six repeats with %o',
+  (rest) => {
+    const time = Array.from({ length: 720 }, (_, index) => index)
+    const workout = {
+      type: 'Swim',
+      durationSec: 720,
+      streams: { time, velocity: time.map((second) => (second % 120 < 100 ? 1 : 0)) }
+    }
+    const swim = {
+      type: 'Active',
+      durationSeconds: 100,
+      pace: { value: 1, units: 'm/s' },
+      reps: 6,
+      ...rest
+    }
+    const plannedWorkout = { type: 'Swim', durationSec: 720, structuredWorkout: { steps: [swim] } }
+    const { adherence } = buildWorkoutAnalysisFactsV2({
+      workout,
+      plannedWorkout,
+      sportSettings: { thresholdPace: 1 } as any
+    })
+    expect(adherence).toMatchObject({
+      workIntervalHitRate: 100,
+      executionClassification: 'as_prescribed'
+    })
+  }
+)
+
 describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)', () => {
   const watts = (durationSeconds: number, value: number, type = 'Active') => ({
     type,
