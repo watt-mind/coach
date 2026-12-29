@@ -14,7 +14,7 @@ export const STRIPE_OPTIONS = { timeout: 10_000, maxNetworkRetries: 1 }
 const MAX_CHECKOUTS_PER_PROCESS = 3
 let runningCheckouts = 0
 
-function checkoutBusyError() {
+export function checkoutBusyError() {
   return createError({
     statusCode: 409,
     message: 'A checkout is already being opened for your account. Please try again in a minute.',

@@ -492,6 +492,7 @@
         :share-title="t('detail_share_subject', { title: navTitle })"
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
+        @stop="stopSharing"
         @copy="copyToClipboard"
       />
     </template>
@@ -541,7 +542,7 @@
   const isShareModalOpen = ref(false)
   const shareExpiryValue = ref('2592000')
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'WELLNESS',
     computed(() => wellness.value?.id)
   )

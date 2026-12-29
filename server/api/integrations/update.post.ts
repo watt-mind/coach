@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CONNECTED_AT_KEY } from '../../utils/activity-source-status'
 import { prisma } from '../../utils/db'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { getServerSession } from '../../utils/session'
 import { DELETED_SPORT_PROFILES_KEY } from '../../utils/deleted-sport-profiles'
 import { lockIntegrationSettings } from '../../utils/integration-settings-write'
@@ -62,6 +63,9 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+
+  // Where an athlete's data is sent is their own decision.
+  rejectWhileActingAsAthlete(session)
 
   const body = await readBody(event)
   const { provider } = body

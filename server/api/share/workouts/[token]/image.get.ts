@@ -39,11 +39,11 @@ defineRouteMeta({
   }
 })
 
-// A cached copy must not outlive the share link: at most one day, never past expiry.
+// A cached copy must not outlive the share link: at most an hour, never past expiry.
 function shareImageCacheControl(expiresAt: Date | null) {
-  if (!expiresAt) return 'public, max-age=86400'
+  if (!expiresAt) return 'public, max-age=3600'
   const secondsLeft = Math.floor((expiresAt.getTime() - Date.now()) / 1000)
-  return secondsLeft < 1 ? 'no-store' : `public, max-age=${Math.min(secondsLeft, 86400)}`
+  return secondsLeft < 1 ? 'no-store' : `public, max-age=${Math.min(secondsLeft, 3600)}`
 }
 
 export default defineEventHandler(async (event) => {

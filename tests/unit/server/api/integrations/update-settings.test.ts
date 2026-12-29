@@ -9,11 +9,14 @@ const { integration, prisma } = vi.hoisted(() => {
 })
 vi.mock('../../../../../server/utils/db', () => ({ prisma }))
 vi.mock('../../../../../server/utils/session', () => ({
-  getServerSession: async () => ({ user: { id: 'user-1' } })
+  getServerSession: async () => ({ user })
 }))
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', async (event: any) => event.body)
+
+const user: Record<string, unknown> = { id: 'user-1' }
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 
 const save = async (settings: unknown) => {
   const { default: handler } = await import('../../../../../server/api/integrations/update.post')
@@ -24,6 +27,13 @@ const history = { historySyncStart: '2025-01-01T00:00:00.000Z', historySyncTries
 
 describe('POST /api/integrations/update', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('leaves the settings to the athlete while a coach acts as them', async () => {
+    user.isCoaching = true
+    await expect(save({ exportNutrition: true })).rejects.toMatchObject({ statusCode: 403 })
+    expect(integration.update).not.toHaveBeenCalled()
+    delete user.isCoaching
+  })
 
   it('keeps the pending history that the client does not send', async () => {
     integration.findUnique.mockResolvedValue({ settings: history })
