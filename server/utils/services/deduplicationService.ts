@@ -2036,7 +2036,7 @@ export const deduplicationService = {
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
 
     // Collect planned workout IDs from duplicates, those of visible ones first: the link of a
-    // hidden copy can be out of date. The skipped ones come last: only the athlete completes those.
+    // hidden copy can be out of date. Only the athlete can complete a skipped session.
     const donors = duplicatesToDelete.filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
     const plansOf = (copies: typeof donors) => copies.flatMap((w) => w.plannedWorkoutId ?? [])
     const visibleDonors = donors.filter((w) => !w.isDuplicate)
@@ -2061,17 +2061,16 @@ export const deduplicationService = {
       ...new Set<string>([bestWorkout.plannedWorkoutId, ...plansOfCopies].filter(Boolean))
     ]
     const skippedPlans =
-      candidatePlanIds.length > 1
+      candidatePlanIds.length > 1 ||
+      plansOfHidden.length ||
+      (bestWorkout.isDuplicate && bestWorkout.plannedWorkoutId)
         ? await prisma.plannedWorkout.findMany({
             where: { id: { in: candidatePlanIds }, completionStatus: 'SKIPPED' },
             select: { id: true }
           })
         : []
     const isSkipped = (id: string) => skippedPlans.some((plan) => plan.id === id)
-    const plannedWorkoutIds = [
-      ...plansOfCopies.filter((id) => !isSkipped(id)),
-      ...plansOfCopies.filter(isSkipped)
-    ]
+    const plannedWorkoutIds = plansOfCopies.filter((id) => !isSkipped(id))
 
     // MERGE LOGIC: Copy missing data from duplicates to best workout
     // The winner may have been hidden as a duplicate by an earlier merge.
@@ -2245,9 +2244,16 @@ export const deduplicationService = {
           if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
           updates.autoLinkDisabledAt = null
           plannedWorkoutToUpdateId = planId
-        } else if (autoLinkDisabledAt) {
+        } else if (autoLinkDisabledAt || isSkipped(bestWorkout.plannedWorkoutId)) {
           updates.plannedWorkoutId = null
           updates.autoLinkDisabledAt = autoLinkDisabledAt
+          Object.assign(
+            updates,
+            transferredPlanEdits(
+              updates.manuallyEditedFields ?? bestWorkout.manuallyEditedFields,
+              false
+            )
+          )
         }
       }
     }

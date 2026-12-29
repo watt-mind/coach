@@ -48,7 +48,12 @@ vi.mock('../../../../../server/utils/db', () => {
   const client: any = {
     $queryRaw: async () => [],
     plannedWorkout: {
-      findFirst: async ({ where }: any) => ({ id: where.id, type: 'Ride', title: 'Ride' }),
+      findFirst: async ({ where }: any) => ({
+        id: where.id,
+        type: 'Ride',
+        title: 'Ride',
+        completionStatus: db.plans[where.id]
+      }),
       update: async ({ where, data }: any) => {
         db.plans[where.id] = data.completionStatus
       },
@@ -209,6 +214,29 @@ describe('the plans of merged activities', () => {
       copy('manual', 'manual')
     ]
   })
+
+  it.each([
+    ['separation', () => separate('strava'), null],
+    [
+      'promotion',
+      () => (promoteHandler as any)({ context: { params: { id: 'strava' } } }),
+      'plan-visible'
+    ],
+    ['merge', () => merge('strava', 'garmin'), 'plan-visible']
+  ] as const)(
+    'leaves a plan skipped while its recording was hidden after %s',
+    async (_name, run, expected) => {
+      db.plans['plan-hidden'] = 'SKIPPED'
+      const client = prisma as any
+      client.planAdherence = { deleteMany: async () => ({ count: 0 }) }
+      client.workout.updateManyAndReturn = async () => []
+
+      await run()
+
+      expect(row('strava')).toMatchObject({ isDuplicate: false, plannedWorkoutId: expected })
+      expect(db.plans['plan-hidden']).toBe('SKIPPED')
+    }
+  )
 
   it('completes the own plan of a separated copy', async () => {
     await separate('strava')

@@ -391,9 +391,9 @@ async function isFreePlan(
 ) {
   const plan = await tx.plannedWorkout.findFirst({
     where: { id: planId, userId },
-    select: { type: true, title: true }
+    select: { type: true, title: true, completionStatus: true }
   })
-  if (!plan) return false
+  if (!plan || plan.completionStatus === 'SKIPPED') return false
   const others = await tx.workout.findMany({
     where: {
       userId,

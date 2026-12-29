@@ -1561,6 +1561,31 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
 })
 
 describe('deduplicationService.mergeDuplicateGroup with a skipped plan', () => {
+  it.each(['best', 'copy'])(
+    'leaves a skipped plan on the hidden %s out of the visible activity',
+    async (hidden) => {
+      const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+      const group = buildGroup('best', 'copy')
+      for (const workout of group.workouts) {
+        const isDuplicate = workout.id === hidden
+        Object.assign(workout, { isDuplicate, plannedWorkoutId: isDuplicate ? 'skipped' : null })
+      }
+      vi.mocked(prisma.workout.findMany).mockImplementation((async ({ select }: any) =>
+        select.streams ? [group.workouts[1]] : []) as any)
+      if (hidden === 'best')
+        vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'best' } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([{ id: 'skipped' }] as any)
+      const match = vi.spyOn(deduplicationService, 'findProposedLink').mockResolvedValue(null)
+      try {
+        await deduplicationService.mergeDuplicateGroup(group)
+        const visible = { ...group.workouts[0], ...workoutUpdate.mock.calls[0]![0].data }
+        expect(visible.plannedWorkoutId).toBeNull()
+      } finally {
+        match.mockRestore()
+      }
+    }
+  )
+
   it('does not complete the plan of a copy', async () => {
     const { tx } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
     vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
