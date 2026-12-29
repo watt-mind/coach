@@ -66,10 +66,6 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
 
   it.each([
     ['own session', { authType: 'session', session: { user: { id: 'user-1' } } }],
-    [
-      'impersonating session',
-      { authType: 'session', session: { user: { id: 'user-1', isImpersonating: true } } }
-    ],
     ['API key', { authType: 'api_key' }]
   ])('still mints for an %s', async (_name, context) => {
     const handler = await getHandler()
@@ -79,6 +75,17 @@ describe('POST /api/auth/app-web-handoff (CW-669)', () => {
     await handler({ context } as any)
 
     expect(createAppWebHandoffMock).toHaveBeenCalledWith('user-1')
+  })
+
+  it('mints no code during admin impersonation', async () => {
+    const handler = await getHandler()
+    requireAuthMock.mockResolvedValue({ id: 'user-1' })
+    const session = { user: { id: 'user-1', isImpersonating: true } }
+
+    await expect(
+      handler({ context: { authType: 'session', session } } as any)
+    ).rejects.toMatchObject({ statusCode: 403 })
+    expect(createAppWebHandoffMock).not.toHaveBeenCalled()
   })
 
   it('mints no code when the guard refuses a third-party token', async () => {

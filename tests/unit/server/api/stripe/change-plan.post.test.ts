@@ -10,7 +10,8 @@ const {
   update,
   checkRelationship,
   assertNoStore,
-  resolveTier
+  resolveTier,
+  queryRaw
 } = vi.hoisted(() => ({
   findRow: vi.fn(),
   userFindUnique: vi.fn(),
@@ -19,7 +20,8 @@ const {
   update: vi.fn(),
   checkRelationship: vi.fn(),
   assertNoStore: vi.fn(),
-  resolveTier: vi.fn()
+  resolveTier: vi.fn(),
+  queryRaw: vi.fn()
 }))
 
 vi.mock('#app/nuxt', () => ({
@@ -28,7 +30,8 @@ vi.mock('#app/nuxt', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: userFindUnique, update: userUpdate },
-    providerSubscription: { findUnique: findRow }
+    providerSubscription: { findUnique: findRow },
+    $transaction: async (run: any) => run({ $queryRaw: queryRaw })
   }
 }))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
@@ -75,6 +78,7 @@ describe('POST /api/stripe/change-plan', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resolveTier.mockReset().mockResolvedValue('PRO')
+    queryRaw.mockReset().mockResolvedValue([{ locked: true }])
     signInAs('coach-1')
     checkRelationship.mockImplementation(async (_coach: string, id: string) => id === 'athlete-1')
     userFindUnique.mockImplementation(async ({ where }: any) => ({
@@ -100,6 +104,19 @@ describe('POST /api/stripe/change-plan', () => {
     expect(userUpdate).not.toHaveBeenCalled()
     expect(assertNoStore).not.toHaveBeenCalled()
     expect(retrieve).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('refuses a second change while one is running', async () => {
+    queryRaw.mockResolvedValue([{ locked: false }])
+    await expect(changePlan()).rejects.toMatchObject({ statusCode: 409 })
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('charges nothing once the lock has timed out', async () => {
+    queryRaw.mockResolvedValueOnce([{ locked: true }]).mockRejectedValueOnce(new Error('expired'))
+    await expect(changePlan()).rejects.toThrow('expired')
     expect(update).not.toHaveBeenCalled()
   })
 

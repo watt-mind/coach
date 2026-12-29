@@ -181,10 +181,12 @@ describe.each(routes)('credential guard for coaching sessions: $name', (route) =
     expect(route.mintedFor()).toBe(COACH)
   })
 
-  it('keeps the present behavior for admin impersonation', async () => {
+  it('returns 403 and mints nothing during admin impersonation', async () => {
     signInAs('admin-1', true)
-    await call({ cookie: impersonationCookies(ATHLETE) })
-    expect(route.mintedFor()).toBe(ATHLETE)
+    await expect(call({ cookie: impersonationCookies(ATHLETE) })).rejects.toMatchObject({
+      statusCode: 403
+    })
+    expectNothingMinted()
   })
 
   it('returns 401 without a session', async () => {

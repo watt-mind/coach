@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 import { requireAuth } from '../../utils/auth-guard'
 import {
   createAppWebHandoff,
@@ -38,12 +39,7 @@ export default defineEventHandler(async (event) => {
   // minted with a scoped third-party OAuth token: only with a cookie session,
   // a dedicated API key or our own companion app, which opens web pages this way.
   const user = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
-  if (event.context.authType === 'session' && event.context.session?.user?.isCoaching) {
-    throw createError({
-      statusCode: 403,
-      message: 'Web sign-in handoff is not available while acting as an athlete'
-    })
-  }
+  if (event.context.authType === 'session') rejectCredentialsForOthers(event.context.session)
 
   const body = await readBody(event).catch(() => ({}))
   const returnTo = sanitizeReturnTo(body?.returnTo)

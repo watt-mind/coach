@@ -332,19 +332,21 @@ describe('POST /api/oauth/authorize', () => {
     expect(createAuthCode).not.toHaveBeenCalled()
   })
 
-  it('still approves while an admin impersonates a user', async () => {
+  it('does not approve while an admin impersonates a user', async () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1', isImpersonating: true } })
     const handler = await getHandler()
 
-    await handler({
-      body: {
-        client_id: 'client-1',
-        redirect_uri: 'https://example.com/callback',
-        action: 'approve'
-      }
-    } as any)
+    await expect(
+      handler({
+        body: {
+          client_id: 'client-1',
+          redirect_uri: 'https://example.com/callback',
+          action: 'approve'
+        }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 403 })
 
-    expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
+    expect(createAuthCode).not.toHaveBeenCalled()
   })
 
   it('rejects deactivated users with 403 before issuing consent', async () => {
