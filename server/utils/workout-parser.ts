@@ -159,6 +159,15 @@ const RECOVERY_LABELS = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', '
 const RECOVERY_LABEL = new RegExp(String.raw`^(?:${RECOVERY_LABELS.join('|')})(?!\S)`, 'i')
 /** Words behind a rest that are about it and not about the work. */
 const RECOVERY_CUE = new RegExp(String.raw`${RECOVERY_LABEL.source}|^(?:walk|jogg)(?:ing)?\b`, 'i')
+/** What is done in a rest: a target next to one of these is the rest's, on either side of it. */
+const MOVING_WORDS = String.raw`easy|light|slow|gentle|active|jog(?:ging)?|walk(?:ing)?|float|spin(?:ning)?`
+const MOVING_CUE = new RegExp(String.raw`^(?:${MOVING_WORDS})(?![\p{L}\d])`, 'iu')
+const MOVING_CUE_IN_CLAUSE = new RegExp(String.raw`\b(?:${MOVING_WORDS}|swim(?:ming)?)\b`, 'i')
+/** The cue of "jog recovery 200m" and "jog 200m recovery", which ends the text in front of them. */
+const CUE_BEFORE_CLAUSE = new RegExp(
+  String.raw`\s(?:(?:${MOVING_WORDS})\s+)*(?:${MOVING_WORDS})$`,
+  'i'
+)
 /** "1h 30m recovery" is one time with a name, not an hour and a rest. */
 const SPLIT_TIME = /(?:\d\s*h\s+\d+\s*m|\d\s*m\s+[0-5]?\d\s*s)$/i
 const SENDOFF = new RegExp(
@@ -515,6 +524,9 @@ const hasTargetsOf = (step: ParsedWorkoutStep, other: ParsedWorkoutStep) =>
     (field) => other[field] === undefined || isDeepStrictEqual(step[field], other[field])
   )
 
+const hasTargets = (step: ParsedWorkoutStep) =>
+  Boolean(step.power || step.heartRate || step.pace || step.rpe)
+
 const isSwimType = (workoutType?: string | null) =>
   String(workoutType || '')
     .toLowerCase()
@@ -709,9 +721,10 @@ export const WorkoutParser = {
     let rest: ParsedWorkoutStep | undefined
     let restText: string | undefined
     for (const match of work.matchAll(REST_PART)) {
-      const { start, length, cues, isInBrackets, ...clause } = restClause(work, match)
-      const before = work.slice(0, start).trim()
-      const first = read(before)
+      const { start: clauseStart, length, cues, isInBrackets, ...clause } = restClause(work, match)
+      let start = clauseStart
+      let before = work.slice(0, start).trim()
+      let first = read(before)
       const words = work.slice(match.index + match[0].length)
       // "4x 5m recovery jog" repeats the jog itself, where nothing else has a length.
       const isNamedRecovery =
@@ -736,14 +749,29 @@ export const WorkoutParser = {
         }
       }
       const cue = cueText(own)
-      const hasTarget = Boolean(first.power || first.heartRate || first.pace || first.rpe)
       const targets = own.replace(SWIM_FIELD, '').match(TARGET) || []
       const ownsTarget = targets.some((target) => !/rpm$/i.test(target))
+      const leading =
+        /^\s*(?!and|with|w\b)[\w]/i.test(match[0]) && /recover/i.test(match[0])
+          ? before.match(CUE_BEFORE_CLAUSE)
+          : null
+      if (leading && targets.length) {
+        const withoutCue = before.slice(0, leading.index)
+        if (hasLength(read(withoutCue))) {
+          before = withoutCue
+          first = read(before)
+          start = work.lastIndexOf(leading[0].trim(), start)
+          cues.push(leading[0].trim())
+        }
+      }
       const isOwn =
         isInBrackets ||
         RECOVERY_CUE.test(cue) ||
+        (targets.length > 0 &&
+          (cues.some((words) => MOVING_CUE_IN_CLAUSE.test(words)) ||
+            MOVING_CUE.test(cueText(withoutTargets(own))))) ||
         (ownsTarget && first.type !== 'Rest' && read(`1m ${cue}`).type === 'Rest') ||
-        (hasTarget &&
+        (hasTargets(first) &&
           !/^\s*\(/.test(own) &&
           (ownsTarget || (!isSwim && (!targets.length || Boolean(first.cadence)))))
       if (!isOwn) {
@@ -753,7 +781,9 @@ export const WorkoutParser = {
 
       const workText = [before, other.replace(/^[\s)]+/, '')].join(' ').trim()
       const workStep = read(workText)
-      const restCue = [...cues, ...(own ? [cue] : [])].filter(Boolean).join(' ')
+      const restCue = [...cues, ...(own ? [cue.replace(/(?:\bat|@)\s+(?=\d)/gi, '')] : [])]
+        .filter(Boolean)
+        .join(' ')
       const pause = this.parseStepLine(
         `${length.includes(':') ? `${clockSeconds(length)}s` : length} ${restCue}`.trim(),
         'Rest',

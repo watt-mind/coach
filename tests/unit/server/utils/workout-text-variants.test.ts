@@ -78,6 +78,8 @@ const everywhere: Array<[string, string, string]> = [
   ['Swim', '100m on 2:00 rest 50m easy', '100m @120 | R 50m "easy"'],
   ['Swim', '100m 20s rest free', '100m "free" | R 20s'],
   ['Run', '400m rest 90s easy', '400m | R 90s "easy"'],
+  ['Run', '400m full recovery 90s 4:00/km', '400m 4.1667 "full" | R 90s'],
+  ['Run', '400m 4:00/km jog recovery 200m 6:00/km', '400m 4.1667 | R 200m 2.7778 "jog"'],
   ['Run', '400m hard recovery jog 200m', '400m "hard" | R 200m "jog"'],
   ['Run', '400m 4:00/km with 2m of recovery', '400m 4.1667 | R 120s'],
   ['Run', '400m (full recovery 3m) 4:00/km', '400m 4.1667 | R 180s "Recovery full"'],
@@ -87,6 +89,42 @@ const everywhere: Array<[string, string, string]> = [
   ['Ride', '1h (30m recovery) 80%', '3600s 0.8 | R 1800s'],
   ['Rowing', '500m 2:00/500m (rest 250m easy)', '500m 4.1667 | R 250m "easy"']
 ]
+
+/** The cue of a recovery and its target, in every order that is read (CW-1633). */
+const recoveries = (
+  [
+    ['Run', '400m', '200m', 'jog', 'at 6:00/km', '2.7778 "jog"'],
+    ['Run', '400m', '200m', 'jog', '70% HR', '0.7 "jog"'],
+    ['Run', '400m', '200m', 'easy', '140bpm', '140 "easy"'],
+    ['Ride', '5m', '1m', 'spin', 'at 120W', '120 "Recovery spin"'],
+    ['Ride', '5m', '1m', 'easy', '110%', '1.1 "easy"'],
+    ['Ride', '5m', '1m', 'spin', '60rpm', '60rpm "Recovery spin"'],
+    ['Ride', '5m', '1m', 'easy', '60rpm', '60rpm "easy"']
+  ] as const
+).flatMap(([type, work, length, cue, target, read]) =>
+  [
+    `recovery ${cue} ${length} ${target}`,
+    `recovery ${length} ${cue} ${target}`,
+    `recovery ${length} ${target} ${cue}`,
+    `${length} recovery ${cue} ${target}`,
+    `${length} ${cue} recovery ${target}`,
+    `${length} recovery ${target} ${cue}`,
+    `${cue} recovery ${length} ${target}`,
+    `${cue} ${length} recovery ${target}`
+  ].map((rest): [string, string, string] => {
+    const amount = (text: string) => (type === 'Ride' ? `${parseInt(text) * 60}s` : text)
+    return [type, `${work} hard ${rest}`, `${amount(work)} "hard" | R ${amount(length)} ${read}`]
+  })
+)
+
+/** With the target in front of the length, the line is refused rather than guessed at. */
+it.each(['jog at 6:00/km 200m', 'at 6:00/km jog 200m', 'at 6:00/km 200m jog'])(
+  'refuses a recovery written as %j',
+  (rest) => {
+    const text = `- 4x 400m hard recovery ${rest}`
+    expect(WorkoutParser.findUnreadIntervalLines(text, { workoutType: 'Run' })).toEqual([1])
+  }
+)
 
 const lines: Array<[string, string, string]> = [
   // Two rests behind one another
@@ -136,7 +174,7 @@ it.each(['Main set rest easy 1:00', 'Main set 0:45 easy recovery'])(
 
 describe('the text of planned steps', () => {
   const cases = [
-    ...everywhere.flatMap(([type, line, expected]) =>
+    ...[...everywhere, ...recoveries].flatMap(([type, line, expected]) =>
       placed(line, expected).map(([text, steps]) => [type, text, steps] as const)
     ),
     ...lines
