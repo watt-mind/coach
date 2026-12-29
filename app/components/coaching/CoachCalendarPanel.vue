@@ -198,6 +198,7 @@
   function getActivitiesForDate(date: Date) {
     const key = dateKey(date)
     return (props.data?.activities || []).filter((activity) => {
+      if (activity.source === 'wellness') return false
       if (activity.dateKey) return activity.dateKey === key
       const base =
         typeof activity.date === 'string' ? activity.date : new Date(activity.date).toISOString()

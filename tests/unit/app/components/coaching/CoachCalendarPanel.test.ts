@@ -175,3 +175,25 @@ it('identifies both years of a week spanning New Year', async () => {
   expect(panel.text()).toMatch(/2026.*2027/)
   panel.unmount()
 })
+
+it('keeps readiness without showing a completed workout on a wellness-only day', async () => {
+  const panel = mountPanel()
+  await panel.setProps({
+    data: {
+      activities: [
+        {
+          id: '2026-07-27',
+          title: 'Wellness',
+          date: '2026-07-27',
+          source: 'wellness',
+          status: 'completed'
+        }
+      ],
+      daySummaries: { '2026-07-27': { readinessScore: 54 } }
+    }
+  })
+  const day = panel.findComponent(CoachCalendarDayCard)
+  expect(day.props('readinessScore')).toBe(54)
+  expect(day.props('activities')).toEqual([])
+  panel.unmount()
+})
