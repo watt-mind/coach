@@ -63,6 +63,18 @@ describe('readCurrentPlan', () => {
     ])
   })
 
+  it('adds up the seconds of the sessions unrounded', async () => {
+    db.plannedWorkout.findMany.mockResolvedValue([
+      { id: 'a', date: day('2026-12-28'), title: 'Ride', type: 'Ride', durationSec: 1830 }
+    ])
+    const range = { weekStartDate: day('2026-12-28'), weekEndDate: day('2027-01-03') }
+
+    expect(await readLiveWeek('user-1', range)).toMatchObject({
+      totalSeconds: 1830,
+      totalMinutes: 31
+    })
+  })
+
   describe('without a week of the active plan today (CW-1562)', () => {
     const today = day('2026-12-28')
     const plan = (name: string, startDate: Date, weeks: object[] = []) => ({

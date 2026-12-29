@@ -212,6 +212,48 @@ describe('recommendTodayActivityTask', () => {
     expect(prompt.includes('Allergies: MILK')).toBe(Boolean(settings))
   })
 
+  it('saves meal advice with the sessions of the window it is for', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone: 'UTC',
+      nutritionTrackingEnabled: true,
+      language: 'English'
+    } as any)
+    const { metabolicService } = await import('../../../server/utils/services/metabolicService')
+    vi.mocked(metabolicService.getMealTargetContext).mockResolvedValueOnce({
+      currentTank: { percentage: 60 },
+      nextFuelingWindow: {
+        type: 'PRE_WORKOUT',
+        windowKey: 'PRE_WORKOUT#1',
+        plannedWorkoutIds: ['ride']
+      }
+    } as any)
+    generateStructuredAnalysis.mockReset().mockResolvedValueOnce({
+      recommendation: 'proceed',
+      confidence: 0.8,
+      reasoning: 'Ready',
+      meal_recommendation: { item: 'Toast', reasoning: 'Fuel', timing: 'Now', carbs: 40 }
+    })
+    const { activityRecommendationRepository } =
+      await import('../../../server/utils/repositories/activityRecommendationRepository')
+    vi.mocked(activityRecommendationRepository.findById).mockResolvedValueOnce({
+      id: 'rec-1'
+    } as any)
+    activityRecommendationUpdate.mockResolvedValueOnce({ id: 'rec-1' })
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any)
+      .run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        recommendationId: 'rec-1'
+      })
+      .catch(() => {})
+
+    expect(activityRecommendationUpdate.mock.calls[0]?.[2].analysisJson).toMatchObject({
+      meal_recommendation: { windowKey: 'PRE_WORKOUT#1', plannedWorkoutIds: ['ride'] }
+    })
+  })
+
   it("does not apply yesterday's feedback or spend today's allowance after a queue delay", async () => {
     const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
     const { activityRecommendationRepository } =

@@ -74,7 +74,7 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
       date: new Date('2026-12-25T00:00:00Z'),
       title: 'Endurance',
       type: 'Run',
-      durationSec: 2700,
+      durationSec: 2730,
       tss: 35
     }
   ])
@@ -84,7 +84,7 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
   expect(plan).toMatchObject({
     id: 'week',
     totalTSS: 105,
-    totalDuration: 8100,
+    totalDuration: 8130,
     workoutCount: 2,
     targetTSS: 140,
     targetDuration: 10800,
@@ -96,7 +96,7 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
       date: '2026-12-25',
       dayOfWeek: 5,
       workoutType: 'Run',
-      durationMinutes: 45,
+      durationMinutes: 46,
       targetTSS: 35,
       reasoningText: 'Base'
     }

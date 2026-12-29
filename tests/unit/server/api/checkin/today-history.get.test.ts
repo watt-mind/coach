@@ -5,7 +5,12 @@ const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findMany: vi.fn(),
   updateMany: vi.fn(),
-  update: vi.fn()
+  update: vi.fn(),
+  isRunning: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  isTaskRunningForUser: mocks.isRunning
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -34,10 +39,11 @@ const history = (await import('../../../../../server/api/checkin/history.get')).
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.findMany.mockResolvedValue([])
+  mocks.isRunning.mockResolvedValue(false)
 })
 
 describe('a check-in that seems stuck', () => {
-  const updatedAt = new Date(Date.now() - 120_000)
+  const updatedAt = new Date(Date.now() - 360_000)
   const stuck = { id: 'c1', status: 'PROCESSING', questions: [], updatedAt }
 
   it('is closed only if nothing wrote it since, and read again', async () => {
@@ -53,6 +59,39 @@ describe('a check-in that seems stuck', () => {
     })
     expect(mocks.update).not.toHaveBeenCalled()
   })
+
+  it('stays open while the queue still has the job', async () => {
+    mocks.findUnique.mockResolvedValue(stuck)
+    mocks.isRunning.mockResolvedValue(true)
+
+    await expect(today({})).resolves.toEqual(stuck)
+    expect(mocks.isRunning).toHaveBeenCalledWith('generate-daily-checkin', 'user-1')
+    expect(mocks.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('is closed after the limit of the job when the queue cannot answer', async () => {
+    mocks.findUnique.mockResolvedValue(stuck)
+    mocks.isRunning.mockRejectedValue(new Error('queue down'))
+    mocks.updateMany.mockResolvedValue({ count: 1 })
+
+    await today({})
+    expect(mocks.updateMany).toHaveBeenCalledOnce()
+  })
+
+  it.each(['PROCESSING', 'COMPLETED'])(
+    'is left alone within the limit, without asking the queue (%s)',
+    async (status) => {
+      mocks.findUnique.mockResolvedValue({
+        ...stuck,
+        status,
+        updatedAt: new Date(Date.now() - (status === 'COMPLETED' ? 360_000 : 120_000))
+      })
+
+      await today({})
+      expect(mocks.isRunning).not.toHaveBeenCalled()
+      expect(mocks.updateMany).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe('check-in history', () => {

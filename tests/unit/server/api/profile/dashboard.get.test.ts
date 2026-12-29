@@ -129,6 +129,14 @@ describe('GET /api/profile/dashboard', () => {
     })
   })
 
+  it('counts a night without sleep that the athlete entered as wellness of its day', async () => {
+    await (
+      await getHandler()
+    )({} as any)
+    const { where } = vi.mocked(prisma.wellness.findFirst).mock.calls[0]![0] as any
+    expect(where.OR).toContainEqual(SLEEPLESS_NIGHT_WHERE)
+  })
+
   it('excludes hidden copies from the latest workout date', async () => {
     await (
       await getHandler()

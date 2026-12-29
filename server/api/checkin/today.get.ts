@@ -1,6 +1,12 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { dailyCheckinRepository } from '../../utils/repositories/dailyCheckinRepository'
+import { isTaskRunningForUser } from '../../utils/task-dispatcher'
+import taskManifest from '../../utils/task-manifest.json' with { type: 'json' }
+
+// As long as a generation is allowed to run.
+const RUN_LIMIT_MS =
+  taskManifest.find((task) => task.id === 'generate-daily-checkin')!.maxDuration! * 1000
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:read'])
@@ -12,7 +18,10 @@ export default defineEventHandler(async (event) => {
 
   // Auto-recover stuck records (zombies)
   if (checkin && (checkin.status === 'PENDING' || checkin.status === 'PROCESSING')) {
-    const isStuck = Date.now() - checkin.updatedAt.getTime() > 60 * 1000 // 1 minute timeout
+    // A job can wait or retry for longer than its limit, so the queue has the last word.
+    const isStuck =
+      Date.now() - checkin.updatedAt.getTime() > RUN_LIMIT_MS &&
+      !(await isTaskRunningForUser('generate-daily-checkin', userId).catch(() => false))
 
     if (isStuck) {
       const hasQuestions =

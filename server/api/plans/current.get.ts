@@ -72,7 +72,7 @@ async function withLiveSessions(userId: string, plan: WeeklyTrainingPlan) {
     ...plan,
     planJson: { ...planJson, totalTSS: live.totalTss, days },
     totalTSS: live.totalTss,
-    totalDuration: live.totalMinutes * 60,
+    totalDuration: live.totalSeconds,
     workoutCount: live.workoutCount,
     targetTSS: plan.totalTSS,
     targetDuration: plan.totalDuration
