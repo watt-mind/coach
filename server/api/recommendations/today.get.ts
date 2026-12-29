@@ -1,8 +1,9 @@
+import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { prisma } from '../../utils/db'
-import { isTaskRunningForUser } from '../../utils/task-dispatcher'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
+import { isTaskRunningForUser } from '../../utils/task-dispatcher'
 
 /** Time for a new recommendation to get its run. */
 const START_GRACE_MS = 60_000
@@ -92,6 +93,9 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...recommendation,
+    plannedWorkout: recommendation.plannedWorkout
+      ? { ...recommendation.plannedWorkout, isNote: isPlannedNote(recommendation.plannedWorkout) }
+      : null,
     // Older rows of analyses that failed still hold advice.
     recommendation: recommendation.status === 'COMPLETED' ? recommendation.recommendation : null,
     llmUsageId: llmUsage?.id,

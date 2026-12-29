@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { prisma } from '../../../../../server/utils/db'
 
 const { tx, publish, stored } = vi.hoisted(() => ({
@@ -71,6 +72,16 @@ describe('POST /api/planned-workouts/:id/complete', () => {
     tx.plannedWorkout.findFirst.mockResolvedValue({ id: 'new', date: new Date('2026-12-09') })
     tx.workout.update.mockResolvedValue({ id: 'activity' })
     tx.plannedWorkout.update.mockResolvedValue({ id: 'new' })
+  })
+
+  it('checks for notes again before linking an activity', async () => {
+    tx.plannedWorkout.findFirst.mockResolvedValueOnce({
+      id: 'new',
+      type: 'Note',
+      date: new Date('2026-12-09')
+    })
+    await expect(complete()).rejects.toMatchObject({ statusCode: 409 })
+    expect(tx.workout.update).not.toHaveBeenCalled()
   })
 
   describe('without an activity', () => {
