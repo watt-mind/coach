@@ -559,10 +559,12 @@ export const oauthRepository = {
 
     const crypto = await import('node:crypto')
     // Two refreshes at the same moment share one access token. Otherwise the second would end the
-    // one that the first has just handed out.
-    const isJustIssued =
+    // one that the first has just handed out. The first refresh with the client secret does end
+    // it, because the client was not known until then.
+    const isShareable =
+      (!clientAuthenticated || oldToken.clientAuthRequired) &&
       oldToken.accessTokenExpiresAt.getTime() >
-      Date.now() + ACCESS_TOKEN_LIFETIME_MS - SHARED_REFRESH_MS
+        Date.now() + ACCESS_TOKEN_LIFETIME_MS - SHARED_REFRESH_MS
 
     // The conditions cover a refresh that finished since the read above.
     const [refreshed] = await prisma.oAuthToken.updateManyAndReturn({
@@ -572,7 +574,7 @@ export const oauthRepository = {
         ...(lacksClientAuth ? { clientAuthRequired: false } : {})
       },
       data: {
-        ...(isJustIssued
+        ...(isShareable
           ? {}
           : {
               accessToken: crypto.randomBytes(32).toString('hex'),
@@ -587,10 +589,7 @@ export const oauthRepository = {
       if (!latest) return null
       if (lacksClientAuth && latest.clientAuthRequired) throw clientAuthRequiredError()
       if (clientAuthenticated && !latest.clientAuthRequired) {
-        await prisma.oAuthToken.updateMany({
-          where: { id: latest.id },
-          data: { clientAuthRequired: true }
-        })
+        return this.rotateRefreshToken(refreshToken, options)
       }
       reportMissingSecret()
       return latest

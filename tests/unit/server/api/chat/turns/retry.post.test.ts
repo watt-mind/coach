@@ -18,6 +18,9 @@ const { db, createTurn, enqueueTurn, assertQuotaAllowed } = vi.hoisted(() => ({
   assertQuotaAllowed: vi.fn()
 }))
 
+vi.mock('../../../../../../server/utils/chat/open-turns', () => ({
+  countOpenChatTurns: async () => 0
+}))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: db }))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))

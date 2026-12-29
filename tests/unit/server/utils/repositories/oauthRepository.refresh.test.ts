@@ -208,6 +208,16 @@ describe('refreshes of an app without a resource at the same moment', () => {
     expect((await refresh())!.accessToken).not.toBe(first)
   })
 
+  it('end an access token issued without the client secret once the secret is sent', async () => {
+    const issued = (options?: object) => refresh(options).then((row) => row!.accessToken)
+    const [open, known] = await Promise.all([issued(), issued({ clientAuthenticated: true })])
+    expect(known).not.toBe(open)
+    expect(committed[0]!.accessToken).toBe(known)
+
+    const again = await refresh({ clientAuthenticated: true })
+    expect(again!.accessToken).toBe(known)
+  })
+
   it('still require the client secret after one of them sent it', async () => {
     await Promise.all([refresh(), refresh({ clientAuthenticated: true })])
 

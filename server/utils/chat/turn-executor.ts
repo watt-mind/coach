@@ -1289,7 +1289,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   try {
     try {
       await checkQuota(turn.userId, 'chat', {
-        reserved: await countOpenChatTurns(turn.userId, turn)
+        reserved: await countOpenChatTurns(turn.userId, { before: turn })
       })
     } catch (error: any) {
       if (error?.statusCode !== 429) throw error
