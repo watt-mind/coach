@@ -943,6 +943,15 @@ describe('log_hydration_intake SET', () => {
     expect(row.waterMl).toBe(250)
   })
 
+  it('notes a deleted imported food, so that the next sync leaves it out', async () => {
+    row.snacks = [{ id: 'yz', name: 'Banana', source: 'yazio', calories: 100 }]
+    row.calories = 100
+
+    await run(tools().delete_nutrition_item, { date, meal_type: 'snacks', item_id: 'yz' })
+
+    expect(row.rawJson).toMatchObject({ deletedImports: ['yz'] })
+  })
+
   describe('with a sports drink', () => {
     const drink = {
       id: 'sport',
@@ -966,7 +975,18 @@ describe('log_hydration_intake SET', () => {
       })
     )
 
-    it.each([{ item_id: 'sport' }, { volume_ml: 500 }, {}])(
+    it('keeps the drink and its calories when the water of the day is cleared', async () => {
+      row.snacks = [drink, { id: 'w', name: 'Water', entryType: 'HYDRATION', water_ml: 250 }]
+      row.waterMl = 1150
+
+      const result = (await run(tools().delete_hydration, { date })) as any
+
+      expect(row.snacks.map((i: any) => i.id)).toEqual(['sport'])
+      expect(row).toMatchObject({ calories: 270, carbs: 30, waterMl: 900 })
+      expect(result.message).toContain('(sport)')
+    })
+
+    it.each([{ item_id: 'sport' }, { volume_ml: 500 }])(
       'takes its calories and carbs along when deleted by %o',
       async (input) => {
         await run(tools().delete_hydration, { date, ...input })

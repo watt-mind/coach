@@ -71,14 +71,17 @@ const NON_ALCOHOLIC_PATTERN =
   /non-alcoholic|alcohol free|alkoholfrei|sin alcohol|sans alcool|alkoholmentes|analcolic|senza alcol|alcoholvrij|безалкогольн|ノンアルコール|无醇|无酒精|(?<!\d[.,]?)0[.,]0(?![.,]?\d)/
 
 function inferHydrationFactor(item: Record<string, any>): number {
-  if (item.entryType === 'HYDRATION') return 1
+  // A logged drink keeps what it was saved with: its value changes with an edit only
+  if (item.entryType === 'HYDRATION' && Number.isFinite(item.hydrationFactor)) {
+    return item.hydrationFactor
+  }
 
   const name = String(item.name || '')
     .normalize('NFC')
     .toLowerCase()
     .trim()
 
-  if (!name) return 1
+  if (!name || namesPlainWater(name)) return 1
 
   // Non-alcoholic beverages still hydrate well, but not as much as plain water.
   if (NON_ALCOHOLIC_PATTERN.test(name)) return 0.85
@@ -266,7 +269,8 @@ export function fluidsInFood(day: Record<string, any>): number[] {
 
 /**
  * Day totals after logged items were added, edited or deleted. A stored total can hold more than
- * its items (a sync or an API upload without items); that surplus is kept, per field.
+ * its items (a sync or an API upload without items), or less (an uploaded total that corrects
+ * them); that difference is kept, per field.
  */
 export function recalculateTotalsAfterItemChange(
   stored: Record<string, any>,
@@ -279,18 +283,20 @@ export function recalculateTotalsAfterItemChange(
   before.waterMl = Math.round(before.waterMl)
 
   for (const key of Object.keys(totals) as Array<keyof typeof totals>) {
-    totals[key] += Math.max(0, toNumber(stored[key]) - before[key])
+    const difference = toNumber(stored[key]) - before[key]
+    // Nothing stored is no total that says less than the items
+    totals[key] = Math.max(0, totals[key] + (toNumber(stored[key]) > 0 ? difference : 0))
   }
   totals.calories = Math.round(totals.calories)
   totals.waterMl = Math.round(totals.waterMl)
 
-  // The fluid of a removed item may have been within the synced total, which then stays as it is
+  // The fluid of an item may be within the synced total: counted as the next sync will count it
   const syncedMl = lastSyncedWaterMl(stored.rawJson)
-  if (syncedMl > 0 && toNumber(stored.waterMl) >= mergeSyncedWaterMl(syncedMl, stored)) {
-    totals.waterMl = Math.max(
-      totals.waterMl,
-      mergeSyncedWaterMl(syncedMl, { ...stored, ...mealChanges })
-    )
+  if (syncedMl > 0) {
+    const beyondSync = toNumber(stored.waterMl) - mergeSyncedWaterMl(syncedMl, stored)
+    if (beyondSync >= 0) {
+      totals.waterMl = mergeSyncedWaterMl(syncedMl, { ...stored, ...mealChanges }) + beyondSync
+    }
   }
 
   return totals

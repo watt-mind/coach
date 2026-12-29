@@ -894,7 +894,9 @@ export const metabolicService = {
     startingGlycogen: number,
     startingFluid: number,
     currentTime: Date = new Date(),
-    preloadedWindow?: PreloadedMetabolicWindow | null
+    preloadedWindow?: PreloadedMetabolicWindow | null,
+    /** The moment the tank is read at, when it is not the clock of the simulation. */
+    observedAt: Date = currentTime
   ) {
     const dayBefore = new Date(date)
     dayBefore.setUTCDate(date.getUTCDate() - 1)
@@ -1004,7 +1006,7 @@ export const metabolicService = {
     })
 
     // DERIVE LIVE STATUS FROM POINTS (SINGLE SOURCE OF TRUTH)
-    const nowTs = currentTime.getTime()
+    const nowTs = observedAt.getTime()
     // Read at the end of the day, it is the midnight point that counts, not the one before
     const nowIdx = nowTs >= rangeEnd.getTime() ? -1 : points.findIndex((p) => p.timestamp > nowTs)
     // Before the first point, the day has not begun

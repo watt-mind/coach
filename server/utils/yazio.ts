@@ -9,6 +9,7 @@ import {
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
 import {
+  deletedImports,
   isImportReplaced,
   keepIndependentTotals,
   withoutReplacedFoods
@@ -332,6 +333,9 @@ export function mergeYazioNutritionWithExisting(
     }
   }
 
+  // What the athlete's own nutrient figures add to Yazio's
+  const corrections = emptyMacroTotals()
+
   const mergedMealItems: Record<MealGroupKey, any[]> = {
     breakfast: [],
     lunch: [],
@@ -443,6 +447,21 @@ export function mergeYazioNutritionWithExisting(
         }
       }
 
+      const corrected: (keyof MacroTotals)[] = existing.correctedNutrients ?? []
+      if (corrected.length) {
+        mergedItem.correctedNutrients = corrected
+        // Another amount in Yazio: the athlete's figures are brought to it
+        const factor = Number(mergedItem.amount) / Number(existing.amount)
+        for (const field of corrected) {
+          mergedItem[field] =
+            factor > 0 && factor !== 1 && Number.isFinite(factor)
+              ? scaleNutrient(Number(existing[field]) || 0, factor)
+              : existing[field]
+          corrections[field] +=
+            (Number(mergedItem[field]) || 0) - (Number(incomingItem[field]) || 0)
+        }
+      }
+
       const existingMeal = identity ? existingMealByIdentity.get(identity) : null
       const preserveManualMeal =
         !!existingMeal &&
@@ -479,7 +498,8 @@ export function mergeYazioNutritionWithExisting(
       )
     )
     for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const) {
-      totals[key] = Math.max(totals[key], (incomingNutrition[key] ?? 0) + others[key])
+      const reported = (incomingNutrition[key] ?? 0) + corrections[key]
+      totals[key] = Math.max(totals[key], reported + others[key])
     }
   }
 
@@ -492,10 +512,18 @@ export function mergeYazioNutritionWithExisting(
   })
   Object.assign(totals, independent.kept)
 
+  const deleted = deletedImports(existingNutrition.rawJson)
+
   return {
     ...mergedNutrition,
-    ...(independent.record
-      ? { rawJson: { ...incomingNutrition.rawJson, independentTotals: independent.record } }
+    ...(independent.record || deleted.length
+      ? {
+          rawJson: {
+            ...incomingNutrition.rawJson,
+            ...(independent.record ? { independentTotals: independent.record } : {}),
+            ...(deleted.length ? { deletedImports: deleted } : {})
+          }
+        }
       : {}),
     calories: roundOptionalInt(totals.calories),
     protein: totals.protein,
