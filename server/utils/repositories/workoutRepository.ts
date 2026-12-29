@@ -540,14 +540,15 @@ export const workoutRepository = {
             ? updateData(existing)
             : (createData as Prisma.WorkoutUncheckedUpdateInput)
       const changes = keepManualEdits(update, existing)
-      // Normalization keeps an old estimate across profile changes. A corrected recording needs a new one.
+      // Normalization keeps an old estimate across profile changes. A corrected recording needs a new
+      // one. A provider without a heart rate leaves the one that a merge copied here out of account.
       const resetEstimate =
         existing &&
         changes.tss === undefined &&
         isEstimatedTSS(existing) &&
         !hasEditedTss(existing) &&
         ((changes.durationSec !== undefined && changes.durationSec !== existing.durationSec) ||
-          (changes.averageHr !== undefined && changes.averageHr !== existing.averageHr))
+          (changes.averageHr != null && changes.averageHr !== existing.averageHr))
       const record = await tx.workout.upsert({
         where: {
           userId_source_externalId: {

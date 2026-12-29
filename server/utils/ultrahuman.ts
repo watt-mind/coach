@@ -269,10 +269,10 @@ export function normalizeUltrahumanWellness(dailyData: any, userId: string, date
   // Body Temp
   const skinTemp = metrics['temp']?.gist_object?.avg ?? metrics['temp']?.last_reading ?? null
 
-  // Movement
-  const steps = roundOptionalInt(metrics['steps']?.total)
-  const totalCaloriesBurned = roundOptionalInt(metrics['calories']?.total)
-  const activeCaloriesBurned = roundOptionalInt(metrics['calories']?.active)
+  // Movement. A ring that was not worn reports 0, which must not replace the value of another device.
+  const steps = roundOptionalInt(metrics['steps']?.total) || null
+  const totalCaloriesBurned = roundOptionalInt(metrics['calories']?.total) || null
+  const activeCaloriesBurned = roundOptionalInt(metrics['calories']?.active) || null
   // Note: distance and calories not found in sample payload but keeping as fallbacks
   const distance = metrics['distance']?.total ?? null
 
@@ -286,9 +286,9 @@ export function normalizeUltrahumanWellness(dailyData: any, userId: string, date
     !sleepSecs &&
     !sleepScore &&
     !recoveryScore &&
-    steps == null &&
-    totalCaloriesBurned == null &&
-    activeCaloriesBurned == null
+    !steps &&
+    !totalCaloriesBurned &&
+    !activeCaloriesBurned
   ) {
     return null
   }

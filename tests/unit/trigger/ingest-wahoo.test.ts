@@ -119,12 +119,22 @@ describe('fetchAllWahooWorkouts pagination', () => {
     expect(fetchWahooWorkouts).toHaveBeenCalledTimes(2)
   })
 
-  it('rejects a partial history when a page is empty before the reported total', async () => {
+  it('asks again for a page that is empty before the reported total', async () => {
     vi.mocked(fetchWahooWorkouts)
       .mockResolvedValueOnce({ workouts: [makeWorkout(1)], total: 2 })
       .mockResolvedValueOnce({ workouts: [], total: 2 })
+      .mockResolvedValueOnce({ workouts: [makeWorkout(2)], total: 2 })
 
-    await expect(fetchAllWahooWorkouts({} as any)).rejects.toThrow()
+    await expect(fetchAllWahooWorkouts({} as any)).resolves.toHaveLength(2)
+  })
+
+  it('keeps what it has when the total counts workouts that are never listed', async () => {
+    vi.mocked(fetchWahooWorkouts)
+      .mockResolvedValueOnce({ workouts: [makeWorkout(1)], total: 2 })
+      .mockResolvedValue({ workouts: [], total: 2 })
+
+    await expect(fetchAllWahooWorkouts({} as any)).resolves.toHaveLength(1)
+    expect(fetchWahooWorkouts).toHaveBeenCalledTimes(4)
   })
 
   it('stops immediately when the first page is empty', async () => {

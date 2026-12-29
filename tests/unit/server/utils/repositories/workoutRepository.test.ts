@@ -190,6 +190,7 @@ describe('workoutRepository', () => {
         update: { durationSec: 4800 },
         expected: { durationSec: 4800, tss: null, tssEstimate: null }
       },
+      { edited: [], update: { averageHr: null }, expected: { averageHr: null } },
       { edited: ['durationSec'], update: { durationSec: 4800 }, expected: {} },
       { edited: ['tss'], update: { durationSec: 4800 }, expected: { durationSec: 4800 } }
     ])(

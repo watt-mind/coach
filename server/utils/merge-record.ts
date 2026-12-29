@@ -6,6 +6,7 @@ import { getSessionRpe, getStressScore, hasEditedTss } from '../../shared/traini
 import { discardPlanAdherence } from './outdated-adherence'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { workoutRepository } from './repositories/workoutRepository'
+import { isEstimatedTSS } from './workout-edits'
 import { discardResultsOfOldLoad } from './workout-analysis-result'
 
 /** Where `customMetrics` keeps what a merge moved to a workout, so that a separation can undo it. */
@@ -78,7 +79,8 @@ export function correctCopiedLoad(primary: Row, copy: Row) {
     !holdsLoad(primary, load) ||
     !copy.trainingLoad ||
     getStressScore(copy) <= 0 ||
-    hasEditedTss(copy)
+    hasEditedTss(copy) ||
+    isEstimatedTSS(copy)
   )
     return null
   const values = { tss: getStressScore(copy), trainingLoad: copy.trainingLoad }
@@ -240,7 +242,7 @@ export function mergeRecord(
     // A donor that got the load from another copy passes on whose it is
     const earlier = readRecord(load).load
     record.load = {
-      ...(donors.measuredLoad && { measured: true }),
+      ...(!donors.load && { measured: true }),
       from: earlier && holdsLoad(load, earlier) ? earlier.from : load.id,
       tss: update.tss,
       trainingLoad: update.trainingLoad ?? null,

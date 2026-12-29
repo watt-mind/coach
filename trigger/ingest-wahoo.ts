@@ -46,7 +46,11 @@ export async function fetchAllWahooWorkouts(
   let previous = Infinity
   let descending = true
   while (page <= WAHOO_MAX_PAGES) {
-    const { workouts, total } = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE)
+    let { workouts, total } = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE)
+    for (let retry = 0; !workouts.length && fetched < total && retry < 2; retry++) {
+      await sleep(WAHOO_PAGE_DELAY_MS)
+      ;({ workouts, total } = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE))
+    }
     fetched += workouts.length
     logger.log(
       `Fetched Wahoo page ${page}: ${workouts.length} workouts (${fetched}/${total} total)`
@@ -68,7 +72,8 @@ export async function fetchAllWahooWorkouts(
       allWorkouts.push(workout)
     }
     if (!workouts.length && fetched < total) {
-      throw new Error(`Wahoo returned only ${fetched} of ${total} workouts`)
+      // The total can count workouts that the list leaves out, so what there is gets imported.
+      logger.warn(`Wahoo returned only ${fetched} of ${total} workouts`)
     }
     if (!workouts.length || fetched >= total || (start && descending && previous < start.getTime()))
       break

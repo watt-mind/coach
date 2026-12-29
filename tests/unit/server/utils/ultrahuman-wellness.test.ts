@@ -17,9 +17,10 @@ it('stores steps and energy on days without a sleep or heart rate reading', () =
     totalCaloriesBurned: 2060
   })
   expect(normalize({ steps: { total: 0 }, calories: { active: 0, total: 1800 } })).toMatchObject({
-    steps: 0,
-    activeCaloriesBurned: 0,
+    steps: null,
+    activeCaloriesBurned: null,
     totalCaloriesBurned: 1800
   })
+  expect(normalize({ steps: { total: 0 }, calories: { active: 0, total: 0 } })).toBeNull()
   expect(normalize({})).toBeNull()
 })
