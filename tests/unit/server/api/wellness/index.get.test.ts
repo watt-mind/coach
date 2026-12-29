@@ -87,6 +87,31 @@ describe('GET /api/wellness', () => {
     expect(result.map((w: any) => w.sleepHours)).toEqual([8, 6])
   })
 
+  it.each(['true', 'false'])(
+    'counts zero hours only for a sleepless night (compact=%s)',
+    async (compact) => {
+      const night = {
+        date: new Date('2026-07-01'),
+        sleepHours: 0,
+        sleepSecs: 0,
+        lastSource: 'garmin'
+      }
+      vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+        { ...night, id: 'missing' },
+        { ...night, id: 'entered', date: new Date('2026-06-30') },
+        { ...night, id: 'measured', date: new Date('2026-06-29'), sleepSecs: 28800 }
+      ] as any)
+      vi.mocked(prisma.wellness.findMany).mockResolvedValueOnce([
+        { id: 'missing', history: [{ source: 'garmin', changes: 'created' }] },
+        { id: 'entered', history: [{ source: 'manual', changedFields: ['sleepHours'] }] }
+      ] as any)
+      const handler = await getHandler()
+      const result: any = await handler({ query: { compact } } as any)
+
+      expect(result.map((w: any) => w.sleepHours)).toEqual([null, 0, 8])
+    }
+  )
+
   it('projects Fitness readings and skips feedback only on request', async () => {
     const handler = await getHandler()
     await handler({ query: { compact: 'true' } } as any)
