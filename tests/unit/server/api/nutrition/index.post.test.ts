@@ -423,7 +423,7 @@ describe('POST /api/nutrition meal bucketing', () => {
     await expect(post({ waterMl: 1500 })).resolves.toMatchObject({ ...macros, waterMl: 1500 })
   })
 
-  it('notes that the total of an app leaves out food logged elsewhere (CW-1588)', async () => {
+  it('counts food logged elsewhere on top of the total of an app (CW-1588)', async () => {
     const own = { ...item('Rice', '12:00'), calories: 500, meal: 'LUNCH' }
     let stored: any = { breakfast: [{ id: 'oats', name: 'Oats', calories: 400 }], calories: 400 }
     vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => stored)
@@ -436,7 +436,7 @@ describe('POST /api/nutrition meal bucketing', () => {
       context: { authType: 'oauth', oauthAppId: 'app' },
       body: { date: '2026-07-21', items: [own], calories: 500 }
     })
-    expect(stored.calories).toBe(500)
+    expect(stored.calories).toBe(900)
 
     const snacks = [{ name: 'Apple', calories: 100 }]
     expect(recalculateTotalsAfterItemChange(stored, { snacks }).calories).toBe(1000)
@@ -492,7 +492,7 @@ describe('POST /api/nutrition meal bucketing', () => {
         for (let i = 1; i <= 60; i++) await post({ requestId: `c${i}`, calories: 1000 + i })
         const data = await post(total)
         expect(data.calories).toBe(1060)
-        expect(JSON.stringify(data.rawJson).length).toBeLessThan(61 * 30)
+        expect(JSON.stringify(data.rawJson.appliedUploads).length).toBeLessThan(61 * 30)
 
         vi.setSystemTime(new Date('2026-07-29T08:00:00Z'))
         const later = await post({ requestId: 'late', calories: 1100 })
@@ -557,7 +557,7 @@ describe('POST /api/nutrition meal bucketing', () => {
       await post(second)
       const data = await post({ ...first, requestId })
       expect(data.calories).toBe(1800)
-      expect(data.rawJson).toBeNull()
+      expect(data.rawJson).not.toHaveProperty('appliedUploads')
     })
   })
 

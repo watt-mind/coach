@@ -3,14 +3,12 @@ import { comparableUnit } from '../../../../../shared/food-portion'
 import { applyPlanTargets } from '../../../../../server/utils/nutrition/canonical-targets'
 import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
 import {
-  withBelowItems,
   withDeletedImports,
   withProviderSnapshot
 } from '../../../../../server/utils/nutrition/synced-day'
 import {
   normalizeFluidFields,
-  recalculateTotalsAfterItemChange,
-  uploadedBelowItems
+  recalculateTotalsAfterItemChange
 } from '../../../../../server/utils/nutrition/totals'
 import {
   mergeYazioNutritionWithExisting,
@@ -108,6 +106,17 @@ describe('nutrients corrected on imported food', () => {
     )
   })
 
+  it('are noted for any value given in the chat (CW-1596)', () => {
+    const food = { ...stored.snacks![0], sugar: 1.2 }
+
+    expect(applyItemEdit(food, { sugar: 1.6 }, { exact: true })).toMatchObject({
+      correctedNutrients: ['sugar']
+    })
+    expect(applyItemEdit(food, { sugar: 1.2 }, { exact: true })).not.toHaveProperty(
+      'correctedNutrients'
+    )
+  })
+
   it('are brought to another amount from the service', () => {
     const product = (amount: number) =>
       normalizeYazioData(
@@ -163,36 +172,6 @@ it('does not lower a day below the food that is left', () => {
   const day = { calories: 450, lunch: [big, small] }
 
   expect(recalculateTotalsAfterItemChange(day, { lunch: [small] }).calories).toBe(100)
-})
-
-describe('an app total on a day with food logged elsewhere', () => {
-  const own = { name: 'Rice', calories: 500, source: 'oauth:app' }
-  const other = { name: 'Oats', calories: 400 }
-  const below = (calories: number, day: object) =>
-    withBelowItems(null, uploadedBelowItems({ calories }, day, 'oauth:app'), ['calories'])
-  const addSnack = (calories: number, day: object) =>
-    recalculateTotalsAfterItemChange(
-      { ...day, calories, rawJson: below(calories, day) },
-      { snacks: [{ name: 'Apple', calories: 100 }] }
-    ).calories
-
-  it('does not take the other food away for good', () => {
-    expect(addSnack(500, { breakfast: [other], lunch: [own] })).toBe(1000)
-    expect(addSnack(300, { breakfast: [other] })).toBe(500)
-  })
-
-  it('still corrects the food of the app itself', () => {
-    expect(addSnack(450, { breakfast: [other], lunch: [own] })).toBe(950)
-    expect(addSnack(450, { lunch: [own] })).toBe(550)
-  })
-
-  it('replaces its note with the next total', () => {
-    const day = { breakfast: [other], lunch: [own] }
-    const noted = below(450, day)
-    expect(noted).toEqual({ belowItems: { calories: 50 } })
-    expect(withBelowItems(noted, {}, ['calories'])).toEqual({ belowItems: {} })
-    expect(withProviderSnapshot({ app: true }, noted)).toMatchObject(noted as object)
-  })
 })
 
 it('counts dry food on a synced day as the next sync will', () => {
