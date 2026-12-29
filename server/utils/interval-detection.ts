@@ -2433,6 +2433,63 @@ function endLastEffortWhereItStopped(
   ]
 }
 
+/** More time than this, in seconds, after a plan that ends with an interval can be a way home. */
+const WAY_HOME_MIN_SEC = 120
+/** Riding at up to this share of the hardest part of the recording is easy. */
+const WAY_HOME_MAX_EFFORT_SHARE = 0.75
+
+/**
+ * Add an easy step to a plan that ends with an interval when the recording goes on with easy
+ * riding. The last step takes the rest of the recording, and an interval that long would not be
+ * found (CW-1589). Nothing is added when the athlete just went on for longer.
+ */
+function addWayHome(
+  steps: NormalizedPlannedDetectionStep[],
+  times: number[],
+  values: number[]
+): NormalizedPlannedDetectionStep[] {
+  const last = steps[steps.length - 1]
+  const easySteps = steps.filter(({ type }) => type !== 'WORK')
+  if (last?.type !== 'WORK' || easySteps.length === 0) return steps
+
+  const lastTime = times[times.length - 1]!
+  const planned = steps.reduce((sum, step) => sum + step.durationSeconds, 0)
+  const extra = lastTime - times[0]! - planned
+  if (extra < WAY_HOME_MIN_SEC) return steps
+
+  const meanOf = (part: number[]) =>
+    part.reduce((sum, value) => sum + (value || 0), 0) / Math.max(1, part.length)
+  const samples = Math.round((last.durationSeconds * times.length) / (lastTime - times[0]!))
+  const effort = meanOf([...values].sort((a, b) => (b || 0) - (a || 0)).slice(0, samples))
+  const meanBetween = (from: number, to: number) =>
+    meanOf(values.filter((_, i) => times[i]! > lastTime - from && times[i]! <= lastTime - to))
+  // The interval can have ended later than planned. With longer rests the extra time lies between
+  // the intervals and the recording ends with one, so its last part is looked at in quarters
+  const quarter = WAY_HOME_MIN_SEC / 4
+  const isEasyEnd = [
+    meanBetween(extra / 2, 0),
+    ...[0, 1, 2, 3].map((index) => meanBetween((index + 1) * quarter, index * quarter))
+  ].every((mean) => mean < effort * WAY_HOME_MAX_EFFORT_SHARE)
+  if (!isEasyEnd) return steps
+
+  const easiest = easySteps.reduce((a, b) =>
+    (b.metricTarget ?? Infinity) < (a.metricTarget ?? Infinity) ? b : a
+  )
+  // Not a step of the plan, so without an id
+  return [
+    ...steps,
+    {
+      ...easiest,
+      id: '',
+      name: undefined,
+      type: 'COOLDOWN',
+      durationSeconds: extra,
+      cadence: null,
+      ramp: true
+    }
+  ]
+}
+
 function detectIntervalsFromPlannedSteps(
   times: number[],
   values: number[],
@@ -2441,17 +2498,15 @@ function detectIntervalsFromPlannedSteps(
   plannedSteps?: PlannedStep[],
   smoothedValues?: number[],
   cadenceValues?: number[],
-  hrRefs?: HrZoneRefs
+  hrRefs?: HrZoneRefs,
+  canHaveWayHome = true
 ): Interval[] {
-  const flattened = flattenPlannedStepsForDetection(plannedSteps, metricType)
-  if (flattened.length < 2) return []
+  const planned = flattenPlannedStepsForDetection(plannedSteps, metricType)
+  if (planned.length < 2) return []
 
   const firstTime = times[0]
   const lastTime = times[times.length - 1]
   if (firstTime === undefined || lastTime === undefined || lastTime <= firstTime) return []
-
-  const plannedDuration = flattened.reduce((sum, step) => sum + step.durationSeconds, 0)
-  if (plannedDuration <= 0) return []
 
   const recorded = toRecordedClock(times)
   const pauses: RecordingPause[] = []
@@ -2465,6 +2520,8 @@ function detectIntervalsFromPlannedSteps(
   const smoothed = smoothedValues || smoothData(values, 10)
   // Heart rate follows an effort with a delay, which would move every step
   const canPlaceSteps = metricType !== 'heartrate'
+  const flattened =
+    canPlaceSteps && canHaveWayHome ? addWayHome(planned, recorded, smoothed) : planned
   const shortestWork = Math.min(
     ...flattened.filter(isShortEffortStep).map(({ durationSeconds }) => durationSeconds)
   )
@@ -2535,6 +2592,27 @@ function detectIntervalsFromPlannedSteps(
     segments = endLastEffortWhereItStopped(context, absent.reduce(removeSegment, segments))
   } else {
     segments = locatePlannedSegments(context, planEndTimes)
+  }
+
+  if (flattened !== planned) {
+    const lastEffort = segments.find(({ step }) => step === planned[planned.length - 1])
+    const wayHome = segments[segments.length - 1]!
+    const meanOf = ({ start, end }: PlannedSegment) =>
+      computeSegmentAverage(values, start, end) ?? 0
+    // A steady ride over hills or with a tired end that went on for longer has no way home
+    if (!lastEffort || meanOf(wayHome) >= meanOf(lastEffort) * WAY_HOME_MAX_EFFORT_SHARE) {
+      return detectIntervalsFromPlannedSteps(
+        times,
+        values,
+        metricType,
+        threshold,
+        plannedSteps,
+        smoothedValues,
+        cadenceValues,
+        hrRefs,
+        false
+      )
+    }
   }
 
   return segments

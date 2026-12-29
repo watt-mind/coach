@@ -1,33 +1,34 @@
-import { refuseWrite } from './ai-tools/write-refusal'
 import type { PlannedWorkout } from '@prisma/client'
+
+import { refuseWrite } from './ai-tools/write-refusal'
+import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { getUserLocalDate } from './date'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime } from './default-start-time'
-import { pickStartTimeForDay } from './start-time-slots'
-import {
-  syncPlannedWorkoutToIntervals,
-  autoUploadPlannedWorkoutToIntervalsIfEnabled
-} from './intervals-sync'
+import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
 import { isIntervalsEventId } from './intervals'
+import {
+  autoUploadPlannedWorkoutToIntervalsIfEnabled,
+  syncPlannedWorkoutToIntervals
+} from './intervals-sync'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import {
   buildStructureClearFields,
   buildStructurePublishFields,
   publishedVersionWhere
 } from './planned-workout-structure-sync'
-import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
+import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import {
-  OPEN_PLANNED_WORKOUT_WHERE,
   buildAcceptedWorkoutFields,
+  OPEN_PLANNED_WORKOUT_WHERE,
   TARGET_WORKOUT_CHANGED_MESSAGE,
-  validateRecommendationAcceptanceTarget
+  validateAdviceSchedule
 } from './recommendation-guardrails'
 import { plannedSession, type RecommendationAcceptance } from './recommendation-inputs'
-import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
-import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
-import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
-import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
-import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { recommendationRepository } from './repositories/recommendationRepository'
+import { pickStartTimeForDay } from './start-time-slots'
+import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 function refuseRecommendation(result: { error: string; code?: 'not_found' | 'conflict' }) {
@@ -145,22 +146,15 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         }
       })
 
-      const canCreateWorkoutFromUntargetedRecommendation =
-        !recommendation.plannedWorkoutId && !targetSnapshot?.id && activeWorkoutCountForDate === 0
-
-      if (!canCreateWorkoutFromUntargetedRecommendation) {
-        const validation = validateRecommendationAcceptanceTarget({
-          recommendationDate: recommendation.date,
-          currentWorkout: targetWorkout,
-          targetSnapshot,
-          activeWorkoutCountForDate,
-          plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
-        })
-
-        if (!validation.ok) {
-          throw new RecommendationChangedError(validation.message)
-        }
-      }
+      const validation = validateAdviceSchedule({
+        plannedWorkoutId: recommendation.plannedWorkoutId,
+        recommendationDate: recommendation.date,
+        currentWorkout: targetWorkout,
+        targetSnapshot,
+        activeWorkoutCountForDate,
+        plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
+      })
+      if (!validation.ok) throw new RecommendationChangedError(validation.message)
 
       const claimed = await tx.activityRecommendation.updateMany({
         where: {

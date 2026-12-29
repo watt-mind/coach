@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import ConnectedApps from '../../../../../app/components/settings/ConnectedApps.vue'
 
 vi.mock('@tolgee/vue', async (importOriginal) => {
-  const t = (key: string) => key
+  const { default: settings } = await import('../../../../../app/i18n/en/settings.json')
+  const t = (key: string) => (key === 'apps_card_wahoo_desc' ? settings.apps_card_wahoo_desc : key)
   return {
     ...(await importOriginal<Record<string, unknown>>()),
     useTranslate: () => ({ t: Object.assign(t, { value: t }) })
@@ -251,6 +252,16 @@ describe('ConnectedApps after a failed sync', () => {
     syncAgain.onSelect()
     expect(wrapper.emitted('sync')).toEqual([['hevy']])
   })
+})
+
+it('describes Wahoo activity imports without promising planned workout sync', async () => {
+  const wrapper = await mountSuspended(ConnectedApps, {
+    props: { ...BASE_PROPS, wahooConnected: true, wahooIngestWorkouts: true },
+    global: { stubs: STUBS }
+  })
+
+  expect(wrapper.text()).toMatch(/activities/i)
+  expect(wrapper.text()).not.toMatch(/planned workouts/i)
 })
 
 describe('ConnectedApps and Fitbit, which Google turned off (CW-1448)', () => {

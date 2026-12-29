@@ -223,6 +223,14 @@ type AcceptanceValidationInput = {
   plannedWorkoutCandidateCount?: number
 }
 
+export function validateAdviceSchedule(
+  input: AcceptanceValidationInput & { plannedWorkoutId?: string | null }
+) {
+  if (!input.plannedWorkoutId && !input.targetSnapshot?.id && input.activeWorkoutCountForDate === 0)
+    return { ok: true as const }
+  return validateRecommendationAcceptanceTarget(input)
+}
+
 export function validateRecommendationAcceptanceTarget({
   currentWorkout,
   targetSnapshot,

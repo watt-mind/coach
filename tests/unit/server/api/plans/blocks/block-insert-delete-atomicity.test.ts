@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { prisma } from '../../../../../../server/utils/db'
 import {
   markMovedPlannedWorkouts,
@@ -22,7 +23,7 @@ const { state, tx, globalClient } = vi.hoisted(() => {
         status: 'ACTIVE',
         blocks: [
           {
-            id: 'block-b',
+            id: '655760e4-10e2-48b2-b09e-511812132084',
             order: 1,
             durationWeeks: 1,
             startDate: new Date('2027-01-04'),
@@ -90,12 +91,19 @@ vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   })
 }))
 
-const insert = async () => {
+const insert = async (id?: string) => {
   const { default: handler } =
     await import('../../../../../../server/api/plans/[id]/blocks/index.post')
   return (handler as any)({
     params: { id: 'plan-a' },
-    body: { name: 'New', type: 'BASE', primaryFocus: 'AEROBIC', durationWeeks: 1, order: 1 }
+    body: {
+      creationId: id,
+      name: 'New',
+      type: 'BASE',
+      primaryFocus: 'AEROBIC',
+      durationWeeks: 1,
+      order: 1
+    }
   })
 }
 
@@ -126,6 +134,12 @@ beforeEach(() => {
     order: 1,
     weeks: [{ id: 'week-1' }]
   } as any)
+})
+
+it('returns a retried block without shifting the calendar twice', async () => {
+  const id = '655760e4-10e2-48b2-b09e-511812132084'
+  expect(await insert(id)).toMatchObject({ id })
+  expect(state.writes).toEqual([])
 })
 
 describe.each([
