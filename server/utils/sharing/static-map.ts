@@ -1,4 +1,4 @@
-import { sampleCadenceSeconds } from '../../../shared/sample-clock'
+import { gpsSampleSpacing } from '../gps-sample-spacing'
 
 type CoordinateInput = [number, number] | { lat: number; lng: number } | null | undefined
 
@@ -47,11 +47,7 @@ export function normalizeLatLngSegments(coordinates: CoordinateInput[]): MapPoin
     if (point) indices.push(index)
   })
 
-  // Some devices record positions less often than the other sensors.
-  const step = sampleCadenceSeconds(indices)
-  const repeated =
-    step > 1 && indices.filter((index, i) => index - indices[i - 1]! === step).length >= 2
-  const spacing = repeated ? step : 1
+  const spacing = gpsSampleSpacing(indices)
   let currentSegment: MapPoint[] = []
   let previous = -1
   for (const index of indices) {

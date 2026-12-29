@@ -1,4 +1,5 @@
 import { estimatePauseGapSeconds } from '../../shared/sample-clock'
+import { gpsSampleSpacing } from './gps-sample-spacing'
 
 /**
  * Utility for exporting workout data to GPX format
@@ -46,45 +47,31 @@ export function generateGPX(
     <trkseg>`
 
   // Track Points
-  const pauseThreshold = estimatePauseGapSeconds(timeStream ?? [])
+  const positions: number[] = []
+  latlngs.forEach((point, index) => {
+    if (point && Number.isFinite(point[0]) && Number.isFinite(point[1])) positions.push(index)
+  })
+  const samples = positions.map((index) => gpsSampleIndices?.[index] ?? index)
+  const spacing = gpsSampleSpacing(samples)
+  const pauseThreshold = estimatePauseGapSeconds(
+    spacing > 1 ? samples.map((sample) => timeStream?.[sample] ?? Number.NaN) : (timeStream ?? [])
+  )
   let previousTime: number | undefined
-  let missing = 0
-  let segmentHasPoints = false
-  for (let i = 0; i < latlngs.length; i++) {
-    const point = latlngs[i]
-    if (!point || point.length < 2) {
-      missing++
-      continue
-    }
-
-    const lat = point[0]
-    const lon = point[1]
-    if (
-      typeof lat !== 'number' ||
-      !Number.isFinite(lat) ||
-      typeof lon !== 'number' ||
-      !Number.isFinite(lon)
-    ) {
-      missing++
-      continue
-    }
-
-    const sample = gpsSampleIndices?.[i] ?? i
+  for (const [i, index] of positions.entries()) {
+    const [lat, lon] = latlngs[index]!
+    const sample = samples[i]!
     const elapsedSec = timeStream?.[sample]
     const hasTime = typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
     const paused =
       hasTime && previousTime !== undefined && elapsedSec - previousTime > pauseThreshold
     previousTime = hasTime ? elapsedSec : undefined
 
-    // A new segment, so that no reader draws a line across the gap. A single lost point is none:
-    // recordings with a position in every other sample would fall apart into single points.
-    if ((missing > 1 || paused) && segmentHasPoints) {
+    // Allow a single lost fix on a dense track.
+    if (i > 0 && (sample - samples[i - 1]! > Math.max(2, spacing) || paused)) {
       gpx += `
     </trkseg>
     <trkseg>`
     }
-    missing = 0
-    segmentHasPoints = true
 
     const ele = altitudes?.[sample]
     const hasEle = typeof ele === 'number' && Number.isFinite(ele)

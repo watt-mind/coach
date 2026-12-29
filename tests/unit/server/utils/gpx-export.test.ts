@@ -91,4 +91,15 @@ describe('generateGPX', () => {
     )
     expect(gpx.match(/<trkseg>/g)).toHaveLength(1)
   })
+
+  it('keeps five-second GPS fixes connected on a one-second clock except through a tunnel', () => {
+    const time = Array.from({ length: 31 }, (_, i) => i)
+    const points = time.map((i): [number, number] | null =>
+      i % 5 === 0 && i !== 15 ? [47.5 + i * 0.0001, 19] : null
+    )
+    const gpx = generateGPX('Ride', start, points, time)
+    const segments = gpx.split('<trkseg>').slice(1)
+    expect(segments.map((segment) => segment.match(/<trkpt /g)?.length)).toEqual([3, 3])
+    expect(segments[1]).toContain('<time>2026-07-01T08:00:20.000Z</time>')
+  })
 })
