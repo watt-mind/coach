@@ -152,6 +152,17 @@ it('goes back to the last page when the filtered days become fewer', async () =>
   expect(page.paginatedNutrition).toHaveLength(20)
 })
 
+it('keeps days that hit the quota under their displayed Not started status', async () => {
+  mocks.days = [
+    { id: 'quota', date: '2026-05-01', aiAnalysisStatus: 'QUOTA_EXCEEDED' },
+    { id: 'done', date: '2026-05-02', aiAnalysisStatus: 'COMPLETED' }
+  ]
+  const page = await mount()
+  expect(page.getAnalysisStatusLabel('QUOTA_EXCEEDED')).toBe('analysis_not_started_label')
+  page.filterAnalysis = 'NOT_STARTED'
+  expect(page.filteredNutrition.map((day: any) => day.id)).toEqual(['quota'])
+})
+
 it('analyzes only the filtered days', async () => {
   mocks.analyzeAll = { triggered: 0 }
   mocks.days = [
