@@ -61,6 +61,9 @@ describe.each([
     expect(scrub(`/api/share/${token}`)).toBe('/api/share/[Filtered]')
     expect(scrub(`/training-plans/access/${token}`)).toBe('/training-plans/access/[Filtered]')
     expect(scrub('/join/AB12CD?email=a@b.test')).toBe('/join/[Filtered]?email=[Filtered]')
+    expect(scrub('https://a.test/api/webhooks/garmin/0a1b2c3d')).toBe(
+      'https://a.test/api/webhooks/garmin/[Filtered]'
+    )
     expect(scrub('/api/share/workouts/:token')).toBe('/api/share/workouts/:token')
     expect(scrub('/coach/anna/join')).toBe('/coach/anna/join')
   })
