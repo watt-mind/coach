@@ -129,3 +129,18 @@ it('sends one mark-all request for repeated presses while the first is pending',
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(store.unreadCount).toBe(0)
 })
+
+it('returns to the last available page when workout notices disappear', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ notifications: [item('old')], total: 21, unreadCount: 1 })
+    .mockResolvedValueOnce({ notifications: [], total: 20, unreadCount: 1 })
+    .mockResolvedValueOnce({ notifications: [item('current')], total: 20, unreadCount: 1 })
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(2, 20)
+  await store.reload()
+
+  expect(store.page).toBe(1)
+  expect(store.notifications.map((n) => n.id)).toEqual(['current'])
+})

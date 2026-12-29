@@ -49,6 +49,11 @@ export const useNotificationStore = defineStore('notifications', () => {
         query: { page: nextPage, limit }
       })
       if (version !== request) return
+      const lastPage = Math.max(1, Math.ceil(data.total / limit))
+      if (nextPage > lastPage) {
+        await fetchNotifications(lastPage, limit)
+        return
+      }
       notifications.value = data.notifications
       total.value = data.total
       unreadCount.value = data.unreadCount
