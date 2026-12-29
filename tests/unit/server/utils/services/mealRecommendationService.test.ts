@@ -661,6 +661,10 @@ describe('mealRecommendationService', () => {
       expect(savedContext().skippedCatalog).toBe(true)
       expect(generateStructuredAnalysis).toHaveBeenCalled()
 
+      // Where the catalog has nothing either, the answer of the model holds for any request
+      await request(20, { forceLlm: true })
+      expect(savedContext().skippedCatalog).toBe(false)
+
       await request(20)
       const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
       expect(prompt).toContain('Carbs for this window: 20g')

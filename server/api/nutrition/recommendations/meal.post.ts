@@ -112,7 +112,7 @@ export default defineEventHandler(async (event) => {
         scope: 'MEAL',
         windowType: body.windowType ?? null,
         // That nothing fits is an answer too, which the model would only give again. After a request
-        // for the model alone it says nothing about the catalog.
+        // for the model alone it is none where the catalog has something.
         OR: [
           { status: 'COMPLETED' },
           {

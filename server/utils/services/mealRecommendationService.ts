@@ -533,6 +533,9 @@ export const mealRecommendationService = {
         },
         athlete: athleteWeight(effectiveWeight.value)
       }
+      const catalogOptions = await this.selectFromCatalog(context, scope, window, targets)
+      // The model is asked about a window that was eaten already only when the athlete wants that.
+      const needsNoModel = catalogOptions.length >= 1 || isCovered
 
       await prisma.nutritionRecommendation.update({
         where: { id: recommendation.id },
@@ -540,7 +543,8 @@ export const mealRecommendationService = {
           contextJson: {
             ...context,
             targetWindow: describeTargetWindow(found),
-            skippedCatalog: forceLlm,
+            // Without this, another request would ask the model the same again
+            skippedCatalog: Boolean(forceLlm) && needsNoModel,
             // Kept so a repeat request for the same window and targets can reuse this result
             // instead of paying for another model run.
             requestedTargets: {
@@ -553,27 +557,22 @@ export const mealRecommendationService = {
         }
       })
 
-      if (!forceLlm) {
-        const catalogOptions = await this.selectFromCatalog(context, scope, window, targets)
+      if (!forceLlm && needsNoModel) {
+        // Stored with the window, so that a later read says which sessions it was for
+        const result = buildRecommendationResult('catalog', catalogOptions, {
+          ...offeredWindow,
+          ...sizedFor
+        })
 
-        // The model is asked about a window that was eaten already only when the athlete wants that.
-        if (catalogOptions.length >= 1 || isCovered) {
-          // Stored with the window, so that a later read says which sessions it was for
-          const result = buildRecommendationResult('catalog', catalogOptions, {
-            ...offeredWindow,
-            ...sizedFor
-          })
+        await prisma.nutritionRecommendation.update({
+          where: { id: recommendation.id },
+          data: {
+            status: 'COMPLETED',
+            resultJson: result as any
+          }
+        })
 
-          await prisma.nutritionRecommendation.update({
-            where: { id: recommendation.id },
-            data: {
-              status: 'COMPLETED',
-              resultJson: result as any
-            }
-          })
-
-          return { recommendationId: recommendation.id, runId: runId || null, ...result }
-        }
+        return { recommendationId: recommendation.id, runId: runId || null, ...result }
       }
 
       const llmResult = await this.generateLlmRecommendation(
