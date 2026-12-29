@@ -754,6 +754,16 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     ])('leaves no duration and load to a rest day, from %s', async (_name, body) => {
       const cleared = { durationSec: 0, tss: 0, distanceMeters: null, workIntensity: null }
       expect(await edit(body, ride)).toMatchObject(cleared)
+      // The same request again after a lost answer
+      const rest = { ...ride, type: 'Rest', ...cleared }
+      expect(await edit(body, rest)).toMatchObject(cleared)
+    })
+
+    it('keeps the values of a rest day that has some of its own', async () => {
+      const rest = { ...ride, type: 'Rest', durationSec: 1200, tss: 5, distanceMeters: null }
+      const data = await edit({ type: 'Rest', title: 'Stretching', durationSec: 1200 }, rest)
+      expect(data.durationSec).toBe(1200)
+      expect(data.tss).not.toBe(0)
     })
 
     it('does not know the load of a session that replaces a rest day', async () => {
@@ -761,6 +771,21 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       expect((await edit({ type: 'Ride' }, rest)).tss).toBeNull()
       expect((await edit({ type: 'Ride', tss: 50 }, rest)).tss).toBe(50)
     })
+  })
+
+  it('drops the intensity and the generation settings of steps of another sport', async () => {
+    const stored = { workIntensity: 0.85, lastGenerationSettingsSnapshot: { thresholds: {} } }
+    const data = await edit({ type: 'Run', workIntensity: 0.85 }, stored)
+    expect(data).toMatchObject({
+      workIntensity: null,
+      lastGenerationSettingsSnapshot: Prisma.DbNull,
+      createdFromSettingsSnapshot: Prisma.DbNull
+    })
+    expect((await edit({ type: 'Run', workIntensity: 0.6 }, stored)).workIntensity).toBe(0.6)
+
+    const sameSport = await edit({ type: 'VirtualRide', workIntensity: 0.85 }, stored)
+    expect(sameSport.workIntensity).toBe(0.85)
+    expect(sameSport).not.toHaveProperty('lastGenerationSettingsSnapshot')
   })
 
   it('leaves no load to a rest day that had steps', async () => {

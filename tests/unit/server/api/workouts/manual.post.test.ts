@@ -343,6 +343,23 @@ describe('POST /api/workouts/manual', () => {
       )
     })
 
+    it('unlinks the activity that shows a merged entry', async () => {
+      vi.mocked(prisma.workout.findUnique)
+        .mockResolvedValueOnce({ ...saved, isDuplicate: true, plannedWorkoutId: null } as any)
+        .mockResolvedValue({ plannedWorkoutId: null } as any)
+      const request = { context: {}, body: { ...again, plannedWorkoutId: null } } as any
+
+      const result = await (await getHandler())(request)
+
+      expect(relinkCorrectedWorkout).toHaveBeenCalledWith(
+        'user-1',
+        'workout-1',
+        null,
+        expect.any(Function)
+      )
+      expect(result.workout.plannedWorkoutId).toBeNull()
+    })
+
     it('changes nothing without the word of the client', async () => {
       vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
       const request = { context: {}, body: { ...again, isCorrection: undefined } } as any

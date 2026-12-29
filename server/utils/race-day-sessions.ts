@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { eventDayCount, eventDays, type EventDates } from '../../shared/event-dates'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from './date'
-import { isRacing, MAX_STAGE_RACE_DAYS } from './event-schedule'
+import { isRacing, MAX_STAGE_RACE_DAYS, notEndedEventWhere } from './event-schedule'
 import { NOT_COMPLETED } from './plan-logic'
 import {
   loadRaceFilters,
@@ -20,7 +20,8 @@ const raceDaysOf = (event: RaceDates | null) =>
 
 /**
  * Deletes the open generated sessions on the days that became race days with a change of an event:
- * the generators plan nothing there either. What the athlete completed, skipped, added, edited or
+ * the generators plan nothing there either. A day that already had another race is no new one, so
+ * training that was put there since stays. What the athlete completed, skipped, added, edited or
  * is having adjusted stays, and so does everything on a day with a completed or skipped session.
  * Call it with the user locked, in the transaction of the change, and after the commit pass the
  * `dates` to `refreshStoredFuelingPlans` and `queuedRemovals` to `processQueuedRemovals`.
@@ -29,14 +30,27 @@ export async function clearNewRaceDays(
   tx: Prisma.TransactionClient,
   userId: string,
   before: RaceDates | null,
-  after: RaceDates
+  after: RaceDates & { id: string }
 ): Promise<{ dates: Date[]; queuedRemovals: number }> {
   const nothing = { dates: [], queuedRemovals: 0 }
   const earlier = new Set(raceDaysOf(before))
   const newDays = raceDaysOf(after).filter((day) => !earlier.has(day))
   if (newDays.length === 0) return nothing
   const today = formatDateUTC(getUserLocalDate(await getUserTimezone(userId)))
-  const days = newDays.filter((day) => day >= today).map((day) => new Date(day))
+  const upcoming = newDays.filter((day) => day >= today)
+  if (upcoming.length === 0) return nothing
+  const otherRaces = await tx.event.findMany({
+    where: {
+      userId,
+      id: { not: after.id },
+      ...notEndedEventWhere(new Date(upcoming[0]!)),
+      // Some events are stored at noon of their day.
+      date: { lt: new Date(new Date(upcoming.at(-1)!).getTime() + 24 * 60 * 60 * 1000) }
+    },
+    select: { date: true, endDate: true, priority: true }
+  })
+  const covered = new Set(otherRaces.flatMap(raceDaysOf))
+  const days = upcoming.filter((day) => !covered.has(day)).map((day) => new Date(day))
   if (days.length === 0) return nothing
 
   const settled = await tx.plannedWorkout.findMany({

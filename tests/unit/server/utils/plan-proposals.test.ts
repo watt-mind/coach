@@ -49,6 +49,8 @@ it('does not shorten a run already recorded when the rest of the week still need
   const changes = [0, 2].map((offset) => ({
     action: 'SHORTEN',
     workoutId: String(offset),
+    title: 'Tempo',
+    type: 'Run',
     date: day(offset).toISOString().slice(0, 10),
     fromSec: 3600,
     toSec: 2100,
@@ -92,7 +94,16 @@ it('can offer today before a holiday that starts tomorrow', async () => {
   db.planProposal.findFirst.mockResolvedValue({
     status: 'OPEN',
     kind: 'MISSED',
-    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
+    changes: [
+      {
+        action: 'MOVE',
+        workoutId: '-1',
+        title: 'Tempo',
+        type: 'Run',
+        date: '2026-06-09',
+        to: '2026-06-10'
+      }
+    ]
   })
   expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({
     kind: 'MISSED',
@@ -117,6 +128,8 @@ it('keeps this morning’s ride out of the previous seven and 28 days of trainin
       {
         action: 'SHORTEN',
         workoutId: '2',
+        title: 'Tempo',
+        type: 'Run',
         date: '2026-06-12',
         fromSec: 3600,
         toSec: 2100,
@@ -138,7 +151,16 @@ it('withdraws a catch-up after an injury but keeps it after ordinary muscle sore
   db.planProposal.findFirst.mockResolvedValue({
     status: 'OPEN',
     kind: 'MISSED',
-    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
+    changes: [
+      {
+        action: 'MOVE',
+        workoutId: '-1',
+        title: 'Tempo',
+        type: 'Run',
+        date: '2026-06-09',
+        to: '2026-06-10'
+      }
+    ]
   })
   const logged = { timestamp: day(-1), category: 'MUSCLE_PAIN', severity: 5 }
   db.athleteJourneyEvent.findMany.mockResolvedValue([{ ...logged, eventType: 'SYMPTOM' }])
@@ -151,7 +173,14 @@ it('offers a missed session anew when its start time has passed', async () => {
   vi.useFakeTimers().setSystemTime(day(0))
   db.plannedWorkout.findMany.mockResolvedValue([session(-1)])
   db.workout.findMany.mockResolvedValue([{ date: day(-5), tss: 40 }])
-  const move = { action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }
+  const move = {
+    action: 'MOVE',
+    workoutId: '-1',
+    title: 'Tempo',
+    type: 'Run',
+    date: '2026-06-09',
+    to: '2026-06-10'
+  }
   const offered = (id: string, changes: unknown[]) => ({
     id,
     userId: 'u',
@@ -178,7 +207,16 @@ it('still offers the evening run when only the easy morning run was recorded', a
   db.planProposal.findFirst.mockResolvedValue({
     status: 'OPEN',
     kind: 'MISSED',
-    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
+    changes: [
+      {
+        action: 'MOVE',
+        workoutId: '-1',
+        title: 'Tempo',
+        type: 'Run',
+        date: '2026-06-09',
+        to: '2026-06-10'
+      }
+    ]
   })
   recorded(1750, 24)
   expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({ kind: 'MISSED' })

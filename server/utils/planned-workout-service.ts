@@ -38,6 +38,7 @@ import { ENDED_WEEK_STATUS } from './plans/draft-preview'
 import {
   buildStructureClearFields,
   buildStructureEditFields,
+  NO_GENERATION_SETTINGS,
   getStructuredWorkoutStepDurationSec,
   hasOnlySteps,
   scaleStructureToDuration
@@ -1320,20 +1321,29 @@ async function updateStoredPlannedWorkout(
     hasNoDuration(existing) &&
     !hasNoDuration({ type: body.type || existing.type, category: existing.category })
 
-  const becomesRest = body.type === 'Rest' && existing.type !== 'Rest' && !body.structuredWorkout
+  // Also when it is an empty one already: a repeated request still sends the values of the session.
+  const becomesRest =
+    body.type === 'Rest' &&
+    !body.structuredWorkout &&
+    (existing.type !== 'Rest' ||
+      (!existing.durationSec &&
+        !existing.tss &&
+        !hasRenderableStructure(existing.structuredWorkout)))
   // Steps that stay or change bring their own values.
   const losesSportValues =
     Boolean(body.type) &&
     !body.structuredWorkout &&
     !hasRenderableStructure(existing.structuredWorkout) &&
     isMovedToOtherSport(existing.type, body.type)
+  const changesSport = Boolean(body.type) && isOtherSport(existing.type, body.type)
   // A form also sends the stored intensity back.
   const setsIntensity =
     body.workIntensity !== undefined &&
-    !(losesSportValues && body.workIntensity === existing.workIntensity)
+    !((losesSportValues || changesSport) && body.workIntensity === existing.workIntensity)
 
   const changes: Prisma.PlannedWorkoutUpdateInput = {
     ...(losesSportValues && { distanceMeters: null, workIntensity: null }),
+    ...((losesSportValues || changesSport) && NO_GENERATION_SETTINGS),
     ...structureEdit.fields,
     ...(adoptedEventId && { externalId: adoptedEventId }),
     ...(forcedDate && { date: forcedDate }),
@@ -1380,7 +1390,7 @@ async function updateStoredPlannedWorkout(
       source: 'MANUAL_EDIT' as const,
       structure: body.structuredWorkout,
       zoneProfileSnapshot:
-        (existing.structuredWorkout as any)?.zoneProfileSnapshot ||
+        (!changesSport && (existing.structuredWorkout as any)?.zoneProfileSnapshot) ||
         createZoneProfileSnapshot(structureSettings),
       syncStatus: importPlannedWorkouts ? 'PENDING' : existing.syncStatus,
       refs,

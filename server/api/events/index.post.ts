@@ -4,7 +4,8 @@ import { createEventForUser } from '../../utils/event-service'
 import {
   invalidStartTime,
   parseEventEndDate,
-  parseEventStartTime
+  parseEventStartTime,
+  readEventDay
 } from '../../utils/event-schedule'
 
 const eventSchema = z.object({
@@ -81,8 +82,11 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   const { id, ...input } = result.data
-  const date = new Date(input.date)
-  const endDate = parseEventEndDate(date, input.endDate)
+  const date = await readEventDay(userId, input.date)
+  const endDate = parseEventEndDate(
+    date,
+    input.endDate && (await readEventDay(userId, input.endDate))
+  )
   const startTime = input.startTime === undefined ? undefined : parseEventStartTime(input.startTime)
   if (startTime === null) throw invalidStartTime()
 
