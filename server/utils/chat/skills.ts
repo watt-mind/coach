@@ -209,7 +209,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   planning_write: {
     id: 'planning_write',
     description:
-      'Planning mutation workflows: create, move, adjust, publish, or delete planned workouts and training availability.',
+      'Planning mutation workflows: create, move, swap, skip, adjust, publish, or delete planned workouts and training availability.',
     toolNames: [
       'resolve_temporal_reference',
       'get_planned_workouts',
@@ -223,6 +223,8 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
       'create_planned_workout',
       'update_planned_workout',
       'reschedule_planned_workout',
+      'swap_planned_workouts',
+      'skip_planned_workout',
       'adjust_planned_workout',
       'generate_planned_workout_structure',
       'publish_planned_workout',
@@ -240,6 +242,9 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - For delete or update requests, perform discovery with planning tools first, then call the mutation tool once the target is clear.
 - If multiple plausible target workouts are found, ask a concise clarification question that names the candidates.
 - For schedule changes, prefer updating or rescheduling over delete-and-recreate unless the user explicitly wants replacement.
+- When one request changes the date or start time together with the duration, sport or title of a workout, make it one \`update_planned_workout\` call with all of it, never a move alone.
+- When two workouts trade places, call \`swap_planned_workouts\` once instead of moving each.
+- When the athlete skips or cannot do a session, call \`skip_planned_workout\`. Delete it only when they want it off the calendar.
 - When the user has already provided enough details for a plan change, call the planning mutation tool immediately.
 - If approval is required, the approval UI must come from the planning tool call itself.
 - If approval would be needed, emit the planning mutation tool call first so the system can create the approval request. Without the tool call, there is nothing for the user to approve.
@@ -260,6 +265,8 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
       'create_planned_workout',
       'update_planned_workout',
       'reschedule_planned_workout',
+      'swap_planned_workouts',
+      'skip_planned_workout',
       'adjust_planned_workout',
       'generate_planned_workout_structure',
       'publish_planned_workout',

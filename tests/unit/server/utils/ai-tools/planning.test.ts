@@ -2282,9 +2282,38 @@ describe('changes from the chat (CW-1411)', () => {
         expect(accepts(tools, seen)).toBe(true)
         expect(accepts(mcp, { current_date: '2027-01-06' })).toBe(true)
       }
+      expect(
+        tools.update_planned_workout.inputSchema.parse({
+          workout_id: 'pw-1',
+          date: '2027-01-08',
+          duration_minutes: 60,
+          current_date: '2027-01-06',
+          current_time_of_day: null
+        })
+      ).toMatchObject({ duration_minutes: 60, current_time_of_day: '' })
       const rename = { workout_id: 'pw-1', title: 'Easy ride' }
       expect(tools.update_planned_workout.inputSchema.safeParse(rename).success).toBe(true)
     })
+  })
+
+  it.each([
+    [
+      'reschedule_planned_workout',
+      {
+        new_date: '2027-01-08',
+        current_date: '2027-01-06',
+        current_time_of_day: '',
+        duration_minutes: 45
+      }
+    ],
+    ['adjust_planned_workout', { instructions: 'Easier', date: '2027-01-08' }]
+  ])('%s names the tool for what it cannot change', (name, args) => {
+    const { success, error } = (tools as any)[name].inputSchema.safeParse({
+      workout_id: 'pw-1',
+      ...args
+    })
+    expect(success).toBe(false)
+    expect(error.issues[0].message).toContain('update_planned_workout')
   })
 
   describe('moves that overlap with another one', () => {

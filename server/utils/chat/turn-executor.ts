@@ -47,11 +47,12 @@ import {
 } from './approval-pins'
 import { leftAfterRepair, type FailedChange } from './changed-target'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
-import { addDraftNotes, addMessageDates } from './history-notes'
+import { addDraftNotes, addMessageDates, readSentAt } from './history-notes'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import { getToolResultError } from './tool-execution'
+import { addMissingStartTime, describeInvalidInput } from './tool-input-repair'
 import type { UiLocale } from '../../../shared/ui-locale'
 import {
   answerText,
@@ -540,11 +541,23 @@ export function buildReadRepairSystemInstruction(systemInstruction: string) {
 
 /** Results of one step. A call that failed is a `tool-error`, which the SDK leaves out of `toolResults`. */
 function collectStepToolResults(content: readonly any[] = []) {
+  // The SDK gives the model the same reasons in the next step, but keeps the error with the call.
+  const errors = new Map(
+    content.flatMap((part) => (part.type === 'tool-call' ? [[part.toolCallId, part.error]] : []))
+  )
   return content.flatMap((part) => {
     if (part.type !== 'tool-result' && part.type !== 'tool-error') return []
     const { toolCallId, toolName, input } = part
+    const invalidInput =
+      part.type === 'tool-error' && describeInvalidInput(errors.get(part.toolCallId))
     const result =
-      part.type === 'tool-result' ? part.output : { success: false, error: TOOL_FAILED_MESSAGE }
+      part.type === 'tool-result'
+        ? part.output
+        : {
+            success: false,
+            error: TOOL_FAILED_MESSAGE,
+            ...(invalidInput && { invalid_input: invalidInput })
+          }
     return [{ toolCallId, toolName, args: input, result }]
   })
 }
@@ -1345,7 +1358,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         lineageId: turn.lineageId,
         roomId: turn.roomId,
         userId: turn.userId,
-        actorUserId
+        actorUserId,
+        // After an approval, the message that asked for the change
+        messageSentAt:
+          readSentAt(submittedMessages.findLast((message) => message?.role === 'user')) ??
+          turn.createdAt
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
@@ -2141,7 +2158,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           },
           repairToolCall: async ({ toolCall, error }) => {
             if (!NoSuchToolError.isInstance(error)) {
-              return null
+              const input = await addMissingStartTime(turn.userId, toolCall)
+              if (!input) return null
+              await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TOOL_CALL_REPAIRED, {
+                toolCallId: toolCall.toolCallId,
+                originalToolName: toolCall.toolName,
+                repairedToolName: toolCall.toolName,
+                strategy: 'no-start-time'
+              } as any)
+              return { ...toolCall, input }
             }
 
             const repair = findToolNameRepair(toolCall.toolName, availableToolNames)

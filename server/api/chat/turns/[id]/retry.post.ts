@@ -73,6 +73,7 @@ export default defineEventHandler(async (event) => {
         replyToId: originalMessage.replyToId,
         seen: { [userId]: new Date() },
         metadata: {
+          sentAt: originalMessage.createdAt.toISOString(),
           ...originalMetadata,
           retriedFromMessageId: originalMessage.id,
           turnStatus: CHAT_TURN_STATUS.QUEUED

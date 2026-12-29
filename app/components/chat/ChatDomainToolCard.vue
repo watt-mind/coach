@@ -49,6 +49,8 @@
     'get_planned_workouts',
     'search_planned_workouts',
     'get_current_plan',
+    'swap_planned_workouts',
+    'skip_planned_workout',
     'delete_planned_workout',
     'modify_training_plan_structure',
     'update_training_week'

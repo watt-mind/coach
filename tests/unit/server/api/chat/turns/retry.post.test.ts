@@ -37,6 +37,7 @@ vi.mock('../../../../../../server/utils/services/chatTurnService', () => ({
 
 const handler = (await import('../../../../../../server/api/chat/turns/[id]/retry.post'))
   .default as any
+const SENT_AT = new Date('2026-12-28T22:50:00Z')
 const event = { params: { id: 'turn-1' } }
 
 let executions: { lineageId: string; toolName: string; status: string }[]
@@ -54,7 +55,11 @@ describe('POST /api/chat/turns/:id/retry', () => {
       lineageId: 'lineage-1',
       userMessageId: 'message-1'
     })
-    db.chatMessage.findUnique.mockResolvedValue({ id: 'message-1', roomId: 'room-1' })
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'message-1',
+      roomId: 'room-1',
+      createdAt: SENT_AT
+    })
     db.chatMessage.create.mockResolvedValue({ id: 'message-2' })
     createTurn.mockResolvedValue({ id: 'turn-2' })
     db.chatTurnToolExecution.findMany.mockImplementation(async ({ where }: any) =>
@@ -99,12 +104,30 @@ describe('POST /api/chat/turns/:id/retry', () => {
     db.chatMessage.findUnique.mockResolvedValue({
       id: 'message-1',
       roomId: 'room-1',
-      content: 'I train on Thursdays'
+      content: 'I train on Thursdays',
+      createdAt: SENT_AT
     })
 
     await handler(event)
 
     expect(createTurn.mock.calls[0]![0].request.content).toBe('I train on Thursdays')
+  })
+
+  it.each([
+    [{}, SENT_AT.toISOString()],
+    // The retry of a retry
+    [{ sentAt: '2026-12-27T10:00:00.000Z' }, '2026-12-27T10:00:00.000Z']
+  ])('keeps when the question with %j was sent', async (metadata, sentAt) => {
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'message-1',
+      roomId: 'room-1',
+      metadata,
+      createdAt: SENT_AT
+    })
+
+    await handler(event)
+
+    expect(db.chatMessage.create.mock.calls[0]![0].data.metadata).toMatchObject({ sentAt })
   })
 
   it('returns the attempt that is already running, also while it saves a change (CW-1342)', async () => {

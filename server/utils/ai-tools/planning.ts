@@ -11,6 +11,7 @@ import { COMPLETION_FIELDS } from '../published-event-removal'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
+import { createError } from 'h3'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
@@ -65,7 +66,10 @@ import {
   hasRenderableStructure
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
-import { hasActiveStructureGenerationRun } from '../structure-generation-run'
+import {
+  findActiveStructureGenerationRun,
+  hasActiveStructureGenerationRun
+} from '../structure-generation-run'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import {
   buildStructureGenerationMessage,
@@ -75,6 +79,8 @@ import {
 } from '../planned-workout-structure-trigger'
 import {
   deletePlannedWorkoutForUser,
+  movePlannedWorkoutForUser,
+  skipPlannedWorkoutForUser,
   updatePlannedWorkoutForUser
 } from '../planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../planned-workout-intervals-publish'
@@ -139,6 +145,12 @@ const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'
 
 const structureGenerationInFlightError =
   'Structure generation or adjustment is already running for this workout. Wait for it to finish before editing structure directly.'
+
+/** The adjustment that a workout is waiting for. Another change of its steps would cancel it. */
+async function findRunningAdjustment(workoutId: string) {
+  const run = await findActiveStructureGenerationRun(workoutId)
+  return run?.mode === 'adjust' ? run : null
+}
 
 /** Refuses an edit made for older steps, with the current ones so that no other read is needed. */
 function buildStructureChangedResult(workout: {
@@ -223,6 +235,22 @@ export async function findWorkoutsToReschedule(
       matchesStartTime(candidate.startTime, args.current_time_of_day)
     )
   })
+}
+
+/** The start time as the chat model read it. Read tools give null for a workout without one. */
+const seenStartTimeSchema = z
+  .string()
+  .nullable()
+  .transform((time) => time ?? '')
+
+/** A check that throws when the workout is not the one that the athlete approved the action for. */
+function assertAsApproved(options: { context?: unknown } | undefined) {
+  const { refuseIfChanged } = (options?.context || {}) as Partial<ChatToolExecutionContext>
+  if (!refuseIfChanged) return undefined
+  return (workout: Record<string, unknown>) => {
+    const refusal = refuseIfChanged(workout)
+    if (refusal) throw createError({ statusCode: 409, message: refusal.error })
+  }
 }
 
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
@@ -934,7 +962,7 @@ const requiresSeenSchedule = <T extends z.ZodTypeAny>(
           (input.current_date && input.current_time_of_day !== undefined),
         {
           message:
-            'A new date or time_of_day needs current_date and current_time_of_day: the date and start time the workout has now, as you read them'
+            'A new date or time_of_day needs current_date and current_time_of_day: the date and start time the workout has now, as you read them. Pass "" as current_time_of_day when it has no start time. Call the tool again with all the changes.'
         }
       )) as unknown as T
 
@@ -1958,23 +1986,27 @@ export const planningTools = (
 
   update_planned_workout: tool({
     description:
-      'Update an existing planned workout (rename, reschedule, etc). If updating the date from a relative phrase, first call `resolve_temporal_reference` and use its `resolved_date`.',
+      'Update an existing planned workout. Date, start time, duration, sport, title, description and TSS can all change together in one call, so use this for combined changes such as "make it 60 minutes and move it to Friday". If updating the date from a relative phrase, first call `resolve_temporal_reference` and use its `resolved_date`.',
     inputSchema: requiresSeenSchedule(
       mcpContext,
       z
         .object({
           workout_id: z.string(),
-          date: z.string().optional(),
+          date: z
+            .string()
+            .optional()
+            .describe('New date (YYYY-MM-DD). Needs current_date and current_time_of_day.'),
           current_date: z
             .string()
             .optional()
             .describe(
               'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
             ),
-          current_time_of_day: z
-            .string()
+          current_time_of_day: seenStartTimeSchema
             .optional()
-            .describe('When moving, pass the start time exactly as read, or "" for no time.'),
+            .describe(
+              'Always pass it with a new date or time_of_day: the start time exactly as read, or "" when the workout has none'
+            ),
           time_of_day: startTimeSchema,
           title: z.string().optional(),
           description: z.string().optional(),
@@ -2049,6 +2081,17 @@ export const planningTools = (
         if ('error' in parsedDate) return parsedDate.error
         changes.date = parsedDate.date
       }
+      const changesSteps =
+        requestedRegenerate ||
+        (args.type !== undefined && args.type !== existing.type) ||
+        (args.duration_minutes !== undefined && args.duration_minutes * 60 !== existing.durationSec)
+      if (changesSteps && (await findRunningAdjustment(existing.id))) {
+        return refuseWrite({
+          success: false,
+          error:
+            'An adjustment of this workout is still running, and this change would cancel it. Nothing was saved. For another duration now, call adjust_planned_workout with duration_minutes: it keeps the running request. A new date alone can be saved now. For anything else, tell the athlete to ask again in a minute or two.'
+        })
+      }
       const changesSchedule = Boolean(args.date) || args.time_of_day !== undefined
       if (changesSchedule) {
         const refused = getMovedMeanwhileResult(existing, args)
@@ -2113,22 +2156,26 @@ export const planningTools = (
 
   reschedule_planned_workout: tool({
     description:
-      'Reschedule an existing planned workout to a new date/time. Prefer this over delete + create when moving sessions. If the user gives a relative target date like "next Monday" or "tomorrow", first call `resolve_temporal_reference` and use its `resolved_date` as `new_date`.',
-    inputSchema: z.object({
-      workout_id: z.string().optional().describe('Planned workout ID if known'),
-      current_date: requiredInChat(mcpContext, z.string()).describe(
-        'The date (YYYY-MM-DD) the workout is on now, as you read it. Finds the workout when workout_id is unknown, and stops the move when it was moved in the meantime.'
+      'Reschedule an existing planned workout to a new date/time, and change nothing else. When its duration, sport or anything else changes too, use update_planned_workout for all of it. To swap two workouts, use swap_planned_workouts. Prefer this over delete + create when moving sessions. If the user gives a relative target date like "next Monday" or "tomorrow", first call `resolve_temporal_reference` and use its `resolved_date` as `new_date`.',
+    inputSchema: z
+      .object({
+        workout_id: z.string().optional().describe('Planned workout ID if known'),
+        current_date: requiredInChat(mcpContext, z.string()).describe(
+          'The date (YYYY-MM-DD) the workout is on now, as you read it. Finds the workout when workout_id is unknown, and stops the move when it was moved in the meantime.'
+        ),
+        title_contains: z
+          .string()
+          .optional()
+          .describe('Optional title text used to disambiguate lookup'),
+        current_time_of_day: requiredInChat(mcpContext, seenStartTimeSchema).describe(
+          'Pass the start time exactly as read, or "" for no time. Also used for lookup without an ID.'
+        ),
+        new_date: z.string().describe('Target date YYYY-MM-DD'),
+        new_time_of_day: startTimeSchema
+      })
+      .strict(
+        'This tool changes only the date and start time. Nothing was saved. Call update_planned_workout once with date, time_of_day and all the other changes.'
       ),
-      title_contains: z
-        .string()
-        .optional()
-        .describe('Optional title text used to disambiguate lookup'),
-      current_time_of_day: requiredInChat(mcpContext, z.string()).describe(
-        'Pass the start time exactly as read, or "" for no time. Also used for lookup without an ID.'
-      ),
-      new_date: z.string().describe('Target date YYYY-MM-DD'),
-      new_time_of_day: startTimeSchema
-    }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
       const startTime =
@@ -2219,22 +2266,169 @@ export const planningTools = (
     }
   }),
 
+  swap_planned_workouts: tool({
+    description:
+      'Swap the days of two planned workouts in one step, so that either both move or neither does. Use this instead of two reschedule_planned_workout calls when the user wants two workouts to trade places. Each workout keeps its own start time, steps and duration.',
+    inputSchema: z
+      .object({
+        workout_id: z.string(),
+        current_date: z
+          .string()
+          .describe('The date (YYYY-MM-DD) this workout is on now, as you read it'),
+        current_time_of_day: seenStartTimeSchema.describe(
+          'Its start time exactly as read, or "" for no time'
+        ),
+        other_workout_id: z.string().describe('The workout to swap days with'),
+        other_current_date: z
+          .string()
+          .describe('The date (YYYY-MM-DD) the other workout is on now, as you read it'),
+        other_current_time_of_day: seenStartTimeSchema.describe(
+          'The start time of the other workout exactly as read, or "" for no time'
+        )
+      })
+      .strict(
+        'This tool only swaps the days of two workouts. Nothing was saved. Make other changes with update_planned_workout.'
+      ),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
+    execute: async (args) => {
+      const seen = [
+        {
+          id: args.workout_id,
+          current_date: args.current_date,
+          current_time_of_day: args.current_time_of_day
+        },
+        {
+          id: args.other_workout_id,
+          current_date: args.other_current_date,
+          current_time_of_day: args.other_current_time_of_day
+        }
+      ]
+      if (args.workout_id === args.other_workout_id) {
+        return refuseWrite({ success: false, error: 'Pass two different workouts to swap.' })
+      }
+      const select = {
+        id: true,
+        date: true,
+        startTime: true,
+        title: true,
+        type: true,
+        durationSec: true,
+        tss: true
+      } as const
+      const read = (id: string) => plannedWorkoutRepository.getById(id, userId, { select })
+      const before = await Promise.all(seen.map(({ id }) => read(id)))
+      const [first, second] = before
+      if (!first || !second) {
+        return refuseWrite({ success: false, error: 'Planned workout not found' })
+      }
+      const refused =
+        getMovedMeanwhileResult(first, seen[0]!) ?? getMovedMeanwhileResult(second, seen[1]!)
+      if (refused) return refused
+      if (first.date.getTime() === second.date.getTime()) {
+        return refuseWrite({
+          success: false,
+          error:
+            'Both workouts are on the same day, so there is nothing to swap. To change their start times, use update_planned_workout for each.'
+        })
+      }
+
+      try {
+        await movePlannedWorkoutForUser(
+          userId,
+          first.id,
+          formatDateUTC(second.date),
+          second.id,
+          formatDateUTC(first.date),
+          undefined,
+          (current, swapped) => {
+            for (const [now, was] of [
+              [current, first],
+              [swapped, second]
+            ] as const) {
+              if (!now) continue
+              if (now.date.getTime() !== was.date.getTime() || now.startTime !== was.startTime) {
+                throw createError({
+                  statusCode: 409,
+                  message: 'One of the workouts was rescheduled in the meantime.'
+                })
+              }
+            }
+          }
+        )
+      } catch (error: any) {
+        if (error?.statusCode !== 409 && error?.statusCode !== 404) throw error
+        return refuseWrite({ success: false, error: `${error.message} Nothing was changed.` })
+      }
+
+      const after = [
+        { ...first, date: second.date },
+        { ...second, date: first.date }
+      ]
+      let loadWarning: string | undefined
+      for (const [index, workout] of after.entries()) {
+        loadWarning ??= await sessionLoadWarning(userId, timezone, workout, before[index])
+      }
+      return {
+        success: true,
+        workouts: after.map((workout, index) => ({
+          workout_id: workout.id,
+          title: workout.title,
+          previous_date: formatDateUTC(before[index]!.date),
+          new_date: formatDateUTC(workout.date),
+          time_of_day: workout.startTime
+        })),
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
+        message: 'The two planned workouts swapped days.'
+      }
+    }
+  }),
+
+  skip_planned_workout: tool({
+    description:
+      'Mark a planned workout as skipped. It stays on the calendar with its steps, but no longer counts as planned training. Use this when the user will not do or did not do a session. Use delete_planned_workout only when they want it gone. Moving a skipped workout to another day plans it again.',
+    inputSchema: z.object({ workout_id: z.string() }),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
+    execute: async ({ workout_id }, options) => {
+      try {
+        const skipped = await skipPlannedWorkoutForUser(
+          userId,
+          workout_id,
+          assertAsApproved(options)
+        )
+        return {
+          success: true,
+          workout_id,
+          title: skipped.title,
+          date: formatDateUTC(skipped.date),
+          message: 'Planned workout marked as skipped. It stays on the calendar.'
+        }
+      } catch (error: any) {
+        if (error?.statusCode !== 409 && error?.statusCode !== 404) throw error
+        return refuseWrite({ success: false, error: error.message })
+      }
+    }
+  }),
+
   adjust_planned_workout: tool({
     description:
-      'Adjust a planned workout structure using AI instructions. Use this for qualitative or whole-workout rewrites that require coaching judgment, such as making the session easier/harder overall, adapting it to different equipment, changing the workout objective, or rebalancing multiple blocks together. Do NOT use this for simple deterministic edits that patch_planned_workout_structure can handle directly.',
-    inputSchema: z.object({
-      workout_id: z.string(),
-      instructions: z
-        .string()
-        .describe(
-          'High-level adjustment request requiring AI judgment (e.g. "make it easier overall", "adapt for HR only", "turn this into a tempo workout"). If the user specifies exact structural edits, prefer patch_planned_workout_structure instead.'
-        ),
-      duration_minutes: z.number().int().positive().max(1440).optional(),
-      intensity: z.enum(['recovery', 'easy', 'moderate', 'hard', 'very_hard']).optional(),
-      targeting_override: targetingOverrideSchema.describe(
-        'Optional per-workout targeting override for this adjustment only (does not change profile defaults).'
-      )
-    }),
+      'Adjust a planned workout structure using AI instructions. Use this for qualitative or whole-workout rewrites that require coaching judgment, such as making the session easier/harder overall, adapting it to different equipment, changing the workout objective, or rebalancing multiple blocks together. It can also set the duration, but not the date, start time, sport or title. Do NOT use this for simple deterministic edits that patch_planned_workout_structure can handle directly.',
+    inputSchema: z
+      .object({
+        workout_id: z.string(),
+        instructions: z
+          .string()
+          .describe(
+            'High-level adjustment request requiring AI judgment (e.g. "make it easier overall", "adapt for HR only", "turn this into a tempo workout"). If the user specifies exact structural edits, prefer patch_planned_workout_structure instead.'
+          ),
+        duration_minutes: z.number().int().positive().max(1440).optional(),
+        intensity: z.enum(['recovery', 'easy', 'moderate', 'hard', 'very_hard']).optional(),
+        targeting_override: targetingOverrideSchema.describe(
+          'Optional per-workout targeting override for this adjustment only (does not change profile defaults).'
+        )
+      })
+      .strict(
+        'This tool changes only the steps, duration and intensity. Nothing was saved. Use update_planned_workout for another date, start time, sport or title, and call this tool again without them if the steps need coaching judgment too.'
+      ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({
       workout_id,
@@ -2251,17 +2445,24 @@ export const planningTools = (
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
 
+      // The new adjustment replaces the one that still runs, so it takes over what that one was for.
+      const running = await findRunningAdjustment(workout_id)
+      const earlier = running?.requestSnapshot as Record<string, any> | null | undefined
+      const earlierFeedback = earlier?.adjustments?.feedback
+
       // Trigger adjustment task
       try {
         const queued = await enqueuePlannedWorkoutStructureAdjustment({
           userId,
           plannedWorkoutId: workout_id,
           adjustments: {
-            feedback: instructions,
-            durationMinutes: duration_minutes,
-            intensity
+            feedback: earlierFeedback
+              ? `${instructions}\n\nAn earlier request that is not done yet. Do it too, except where the request above says otherwise:\n${earlierFeedback}`
+              : instructions,
+            durationMinutes: duration_minutes ?? earlier?.adjustments?.durationMinutes,
+            intensity: intensity ?? earlier?.adjustments?.intensity
           },
-          targetingOverride: targeting_override || null,
+          targetingOverride: targeting_override || earlier?.targetingOverride || null,
           source: 'chat',
           quotaCheckedAtEnqueue: true
         })
@@ -2271,7 +2472,9 @@ export const planningTools = (
           workout_id,
           run_id: queued.runId,
           generation_run_id: queued.generationRunId,
-          message: 'Workout adjustment started.'
+          message: running
+            ? 'Workout adjustment started. It includes the earlier request that was still running.'
+            : 'Workout adjustment started.'
         }
       } catch (e) {
         if (isQuotaExceededError(e)) throw e
@@ -2296,6 +2499,13 @@ export const planningTools = (
         select: { id: true }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
+      if (await findRunningAdjustment(workout_id)) {
+        return refuseWrite({
+          success: false,
+          error:
+            'An adjustment of this workout is still running, and rebuilding the steps would cancel it. Nothing was changed. Tell the athlete to ask again in a minute or two.'
+        })
+      }
 
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
@@ -2351,10 +2561,11 @@ export const planningTools = (
       reason: z.string().optional()
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id }) => {
+    execute: async ({ workout_id }, options) => {
       try {
         const deleted = await deletePlannedWorkoutForUser(userId, workout_id, {
-          publishedOnly: true
+          publishedOnly: true,
+          assertCurrent: assertAsApproved(options)
         })
         return {
           success: true,
@@ -2378,13 +2589,14 @@ export const planningTools = (
       reason: z.string().optional()
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async (args) => {
+    execute: async (args, options) => {
       const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
       // Try deleting PlannedWorkout first when permitted
       if (canWritePlanned) {
         try {
           const deleted = await deletePlannedWorkoutForUser(userId, args.workout_id, {
-            publishedOnly: true
+            publishedOnly: true,
+            assertCurrent: assertAsApproved(options)
           })
           return {
             success: true,

@@ -99,6 +99,8 @@
       create_planned_workout: 'i-ph-plus-circle-bold',
       update_planned_workout: 'i-ph-note-pencil-bold',
       reschedule_planned_workout: 'i-ph-calendar-dots-bold',
+      swap_planned_workouts: 'i-ph-calendar-dots-bold',
+      skip_planned_workout: 'i-ph-calendar-dots-bold',
       delete_planned_workout: 'i-ph-trash-bold',
       get_training_availability: 'i-ph-clock-bold',
       update_training_availability: 'i-ph-calendar-blank-bold',

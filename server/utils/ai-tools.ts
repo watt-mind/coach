@@ -69,7 +69,7 @@ export const getToolsWithContext = (
     ...availabilityTools(userId, settings),
     ...memoryTools(userId, chatRoomId),
     ...timeTools(userId, timezone),
-    ...temporalTools(userId, timezone),
+    ...temporalTools(userId, timezone, executionContext?.messageSentAt),
     ...summaryTools(userId, timezone, mcpContext),
     ...integrationTools(userId)
   }
