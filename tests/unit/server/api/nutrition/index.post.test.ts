@@ -552,11 +552,11 @@ describe('POST /api/nutrition meal bucketing', () => {
     }
     const releasedItem = {
       ...oats,
-      id: '77e696c5-422e-5f80-89ea-d2b85df40a10',
+      id: '657c1926-f19b-5fe1-a76b-949f4a4065f1',
       source: 'oauth:app-1',
       absorptionType: 'BALANCED'
     }
-    const releasedUploads = ['5d2ee0b0-71ff-59a4-805d-27c443f75b08']
+    const releasedUploads = ['6c9deb96-996b-5ab9-8464-71b49d157366']
     const ownId = '33333333-3333-4333-8333-333333333333'
     let stored: any
 
@@ -599,6 +599,13 @@ describe('POST /api/nutrition meal bucketing', () => {
       stored.rawJson = null
       const { data } = await send({ items: [oats] })
       expect(data.breakfast).toHaveLength(1)
+    })
+
+    it('does not bring back food that was deleted before the retry', async () => {
+      stored = { ...stored, breakfast: [], calories: 0, protein: 0 }
+      const { data } = await send({ requestId: 'r1', items: [oats] })
+      expect(data.breakfast).toEqual([])
+      expect(data.calories).toBe(0)
     })
 
     it('keeps the old key for the retry window and drops it after', async () => {
