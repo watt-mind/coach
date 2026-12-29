@@ -1177,9 +1177,8 @@
       watch: [librarySource, searchQuery]
     }
   )) as any
-  const exercises = useLastLoaded<StrengthLibraryExercise[]>(
-    loadedExercises,
-    () => librarySource.value
+  const exercises = useLastLoaded<StrengthLibraryExercise[]>(loadedExercises, () =>
+    JSON.stringify([librarySource.value, searchQuery.value])
   )
   const loading = computed(() => status.value === 'pending')
 
