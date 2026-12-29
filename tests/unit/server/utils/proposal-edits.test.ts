@@ -113,6 +113,28 @@ it('restores a previously empty load on undo', async () => {
   })
 })
 
+it('does not undo a shortening after the sport was changed', async () => {
+  await answerPlanProposal('u', 'UTC', 'proposal', 'accept')
+  const { before, answeredAt } = db.planProposal.update.mock.calls.at(-1)![0].data
+  db.planProposal.findFirst.mockResolvedValue({
+    ...proposal,
+    status: 'ACCEPTED',
+    answeredAt,
+    before
+  })
+  const run = { ...original, type: 'Run', durationSec: 2100, tss: 35 }
+  db.plannedWorkout.findMany.mockResolvedValue([run])
+  db.plannedWorkout.findFirst.mockResolvedValue(run)
+  db.plannedWorkout.update.mockClear()
+  db.plannedWorkout.updateMany.mockClear()
+
+  await expect(answerPlanProposal('u', 'UTC', 'proposal', 'undo')).rejects.toMatchObject({
+    statusCode: 409
+  })
+  expect(db.plannedWorkout.update).not.toHaveBeenCalled()
+  expect(db.plannedWorkout.updateMany).not.toHaveBeenCalled()
+})
+
 it('returns a stale conflict when a concurrent change prevents undo', async () => {
   db.planProposal.findFirst.mockResolvedValue({
     ...proposal,

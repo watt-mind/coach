@@ -6,7 +6,12 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
-import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
+import {
+  copiedEnteredLoad,
+  enteredLoadMark,
+  findEditedSessionLoad,
+  markHandSetLoad
+} from '../../../utils/template-load'
 import { hasUnratedSteps } from '../../../utils/structured-workout-persistence'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { weekFocus } from '../../../../app/utils/week-focus'
@@ -188,6 +193,7 @@ export default defineEventHandler(async (event) => {
                 distanceMeters: workout.distanceMeters,
                 workIntensity: workout.workIntensity
               }
+          const enteredLoad = copiedEnteredLoad(workout)
           const workoutDate = new Date(workout.date)
           const jsDay = workoutDate.getUTCDay()
           const dayIndex = jsDay === 0 ? 6 : jsDay - 1
@@ -206,6 +212,7 @@ export default defineEventHandler(async (event) => {
               type: workout.type,
               category: workout.category,
               ...structureFields,
+              ...(enteredLoad !== undefined && { rawJson: enteredLoadMark(enteredLoad) }),
               fuelingStrategy: workout.fuelingStrategy,
               completionStatus: 'PENDING',
               managedBy: 'COACH_WATTS'

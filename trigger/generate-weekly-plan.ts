@@ -296,6 +296,8 @@ const INSTRUCTION_CHECK_TIMEOUT_MS = 60_000
 async function checkAthleteInstructions(params: {
   userId: string
   userInstructions?: string
+  /** Whether the words alone clearly ask for no training in the planned weeks. */
+  isRestWeekByWords: boolean
   calendar: string
   /** The dates that can get a new session. */
   openDates: string[]
@@ -324,7 +326,7 @@ async function checkAthleteInstructions(params: {
     asksForLongRun: false,
     wantsLess: Boolean(params.userInstructions?.trim()),
     // Without an answer only clear words count, because a week of rest removes what is planned.
-    asksForRest: asksForRestWeek(params.userInstructions),
+    asksForRest: params.isRestWeekByWords,
     requestedSports: namedPlanSports(params.userInstructions)
   }
   if (!params.userInstructions?.trim() || params.days.length === 0) return passed
@@ -376,9 +378,7 @@ ${days}`,
       ? result.violations.filter((v): v is string => typeof v === 'string' && !!v.trim())
       : []
     const asksForRest =
-      typeof result?.asksForRest === 'boolean'
-        ? result.asksForRest
-        : mentionsRest(params.userInstructions)
+      typeof result?.asksForRest === 'boolean' ? result.asksForRest : passed.asksForRest
     return {
       violations,
       hasClearViolation: violations.length > 0 && result?.hasClearViolation === true,
@@ -1574,10 +1574,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     )
     return adjustments.length
   }
+  // "Week 4 off" counts only for that week, numbered in its block or in the whole plan
+  const numbersOf = ({ block, weekNumber }: (typeof planWeeks)[number]) => [
+    weekNumber,
+    (block.plan.blocks ?? [])
+      .filter((other) => other.startDate < block.startDate)
+      .reduce((sum, other) => sum + other.durationWeeks, weekNumber)
+  ]
+  const isRestWeekByWords = planWeeks.length
+    ? planWeeks.every((week) => asksForRestWeek(athleteInstructions, numbersOf(week)))
+    : asksForRestWeek(athleteInstructions)
   const checkInstructions = (days: any[]) =>
     checkAthleteInstructions({
       userId,
       userInstructions: athleteInstructions,
+      isRestWeekByWords,
       calendar,
       openDates: freeDays,
       days: [

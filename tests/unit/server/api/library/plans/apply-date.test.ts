@@ -67,6 +67,17 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
     expect(prepare.mock.calls[0]![1].distanceMeters).toBe(9500)
   })
 
+  it('tells which load the athlete gave a session without steps', async () => {
+    const workouts = [
+      { dayIndex: 0, type: 'Ride', tss: 55, rawJson: { coachWattsEnteredLoad: 55 } }
+    ]
+    db.trainingPlan.findFirst.mockResolvedValue({
+      blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts }] }]
+    })
+    await apply('2026-01-05')
+    expect(prepare.mock.calls[0]![2]).toMatchObject({ enteredLoad: 55 })
+  })
+
   it('recalculates the coach’s estimated load but keeps a chosen one', async () => {
     const workout = {
       dayIndex: 0,

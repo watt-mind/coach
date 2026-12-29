@@ -796,6 +796,45 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['b'])
     })
 
+    const atSecond = (id: string, time: string) => ({
+      ...gel(id, '08:15'),
+      logged_at: `2026-07-21T08:15:${time}Z`
+    })
+
+    it.each([
+      ['a clock time', '08:15:45'],
+      ['a time without an offset', '2026-07-21T08:15:45'],
+      ['another zone', '2026-07-21T10:15:45+02:00']
+    ])('keeps the seconds of %s, also when sent again', async (_name, logged_at) => {
+      gels([atSecond('a', '05.000'), atSecond('b', '45.000')])
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['a'])
+
+      gels([atSecond('a', '05.000')])
+      await expect(removeGel({ name: 'Gel', calories: 100, logged_at })).rejects.toMatchObject({
+        statusCode: 404
+      })
+    })
+
+    it.each(['08:15', '2026-07-21T08:15:45Z'])(
+      'deletes none when "%s" fits two servings',
+      async (logged_at) => {
+        gels([atSecond('a', '45.200'), atSecond('b', '45.700'), gel('c', '16:00')])
+
+        await expect(removeGel({ name: 'Gel', calories: 100, logged_at })).rejects.toMatchObject({
+          statusCode: 404
+        })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      }
+    )
+
+    it('takes a written millisecond of zero as exact', async () => {
+      gels([atSecond('a', '45.400')])
+
+      await expect(
+        removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21T08:15:45.000Z' })
+      ).rejects.toMatchObject({ statusCode: 404 })
+    })
+
     it('takes the day of the entry alone as no time', async () => {
       gels([gel('a', '08:15'), gel('b', '09:00')])
 

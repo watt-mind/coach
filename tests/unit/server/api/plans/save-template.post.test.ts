@@ -61,6 +61,23 @@ describe('POST /api/plans/:id/save-template', () => {
     expect(createPlan).toHaveBeenCalledWith({ data: expect.objectContaining(details) })
   })
 
+  it('keeps a load that the athlete gave a session without steps', async () => {
+    const entered = workout('entered', { tss: 55, rawJson: { coachWattsEnteredLoad: 55 } })
+    const outdated = workout('other', { tss: 60, rawJson: { coachWattsEnteredLoad: 55 } })
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [{ weeks: [{ weekNumber: 1, workouts: [entered, outdated] }] }]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+
+    expect(create.mock.calls.map(([call]) => call.data.rawJson)).toEqual([
+      { coachWattsEnteredLoad: 55 },
+      undefined
+    ])
+  })
+
   it('marks a plain template workout as local even if its source was synced', async () => {
     const ride = workout('steady', { syncStatus: 'SYNCED', externalId: '123' })
     vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
