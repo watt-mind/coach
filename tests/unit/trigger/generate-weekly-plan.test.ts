@@ -2207,6 +2207,16 @@ describe('generateWeeklyPlan task', () => {
           expect(date.enum.every((d: string) => d.startsWith('2026-03-'))).toBe(true)
         })
 
+        it('lets it repeat a session of a day that is over, which adds nothing (CW-1643)', async () => {
+          vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
+          const { created, generate } = await run([
+            [day('2026-03-16', 60, 50), day('2026-03-19', 60, 50)]
+          ])
+          const { date } = (generate.mock.calls[0]![1] as any).properties.days.items.properties
+          expect(date.enum).toContain('2026-03-16')
+          expect(created.map((w: any) => w.date)).toEqual([new Date('2026-03-19')])
+        })
+
         it('does not lift the lowered target for a wish while the athlete is ill (CW-1635)', async () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],

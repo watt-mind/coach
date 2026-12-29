@@ -1114,7 +1114,7 @@ ${planWeeks.map(describePlanWeek).join('')}`
 
   // Any phase would ask for more than the athlete can take now.
   if (recoveryNeed) {
-    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Targets and limits are the most that is fine, not something to reach: less, or only rest, is a good answer. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A hard or long session that the athlete keeps in this time stays on the calendar, but never call it an order: say there that they should shorten it, make it easy or skip it. A race in this time is only for an athlete who is free of symptoms.`
+    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Targets and limits are the most that is fine, not something to reach: less, or only rest, is a good answer. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A hard or long session that the athlete keeps in this time stays on the calendar, but never call it an order. Where only rest days are right, say in weekSummary to skip it, otherwise to shorten it, make it easy or skip it. A race in this time is only for an athlete who is free of symptoms.`
   }
 
   const sportsPlan = trainingWeekId ? plannedWeek?.block.plan : activeWeeks[0]?.block?.plan
@@ -1148,9 +1148,10 @@ ${planWeeks.map(describePlanWeek).join('')}`
   let restWeeks: Array<{ startDate: Date; endDate: Date }> = []
   if (!plannedWeek) restWeeks = await findRestWeeks(prisma)
   else if (isRestWeek(plannedWeek)) restWeeks = [plannedWeek]
-  const plannedDays = Array.from({ length: effectiveDaysToPlan }, (_, day) =>
+  const calendarDays = Array.from({ length: effectiveDaysToPlan }, (_, day) =>
     formatDateUTC(new Date(calendarStart.getTime() + day * 86400000))
-  ).filter((date) => date >= firstPlannedDay)
+  )
+  const plannedDays = calendarDays.filter((date) => date >= firstPlannedDay)
   const restDays = plannedDays.filter((date) => isWithin(date, restWeeks))
   // Nothing new goes on the days of a race. A locked workout there stays in the plan.
   const anchoredDays = daysOf(anchoredSessions.filter((w) => !isDayShared(w)))
@@ -1514,7 +1515,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const planInstructionSports = namedPlanSports(planInstructions)
   const planSchema = planSchemaFor(
     [...new Set([...sports, ...(athleteInstructions ? PLAN_SPORTS : planInstructionSports)])],
-    plannedDays
+    // Days that are over too: the model repeats their sessions, and those are left out below.
+    calendarDays
   )
   // A run takes one unit of the allowance, so a corrective retry is not counted.
   const generatePlan = (promptText: string, counted = true) =>
