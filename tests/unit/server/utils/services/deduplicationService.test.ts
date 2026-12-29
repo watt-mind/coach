@@ -1561,6 +1561,26 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
 })
 
 describe('deduplicationService.mergeDuplicateGroup with a skipped plan', () => {
+  it('detaches a skipped plan when a repair treats the hidden winner as visible', async () => {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+    const group = buildGroup('best', 'copy')
+    Object.assign(group.workouts[0]!, {
+      isDuplicate: false,
+      storedDuplicateOf: 'old',
+      plannedWorkoutId: 'skipped',
+      manuallyEditedFields: ['plannedWorkoutId']
+    })
+    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'best' } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([{ id: 'skipped' }] as any)
+
+    await deduplicationService.mergeDuplicateGroup(group)
+
+    expect(workoutUpdate.mock.calls[0]![0].data).toMatchObject({
+      plannedWorkoutId: null,
+      manuallyEditedFields: []
+    })
+  })
+
   it.each(['best', 'copy'])(
     'leaves a skipped plan on the hidden %s out of the visible activity',
     async (hidden) => {

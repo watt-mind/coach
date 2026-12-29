@@ -2060,10 +2060,16 @@ export const deduplicationService = {
     const candidatePlanIds = [
       ...new Set<string>([bestWorkout.plannedWorkoutId, ...plansOfCopies].filter(Boolean))
     ]
+    // A repair hands over its workouts as if they were visible.
+    const hiddenWinner =
+      bestWorkout.plannedWorkoutId &&
+      !group.keepWinnerHidden &&
+      (await prisma.workout.findFirst({
+        where: { id: bestWorkout.id, isDuplicate: true },
+        select: { id: true }
+      }))
     const skippedPlans =
-      candidatePlanIds.length > 1 ||
-      plansOfHidden.length ||
-      (bestWorkout.isDuplicate && bestWorkout.plannedWorkoutId)
+      candidatePlanIds.length > 1 || plansOfHidden.length || hiddenWinner
         ? await prisma.plannedWorkout.findMany({
             where: { id: { in: candidatePlanIds }, completionStatus: 'SKIPPED' },
             select: { id: true }
@@ -2227,34 +2233,27 @@ export const deduplicationService = {
           plannedWorkoutToUpdateId = matchingPlanned.id
         }
       }
-    } else if (!group.keepWinnerHidden) {
+    } else if (hiddenWinner) {
       // A winner that becomes visible takes over the plan that a visible copy completes, or else
-      // completes its own, unless the athlete unlinked the activity. A repair hands over its
-      // workouts as if they were visible: ask the database.
-      const hiddenWinner = await prisma.workout.findFirst({
-        where: { id: bestWorkout.id, isDuplicate: true },
-        select: { id: true }
-      })
-      if (hiddenWinner) {
-        const planId = [
-          ...plansOfVisible,
-          ...(autoLinkDisabledAt ? [] : [bestWorkout.plannedWorkoutId, ...plansOfHidden])
-        ].find((id) => !isSkipped(id))
-        if (planId) {
-          if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
-          updates.autoLinkDisabledAt = null
-          plannedWorkoutToUpdateId = planId
-        } else if (autoLinkDisabledAt || isSkipped(bestWorkout.plannedWorkoutId)) {
-          updates.plannedWorkoutId = null
-          updates.autoLinkDisabledAt = autoLinkDisabledAt
-          Object.assign(
-            updates,
-            transferredPlanEdits(
-              updates.manuallyEditedFields ?? bestWorkout.manuallyEditedFields,
-              false
-            )
+      // completes its own, unless the athlete unlinked the activity.
+      const planId = [
+        ...plansOfVisible,
+        ...(autoLinkDisabledAt ? [] : [bestWorkout.plannedWorkoutId, ...plansOfHidden])
+      ].find((id) => !isSkipped(id))
+      if (planId) {
+        if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
+        updates.autoLinkDisabledAt = null
+        plannedWorkoutToUpdateId = planId
+      } else if (autoLinkDisabledAt || isSkipped(bestWorkout.plannedWorkoutId)) {
+        updates.plannedWorkoutId = null
+        updates.autoLinkDisabledAt = autoLinkDisabledAt
+        Object.assign(
+          updates,
+          transferredPlanEdits(
+            updates.manuallyEditedFields ?? bestWorkout.manuallyEditedFields,
+            false
           )
-        }
+        )
       }
     }
     if (
