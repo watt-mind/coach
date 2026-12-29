@@ -1,47 +1,10 @@
-import { defineEventHandler, getQuery, createError } from 'h3'
-import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { getServerSession } from '../../utils/session'
-import {
-  getEndOfDayUTC,
-  getUserTimezone,
-  getStartOfYearUTC,
-  getStartOfDaysAgoUTC
-} from '../../utils/date'
-import { parseTagQueryParam } from '../../utils/workout-tags'
+import { defineEventHandler } from 'h3'
+import { readBestEffortCurves, type CurvePoint } from '../../utils/analytics/best-effort-curve'
 import {
   getBestPowersByWorkout,
-  POWER_CURVE_DURATIONS as DURATIONS
+  POWER_CURVE_DURATIONS
 } from '../../utils/analytics/workout-best-powers'
 import { sportTypeFilter } from '../../../shared/sport-family'
-
-// Reviewed in CW-656 and kept the same for every duration.
-// 30 days: aerobic power falls measurably within 4 weeks without training
-//   (Mujika & Padilla 2000), so a near-best effort in that time is still current.
-// 90 days: well inside the ~6 months for which formal test values stay useful
-//   (Leo et al. 2022, power profiling review).
-const FRESHNESS_THRESHOLDS = {
-  fresh: 30,
-  aging: 90
-}
-// Repeated maximal tests differ by 0.9-2% (Hopkins et al. 2001), so two equal efforts can
-// be up to about 3% apart. A lower bar would also accept efforts that were not near-best.
-const VALIDATION_PCT = 0.97
-
-type FreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
-
-function getDaysSince(date: Date | null, now: Date): number | null {
-  if (!date) return null
-  const msInDay = 24 * 60 * 60 * 1000
-  // An entry without a time can be a few hours ahead, at noon of today.
-  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / msInDay))
-}
-
-function getFreshnessState(daysSince: number | null): FreshnessState {
-  if (daysSince === null) return 'unknown'
-  if (daysSince <= FRESHNESS_THRESHOLDS.fresh) return 'fresh'
-  if (daysSince <= FRESHNESS_THRESHOLDS.aging) return 'aging'
-  return 'stale'
-}
 
 defineRouteMeta({
   openAPI: {
@@ -104,150 +67,16 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  const session = await getServerSession(event)
-  const user = session?.user as any
-
-  if (!user?.id) {
-    throw createError({
-      statusCode: 401,
-      statusMessage: 'Unauthorized'
-    })
-  }
-
-  const userId = user.id
-  const query = getQuery(event)
-  const now = new Date()
-
-  let startDate: Date
-  if (query.days === '3650' || query.days === 'ALL') {
-    startDate = new Date(0)
-  } else if (query.days === 'YTD') {
-    startDate = getStartOfYearUTC(await getUserTimezone(userId))
-  } else {
-    startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), (Number(query.days) || 90) - 1)
-  }
-  const sport = query.sport === 'all' ? undefined : (query.sport as string)
-  const tags = parseTagQueryParam(query.tags)
-
-  const workoutSelect = { id: true, date: true }
-
-  // Single query over the whole history; current-period workouts are filtered from it in memory.
-  const allTimeWorkouts = await workoutRepository.getForUser(userId, {
-    // A workout entered without a time sits at noon of its day, also before noon.
-    endDate: getEndOfDayUTC(await getUserTimezone(userId), now),
-    tags,
-    includeDuplicates: false,
-    where: sportTypeFilter(sport),
-    select: workoutSelect
+  const { current, allTime, freshness } = await readBestEffortCurves(event, {
+    targets: POWER_CURVE_DURATIONS,
+    where: sportTypeFilter,
+    readValues: getBestPowersByWorkout
   })
-  const currentWorkouts = allTimeWorkouts.filter(
-    (workout: any) => new Date(workout.date) >= startDate
-  )
+  const inWatts = ({ target, value, ...point }: CurvePoint) => ({
+    duration: target,
+    watts: value,
+    ...point
+  })
 
-  const bestPowersByWorkoutId = await getBestPowersByWorkout(
-    userId,
-    allTimeWorkouts.map((workout: any) => workout.id)
-  )
-
-  const processWorkoutsToCurve = (
-    workouts: any[],
-    allTimeBestByDuration?: Map<number, number>,
-    fallbackLastValidatingByDuration?: Map<number, Date | null>
-  ) => {
-    const bestByDuration = new Map<number, { watts: number; date: Date | null }>()
-    const effortsByDuration = new Map<number, Array<{ watts: number; date: Date }>>()
-
-    DURATIONS.forEach((duration) => {
-      bestByDuration.set(duration, { watts: 0, date: null })
-      effortsByDuration.set(duration, [])
-    })
-
-    // Pass 1: collect every workout's best effort per duration, and the overall
-    // best for this workout set.
-    workouts.forEach((workout) => {
-      const bests = bestPowersByWorkoutId.get(workout.id)
-      if (!bests) return
-
-      const workoutDate = new Date(workout.date)
-
-      DURATIONS.forEach((duration, index) => {
-        const best = bests[index]!
-        if (best <= 0) return
-
-        const current = bestByDuration.get(duration)
-        if (current && best > current.watts) {
-          bestByDuration.set(duration, { watts: best, date: workoutDate })
-        }
-
-        effortsByDuration.get(duration)?.push({ watts: best, date: workoutDate })
-      })
-    })
-
-    // Pass 2: validate against a *settled* reference best. The all-time curve is
-    // built first, with no `allTimeBestByDuration`, so comparing each effort to a
-    // running/own value would let every workout validate itself (CW-380) and
-    // collapse `lastValidatingDate` to the date of the most recent ride with
-    // power. Falling back to this set's own final best keeps the all-time curve's
-    // freshness meaning "how long since a near-best effort", which is also what
-    // makes it a sound fallback for the current curve.
-    const lastValidatingByDuration = new Map<number, Date | null>()
-
-    DURATIONS.forEach((duration) => {
-      const referenceBest =
-        allTimeBestByDuration?.get(duration) || bestByDuration.get(duration)?.watts || 0
-
-      let lastValidating: Date | null = null
-
-      if (referenceBest > 0) {
-        const threshold = referenceBest * VALIDATION_PCT
-        for (const effort of effortsByDuration.get(duration) || []) {
-          if (effort.watts < threshold) continue
-          if (!lastValidating || effort.date > lastValidating) lastValidating = effort.date
-        }
-      }
-
-      lastValidatingByDuration.set(duration, lastValidating)
-    })
-
-    return DURATIONS.map((duration) => {
-      const best = bestByDuration.get(duration)
-      const lastValidatingDate =
-        lastValidatingByDuration.get(duration) ||
-        fallbackLastValidatingByDuration?.get(duration) ||
-        null
-      const daysSince = getDaysSince(lastValidatingDate, now)
-
-      return {
-        duration,
-        watts: best?.watts || 0,
-        bestDate: best?.date,
-        lastValidatingDate,
-        daysSince,
-        freshnessState: getFreshnessState(daysSince)
-      }
-    }).filter((point) => point.watts > 0)
-  }
-
-  const allTimeCurve = processWorkoutsToCurve(allTimeWorkouts)
-  const allTimeBestByDuration = new Map<number, number>(
-    allTimeCurve.map((point) => [point.duration, point.watts])
-  )
-  const allTimeLastValidatingByDuration = new Map<number, Date | null>(
-    allTimeCurve.map((point) => [point.duration, point.lastValidatingDate || null])
-  )
-
-  const currentCurve = processWorkoutsToCurve(
-    currentWorkouts,
-    allTimeBestByDuration,
-    allTimeLastValidatingByDuration
-  )
-
-  return {
-    current: currentCurve,
-    allTime: allTimeCurve,
-    freshness: {
-      thresholdsDays: FRESHNESS_THRESHOLDS,
-      validationPct: VALIDATION_PCT
-    }
-  }
+  return { current: current.map(inWatts), allTime: allTime.map(inWatts), freshness }
 })

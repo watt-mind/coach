@@ -118,6 +118,13 @@
           "
         />
 
+        <PerformancePaceCurveCard
+          v-if="showsPaceCurve"
+          :period="period"
+          :sport="sport"
+          :tags="tags"
+        />
+
         <PerformanceBestsSummary
           v-if="sectionSettings.records?.visible !== false && profileData?.personalBests?.length"
           :personal-bests="profileData.personalBests"
@@ -265,6 +272,8 @@
   import PerformanceSettingsModal from '~/components/performance/PerformanceSettingsModal.vue'
   import PerformancePmcCard from '~/components/performance/PerformancePmcCard.vue'
   import PerformanceVolume from '~/components/performance/PerformanceVolume.vue'
+  import { hasRunningPace } from '#shared/sport-family'
+  import PerformancePaceCurveCard from '~/components/performance/PerformancePaceCurveCard.vue'
   import PerformancePowerCurveCard from '~/components/performance/PerformancePowerCurveCard.vue'
   import PerformanceEfficiencyCard from '~/components/performance/PerformanceEfficiencyCard.vue'
   import PerformanceFtpEvolutionCard from '~/components/performance/PerformanceFtpEvolutionCard.vue'
@@ -338,6 +347,7 @@
     records: { visible: true },
     pmc: { visible: true },
     powerCurve: { visible: userStore.usesPower },
+    paceCurve: { visible: true },
     efficiency: { visible: true },
     ftp: { visible: userStore.usesPower },
     distribution: { visible: true },
@@ -438,6 +448,15 @@
     }
     return options
   })
+
+  // For athletes who run, and not for the choice of another sport
+  const showsPaceCurve = computed(
+    () =>
+      sectionSettings.value.paceCurve?.visible !== false &&
+      (sport.value === 'all'
+        ? Boolean(sportsData.value?.some((type: string) => hasRunningPace(type)))
+        : hasRunningPace(sport.value))
+  )
 
   const availableWorkoutTags = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
