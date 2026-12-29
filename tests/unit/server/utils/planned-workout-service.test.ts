@@ -769,6 +769,12 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       expect(data.tss).not.toBe(0)
     })
 
+    it('marks a load given to it, and drops the mark with the load', async () => {
+      expect((await edit({ tss: 42 }, ride)).rawJson).toEqual({ coachWattsEnteredLoad: 42 })
+      const marked = { ...ride, tss: 42, rawJson: { id: 5, coachWattsEnteredLoad: 42 } }
+      expect((await edit({ tss: null }, marked)).rawJson).toEqual({ id: 5 })
+    })
+
     it('does not know the load of a session that replaces a rest day', async () => {
       const rest = { ...ride, type: 'Rest', durationSec: 0, tss: 0 }
       expect((await edit({ type: 'Ride' }, rest)).tss).toBeNull()

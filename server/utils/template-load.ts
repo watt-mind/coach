@@ -40,6 +40,10 @@ export const enteredLoadMark = (load: number) => ({ coachWattsEnteredLoad: load 
 export const enteredLoadOf = (rawJson: unknown): number | undefined =>
   (rawJson as any)?.coachWattsEnteredLoad
 
+/** What a copy of a session needs, so that the load the athlete gave it stays theirs. */
+export const copiedEnteredLoad = (session: { tss?: number | null; rawJson?: unknown }) =>
+  session.tss != null && enteredLoadOf(session.rawJson) === session.tss ? session.tss : undefined
+
 type TemplateSession = {
   type: string
   durationSec?: number | null

@@ -285,6 +285,56 @@ export function mergeRecord(
 }
 
 /**
+ * What a correction of a merged entry changes on `visible`, the activity that shows it: the values
+ * that it still has from that entry. Where another merge lies on top, `copies` still say that the
+ * value was passed on, and it stays. Null when nothing changes.
+ */
+export function followCorrectedEntry(visible: Row, entry: Row, copies: Row[]) {
+  const record = { ...readRecord(visible) }
+  const data: Record<string, any> = {}
+  let fields = visible.manuallyEditedFields ?? []
+  const passedOn = copies.filter((copy) => copy.id !== entry.id).map(readRecord)
+
+  const { load } = record
+  if (load && !load.measured && load.from === entry.id && holdsLoad(visible, load)) {
+    if (!passedOn.some((other) => other.load?.from === entry.id)) {
+      if (!hasEditedTss(entry)) {
+        // The entry states no load any more: the activity counts with its own again
+        fields = [...fields.filter((field) => !LOAD_FIELDS.includes(field)), ...load.before.marks]
+        Object.assign(data, {
+          tss: load.before.tss,
+          trainingLoad: load.before.trainingLoad,
+          manuallyEditedFields: fields
+        })
+        record.load = undefined
+      } else if (entry.tss !== load.tss) {
+        const next = { tss: entry.tss!, trainingLoad: entry.trainingLoad ?? null }
+        Object.assign(data, next)
+        record.load = { ...load, ...next }
+      }
+    }
+  }
+
+  const entries = { ...record.entries }
+  for (const [key, moved] of Object.entries(entries)) {
+    const field = key as EntryField
+    const isLayered =
+      moved.via.some((id) => id !== entry.id) ||
+      passedOn.some((other) => other.entries?.[field]?.from === entry.id)
+    if (moved.from !== entry.id || isLayered || !holdsEntry(visible, field, moved)) continue
+    const value = digest(entryValue(entry, field))
+    if (value === moved.value) continue
+    Object.assign(data, { [field]: entry[field] ?? null })
+    if (field === 'rpe') data.sessionRpe = getSessionRpe(entry.rpe, visible.durationSec ?? 0)
+    if (field === 'notes') data.notesUpdatedAt = entry.notesUpdatedAt ?? null
+    entries[field] = { ...moved, value }
+  }
+
+  if (Object.keys(data).length === 0) return null
+  return { ...data, customMetrics: withRecord(visible, { ...record, entries }) }
+}
+
+/**
  * Before `deletedId` is deleted, the first of its copies that got a value from it becomes
  * where that came from. Else no later separation could tell whose it is.
  */

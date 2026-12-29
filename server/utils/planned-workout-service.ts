@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { Event, PlannedWorkout, Prisma } from '@prisma/client'
+import type { Event, PlannedWorkout, Prisma, SyncQueue } from '@prisma/client'
 import { createError } from 'h3'
 import { z } from 'zod'
 import { prisma } from './db'
@@ -8,11 +8,14 @@ import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './defaul
 import { cleanIntervalsDescription, isIntervalsEventId } from './intervals'
 import { keepGoalDeadlines } from './goal-deadlines'
 import {
+  NO_INTEGRATION_ERROR,
+  processSyncQueueItem,
   queueSyncOperation,
   removeReplacedPlannedWorkoutsFromIntervals,
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import {
+  eventAccount,
   findEventToAdopt,
   getPublishedEventId,
   isHeldBySkip,
@@ -251,7 +254,12 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
   )
 }
 
-type NewPlannedWorkoutOptions = { publish?: boolean; keepTss?: boolean }
+type NewPlannedWorkoutOptions = {
+  publish?: boolean
+  keepTss?: boolean
+  /** The load of the copied session, where an athlete gave it and there are no steps to mark. */
+  enteredLoad?: number
+}
 
 /**
  * Checks a new workout and returns the row to create, without writing anything. `publish` tells
@@ -324,7 +332,7 @@ export async function preparePlannedWorkoutForUser(
     ...(structureWrite ? structureWrite.data : {}),
     ...(isWithinWorkoutLimit('distanceMeters', distanceMeters) && { distanceMeters }),
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
-    rawJson: {}
+    rawJson: options.enteredLoad === undefined ? {} : enteredLoadMark(options.enteredLoad)
   } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
   // Picked together with the creation, around what is on the calendar then. Only the default time
   // moves: without one the session stays open, and a race does not go around the training.
@@ -1381,8 +1389,13 @@ async function updateStoredPlannedWorkout(
     const structure = changes.structuredWorkout ?? existing.structuredWorkout
     const marked = structureWithEnteredLoad(structure, body.tss)
     if (marked) changes.structuredWorkout = marked
-    if (typeof body.tss === 'number' && enteredLoadOf(existing.rawJson) !== undefined) {
+    // Without steps only `rawJson` can tell the first ones that this load was chosen
+    const isMarked = enteredLoadOf(existing.rawJson) !== undefined
+    if (typeof body.tss === 'number' && (isMarked || !hasRenderableStructure(structure))) {
       changes.rawJson = { ...(existing.rawJson as object), ...enteredLoadMark(body.tss) }
+    } else if (body.tss === null && isMarked) {
+      const { coachWattsEnteredLoad: _cleared, ...raw } = existing.rawJson as Record<string, any>
+      changes.rawJson = raw
     }
   }
   // Also when there were no steps to change: a generation can have saved some meanwhile.
@@ -1539,6 +1552,81 @@ async function updateStoredPlannedWorkout(
   }
 }
 
+type DeletableWorkout = PlannedWorkout & Parameters<typeof getPublishedEventId>[0]
+
+/** What a deletion does with the Intervals.icu event of a workout. */
+async function planEventRemoval(
+  client: Prisma.TransactionClient,
+  userId: string,
+  workout: DeletableWorkout,
+  includeImported: boolean
+) {
+  const eventId = getPublishedEventId(workout) ?? (includeImported ? workout.externalId : null)
+  // An imported event that stays there must not come back with the next import. One of a race does:
+  // the race is still planned here.
+  const isKeptEvent = !eventId && isIntervalsEventId(workout.externalId)
+  const isOfRace =
+    isKeptEvent &&
+    (await client.event.count({
+      where: { userId, source: 'intervals', externalId: workout.externalId }
+    })) > 0
+  return { eventId, isKeptEvent, isOfRace }
+}
+
+/**
+ * Deletes a workout only as long as it is the one that was to be deleted. The removal of its event
+ * is queued together with the delete and tried right after it, so that a refusal leaves both.
+ */
+async function deleteCheckedWorkout(
+  userId: string,
+  workoutId: string,
+  includeImported: boolean,
+  assertCurrent: AssertCurrent
+) {
+  const done: Partial<Awaited<ReturnType<typeof planEventRemoval>>> & { queued?: SyncQueue } = {}
+  const integration = await prisma.integration.findFirst({
+    where: { userId, provider: 'intervals' },
+    select: { id: true }
+  })
+  await plannedWorkoutRepository.delete(workoutId, userId, async (current, tx) => {
+    assertCurrent(current)
+    // Again, because a publication can have given it an event meanwhile.
+    const workout = await tx.plannedWorkout.findUniqueOrThrow({
+      where: { id: workoutId },
+      include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+    })
+    const { eventId, isKeptEvent, isOfRace } = Object.assign(
+      done,
+      await planEventRemoval(tx, userId, workout, includeImported)
+    )
+    if (isKeptEvent && !isOfRace) {
+      await tx.syncQueue.create({ data: hiddenWorkout(userId, workout) })
+    } else if (isIntervalsEventId(eventId)) {
+      done.queued = await tx.syncQueue.create({
+        data: {
+          userId,
+          entityType: 'planned_workout',
+          entityId: workoutId,
+          operation: 'DELETE',
+          payload: {
+            id: workoutId,
+            externalId: eventId,
+            ...(!integration && eventAccount(workout.rawJson))
+          },
+          status: 'PENDING',
+          ...(!integration && { error: NO_INTEGRATION_ERROR }),
+          attempts: 0
+        }
+      })
+    }
+  })
+  // The workout is gone by now, so a failure here only delays the removal.
+  const { queued, ...removal } = done
+  const isRemoved =
+    !queued || !integration || (await processSyncQueueItem(queued).catch(() => false))
+  return { ...removal, removalPending: !isRemoved }
+}
+
 export async function deletePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
@@ -1548,7 +1636,7 @@ export async function deletePlannedWorkoutForUser(
   }: {
     publishedOnly?: boolean
     /** Throws when the stored workout is not the one that was to be deleted. */
-    assertCurrent?: (current: Pick<PlannedWorkout, 'date' | 'startTime' | 'title' | 'type'>) => void
+    assertCurrent?: AssertCurrent
   } = {}
 ) {
   const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
@@ -1557,46 +1645,50 @@ export async function deletePlannedWorkoutForUser(
   if (!workout) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
-  assertCurrent?.(workout)
 
   const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
   // The setting only decides about imported events.
-  const eventId =
-    getPublishedEventId(workout as Parameters<typeof getPublishedEventId>[0]) ??
-    (importPlannedWorkouts && !publishedOnly ? workout.externalId : null)
+  const includeImported = importPlannedWorkouts && !publishedOnly
+  let isKeptEvent: boolean | undefined
+  let isOfRace: boolean | undefined
   let removalPending = false
-  if (eventId) {
-    if (isIntervalsEventId(eventId)) {
-      // A removal that fails, or has no connection, is queued. When that fails too, the workout
-      // stays and the athlete sees it.
-      const { error } = await syncPlannedWorkoutToIntervals(
-        'DELETE',
-        { id: workout.id, externalId: eventId, rawJson: workout.rawJson },
-        userId
-      )
-      removalPending = Boolean(error)
-    } else {
-      console.info(
-        `[deletePlannedWorkoutForUser] skipping delete from Intervals.icu: ${workout.externalId} is not a valid Intervals ID`
-      )
+  if (assertCurrent) {
+    ;({ isKeptEvent, isOfRace, removalPending } = await deleteCheckedWorkout(
+      userId,
+      workoutId,
+      includeImported,
+      assertCurrent
+    ))
+  } else {
+    const removal = await planEventRemoval(
+      prisma,
+      userId,
+      workout as DeletableWorkout,
+      includeImported
+    )
+    ;({ isKeptEvent, isOfRace } = removal)
+    const { eventId } = removal
+    if (eventId) {
+      if (isIntervalsEventId(eventId)) {
+        // A removal that fails, or has no connection, is queued. When that fails too, the workout
+        // stays and the athlete sees it.
+        const { error } = await syncPlannedWorkoutToIntervals(
+          'DELETE',
+          { id: workout.id, externalId: eventId, rawJson: workout.rawJson },
+          userId
+        )
+        removalPending = Boolean(error)
+      } else {
+        console.info(
+          `[deletePlannedWorkoutForUser] skipping delete from Intervals.icu: ${workout.externalId} is not a valid Intervals ID`
+        )
+      }
     }
+    if (isKeptEvent && !isOfRace) {
+      await prisma.syncQueue.create({ data: hiddenWorkout(userId, workout) })
+    }
+    await plannedWorkoutRepository.delete(workoutId, userId)
   }
-
-  // An imported event that stays there must not come back with the next import. One of a race does:
-  // the race is still planned here.
-  const isKeptEvent = !eventId && isIntervalsEventId(workout.externalId)
-  const isOfRace =
-    isKeptEvent &&
-    (await prisma.event.count({
-      where: { userId, source: 'intervals', externalId: workout.externalId }
-    })) > 0
-  if (isKeptEvent && !isOfRace) {
-    await prisma.syncQueue.create({ data: hiddenWorkout(userId, workout) })
-  }
-
-  // Not once its event is removed or hidden: a refusal now would leave the workout without it.
-  const checksAgain = assertCurrent && !eventId && !isKeptEvent
-  await plannedWorkoutRepository.delete(workoutId, userId, ...(checksAgain ? [assertCurrent] : []))
 
   await refreshFueling(userId, [workout.date], 'Delete')
 

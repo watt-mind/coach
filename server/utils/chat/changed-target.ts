@@ -60,6 +60,7 @@ const TARGET_RULES: Record<string, TargetRule> = {
       'is_recovery'
     )
   },
+  generate_training_week: { range: ['start_date', 'end_date'] },
   modify_training_plan_structure: {
     ids: ['plan_id'],
     parts: ({ operations }) => listOf(operations, 'block_id')
@@ -68,7 +69,7 @@ const TARGET_RULES: Record<string, TargetRule> = {
     ids: ['workout_id'],
     days: ['current_date'],
     names: ['title_contains'],
-    parts: (args) => plannedWorkoutParts(args).filter((part) => part !== 'time_of_day')
+    parts: plannedWorkoutParts
   },
   swap_planned_workouts: { ids: ['workout_id', 'other_workout_id'] },
   create_planned_workout: NEW_WORKOUT,

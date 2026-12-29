@@ -113,6 +113,68 @@ it('restores a previously empty load on undo', async () => {
   })
 })
 
+it('does not undo a shortening after the sport was changed', async () => {
+  await answerPlanProposal('u', 'UTC', 'proposal', 'accept')
+  const { before, answeredAt } = db.planProposal.update.mock.calls.at(-1)![0].data
+  db.planProposal.findFirst.mockResolvedValue({
+    ...proposal,
+    status: 'ACCEPTED',
+    answeredAt,
+    before
+  })
+  const run = { ...original, type: 'Run', durationSec: 2100, tss: 35 }
+  db.plannedWorkout.findMany.mockResolvedValue([run])
+  db.plannedWorkout.findFirst.mockResolvedValue(run)
+  db.plannedWorkout.update.mockClear()
+  db.plannedWorkout.updateMany.mockClear()
+
+  await expect(answerPlanProposal('u', 'UTC', 'proposal', 'undo')).rejects.toMatchObject({
+    statusCode: 409
+  })
+  expect(db.plannedWorkout.update).not.toHaveBeenCalled()
+  expect(db.plannedWorkout.updateMany).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['without steps', null],
+  ['with steps', { steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7 } }] }]
+])('undoes the shortening of a session %s that moved indoors', async (_name, steps) => {
+  await answerPlanProposal('u', 'UTC', 'proposal', 'accept')
+  const { before, answeredAt } = db.planProposal.update.mock.calls.at(-1)![0].data
+  db.planProposal.findFirst.mockResolvedValue({
+    ...proposal,
+    status: 'ACCEPTED',
+    answeredAt,
+    before: [{ ...before[0], structuredWorkout: steps }]
+  })
+  const indoors = {
+    ...original,
+    type: 'VirtualRide',
+    durationSec: 2100,
+    structuredWorkout: steps,
+    tss: 35,
+    ...before[0].after
+  }
+  db.plannedWorkout.findMany.mockResolvedValue([indoors])
+  db.plannedWorkout.findFirst.mockResolvedValue(indoors)
+  db.plannedWorkout.update.mockClear()
+  db.plannedWorkout.updateMany.mockReset().mockResolvedValue({ count: 1 })
+
+  await answerPlanProposal('u', 'UTC', 'proposal', 'undo')
+
+  const restored = { data: expect.objectContaining({ durationSec: 3600 }) }
+  if (steps) {
+    expect(db.plannedWorkout.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...restored,
+        where: expect.objectContaining({ type: 'VirtualRide' })
+      })
+    )
+  } else {
+    expect(db.plannedWorkout.update).toHaveBeenCalledWith(expect.objectContaining(restored))
+  }
+})
+
 it('returns a stale conflict when a concurrent change prevents undo', async () => {
   db.planProposal.findFirst.mockResolvedValue({
     ...proposal,

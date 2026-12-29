@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
   meals: [] as any[],
   workouts: [] as any[],
   recommendation: null as any,
+  week: null as any,
   message: { metadata: {} } as any
 }))
 
@@ -27,6 +28,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findUnique: async () => db.workouts[0] ?? null,
       findFirst: async () => db.workouts[0] ?? null
     },
+    trainingWeek: { findFirst: async ({ where }: any) => db.week && { ...db.week, id: where.id } },
     chatMessage: {
       findUnique: async () => db.message,
       update: async ({ data }: any) => (db.message = data)
@@ -52,6 +54,9 @@ const run = (id: string) => ({
   title: 'Long run',
   date: new Date(date),
   startTime: '08:00',
+  completed: false,
+  completionStatus: 'PENDING',
+  completedWorkouts: [],
   trainingWeekId: 'week-a'
 })
 const dinner = (values = {}) => ({
@@ -74,6 +79,11 @@ describe('approvals that are given after the data changed', () => {
     db.day = { breakfast: [banana, oats], snacks: [drink('water-1', '08:00')], waterMl: 500 }
     db.meals = [dinner(), dinner({ id: 'meal-2', windowType: 'DAILY_BASE:lunch' })]
     db.workouts = [run('run-1')]
+    db.week = {
+      startDate: new Date('2027-01-11'),
+      endDate: new Date('2027-01-17'),
+      block: { trainingPlanId: 'plan-1' }
+    }
     db.recommendation = { generatedAt: new Date('2026-12-01T08:00:00Z') }
   })
 
@@ -94,6 +104,17 @@ describe('approvals that are given after the data changed', () => {
       'update_training_week',
       { workout_id: 'run-1', tss_target: 300 },
       () => (db.workouts = [{ ...run('run-1'), trainingWeekId: 'week-b' }])
+    ],
+    [
+      'update_training_week',
+      { week_id: 'week-a', volume_target_minutes: 0 },
+      () => {
+        db.week = {
+          ...db.week,
+          startDate: new Date('2027-01-18'),
+          endDate: new Date('2027-01-24')
+        }
+      }
     ],
     [
       'lock_meal_to_plan',
@@ -141,6 +162,12 @@ describe('approvals that are given after the data changed', () => {
           toolName,
           { workout_id: 'run-1' },
           () => (db.workouts = [{ ...run('run-1'), title: 'Race' }])
+        ],
+        [
+          toolName,
+          { workout_id: 'run-1' },
+          () =>
+            (db.workouts = [{ ...run('run-1'), completed: true, completionStatus: 'COMPLETED' }])
         ]
       ]
     )
@@ -156,6 +183,17 @@ describe('approvals that are given after the data changed', () => {
 
   it.each(cases)('runs %s %j that was prepared without a target', async (toolName, args) => {
     await expect(refuseChangedTarget('user-1', { toolName, args })).resolves.toBeNull()
+  })
+
+  it('accepts an earlier approval of a skip only while the session is not done', async () => {
+    const approval = {
+      toolName: 'skip_planned_workout',
+      args: { workout_id: 'run-1' },
+      targetHash: hashToolArgs([date, '08:00', 'Long run', null])
+    }
+    await expect(refuseChangedTarget('user-1', approval)).resolves.toBeNull()
+    db.workouts = [{ ...run('run-1'), completed: true }]
+    await expect(refuseChangedTarget('user-1', approval)).resolves.toMatchObject({ success: false })
   })
 
   it.each<[string, any, () => void]>([

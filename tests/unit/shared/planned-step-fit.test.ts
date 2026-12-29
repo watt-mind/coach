@@ -22,6 +22,19 @@ const fit = (steps: any[], minutes: number, type = 'Run') => {
 }
 const minutesOf = (structure: any) => structure.steps.map((s: any) => s.durationSeconds / 60)
 
+describe('steps that older imports stored', () => {
+  it.each(['duration_s', 'elapsed_time'])('stretches a length in %s with the session', (key) => {
+    const stored = { steps: [{ type: 'Active', [key]: 1800 }] }
+
+    expect(scaleStructureToDuration(stored, 1800, 3600)!.steps).toEqual([
+      { type: 'Active', durationSeconds: 3600 }
+    ])
+    expect(stored.steps[0]).toEqual({ type: 'Active', [key]: 1800 })
+    // Nothing changes without another duration
+    expect(scaleStructureToDuration(stored, 1800, 1800)).toBeNull()
+  })
+})
+
 describe('fitStepsToDuration', () => {
   it('gives the longest easy step what a four-hour run lacks', () => {
     const fitted = fit([step('Warmup', 15), easy(200), step('Cooldown', 15)], 240)

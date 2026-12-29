@@ -1,6 +1,7 @@
 import { getStructuredWorkoutStepDurationSec } from '../../shared/planned-step-scaling'
 import { createHash } from 'node:crypto'
 import { Prisma, type PlannedWorkout } from '@prisma/client'
+import { enteredLoadMark, enteredLoadOf } from './template-load'
 
 export {
   getStructuredWorkoutStepDurationSec,
@@ -167,10 +168,15 @@ export function publishedVersionWhere(
  * Saves the event that a publication returned as the one seen last. An import compares events with
  * it to tell what the athlete changed in Intervals.icu afterwards.
  */
-export function buildPublishedEventFields(event: any, publishedAt: Date) {
+export function buildPublishedEventFields(event: any, publishedAt: Date, previous: unknown) {
   // Without the text, what Intervals.icu has afterwards would look like a change.
   if (!event?.id || !event.start_date_local || event.description === undefined) return {}
-  return { rawJson: event, lastRemoteStructureSeenAt: publishedAt, remoteStructureHash: null }
+  const enteredLoad = enteredLoadOf(previous)
+  return {
+    rawJson: enteredLoad === undefined ? event : { ...event, ...enteredLoadMark(enteredLoad) },
+    lastRemoteStructureSeenAt: publishedAt,
+    remoteStructureHash: null
+  }
 }
 
 export function buildRemoteStructureCreateFields(structuredWorkout: unknown, now = new Date()) {

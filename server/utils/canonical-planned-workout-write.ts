@@ -581,8 +581,7 @@ function eventToSave(existing: any, event: RemoteEvent) {
  * none.
  */
 export async function savePublishedEvent(workoutId: string, event: any, publishedAt: Date) {
-  const fields = buildPublishedEventFields(event, publishedAt)
-  if (!('rawJson' in fields)) return false
+  if (!('rawJson' in buildPublishedEventFields(event, publishedAt, null))) return false
   const workout = await prisma.plannedWorkout.findUnique({
     where: { id: workoutId },
     select: { syncConflict: true, rawJson: true }
@@ -596,7 +595,7 @@ export async function savePublishedEvent(workoutId: string, event: any, publishe
   await prisma.plannedWorkout.updateMany({
     where: { id: workoutId },
     data: {
-      ...fields,
+      ...buildPublishedEventFields(event, publishedAt, saved),
       ...(isImported && { syncConflict: false, pendingRemoteStructuredWorkout: Prisma.DbNull })
     }
   })
@@ -1236,6 +1235,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   options: CanonicalWriteOptions & {
     plannedWorkoutId: string
     expectedGenerationRevision?: number
+    /** With `expectedGenerationRevision`: a new load does not move that one, but it was read. */
+    expectedTss?: number | null
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
     /** Writes only while the description is still this one: editing it alone moves no revision. */
@@ -1375,7 +1376,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
     const result = await client.plannedWorkout.updateMany({
       where: {
         id: options.plannedWorkoutId,
-        generationRevision: options.expectedGenerationRevision
+        generationRevision: options.expectedGenerationRevision,
+        ...(options.expectedTss !== undefined && { tss: options.expectedTss })
       },
       data
     })

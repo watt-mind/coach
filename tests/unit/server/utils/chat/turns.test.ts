@@ -11,6 +11,8 @@ describe('isMutatingChatTool - structure tools (CW-23)', () => {
     expect(isMutatingChatTool('adjust_planned_workout')).toBe(true)
     expect(isMutatingChatTool('set_planned_workout_structure')).toBe(true)
     expect(isMutatingChatTool('modify_training_plan_structure')).toBe(true)
+    expect(isMutatingChatTool('generate_training_week')).toBe(true)
+    expect(isMutatingChatTool('get_generation_status')).toBe(false)
   })
 
   it('does not misclassify unrelated read tools as mutating', () => {

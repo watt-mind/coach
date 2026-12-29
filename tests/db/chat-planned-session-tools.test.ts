@@ -7,8 +7,15 @@ import {
 } from '../../server/utils/chat/approval-pins'
 import { writeCanonicalPlannedWorkoutStructure } from '../../server/utils/canonical-planned-workout-write'
 import { prisma } from '../../server/utils/db'
+import { deleteIntervalsPlannedWorkout } from '../../server/utils/intervals'
+import { NO_INTEGRATION_ERROR } from '../../server/utils/intervals-sync'
+import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
 
+vi.mock('../../server/utils/intervals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  deleteIntervalsPlannedWorkout: vi.fn()
+}))
 vi.mock('../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(async () => ({ id: 'job-1' }))
 }))
@@ -85,6 +92,93 @@ describe('an approved removal from the plan', () => {
     expect(await call(name, approval.args, context(approval))).toMatchObject({ success: true })
   })
 
+  it.each(names)('%s does not run for a session that was completed meanwhile', async (name) => {
+    const approval = await approve(name)
+    await change(ride, { completed: true, completedManually: true, completionStatus: 'COMPLETED' })
+
+    const result = await call(name, approval.args, context(approval))
+    expect(result.success).toBe(false)
+    expect(await read(ride)).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
+  })
+
+  describe('of a session with an event', () => {
+    const connect = () =>
+      prisma.integration.create({
+        data: { userId, provider: 'intervals', accessToken: 'test', settings: {} }
+      })
+    const queued = () => prisma.syncQueue.findMany({ where: { userId } })
+    beforeEach(() => {
+      vi.mocked(deleteIntervalsPlannedWorkout).mockReset()
+    })
+
+    it.each([
+      ['published', 'COACH_WATTS'],
+      ['imported', 'USER']
+    ])('leaves a moved %s session and its event', async (_case, managedBy) => {
+      await connect()
+      await change(ride, { externalId: '123', managedBy })
+      const approval = await approve('delete_planned_workout')
+      const remove = plannedWorkoutRepository.delete
+      vi.spyOn(plannedWorkoutRepository, 'delete').mockImplementation(async (...args) => {
+        await change(ride, { date: day('2027-03-04') })
+        return remove.apply(plannedWorkoutRepository, args)
+      })
+
+      const result = await call('delete_planned_workout', approval.args, context(approval))
+
+      expect(result.success).toBe(false)
+      expect(await read(ride)).toMatchObject({ date: day('2027-03-04') })
+      expect(deleteIntervalsPlannedWorkout).not.toHaveBeenCalled()
+      expect(await queued()).toEqual([])
+    })
+
+    it('removes both, and tries a failed removal again later', async () => {
+      await connect()
+      await change(ride, { externalId: '123', managedBy: 'COACH_WATTS' })
+      await change(run, { externalId: '124', managedBy: 'COACH_WATTS' })
+      const approval = await approve('delete_planned_workout')
+
+      const done = await call('delete_planned_workout', approval.args, context(approval))
+      expect(done).toMatchObject({ success: true })
+      expect(done).not.toHaveProperty('removal_pending')
+      expect(await read(ride)).toBeNull()
+      expect(deleteIntervalsPlannedWorkout).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        '123'
+      )
+      expect(await queued()).toMatchObject([{ operation: 'DELETE', status: 'COMPLETED' }])
+
+      vi.mocked(deleteIntervalsPlannedWorkout).mockRejectedValue(new Error('offline'))
+      expect(
+        await call('delete_planned_workout', { workout_id: run }, { refuseIfChanged: () => null })
+      ).toMatchObject({ success: true, removal_pending: true })
+      expect(await read(run)).toBeNull()
+      expect(await queued()).toContainEqual(
+        expect.objectContaining({ entityId: run, operation: 'DELETE', status: 'PENDING' })
+      )
+    })
+
+    it('waits for the next connection without one', async () => {
+      await change(ride, { externalId: '123', managedBy: 'COACH_WATTS' })
+      const approval = await approve('delete_planned_workout')
+      await call('delete_planned_workout', approval.args, context(approval))
+      expect(await queued()).toMatchObject([
+        { operation: 'DELETE', status: 'PENDING', error: NO_INTEGRATION_ERROR }
+      ])
+    })
+
+    it('hides an imported event', async () => {
+      await connect()
+      await change(ride, { externalId: '123', managedBy: 'USER' })
+      const approval = await approve('delete_planned_workout')
+      expect(await call('delete_planned_workout', approval.args, context(approval))).toMatchObject({
+        success: true,
+        stays_in_intervals: true
+      })
+      expect(await queued()).toMatchObject([{ operation: 'HIDE', payload: { externalId: '123' } }])
+    })
+  })
+
   it('checks the session again together with the delete', async () => {
     const approval = await approve('delete_planned_workout')
     const remove = plannedWorkoutRepository.delete
@@ -146,6 +240,44 @@ it('stretches steps that a generation saves while the duration is edited', async
   expect(saved.structuredWorkout.steps[0].durationSeconds).toBe(1800)
 })
 
+it('does both of two adjustments that start at the same time', async () => {
+  const ask = (args: object) => call('adjust_planned_workout', { workout_id: ride, ...args })
+  const results = await Promise.all([
+    ask({ instructions: 'Easier intervals', intensity: 'easy' }),
+    ask({ instructions: 'Only 45 minutes', duration_minutes: 45 })
+  ])
+  expect(results).toMatchObject([{ success: true }, { success: true }])
+
+  const active = await prisma.workoutStructureGenerationRun.findMany({
+    where: { plannedWorkoutId: ride, status: 'PENDING' }
+  })
+  expect(active).toHaveLength(1)
+  const { adjustments } = active[0]!.requestSnapshot as any
+  expect(adjustments).toMatchObject({ intensity: 'easy', durationMinutes: 45 })
+  expect(adjustments.feedback).toContain('Easier intervals')
+  expect(adjustments.feedback).toContain('Only 45 minutes')
+  expect(vi.mocked(dispatchTask)).toHaveBeenCalledWith(
+    'adjust-structured-workout',
+    expect.objectContaining({ generationRunId: active[0]!.id, adjustments }),
+    expect.anything()
+  )
+})
+
+it('queues no steps when a session becomes a rest day', async () => {
+  const result = await call('update_planned_workout', {
+    workout_id: ride,
+    type: 'Rest',
+    generate_structure: true
+  })
+  expect(result).toMatchObject({ success: true })
+  expect(result).not.toHaveProperty('run_id')
+  expect(await read(ride)).toMatchObject({ type: 'Rest', durationSec: 0 })
+  expect(await call('generate_planned_workout_structure', { workout_id: ride })).toMatchObject({
+    success: false
+  })
+  expect(await prisma.workoutStructureGenerationRun.count({ where: { userId } })).toBe(0)
+})
+
 describe('while an adjustment is running', () => {
   const runs = () =>
     prisma.workoutStructureGenerationRun.findMany({
@@ -196,6 +328,31 @@ describe('while an adjustment is running', () => {
         intensity: 'hard'
       }
     })
+  })
+
+  it.each([
+    ['repeats a request that is not in the steps yet', -1000, true],
+    ['does not repeat a request whose steps are saved', 1000, false]
+  ])('%s', async (_name, savedAfterStart, isRepeated) => {
+    const [first] = await runs()
+    const startedAt = new Date()
+    await prisma.workoutStructureGenerationRun.update({
+      where: { id: first!.id },
+      data: { status: 'RUNNING', startedAt }
+    })
+    await prisma.plannedWorkout.update({
+      where: { id: ride },
+      data: {
+        lastStructureEditSource: 'AI',
+        lastStructureEditedAt: new Date(startedAt.getTime() + savedAfterStart)
+      }
+    })
+
+    await call('adjust_planned_workout', { workout_id: ride, instructions: 'Longer warm-up' })
+
+    const { adjustments } = (await runs()).at(-1)!.requestSnapshot as any
+    expect(adjustments.feedback).toContain('Longer warm-up')
+    expect(adjustments.feedback.includes('Shorter rests')).toBe(isRepeated)
   })
 })
 

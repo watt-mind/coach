@@ -586,6 +586,8 @@ async function deleteDetectedMetrics(
 }
 
 type Improvement = { old: number; new: number }
+/** `isBelowBand` marks a first value whose effort was too easy to count. */
+type FirstEffort = Improvement & { detected: boolean; isBelowBand?: boolean }
 
 /**
  * Whether the recording showed as much before it was saved again: then it was offered, or it was no
@@ -731,10 +733,10 @@ export const thresholdDetectionService = {
     const announces = !dryRun && !noNotify && isRecentForNotices(workout)
 
     const results = {
-      lthr: null as { old: number; new: number; detected: boolean } | null,
-      ftp: null as { old: number; new: number; detected: boolean } | null,
+      lthr: null as FirstEffort | null,
+      ftp: null as FirstEffort | null,
       maxHr: null as { old: number; new: number; detected: boolean } | null,
-      thresholdPace: null as { old: number; new: number; detected: boolean } | null,
+      thresholdPace: null as FirstEffort | null,
       minDurationMet: false,
       workoutDurationSec: workout.durationSec,
       workoutType: workout.type
@@ -928,6 +930,7 @@ export const thresholdDetectionService = {
         // moves every training zone the athlete has. The result is a
         // recommendation the athlete confirms, never a write to their profile.
         let accepted: boolean
+        let isBelowBand = false
 
         if (currentLthr) {
           accepted = estimatedLthr > currentLthr && minMet && hrTrustworthy
@@ -942,6 +945,7 @@ export const thresholdDetectionService = {
             thresholdPaceSecPerKm: currentThresholdPace ? 1000 / currentThresholdPace : null
           })
           accepted = minMet && evidence.corroborated && hrTrustworthy
+          isBelowBand = evidence.reason === 'below_threshold_band'
 
           if (!accepted) {
             logger.log('LTHR nomination rejected', {
@@ -994,7 +998,7 @@ export const thresholdDetectionService = {
             }
           }
         } else {
-          results.lthr = { old: currentLthr || 0, new: estimatedLthr, detected: false }
+          results.lthr = { old: currentLthr || 0, new: estimatedLthr, detected: false, isBelowBand }
         }
       }
     }
@@ -1031,6 +1035,7 @@ export const thresholdDetectionService = {
         // tell" path (no strap, no HR reference, dropouts), so an athlete with
         // no HR data gets no nomination rather than a guessed one.
         let accepted: boolean
+        let isBelowBand = false
 
         if (currentFtp) {
           accepted = estimatedFtp > currentFtp
@@ -1044,6 +1049,7 @@ export const thresholdDetectionService = {
             maxHr: currentMaxHr
           })
           accepted = evidence.corroborated
+          isBelowBand = evidence.reason === 'below_threshold_band'
 
           if (!accepted) {
             logger.log('FTP nomination rejected: no threshold-intensity evidence', {
@@ -1091,7 +1097,7 @@ export const thresholdDetectionService = {
             }
           }
         } else {
-          results.ftp = { old: currentFtp || 0, new: estimatedFtp, detected: false }
+          results.ftp = { old: currentFtp || 0, new: estimatedFtp, detected: false, isBelowBand }
         }
       }
 
@@ -1185,6 +1191,7 @@ export const thresholdDetectionService = {
         // (0.8 x thresholdPace) down with it. Make the first nomination prove the
         // effort was near threshold before it counts (CW-413).
         let accepted: boolean
+        let isBelowBand = false
 
         if (effectiveOldPace) {
           accepted = detectedPacePerKm < effectiveOldPace - 2 // 2s improvement
@@ -1198,6 +1205,7 @@ export const thresholdDetectionService = {
             maxHr: currentMaxHr
           })
           accepted = evidence.corroborated
+          isBelowBand = evidence.reason === 'below_threshold_band'
 
           if (!accepted) {
             logger.log('Threshold pace nomination rejected: no threshold-intensity evidence', {
@@ -1236,7 +1244,8 @@ export const thresholdDetectionService = {
           results.thresholdPace = {
             old: effectiveOldPace || 0,
             new: detectedPacePerKm,
-            detected: false
+            detected: false,
+            isBelowBand
           }
         }
       }
@@ -1329,7 +1338,23 @@ export const thresholdDetectionService = {
         THRESHOLD_PACE: read('velocity', results.thresholdPace?.new)
       }
     }
-    return { workout: recorded, shown }
+    // A first value also needs the effort to prove itself. A complete heart rate can say it did not.
+    const disproved: ThresholdMetric[] = hasCompleteChannel(
+      streams,
+      'heartrate',
+      workout.durationSec
+    )
+      ? (
+          [
+            ['FTP', results.ftp],
+            ['LTHR', results.lthr],
+            ['THRESHOLD_PACE', results.thresholdPace]
+          ] as const
+        )
+          .filter(([, result]) => result?.isBelowBand)
+          .map(([metric]) => metric)
+      : []
+    return { workout: recorded, shown, unqualified: disproved }
   },
 
   /**
@@ -1369,7 +1394,25 @@ export const thresholdDetectionService = {
         detected
           .filter(({ type, value }) => test(type as ThresholdMetric, value))
           .map(({ type }) => type as ThresholdMetric)
-      const lost = metricsWhere((type, value) => disprovesThreshold(read.shown, type, value))
+      const shownBefore =
+        before && (unseen.length > 0 || read.unqualified.length > 0)
+          ? await this.detectThresholdIncreases(
+              { ...read.workout, streams: before },
+              { dryRun: true }
+            )
+          : null
+      const earlier: Partial<Record<ThresholdMetric, FirstEffort | null>> = {
+        FTP: shownBefore?.ftp,
+        LTHR: shownBefore?.lthr,
+        MAX_HR: shownBefore?.maxHr,
+        THRESHOLD_PACE: shownBefore?.thresholdPace
+      }
+      // Only what this correction took away: the athlete's own values move the bar as well
+      const lost = metricsWhere(
+        (type, value) =>
+          disprovesThreshold(read.shown, type, value) ||
+          (read.unqualified.includes(type) && Boolean(earlier[type]?.detected))
+      )
       const raised = metricsWhere((type, value) => improvesThreshold(read.shown, type, value))
       if (lost.length > 0) {
         await globalPrisma.$transaction(async (tx) => {
@@ -1379,19 +1422,6 @@ export const thresholdDetectionService = {
       }
       const metrics = new Set([...lost, ...raised, ...unseen])
       if (metrics.size === 0) return
-      const shownBefore =
-        unseen.length > 0 && before
-          ? await this.detectThresholdIncreases(
-              { ...read.workout, streams: before },
-              { dryRun: true }
-            )
-          : null
-      const earlier: Partial<Record<ThresholdMetric, Improvement | null>> = {
-        FTP: shownBefore?.ftp,
-        LTHR: shownBefore?.lthr,
-        MAX_HR: shownBefore?.maxHr,
-        THRESHOLD_PACE: shownBefore?.thresholdPace
-      }
       await this.recommendQuietly(read.workout, metrics, async (metric, result) => {
         // The analysis did not offer it then, so the athlete's threshold changed, not the recording.
         // One that only now counts, such as with a corrected heart rate, was never there to offer.

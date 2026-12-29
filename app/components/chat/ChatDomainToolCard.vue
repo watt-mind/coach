@@ -53,7 +53,9 @@
     'skip_planned_workout',
     'delete_planned_workout',
     'modify_training_plan_structure',
-    'update_training_week'
+    'update_training_week',
+    'generate_training_week',
+    'get_generation_status'
   ])
 
   const recommendationToolNames = new Set([

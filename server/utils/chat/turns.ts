@@ -189,6 +189,7 @@ export function isMutatingChatTool(toolName: string) {
     toolName === 'forget_memory' ||
     toolName === 'dismiss_recommendation' ||
     toolName === 'generate_planned_workout_structure' ||
+    toolName === 'generate_training_week' ||
     toolName === 'adjust_planned_workout' ||
     toolName === 'set_planned_workout_structure' ||
     toolName === 'modify_training_plan_structure' ||

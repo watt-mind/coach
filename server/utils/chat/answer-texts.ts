@@ -26,6 +26,7 @@ import {
   type UiLocale
 } from '../../../shared/ui-locale'
 import { prisma } from '../db'
+import { loadWarningReasons } from '../plans/load-warning'
 import { getToolResultError } from './tool-execution'
 
 const MESSAGES: Record<UiLocale, Record<ServerMessageCode, string>> = {
@@ -185,9 +186,19 @@ export function describeToolOutcome(
   return [done, missing, ...openStates(locale, result, message)].filter(Boolean).join('\n\n')
 }
 
+/** The reasons of load warnings in one note. */
+export function describeLoadWarning(locale: UiLocale, reasons: string[]): string {
+  if (reasons.length === 0) return ''
+  const translated = reasons.map((reason) => toolText(locale, reason))
+  return answerText(locale, 'chat_load_warning', { reasons: translated.join('; ') })
+}
+
 export function describeToolWarning(locale: UiLocale, result: any): string {
   const warning = typeof result?.warning === 'string' ? result.warning.trim() : ''
-  return locale !== 'en' && warning && result.zones_not_moved?.length
-    ? answerText(locale, 'chat_zones_not_moved')
-    : toolText(locale, warning)
+  const own =
+    locale !== 'en' && warning && result.zones_not_moved?.length
+      ? answerText(locale, 'chat_zones_not_moved')
+      : toolText(locale, warning)
+  const load = describeLoadWarning(locale, loadWarningReasons(result?.training_load_warning))
+  return [own, load].filter(Boolean).join('\n\n')
 }
