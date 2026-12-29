@@ -12,6 +12,8 @@ vi.mock('../../../../server/utils/outdated-adherence', () => ({
 const { buildIntervalsImportPersistenceFields, writeCanonicalPlannedWorkoutStructure } =
   await import('../../../../server/utils/canonical-planned-workout-write')
 
+const { architectWorkoutWrite } = await import('../../../../server/utils/plans/architect-workout')
+
 const ride = (
   durationSeconds: number,
   name = 'Steady',
@@ -102,6 +104,37 @@ describe('a load entered before there were steps', () => {
     vi.clearAllMocks()
     h.update.mockResolvedValue({ id: 'pw-1' })
   })
+
+  it.each([0, 40])(
+    'keeps %i TSS entered in the plan editor through the first generated steps',
+    async (tss) => {
+      const session = {
+        type: 'Ride',
+        title: 'Ride',
+        category: 'Workout',
+        durationSec: 3600,
+        structuredWorkout: null
+      }
+      const before = { ...session, tss: 30, rawJson: { id: 8 } }
+      const { fields } = architectWorkoutWrite({ ...session, tss }, before, [], true)
+
+      expect(await edit(tss, ride(3600), { source: 'AI_GENERATION' }, null, fields.rawJson)).toBe(
+        tss
+      )
+      expect(fields.rawJson).toEqual({ id: 8, coachWattsEnteredLoad: tss })
+      const added = architectWorkoutWrite(
+        { ...session, tss, structuredWorkout: ride(3600) },
+        fields,
+        [],
+        true
+      )
+      expect(added.fields.structuredWorkout.isLoadHandSet).toBe(true)
+      const removed = architectWorkoutWrite({ ...session, tss }, added.fields, [], true)
+      expect(removed.fields.rawJson).toEqual({ coachWattsEnteredLoad: tss })
+      const cleared = architectWorkoutWrite({ ...session, tss: null }, fields, [], true)
+      expect(cleared.fields.rawJson).toEqual({ id: 8 })
+    }
+  )
 
   it('is not replaced by the first generated steps', async () => {
     const first = { source: 'AI_GENERATION' }

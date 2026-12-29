@@ -1,9 +1,16 @@
 import { Prisma } from '@prisma/client'
 import { adaptStructuredWorkout } from '../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../canonical-planned-workout-write'
+import { hasNoDuration } from '../planned-workout-kind'
 import { isIntervalsEventId } from '../intervals'
 import { plannedStepsHash } from '../outdated-adherence'
-import { hasHandSetMark, markHandSetLoad } from '../template-load'
+import {
+  copiedEnteredLoad,
+  enteredLoadMark,
+  enteredLoadOf,
+  hasHandSetMark,
+  markHandSetLoad
+} from '../template-load'
 import { getStructuredWorkoutStepDurationSec } from '../../../shared/planned-step-scaling'
 import { isStrengthRoutine, strengthSessionTss } from '../../../shared/strength-load'
 import { isMovedToOtherSport } from '../../../shared/workout-support-matrix'
@@ -59,11 +66,33 @@ export function architectWorkoutWrite(
   structureChanged: boolean
 } {
   const { title, description, type, durationSec, tss, category, structuredWorkout } = sent
-  const fields = { title, description, type, durationSec, tss, category }
+  const fields: ArchitectWorkout & { rawJson?: Record<string, unknown> } = {
+    title,
+    description,
+    type,
+    durationSec,
+    tss,
+    category
+  }
 
   if (!structuredWorkout) {
     // An explicit null clears the saved prescription; an omitted structure keeps it
     const clears = structuredWorkout === null && Boolean(stored?.structuredWorkout)
+    const changesLoad = stored && !isSameLoad(stored.tss, tss)
+    const keepsEntered = clears && hasHandSetMark(stored.structuredWorkout)
+    if (clears || (changesLoad && !stored.structuredWorkout)) {
+      const { coachWattsEnteredLoad: _old, ...raw } = stored.rawJson ?? {}
+      if (
+        tss !== null &&
+        (tss > 0 || sendsNullLoads) &&
+        (changesLoad || keepsEntered) &&
+        !hasNoDuration(sent)
+      ) {
+        fields.rawJson = { ...raw, ...enteredLoadMark(tss) }
+      } else if (enteredLoadOf(stored.rawJson) !== undefined) {
+        fields.rawJson = raw
+      }
+    }
     if (!clears) {
       const isOtherSport =
         stored && !stored.structuredWorkout && isMovedToOtherSport(stored.type, type)
@@ -146,7 +175,10 @@ export function architectWorkoutWrite(
     delete data.syncError
   }
   // New steps keep the mark of an entered load.
-  const keepsMark = isEntered && stored?.structuredWorkout?.isLoadHandSet
+  const keepsMark =
+    isEntered &&
+    (hasHandSetMark(stored?.structuredWorkout) ||
+      (stored && !stored.structuredWorkout && copiedEnteredLoad(stored) === tss))
   if (isHandSet !== null || keepsMark) {
     data.structuredWorkout = markHandSetLoad(data.structuredWorkout, isHandSet ?? true)
   }
