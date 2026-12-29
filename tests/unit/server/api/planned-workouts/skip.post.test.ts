@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 
@@ -23,6 +24,30 @@ vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 }))
 
 describe('POST /api/planned-workouts/:id/skip', () => {
+  it('refuses to skip a calendar note', async () => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({ category: 'Note' } as any)
+    const handler: any = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default
+    await expect(handler({ context: { params: { id: 'w1' } } })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
+  it('does not restore a skip after a second reschedule', async () => {
+    const count = vi.fn()
+    vi.mocked(plannedWorkoutRepository.update).mockImplementationOnce((async (
+      _id: string,
+      _userId: string,
+      _data: object,
+      beforeUpdate: any
+    ) => beforeUpdate({ date }, { workout: { count } })) as any)
+    const handler: any = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default
+    await expect(
+      handler({ context: { params: { id: 'w1' } }, body: { sourceDate: '2026-07-21' } })
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(count).not.toHaveBeenCalled()
+  })
   it('refreshes the day of the skipped workout', async () => {
     const handler = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
       .default as any

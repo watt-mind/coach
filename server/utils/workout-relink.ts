@@ -3,6 +3,7 @@ import { createError } from 'h3'
 import { prisma } from './db'
 import { refreshReopenedPlanDay } from './nutrition/refresh-stored-fueling'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
+import { assertSessionAction } from './planned-session-action'
 import {
   findVisibleWorkout,
   linkWorkoutToPlannedWorkout,
@@ -38,6 +39,7 @@ export async function relinkCorrectedWorkout(
     if (plannedWorkoutId) {
       const plan = await tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
       if (!plan) throw createError({ statusCode: 404, message: 'Planned workout not found' })
+      assertSessionAction(plan)
       checkPlan(plan)
       await linkWorkoutToPlannedWorkout(tx, workout, plannedWorkoutId)
       return { workout, previousPlanId, ids: [workout.id] }

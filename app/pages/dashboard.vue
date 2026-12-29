@@ -180,6 +180,8 @@
 
               <DashboardThresholdPaceNotice />
 
+              <DashboardEmailsOffNotice />
+
               <UCard
                 v-if="userStore.losesAccessAfterTrial"
                 :ui="{ root: 'rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
