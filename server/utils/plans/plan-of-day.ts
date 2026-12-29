@@ -93,7 +93,7 @@ export function describePlanOfDay(
     ]
   }
   const active = nextPlan ?? plan
-  const isWeekOff = plan.blocks.some((block) => block.weeks.some(isRestWeek))
+  const isWeekOff = plan.blocks?.some((block) => block.weeks?.some(isRestWeek))
   return [
     isWeekOff
       ? 'This week is a week off that the athlete planned (0 hours). Respect it like a rest day and suggest no training.'
