@@ -16,6 +16,8 @@ import {
   toCanonicalCadence
 } from '../../shared/cadence'
 import { valueRange } from '../../shared/value-range'
+import { measuredPower } from '../../shared/power-gaps'
+import { averageByTime, sampleCoverageSeconds } from '../../shared/sample-clock'
 import { currentZoneTimes } from '../../shared/zone-times'
 import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
@@ -2811,26 +2813,30 @@ export function formatActualIntervalsForPrompt(
   // Pace is the leading metric for runs and useful for the other distance
   // sports; it is noise for indoor/strength work and for power-primary rides.
   const paceCapable = family !== 'ride' && family !== 'strength'
+  // The adherence facts next to these rows compare the same values with the plan
+  const measure = measureIntervals(workout)
 
   return intervals
     .map((interval, idx) => {
       const minutes = Math.floor(interval.durationSeconds / 60)
       const seconds = interval.durationSeconds % 60
       const duration = `${minutes}m ${seconds}s`
-      const avgPower = interval.avgPower != null ? `${Math.round(interval.avgPower)}W` : 'N/A'
-      const avgHr = interval.avgHr != null ? `${Math.round(interval.avgHr)}bpm` : 'N/A'
+      const [power, hr] = [measure(interval, 'avgPower'), measure(interval, 'avgHr')]
+      const avgPower = power != null ? `${Math.round(power)}W` : 'N/A'
+      const avgHr = hr != null ? `${Math.round(hr)}bpm` : 'N/A'
       const avgCadence = formatCadenceWithUnit(
         interval.avgCadence && interval.avgCadence * cadenceScale,
         workoutType,
         ''
       )
+      const speed = measure(interval, 'avgSpeed')
       // `ActualInterval.avgSpeed` is m/s; 1000 / (m/s) is seconds per km.
       const avgPace = paceCapable
         ? ` | ${
-            interval.avgSpeed != null && Number.isFinite(interval.avgSpeed) && interval.avgSpeed > 0
+            speed != null && Number.isFinite(speed) && speed > 0
               ? isSwimActivity(workoutType)
-                ? swimPaceText(1000 / interval.avgSpeed)
-                : formatPromptPace(1000 / interval.avgSpeed)
+                ? swimPaceText(1000 / speed)
+                : formatPromptPace(1000 / speed)
               : 'N/A'
           }`
         : ''
@@ -4239,12 +4245,57 @@ const MEASURED_BY = {
   rpe: 'avgPower'
 } as const
 
+/** A stretch needs readings for this share of its time to have an average. */
+const MEASURED_MIN_SHARE = 0.5
+
+/**
+ * What an interval has for the metric of a target. A detected interval only has the average of the
+ * metric it was found by, and a target can be in another one, such as heart rate on a ride with
+ * power (CW-1592). Then the recording says it. Null when it was not measured, 0 when it was 0.
+ *
+ * Only for comparing with a target. The intervals themselves stay as they are, because other
+ * measures, such as repeatability, take the metric that is there.
+ */
+function measureIntervals(
+  workout: any
+): (actual: ActualInterval, key: 'avgPower' | 'avgSpeed' | 'avgHr') => number | null {
+  const { streams } = workout ?? {}
+  const time = asNumberArray(streams?.time)
+  const seconds = sampleCoverageSeconds(time)
+  const readingsOf = (stream: unknown, isReading: (value: unknown) => boolean) => {
+    if (!Array.isArray(stream) || stream.length !== time.length) return null
+    if (!stream.some((value) => Number(value) > 0)) return null
+    return stream.map((value) => (isReading(value) ? Number(value) : NaN))
+  }
+  const isNumber = (value: unknown) => value != null && Number.isFinite(Number(value))
+  const readings = {
+    avgPower: readingsOf(streams ? measuredPower(streams) : null, isNumber),
+    avgSpeed: readingsOf(streams?.velocity, isNumber),
+    // 0 means the sensor sent no reading
+    avgHr: readingsOf(streams?.heartrate, (value) => Number(value) > 0)
+  }
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+
+  return (actual, key) => {
+    const values = readings[key]
+    if (actual[key] !== null || !values) return actual[key]
+    if (actual.startIndex === null || actual.endIndex === null) return null
+    const stretch = values.slice(actual.startIndex, actual.endIndex + 1)
+    const weights = seconds.slice(actual.startIndex, actual.endIndex + 1)
+    const measured = sum(weights.filter((_, index) => Number.isFinite(stretch[index])))
+    return measured >= sum(weights) * MEASURED_MIN_SHARE ? averageByTime(stretch, weights) : null
+  }
+}
+
 /**
  * Whether the efforts matched to the plan are its intervals and not parts of another session,
  * such as a steady ride cut along the plan: about as long as planned (the last one may have been
  * cut short), with an easier stretch wherever the plan has a recovery between them (CW-1364).
  */
-function hasPlannedShape({ pairs, actualSegments }: PlannedActualAlignment): boolean {
+function hasPlannedShape(
+  { pairs, actualSegments }: PlannedActualAlignment,
+  measure: ReturnType<typeof measureIntervals>
+): boolean {
   const done = pairs.flatMap(({ planned, actual }, index) =>
     planned.classification === 'work' && actual ? [{ planned, actual, index }] : []
   )
@@ -4255,8 +4306,8 @@ function hasPlannedShape({ pairs, actualSegments }: PlannedActualAlignment): boo
     metric: FlattenedPlannedStep['metric']
   ) =>
     ([MEASURED_BY[metric ?? 'power'], 'avgPower'] as const).some((key) => {
-      const [easy, hard] = [rest[key], effort[key]]
-      return easy !== null && hard !== null && easy <= hard * BREAK_MAX_EFFORT_SHARE
+      const [easy, hard] = [measure(rest, key), measure(effort, key)]
+      return easy !== null && hard !== null && hard > 0 && easy <= hard * BREAK_MAX_EFFORT_SHARE
     })
   return done.every(({ planned, actual, index }, position) => {
     const next = done[position + 1]
@@ -4379,22 +4430,23 @@ function deriveAdherence(params: {
   }
 
   const cadencePlanned = plannedSteps.filter((step) => step.cadence !== null)
+  const measure = measureIntervals(workout)
   const pairMetric = (
     planned: FlattenedPlannedStep,
     actual: ActualInterval | null
-  ): { deltaPct: number | null; hit: boolean; comparable: boolean } => {
+  ): { deltaPct: number | null; hit: boolean; comparable: boolean; isUnknown?: boolean } => {
     const target = resolveComparableTargetValue(planned, refs)
     const bounds = resolveComparableTargetBounds(planned, refs)
     let actualValue: number | null = null
     let threshold = 10
 
     if (planned.metric === 'power') {
-      actualValue = actual?.avgPower ?? null
+      actualValue = actual && measure(actual, 'avgPower')
     } else if (planned.metric === 'pace') {
-      actualValue = actual?.avgSpeed ?? null
+      actualValue = actual && measure(actual, 'avgSpeed')
       threshold = 8
     } else if (planned.metric === 'heartRate') {
-      actualValue = actual?.avgHr ?? null
+      actualValue = actual && measure(actual, 'avgHr')
       threshold = 6
     } else if (planned.metric === 'rpe') {
       // Both sides are intensity factors: `resolveComparableTargetValue`
@@ -4436,7 +4488,9 @@ function deriveAdherence(params: {
       !Number.isFinite(actualValue) ||
       actualValue <= 0
     ) {
-      return { deltaPct: null, hit: false, comparable: false }
+      // Done, but nothing was measured to compare with the target
+      const isUnknown = actual !== null && planned.metric !== null && actualValue === null
+      return { deltaPct: null, hit: false, comparable: false, isUnknown }
     }
 
     const deltaPct = ((actualValue - target) / target) * 100
@@ -4447,11 +4501,12 @@ function deriveAdherence(params: {
   const isUnmeasurableStep = (
     planned: FlattenedPlannedStep,
     actual: ActualInterval | null,
-    result: { comparable: boolean }
+    result: { comparable: boolean; isUnknown?: boolean }
   ) =>
     actual !== null &&
     !result.comparable &&
-    (planned.metric === 'rpe' ||
+    (result.isUnknown ||
+      planned.metric === 'rpe' ||
       // A distance without a target is done when it was covered
       (planned.metric === null && planned.distanceMeters !== undefined) ||
       (planned.metric !== null &&
@@ -4619,7 +4674,7 @@ function deriveAdherence(params: {
         missingWork.length <= plannedWork.length / 2 &&
         doneHits > 0 &&
         doneHits >= doneWork.length / 2)) &&
-    hasPlannedShape(alignment)
+    hasPlannedShape(alignment, measure)
   const structureMatched =
     followedPlan ||
     endedEarly ||

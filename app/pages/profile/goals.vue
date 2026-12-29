@@ -1,5 +1,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { getWeeklyMetric } from '#shared/goal-current-value'
+  import { isSameCalendarWeek } from '~/utils/calendar'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import GoalCard from '~/components/goals/GoalCard.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -31,6 +33,13 @@
     )
   )
   const activeGoals = computed(() => goals.value.filter((g: any) => g.status === 'ACTIVE'))
+  const { timezone } = useFormat()
+  const today = useZonedDay(timezone)
+  watch(today, (day, previous) => {
+    if (!isSameCalendarWeek(day, previous) && activeGoals.value.some(getWeeklyMetric)) {
+      void refresh()
+    }
+  })
   const editingGoal = computed(() => goals.value.find((g: any) => g.id === editingGoalId.value))
   // Without the goal to edit, the wizard would create a new one.
   const showWizard = computed(() => (editingGoalId.value ? !!editingGoal.value : !!route.query.new))

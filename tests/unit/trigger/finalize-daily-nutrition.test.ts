@@ -107,6 +107,7 @@ describe('finalizeDailyNutritionTask', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    nutritionFindFirst.mockReset()
     vi.resetModules()
   })
 
@@ -124,6 +125,21 @@ describe('finalizeDailyNutritionTask', () => {
 
     expect(finalizeDay.mock.calls.map(([, date]) => date)).toEqual([
       day('2026-07-25'),
+      day('2026-07-26'),
+      day('2026-07-27')
+    ])
+  })
+
+  it('recovers the first logged day when its nightly run was missed', async () => {
+    const firstLog = { date: day('2026-07-26'), endingGlycogenPercentage: null }
+    nutritionFindFirst.mockImplementation(async ({ where }) => {
+      if (where.endingGlycogenPercentage?.not === null) return null
+      return firstLog.date >= where.date.gte && firstLog.date < where.date.lt ? firstLog : null
+    })
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
+
+    expect(finalizeDay.mock.calls.map(([, date]) => date)).toEqual([
       day('2026-07-26'),
       day('2026-07-27')
     ])
