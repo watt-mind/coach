@@ -8,7 +8,7 @@ import {
   parseDateTimeInTimezone,
   getUserLocalDate
 } from '../date'
-import { eatingDateKey } from '../nutrition/eating-day'
+import { eatingDateKey, loggedAtOnDay } from '../nutrition/eating-day'
 import {
   foodOfPlannedMeal,
   isPlannedMealEaten,
@@ -1464,7 +1464,7 @@ export const nutritionPlanService = {
       return items.map((item: any) => ({
         ...item,
         mealType,
-        at: parseDateTimeInTimezone(item.logged_at || item.date, timezone, date)
+        at: loggedAtOnDay(item, timezone, date)
       }))
     })
   },

@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
-import { getUserTimezone, getUserLocalDate, parseDateTimeInTimezone } from '../../utils/date'
+import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { loggedAtOnDay } from '../../utils/nutrition/eating-day'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import {
   dietaryConstraintValues,
@@ -110,10 +111,7 @@ export default defineEventHandler(async (event) => {
       for (const meal of meals) {
         const items = Array.isArray(record[meal]) ? (record[meal] as any[]) : []
         items.forEach((item) => {
-          // Attempt to parse logged_at or date
-          const timeVal = item.logged_at || item.date
-          // Times without an offset (HH:mm, Yazio) are the athlete's local time
-          const loggedAt = parseDateTimeInTimezone(timeVal, timezone, record.date)
+          const loggedAt = loggedAtOnDay(item, timezone, record.date)
 
           if (loggedAt) {
             const itemName = resolveItemName(item)

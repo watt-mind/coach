@@ -26,7 +26,9 @@ import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/l
 import {
   applyUploadCorrection,
   changedFromStored,
-  uploadBaseline
+  isUnnamedUpload,
+  uploadBaseline,
+  withUploadsOf
 } from '../../utils/nutrition/items'
 import {
   appliedUploadEntry,
@@ -260,10 +262,15 @@ export default defineEventHandler(async (event) => {
   const snackTime = timeToMinutes(pickMealScheduledTime('snacks', pattern))
 
   // Source attribution
-  const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
+  const isOAuth = event.context.authType === 'oauth'
+  const { apiKeyId } = event.context
+  const isApiKey = event.context.authType === 'api_key' && Boolean(apiKeyId)
+  // Uploads of API keys were stored under this name too, and request IDs are still noted without one
+  const requestSource = isOAuth ? `oauth:${event.context.oauthAppId}` : 'manual'
+  const source = isApiKey ? `api_key:${apiKeyId}` : requestSource
 
   // With its content, so that a correction under the same ID still counts, and the app that sent it.
-  const app = source === 'manual' ? '' : String(event.context.oauthAppId).slice(0, 8)
+  const app = isOAuth ? String(event.context.oauthAppId).slice(0, 8) : ''
   const contentKey =
     requestId && app + hashOf([requestId, items, totals]).digest('base64url').slice(0, 14)
   // The date as sent finds it on another day: the day it stands for changes with the time zone. On
@@ -273,7 +280,7 @@ export default defineEventHandler(async (event) => {
   // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
   // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
   // within the athlete's day.
-  const append = event.context.authType === 'oauth' || items.some((item) => item.id)
+  const append = isOAuth || items.some((item) => item.id)
   const repeats = new Map<string, number>()
   const entries = items.map((item) => {
     if (item.id || !append) return item
@@ -284,7 +291,7 @@ export default defineEventHandler(async (event) => {
   })
   // The key as v0.5.35 and v0.5.36 stored it: their uploads can still be sent again
   const releasedKey = (day: Date) =>
-    requestId ? [contentId([source, requestId, day, items, totals])] : []
+    requestId ? [contentId([requestSource, requestId, day, items, totals])] : []
 
   const clientIds = new Set<string>()
   for (const [index, item] of entries.entries()) {
@@ -408,7 +415,8 @@ export default defineEventHandler(async (event) => {
   let record
   let notUpdated: string[] = []
   for (let attempt = 0; attempt < 3; attempt++) {
-    const existing = await nutritionRepository.getByDate(userId, targetDate)
+    const stored = await nutritionRepository.getByDate(userId, targetDate)
+    const existing = stored && isApiKey ? withUploadsOf(stored, source) : stored
     const applied = appliedUploads(existing?.rawJson)
     const note =
       existing && contentKey
@@ -476,7 +484,10 @@ export default defineEventHandler(async (event) => {
       if (append) {
         return [...existingItems, ...incoming]
       }
-      const kept = existingItems.filter((item) => item?.source !== source)
+      // Food that the athlete logged by hand has the source of an upload without an app
+      const isReplaced = (item: any) =>
+        source === 'manual' ? isUnnamedUpload(item) : item?.source === source
+      const kept = existingItems.filter((item) => !isReplaced(item))
       return [...kept, ...incoming]
     }
 

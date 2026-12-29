@@ -28,6 +28,7 @@ import {
 } from '../../../utils/nutrition/totals'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 import { assertPlausibleFood } from '../../../utils/nutrition/limits'
+import { deletedEntries } from '../../../utils/nutrition/synced-day'
 
 /** How far apart a drink and a meal of one entry can be, when both times are stated. */
 const DRUNK_WITH_MEAL_MS = 60 * 60 * 1000
@@ -70,6 +71,12 @@ function itemsOfEntry(nutrition: any, entryId?: string): any[] {
     .flatMap((meal) => (Array.isArray(nutrition[meal]) ? nutrition[meal] : []))
     .filter((item) => typeof item?.id === 'string' && item.id.startsWith(`${entryId}-`))
 }
+
+/** Whether this day got an entry with this id before, also when its food was deleted since. */
+const hadEntry = (nutrition: any, entryId?: string) =>
+  itemsOfEntry(nutrition, entryId).length > 0 ||
+  (Boolean(entryId) &&
+    deletedEntries(nutrition?.rawJson).some((id) => id.startsWith(`${entryId}-`)))
 
 const FoodItemSchema = z.object({
   items: z.array(
@@ -168,10 +175,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const savedItems = itemsOfEntry(nutrition, entryId)
-  if (savedItems.length > 0) {
+  if (hadEntry(nutrition, entryId)) {
     await refreshPlan(new Date(`${dateStr}T00:00:00Z`))
-    return { success: true, itemsAdded: savedItems, hydration: [] }
+    return { success: true, itemsAdded: itemsOfEntry(nutrition, entryId), hydration: [] }
   }
 
   let itemNumber = 0
@@ -401,9 +407,8 @@ export default defineEventHandler(async (event) => {
       )
 
       // The same entry, sent twice, was saved while this one was being read
-      const alreadySaved = itemsOfEntry(targetNutrition, entryId)
-      if (alreadySaved.length > 0) {
-        addedItems.push(...alreadySaved)
+      if (hadEntry(targetNutrition, entryId)) {
+        addedItems.push(...itemsOfEntry(targetNutrition, entryId))
         alreadySavedDates.push(targetDate)
         continue
       }

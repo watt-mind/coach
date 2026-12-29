@@ -14,29 +14,49 @@ export const isImportReplaced = (item: any) => item?.importReplaced === true
 
 const isFromProvider = (item: any) => item?.source === 'yazio' || item?.source === 'fitbit'
 
-/** The IDs of imported foods that the athlete has deleted here. */
-export const deletedImports = (rawJson: unknown): string[] => {
-  const ids = (rawJson as Day | null | undefined)?.deletedImports
+const idsIn = (rawJson: unknown, field: string): string[] => {
+  const ids = (rawJson as Day | null | undefined)?.[field]
   return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []
 }
 
+/** The IDs of imported foods that the athlete has deleted here. */
+export const deletedImports = (rawJson: unknown) => idsIn(rawJson, 'deletedImports')
+
+/** Only a retry looks them up, and it comes soon. */
+const MAX_DELETED_ENTRIES = 50
+
+/** The IDs of the last entries that were logged here or uploaded, and deleted since. */
+export const deletedEntries = (rawJson: unknown) => idsIn(rawJson, 'deletedEntries')
+
 /**
- * The `rawJson` to save with meals from which food was deleted. It names the imported foods that are
- * gone, so that the next sync does not bring them back. Empty when no imported food is gone.
+ * The `rawJson` to save with meals from which food was deleted. It names the foods that are gone, so
+ * that neither the next sync nor a late retry of the request that added one brings them back. Empty
+ * when no food with an ID is gone.
  */
-export function withDeletedImports(day: Day, mealChanges: Day): { rawJson?: any } {
+export function withDeletions(day: Day, mealChanges: Day): { rawJson?: any } {
   const left = new Set(itemsOf({ ...day, ...mealChanges }).map((item) => item?.id))
-  const gone = itemsOf(day)
-    .filter((item) => isFromProvider(item) && typeof item.id === 'string' && !left.has(item.id))
-    .map((item) => item.id as string)
+  const gone = itemsOf(day).filter((item) => typeof item?.id === 'string' && !left.has(item.id))
   if (!gone.length) return {}
+  const idsOf = (items: any[]) => items.map((item) => item.id as string)
 
   const rawJson =
     day.rawJson && (typeof day.rawJson !== 'object' || Array.isArray(day.rawJson))
       ? { uploaded: day.rawJson }
       : day.rawJson
+  const imports = new Set([...deletedImports(rawJson), ...idsOf(gone.filter(isFromProvider))])
+  const entries = idsOf(gone.filter((item) => !isFromProvider(item)))
   return {
-    rawJson: { ...rawJson, deletedImports: [...new Set([...deletedImports(rawJson), ...gone])] }
+    rawJson: {
+      ...rawJson,
+      ...(imports.size ? { deletedImports: [...imports] } : {}),
+      ...(entries.length
+        ? {
+            deletedEntries: [...new Set([...deletedEntries(rawJson), ...entries])].slice(
+              -MAX_DELETED_ENTRIES
+            )
+          }
+        : {})
+    }
   }
 }
 
@@ -86,6 +106,7 @@ const PROVIDER_KEYS = [
   'independentTotals',
   'appliedUploads',
   'deletedImports',
+  'deletedEntries',
   'belowItems',
   'statedTotals'
 ]
@@ -162,20 +183,22 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
 }
 
 /** Notes in `rawJson` what apps stated for the day. An upload can't bring notes of its own. */
-export function withStatedTotals(rawJson: unknown, { apps, day }: StatedTotals) {
+export function withStatedTotals(rawJson: unknown, { apps, floors }: StatedTotals) {
   const metadata: Day | null =
     rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
-  const noted = Object.fromEntries(
-    Object.entries(apps).filter(([, totals]) => Object.keys(totals).length > 0)
+  const noted = [apps, floors].map((ofApps) =>
+    Object.fromEntries(
+      Object.entries(ofApps).filter(([, totals]) => Object.keys(totals).length > 0)
+    )
   )
-  if (Object.keys(noted).length === 0 && Object.keys(day).length === 0) {
+  if (noted.every((ofApps) => Object.keys(ofApps).length === 0)) {
     if (!metadata || !('statedTotals' in metadata)) return rawJson
     const { statedTotals: _none, ...others } = metadata
     return others
   }
-  return { ...metadata, statedTotals: { apps: noted, day } }
+  return { ...metadata, statedTotals: { apps: noted[0], floors: noted[1] } }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>

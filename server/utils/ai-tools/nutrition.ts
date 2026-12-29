@@ -45,7 +45,7 @@ import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { isUsablePlanMeal } from '../nutrition/plan-meal-schema'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { applyPlanTargets } from '../nutrition/canonical-targets'
-import { withDeletedImports } from '../nutrition/synced-day'
+import { withDeletions } from '../nutrition/synced-day'
 import { knownIntake } from '../../../shared/nutrition-intake'
 import {
   mealTypeForSlotName,
@@ -83,7 +83,7 @@ const parseOptionalToolDateInput = (
 const formatMealItems = (items: any, timezone: string) => {
   if (!Array.isArray(items)) return []
   // What an app sent before is bookkeeping, and can differ from the food as it is now
-  return items.map(({ uploadedAs, ...item }: any) => ({
+  return items.map(({ uploadedAs, uploadedValues, ...item }: any) => ({
     ...item,
     logged_at_local: (() => {
       const parsed = parseDateTimeInTimezone(item.logged_at || item.date, timezone)
@@ -654,7 +654,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           mode === 'SET'
             ? recalculateNutritionTotals({ ...day, ...changes })
             : recalculateTotalsAfterItemChange(day || {}, changes)
-        return { data: { ...changes, waterMl, ...withDeletedImports(day || {}, changes) } }
+        return { data: { ...changes, waterMl, ...withDeletions(day || {}, changes) } }
       })
       if ('rejected' in write) return write.rejected
 
@@ -821,7 +821,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             ...updates,
             ...(targets.some(holdsNutrients) ? totals : {}),
             waterMl,
-            ...withDeletedImports(day, updates)
+            ...withDeletions(day, updates)
           }
         }
       })
@@ -958,7 +958,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           data: {
             ...meals,
             ...recalculateTotalsAfterItemChange(day || {}, meals),
-            ...withDeletedImports(day, meals)
+            ...withDeletions(day, meals)
           }
         }
       })

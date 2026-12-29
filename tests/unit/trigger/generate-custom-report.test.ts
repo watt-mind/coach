@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOGGED_FOOD_WHERE } from '../../../shared/nutrition-intake'
 
 // No body measurements: the profile weight is the current one
 vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
@@ -219,7 +220,7 @@ describe('generateCustomReportTask', () => {
     ).resolves.toMatchObject({ dataAnalyzed: { workouts: 2, nutrition: 2 } })
 
     expect(getNutrition.mock.calls[0]![1]).toMatchObject({
-      where: { calories: { gt: 0 } },
+      where: LOGGED_FOOD_WHERE,
       limit: 2
     })
     expect(getWorkouts.mock.calls[0]![1]).toMatchObject({

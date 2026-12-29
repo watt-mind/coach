@@ -1,4 +1,4 @@
-import { knownIntake } from '../../shared/nutrition-intake'
+import { knownIntake, LOGGED_FOOD_WHERE } from '../../shared/nutrition-intake'
 import { reportActivityTypes } from '../../app/utils/activity-types'
 import { prisma } from './db'
 import { filterGoalsForContext } from './goal-context'
@@ -190,7 +190,7 @@ export async function fetchReportContext(
               startDate: startDay,
               endDate: today,
               // Before the limit, or days that only hold planned targets would use it up
-              where: { calories: { gt: 0 } },
+              where: LOGGED_FOOD_WHERE,
               limit: source.limit,
               orderBy: source.orderBy || { date: 'desc' }
             })

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { resolveOnboardingStatus } from '../../../../server/utils/onboarding-status'
+import { LOGGED_INTAKE_WHERE } from '../../../../shared/nutrition-intake'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../../shared/garmin'
 import { isTaskRunningForUser } from '../../../../server/utils/task-dispatcher'
 import { prisma } from '../../../../server/utils/db'
@@ -105,7 +106,7 @@ describe('setup of a new athlete', () => {
     await resolveOnboardingStatus('user-1')
 
     expect(nutritionRepository.count).toHaveBeenLastCalledWith('user-1', {
-      where: { OR: [{ calories: { gt: 0 } }, { waterMl: { gt: 0 } }] }
+      where: LOGGED_INTAKE_WHERE
     })
   })
 

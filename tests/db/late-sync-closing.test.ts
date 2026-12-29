@@ -95,7 +95,10 @@ it('stops at the first day that ends as before', async () => {
   await metabolicService.finalizeDay(userId, day('2026-06-14'))
   const finalize = vi.spyOn(metabolicService, 'finalizeDay')
   await metabolicService.recloseDays(userId, [day('2026-06-11'), day('2026-06-12')])
-  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(['2026-06-11', '2026-06-12'].map(day))
+  // The day after the last changed one can have food of it in the gut
+  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(
+    ['2026-06-11', '2026-06-12', '2026-06-13'].map(day)
+  )
 })
 
 it('closes the day of a deleted ride again', async () => {
@@ -148,4 +151,24 @@ it('closes a day whose food came in after the next day was closed (CW-1596)', as
   finalize.mockClear()
   await metabolicService.recloseDays(userId, [day('2026-06-14'), day('2026-06-15')])
   expect(finalize).toHaveBeenCalledOnce()
+})
+
+it('closes the next day again after a meal just before midnight (CW-1602)', async () => {
+  await rides(['2026-06-12T08:00:00Z'])
+  for (const date of ['2026-06-12', '2026-06-13', '2026-06-14']) {
+    await metabolicService.finalizeDay(userId, day(date))
+  }
+  const before = await endings()
+  await prisma.nutrition.update({
+    where: { userId_date: { userId, date: day('2026-06-12') } },
+    data: {
+      carbs: 380,
+      calories: 2520,
+      snacks: [{ id: 'late', name: 'Rice', carbs: 80, calories: 320, logged_at: '23:55' }]
+    }
+  })
+  await metabolicService.recloseDays(userId, [day('2026-06-12')])
+  const after = await endings()
+  expect(after['2026-06-12']).toBe(before['2026-06-12'])
+  expect(after['2026-06-13']).toBeGreaterThan(before['2026-06-13']!)
 })

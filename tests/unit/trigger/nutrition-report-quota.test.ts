@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOGGED_FOOD_WHERE } from '../../../shared/nutrition-intake'
 import { getStartOfDaysAgoUTC } from '../../../server/utils/date'
 
 // No body measurements: the profile weight is the current one
@@ -184,7 +185,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
       'user-1',
       expect.objectContaining({
         endDate: new Date('2026-03-08T00:00:00.000Z'),
-        where: { calories: { gt: 0 } },
+        where: LOGGED_FOOD_WHERE,
         limit: 3
       })
     )

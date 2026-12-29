@@ -10,6 +10,15 @@ type NutritionLike = {
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
+/**
+ * Whether the targets of a stored day come from a plan calculated now: it is not locked by hand and
+ * has no plan with windows. The goals of an import alone know nothing of the workouts of the day.
+ */
+export const needsCalculatedPlan = (
+  day: Pick<NutritionLike, 'fuelingPlan' | 'isManualLock'>
+): boolean =>
+  !day.isManualLock && !(day.fuelingPlan as { windows?: unknown[] } | null)?.windows?.length
+
 /** The plan of a day, with the targets the athlete set by hand if the day is locked. */
 export function withLockedTargets<T extends { dailyTotals?: any } | null | undefined>(
   plan: T,

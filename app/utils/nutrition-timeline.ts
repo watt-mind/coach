@@ -1,4 +1,4 @@
-import { getStartOfLocalDateUTC } from '../../shared/local-day'
+import { anchorToLocalDay, getStartOfLocalDateUTC } from '../../shared/local-day'
 import { addDays, dayKey } from './period-window'
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
@@ -521,6 +521,7 @@ export function mapNutritionToTimeline(
     }
 
     if (itemTime && !isNaN(itemTime.getTime())) {
+      itemTime = anchorToLocalDay(itemTime, dateStr, options.timezone)
       const slottable = finalTimeline.filter((w) => w.type !== 'WORKOUT_EVENT')
       let window = slottable.find((w) => itemTime! >= w.startTime && itemTime! < w.endTime)
 

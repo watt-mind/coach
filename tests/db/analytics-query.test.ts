@@ -75,13 +75,57 @@ describe('analytics query on Postgres (CW-1405)', () => {
       ]
     })
     await prisma.nutrition.createMany({
-      data: [{ userId: west, date: new Date('2026-11-09'), calories: 2000 }]
+      data: [
+        { userId: west, date: new Date('2026-11-09'), calories: 2000 },
+        // Finalized days without a log, and a day with a real zero
+        ...[3, 4, 5].map((n) => ({
+          userId: west,
+          date: new Date(`2026-11-0${n}`),
+          ...{ calories: 0, protein: 0, carbs: 0, fat: 0, waterMl: 0 }
+        })),
+        {
+          userId: west,
+          date: new Date('2026-11-06'),
+          ...{ calories: 1500, protein: 100, carbs: 0, fat: 100, waterMl: 1000 }
+        },
+        { userId: west, date: new Date('2026-11-07'), carbs: 120, calories: 0, protein: 0, fat: 0 }
+      ]
     })
   })
 
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { id: ids } })
     await prisma.$disconnect()
+  })
+
+  it('averages food over the days it was logged on (CW-1602)', async () => {
+    const field = (name: string, aggregation: 'avg' | 'min' | 'sum' | 'count' = 'avg') => ({
+      field: name,
+      aggregation
+    })
+    const timeRange = {
+      startDate: new Date('2026-11-02T00:00:00.000Z'),
+      endDate: new Date('2026-11-08T23:59:59.999Z')
+    }
+    const weekly = await query(
+      [
+        field('calories'),
+        field('carbs'),
+        field('carbs', 'min'),
+        field('waterMl'),
+        field('calories', 'sum'),
+        field('calories', 'count')
+      ],
+      { source: 'nutrition', timeRange }
+    )
+    expect(values(weekly)).toEqual([[1500], [60], [0], [1000], [1500], [1]])
+
+    const low = await query([field('calories', 'count')], {
+      source: 'nutrition',
+      timeRange,
+      filters: [{ field: 'calories', operator: 'lt', value: 1800 }]
+    })
+    expect(values(low)).toEqual([[1]])
   })
 
   it('adds up the same load as the shared definition, in weeks of the athlete', async () => {

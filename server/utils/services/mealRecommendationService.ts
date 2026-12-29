@@ -97,6 +97,23 @@ function findWindow(targetContext: any, windowType?: string) {
   )
 }
 
+/** What a suggestion was made for. It stays valid while its window is the same in all of this. */
+export function describeTargetWindow(window: any) {
+  if (!window) return null
+  return {
+    windowKey: window.windowKey ?? null,
+    plannedWorkoutIds: windowWorkoutIds(window),
+    startTime: window.startTime ?? null,
+    endTime: window.endTime ?? null,
+    fuelingStrategy: window.fuelingStrategy ?? null,
+    requiredCarbs: window.requiredCarbs ?? null,
+    targetCarbs: window.targetCarbs ?? null,
+    targetProtein: window.targetProtein ?? null,
+    targetFat: window.targetFat ?? null,
+    targetKcal: window.targetKcal ?? null
+  }
+}
+
 /**
  * Rounds a scaled ingredient quantity without losing small amounts. Rounding everything to whole
  * units made the listed ingredients drift away from the stated macros - a 5g item scaled by 0.4
@@ -372,6 +389,19 @@ export const mealRecommendationService = {
     })
   },
 
+  /** The window that a suggestion would be made for now, and the carbohydrate of its day. */
+  async getCurrentTarget(userId: string, date: Date, windowType?: string): Promise<any> {
+    const targetContext = await metabolicService.getMealTargetContext(userId, date)
+    const next: any = targetContext?.nextFuelingWindow
+    if (!windowType && next?.planDate) {
+      return this.getCurrentTarget(userId, new Date(next.planDate), next.windowKey)
+    }
+    return {
+      window: describeTargetWindow(findWindow(targetContext, windowType)),
+      dailyCarbStatus: targetContext?.dailyCarbStatus
+    }
+  },
+
   /**
    * Generates meal recommendations for a specific user, date, and optionally a window.
    */
@@ -468,6 +498,7 @@ export const mealRecommendationService = {
         data: {
           contextJson: {
             ...context,
+            targetWindow: describeTargetWindow(found),
             // Kept so a repeat request for the same window and targets can reuse this result
             // instead of paying for another model run.
             requestedTargets: {
