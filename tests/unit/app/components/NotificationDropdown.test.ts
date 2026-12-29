@@ -9,8 +9,18 @@ import { createPinia, setActivePinia } from 'pinia'
 import NotificationDropdown from '../../../../app/components/NotificationDropdown.vue'
 import { useNotificationStore } from '../../../../app/stores/notifications'
 
+import translations from '../../../../app/i18n/ja/server-errors.json'
+const ja: Record<string, string> = translations
+
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTranslate: (namespace: string) => ({
+    t: computed(
+      () => (key: string, params?: Record<string, string>) =>
+        namespace === 'server-errors'
+          ? (ja[key]?.replace(/\{(\w+)\}/g, (_, name) => params?.[name] ?? '') ?? key)
+          : key
+    )
+  }),
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
@@ -151,6 +161,19 @@ describe('NotificationDropdown handleNotificationClick (CW-53)', () => {
     await read
     expect(store.unreadCount).toBe(1)
   })
+  it('explains an unreadable recording in Japanese and keeps its filename', async () => {
+    const wrapper = await mountDropdown()
+    useNotificationStore().addNotification({
+      ...NOTIFICATION,
+      id: 'fit',
+      title: 'Workout file not imported',
+      message: '"故障.fit" could not be imported because it contains no readable activity data.'
+    })
+    await nextTick()
+    expect(wrapper.text()).toContain('ワークアウトファイルをインポートできませんでした')
+    expect(wrapper.text()).toContain('「故障.fit」に読み取れるアクティビティデータがありません。')
+  })
+
   it('clears the unread badge immediately and only navigates after markAsRead resolves', async () => {
     const wrapper = await mountDropdown()
     const store = useNotificationStore()

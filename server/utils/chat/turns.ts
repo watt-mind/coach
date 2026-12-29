@@ -78,6 +78,8 @@ export type ChatToolExecutionContext = {
   roomId: string
   userId: string
   actorUserId?: string
+  /** When the athlete sent the message that is answered, which a retry can do much later. */
+  messageSentAt?: Date
   /** The athlete approved this action when it was prepared, which can be on an earlier day. */
   isApproved?: boolean
   /** Returns the result of a refusal when an approved action may not run any more. */
@@ -151,6 +153,7 @@ export function isOverwritingChatTool(toolName: string, args: any) {
     toolName === 'lock_meal_to_plan' ||
     toolName === 'patch_nutrition_items' ||
     toolName === 'reschedule_planned_workout' ||
+    toolName === 'skip_planned_workout' ||
     toolName === 'set_planned_workout_structure' ||
     toolName.startsWith('update_')
   )
@@ -180,6 +183,8 @@ export function isMutatingChatTool(toolName: string) {
     toolName === 'lock_meal_to_plan' ||
     toolName === 'complete_planned_meal' ||
     toolName === 'swap_planned_meal' ||
+    toolName === 'swap_planned_workouts' ||
+    toolName === 'skip_planned_workout' ||
     toolName === 'remember_memory' ||
     toolName === 'forget_memory' ||
     toolName === 'dismiss_recommendation' ||

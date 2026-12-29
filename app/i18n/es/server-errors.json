@@ -303,5 +303,7 @@
   "low_fuel_title": "Poca energía antes de una sesión dura",
   "low_fuel_session": "Tus reservas de energía estimadas están muy bajas para «{title}» el {weekday}, {date}. Come carbohidratos antes de empezar.",
   "low_fuel_session_at": "Tus reservas de energía estimadas están muy bajas para «{title}» el {weekday}, {date} a las {time}. Come carbohidratos antes de empezar.",
+  "fit_import_failed": "No se pudo importar el archivo de entrenamiento",
+  "fit_import_unreadable": "«{filename}» no contiene datos de actividad legibles.",
   "sweat_rate_zero": "La tasa de sudoración debe ser superior a 0 l/h."
 }

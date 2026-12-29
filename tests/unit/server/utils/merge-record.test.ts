@@ -61,6 +61,16 @@ describe('a logged workout without edit marks', () => {
     expect(findCorrectedLoad(recording, [{ ...logged, tssEstimate: 90 }])).toBeNull()
   })
 
+  it('leaves a measured load alone when an old logged one can be our estimate', () => {
+    const old = { ...logged, tssEstimate: null, createdAt: new Date('2026-11-02T08:00:00Z') }
+
+    expect(findCorrectedLoad(recording, [old])).toBeNull()
+    const marked = { ...old, manuallyEditedFields: ['tss'] }
+    expect(findCorrectedLoad(recording, [marked])).toMatchObject({ tss: 90 })
+    const since = { ...old, createdAt: new Date('2026-12-28T08:00:00Z') }
+    expect(findCorrectedLoad(recording, [since])).toMatchObject({ tss: 90 })
+  })
+
   it('does not pass on a load as entered that an earlier merge took from a recording', () => {
     const filled = { ...logged, tss: 60 }
     const better = { ...recording, id: 'better', tss: 64 }

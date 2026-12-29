@@ -4,6 +4,7 @@ import {
   markHandSetLoad
 } from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
+import { fitStepsToDuration } from '../shared/planned-step-scaling'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -111,7 +112,7 @@ import {
   buildDurationRetryFeedback,
   buildStructureGoalContextBlock,
   isStrengthWorkoutType,
-  looksLikeIntervalWorkout
+  prescribesRepeatedWork
 } from './utils/structure-generation-prompt'
 import { strengthWorkoutStructureSchema } from './utils/structure-generation-schemas'
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -713,7 +714,7 @@ function validateStructuredCoverage(params: {
   }
 
   // Strength sessions have no interval steps, whatever their title says.
-  if (!isStrengthWorkoutType(workout.type) && looksLikeIntervalWorkout(workout)) {
+  if (!isStrengthWorkoutType(workout.type) && prescribesRepeatedWork(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -1068,7 +1069,11 @@ export async function runGenerateStructuredWorkout(
       persona
     })
     const sharedWorkoutHeader = `TITLE: ${workout.title}
-DURATION: ${durationMinutes} minutes
+DURATION: ${durationMinutes} minutes${
+      !preserveExistingStructure && workout.distanceMeters
+        ? `\nDISTANCE: ${workout.distanceMeters} meters`
+        : ''
+    }
 INTENSITY: ${workout.workIntensity || 'Moderate'}
 DESCRIPTION: ${workout.description || 'No specific description'}
 ${requiresPaceOrRpe(targetPolicy) ? '' : `USER FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}`}
@@ -1346,7 +1351,31 @@ OUTPUT JSON matching the schema.`
       console.log(
         `[GenerateStructuredWorkout] Coverage validation: entityId=${entityId} attempt=${attempt} mode=${generatorMode} valid=${coverageValidation.valid} planned=${Number(workout.durationSec || 0)}s actual=${validationDurationSec}s reason="${coverageValidation.reason || 'ok'}"`
       )
-      if (coverageValidation.valid) break
+      if (coverageValidation.valid) {
+        const fitted = fitStepsToDuration(
+          structure,
+          validationDurationSec,
+          Number(workout.durationSec || 0),
+          workout.type
+        )
+        if (fitted) {
+          structure = fitted
+          const metrics = computeStructuredWorkoutMetrics(structure, {
+            // With the zones: without them, a target given as a zone counts as a guess.
+            refs: metricRefs(),
+            fallbackOrder: targetPolicy.fallbackOrder as Array<
+              'power' | 'heartRate' | 'pace' | 'rpe'
+            >,
+            workoutType: workout.type || ''
+          })
+          totals = {
+            distance: metrics.distanceMeters,
+            duration: metrics.durationSec,
+            tss: metrics.tss || totals.tss
+          }
+        }
+        break
+      }
       if (attempt >= 2) {
         throw new Error(
           `Generated structured workout failed validation: ${coverageValidation.reason}`
@@ -1377,10 +1406,8 @@ OUTPUT JSON matching the schema.`
       })
     }
 
-    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
-    function calculateTotals(steps: any[]) {
-      const { distance, tss } = normalizeAndCalculate(steps)
-      const refs = {
+    function metricRefs() {
+      return {
         ftp,
         lthr,
         maxHr,
@@ -1389,6 +1416,12 @@ OUTPUT JSON matching the schema.`
         powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
         paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
       }
+    }
+
+    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
+    function calculateTotals(steps: any[]) {
+      const { distance, tss } = normalizeAndCalculate(steps)
+      const refs = metricRefs()
       const metrics = computeStructuredWorkoutMetrics(
         { steps },
         {
@@ -1684,7 +1717,7 @@ OUTPUT JSON matching the schema.`
           thresholdPace
         },
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        // The duration that was asked for is only met roughly; what counts is that of the steps.
+        // Where the steps could not be fitted to the asked duration, theirs counts.
         preservePlannedDuration: resolvePreservedPlannedDurationSec({
           canonical: canonicalStructure,
           existingDurationSec: workout.durationSec,

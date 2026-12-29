@@ -34,12 +34,19 @@ describe('POST /api/planned-workouts/:id/skip', () => {
     expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
   })
   it('does not restore a skip after a second reschedule', async () => {
+    const count = vi.fn()
+    vi.mocked(plannedWorkoutRepository.update).mockImplementationOnce((async (
+      _id: string,
+      _userId: string,
+      _data: object,
+      beforeUpdate: any
+    ) => beforeUpdate({ date }, { workout: { count } })) as any)
     const handler: any = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
       .default
     await expect(
       handler({ context: { params: { id: 'w1' } }, body: { sourceDate: '2026-07-21' } })
     ).rejects.toMatchObject({ statusCode: 409 })
-    expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+    expect(count).not.toHaveBeenCalled()
   })
   it('refreshes the day of the skipped workout', async () => {
     const handler = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))

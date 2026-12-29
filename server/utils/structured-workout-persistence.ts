@@ -64,6 +64,8 @@ type NormalizeContext = {
   workoutType?: string | null
   /** A save by hand: the structure it replaces, to tell which metric the athlete switched to. */
   manualEdit?: { previous: unknown }
+  /** Steps given by name, as in the chat: the target each of them names is kept. */
+  keepNamedTargets?: boolean
 }
 
 export { estimateStrengthExerciseDurationSec, toPositiveInt }
@@ -552,10 +554,23 @@ export function normalizeStructuredWorkoutForPersistence(
   const visitStep = (step: any) => {
     if (!step || typeof step !== 'object') return
 
-    if (step.durationSeconds === undefined && step.duration !== undefined) {
-      const duration = toPositiveInt(step.duration)
+    if (step.durationSeconds === undefined) {
+      const duration = toPositiveInt(step.durationSec ?? step.duration)
       if (duration) step.durationSeconds = duration
     }
+    delete step.durationSec
+    if (step.distanceMeters !== undefined) {
+      if (!(Number(step.distance) > 0)) step.distance = Number(step.distanceMeters) || undefined
+      delete step.distanceMeters
+    }
+    // Targets that the athlete named stay; a step without any still gets the default ones.
+    const named = context.keepNamedTargets
+      ? (handChosenTarget(step) ??
+        (typeof step.rpe === 'number' && !step.power && !step.heartRate && !step.pace
+          ? 'rpe'
+          : undefined))
+      : undefined
+    if (named) step.primaryTarget = named
 
     const typedMetrics = manualEdit
       ? (targetPolicy.fallbackOrder as StepMetric[]).filter((metric) =>
@@ -571,7 +586,7 @@ export function normalizeStructuredWorkoutForPersistence(
       ? (step.primaryTarget ?? typedMetrics[0])
       : manualEdit
         ? handChosenTarget(step)
-        : undefined
+        : named
 
     if (manualEdit && step.targetSplit) {
       // Once the athlete changed or removed the pace, the written split is out of date.
@@ -605,7 +620,7 @@ export function normalizeStructuredWorkoutForPersistence(
     // What the athlete entered without a target stays without one.
     const isOpen = Boolean(manualEdit) && !TARGET_METRICS.some((metric) => step[metric])
     if (isRun && !isOpen && !mixedTargets) {
-      const typedEffort = manualEdit && step.rpe
+      const typedEffort = (manualEdit || context.keepNamedTargets) && step.rpe
       applyRunTargetPolicyToStep(step, context.targetPolicy, {
         keepPrimaryTarget: Boolean(chosenTarget) && chosenTarget === step.primaryTarget
       })
@@ -821,8 +836,12 @@ export function computeStructuredWorkoutMetrics(
   const structuredWorkout = markImportedLengths(storedWorkout)
   const isSwim = normalizeWorkoutSport(context.workoutType) === 'swim'
   let hasEstimatedDistance = false
+  // Distance steps without a time or a pace share what the other steps leave of the session.
+  let guessedSec = 0
+  let guessedTss = 0
   const walk = (
-    steps: any[]
+    steps: any[],
+    times = 1
   ): {
     duration: number
     unrated: number
@@ -843,7 +862,7 @@ export function computeStructuredWorkoutMetrics(
       let stepDistance: number
 
       if (Array.isArray(step?.steps) && step.steps.length > 0) {
-        const nested = walk(step.steps)
+        const nested = walk(step.steps, times * reps)
         unrated += nested.unrated * reps
         stepDuration = nested.duration
         stepTss = nested.tss
@@ -870,6 +889,15 @@ export function computeStructuredWorkoutMetrics(
           context.workoutType
         )
         stepTss = stepDuration > 0 ? ((stepDuration * intensity * intensity) / 3600) * 100 : 0
+        if (
+          !isSwim &&
+          Number(step?.distance) > 0 &&
+          !plannedStepDurationSeconds(step) &&
+          targetDistanceStepSeconds(step, context) === null
+        ) {
+          guessedSec += stepDuration * times * reps
+          guessedTss += stepTss * times * reps
+        }
       }
 
       duration += stepDuration * reps
@@ -889,8 +917,11 @@ export function computeStructuredWorkoutMetrics(
   )
   const durationSec = Math.round(totals.duration + strengthMetrics.durationSec)
   const keep = totals.unrated > durationSec / 2 ? sourceRating : undefined
-  const tss = keep?.tss ?? Math.round(totals.tss + strengthMetrics.tss)
-  const seconds = (keep && context.sessionDurationSec) || durationSec
+  const leftSec = (context.sessionDurationSec || 0) - (durationSec - guessedSec)
+  const share = guessedSec > 0 && leftSec > 0 ? leftSec / guessedSec : 1
+  const stepsTss = totals.tss + guessedTss * (share - 1)
+  const tss = keep?.tss ?? Math.round(stepsTss + strengthMetrics.tss)
+  const seconds = ((keep || share !== 1) && context.sessionDurationSec) || durationSec
   const workIntensity =
     keep?.workIntensity ??
     (seconds > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / seconds).toFixed(2)) : null)

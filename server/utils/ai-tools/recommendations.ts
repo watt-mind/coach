@@ -207,7 +207,7 @@ export const recommendationTools = (
           }),
           next_action:
             'replaces' in recommendation && !hasModifications
-              ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
+              ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout, skip it with skip_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
               : 'replaces' in recommendation
                 ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
                 : 'planned_workout_id' in recommendation

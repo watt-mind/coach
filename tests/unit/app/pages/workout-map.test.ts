@@ -182,3 +182,29 @@ it('tells a failed load of the power peaks from a workout without any', async ()
   await page.fetchPeakPowerWindows()
   expect(page.peakPowerError).toBeNull()
 })
+
+it('downloads a GPX with the Japanese workout name supplied by the server', async () => {
+  const page = await mount(
+    { data: { id: 'w1', title: '丘' } },
+    { data: { time: [0, 1], latlng: route } }
+  )
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response('<gpx/>', {
+        headers: {
+          'Content-Disposition':
+            'attachment; filename="__w1.gpx"; filename*=UTF-8\'\'%E4%B8%98_w1.gpx'
+        }
+      })
+  )
+  const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:download')
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    await page.downloadGPX()
+    expect(click.mock.contexts[0]).toMatchObject({ download: '丘_w1.gpx' })
+  } finally {
+    url.mockRestore()
+    click.mockRestore()
+  }
+})

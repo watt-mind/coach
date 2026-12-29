@@ -990,6 +990,16 @@ describe('write repair prompt helpers', () => {
       expect(text(change(toolName, failed, false), change(toolName, saved, true))).toBe('Saved.')
     })
 
+    it('does not name a combined move that the edit tool saved, unless a part is missing', () => {
+      const move = { workout_id: 'w1', new_date: '2026-01-08', duration_minutes: 45 }
+      const failed = change('reschedule_planned_workout', move, false)
+      const edit = (args: any) =>
+        change('update_planned_workout', { workout_id: 'w1', ...args }, true)
+
+      expect(text(failed, edit({ date: '2026-01-08', duration_minutes: 45 }))).toBe('Saved.')
+      expect(text(failed, edit({ date: '2026-01-08' }))).toContain('reported an error')
+    })
+
     it('does not name a change that was repaired in two calls', () => {
       const profile = (args: any, success: boolean) => change('update_user_profile', args, success)
       const failed = profile({ ftp: 250, weight: 70 }, false)

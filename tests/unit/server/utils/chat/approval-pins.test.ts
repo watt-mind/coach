@@ -129,7 +129,21 @@ describe('approvals that are given after the data changed', () => {
       'log_hydration_intake',
       { date, mode: 'SET', volume_ml: 2000 },
       () => (db.day = { snacks: [...db.day.snacks, drink('water-2', '12:00')] })
-    ]
+    ],
+    ...['delete_planned_workout', 'delete_workout', 'skip_planned_workout'].flatMap(
+      (toolName): [string, any, () => void][] => [
+        [
+          toolName,
+          { workout_id: 'run-1' },
+          () => (db.workouts = [{ ...run('run-1'), date: new Date('2026-12-05') }])
+        ],
+        [
+          toolName,
+          { workout_id: 'run-1' },
+          () => (db.workouts = [{ ...run('run-1'), title: 'Race' }])
+        ]
+      ]
+    )
   ]
 
   it.each(cases)('refuses %s %j when its target changed', async (toolName, args, change) => {
