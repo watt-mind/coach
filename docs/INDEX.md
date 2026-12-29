@@ -58,6 +58,7 @@ Writing code:
 - [Localization](./04-guides/localization.md) and [Translation Terms](./04-guides/translation-terms.md)
 - [Background Task Monitoring](./04-guides/background-task-monitoring.md)
 - [LLM Quotas and Limits](./04-guides/llm-quotas-and-limits.md)
+- [AI models](./04-guides/ai-models.md)
 - [Analytics Tracking](./04-guides/analytics-tracking.md)
 - [Expo Push](./04-guides/expo-push.md)
 
