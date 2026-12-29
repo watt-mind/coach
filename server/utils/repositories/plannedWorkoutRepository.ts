@@ -1,7 +1,8 @@
+import type { PlannedWorkout, Prisma } from '@prisma/client'
+
+import { publishActivityEvent } from '../activity-realtime'
 import { prisma } from '../db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
-import type { PlannedWorkout, Prisma } from '@prisma/client'
-import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { withAnalysesLosingPlans } from '../workout-analysis-result'
 import { workoutRepository } from './workoutRepository'
@@ -10,6 +11,7 @@ import { workoutRepository } from './workoutRepository'
 const CURRENT_SESSION_SELECT = {
   title: true,
   type: true,
+  category: true,
   structuredWorkout: true,
   date: true,
   startTime: true,

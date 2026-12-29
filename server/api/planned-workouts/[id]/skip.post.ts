@@ -1,5 +1,7 @@
 import { getRouterParam } from 'h3'
+
 import { requireAuth } from '../../../utils/auth-guard'
+import { assertSessionAction } from '../../../utils/planned-session-action'
 import { skipPlannedWorkoutForUser } from '../../../utils/planned-workout-service'
 
 defineRouteMeta({
@@ -17,6 +19,13 @@ defineRouteMeta({
         schema: { type: 'string' }
       }
     ],
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: { type: 'object', properties: { sourceDate: { type: 'string', format: 'date' } } }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -35,7 +44,7 @@ defineRouteMeta({
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
       404: { description: 'Workout not found' },
-      409: { description: 'A recorded activity is linked to the planned workout' }
+      409: { description: 'The session changed, is a note or has a linked activity' }
     }
   }
 })
@@ -52,9 +61,12 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
+    const sourceDate = (await readBody(event))?.sourceDate
     return {
       success: true,
-      plannedWorkout: await skipPlannedWorkoutForUser(user.id, plannedWorkoutId)
+      plannedWorkout: await skipPlannedWorkoutForUser(user.id, plannedWorkoutId, (current) =>
+        assertSessionAction(current, sourceDate, true)
+      )
     }
   } catch (error: any) {
     if (error.statusCode) {
