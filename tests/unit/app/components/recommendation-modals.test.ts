@@ -38,6 +38,25 @@ it.each([
   expect(wrapper.text().includes('recommendation_modal_accept')).toBe(offered)
 })
 
+it.each([
+  ['a finished one', [{ id: 'w', type: 'Ride', completed: true }], 'done_title'],
+  ['none', [], 'no_workout']
+])('names today by its workouts: %s', async (_name, workouts, title) => {
+  useRecommendationStore().todayWorkouts = workouts as any
+  const recommendation = {
+    id: 'advice',
+    status: 'COMPLETED',
+    recommendation: 'proceed',
+    confidence: 0.8,
+    analysisJson: { guardrails: { plannedWorkoutCandidateCount: 0 } }
+  }
+  const wrapper = await mountSuspended(RecommendationDetailModal, {
+    props: { open: true, recommendation },
+    global: { stubs }
+  })
+  expect(wrapper.find('p').text()).toBe(`training_recommendation_${title}`)
+})
+
 it('does not send the feedback of the last time again', async () => {
   const wrapper = await mountSuspended(RefineModal, {
     props: { open: true },

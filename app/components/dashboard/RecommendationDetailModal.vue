@@ -9,9 +9,11 @@
         <div v-if="recommendation.status === 'COMPLETED'">
           <p class="text-2xl font-semibold tracking-tight text-highlighted">
             {{
-              isUnplannedSessionAdvice(recommendation)
-                ? t('training_recommendation_no_workout')
-                : getRecommendationLabel(recommendation.recommendation)
+              allDone
+                ? t('training_recommendation_done_title')
+                : isUnplannedSessionAdvice(recommendation)
+                  ? t('training_recommendation_no_workout')
+                  : getRecommendationLabel(recommendation.recommendation)
             }}
           </p>
           <p class="text-sm text-muted">
@@ -168,6 +170,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { isUnplannedSessionAdvice } from '~/utils/recommendation'
+  import { todayAnswer } from '~/utils/today-answer'
   import type { RecoveryContextItem } from '~/types/recovery-context'
 
   const { t } = useTranslate('dashboard')
@@ -187,6 +190,11 @@
     get: () => props.open,
     set: (value) => emit('update:open', value)
   })
+
+  /** Advice that was made after today's training also counts no open workout. */
+  const allDone = computed(
+    () => todayAnswer(recommendationStore.todayWorkouts, props.recommendation).allDone
+  )
 
   const canAccept = computed(() => {
     const hasMods = !!props.recommendation?.analysisJson?.suggested_modifications

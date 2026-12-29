@@ -337,7 +337,7 @@ export function detectIntervals(
   // Use provided smoothedValues (e.g. rolling NP) or calculate centered SMA
   const smoothed = smoothedValues || smoothData(values, 10)
 
-  const plannedGuided = detectIntervalsFromPlannedSteps(
+  const plannedGuided = detectPlannedAfterStart(
     times,
     values,
     metricType,
@@ -1599,7 +1599,8 @@ function resolvePlannedLevels(steps: NormalizedPlannedDetectionStep[]): number[]
 function resolvePlannedStepEndTimes(
   times: number[],
   values: number[],
-  steps: NormalizedPlannedDetectionStep[]
+  steps: NormalizedPlannedDetectionStep[],
+  firstStepCanBeCut: boolean
 ): { endTimes: number[]; fit: number } {
   const firstTime = times[0]!
   const lastTime = times[times.length - 1]!
@@ -1659,7 +1660,9 @@ function resolvePlannedStepEndTimes(
   // Extra or missing time can only belong to the first step when it is not a rep itself
   const canShift = steps[0]!.type !== 'WORK'
   const firstStep = steps[0]!.durationSeconds
-  const minOffset = canShift ? -Math.floor(firstStep / 2) : 0
+  const minOffset = canShift
+    ? -Math.floor(firstStepCanBeCut ? firstStep - PLAN_OFFSET_STEP_SEC : firstStep / 2)
+    : 0
   const maxOffset = canShift ? PLAN_MAX_OFFSET_SEC : 0
   const stoppedEarly = actualDuration < plannedDuration * 0.9
 
@@ -1716,11 +1719,12 @@ function resolveEndTimesAroundPauses(
   times: number[],
   recorded: number[],
   values: number[],
-  steps: NormalizedPlannedDetectionStep[]
+  steps: NormalizedPlannedDetectionStep[],
+  firstStepCanBeCut: boolean
 ): number[] {
-  const withPauses = resolvePlannedStepEndTimes(times, values, steps)
+  const withPauses = resolvePlannedStepEndTimes(times, values, steps, firstStepCanBeCut)
   if (recorded === times) return withPauses.endTimes
-  const withoutPauses = resolvePlannedStepEndTimes(recorded, values, steps)
+  const withoutPauses = resolvePlannedStepEndTimes(recorded, values, steps, firstStepCanBeCut)
   if (withoutPauses.fit > withPauses.fit) return withoutPauses.endTimes
 
   const lastRecorded = recorded[recorded.length - 1]!
@@ -2490,6 +2494,100 @@ function addWayHome(
   ]
 }
 
+/** Standing around for this long before the first watt can be taken for the start of the plan. */
+const LATE_START_MIN_SEC = 60
+const START_SAMPLES = 30
+
+/**
+ * The recording can run for minutes before the ride starts. That time then takes the place of the
+ * warm-up, or even of the first efforts. It only stays out when the plan clearly fits better
+ * without it: a power meter that woke up late looks the same, and its silent minutes are part of
+ * the workout.
+ */
+function detectPlannedAfterStart(
+  times: number[],
+  values: number[],
+  metricType: 'power' | 'heartrate' | 'pace',
+  threshold?: number,
+  plannedSteps?: PlannedStep[],
+  smoothed?: number[],
+  cadenceValues?: number[],
+  hrRefs?: HrZoneRefs
+): Interval[] {
+  const whole = detectIntervalsFromPlannedSteps(
+    times,
+    values,
+    metricType,
+    threshold,
+    plannedSteps,
+    smoothed,
+    cadenceValues,
+    hrRefs
+  )
+  if (metricType !== 'power' || whole.length === 0) return whole
+  // One turn of the pedals is no start
+  const start = values.findIndex((value, index) => {
+    if (!(value > 0)) return false
+    const next = values.slice(index, index + START_SAMPLES)
+    return next.filter((watts) => watts > 0).length > next.length / 2
+  })
+  if (start < 1 || times[start]! - times[0]! < LATE_START_MIN_SEC) return whole
+
+  const ridden = detectIntervalsFromPlannedSteps(
+    times.slice(start),
+    values.slice(start),
+    metricType,
+    threshold,
+    plannedSteps,
+    smoothed?.slice(start),
+    cadenceValues?.slice(start),
+    hrRefs,
+    true,
+    true
+  ).map((interval) => ({
+    ...interval,
+    start_index: interval.start_index + start,
+    end_index: interval.end_index + start
+  }))
+  return fitsClearlyBetter(ridden, whole) ? ridden : whole
+}
+
+/** Whether `candidate` keeps every hard effort of `current` in its place and finds more work. */
+function fitsClearlyBetter(candidate: Interval[], current: Interval[]): boolean {
+  const effortsOf = (intervals: Interval[]) => intervals.filter(({ type }) => type === 'WORK')
+  const powerOf = (interval: Interval) => interval.avg_power ?? 0
+  const sum = (intervals: Interval[]) => intervals.reduce((total, i) => total + powerOf(i), 0)
+  const [found, before] = [effortsOf(candidate), effortsOf(current)]
+  if (found.length === 0 || found.length < before.length) return false
+  if (before.length === 0) return true
+
+  const hardest = Math.max(...before.map(powerOf))
+  const keepsEfforts = before
+    .filter((effort) => powerOf(effort) >= hardest * 0.8)
+    .every((effort) =>
+      found.some((other) => {
+        const from = Math.max(effort.start_index, other.start_index)
+        const to = Math.min(effort.end_index, other.end_index)
+        const longer = Math.max(
+          effort.end_index - effort.start_index,
+          other.end_index - other.start_index
+        )
+        return (
+          to - from >= longer * 0.8 &&
+          (powerOf(other) > powerOf(effort) * 1.02 ||
+            (Math.abs(other.start_time - effort.start_time) <= 15 &&
+              Math.abs(other.end_time - effort.end_time) <= 15))
+        )
+      })
+    )
+  return (
+    keepsEfforts &&
+    sum(found) > sum(before) * 1.02 &&
+    // More intervals on easy riding are no gain
+    sum(found) / found.length >= (sum(before) / before.length) * 0.97
+  )
+}
+
 function detectIntervalsFromPlannedSteps(
   times: number[],
   values: number[],
@@ -2499,7 +2597,9 @@ function detectIntervalsFromPlannedSteps(
   smoothedValues?: number[],
   cadenceValues?: number[],
   hrRefs?: HrZoneRefs,
-  canHaveWayHome = true
+  canHaveWayHome = true,
+  /** The warm-up can be far shorter than planned. */
+  firstStepCanBeCut = false
 ): Interval[] {
   const planned = flattenPlannedStepsForDetection(plannedSteps, metricType)
   if (planned.length < 2) return []
@@ -2543,7 +2643,13 @@ function detectIntervalsFromPlannedSteps(
     secondsPerSample,
     steps: flattened
   }
-  const planEndTimes = resolveEndTimesAroundPauses(times, recorded, placing, flattened)
+  const planEndTimes = resolveEndTimesAroundPauses(
+    times,
+    recorded,
+    placing,
+    flattened,
+    firstStepCanBeCut
+  )
   let segments: PlannedSegment[]
   if (canPlaceSteps) {
     const endTimes = alignPlannedStepEndTimes(recorded, placing, flattened, planEndTimes, pauses)
@@ -2610,7 +2716,8 @@ function detectIntervalsFromPlannedSteps(
         smoothedValues,
         cadenceValues,
         hrRefs,
-        false
+        false,
+        firstStepCanBeCut
       )
     }
   }
