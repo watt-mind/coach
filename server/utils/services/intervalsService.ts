@@ -1071,9 +1071,7 @@ function racingEventData(planned: any, normalized: any, category: string) {
     type: planned.type || 'Other',
     priority: priorities[category] ?? null,
     distance: normalized.distanceMeters ? normalized.distanceMeters / 1000 : undefined,
-    expectedDuration: normalized.durationSec
-      ? parseFloat((normalized.durationSec / 3600).toFixed(2))
-      : undefined,
+    expectedDuration: normalized.durationSec ? normalized.durationSec / 3600 : undefined,
     location: planned.location || undefined,
     syncStatus: 'SYNCED'
   }

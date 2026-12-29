@@ -186,7 +186,7 @@ export function describeRace(race: Race): string {
     sport,
     race.distance && `${race.distance} km`,
     race.elevation && `${race.elevation} m of climbing`,
-    race.expectedDuration && `expected time ${race.expectedDuration} h`,
+    race.expectedDuration && `expected time ${Number(race.expectedDuration.toFixed(2))} h`,
     race.terrain && `terrain: ${race.terrain}`
   ]
     .filter(Boolean)

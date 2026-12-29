@@ -32,6 +32,7 @@ import {
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { calendarDaysBetween } from '../shared/event-dates'
 import { isPlannedNote } from '../shared/planned-note'
+import { B_RACE_TAPER_DAYS } from '../shared/race-plan'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -636,7 +637,7 @@ ${multiDayEventGuidance(events)}`
   const daysToSchedule = new Set(
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const dayAfterTapers = new Date(blockEnd.getTime() + 3 * 86400000)
+  const dayAfterTapers = new Date(blockEnd.getTime() + (B_RACE_TAPER_DAYS[0] + 1) * 86400000)
   const bRaces = await prisma.event.findMany({
     where: {
       userId,
@@ -647,11 +648,9 @@ ${multiDayEventGuidance(events)}`
     select: { title: true, date: true }
   })
   const bRaceTapers = bRaces.flatMap((e) => {
-    const taperDays = [2, 1]
-      .map((back) =>
-        formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
-      )
-      .filter((day) => daysToSchedule.has(day))
+    const taperDays = B_RACE_TAPER_DAYS.map((back) =>
+      formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
+    ).filter((day) => daysToSchedule.has(day))
     return taperDays.length
       ? [`${e.title} (${formatDateUTC(new Date(e.date))}): taper on ${taperDays.join(' and ')}`]
       : []

@@ -11,9 +11,9 @@ export function calculateGoalProgress(
 ): number | null {
   if (start == null || current == null || target == null || target === start) return null
 
-  const percent = Math.round(((current - start) / (target - start)) * 100)
-  // `+ 0` turns -0 into 0
-  return Math.min(100, Math.max(0, percent)) + 0
+  const fraction = (current - start) / (target - start)
+  if (fraction >= 1) return 100
+  return Math.min(99, Math.max(0, Math.round(fraction * 100)))
 }
 
 /**

@@ -2533,23 +2533,58 @@ function detectPlannedAfterStart(
   })
   if (start < 1 || times[start]! - times[0]! < LATE_START_MIN_SEC) return whole
 
-  const ridden = detectIntervalsFromPlannedSteps(
-    times.slice(start),
-    values.slice(start),
-    metricType,
-    threshold,
-    plannedSteps,
-    smoothed?.slice(start),
-    cadenceValues?.slice(start),
-    hrRefs,
-    true,
-    true
-  ).map((interval) => ({
-    ...interval,
-    start_index: interval.start_index + start,
-    end_index: interval.end_index + start
-  }))
-  return fitsClearlyBetter(ridden, whole) ? ridden : whole
+  const matchFrom = (from: number) =>
+    detectIntervalsFromPlannedSteps(
+      times.slice(from),
+      values.slice(from),
+      metricType,
+      threshold,
+      plannedSteps,
+      smoothed?.slice(from),
+      cadenceValues?.slice(from),
+      hrRefs,
+      true,
+      true
+    ).map((interval) => ({
+      ...interval,
+      start_index: interval.start_index + from,
+      end_index: interval.end_index + from
+    }))
+  const ridden = matchFrom(start)
+  const best = fitsClearlyBetter(ridden, whole) ? ridden : whole
+
+  // Easy riding before a plan that begins with an effort is no step of the plan
+  const steps = flattenPlannedStepsForDetection(plannedSteps, metricType)
+  if (steps[0]?.type !== 'WORK') return best
+  const firstEffort = findFirstEffort(times, values, start, steps[0].durationSeconds)
+  if (firstEffort <= start) return best
+  const fromEffort = matchFrom(firstEffort)
+  // With one missing, it can be the first, while the power meter was still asleep
+  const powers = fromEffort.filter(({ type }) => type === 'WORK').map((i) => i.avg_power ?? 0)
+  const isComplete =
+    powers.length >= steps.filter(({ type }) => type === 'WORK').length &&
+    Math.min(...powers) >= Math.max(...powers) * 0.5
+  return isComplete && fitsClearlyBetter(fromEffort, best) ? fromEffort : best
+}
+
+/** The sample from `from` on at which power first stays high for `duration` seconds, or -1. */
+function findFirstEffort(times: number[], values: number[], from: number, duration: number) {
+  const averages: number[] = []
+  let sum = 0
+  for (let index = from, end = from; index < times.length; index++) {
+    while (end < times.length && times[end]! - times[index]! < duration) sum += values[end++] || 0
+    if (end === times.length && times[end - 1]! - times[index]! < duration / 2) break
+    averages.push(sum / (end - index))
+    sum -= values[index] || 0
+  }
+  const high = averages.reduce((highest, average) => Math.max(highest, average), 0) * 0.75
+  const first = averages.findIndex((average) => average >= high)
+  if (high === 0 || first < 0) return -1
+  // The window that reaches the level can begin on easy riding
+  for (let index = from + first; index < times.length; index++) {
+    if ((values[index] || 0) >= high) return index
+  }
+  return -1
 }
 
 /** Whether `candidate` keeps every hard effort of `current` in its place and finds more work. */

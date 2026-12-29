@@ -230,6 +230,7 @@
   const { t } = useTranslate('events')
   const { formatLocalizedDate } = useLocalizedDate()
   const { timezone } = useFormat()
+  const { today } = useLocalDay()
   const { units, distanceUnit } = useDistanceUnits()
 
   const plan = ref<RacePlan | null>(null)
@@ -326,5 +327,5 @@
   }
 
   onMounted(load)
-  watch([() => props.event.id, () => props.event.updatedAt], load)
+  watch([() => props.event.id, () => props.event.updatedAt, today], load)
 </script>
