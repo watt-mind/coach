@@ -324,6 +324,16 @@ describe('EventGoalWizard', () => {
       expect(sentBody('PATCH')).not.toHaveProperty('eventId')
     })
 
+    it('offers the swim, trail and multisport races available in the event form', async () => {
+      const wrapper = await editGoal({ events: [event] })
+      const select = wrapper
+        .findAllComponents({ name: 'USelect' })
+        .find((c: any) => c.props('modelValue') === 'Marathon')!
+      expect(select.props('items').map((item: any) => item.value)).toEqual(
+        expect.arrayContaining(['Pool Race', 'Open Water', 'Trail Run', 'Duathlon', 'Aquathlon'])
+      )
+    })
+
     it('sends the newly picked race type when editing', async () => {
       const wrapper = await editGoal({ events: [event] })
       const select = wrapper

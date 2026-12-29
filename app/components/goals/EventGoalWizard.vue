@@ -617,7 +617,7 @@
     isActiveGoal,
     measuresSomethingElse
   } from '../../../shared/goal-current-value'
-  import { sportForRaceType } from '../../../shared/race-types'
+  import { RACE_TYPES, sportForRaceType } from '../../../shared/race-types'
 
   import { LBS_TO_KG } from '~/utils/metrics'
 
@@ -872,31 +872,9 @@
     }
   ])
 
-  const eventSubTypes = [
-    'Road Race',
-    'Criterium',
-    'Time Trial',
-    'Gran Fondo',
-    'MTB (XC)',
-    'MTB (Marathon)',
-    'Gravel',
-    'Cyclocross',
-    'Social Ride',
-    'Cyclotour',
-    'Running (5k)',
-    'Running (10k)',
-    'Half Marathon',
-    'Marathon',
-    'Ultra',
-    'Triathlon (Sprint)',
-    'Triathlon (Olympic)',
-    'Triathlon (70.3)',
-    'Triathlon (Full)'
-  ]
-
   const eventSubTypeItems = computed(() =>
     // An event can carry a race type that is not offered here.
-    [...new Set([...eventSubTypes, form.eventType].filter(Boolean))].map((value) => ({
+    [...new Set([...RACE_TYPES, form.eventType].filter(Boolean))].map((value) => ({
       label:
         value === 'Cyclotour'
           ? tEvents.value('type_cyclotour_toertocht')
