@@ -301,13 +301,7 @@ const CUT_SHORT_MAX_SPEED_FACTOR = 1.25
  */
 export function findCorrectedLoad(winner: any, copies: any[]) {
   if (hasEditedTss(winner)) return null
-  const corrected = copies.find(
-    (w) =>
-      !w.isDuplicate &&
-      w.tss !== null &&
-      w.manuallyEditedFields?.includes('tss') &&
-      !isCutShort(w, winner)
-  )
+  const corrected = copies.find((w) => !w.isDuplicate && hasEditedTss(w) && !isCutShort(w, winner))
   if (!corrected) return null
   return {
     tss: corrected.tss as number,
@@ -2347,10 +2341,7 @@ export const deduplicationService = {
             load:
               correctedLoad &&
               duplicatesList.find(
-                (w) =>
-                  !w.isDuplicate &&
-                  w.tss === correctedLoad.tss &&
-                  w.manuallyEditedFields?.includes('tss')
+                (w) => !w.isDuplicate && w.tss === correctedLoad.tss && hasEditedTss(w)
               ),
             plan:
               updates.plannedWorkoutId === bestWorkout.plannedWorkoutId
