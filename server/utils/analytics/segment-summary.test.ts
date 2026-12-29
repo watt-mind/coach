@@ -106,6 +106,15 @@ describe('calculateSegmentMetricsFromStreams', () => {
     expect(metrics.averageWatts).toBeCloseTo((3 * 100 + 40 * 200) / 43)
   })
 
+  it('does not use strap spikes for the selected average or maximum', () => {
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time: [0, 5, 10, 15, 20], heartrate: [140, 255, 140, 150, 255] },
+      0,
+      4
+    )
+    expect(metrics).toMatchObject({ averageHr: 145, maxHr: 150 })
+  })
+
   it('leaves heart-rate sensor gaps out of the average', () => {
     const metrics = calculateSegmentMetricsFromStreams(
       { time: [0, 10, 20, 30], heartrate: [150, 0, 0, 150] },

@@ -310,6 +310,18 @@ describe('workout explorer summaries without some readings (CW-1431)', () => {
     expect(split.datasets[0].data).toEqual([200, 100])
   })
 
+  it('leaves strap spikes out of durability and heart rate averages', async () => {
+    state.streams = {
+      time,
+      watts: time.map(() => 200),
+      heartrate: time.map((s) => (s >= 450 && s < 480 ? 255 : 150))
+    }
+
+    const split = await advanced('half_split_power_hr')
+    expect(split.datasets[1].data).toEqual([150, 150])
+    expect(split.annotations[0].label).toBe('Decoupling 0.0%')
+  })
+
   it('leaves heart rate dropouts out of the halves', async () => {
     const seconds = Array.from({ length: 60 }, (_, i) => i)
     state.streams = {

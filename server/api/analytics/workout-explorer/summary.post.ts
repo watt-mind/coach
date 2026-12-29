@@ -14,6 +14,7 @@ import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { workoutCadence } from '../../../../shared/cadence'
 import { measuredPower } from '../../../../shared/power-gaps'
+import { isPlausibleHeartRate } from '../../../utils/stream-plausibility'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import {
   getStressScoreFields,
@@ -211,7 +212,9 @@ export default defineEventHandler(async (event) => {
     const time = toNumberArray(workout.streams.time)
     const distance = toNumberArray(workout.streams.distance)
     const watts = toNumberArray(workout.streams.watts)
-    const heartrate = toNumberArray(workout.streams.heartrate)
+    const heartrate = toNumberArray(workout.streams.heartrate).map((bpm) =>
+      isPlausibleHeartRate(bpm) ? bpm : 0
+    )
     const cadence = toNumberArray(workout.streams.cadence)
     const velocity = toNumberArray(workout.streams.velocity)
 
