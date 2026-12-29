@@ -1,3 +1,5 @@
+import { createRepeatable } from './repeatable-create'
+
 /** A saved chart as an entry of the chart library. */
 export function toLibraryWidget(widget: any) {
   const config = widget.config || {}
@@ -32,5 +34,35 @@ export function withSavedDefinition(widget: any, savedWidgets: any[] | null | un
       : config.visualType || config.type || widget.visualType,
     grouping: config.grouping || widget.grouping,
     metrics: config.metrics
+  }
+}
+
+export function createChartPinner() {
+  const createDashboard = createRepeatable()
+  const pin = createRepeatable()
+
+  return async (name: string, config: Record<string, unknown>, scope = { target: 'self' }) => {
+    const url = '/api/analytics/dashboards'
+    const [first] = await $fetch<{ id: string }[]>(url, { timeout: 60_000 })
+    const dashboard =
+      first ??
+      (await createDashboard(JSON.stringify(scope), (creationId) =>
+        $fetch<{ id: string }>(url, {
+          method: 'POST',
+          timeout: 60_000,
+          body: { creationId, name, layout: [], scope }
+        })
+      ))
+    const id = dashboard.id
+    return pin(JSON.stringify([id, config]), (instanceId) =>
+      $fetch(url, {
+        method: 'POST',
+        timeout: 60_000,
+        body: {
+          id,
+          addWidgets: [{ ...config, instanceId, scopeMode: 'override', timeRangeMode: 'override' }]
+        }
+      })
+    )
   }
 }

@@ -1,17 +1,7 @@
 import { useTranslate } from '@tolgee/vue'
 import { useStorage } from '@vueuse/core'
 import type { Ref } from 'vue'
-
-type FolderNode = {
-  id: string
-  userId: string
-  parentId: string | null
-  name: string
-  order: number
-  directCount: number
-  subtreeCount: number
-  children: FolderNode[]
-}
+import { useLibraryFolderList, type FolderNode } from './useLibraryFolderList'
 
 type FolderScope = 'all' | 'unfiled' | string
 
@@ -20,19 +10,6 @@ export function useWorkoutTemplateFolders(
   options?: { librarySource?: Ref<'athlete' | 'coach' | 'all'> }
 ) {
   const { t } = useTranslate('library')
-  const tree = useState<FolderNode[]>('workout-template-folders:tree', () => [])
-  const flat = useState<FolderNode[]>('workout-template-folders:flat', () => [])
-  const counts = useState<{ total: number; unfiled: number }>(
-    'workout-template-folders:counts',
-    () => ({
-      total: 0,
-      unfiled: 0
-    })
-  )
-  const loading = useState('workout-template-folders:loading', () => false)
-  const loaded = useState('workout-template-folders:loaded', () => false)
-  const error = useState<string | null>('workout-template-folders:error', () => null)
-
   const selectedScope = useStorage<FolderScope>(
     `workout-template-folders:scope:${storageKey}`,
     'all'
@@ -47,6 +24,8 @@ export function useWorkoutTemplateFolders(
       : 'athlete'
   )
 
+  const list = useLibraryFolderList('workout', activeLibrarySource)
+  const { tree, flat, loaded, refreshFolders } = list
   const expandedSet = computed(() => new Set(expandedFolderIds.value))
   const flatLookup = computed(() =>
     Object.fromEntries(flat.value.map((folder) => [folder.id, folder]))
@@ -108,36 +87,6 @@ export function useWorkoutTemplateFolders(
     return descendantIdsByFolder.value[selectedScope.value] || []
   })
 
-  async function refreshFolders() {
-    loading.value = true
-    error.value = null
-    // The signed-in cookie is not forwarded here on the server, so load in the browser.
-    if (import.meta.server) return
-    try {
-      const response = await ($fetch as any)('/api/library/workout-folders', {
-        query: {
-          scope: activeLibrarySource.value
-        }
-      })
-      tree.value = response.tree || []
-      flat.value = response.flat || []
-      counts.value = response.counts || { total: 0, unfiled: 0 }
-      loaded.value = true
-    } catch (err) {
-      console.error('Failed to load workout folders:', err)
-      error.value = t.value('folders_load_failed')
-      throw err
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function ensureFoldersLoaded() {
-    if (!loaded.value && !loading.value) {
-      await refreshFolders()
-    }
-  }
-
   function setSelectedScope(scope: FolderScope) {
     selectedScope.value = scope
     if (scope !== 'all' && scope !== 'unfiled') {
@@ -183,12 +132,7 @@ export function useWorkoutTemplateFolders(
   )
 
   return {
-    tree,
-    flat,
-    counts,
-    loading,
-    loaded,
-    error,
+    ...list,
     selectedScope,
     selectedFolder,
     selectedFolderLabel,
@@ -196,8 +140,6 @@ export function useWorkoutTemplateFolders(
     expandedFolderIds,
     expandedSet,
     scopedFolderIds,
-    refreshFolders,
-    ensureFoldersLoaded,
     setSelectedScope,
     toggleExpanded,
     expandFolderPath

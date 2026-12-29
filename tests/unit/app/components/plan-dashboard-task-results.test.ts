@@ -282,7 +282,7 @@ describe('a week without sessions, and one with a skipped session (CW-1430)', ()
     expect(request.mock.calls).toEqual([
       [
         '/api/plans/generate-ai-week',
-        { method: 'POST', body: { blockId: 'block-1', weekId: 'empty' } }
+        { method: 'POST', timeout: 60_000, body: { blockId: 'block-1', weekId: 'empty' } }
       ]
     ])
   })
@@ -355,6 +355,32 @@ describe('generating a whole week and late answers', () => {
     request.mock.calls
       .map(([url]) => String(url).match(/planned\/(.+)\/generate-structure/)?.[1])
       .filter(Boolean)
+
+  it('keeps the selected workouts in the planning dialog until the week request succeeds', async () => {
+    const request = vi.fn().mockResolvedValue([])
+    const { vm } = await open([week('a')], request)
+    vm.showAIPlanModal = true
+    const pending = Promise.withResolvers<never>()
+    request.mockReturnValueOnce(pending.promise)
+    const sending = vm.generatePlanWithAI('Easy', ['ride'])
+    expect(vm.showAIPlanModal).toBe(true)
+    pending.reject(new Error('offline'))
+    await sending
+    expect(vm.showAIPlanModal).toBe(true)
+    expect(vm.generatingWorkouts).toBe(false)
+    await vm.generatePlanWithAI('Easy', ['ride'])
+    expect(vm.showAIPlanModal).toBe(false)
+  })
+
+  it('makes room for the paywall when the quota is used up', async () => {
+    const request = vi.fn().mockResolvedValue([])
+    const { vm } = await open([week('a')], request)
+    vm.showAIPlanModal = true
+    request.mockRejectedValueOnce(Object.assign(new Error('Quota'), { statusCode: 429 }))
+    await vm.generatePlanWithAI('Easy')
+    expect(vm.showAIPlanModal).toBe(false)
+    expect(vm.generatingWorkouts).toBe(false)
+  })
 
   it('loads the independent sessions again after the week was generated', async () => {
     let rows = [session('old')]
@@ -600,4 +626,38 @@ describe('a week set to 0 hours (CW-1516)', () => {
       expect(saved()).toEqual([{ volumeTargetMinutes: 0 }])
     }
   )
+})
+
+it('saves the targets of a week one after the other, in the order of the edits', async () => {
+  const answers: (() => void)[] = []
+  const request = vi.fn((url: string) =>
+    url.startsWith('/api/plans/weeks/')
+      ? new Promise<void>((resolve) => answers.push(resolve))
+      : Promise.resolve([])
+  )
+  vi.stubGlobal('$fetch', request)
+  const week = { id: 'week-1', startDate: '2099-03-16', endDate: '2099-03-22', workouts: [] }
+  const block = { id: 'block-1', type: 'BASE', startDate: '2099-03-16', weeks: [week] }
+  const wrapper = await mountSuspended(PlanDashboard, {
+    shallow: true,
+    props: { plan: { id: 'plan-1', blocks: [block] } as any }
+  })
+  const vm = wrapper.vm as any
+  vm.selectedBlockId = 'block-1'
+  vm.selectedWeekId = 'week-1'
+  const sent = () =>
+    request.mock.calls
+      .filter(([url]) => url === '/api/plans/weeks/week-1')
+      .map((call: any[]) => call[1].body)
+
+  const hours = vm.updateWeekVolume(6)
+  const tss = vm.updateWeekTss(330)
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(sent()).toEqual([{ volumeTargetMinutes: 360 }])
+
+  answers[0]!()
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  answers[1]!()
+  await Promise.all([hours, tss])
+  expect(sent()).toEqual([{ volumeTargetMinutes: 360 }, { tssTarget: 330 }])
 })

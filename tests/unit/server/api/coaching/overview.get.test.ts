@@ -55,6 +55,44 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
     getForUsers.mockResolvedValue([])
   })
 
+  it('reads only the workout and athlete fields shown in the recent feed', async () => {
+    getUserTimezone.mockResolvedValue('UTC')
+    plannedFindMany.mockResolvedValue([])
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    await handler({ context: {} } as any)
+    expect(getForUsers.mock.calls[0]![1].select).toEqual({
+      id: true,
+      userId: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      user: { select: { name: true, image: true } }
+    })
+  })
+
+  it('shows a session that the athlete skipped as skipped, not as missed', async () => {
+    getUserTimezone.mockResolvedValue('UTC')
+    const plan = (day: string, completionStatus: string) => ({
+      userId: 'athlete-1',
+      date: new Date(day),
+      completed: false,
+      completionStatus
+    })
+    plannedFindMany.mockResolvedValue([
+      plan('2026-06-08', 'SKIPPED'),
+      plan('2026-06-09', 'SKIPPED'),
+      plan('2026-06-09', 'PENDING')
+    ])
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const { athletes } = await handler({ context: {} } as any)
+    expect(plannedFindMany.mock.calls.at(-1)![0].select).toHaveProperty('completionStatus')
+    expect(athletes[0]!.compliance.slice(0, 2).map((day) => day.status)).toEqual([
+      'skipped',
+      'missed'
+    ])
+  })
+
   it('matches local workouts and missed days across the date line in the same grid', async () => {
     getUserTimezone.mockResolvedValue('America/New_York')
     getAthletesForCoach.mockResolvedValue([
@@ -119,4 +157,31 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
       hasPlanned: true
     })
   })
+})
+
+it('reads each workout date once when filling the entire squad week', async () => {
+  vi.useFakeTimers({ now: new Date('2026-06-10T15:00:00.000Z'), toFake: ['Date'] })
+  try {
+    getUserTimezone.mockResolvedValue('UTC')
+    const roster = Array.from({ length: 60 }, (_, i) => ({ athlete: { id: String(i) } }))
+    getAthletesForCoach.mockResolvedValue(roster)
+    getPendingRequests.mockResolvedValue([])
+    plannedFindMany.mockResolvedValue([])
+    getForUsers.mockResolvedValue([])
+    const date = vi.fn(() => new Date('2026-06-10T12:00Z'))
+    workoutFindMany.mockResolvedValue(
+      roster.map(({ athlete }) => ({
+        userId: athlete.id,
+        get date() {
+          return date()
+        }
+      }))
+    )
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const result = await handler({ context: {} } as any)
+    expect(result.athletes.every((a) => a.compliance[2]!.workouts.length === 1)).toBe(true)
+    expect(date).toHaveBeenCalledTimes(roster.length)
+  } finally {
+    vi.useRealTimers()
+  }
 })

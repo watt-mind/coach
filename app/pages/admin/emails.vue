@@ -168,7 +168,7 @@
     </template>
 
     <template #body>
-      <div class="p-6">
+      <div>
         <UAlert
           v-if="userIdFilter"
           icon="i-ph-funnel-bold"
@@ -190,28 +190,24 @@
           </template>
         </UAlert>
 
-        <div
-          class="bg-white dark:bg-gray-800 rounded-lg shadow ring-1 ring-gray-200 dark:ring-gray-800 overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-900">
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted">
                 <tr>
                   <th
                     v-for="col in columns"
                     :key="col.key"
                     scope="col"
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+                    class="px-4 py-3 text-left text-xs font-medium text-muted"
                   >
                     {{ col.label }}
                   </th>
                 </tr>
               </thead>
-              <tbody
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody class="bg-default divide-y divide-default">
                 <tr v-if="error">
-                  <td colspan="6" class="px-6 py-12 text-center text-sm space-y-3">
+                  <td colspan="6" class="px-4 py-12 text-center text-sm space-y-3">
                     <p class="font-medium text-error">Failed to load email deliveries.</p>
                     <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
                       Retry
@@ -219,24 +215,19 @@
                   </td>
                 </tr>
                 <tr v-else-if="!data?.deliveries?.length">
-                  <td
-                    colspan="6"
-                    class="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400"
-                  >
+                  <td colspan="6" class="px-4 py-12 text-center text-sm text-muted">
                     No email deliveries found.
                   </td>
                 </tr>
                 <tr
                   v-for="row in data?.deliveries"
                   :key="row.id"
-                  class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                  class="hover:bg-muted transition-colors"
                 >
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                     {{ format(new Date(row.createdAt), 'MMM d, h:mm a') }}
                   </td>
-                  <td
-                    class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium"
-                  >
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-highlighted font-medium">
                     <NuxtLink
                       v-if="row.user?.id"
                       :to="`/admin/users/${row.user.id}`"
@@ -246,18 +237,18 @@
                     </NuxtLink>
                     <span v-else>{{ row.toEmail }}</span>
                   </td>
-                  <td class="px-6 py-4 text-sm text-gray-500 dark:text-gray-400 truncate max-w-xs">
+                  <td class="px-4 py-4 text-sm text-muted truncate max-w-xs">
                     {{ row.subject }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                     {{ row.templateKey }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap">
+                  <td class="px-4 py-4 whitespace-nowrap">
                     <UBadge :color="statusColor(row.status)" variant="subtle" size="sm">
                       {{ row.status }}
                     </UBadge>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                  <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                     <div class="flex items-center justify-end gap-1">
                       <UButton
                         v-if="isSendable(row)"
@@ -294,9 +285,9 @@
 
           <div
             v-if="data?.totalPages && data.totalPages > 1"
-            class="px-6 py-4 flex items-center justify-between border-t border-gray-200 dark:border-gray-700"
+            class="px-6 py-4 flex items-center justify-between border-t border-default"
           >
-            <p class="text-sm text-gray-500">Page {{ page }} of {{ data.totalPages }}</p>
+            <p class="text-sm text-muted">Page {{ page }} of {{ data.totalPages }}</p>
             <UPagination v-model:page="page" :total="data.total" :items-per-page="limit" />
           </div>
         </div>
@@ -306,9 +297,7 @@
       <UModal v-model:open="isPreviewOpen" :ui="{ content: 'sm:max-w-4xl' }" title="Email Preview">
         <template v-if="selectedEmail" #body>
           <div class="flex flex-col space-y-4">
-            <div
-              class="text-sm text-gray-500 space-y-1 pb-4 border-b border-gray-200 dark:border-gray-800"
-            >
+            <div class="text-sm text-muted space-y-1 pb-4 border-b border-default">
               <div>
                 <strong>To:</strong>
                 <NuxtLink
@@ -322,17 +311,15 @@
               </div>
               <div><strong>Subject:</strong> {{ selectedEmail.subject }}</div>
               <div><strong>Template:</strong> {{ selectedEmail.templateKey }}</div>
-              <div v-if="selectedEmail.errorMessage" class="text-error-500 font-medium">
+              <div v-if="selectedEmail.errorMessage" class="text-error font-medium">
                 <strong>Error:</strong> {{ selectedEmail.errorMessage }}
               </div>
             </div>
 
-            <div
-              class="bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden"
-            >
+            <div class="bg-muted rounded-lg border border-default overflow-hidden">
               <div
                 v-if="isPreviewLoading"
-                class="h-[500px] flex items-center justify-center text-sm text-gray-500"
+                class="h-[500px] flex items-center justify-center text-sm text-muted"
               >
                 Loading email preview...
               </div>
@@ -347,7 +334,7 @@
                 sandbox="allow-popups allow-popups-to-escape-sandbox"
                 :srcdoc="selectedEmail.htmlBody || ''"
                 title="Email preview"
-                class="h-[500px] w-full border-0 bg-white"
+                class="h-[500px] w-full border-0 bg-default"
               />
             </div>
           </div>
@@ -355,7 +342,7 @@
 
         <template #footer>
           <div class="flex justify-between items-center w-full">
-            <div class="text-sm text-gray-500">
+            <div class="text-sm text-muted">
               Status:
               <UBadge :color="statusColor(selectedEmail?.status)" variant="subtle" size="sm">{{
                 selectedEmail?.status

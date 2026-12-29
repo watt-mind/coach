@@ -36,6 +36,7 @@ vi.mock('../../../../../../server/utils/db', () => {
     syncQueue: { createMany: mocks.queueMany },
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },
     trainingWeek: { findMany: mocks.findWeeks },
+    trainingPlan: { findFirst: vi.fn(async () => null) },
     event: { findMany: async () => [{ externalId: '900' }] },
     integration: { findUnique: mocks.findIntegration, findFirst: mocks.findIntegration },
     plannedWorkout: {
@@ -277,7 +278,8 @@ describe('clear schedule endpoints', () => {
           { trainingWeekId: null, date: { not: expect.any(Date) } },
           { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
         ],
-        AND: [NOT_COMPLETED, isNoRace]
+        AND: [NOT_COMPLETED, isNoRace],
+        NOT: { structureGenerationRuns: expect.any(Object) }
       }
     })
     expect(result).toMatchObject({ localCount: 2, pendingCount: 1 })

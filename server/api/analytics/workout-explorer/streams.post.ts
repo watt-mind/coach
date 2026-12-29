@@ -23,8 +23,9 @@ import { formatUserDate } from '../../../utils/date'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
 import { findWorkoutFtp } from '../../../utils/workout-ftp'
 import { measuredPower } from '../../../../shared/power-gaps'
+import { measuredAltitude } from '../../../../shared/altitude-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
-import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
+import { estimatePauseGapSeconds, sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 const schema = z.object({
   analysis: z.object({
@@ -76,6 +77,72 @@ function formatFieldLabel(field: string) {
     .split('_')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ')
+}
+
+/**
+ * The sampled points, plus a missing sample wherever sampling would join two readings that have a gap
+ * between them.
+ */
+function keepGaps<T extends { index?: number }>(
+  all: T[],
+  sampled: T[],
+  series: (number | null)[][]
+): T[] {
+  if (sampled.length === all.length) return sampled
+  const kept = new Set(sampled)
+  let from = 0
+  for (let to = 1; to < all.length; to++) {
+    if (!kept.has(all[to]!)) continue
+    for (const values of series) {
+      const isMissing = (point: T) => values[point.index!] == null
+      if (isMissing(all[from]!) || isMissing(all[to]!)) continue
+      for (let i = from + 1; i < to; i++) {
+        if (!isMissing(all[i]!)) continue
+        kept.add(all[i]!)
+        break
+      }
+    }
+    from = to
+  }
+  return all.filter((point) => kept.has(point))
+}
+
+/**
+ * The sampled points of one series, with the outages that its line must not cross: pairs of readings,
+ * as positions among the points. The line goes on over a shorter gap, such as a lost sample. What is
+ * short depends on how often the device records. A reading that no line reaches gets a dot.
+ */
+function drawSeries<T extends { index?: number }>(
+  sampled: T[],
+  values: (number | null)[],
+  times: number[]
+) {
+  const timeAt = (i: number) => (times.length === values.length ? times[i]! : i)
+  const longestGap = estimatePauseGapSeconds(values.map((_, i) => timeAt(i)))
+  const readings = sampled.flatMap(({ index }, position) =>
+    values[index!] == null ? [] : [{ index: index!, position }]
+  )
+  const crossesOutage = (from: number, to: number) => {
+    let latest = from
+    for (let i = from + 1; i <= to; i++) {
+      if (values[i] == null) continue
+      if (i - latest > 1 && timeAt(i) - timeAt(latest) > longestGap) return true
+      latest = i
+    }
+    return false
+  }
+
+  const outages: [from: number, to: number][] = []
+  const pointRadius = sampled.map(() => 0)
+  let isReached = false
+  readings.forEach(({ index, position }, i) => {
+    const next = readings[i + 1]
+    const reachesNext = Boolean(next) && !crossesOutage(index, next!.index)
+    if (next && !reachesNext) outages.push([position, next.position])
+    if (!isReached && !reachesNext) pointRadius[position] = 3
+    isReached = reachesNext
+  })
+  return { outages, pointRadius: pointRadius.includes(3) ? pointRadius : 0 }
 }
 
 /**
@@ -282,8 +349,13 @@ export default defineEventHandler(async (event) => {
 
   function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
+      const stored = (workout!.streams as any)[field]
       let values = toStreamReadings(
-        field === 'watts' ? rawStreams.watts : (workout!.streams as any)[field],
+        field === 'watts'
+          ? rawStreams.watts
+          : field === 'altitude'
+            ? measuredAltitude(stored)
+            : stored,
         field
       )
       if (field === 'velocity') {
@@ -359,17 +431,27 @@ export default defineEventHandler(async (event) => {
   // A gap has no height of its own to pick samples by, so it counts at the reading before it.
   let latestReading = values.find((value) => value !== null) ?? 0
   const samplingHeights = values.map((value) => (latestReading = value ?? latestReading))
-  const sampledPrimaryPoints = lttb(
+  const isSingleField = fieldSeries.length === 1
+  const primaryField = primarySeries?.field || analysis.field
+  // The 30s average that a single power or heart rate chart adds
+  const smoothed =
+    isSingleField && (primaryField === 'watts' || primaryField === 'heartrate')
+      ? rollingAverage(primarySeries!.values, rawStreams.time, 30)
+      : null
+  const sampledPrimaryPoints = keepGaps(
     filteredPrimaryPoints,
-    analysis.limit,
-    (p) => p.x,
-    (p) => samplingHeights[p.index!] ?? 0
+    lttb(
+      filteredPrimaryPoints,
+      analysis.limit,
+      (p) => p.x,
+      (p) => samplingHeights[p.index!] ?? 0
+    ),
+    [...fieldSeries.map((series) => series.values), ...(smoothed ? [smoothed] : [])].filter(
+      hasReading
+    )
   )
 
   const athleteLabel = workout.user?.name || 'Athlete'
-  const isSingleField = fieldSeries.length === 1
-  const primaryField = primarySeries?.field || analysis.field
-
   // 4. Build datasets
   const datasets: any[] = fieldSeries
     .filter((series) => hasReading(series.values))
@@ -398,7 +480,7 @@ export default defineEventHandler(async (event) => {
         data: points,
         type: 'line',
         showLine: true,
-        pointRadius: 0,
+        ...drawSeries(sampledPrimaryPoints, series.values, rawStreams.time),
         color,
         borderColor: color,
         fill: shouldFill ? 'origin' : false
@@ -406,10 +488,7 @@ export default defineEventHandler(async (event) => {
     })
 
   // 5. Rolling 30s average for single-field power or HR
-  if (isSingleField && (primaryField === 'watts' || primaryField === 'heartrate')) {
-    const rawFieldValues = primarySeries!.values
-    const smoothed = rollingAverage(rawFieldValues, rawStreams.time, 30)
-
+  if (smoothed) {
     // Sample the smoothed series at the same x positions
     const smoothedPoints = sampledPrimaryPoints.map(({ x, index }) => ({
       x,
@@ -422,7 +501,7 @@ export default defineEventHandler(async (event) => {
       data: smoothedPoints,
       type: 'line',
       showLine: true,
-      pointRadius: 0,
+      ...drawSeries(sampledPrimaryPoints, smoothed, rawStreams.time),
       borderWidth: 2.5,
       color,
       borderColor: color,

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { buildAthleteContext } from '../../../../../server/utils/services/chatContextService'
 import { prisma } from '../../../../../server/utils/db'
+import { NOT_NOTE_WHERE } from '../../../../../server/utils/planned-sessions'
 import { generateTrainingContext } from '../../../../../server/utils/training-metrics'
 
 // No body measurements: the profile weight is the current one
@@ -18,6 +19,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
     trainingAvailability: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
+    trainingPlan: { findFirst: vi.fn() },
     integration: { findUnique: vi.fn() },
     calendarNote: { findMany: vi.fn().mockResolvedValue([]) },
     athleteJourneyEvent: { findMany: vi.fn().mockResolvedValue([]) }
@@ -118,6 +120,7 @@ describe('chatContextService', () => {
       expect(vi.mocked(find as any).mock.lastCall![0].where.completionStatus).toEqual({
         not: 'SKIPPED'
       })
+      expect(vi.mocked(find as any).mock.lastCall![0].where).toMatchObject(NOT_NOTE_WHERE)
     }
   })
 
@@ -349,5 +352,41 @@ describe('chatContextService', () => {
       '2026-03-30'
     ])
     vi.mocked(prisma.integration.findUnique).mockReset()
+  })
+
+  it('gives the week of an active plan as the calendar has it, next to its target', async () => {
+    const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`)
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValueOnce({
+      name: 'Run Build',
+      status: 'ACTIVE',
+      blocks: [
+        {
+          name: 'Base',
+          durationWeeks: 4,
+          weeks: [
+            {
+              weekNumber: 2,
+              startDate: today,
+              endDate: today,
+              tssTarget: 150,
+              volumeTargetMinutes: 180
+            }
+          ]
+        }
+      ]
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((({ where }: any) =>
+      Promise.resolve(
+        where.date?.lte?.getTime() === today.getTime()
+          ? [{ id: 'pw-1', date: today, title: 'Run', type: 'Run', tss: 50, durationSec: 3600 }]
+          : []
+      )) as any)
+
+    const { context } = await buildAthleteContext(userId)
+
+    expect(context).not.toContain('No active training plan')
+    expect(context).toContain('**Plan**: Run Build')
+    expect(context).toContain('**Weekly TSS Target**: 150')
+    expect(context).toContain('1 workouts, 60 minutes, 50 TSS')
   })
 })

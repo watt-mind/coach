@@ -521,7 +521,7 @@ export const WORKOUT_EXPLORER_PRESETS: WorkoutExplorerPreset[] = [
   {
     id: 'quadrant-analysis-density',
     name: 'Quadrant analysis (power-cadence)',
-    description: '2D density map of force vs. velocity.',
+    description: '2D density map of power vs. cadence.',
     category: 'power',
     mode: 'density',
     visualType: 'density-heatmap',

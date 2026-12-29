@@ -135,6 +135,13 @@ describe('activating a template', () => {
     template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }])
   })
 
+  it('keeps plan notes and difficulty when starting a personal template', async () => {
+    const details = { coachNotes: 'Build\n& hold', athleteNotes: 'Easy 🚴', difficulty: 8 }
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }], {}, { userId: 'user-1', ...details })
+    await activate(event)
+    expect(db.state.created[0]).toMatchObject(details)
+  })
+
   it('keeps the current plan when the template has no workouts', async () => {
     template([])
 
@@ -228,6 +235,31 @@ describe('activating a template', () => {
     expect(db.state.created[0].activityTypes).toEqual(expected)
   })
 
+  it('plans around a session that is still being adjusted', async () => {
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', durationSec: 3600 }])
+    const startTime = async () => {
+      db.state.created.length = 0
+      await activate(event)
+      const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+      return workout.startTime
+    }
+    expect(await startTime()).toBe('06:00')
+    db.prisma.plannedWorkout.findMany.mockImplementation((async ({ where }: any) =>
+      where.OR?.some((condition: any) => condition.structureGenerationRuns)
+        ? [
+            {
+              date: new Date('2026-01-05T00:00:00Z'),
+              startTime: '06:00',
+              durationSec: 3600,
+              type: 'Ride',
+              category: 'WORKOUT'
+            }
+          ]
+        : []) as any)
+    expect(await startTime()).not.toBe('06:00')
+    db.prisma.plannedWorkout.findMany.mockImplementation(async () => [])
+  })
+
   it('keeps the fueling strategy of a session', async () => {
     template([{ dayIndex: 0, title: 'Ride', type: 'Ride', fuelingStrategy: 'TRAIN_LOW' }])
     await activate(event)
@@ -271,6 +303,122 @@ describe('activating a template', () => {
       await expect(activate(session(acting))).rejects.toMatchObject({ statusCode: 404 })
       expect(db.state.created).toEqual([])
     })
+  })
+
+  it.each([
+    ['coach', 200],
+    ['coach', 280],
+    ['user-1', 280]
+  ] as const)('keeps the manual load from %s at FTP %i', async (owner, ftp) => {
+    const { sportSettingsRepository } =
+      await import('../../../../../server/utils/repositories/sportSettingsRepository')
+    await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+      async (id) => ({ ftp: id === 'coach' ? 250 : ftp }) as any,
+      async () => {
+        template(
+          [
+            {
+              title: 'Steady',
+              dayIndex: 0,
+              type: 'Ride',
+              durationSec: 3600,
+              tss: 85,
+              workIntensity: 0.8,
+              structuredWorkout: {
+                steps: [
+                  { type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }
+                ]
+              }
+            }
+          ],
+          {},
+          { userId: owner }
+        )
+        await activate(event)
+        const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+        expect(saved.tss).toBe(85)
+      }
+    )
+  })
+
+  it.each([
+    ['Ride', { power: { value: 200, units: 'w' } }, 64, 0.8],
+    ['Run', { heartRate: { value: 150, units: 'bpm' } }, 78, 0.88],
+    ['Run', { pace: { value: 1000 / 300, units: 'm/s' } }, 69, 0.83]
+  ] as const)(
+    'keeps the original rating without thresholds for %s %j',
+    async (type, target, tss, workIntensity) => {
+      const { sportSettingsRepository } =
+        await import('../../../../../server/utils/repositories/sportSettingsRepository')
+      await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+        async () => null as any,
+        async () => {
+          template([
+            {
+              title: 'Steady',
+              dayIndex: 0,
+              type,
+              durationSec: 3600,
+              tss,
+              workIntensity,
+              structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 3600, ...target }] }
+            }
+          ])
+          await activate(event)
+          const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+          expect(saved).toMatchObject({ tss, workIntensity })
+        }
+      )
+    }
+  )
+
+  it('derives missing intensity from the original TSS when the athlete has no threshold', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../../server/utils/repositories/sportSettingsRepository')
+    await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+      async () => null as any,
+      async () => {
+        const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+          await import('../../../../../shared/structured-workout-contract')
+        const source = adaptStructuredWorkout(
+          { steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }] },
+          { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ ftp: 250 }) }
+        )
+        template([
+          {
+            dayIndex: 0,
+            title: 'Steady',
+            type: 'Ride',
+            tss: 64,
+            workIntensity: null,
+            durationSec: 3600,
+            structuredWorkout: source
+          }
+        ])
+        await activate(event)
+        const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+        expect(saved).toMatchObject({ tss: 64, workIntensity: 0.8 })
+      }
+    )
+  })
+
+  it('uses the athlete’s FTP for the estimated load of an imported template', async () => {
+    const ride = {
+      dayIndex: 0,
+      title: 'Steady',
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: {
+        steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }]
+      }
+    }
+    template([ride])
+    await activate(event)
+
+    const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(saved).toMatchObject({ tss: 100, workIntensity: 1 })
   })
 
   it('copies the load of each workout', async () => {
@@ -331,6 +479,16 @@ describe('activating a template', () => {
     )
     await activate(event)
     expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(off)
+  })
+
+  it('goes around a booked default time even without availability slots', async () => {
+    db.prisma.plannedWorkout.findMany.mockResolvedValueOnce([
+      { date: new Date('2026-01-05T00:00:00Z'), startTime: '06:00', durationSec: 3600 }
+    ])
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', durationSec: 3600 }])
+    await activate(event)
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.startTime).toBe('07:00')
   })
 
   it("starts workouts around the athlete's own ones (CW-1381)", async () => {

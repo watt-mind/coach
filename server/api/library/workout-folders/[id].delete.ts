@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds,
@@ -20,31 +21,37 @@ export default defineEventHandler(async (event) => {
   const context = getLibraryAccessContext(session.user)
   const scope = parseLibraryScope(getQuery(event).scope, context.isCoaching ? 'all' : 'athlete')
 
-  const existing = await (prisma as any).workoutTemplateFolder.findFirst({
+  const owner = await prisma.workoutTemplateFolder.findFirst({
     where: { id, userId: { in: getReadableLibraryOwnerIds(context, scope) } }
   })
 
-  if (!existing) {
+  if (!owner) {
     throw createError({ statusCode: 404, message: 'Folder not found' })
   }
 
-  const ownerUserId = existing.userId
+  const ownerUserId = owner.userId
   await prisma.$transaction(async (tx) => {
-    await (tx as any).workoutTemplate.updateMany({
+    await lockUser(tx, ownerUserId)
+    const existing = await tx.workoutTemplateFolder.findFirst({
+      where: { id, userId: ownerUserId }
+    })
+    if (!existing) throw createError({ statusCode: 404, message: 'Folder not found' })
+
+    await tx.workoutTemplate.updateMany({
       where: { userId: ownerUserId, folderId: id },
       data: { folderId: null }
     })
 
-    await (tx as any).workoutTemplateFolder.updateMany({
+    await tx.workoutTemplateFolder.updateMany({
       where: { userId: ownerUserId, parentId: id },
       data: { parentId: existing.parentId }
     })
 
-    await (tx as any).workoutTemplateFolder.delete({
+    await tx.workoutTemplateFolder.delete({
       where: { id: existing.id }
     })
 
-    const siblings = await (tx as any).workoutTemplateFolder.findMany({
+    const siblings = await tx.workoutTemplateFolder.findMany({
       where: {
         userId: ownerUserId,
         parentId: existing.parentId
@@ -54,13 +61,13 @@ export default defineEventHandler(async (event) => {
 
     await Promise.all(
       siblings.map((folder: { id: string }, index: number) =>
-        (tx as any).workoutTemplateFolder.update({
+        tx.workoutTemplateFolder.update({
           where: { id: folder.id },
           data: { order: index }
         })
       )
     )
-  })
+  }, USER_LOCK_TRANSACTION)
 
   return { success: true }
 })

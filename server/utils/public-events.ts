@@ -178,6 +178,10 @@ export async function joinPublicEventAsGoal(
   const priority = options.priority ?? 'HIGH'
   const phase = options.phase ?? 'BUILD'
 
+  // The Intervals.icu sync needs this module through the quotas, so loading these up front is a cycle.
+  const { clearNewRaceDays } = await import('./race-day-sessions')
+  const { processQueuedRemovals } = await import('./planned-workout-service')
+  let cleared: Awaited<ReturnType<typeof clearNewRaceDays>> | undefined
   const joined = await prisma.$transaction(async (tx) => {
     const where = {
       userId_source_externalId: {
@@ -215,7 +219,8 @@ export async function joinPublicEventAsGoal(
     }
 
     // The athlete may have changed the race since joining, so joining again leaves it alone.
-    const repeated = alreadyJoined(await tx.event.findUnique({ where, include: joinedGoal }))
+    const before = await tx.event.findUnique({ where, include: joinedGoal })
+    const repeated = alreadyJoined(before)
     if (repeated) return repeated
 
     // The catalog keeps noon; an athlete's race is a calendar day at UTC midnight.
@@ -275,6 +280,7 @@ export async function joinPublicEventAsGoal(
     // The same request arrived twice at once.
     const joinedMeanwhile = alreadyJoined(userEvent)
     if (joinedMeanwhile) return joinedMeanwhile
+    cleared = await clearNewRaceDays(tx, userId, before, userEvent)
 
     const goal = await tx.goal.create({
       data: {
@@ -308,6 +314,11 @@ export async function joinPublicEventAsGoal(
       message: 'Event added to your Coach Watts training goals'
     }
   }, USER_LOCK_TRANSACTION)
-  await refreshStoredFuelingPlans(userId, [new Date(joined.event.date)], 'PublicEventJoin')
+  await refreshStoredFuelingPlans(
+    userId,
+    [new Date(joined.event.date), ...(cleared?.dates ?? [])],
+    'PublicEventJoin'
+  )
+  await processQueuedRemovals(cleared?.queuedRemovals ?? 0)
   return joined
 }

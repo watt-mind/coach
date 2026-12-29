@@ -47,6 +47,30 @@ describe.each([
     )
   })
 
+  it.each([
+    ['the earlier result', { aiAnalysisJson: { summary: 'Good' } }, 'COMPLETED'],
+    ['a day without one', {}, 'FAILED']
+  ])('keeps %s when the run cannot be started', async (_, stored, status) => {
+    wellness.findUnique.mockResolvedValue({
+      id: wellnessId,
+      userId: 'u1',
+      hrvSdnn: 55,
+      aiAnalysisStatus: status,
+      ...stored
+    })
+    wellness.updateMany.mockResolvedValue({ count: 1 })
+    dispatchTask.mockRejectedValue(new Error('Redis is down'))
+    vi.stubGlobal('createError', (error: object) => error)
+    const { default: handler } = await load()
+
+    await expect((handler as any)({})).rejects.toMatchObject({ statusCode: 500 })
+
+    expect(wellness.updateMany).toHaveBeenLastCalledWith({
+      where: { id: wellnessId, aiAnalysisStatus: 'PROCESSING' },
+      data: { aiAnalysisStatus: status }
+    })
+  })
+
   it('says so before it starts when the day has nothing to analyze', async () => {
     wellness.findUnique.mockResolvedValue({ id: wellnessId, userId: 'u1', weight: 70 })
     const { default: handler } = await load()

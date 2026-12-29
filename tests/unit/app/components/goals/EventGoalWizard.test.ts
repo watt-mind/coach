@@ -177,10 +177,10 @@ describe('EventGoalWizard', () => {
       return fetchMock.mock.calls.find((call) => call[1]?.method === 'PATCH')?.[1].body
     }
 
-    it('keeps the metric of an edited goal', async () => {
-      expect(await saved({ type: 'PERFORMANCE', metric: 'FTP (Watts)' })).toMatchObject({
-        metric: 'FTP (Watts)'
-      })
+    it('leaves the metric of an edited goal alone', async () => {
+      expect(await saved({ type: 'PERFORMANCE', metric: 'FTP (Watts)' })).not.toHaveProperty(
+        'metric'
+      )
     })
 
     it('gives a weight goal its metric', async () => {
@@ -226,7 +226,7 @@ describe('EventGoalWizard', () => {
       expect(inputs[0]!.props('modelValue')).toBe(165.3)
       inputs[1]!.vm.$emit('update:modelValue', 165)
       await (wrapper.vm as any).saveGoal()
-      expect(sentBody('PATCH').startValue).toBe(75)
+      expect(sentBody('PATCH')).not.toHaveProperty('startValue')
       expect(sentBody('PATCH').targetValue).toBeCloseTo(74.8427, 3)
     })
 
@@ -326,7 +326,7 @@ describe('EventGoalWizard', () => {
       await (wrapper.vm as any).saveGoal()
 
       expect(sentBody('PATCH')).not.toHaveProperty('eventType')
-      expect(sentBody('PATCH').aiContext).not.toContain('Road Race')
+      expect(sentBody('PATCH')).not.toHaveProperty('aiContext')
     })
 
     it('sends the race type picked while creating, with the event it belongs to', async () => {
@@ -372,11 +372,54 @@ describe('EventGoalWizard', () => {
       vm.performanceValue = 50
       await vm.saveGoal()
 
-      expect(body('PATCH')).toMatchObject({ startValue: 45, currentValue: 50 })
+      expect(body('PATCH')).toEqual({ currentValue: 50 })
     })
 
     const open = (goal: object, liveValues?: object) =>
       mount(EventGoalWizard, { props: { goal, liveValues }, global: { stubs } }).vm as any
+
+    it('sends only what was changed, so that another tab keeps its target', async () => {
+      const vm = edit()
+      vm.form.title = 'VO2 spring'
+      await vm.saveGoal()
+
+      expect(Object.keys(body('PATCH')).sort()).toEqual(['aiContext', 'title'])
+    })
+
+    it('sends a value set back after a save whose answer was lost', async () => {
+      const vm = edit()
+      vm.form.targetValue = 60
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await vm.saveGoal()
+      vm.form.targetValue = 55
+      await vm.saveGoal()
+
+      const patches = fetchMock.mock.calls.filter((call) => call[1]?.method === 'PATCH')
+      expect(patches.map((call) => call[1].body)).toEqual([
+        { targetValue: 60 },
+        { targetValue: 55 }
+      ])
+    })
+
+    it('sends the target along with another metric', async () => {
+      const vm = edit()
+      vm.form.metric = 'Bench press'
+      await vm.saveGoal()
+
+      expect(body('PATCH')).toMatchObject({ metric: 'Bench press', targetValue: 55 })
+      expect(body('PATCH')).toHaveProperty('startValue')
+    })
+
+    it('takes no typing while it saves', async () => {
+      fetchMock.mockReturnValue(new Promise(() => {}))
+      const wrapper = mount(EventGoalWizard, { props: { goal: performance }, global: { stubs } })
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(false)
+
+      void (wrapper.vm as any).saveGoal()
+      await flushPromises()
+
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(true)
+    })
 
     it('saves body fat progress without moving the starting value', async () => {
       const vm = open({
@@ -390,7 +433,7 @@ describe('EventGoalWizard', () => {
       vm.bodyValue = 18
       await vm.saveGoal()
 
-      expect(body('PATCH')).toMatchObject({ startValue: 20, currentValue: 18 })
+      expect(body('PATCH')).toEqual({ currentValue: 18 })
     })
 
     it('starts anew from the profile when the metric becomes FTP', async () => {
@@ -718,7 +761,7 @@ describe('EventGoalWizard', () => {
       vm.startWeight = null
       await vm.saveGoal()
 
-      expect(sent()).toMatchObject({ startValue: null, targetValue: 75 })
+      expect(sent()).toEqual({ startValue: null })
     })
 
     it('says what is wrong instead of saving', async () => {
@@ -739,7 +782,7 @@ describe('EventGoalWizard', () => {
         .vm as any
       await vm.saveGoal()
 
-      expect(sent()).toMatchObject({ targetValue: -5 })
+      expect(sent()).toEqual({})
     })
 
     it('tells when saving failed', async () => {

@@ -308,7 +308,7 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
             {
               workoutId: id,
               time: Array.from({ length: 721 }, (_, i) => i),
-              watts: Array(721).fill(0),
+              watts: [1, ...Array(720).fill(0)],
               heartrate: Array.from({ length: 721 }, (_, i) => (i <= 360 ? 120 : 0))
             }
           ])
@@ -317,6 +317,34 @@ describe('weekly zones heart rate gaps (CW-1129)', () => {
     const response = await handler(event)
     expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.1, 2)
     expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.2, 1)
+  })
+})
+
+describe('weekly zones of a channel without readings', () => {
+  it('uses the stored heart rate times, not power times counted from zeros', async () => {
+    mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
+    mocks.findSeries.mockResolvedValue(new Map())
+    const zoneCount = (await handler(event)).zoneLabels
+    const stored = (length: number) => Array.from({ length }, (_, i) => (i === 0 ? 600 : 0))
+    mocks.findSeries.mockResolvedValue(
+      new Map([
+        [
+          '1',
+          {
+            workoutId: '1',
+            time: Array.from({ length: 600 }, (_, i) => i),
+            watts: Array(600).fill(0),
+            heartrate: Array(600).fill(0),
+            hrZoneTimes: stored(zoneCount.hr.length),
+            powerZoneTimes: stored(zoneCount.power.length)
+          }
+        ]
+      ])
+    )
+    const { weeks } = await handler(event)
+
+    expect(weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(1 / 6)
+    expect(weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0)
   })
 })
 
@@ -510,4 +538,55 @@ describe('weekly zones sport profile and all time (CW-1431)', () => {
     expect(new Set(batches.flat()).size).toBe(1050)
     expect(response.weeks[0]!.powerZones[0]).toBeCloseTo((1050 * 361) / 3600)
   })
+})
+
+it('does not chart running watts against cycling zones, even in all sports', async () => {
+  const bike = { isDefault: true, ftp: 200, powerZones: zones, hrZones: zones }
+  mocks.settings.mockResolvedValue([bike, { types: ['Run'], lthr: 165 }])
+  mocks.workouts.mockResolvedValue([{ id: 'run', date: new Date(), type: 'TrailRun' }])
+  mocks.query = { sport: 'Run' }
+  const run = await handler(event)
+  expect(run.zoneLabels.power).toEqual([])
+  expect(run.weeks.at(-1)!.hrZones.some((hours) => hours > 0)).toBe(true)
+
+  mocks.query = { sport: 'all' }
+  const week = (await handler(event)).weeks.at(-1)!
+  expect(week.powerZones).toEqual([0])
+  expect(week.hrZones[0]).toBeGreaterThan(0)
+
+  mocks.settings.mockResolvedValue([bike, { types: ['Run'], ftp: 300 }])
+  mocks.query = { sport: 'Run' }
+  expect((await handler(event)).weeks.at(-1)!.powerZones[0]).toBeGreaterThan(0)
+})
+
+it('counts recorded indoor power against the normal zone boundaries', async () => {
+  mocks.query = { weeks: '12', sport: 'VirtualRide' }
+  mocks.settings.mockResolvedValue([
+    {
+      types: ['VirtualRide'],
+      indoorFtp: 240,
+      ftp: 260,
+      powerZones: [
+        { name: 'Easy', min: 0, max: 104 },
+        { name: 'Steady', min: 105, max: 250 }
+      ]
+    }
+  ])
+  mocks.workouts.mockResolvedValue([{ id: 'trainer', date: new Date(), type: 'VirtualRide' }])
+  const result = await handler(event)
+  expect(result.weeks.at(-1)!.powerZones[0]).toBeCloseTo(0.1)
+  expect(result.weeks.at(-1)!.powerZones[1]).toBe(0)
+})
+
+it('computes sample coverage once for duration, power and heart rate', async () => {
+  const time = [0, 5, 10, 300, 305]
+  const map = vi.spyOn(time, 'map')
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+  mocks.findSeries.mockResolvedValue(
+    new Map([['ride', { time, watts: Array(5).fill(100), heartrate: Array(5).fill(120) }]])
+  )
+  const week = (await handler(event)).weeks.at(-1)!
+  expect(week.hrZones[0]).toBeCloseTo(25 / 3600, 6)
+  expect(week.powerZones).toEqual(week.hrZones)
+  expect(map.mock.calls.length).toBeLessThanOrEqual(2)
 })

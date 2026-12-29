@@ -24,7 +24,12 @@ const memoryCandidateSchema = z.object({
   restatesId: z
     .string()
     .optional()
-    .describe('Id of the existing memory that already states this same prohibition')
+    .describe('Id of the existing memory that already states this same prohibition'),
+  contradictsId: z
+    .string()
+    .optional()
+    .describe('Id of the existing memory that this statement of the user makes untrue'),
+  sources: z.array(z.number()).optional().describe('Numbers of the user messages that state it')
 })
 
 const memoryExtractionSchema = z.object({
@@ -44,17 +49,45 @@ function formatExistingMemoryList(memories: ExistingMemory[]) {
     .join('\n')
 }
 
-function formatConversation(messages: Array<{ role: string; content: string }>) {
+type ConversationMessage = {
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  id?: string
+  /** When the user wrote it, or last edited it. */
+  createdAt?: Date | string | null
+}
+
+/** User messages are numbered, so that the model can name the ones that a memory comes from. */
+function formatConversation(messages: ConversationMessage[]) {
   return messages
-    .map((message) => `${message.role === 'assistant' ? 'Assistant' : 'User'}: ${message.content}`)
+    .map(({ role, content }, index) =>
+      role === 'assistant' ? `Assistant: ${content}` : `User [${index + 1}]: ${content}`
+    )
     .join('\n\n')
+}
+
+/** The messages that a memory comes from, as noted in its metadata. */
+function describeSources(messages: ConversationMessage[], sources: number[] = []) {
+  const named = [...new Set(sources)]
+    .map((number) => messages[number - 1])
+    .filter((message) => message && message.role !== 'assistant')
+  const userMessages = messages.filter(({ role }) => role !== 'assistant')
+  const stated = named.length > 0 ? named : userMessages.length === 1 ? userMessages : []
+  const ids = stated.flatMap((message) => (message?.id ? [message.id] : []))
+  const times = stated.flatMap((message) =>
+    message?.createdAt ? [new Date(message.createdAt).getTime()] : []
+  )
+  return {
+    ...(ids.length > 0 ? { sourceMessageIds: ids } : {}),
+    ...(times.length > 0 ? { statedAt: new Date(Math.max(...times)).toISOString() } : {})
+  }
 }
 
 export async function extractMemoryCandidatesFromConversation(input: {
   userId: string
   roomId?: string | null
   turnId?: string | null
-  messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>
+  messages: ConversationMessage[]
   existingMemories?: ExistingMemory[]
   modelId?: string
   operation?: string
@@ -63,7 +96,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
 }) {
   const normalizedMessages = input.messages
     .map((message) => ({
-      role: message.role,
+      ...message,
       content: message.content.trim()
     }))
     .filter((message) => message.content.length > 0)
@@ -99,6 +132,10 @@ Do not save:
 When the user repeats, in other words or another language, something they already told you never
 to do, return it with "restatesId" set to that memory's id. Set it only when both forbid the same
 thing about the same subject. If either one covers anything the other does not, leave it empty.
+
+When the user now says that an existing memory is no longer or never was true, state what is true now
+and set "contradictsId" to that memory's id. An additional or different fact contradicts nothing.
+Put the numbers of the user messages that state the memory in "sources".
 
 Choose scope carefully:
 - GLOBAL: applies across chats
@@ -138,8 +175,14 @@ ${formatConversation(normalizedMessages)}`
           )
             ? candidate.restatesId
             : null,
+          contradictsMemoryId: input.existingMemories?.some(
+            (memory) => memory.id === candidate.contradictsId
+          )
+            ? candidate.contradictsId
+            : null,
           metadata: {
             extraction: 'llm',
+            ...describeSources(normalizedMessages, candidate.sources),
             rationale: candidate.rationale
               ? shortenText(candidate.rationale, 200 * LLM_TEXT_LIMIT_HEADROOM)
               : null

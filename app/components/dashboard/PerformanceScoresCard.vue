@@ -69,7 +69,7 @@
                   "
                   :current="getCurrentValue(key as string) ?? 0"
                   :previous="getHistory(key as string)"
-                  :type="key === 'atl' ? 'lower-is-better' : 'higher-is-better'"
+                  :type="trendType(key as string)"
                   compact
                   icon-only
                 />
@@ -127,6 +127,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { calendarDaysBetween } from '#shared/event-dates'
+  import type { TrendType } from '~/composables/useTrend'
 
   const { t } = useTranslate('dashboard')
   const integrationStore = useIntegrationStore()
@@ -282,6 +283,14 @@
   const pmcSummary = computed(() => pmcData.value?.summary || null)
   const pmcHistory = computed(() => pmcData.value?.data || [])
 
+  // A form that is high for lack of training is no gain, so a rise in it is neither good nor bad.
+  const isDetrained = computed(() => pmcSummary.value?.formStatus === 'No Fitness')
+
+  function trendType(key: string): TrendType {
+    if (key === 'atl') return 'lower-is-better'
+    return key === 'tsb' && isDetrained.value ? 'neutral' : 'higher-is-better'
+  }
+
   // Computed visible scores
   const allScoreConfigs = computed(() => ({
     currentFitness: {
@@ -317,7 +326,7 @@
     tsb: {
       label: t.value('score_label_tsb'),
       sublabel: t.value('score_sublabel_tsb'),
-      description: t.value('score_desc_tsb')
+      description: t.value(isDetrained.value ? 'score_desc_tsb_resting' : 'score_desc_tsb')
     },
     avgTss: {
       label: t.value('score_label_avg_tss'),

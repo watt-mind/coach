@@ -1,7 +1,8 @@
 <template>
   <!-- Configure Custom Report Modal (Legacy/Advanced) -->
-  <UModal
+  <UiSaveModal
     v-model:open="showConfigModal"
+    :saving="startingCustomReport"
     :title="t('config_title', 'Configure Custom Report')"
     :description="
       t(
@@ -18,7 +19,7 @@
         @close="showConfigModal = false"
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Select Report Template Modal (New) -->
   <UModal
@@ -449,12 +450,13 @@
     }
   }
 
+  const sendReport = createRepeatable()
+
   const generateReport = async (reportType: string, templateId?: string) => {
     showSelectModal.value = false
     try {
-      const reportId = await reportStore.generateReport(
-        reportType,
-        templateId ? { templateId } : undefined
+      const reportId = await sendReport(`${reportType}:${templateId ?? ''}`, (requestId) =>
+        reportStore.generateReport(reportType, templateId ? { templateId } : undefined, requestId)
       )
       navigateTo(`/report/${reportId}`)
     } catch (error) {
@@ -468,13 +470,12 @@
   }
 
   const startingCustomReport = ref(false)
-  const sendCustomReport = createRepeatable()
 
   const handleCustomReport = async (config: any) => {
     if (startingCustomReport.value) return
     startingCustomReport.value = true
     try {
-      const reportId = await sendCustomReport(JSON.stringify(config), (requestId) =>
+      const reportId = await sendReport(JSON.stringify(config), (requestId) =>
         reportStore.generateReport('CUSTOM', config, requestId)
       )
       showConfigModal.value = false

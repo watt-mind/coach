@@ -17,6 +17,7 @@ import {
   PROVIDER_RAW_KEYS,
   athleteEditedFields,
   isAthleteWrite,
+  keepRecoverySource,
   mergeSleep
 } from '../wellness-edits'
 
@@ -103,6 +104,7 @@ function mergeWellness(
 
   const isAthlete = options.athleteEntry === true || isAthleteWrite(source)
   let sleep: ReturnType<typeof mergeSleep> = { isTakenOver: false, cleared: [] }
+  let recoveryFields: string[] = []
   if (!existing && !isAthlete) {
     mergeSleep({}, sanitizedCreateData, source, false)
   }
@@ -137,6 +139,7 @@ function mergeWellness(
     const editedFields = athleteEditedFields(existing.history, existing)
     sleep = mergeSleep(existing, sanitizedUpdateData, source, editedFields.has('sleepSecs'))
     for (const field of editedFields) Reflect.deleteProperty(sanitizedUpdateData, field)
+    recoveryFields = keepRecoverySource(existing, sanitizedUpdateData, source)
   }
 
   // If it exists, filter updateData to only include non-null values
@@ -222,6 +225,7 @@ function mergeWellness(
       ? { readinessOutOf: readinessScaleForSource(source, options.readinessScale) }
       : {}),
     ...(sleep.isTakenOver ? { sleepSource: source } : {}),
+    ...(recoveryFields.length > 0 ? { recoveryFields } : {}),
     // A new record lists no changes, so name what the athlete entered.
     ...(!existing && isAthlete
       ? {
@@ -234,7 +238,12 @@ function mergeWellness(
 
   // Only add history if it's a new record OR there are actual changes
   let historyUpdate: any = undefined
-  if (!existing || sleep.isTakenOver || Object.keys(changes).length > 0) {
+  if (
+    !existing ||
+    sleep.isTakenOver ||
+    recoveryFields.length > 0 ||
+    Object.keys(changes).length > 0
+  ) {
     const currentHistory = (existing?.history as any[]) || []
     historyUpdate = [...currentHistory, historyEntry]
   }

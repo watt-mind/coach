@@ -40,6 +40,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('common')
+  const { saveFeedback } = useAiFeedback()
 
   const props = defineProps<{
     llmUsageId?: string
@@ -60,18 +61,14 @@
 
     loading.value = true
     try {
-      await $fetch<any, string & {}>('/api/llm/feedback', {
-        method: 'POST',
-        body: {
-          llmUsageId: props.llmUsageId,
-          roomId: props.roomId,
-          feedback: 'THUMBS_DOWN',
-          feedbackText: feedbackText.value
-        }
+      const saved = await saveFeedback({
+        llmUsageId: props.llmUsageId,
+        roomId: props.roomId,
+        feedback: 'THUMBS_DOWN',
+        feedbackText: feedbackText.value
       })
+      if (!saved) return
       emit('submit', feedbackText.value)
-    } catch (e) {
-      console.error('Failed to submit text feedback', e)
     } finally {
       loading.value = false
     }

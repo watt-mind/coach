@@ -8,12 +8,16 @@ import {
   isOutOfTraining,
   summarizeTss
 } from '../../shared/training-load'
+import { usesGeneralFtp } from '../../shared/workout-support-matrix'
+import { hasOwnFtp } from './workout-ftp'
 import { measuredPower } from '../../shared/power-gaps'
 import {
   calculateZoneSeconds,
+  hasReadings,
   currentZoneTimes,
   getZoneIndex,
   isValidHeartRate,
+  storedPowerZoneTimes,
   type Zone
 } from '../../shared/zone-times'
 import { prisma } from './db'
@@ -145,19 +149,28 @@ export function calculateTSS(workout: any): number {
 export function resolveWorkoutZones(
   profile: any,
   user: any,
-  defaultProfile: any
+  defaultProfile: any,
+  type?: string | null
 ): { hr: Zone[]; power: Zone[] } {
   const firstFilled = (...options: unknown[]) =>
     (options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[] | undefined) ?? []
-  const fromThresholds = resolveDisplayZones({ ...profile, hrZones: [], powerZones: [] }, user)
+  const generalPower = usesGeneralFtp(type)
+  const fromThresholds = resolveDisplayZones(
+    { ...profile, hrZones: [], powerZones: [] },
+    generalPower ? user : { ...user, ftp: null }
+  )
   return {
     hr: firstFilled(profile?.hrZones, user?.hrZones, fromThresholds.hr, defaultProfile?.hrZones),
-    power: firstFilled(
-      profile?.powerZones,
-      user?.powerZones,
-      fromThresholds.power,
-      defaultProfile?.powerZones
-    )
+    power: generalPower
+      ? firstFilled(
+          profile?.powerZones,
+          user?.powerZones,
+          fromThresholds.power,
+          defaultProfile?.powerZones
+        )
+      : hasOwnFtp(profile)
+        ? firstFilled(profile.powerZones, fromThresholds.power)
+        : []
   }
 }
 
@@ -200,9 +213,10 @@ async function zonesForWorkouts(
     where: { id: userId },
     select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
   })
-  const zonesOf = (profile: any) => resolveWorkoutZones(profile, user, defaultProfile)
+  const zonesOf = (profile: any, type?: string) =>
+    resolveWorkoutZones(profile, user, defaultProfile, type)
   const sportZones = new Map(
-    Array.from(profiles, ([type, profile]) => [type, zonesOf(profile || defaultProfile)])
+    Array.from(profiles, ([type, profile]) => [type, zonesOf(profile || defaultProfile, type)])
   )
   const defaultZones = zonesOf(defaultProfile)
   const typeById = new Map(workouts.map((workout) => [workout.id, workout.type]))
@@ -235,7 +249,7 @@ async function zonesForWorkouts(
   ) => {
     if (zones.length === 0) return
     let seconds: number[] | null = null
-    if (Array.isArray(readings) && readings.length > 0) {
+    if (hasReadings(readings)) {
       seconds = calculateZoneSeconds(time, readings, zones, isReading)
     } else if (Array.isArray(cached) && (cached.length === zones.length || cached.length >= 5)) {
       seconds = cached as number[]
@@ -267,12 +281,13 @@ async function zonesForWorkouts(
       cached?.hrZoneTimes,
       isValidHeartRate
     )
+    const watts = stream && measuredPower(stream)
     addZoneTimes(
       power,
       zones.power,
       stream?.time,
-      stream && measuredPower(stream),
-      cached?.powerZoneTimes
+      watts,
+      storedPowerZoneTimes(watts, cached?.powerZoneTimes)
     )
   }
 
@@ -635,7 +650,11 @@ export async function generateTrainingContext(
   const currentTSB = calculateTSB(currentCTL, currentATL)
 
   // Calculate weekly TSS average
-  const daysDiff = Math.max(1, (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+  // Whole days: a period with a clock change is an hour short or long of them.
+  const daysDiff = Math.max(
+    1,
+    Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+  )
   const totalLoad = workouts.reduce((sum, w) => sum + calculateTSS(w), 0)
   const weeklyTSSAvg = (totalLoad / daysDiff) * 7
 

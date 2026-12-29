@@ -36,13 +36,13 @@ import {
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
 import { withRecordFigures } from '../server/utils/report-records'
-import { BACKGROUND_AI_RETRY, willRetryTask } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import {
   assertReportHasContent,
-  failReportAttempt,
-  startReportAttempt,
+  getFailedAttemptStatus,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { coachNotice } from '../server/utils/coach-notices'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
@@ -80,29 +80,33 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
   metricsSummaryDescription: 'Key metrics across the period'
 })
 
-/** Activities of the day before this period that last week's automatic report did not have. */
-async function loadLateWorkouts(
-  userId: string,
-  reportId: string,
-  timezone: string,
-  requestedAt: Date,
-  periodStart: Date
-) {
-  const dayStart = getStartOfDaysAgoUTC(timezone, 7, requestedAt)
+/** Between the ends of two weeks that follow each other, also after a flight around the world. */
+const MAX_WEEK_GAP_MS = 2 * 24 * 60 * 60 * 1000
+
+/**
+ * Activities from before this period, of the week of the last automatic report, that this report did
+ * not have. That week was counted in the time zone of its time, which can end before or after this
+ * one begins.
+ */
+async function loadLateWorkouts(userId: string, reportId: string, periodStart: Date) {
   const previous = await prisma.report.findFirst({
     where: {
       userId,
       id: { not: reportId },
       type: 'WEEKLY_ANALYSIS',
       status: 'COMPLETED',
-      dateRangeStart: { lt: dayStart },
-      dateRangeEnd: { gte: dayStart, lt: periodStart },
+      dateRangeStart: { lt: periodStart },
+      dateRangeEnd: {
+        gte: new Date(periodStart.getTime() - MAX_WEEK_GAP_MS),
+        lt: new Date(periodStart.getTime() + MAX_WEEK_GAP_MS)
+      },
       // Only an automatic report says where its data ends. A requested one can be newer than it.
       analysisJson: { path: ['data_cutoff'], string_contains: 'T' }
     },
     orderBy: { createdAt: 'desc' },
     select: {
       analysisJson: true,
+      dateRangeStart: true,
       workouts: { select: { workoutId: true, workout: { select: { duplicateOf: true } } } }
     }
   })
@@ -112,10 +116,12 @@ async function loadLateWorkouts(
     previous.workouts.flatMap(({ workoutId, workout }) => [workoutId, workout.duplicateOf])
   )
   const found = await workoutRepository.getForUser(userId, {
-    startDate: dayStart,
+    startDate: previous.dateRangeStart,
     endDate: new Date(periodStart.getTime() - 1),
     orderBy: { date: 'asc' },
-    includeDuplicates: false
+    includeDuplicates: false,
+    // Others were hidden or had another date then.
+    where: { createdAt: { gte: new Date((previous.analysisJson as any).data_cutoff) } }
   })
   return found.filter(({ id }) => !known.has(id))
 }
@@ -170,21 +176,34 @@ export const generateWeeklyReportTask = task({
     logger.log('Starting weekly report generation', { userId, reportId })
 
     if (automatic && !(await wantsWeeklySummary(userId))) {
-      await prisma.report.deleteMany({ where: { id: reportId } })
+      await prisma.report.deleteMany({ where: { id: reportId, status: { not: 'COMPLETED' } } })
       return { success: true, skipped: true, reason: 'TURNED_OFF' }
     }
 
-    // Update report status
-    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+    const report = await prisma.report.findUnique({
+      where: { id: reportId },
+      select: { dateRangeEnd: true, updatedAt: true }
+    })
+    if (!report) return SUPERSEDED_RUN_RESULT
+
+    // A worker can resume while its replacement is still processing the same report.
+    const retry = isRetryAttempt(context)
+    const updatedAt = new Date(Math.max(Date.now(), report.updatedAt.getTime() + 1))
+    const claim = await prisma.report.updateMany({
+      where: {
+        id: reportId,
+        updatedAt: report.updatedAt,
+        status: retry ? { not: 'COMPLETED' } : { in: ['PENDING', 'QUEUED'] }
+      },
+      data: { status: 'PROCESSING', updatedAt }
+    })
+    if (!claim.count) return SUPERSEDED_RUN_RESULT
+    const owned = { id: reportId, status: 'PROCESSING', updatedAt }
+    if (retry) await releaseReportUsage(reportId)
 
     try {
-      // The day the report was requested on and the six days before it, in the athlete's timezone.
-      // The run may start after midnight, when "today" is another day.
-      const [timezone, report] = await Promise.all([
-        payload.timezone ?? getUserTimezone(userId),
-        prisma.report.findUnique({ where: { id: reportId }, select: { dateRangeEnd: true } })
-      ])
-      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const timezone = payload.timezone ?? (await getUserTimezone(userId))
+      const requestedAt = report.dateRangeEnd
       const startDate = getStartOfDaysAgoUTC(timezone, 6, requestedAt)
       const endDate = getEndOfDayUTC(timezone, requestedAt)
       // Wellness is stored per day, at UTC midnight
@@ -244,10 +263,10 @@ export const generateWeeklyReportTask = task({
         logger.warn('No workout data available for analysis', { userId, startDate })
 
         // Nobody asked for an automatic report, so it leaves no failed one behind.
-        if (automatic) await prisma.report.deleteMany({ where: { id: reportId } })
-        else {
-          await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
-        }
+        const result = automatic
+          ? await prisma.report.deleteMany({ where: owned })
+          : await prisma.report.updateMany({ where: owned, data: { status: 'FAILED' } })
+        if (!result.count) return SUPERSEDED_RUN_RESULT
 
         return {
           success: false,
@@ -257,12 +276,9 @@ export const generateWeeklyReportTask = task({
 
       const { hasPlan, text: planText } = await loadWeekPlan(userId, timezone, requestedAt)
 
-      // An automatic report is written before the week is over. It says where its data ends, and
-      // the next one takes up what came after.
+      // An automatic report is mostly written before the week is over
       const dataCutoff = automatic && readAt < endDate ? readAt : null
-      const lateWorkouts = automatic
-        ? await loadLateWorkouts(userId, reportId, timezone, requestedAt, startDate)
-        : []
+      const lateWorkouts = automatic ? await loadLateWorkouts(userId, reportId, startDate) : []
 
       const aiSettings = await getUserAiSettings(userId)
       const readinessScale = await getReadinessScale(userId)
@@ -329,7 +345,7 @@ WORKOUTS (Last 7 days):
 ${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 ${planText}
-${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-MM-dd HH:mm')}. Later activities are not in this data, so do not call a session of that day missed.\n` : ''}${lateWorkouts.length ? `\nDONE ON THE DAY BEFORE THIS PERIOD, AFTER LAST WEEK'S REPORT WAS WRITTEN (mention it; not part of this week's totals):\n${buildWorkoutSummary(lateWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}\n` : ''}
+${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-MM-dd HH:mm')}. Later activities are not in this data, so do not call a session of that day missed.\n` : ''}${lateWorkouts.length ? `\nDONE BEFORE THIS PERIOD, BUT ADDED AFTER LAST WEEK'S REPORT WAS WRITTEN (mention these; not part of this week's totals):\n${buildWorkoutSummary(lateWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}\n` : ''}
 DAILY METRICS (Recovery & Sleep):
 ${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}
 ${goalsContext}
@@ -389,13 +405,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         delete analysisJson.scores.consistency_explanation
       }
 
-      if (dataCutoff) analysisJson.data_cutoff = dataCutoff.toISOString()
+      // Also after a delayed run: the next one takes up what came in after the data was read
+      if (automatic) analysisJson.data_cutoff = readAt.toISOString()
 
       // Save report with JSON structure, scores, and link workouts
-      await prisma.$transaction(async (tx) => {
-        // Update the report with scores and explanations
-        await tx.report.update({
-          where: { id: reportId },
+      const saved = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.report.updateMany({
+          where: owned,
           data: {
             status: 'COMPLETED',
             analysisJson: withRecordFigures(analysisJson, { workouts, timezone }) as any,
@@ -417,6 +433,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           }
         })
 
+        if (!count) return false
+
         // Link the workouts to the report
         await tx.reportWorkout.createMany({
           data: workouts.map((workout) => ({
@@ -424,7 +442,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
             workoutId: workout.id
           }))
         })
+        return true
       })
+      if (!saved) return SUPERSEDED_RUN_RESULT
 
       logger.log('Report saved to database with workout links', {
         workoutsLinked: workouts.length
@@ -438,14 +458,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         userId
       }
     } catch (error) {
+      const status = getFailedAttemptStatus(error, context)
+      const result =
+        automatic && status === 'FAILED'
+          ? await prisma.report.deleteMany({ where: owned })
+          : await prisma.report.updateMany({ where: owned, data: { status } })
+      if (!result.count) return SUPERSEDED_RUN_RESULT
+      if (!automatic || status !== 'FAILED') await releaseReportUsage(reportId)
       logger.error('Error generating report', { error })
-
-      if (automatic && !willRetryTask(error, context)) {
-        await prisma.report.deleteMany({ where: { id: reportId } })
-      } else {
-        await failReportAttempt(reportId, error, context)
-      }
-
       throw error
     }
   }

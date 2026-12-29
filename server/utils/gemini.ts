@@ -1,4 +1,6 @@
 import { toSleepHours } from '../../shared/sleep-quality'
+import { measuredPower } from '../../shared/power-gaps'
+import { storedPowerZoneTimes } from '../../shared/zone-times'
 import { getEffectiveTss, getStressScoreUnit } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
@@ -914,7 +916,7 @@ export async function generateCoachAnalysis(
 
 /**
  * Reads a flat-file JSON mock fixture from tests/fixtures/llm-mocks/${operation}.json.
- * `{{today}}` in a fixture becomes the current UTC date.
+ * `{{today}}` in a fixture becomes the current UTC date, `{{today+5}}` the date five days later.
  */
 export function loadFlatFileMock<T = any>(operation?: string): T {
   const normalizedOp = (operation || 'default_structured')
@@ -928,8 +930,11 @@ export function loadFlatFileMock<T = any>(operation?: string): T {
 
   try {
     if (fs.existsSync(specificPath)) {
-      const today = new Date().toISOString().slice(0, 10)
-      const content = fs.readFileSync(specificPath, 'utf-8').replaceAll('{{today}}', today)
+      const content = fs
+        .readFileSync(specificPath, 'utf-8')
+        .replace(/\{\{today(?:\+(\d+))?\}\}/g, (_match, days = 0) =>
+          new Date(Date.now() + Number(days) * 86_400_000).toISOString().slice(0, 10)
+        )
       console.log(`[MockLLM] Loaded fixture: tests/fixtures/llm-mocks/${normalizedOp}.json`)
       return JSON.parse(content) as T
     }
@@ -1230,8 +1235,12 @@ export function buildWorkoutSummary(
           }
         }
 
-        if (w.streams.powerZoneTimes && Array.isArray(w.streams.powerZoneTimes)) {
-          const times = w.streams.powerZoneTimes as number[]
+        const powerZoneTimes = storedPowerZoneTimes(
+          measuredPower(w.streams),
+          w.streams.powerZoneTimes
+        )
+        if (Array.isArray(powerZoneTimes)) {
+          const times = powerZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {
             lines.push(

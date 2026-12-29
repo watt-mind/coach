@@ -41,6 +41,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     webhookLog: { findUnique: vi.fn(), findMany: vi.fn() },
+    userNotification: { deleteMany: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
       update: vi.fn(),
@@ -921,14 +922,15 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       expect(resolver.getByUserId).toHaveBeenCalledWith(userId, undefined, undefined)
       const payload = vi.mocked(workoutStreamRepository.upsert).mock.calls[0]?.[1] as any
       expect(payload.hrZoneTimes).toEqual(specific ? [1, 2] : [3])
-      expect(payload.powerZoneTimes).toEqual(specific ? [1, 2] : [3])
+      // Those of cycling don't fit a run
+      expect(payload.powerZoneTimes).toEqual(specific ? [1, 2] : null)
     }
   )
 
   it.each(['both', 'hr', 'power'])(
     'uses built-in defaults for empty user arrays (%s)',
     async (empty) => {
-      mockStoredWorkoutType('Run')
+      mockStoredWorkoutType('Ride')
       mockStreams([130, 150], [100, 200])
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         hrZones: empty === 'power' ? runHrZones : [],
@@ -1227,7 +1229,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
   })
 
   it('falls back to user-level then built-in zones when no sport profile exists', async () => {
-    mockStoredWorkoutType('Run')
+    mockStoredWorkoutType('Ride')
     mockStreams([90, 150, 250], [100, 200])
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
@@ -1250,7 +1252,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
   })
 
   it('falls back per-zone-array when the profile zones are missing or empty', async () => {
-    mockStoredWorkoutType('Run')
+    mockStoredWorkoutType('Ride')
     mockStreams([50, 150], [100, 200, 200])
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       hrZones: [],
@@ -1273,8 +1275,19 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     expect(payload.powerZoneTimes).toEqual([1, 2])
   })
 
+  it('stores no power zones for a power channel of zeros alone', async () => {
+    mockStoredWorkoutType('Ride')
+    mockStreams([130, 150], [0, 0])
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    const payload = vi.mocked(workoutStreamRepository.upsert).mock.calls[0]?.[1] as any
+    expect(payload.powerZoneTimes).toBeNull()
+  })
+
   it('falls back to built-in zones when profile and user zones are both missing', async () => {
-    mockStoredWorkoutType('Run')
+    mockStoredWorkoutType('Ride')
     mockStreams([130, 150], [100])
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null as any)

@@ -41,18 +41,22 @@
             @dismiss="dismissMissingFieldsGuide"
           />
 
-          <ProfileBasicSettings
-            v-if="activeTab === 'basic'"
-            :model-value="profile"
-            :email="user?.email || ''"
-            :loading="savingProfile"
-            :highlight-sections="highlightedSections"
-            :focus-section="focusSection"
-            :focus-request-id="focusRequestId"
-            @update:model-value="handleProfileUpdate"
-            @autodetect="handleAutodetect"
-            @navigate="(tab) => setActiveTab(tab)"
-          />
+          <!-- The saved profile replaces the form, so nothing is typed into it meanwhile. -->
+          <fieldset v-if="activeTab === 'basic'" :disabled="savingProfile" class="min-w-0">
+            <ProfileBasicSettings
+              :model-value="profile"
+              :email="user?.email || ''"
+              :loading="savingProfile"
+              :unconfirmed="Object.keys(unconfirmedProfile)"
+              :unconfirmed-values="unconfirmedProfile"
+              :highlight-sections="highlightedSections"
+              :focus-section="focusSection"
+              :focus-request-id="focusRequestId"
+              @update:model-value="handleProfileUpdate"
+              @autodetect="handleAutodetect"
+              @navigate="(tab) => setActiveTab(tab)"
+            />
+          </fieldset>
 
           <div v-show="activeTab === 'availability'" class="space-y-4">
             <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
@@ -246,7 +250,11 @@
   import ProfileMeasurementsSettings from '~/components/profile/MeasurementsSettings.vue'
   import ProfilePublicPresenceSettings from '~/components/profile/PublicPresenceSettings.vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
-  import { mergeSavedSportSettings, sportSettingsChanges } from '~/utils/sportSettings'
+  import {
+    mergeSavedSportSettings,
+    sportSettingsChanges,
+    takeOverSaved
+  } from '~/utils/sportSettings'
   import {
     resolveMissingFieldGuides,
     type MissingProfileSectionId
@@ -342,6 +350,8 @@
   const sportSettings = ref<any[]>([])
   /** As the server returned them; a save sends only what differs. */
   let loadedSportSettings: any[] = []
+  // Sent in a save whose answer never came, per profile ID
+  const unconfirmedSportFields = new Map<string, Set<string>>()
   const sportSettingsBeforePendingSave = ref<any[] | null>(null)
   const pendingSportSettingsSave = ref<any[] | null>(null)
   const deletedSportSettingIds = ref<string[]>([])
@@ -540,6 +550,8 @@
     await refreshProfile()
     const saved = profileData.value?.profile
     if (!saved) return
+    // The measurement replaces a weight that was sent before it
+    confirmProfileFields({ weight: saved.weight })
     for (const target of [profile.value, userStore.profile]) {
       if (!target) continue
       target.weight = saved.weight
@@ -566,10 +578,20 @@
     return { ...update, weight: update.weight * LBS_TO_KG }
   }
 
+  const isRefusal = (error: any) => error?.statusCode >= 400 && error.statusCode < 500
+
+  // Sent in a save whose answer never came, as sent: a form opened again shows these values
+  const unconfirmedProfile = ref<Record<string, unknown>>({})
+
+  function confirmProfileFields(sent: object) {
+    const left = Object.entries(unconfirmedProfile.value).filter(([key]) => !(key in sent))
+    if (left.length < Object.keys(unconfirmedProfile.value).length) {
+      unconfirmedProfile.value = Object.fromEntries(left)
+    }
+  }
+
   async function handleProfileUpdate(newProfile: any) {
     const payload = snapshotState(newProfile)
-    const previousProfile = snapshotState(profile.value)
-    Object.assign(profile.value, withWeightInKg(payload))
     savingProfile.value = true
 
     try {
@@ -577,6 +599,7 @@
         method: 'PATCH',
         body: payload
       })
+      confirmProfileFields(payload)
       // Before applying the response, so the form reads the new locale
       // It stays that of the person at the screen while they act as someone else.
       if (!coachingStore.isCoachingMode && !impersonation.value?.impersonatedUserId) {
@@ -585,6 +608,8 @@
           changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
         })
       }
+      // Only once saved: after a failure the form keeps what was typed
+      Object.assign(profile.value, withWeightInKg(payload))
       applyServerProfile(response)
 
       // Dates follow the time zone in the session
@@ -596,14 +621,16 @@
         color: 'success'
       })
     } catch (error: any) {
-      profile.value = previousProfile
-
       console.error('Profile update failed:', {
         status: error.statusCode,
         statusText: error.statusMessage,
         data: error.data,
         payload
       })
+      // A refusal stored nothing; anything else may have
+      if (!isRefusal(error)) {
+        unconfirmedProfile.value = { ...unconfirmedProfile.value, ...payload }
+      }
 
       const errorMessage = errorText(error) || t.value('settings_page_toast_profile_failed')
       // An array holds validation issues, an object the code of the message.
@@ -650,6 +677,7 @@
         color: 'success'
       })
 
+      confirmProfileFields(updatePayload)
       await refreshProfile()
       applyServerProfile(profileData.value as any)
     } catch (error: any) {
@@ -674,6 +702,17 @@
 
   function applyServerProfile(pData: any) {
     if (!pData?.profile) return
+    // A value that differs from the one known here is the sent one, or a newer one from elsewhere
+    const changed = Object.keys(unconfirmedProfile.value).filter(
+      (key) => key in pData.profile && pData.profile[key] !== profile.value[key]
+    )
+    for (const [value, unit] of [
+      ['weight', 'weightUnits'],
+      ['height', 'heightUnits']
+    ] as const) {
+      if (changed.includes(value) || changed.includes(unit)) changed.push(value, unit)
+    }
+    confirmProfileFields(Object.fromEntries(changed.map((key) => [key, true])))
     profile.value = { ...profile.value, ...pData.profile }
     if (pData.profile.sportSettings) {
       sportSettings.value = pData.profile.sportSettings as any[]
@@ -900,12 +939,9 @@
 
   function dismissSportSettingsWarning() {
     if (sportSettingsBeforePendingSave.value) {
-      sportSettings.value = sportSettingsBeforePendingSave.value
+      sportSettings.value = withStoredProfiles(sportSettingsBeforePendingSave.value)
     }
-    pendingSportSettingsSave.value = null
-    sportSettingsSaveWarnings.value = []
-    sportSettingsBeforePendingSave.value = null
-    showSportSettingsWarningModal.value = false
+    clearPendingSportSave()
     reopenSportDraft()
   }
 
@@ -914,24 +950,134 @@
     nextTick(() => sportSettingsForm.value?.reopenDraft?.())
   }
 
-  async function persistSportSettings(updatedSettings: any[]) {
+  // Saves go one at a time, so an older answer cannot arrive after a newer one
+  let sportSaveQueue: Promise<void> = Promise.resolve()
+  let queuedSportSaves = 0
+  let refusedSportSaves = 0
+  let latestSportEdit = 0
+  type SportSave = { list: any[]; before: any[] | null; edit: number }
+  const waitingSportSaves: SportSave[] = []
+  // External IDs of profiles removed before the save that creates them told their IDs
+  const removedUnsavedSports = new Set<string>()
+
+  /**
+   * `list` with what saves since it was made have told: the IDs of profiles they created, and the
+   * profiles that are stored and not waiting to be deleted.
+   */
+  function withStoredProfiles(list: any[]) {
+    const result = list.map((setting: any) => {
+      if (setting.id || !setting.externalId) return setting
+      const stored = loadedSportSettings.find((other) => other.externalId === setting.externalId)
+      return stored ? { ...setting, id: stored.id } : setting
+    })
+    loadedSportSettings.forEach((stored, index) => {
+      if (!stored.id || deletedSportSettingIds.value.includes(stored.id)) return
+      if (!result.some((setting: any) => setting.id === stored.id)) {
+        result.splice(index, 0, stored)
+      }
+    })
+    return result
+  }
+
+  function persistSportSettings(updatedSettings: any[]) {
+    const save: SportSave = {
+      list: updatedSettings,
+      before: sportSettingsBeforePendingSave.value,
+      edit: latestSportEdit
+    }
+    waitingSportSaves.push(save)
+    const refusedBefore = refusedSportSaves
+    queuedSportSaves++
     savingSportSettings.value = true
+    sportSaveQueue = sportSaveQueue
+      .then(async () => {
+        waitingSportSaves.shift()
+        // A save built on refused values would be refused too
+        if (refusedBefore === refusedSportSaves) {
+          await sendSportSettings(save)
+        }
+      })
+      .finally(() => {
+        if (--queuedSportSaves === 0) savingSportSettings.value = false
+      })
+    return sportSaveQueue
+  }
+
+  /** After a lost answer the server may have deleted them after all. */
+  async function dropDeletedSportSettings(ids: string[]) {
+    const server = await $fetch<any, string & {}>('/api/profile').catch(() => null)
+    const stored = server?.profile?.sportSettings
+    if (!Array.isArray(stored)) return
+    const gone = ids.filter((id) => !stored.some((setting: any) => setting.id === id))
+    if (!gone.length) return
+    sportSettings.value = sportSettings.value.filter((setting) => !gone.includes(setting.id))
+    loadedSportSettings = loadedSportSettings.filter((setting) => !gone.includes(setting.id))
+  }
+
+  /**
+   * A creation whose answer was lost may have stored a profile that was removed since. Its ID is
+   * looked up, so that the removal deletes it.
+   */
+  async function findRemovedUnsavedSports(list: any[]) {
+    const removed = [...removedUnsavedSports].filter(
+      (externalId) => !list.some((setting: any) => setting.externalId === externalId)
+    )
+    if (!removed.length) return
+    const server = await $fetch<any, string & {}>('/api/profile', {
+      // Later saves wait for this one
+      timeout: 60_000
+    }).catch(() => null)
+    for (const { id, externalId } of server?.profile?.sportSettings ?? []) {
+      if (id && removed.includes(externalId) && removedUnsavedSports.delete(externalId)) {
+        deletedSportSettingIds.value.push(id)
+      }
+    }
+  }
+
+  /** Brings an answer to everything that was made before it came. */
+  function applySavedToLaterEdits(sent: any[], saved: any[]) {
+    for (const { id, externalId } of saved) {
+      if (id && removedUnsavedSports.delete(externalId)) deletedSportSettingIds.value.push(id)
+    }
+    const update = (list: any[]) => takeOverSaved(list, sent, saved)
+    for (const save of waitingSportSaves) {
+      save.list = update(save.list)
+      save.before = save.before && update(save.before)
+    }
+    for (const list of [sportSettings, pendingSportSettingsSave, sportSettingsBeforePendingSave]) {
+      if (list.value) list.value = update(list.value)
+    }
+  }
+
+  async function sendSportSettings({ list: updatedSettings, before, edit }: SportSave) {
+    const list = withStoredProfiles(updatedSettings)
+    await findRemovedUnsavedSports(list)
     // A profile that is back in the list (cancelled or reloaded) is not deleted
     const deletedIds = deletedSportSettingIds.value.filter(
-      (id) => !updatedSettings.some((setting: any) => setting.id === id)
+      (id) => !list.some((setting: any) => setting.id === id)
     )
+    const changes = sportSettingsChanges(loadedSportSettings, list, unconfirmedSportFields)
     try {
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
+        // Later saves wait for this one
+        timeout: 60_000,
         body: {
-          sportSettings: sportSettingsChanges(loadedSportSettings, updatedSettings),
+          sportSettings: changes,
           deletedSportSettingIds: deletedIds
         }
       })
-      deletedSportSettingIds.value = []
+      for (const { id } of changes) unconfirmedSportFields.delete(id)
+      deletedSportSettingIds.value = deletedSportSettingIds.value.filter(
+        (id) => !deletedIds.includes(id)
+      )
       // New profiles get their IDs here, so they can be deleted without a reload
-      sportSettings.value = mergeSavedSportSettings(updatedSettings, response.profile.sportSettings)
-      loadedSportSettings = snapshotState(sportSettings.value)
+      const saved = mergeSavedSportSettings(list, response.profile.sportSettings)
+      loadedSportSettings = snapshotState(saved)
+      applySavedToLaterEdits(list, response.profile.sportSettings)
+      // A newer edit stays on screen until its own save answers
+      sportSettings.value =
+        edit === latestSportEdit ? saved : withStoredProfiles(sportSettings.value)
       // The general values follow the Default profile, and a new sport starts with them
       for (const key of ['ftp', 'lthr', 'maxHr', 'restingHr']) {
         if (response.profile[key] !== undefined) profile.value[key] = response.profile[key]
@@ -943,10 +1089,7 @@
         description: t.value('settings_page_toast_sports_description'),
         color: 'success'
       })
-      pendingSportSettingsSave.value = null
-      sportSettingsSaveWarnings.value = []
-      sportSettingsBeforePendingSave.value = null
-      showSportSettingsWarningModal.value = false
+      if (edit === latestSportEdit) clearPendingSportSave()
     } catch (error: any) {
       console.error('Sport settings update failed:', {
         status: error.statusCode,
@@ -954,23 +1097,45 @@
         data: error.data,
         payload: { sportSettings: updatedSettings }
       })
+      // A refusal stored nothing; anything else may have
+      if (!isRefusal(error)) {
+        for (const { id, ...fields } of changes) {
+          if (!id) continue
+          const sent = unconfirmedSportFields.get(id) ?? new Set<string>()
+          Object.keys(fields).forEach((key) => sent.add(key))
+          unconfirmedSportFields.set(id, sent)
+        }
+      }
       toast.add({
         title: t.value('settings_page_toast_update_failed'),
         description: serverError(error) || t.value('settings_page_toast_sports_failed'),
         color: 'error'
       })
       // Refused values would be sent again, and refused again, with every later save
-      if (error.statusCode === 400 && sportSettingsBeforePendingSave.value) {
-        sportSettings.value = sportSettingsBeforePendingSave.value
+      if (error.statusCode === 400 && before) {
+        refusedSportSaves++
         deletedSportSettingIds.value = []
-        pendingSportSettingsSave.value = null
-        sportSettingsBeforePendingSave.value = null
-        showSportSettingsWarningModal.value = false
+        removedUnsavedSports.clear()
+        sportSettings.value = withStoredProfiles(before)
+        clearPendingSportSave()
         reopenSportDraft()
+      } else if (deletedIds.length) {
+        // A deletion that failed is not repeated by a later save
+        deletedSportSettingIds.value = deletedSportSettingIds.value.filter(
+          (id) => !deletedIds.includes(id)
+        )
+        sportSettings.value = withStoredProfiles(sportSettings.value)
+        if (edit === latestSportEdit) clearPendingSportSave()
+        await dropDeletedSportSettings(deletedIds)
       }
-    } finally {
-      savingSportSettings.value = false
     }
+  }
+
+  function clearPendingSportSave() {
+    pendingSportSettingsSave.value = null
+    sportSettingsSaveWarnings.value = []
+    sportSettingsBeforePendingSave.value = null
+    showSportSettingsWarningModal.value = false
   }
 
   async function confirmSaveSportSettings() {
@@ -980,7 +1145,14 @@
 
   // Save updated sport settings manually
   async function updateSportSettings(updatedSettings: any[], deletedId?: string) {
+    latestSportEdit++
     if (deletedId) deletedSportSettingIds.value.push(deletedId)
+    for (const { id, externalId } of sportSettings.value) {
+      if (id || !externalId) continue
+      if (!updatedSettings.some((setting: any) => setting.externalId === externalId)) {
+        removedUnsavedSports.add(externalId)
+      }
+    }
     sportSettingsBeforePendingSave.value = JSON.parse(JSON.stringify(sportSettings.value))
     sportSettings.value = updatedSettings
     const warnings = buildSportSettingsWarnings(updatedSettings)

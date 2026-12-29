@@ -1,18 +1,28 @@
 import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { eventDayCount, eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
+import { TAPER_DAYS } from '../../shared/race-plan'
 import { getTimestampDateKey } from './date'
 
 const MAX_EVENT_DAYS = 366
 
 /** The longest stage races take three weeks. */
-const MAX_UNRANKED_RACE_DAYS = 21
+export const MAX_STAGE_RACE_DAYS = 21
 
 type RankedEvent = EventDates & { priority?: string | null }
 
 /** A longer event without a priority is rather a holiday or a camp, and training goes on. */
-function isRacing(event: RankedEvent): boolean {
-  return Boolean(event.priority) || eventDayCount(event) <= MAX_UNRANKED_RACE_DAYS
+export function isRacing(event: RankedEvent): boolean {
+  return Boolean(event.priority) || eventDayCount(event) <= MAX_STAGE_RACE_DAYS
+}
+
+/** Whether a race that has not ended is close enough to `today`, a stored day, to change its training. */
+export function isRaceNear(event: RankedEvent, today: Date): boolean {
+  const days = event.priority === 'C' ? 1 : TAPER_DAYS
+  // Some events are stored at noon of their day.
+  return (
+    isRacing(event) && event.date < new Date(today.getTime() + (days + 1) * 24 * 60 * 60 * 1000)
+  )
 }
 
 /** A typed start time as HH:MM, from "7:30" or "7:30 PM" too. Null when it is no time of day. */

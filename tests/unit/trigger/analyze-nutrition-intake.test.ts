@@ -168,7 +168,7 @@ describe('nutrition analysis and the intake it describes', () => {
 
     expect(await promptWith([water])).toContain('No meal data logged')
     expect(await promptWith([water, { ...water, name: 'Sports drink', carbs: 30 }])).toContain(
-      '**Total Meals Logged**: 1 meals with 1 food items'
+      '**Total Logged**: 1 food items in 1 of the 4 meal categories'
     )
   })
 
@@ -200,6 +200,18 @@ describe('nutrition analysis and the intake it describes', () => {
     await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.toMatchObject({
       reason: 'SUPERSEDED'
     })
+  })
+
+  it('saves a result when the food was only written again (CW-1521)', async () => {
+    // Such a write leaves the status, so a dropped result would leave the day in progress
+    mocks.row.lunch = [{ id: 'i1', product_name: 'Rice', calories: 200 }]
+    mocks.generate.mockImplementation(async () => {
+      mocks.row.lunch = [{ calories: 200, name: 'Rice', product_name: 'Rice', id: 'i1' }]
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1' })
+    expect(result).toMatchObject({ success: true })
+    expect(result).not.toHaveProperty('reason')
   })
 
   it.each<[string, () => void, boolean]>([
@@ -380,5 +392,19 @@ describe('nutrition analysis and the intake it describes', () => {
     await runAnalyzeNutrition({ nutritionId: 'n1' })
     expect(mocks.generate.mock.lastCall![0]).toContain('- **Carbohydrates**: 0g\n')
     expect(mocks.generate.mock.lastCall![0]).toContain('- **Fat**: Not tracked\n')
+  })
+
+  it('tells when each item was eaten, and does not call a category a meal', async () => {
+    mocks.row.snacks = [
+      { name: 'Banana', calories: 100, logged_at: '2026-07-20T13:15:00.000Z' },
+      { name: 'Bar', calories: 200, logged_at: '2026-07-20 16:30:00' },
+      { name: 'Nuts', calories: 150 }
+    ]
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+    const prompt = mocks.generate.mock.lastCall![0]
+    expect(prompt).toContain('1. Banana at 09:15\n')
+    expect(prompt).toContain('2. Bar at 16:30\n')
+    expect(prompt).toContain('3. Nuts\n')
+    expect(prompt).toContain('3 food items in 1 of the 4 meal categories')
   })
 })

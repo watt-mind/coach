@@ -52,7 +52,7 @@
 
     <div v-else class="text-center py-10 space-y-4">
       <p class="text-sm text-muted">{{ t('zone_week_empty') }}</p>
-      <UTooltip :text="buttonTooltip">
+      <UTooltip v-if="canGenerate" :text="buttonTooltip">
         <UButton
           size="sm"
           color="neutral"
@@ -73,30 +73,42 @@
 </template>
 
 <script setup lang="ts">
+  import { sportFamily } from '#shared/sport-family'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { useZoneDistribution } from '~/composables/useZoneDistribution'
+  import { formatCompactDuration } from '~/utils/duration'
 
   const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
 
-  const props = defineProps<{
-    workouts: any[]
-    loading?: boolean
-    buttonTooltip?: string
-    isRestricted?: boolean
-  }>()
+  const props = withDefaults(
+    defineProps<{
+      workouts: any[]
+      userFtp?: number
+      canGenerate?: boolean
+      loading?: boolean
+      buttonTooltip?: string
+      isRestricted?: boolean
+    }>(),
+    { userFtp: undefined, canGenerate: true, buttonTooltip: undefined }
+  )
+
+  const userStore = useUserStore()
 
   const emit = defineEmits(['generate'])
 
   const hasData = computed(() =>
-    props.workouts?.some(
-      (w) => w.structuredWorkout || w.type === 'WeightTraining' || w.type === 'Gym'
-    )
+    props.workouts?.some((w) => w.structuredWorkout || sportFamily(w.type) === 'Strength')
   )
 
-  const zones = computed(() => useZoneDistribution(props.workouts))
+  const zones = computed(() =>
+    useZoneDistribution(props.workouts, {
+      sportSettings: userStore.profile?.sportSettings,
+      userFtp: props.userFtp
+    })
+  )
 
   const totalDuration = computed(() =>
     Math.max(
@@ -107,6 +119,7 @@
 
   function formatDuration(seconds: number) {
     if (seconds === 0) return '0m'
+    if (seconds < 60) return formatCompactDuration(seconds)
     const h = Math.floor(seconds / 3600)
     const m = Math.floor((seconds % 3600) / 60)
     if (h > 0) return `${h}h ${m}m`

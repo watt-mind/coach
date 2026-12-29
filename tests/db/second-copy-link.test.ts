@@ -79,6 +79,32 @@ describe('imports of one activity from two sources (CW-1392)', () => {
     expect(await userRepository.findFtpForDate(userId, date, 'TrailRun')).toBe(340)
   })
 
+  it('compares the start of a race abroad with the clock of its venue', async () => {
+    await prisma.user.update({ where: { id: userId }, data: { timezone: 'Europe/Berlin' } })
+    await prisma.plannedWorkout.create({
+      data: {
+        id: 'london',
+        userId,
+        externalId: 'london',
+        date: new Date('2026-11-22T00:00:00Z'),
+        startTime: '08:00',
+        title: 'London 10K',
+        type: 'Run',
+        category: 'RACE_A',
+        durationSec: 3000
+      }
+    })
+    const run = (time: string, minutes: number) => ({
+      type: 'Run',
+      date: new Date(`2026-11-22T${time}:00Z`),
+      durationSec: minutes * 60,
+      rawJson: { start_date_local: `2026-11-22T${time}:00Z` }
+    })
+    expect(await importWorkout('warm-up', run('07:00', 10))).toBeNull()
+    // Given up after a few minutes
+    expect(await importWorkout('start', run('08:02', 12))).toBe('london')
+  })
+
   it('completes a planned triathlon once, with its three recorded legs', async () => {
     await prisma.plannedWorkout.create({
       data: {

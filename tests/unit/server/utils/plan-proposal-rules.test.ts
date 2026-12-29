@@ -40,6 +40,7 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
     missedIds: new Set(planSessions.filter(({ date }) => date < today).map(({ id }) => id)),
     doneIds: new Set(),
     trainedDays: new Set([key(-6)]),
+    doneByHandDays: new Set(),
     hardDays: new Set(
       planSessions
         .filter((s) => s.date >= today && isKeySession(s))
@@ -231,6 +232,18 @@ describe('a week far below the plan', () => {
         { workoutId: 's3', toSec: 3000 }
       ]
     })
+  })
+
+  it('does not count sessions that were only done a day late', () => {
+    const load = { weekTss: 40, monthTss: 400 }
+    const sessions = [
+      session(-5, { tss: 20 }),
+      session(-4, { tss: 20 }),
+      session(-2, { tss: 120 }),
+      session(2, { tss: 250, durationSec: 7200 })
+    ]
+    expect(propose(sessions, load)?.kind).toBe('LOW_WEEK')
+    expect(propose(sessions, { ...load, missedIds: new Set(['s-2']) })?.kind).toBe('MISSED')
   })
 
   it('waits until the athlete is well again', () => {

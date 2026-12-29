@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { createOnce } from '../../../utils/create-once'
 import { requireAuth } from '../../../utils/auth-guard'
 import {
   decodeDashboardLayout,
@@ -9,7 +10,7 @@ import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
   layout: z.array(z.any()).optional(),
   // The `updatedAt` of the dashboard that `layout` was made from. Without it, the layout is saved
   // over whatever is stored.
@@ -84,13 +85,18 @@ export default defineEventHandler(async (event) => {
 
         // A rename sends only the name and a pin only the layout, so keep what they leave out
         const stored = decodeDashboardLayout(existingDashboard.layout)
+        const widgets = layout ?? stored.layout
+        const pinned = new Set(widgets.map((widget) => widget?.instanceId))
+        const additions = addWidgets.filter(
+          (widget) => !widget.instanceId || !pinned.has(widget.instanceId)
+        )
 
         return tx.dashboard.update({
           where: { id },
           data: {
             name,
             layout: encodeDashboardLayout(
-              [...(layout ?? stored.layout), ...addWidgets],
+              [...widgets, ...additions],
               scope ?? stored.scope,
               dateRange === undefined ? stored.dateRange : dateRange
             ),
@@ -100,14 +106,21 @@ export default defineEventHandler(async (event) => {
       }, USER_LOCK_TRANSACTION)
     }
 
-    return await prisma.dashboard.create({
-      data: {
-        name: name!,
-        layout: encodeDashboardLayout([...(layout ?? []), ...addWidgets], scope, dateRange),
-        ownerId: user.id,
-        order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
-      }
-    })
+    return await createOnce(
+      body.creationId,
+      user.id,
+      (id) => prisma.dashboard.findUnique({ where: { id } }),
+      async (id) =>
+        prisma.dashboard.create({
+          data: {
+            ...(id && { id }),
+            name: name!,
+            layout: encodeDashboardLayout([...(layout ?? []), ...addWidgets], scope, dateRange),
+            ownerId: user.id,
+            order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
+          }
+        })
+    )
   } catch (error: any) {
     if (error?.statusCode) {
       throw error

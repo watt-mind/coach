@@ -10,6 +10,7 @@ const { db, prismaMock } = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('createError', (error: any) => Object.assign(new Error(), error))
   vi.stubGlobal('readBody', async (event: any) => event.body)
+  vi.stubGlobal('getQuery', (event: any) => event.query ?? {})
   vi.stubGlobal('readValidatedBody', async (event: any, parse: any) => parse(event.body))
 
   const db = {
@@ -332,6 +333,15 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
 })
 
 describe('POST /api/auth/unsubscribe', () => {
+  it('accepts the request that a mail app sends for its own unsubscribe button', async () => {
+    await (unsubscribeHandler as any)({
+      query: { token: generateUnsubscribeToken('user-1') },
+      body: { 'List-Unsubscribe': 'One-Click' }
+    })
+
+    expect(db.preferences).toMatchObject([{ userId: 'user-1', globalUnsubscribe: true }])
+  })
+
   it('succeeds without writing preferences when the user account no longer exists', async () => {
     db.users = []
     prismaMock.emailPreference.upsert.mockClear()

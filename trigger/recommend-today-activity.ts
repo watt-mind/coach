@@ -1,4 +1,6 @@
 import { toSleepHours } from '../shared/sleep-quality'
+import { readCurrentPlan } from '../server/utils/plans/live-week'
+import { describePlanOfDay } from '../server/utils/plans/plan-of-day'
 import {
   dailyRecommendationCopy,
   dailyRecommendationLocale
@@ -42,6 +44,7 @@ import {
   correctWorkoutLoads
 } from '../server/utils/training-stress'
 import { plannedTss } from '../server/utils/planned-tss'
+import { describeUnknownRaceLoads, loadRaceLoads } from '../server/utils/plans/race-load'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -83,8 +86,6 @@ import {
   getMotivationLabel,
   getHydrationLabel,
   getInjuryLabel,
-  evaluateFitbitRecoveryAlert,
-  hasFitbitHrv,
   getCanonicalWellnessStress
 } from '../server/utils/wellness'
 import {
@@ -115,6 +116,7 @@ import {
   willRetryTask,
   type TaskAttemptContext
 } from '../server/utils/task-retry'
+import { PlanChangedMeanwhileError } from '../server/utils/integration-errors'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { findSportProfile } from '../shared/sport-family'
@@ -542,7 +544,6 @@ export async function runRecommendTodayActivity(
       sportSettings,
       todayAvailability,
       weeklyAvailability,
-      recentWellness,
       mealTargetContext,
       wellnessEvents
     ] = await Promise.all([
@@ -625,22 +626,7 @@ export async function runRecommendTodayActivity(
       }),
 
       // Current active training plan
-      prisma.weeklyTrainingPlan.findFirst({
-        where: {
-          userId,
-          status: 'ACTIVE',
-          weekStartDate: {
-            lte: today
-          },
-          weekEndDate: {
-            gte: today
-          }
-        },
-        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
-        select: {
-          planJson: true
-        }
-      }),
+      readCurrentPlan(userId, today),
 
       // Upcoming Events (next 14 days)
       prisma.event.findMany({
@@ -669,18 +655,6 @@ export async function runRecommendTodayActivity(
 
       // Full weekly training availability (for forward-looking guidance)
       availabilityRepository.getFullSchedule(userId),
-
-      wellnessRepository.getForUser(userId, {
-        startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
-        endDate: today,
-        select: {
-          date: true,
-          hrv: true,
-          lastSource: true,
-          history: true
-        },
-        orderBy: { date: 'desc' }
-      }),
 
       // Canonical metabolic meal target context (same engine as nutrition charts)
       nutritionEnabled
@@ -778,16 +752,25 @@ export async function runRecommendTodayActivity(
 
     // Calculate Projected PMC Trends
     // The current values cover today's completed workouts; the projection also needs the open ones.
-    const endOfToday = addOpenLoad(
-      currentFitness,
-      plannedWorkouts.map((w) => ({ tss: plannedTss(w) }))
+    // A race without a session on the calendar is no rest day
+    const futureLoads = futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+    const races = await loadRaceLoads(
+      userId,
+      today,
+      new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
+      userTimezone,
+      futureLoads
     )
+    const endOfToday = addOpenLoad(currentFitness, [
+      ...plannedWorkouts.map((w) => ({ tss: plannedTss(w) })),
+      ...races.workloads.filter((race) => race.date.getTime() === today.getTime())
+    ])
     const projectedMetrics = calculateProjectedPMC(
       new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
       endOfToday.ctl,
       endOfToday.atl,
-      futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+      [...futureLoads, ...races.workloads]
     )
 
     // Calculate local time context
@@ -891,14 +874,21 @@ ${activeGoals
 
     // Build plan context
     let planContext = ''
-    if (currentPlan) {
-      const plan = currentPlan.planJson as any
+    if (currentPlan.week) {
+      const { week, weeklyPlan, trainingWeek } = currentPlan
+      const focus =
+        (weeklyPlan?.planJson as any)?.weekSummary ||
+        trainingWeek?.focusLabel ||
+        trainingWeek?.focus
       planContext = `
 CURRENT TRAINING PLAN:
-- Weekly Focus: ${plan.weekSummary || 'Not specified'}
-- Planned TSS: ${plan.totalTSS || 'Unknown'}
+- Weekly Focus: ${focus || 'Not specified'}
+- Week TSS Target: ${week.targetTss ? Math.round(week.targetTss) : 'Unknown'}
+- Scheduled This Week: ${week.workoutCount} workouts, ${week.totalTss} TSS
 `
     }
+    const planNotes = describePlanOfDay(currentPlan.planOfDay, userTimezone, today)
+    if (planNotes.length > 0) planContext += `\nTRAINING PLAN NOTES: ${planNotes.join(' ')}\n`
 
     // Build upcoming events summary
     let eventsContext = ''
@@ -938,6 +928,7 @@ ${projectedMetrics
       `- ${formatDateUTC(m.date, 'EEE dd')}: CTL=${Math.round(m.ctl)}, TSB=${Math.round(m.tsb)}`
   )
   .join('\n')}
+${describeUnknownRaceLoads(races.unknown)}
 `
     }
 
@@ -969,27 +960,6 @@ TODAY'S WELLNESS ANALYSIS (AI Generated):
 ${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description}${r.type ? ` (${r.type})` : ''}`).join('\n') : ''}
 `
     }
-
-    const priorHrvValues = recentWellness
-      .filter((metric) => metric.date.getTime() < today.getTime() && hasFitbitHrv(metric))
-      .map((metric) => metric.hrv)
-
-    const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
-      lastSource: enrichedTodayMetric?.lastSource,
-      history: enrichedTodayMetric?.history,
-      rawJson: enrichedTodayMetric?.rawJson,
-      hrv: enrichedTodayMetric?.hrv,
-      sleepHours: toSleepHours(enrichedTodayMetric?.sleepHours, enrichedTodayMetric?.sleepSecs),
-      sleepQuality: enrichedTodayMetric?.sleepQuality,
-      sleepScore: enrichedTodayMetric?.sleepScore,
-      atl: currentFitness?.atl,
-      recentHrvValues: priorHrvValues
-    })
-
-    const fitbitRecoveryAlertContext = `
-FITBIT RECOVERY ALERT CHECK:
-- ${fitbitRecoveryAlert.summary}
-`
 
     const activeWellnessEvents = getActiveWellnessEventsForDate(wellnessEvents, today)
     const activeWellnessEventsContext =
@@ -1177,7 +1147,6 @@ ${enrichedTodayMetric.spO2 ? `- SpO2: ${enrichedTodayMetric.spO2}%` : ''}
 
 ${wellnessAnalysisContext}
 ${wellnessEventsContext}
-${fitbitRecoveryAlertContext}
 ${subjectiveDataIntegrityContext}
 ${mealTargetContextText}
 
@@ -1203,11 +1172,10 @@ CRITICAL INSTRUCTIONS:
 3. IGNORE any conflicting TSB/CTL values found in the "ATHLETE PROFILE" section if they differ from the Source of Truth, as they may be stale summaries.
 4. Refer to the "PROJECTED FITNESS TRENDS" for future state, but base your primary decision on the current TSB and recovery metrics.
 5. RESPECT TRAINING AVAILABILITY: do not recommend sessions outside declared availability windows unless user feedback explicitly asks to override.
-6. If Fitbit recovery alert is triggered, bias strongly toward 'rest' or 'reduce_intensity' unless user feedback explicitly requests otherwise.
-7. Never invent subjective scores. If stress, fatigue, soreness, mood, or motivation are missing, explicitly describe them as "not reported today" instead of assigning a value.
-8. If a synced wellness event overlaps today or the recent biometrics downturn, explicitly call out that correlation in your reasoning and adjust the recommendation accordingly.
-9. Treat future goals, athlete-profile themes, and event categories as planning context only. They do NOT make a workout scheduled unless that intensity appears in the planned workouts list.
-10. Never frame the athlete's current ride, tour, or planned session as something you can abort or overwrite. You may only propose a safer alternative.
+6. Never invent subjective scores. If stress, fatigue, soreness, mood, or motivation are missing, explicitly describe them as "not reported today" instead of assigning a value.
+7. If a synced wellness event overlaps today or the recent biometrics downturn, explicitly call out that correlation in your reasoning and adjust the recommendation accordingly.
+8. Treat future goals, athlete-profile themes, and event categories as planning context only. They do NOT make a workout scheduled unless that intensity appears in the planned workouts list.
+9. Never frame the athlete's current ride, tour, or planned session as something you can abort or overwrite. You may only propose a safer alternative.
 
 ${zoneDefinitions}
 
@@ -1390,7 +1358,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         where: { id: target.id, userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE }
       })
       if (!current || isTargetChanged(current, buildRecommendationTargetSnapshot(target)!)) {
-        throw new Error('The planned workout changed while the advice was generated')
+        throw new PlanChangedMeanwhileError()
       }
     }
     const plannedWorkoutLink = target ? { connect: { id: target.id } } : undefined

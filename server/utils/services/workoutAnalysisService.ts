@@ -94,10 +94,11 @@ export async function runWorkoutAnalysis(
 
   logger.log('Starting workout analysis', { workoutId, source })
 
+  let claimed = false
   try {
     // A queued run is claimed before the workout is read: an edit from here on marks the row
     // OUTDATED, and no later write of this run replaces that.
-    const claimed = await workoutRepository.updateAnalysis(
+    claimed = await workoutRepository.updateAnalysis(
       workoutId,
       isRetryAttempt(context)
         ? getStartableAnalysisStatuses(context)
@@ -185,26 +186,30 @@ export async function runWorkoutAnalysis(
 
     // A copy that deduplication has hidden gets no analysis of its own
     if (source === 'AUTOMATIC' && workout.isDuplicate) {
-      await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
+      await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
         aiAnalysisStatus: 'NOT_STARTED'
       })
       return { success: true, skipped: true, reason: 'DUPLICATE' }
     }
 
     if (workoutLocalDate > todayLocalDate) {
-      await workoutRepository.updateStatus(workoutId, 'NOT_STARTED')
+      await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
     if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user))) {
-      await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
+      await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
         aiAnalysisStatus: 'NOT_STARTED'
       })
       return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
     }
 
     if (source === 'AUTOMATIC' && !isWorkoutEligibleForAutomaticInsights(workout.type)) {
-      await workoutRepository.updateStatus(workoutId, 'SKIPPED_UNSUPPORTED_TYPE')
+      await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+        aiAnalysisStatus: 'SKIPPED_UNSUPPORTED_TYPE'
+      })
       return { success: true, skipped: true, reason: 'UNSUPPORTED_TYPE' }
     }
 
@@ -218,7 +223,9 @@ export async function runWorkoutAnalysis(
       (workout.exercises && workout.exercises.length > 0)
 
     if (!hasData) {
-      await workoutRepository.updateStatus(workoutId, 'SKIPPED_EMPTY')
+      await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+        aiAnalysisStatus: 'SKIPPED_EMPTY'
+      })
       return { success: true, skipped: true, reason: 'EMPTY_SESSION' }
     }
 
@@ -229,7 +236,9 @@ export async function runWorkoutAnalysis(
       )
     } catch (quotaError: any) {
       if (quotaError.statusCode === 429) {
-        await workoutRepository.updateStatus(workoutId, 'QUOTA_EXCEEDED')
+        await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+          aiAnalysisStatus: 'QUOTA_EXCEEDED'
+        })
         return { success: false, reason: 'QUOTA_EXCEEDED' }
       }
       throw quotaError
@@ -408,7 +417,7 @@ export async function runWorkoutAnalysis(
     }
   } catch (error) {
     logger.error('Error generating workout analysis', { error })
-    await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context), {
+    await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context, claimed), {
       aiAnalysisStatus: getFailedAttemptStatus(error, context)
     })
     throw error

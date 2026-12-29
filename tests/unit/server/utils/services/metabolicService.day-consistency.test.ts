@@ -5,6 +5,7 @@ import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -307,6 +308,17 @@ describe('carb loading for a big day (CW-1391)', () => {
     expect((await planFor(DAY)).dailyTotals.carbs).toBe(plan.dailyTotals.carbs)
   })
 
+  it.each(['Wheelchair', 'Handcycle'])('loads for a planned %s race', async (type) => {
+    const meals = ['07:00', '11:00', '15:00', '19:00']
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({
+      bmr: 1600,
+      currentCarbMax: 60,
+      mealPattern: meals.map((time, index) => ({ name: `Meal ${index}`, time }))
+    } as any)
+    storePlanned({ ...race, type, durationSec: 2 * 3600, category: 'RACE_A' })
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(raceLoadingCarbs(2 * 3600, 70)!.low)
+  })
+
   it('loads for a race that fits into its own day, and says the same as the race plan', async () => {
     const meals = ['07:00', '11:00', '15:00', '19:00']
     vi.mocked(getUserNutritionSettings).mockResolvedValue({
@@ -538,5 +550,83 @@ describe('what the athlete decided for a day (CW-1420)', () => {
     const slots = metabolicService.resolveDayMealSlots({}, DAY, 'UTC')
     const plan = metabolicService.buildFuelingPlanFromContexts(profile, [], DAY, slots, null, 'UTC')
     expect(plan.dailyTotals.calories).toBeGreaterThanOrEqual(1200)
+  })
+})
+
+describe('sessions in the multi-day energy chart', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-20T12:00:00Z') })
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    storeSymptoms()
+    storePlanned()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+  })
+
+  it('goes on with a ride over two midnights alike in every view', async () => {
+    vi.setSystemTime(new Date('2026-07-24T12:00:00Z'))
+    const monday = new Date('2026-07-20T00:00:00Z')
+    const wednesday = new Date('2026-07-22T00:00:00Z')
+    const ride = {
+      id: 'long',
+      title: 'Long ride',
+      type: 'Ride',
+      date: new Date('2026-07-20T20:00:00Z'),
+      durationSec: 30 * 3600,
+      intensity: 0.7
+    }
+    vi.mocked(workoutRepository.getForUser).mockImplementation((async (
+      _userId: string,
+      { startDate, endDate }: { startDate: Date; endDate: Date }
+    ) => [ride].filter((w) => w.date >= startDate && w.date <= endDate)) as any)
+
+    // What the first two hours of a day cost, of which the starting point is no part
+    const lossOf = (points: any[]) => ({
+      carbs: points[8].carbBalance - points[0].carbBalance,
+      fluid: points[8].fluidDeficit - points[0].fluidDeficit
+    })
+    const wave = await metabolicService.getWaveRange('user-1', monday, wednesday)
+    const expected = lossOf(wave.points.filter((p: any) => p.dateKey === '2026-07-22'))
+    expect(expected.fluid).toBeGreaterThan(1000)
+
+    const alone = await metabolicService.getDailyTimeline('user-1', wednesday, 60, 0)
+    expect(lossOf(alone.points)).toEqual(expected)
+
+    const window = await metabolicService.preloadMetabolicStateWindow('user-1', wednesday)
+    const now = new Date()
+    const preloaded = await metabolicService.getDailyTimeline(
+      'user-1',
+      wednesday,
+      60,
+      0,
+      now,
+      window
+    )
+    expect(lossOf(preloaded.points)).toEqual(expected)
+  })
+
+  it('shows a session without a time where the simulation has it, and no rest day', async () => {
+    vi.mocked(getUserTimezone).mockResolvedValue('America/New_York')
+    storePlanned(
+      planned('ride', null),
+      planned('rest', null, { type: 'Rest', durationSec: 0 }),
+      planned('note', null, { type: 'Note' }),
+      planned('empty', null, { durationSec: 0 })
+    )
+
+    const { points, workouts } = await metabolicService.getWaveRange('user-1', DAY, DAY)
+
+    expect(workouts.map((w: any) => w.id)).toEqual(['ride'])
+    const start = new Date(workouts[0].startTime)
+    expect(start.toISOString()).toBe('2026-07-21T14:00:00.000Z')
+    expect(points.find((p: any) => p.eventType === 'workout').timestamp).toBe(start.getTime())
+  })
+
+  it('plans no meals around a note', async () => {
+    storePlanned(planned('note', '10:00', { type: 'Note', durationSec: 3600 }))
+    const types = (await planFor(DAY)).windows.map((w: any) => w.type)
+    expect(new Set(types)).toEqual(new Set(['DAILY_BASE']))
   })
 })

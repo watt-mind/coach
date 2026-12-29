@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "pl. Ezen a héten 3 konditermi edzést szeretnék, kedden ne legyen úszás, vasárnap pedig legyen egy hosszú tekerés.",
   "ai_keep_workouts": "Megtartod a meglévő edzéseket?",
   "ai_keep_hint": "Jelöld ki a rögzítendő edzéseket. Az AI köréjük tervez.",
+  "ai_workouts_load_failed": "A hét edzéseit nem sikerült betölteni.",
   "ai_planning_for": "Tervezett hét",
   "activity_run": "Futás",
   "activity_ride": "Kerékpározás",

@@ -35,12 +35,14 @@ function asOptionalReason(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined
 }
 
+/** The decision, or null when it can't be read. An unknown value must never count as a yes. */
 function coerceApproved(value: unknown): boolean | null {
   if (typeof value === 'boolean') return value
-  if (value === 'true' || value === 1 || value === '1') return true
-  if (value === 'false' || value === 0 || value === '0') return false
-  if (value == null) return null
-  return !!value
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const answer = String(value).trim().toLowerCase()
+  if (['true', '1', 'yes'].includes(answer)) return true
+  if (['false', '0', 'no'].includes(answer)) return false
+  return null
 }
 
 /**
@@ -102,9 +104,7 @@ function sanitizeAssistantToolApprovalPart(part: any): any {
   }
 
   const approved =
-    part.approval.approved == null
-      ? undefined
-      : (coerceApproved(part.approval.approved) ?? undefined)
+    part.approval.approved == null ? undefined : (coerceApproved(part.approval.approved) ?? false)
   const reason = asOptionalReason(part.approval.reason)
 
   const approval: Record<string, any> = {
@@ -128,6 +128,24 @@ function sanitizeAssistantToolApprovalPart(part: any): any {
     toolCallId: asNonEmptyString(part.toolCallId) || approvalId,
     approval
   }
+}
+
+/**
+ * Why the approval answers of an incoming message can't be carried out, or null. Each message
+ * starts one turn, which carries out one decision.
+ */
+export function findApprovalAnswerProblem(parts: any[]): string | null {
+  const answers = parts.filter((part) => part?.type === 'tool-approval-response')
+  const decisions = new Set<string>()
+  for (const answer of answers) {
+    const decision = sanitizeToolApprovalResponsePart(answer)
+    if (!decision)
+      return 'The answer to the approval request could not be read. Nothing was changed.'
+    decisions.add(JSON.stringify([decision.toolCallId, decision.approved]))
+  }
+  return decisions.size > 1
+    ? 'Only one approval can be answered at a time. Nothing was changed.'
+    : null
 }
 
 /**

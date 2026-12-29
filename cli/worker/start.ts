@@ -1236,6 +1236,7 @@ export async function processMainTaskJob(
               updateRetryPayload: (payload) => job.updateData({ ...job.data, payload }),
               attemptNumber: job.attemptsMade + 1,
               maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1,
+              createdAt: new Date(job.timestamp),
               // A stalled job starts again without a higher attempt number.
               isRestart: job.stalledCounter > 0
             })

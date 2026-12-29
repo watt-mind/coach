@@ -22,8 +22,8 @@ export const availabilityRepository = {
   /**
    * Get availability for a specific day of the week
    */
-  async getForDay(userId: string, dayOfWeek: number) {
-    return prisma.trainingAvailability.findFirst({
+  async getForDay(userId: string, dayOfWeek: number, client: Prisma.TransactionClient = prisma) {
+    return client.trainingAvailability.findFirst({
       where: { userId, dayOfWeek }
     })
   },

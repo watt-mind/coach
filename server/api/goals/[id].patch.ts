@@ -2,17 +2,24 @@ import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
-import { updateEventForUser, updateEventInTransaction } from '../../utils/event-service'
+import {
+  createEventInTransaction,
+  updateEventForUser,
+  updateEventInTransaction
+} from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
-import { loadGoalProfile } from '../../utils/goal-live-values'
+import { loadGoalProfile, loadGoalWeek } from '../../utils/goal-live-values'
 import {
   getGoalLiveMetric,
+  getWeeklyMetric,
   isActiveGoal,
   measuresSomethingElse
 } from '../../../shared/goal-current-value'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { sportForRaceType } from '../../../shared/race-types'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
+import { processQueuedRemovals } from '../../utils/planned-workout-service'
+import { clearNewRaceDays } from '../../utils/race-day-sessions'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
@@ -264,14 +271,16 @@ export default defineEventHandler(async (event) => {
     if (body.currentValue === undefined) data.currentValue = data.startValue
   } else if (
     // A goal that ends keeps what was reached by then.
-    liveMetric &&
     body.currentValue === undefined &&
     isActiveGoal(existingGoal) &&
     body.status &&
     !isActiveGoal(body)
   ) {
-    const reached = await loadLiveValue()
-    if (reached !== null) data.currentValue = reached
+    const weeklyMetric = getWeeklyMetric(nextGoal)
+    const reached = weeklyMetric
+      ? (await loadGoalWeek(userId, [nextGoal], await getUserTimezone(userId)))?.[weeklyMetric]
+      : await loadLiveValue()
+    if (reached != null) data.currentValue = reached
   }
 
   if (requestedEventIds) {
@@ -301,6 +310,8 @@ export default defineEventHandler(async (event) => {
 
   // A change of the goal's own race, saved together with the goal under its lock
   let linkedRaceChange: { eventId: string; change: Record<string, unknown> } | undefined
+  // Created together with the change of the goal
+  let newRace: Parameters<typeof createEventInTransaction>[2] | undefined
   if (eventData) {
     const { externalId, source, title, date, ...details } = eventData
     if (externalId && source && date) {
@@ -334,17 +345,31 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
+      let cleared: Awaited<ReturnType<typeof clearNewRaceDays>> | undefined
       const eventRecord = existing
         ? await updateEventForUser(userId, existing.id, {
             ...details,
             title,
             date: new Date(date)
           })
-        : await prisma.$transaction(
-            (tx) => keepGoalDeadlines(userId, { source, externalId }, () => upsert(tx), tx),
-            USER_LOCK_TRANSACTION
-          )
-      if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
+        : await prisma.$transaction(async (tx) => {
+            const race = await keepGoalDeadlines(
+              userId,
+              { source, externalId },
+              () => upsert(tx),
+              tx
+            )
+            cleared = await clearNewRaceDays(tx, userId, null, race)
+            return race
+          }, USER_LOCK_TRANSACTION)
+      if (!existing) {
+        await refreshStoredFuelingPlans(
+          userId,
+          [eventRecord.date, ...(cleared?.dates ?? [])],
+          'GoalEvent'
+        )
+        await processQueuedRemovals(cleared?.queuedRemovals ?? 0)
+      }
       data.events = { ...data.events, connect: { id: eventRecord.id } }
     } else if (title && date) {
       // The named event, or the only one that the goal has after this request
@@ -369,21 +394,7 @@ export default defineEventHandler(async (event) => {
         if (requestedEventIds) await updateEventForUser(userId, targetId, change)
         else linkedRaceChange = { eventId: targetId, change }
       } else {
-        const eventRecord = await prisma.event.create({
-          data: {
-            userId,
-            title,
-            date: new Date(date),
-            type: details.type,
-            subType: details.subType,
-            distance: details.distance,
-            elevation: details.elevation,
-            expectedDuration: details.expectedDuration,
-            terrain: details.terrain
-          }
-        })
-        await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
-        data.events = { ...data.events, connect: { id: eventRecord.id } }
+        newRace = { ...details, title, date: new Date(date) }
       }
     }
   }
@@ -411,9 +422,14 @@ export default defineEventHandler(async (event) => {
   try {
     let publishRace: (() => Promise<unknown>) | undefined
     const goal =
-      data.events || raceType || linkedRaceChange
+      data.events || raceType || linkedRaceChange || newRace
         ? await prisma.$transaction(async (tx) => {
             await lockUser(tx, userId)
+            if (newRace) {
+              const { created, finish } = await createEventInTransaction(tx, userId, newRace)
+              data.events = { ...data.events, connect: { id: created.id } }
+              publishRace = finish
+            }
             if (linkedRaceChange) {
               // Another request may have relinked the goal since it was read.
               const current = await tx.goal.findUnique({

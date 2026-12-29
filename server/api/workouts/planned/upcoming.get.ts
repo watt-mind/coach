@@ -58,22 +58,24 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const listed = await plannedWorkoutRepository.list(user.id, {
-    ...query,
-    startDate: today,
-    limit: 10,
-    where: open
-  })
-  // Next Up shows three sessions after today, which rest days can push past those ten.
-  const later = await plannedWorkoutRepository.list(user.id, {
-    ...query,
-    limit: 3,
-    where: {
-      ...open,
-      date: { gt: today },
-      OR: [{ type: null }, { type: { not: 'Rest' } }]
-    }
-  })
+  // Next Up shows three sessions after today, which rest days can push past the first ten.
+  const [listed, later] = await Promise.all([
+    plannedWorkoutRepository.list(user.id, {
+      ...query,
+      startDate: today,
+      limit: 10,
+      where: open
+    }),
+    plannedWorkoutRepository.list(user.id, {
+      ...query,
+      limit: 3,
+      where: {
+        ...open,
+        date: { gt: today },
+        OR: [{ type: null }, { type: { not: 'Rest' } }]
+      }
+    })
+  ])
   const listedIds = new Set(listed.map((w) => w.id))
   const workouts = [...listed, ...later.filter((w) => !listedIds.has(w.id))]
 

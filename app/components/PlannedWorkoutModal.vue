@@ -124,7 +124,7 @@
               </div>
 
               <div
-                v-if="plannedWorkout.tss"
+                v-if="plannedWorkout.tss != null"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
                 <span class="text-xs font-medium text-muted">{{ t('modal_intensity_tss') }}</span>
@@ -324,7 +324,12 @@
           v-if="plannedWorkout.structuredWorkout?.messages?.length"
           class="mt-4 pt-4 border-t border-default"
         >
-          <WorkoutMessagesTimeline :workout="plannedWorkout.structuredWorkout" />
+          <WorkoutMessagesTimeline
+            :workout="plannedWorkout.structuredWorkout"
+            :planned-workout="plannedWorkout"
+            :sport-settings="effectiveSportSettings"
+            :user-ftp="userFtp"
+          />
         </div>
 
         <!-- Status Badge -->
@@ -693,8 +698,9 @@
   </UModal>
 
   <!-- Confirm Mark Complete Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="showMarkCompleteConfirm"
+    :saving="loading"
     :title="t('modal_mark_done_title')"
     :description="t('modal_mark_done_desc')"
   >
@@ -724,11 +730,12 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Delete Confirmation Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="showDeleteConfirm"
+    :saving="loading"
     :title="isNote ? t('modal_note_delete') : t('detail_delete_title')"
     :description="isNote ? t('modal_note_delete_desc') : t('modal_delete_desc')"
   >
@@ -758,7 +765,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Schedule Modal -->
   <UModal
@@ -777,6 +784,7 @@
             v-model="timeForm.date"
             :aria-label="t('detail_scheduled_date')"
             type="date"
+            :disabled="updatingTime"
             class="w-full"
           />
         </div>
@@ -789,6 +797,7 @@
             v-model="timeForm.startTime"
             :aria-label="t('detail_start_time')"
             type="time"
+            :disabled="updatingTime"
             class="w-full"
           />
         </div>
@@ -807,6 +816,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()
@@ -828,10 +838,16 @@
     <template #body>
       <div class="flex flex-col gap-5">
         <UFormField :label="t('modal_field_title')" required>
-          <UInput v-model="noteForm.title" class="w-full" />
+          <UInput v-model="noteForm.title" :disabled="savingNote" class="w-full" />
         </UFormField>
         <UFormField :label="t('modal_note_text')">
-          <UTextarea v-model="noteForm.description" :rows="6" autoresize class="w-full" />
+          <UTextarea
+            v-model="noteForm.description"
+            :disabled="savingNote"
+            :rows="6"
+            autoresize
+            class="w-full"
+          />
         </UFormField>
       </div>
     </template>
@@ -1159,11 +1175,16 @@
 
     loading.value = true
     const id = props.plannedWorkout.id
+    const selected = availableWorkouts.value.find((w) => w.id === selectedWorkoutId.value)
     try {
       await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
         body: {
-          workoutId: selectedWorkoutId.value
+          workoutId: selectedWorkoutId.value,
+          // The link the list showed: one made elsewhere since must not be replaced unseen
+          ...(selected?.plannedWorkoutId
+            ? { expectedPlannedWorkoutId: selected.plannedWorkoutId }
+            : { expectUnlinked: true })
         }
       })
 
@@ -1176,6 +1197,11 @@
         description: serverError(error) || t.value('modal_complete_failed'),
         color: 'error'
       })
+      // The list is out of date: show the links as they are now before another try
+      if (error?.statusCode === 409 && props.plannedWorkout?.id === id) {
+        selectedWorkoutId.value = null
+        await fetchAvailableWorkouts()
+      }
     } finally {
       loading.value = false
     }
@@ -1220,9 +1246,11 @@
     try {
       await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
+        timeout: 60_000,
         body: {} // No workoutId
       })
 
+      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
       emit('completed', id)
       closeModalFor(id)
     } catch (error: any) {
@@ -1234,7 +1262,6 @@
       })
     } finally {
       loading.value = false
-      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
     }
   }
 
@@ -1298,7 +1325,8 @@
     const id = props.plannedWorkout.id
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
       if (response?.syncStatus === 'pending') {
@@ -1308,6 +1336,7 @@
           color: 'warning'
         })
       }
+      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
       emit('deleted', id)
       closeModalFor(id)
     } catch (error: any) {
@@ -1321,7 +1350,6 @@
       })
     } finally {
       loading.value = false
-      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
     }
   }
 
@@ -1343,6 +1371,8 @@
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
+        // The form is locked while it saves
+        timeout: 60_000,
         body: { title, description: noteForm.description.trim() }
       })
       const pendingKey = pendingSyncTextKey(response)
@@ -1381,6 +1411,8 @@
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
+        // The form is locked while it saves
+        timeout: 60_000,
         body: {
           date: timeForm.date,
           startTime: timeForm.startTime,

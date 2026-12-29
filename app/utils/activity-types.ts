@@ -246,10 +246,9 @@ export function storedSportTypes(types: string[]): string[] {
   return [...new Set(expandSportTypes(types).flatMap(storedActivityTypes))]
 }
 
-/** The stored types that a type chosen for a report covers: other runs have no choice of their own. */
+/** Run and Swim include variants without their own report selector. */
 export function reportActivityTypes(type: string): string[] {
-  const types = type === 'Run' ? ['Run', 'TrailRun', 'VirtualRun'] : [type]
-  return types.flatMap(storedActivityTypes)
+  return type === 'Run' || type === 'Swim' ? storedSportTypes([type]) : storedActivityTypes(type)
 }
 
 /** One name for each activity type, whatever spelling it was imported with. */

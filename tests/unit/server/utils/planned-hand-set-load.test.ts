@@ -83,6 +83,8 @@ describe('the load of a planned session after an edit of its steps', () => {
     const event = { id: 1, icu_training_load: 67 }
     expect(await edit(67, ride(1800), {}, ride(3600), event)).toBe(32)
     expect(await edit(85, ride(1800), {}, ride(3600), event)).toBe(85)
+    // Marked as chosen, though it is the same number (CW-1538)
+    expect(await edit(67, ride(1800), {}, { ...ride(3600), isLoadHandSet: true }, event)).toBe(67)
   })
 
   it('is calculated when asked for, and when there were no steps before', async () => {

@@ -1396,6 +1396,8 @@
   // where the athlete has changed something since.
   const serverValues: Record<string, string> = {}
   let goalProfileFromServer: string | null = null
+  // Sent in a save whose answer never came: the server may hold either value
+  const unconfirmed = new Set<string>()
 
   function applyServerSettings(values: Record<string, any>) {
     const local = localSettings.value as Record<string, any>
@@ -1404,6 +1406,8 @@
       const current = JSON.stringify(local[key])
       if (incoming !== current) {
         if (key in serverValues && current !== serverValues[key]) continue
+        // Set back to the last known value, while the server may hold the one that was sent
+        if (unconfirmed.has(key)) continue
         local[key] = JSON.parse(incoming)
         if (key === 'goalProfile') goalProfileFromServer = local[key]
       }
@@ -1521,6 +1525,7 @@
     }
 
     loading.value = true
+    let changed = new Set<string>()
     try {
       const sent = JSON.parse(JSON.stringify(localSettings.value))
       const values: Record<string, any> = {
@@ -1529,8 +1534,10 @@
         mealPattern: sent.mealPattern?.length ? sent.mealPattern : undefined
       }
       // Only what was changed here: another device may have saved the rest since
-      const changed = new Set(
-        Object.keys(sent).filter((key) => JSON.stringify(sent[key]) !== serverValues[key])
+      changed = new Set(
+        Object.keys(sent).filter(
+          (key) => unconfirmed.has(key) || JSON.stringify(sent[key]) !== serverValues[key]
+        )
       )
       // The adjustment belongs to its goal
       if (changed.has('goalProfile') || changed.has('targetAdjustmentPercent')) {
@@ -1543,6 +1550,7 @@
       })) as { settings?: Record<string, any>; recalculationFailed?: boolean }
 
       for (const key in sent) serverValues[key] = JSON.stringify(sent[key])
+      unconfirmed.clear()
       applyServerSettings(response?.settings ?? { quickAddVolumes: values.quickAddVolumes })
 
       recalculationFailed.value = Boolean(response?.recalculationFailed)
@@ -1558,6 +1566,10 @@
       emit('update:settings', response?.settings || sent)
       emit('saved', sent.nutritionTrackingEnabled)
     } catch (err: any) {
+      // A refusal stored nothing; anything else may have
+      if (!(err?.statusCode >= 400 && err.statusCode < 500)) {
+        for (const key of changed) unconfirmed.add(key)
+      }
       const label = fieldLabels[err?.data?.data?.[0]?.path?.[0]]
       const reason = errorText(err) || tCommon.value('please_try_again')
       toast.add({

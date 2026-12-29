@@ -24,6 +24,8 @@ vi.mock('../../../server/utils/services/userMemoryService', () => ({
     lockUserMemories: vi.fn()
   }
 }))
+const { dispatchTask } = vi.hoisted(() => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
 vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
 vi.mock('../../../server/utils/db', () => {
   const client: any = {
@@ -216,6 +218,25 @@ describe('summarize-chat incremental summary', () => {
       candidates,
       tx: prisma
     })
+  })
+
+  it.each([
+    ['enough is left for the next one', 50, 30, 1],
+    ['the rest is too short for a summary', 50, 11, 0],
+    ['nothing is left', 50, 0, 0],
+    ['the batch was not full', 49, 30, 0]
+  ])('continues a backlog only when %s (CW-1543)', async (_label, first, rest, runs) => {
+    const list = batch(first)
+    vi.mocked(prisma.chatMessage.findMany)
+      .mockResolvedValueOnce(list as any)
+      .mockResolvedValueOnce(list as any)
+      .mockResolvedValueOnce(batch(rest) as any)
+
+    await expect(run(true)).resolves.toMatchObject({ success: true })
+
+    expect(dispatchTask.mock.calls).toEqual(
+      Array(runs).fill(['summarize-chat', { roomId: 'room', userId: 'user' }])
+    )
   })
 
   it('stops before an answer that is still being written', async () => {

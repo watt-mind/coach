@@ -18,6 +18,9 @@ import {
 } from '../../../../../shared/structured-workout-contract'
 import { persistIntervalsPlannedWorkoutImport } from '../../../../../server/utils/canonical-planned-workout-write'
 
+vi.mock('../../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
@@ -401,20 +404,29 @@ describe('calendar reconciliation with skipExisting', () => {
         events: skipExisting ? 0 : 1,
         notes: (skipExisting ? 0 : 1) + Number(withNew)
       })
+      // Only what was there before the request can be missing from its answer.
+      const updatedAt = { lt: expect.any(Date) }
       expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith({
         where: {
           userId,
+          updatedAt,
           date: { gte: start, lte: end },
           OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
         },
         select: { externalId: true, completed: true }
       })
       expect(prisma.calendarNote.findMany).toHaveBeenCalledWith({
-        where: { userId, startDate: { gte: start, lte: end }, source: 'intervals' },
+        where: { userId, updatedAt, startDate: { gte: start, lte: end }, source: 'intervals' },
         select: { externalId: true }
       })
       expect(prisma.event.findMany).toHaveBeenCalledWith({
-        where: { userId, date: { gte: start, lte: end }, source: 'intervals', OR: published },
+        where: {
+          userId,
+          updatedAt,
+          date: { gte: start, lte: end },
+          source: 'intervals',
+          OR: published
+        },
         select: { externalId: true }
       })
     }

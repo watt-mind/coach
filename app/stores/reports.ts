@@ -134,6 +134,7 @@ export const useReportStore = defineStore('report', () => {
 
       const result = (await ($fetch as any)('/api/reports/generate', {
         method: 'POST',
+        timeout: 60_000,
         body
       })) as { reportId: string }
       refreshRuns()

@@ -1,9 +1,9 @@
-import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import { Prisma, type Nutrition } from '@prisma/client'
 import { INTAKE_FIELDS } from '../../../shared/nutrition-intake'
 import { isAnalysisInProgress } from '../../../shared/analysis-status'
 import { hasChangedTargets } from '../nutrition/analysis-targets'
+import { isSameIntake } from '../nutrition/same-intake'
 
 /** Sentinel returned by `updateWithVersionCheck` when the row changed since it was read. */
 export const CONCURRENT_UPDATE_CONFLICT = Symbol('CONCURRENT_UPDATE_CONFLICT')
@@ -26,25 +26,6 @@ const CLEARED_ANALYSIS = {
   timingOptimizationExplanation: null
 }
 
-/** Imported food stored before it had a `name` holds the same text as its product name only. */
-const withName = (items: unknown) =>
-  Array.isArray(items)
-    ? items.map((item) =>
-        item?.product_name && item.name === undefined ? { ...item, name: item.product_name } : item
-      )
-    : items
-
-/** Whether writing `next` over `prev` leaves the logged intake as it is. */
-function isSameIntake(next: unknown, prev: unknown) {
-  if (prev === undefined) return false
-  // Int columns store a fraction as a whole number
-  if (typeof next === 'number' && typeof prev === 'number' && Number.isInteger(prev)) {
-    return Math.abs(next - prev) < 1
-  }
-  // Stored JSON has no undefined values, and its object keys in any order
-  return isDeepStrictEqual(withName(JSON.parse(JSON.stringify(next))), withName(prev))
-}
-
 /** What `markAnalysisOutdated` does, for a write that is guarded by the version of `stored`. */
 function outdatedAnalysis(stored: Partial<Nutrition>) {
   if (stored.aiAnalysisStatus === 'COMPLETED' || stored.aiAnalysisStatus === 'PROCESSING') {
@@ -64,7 +45,7 @@ function clearStaleAnalysis<T extends object>(data: T, stored?: object) {
     const next = (data as Record<string, unknown>)[field]
     return (
       next !== undefined &&
-      !isSameIntake(next, (stored as Record<string, unknown> | undefined)?.[field])
+      !isSameIntake(field, next, (stored as Record<string, unknown> | undefined)?.[field])
     )
   })
   if (isIntakeChanged) return { ...data, ...CLEARED_ANALYSIS }
@@ -204,14 +185,22 @@ export const nutritionRepository = {
           { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
           { aiAnalysisStatus: 'QUOTA_EXCEEDED' },
-          { aiAnalysisStatus: 'OUTDATED' }
+          { aiAnalysisStatus: 'OUTDATED' },
+          // Can have got notes or training since; the caller leaves out the still empty ones
+          { aiAnalysisStatus: 'SKIPPED_EMPTY' }
         ]
       },
       select: {
         id: true,
         date: true,
         aiAnalysisStatus: true,
-        updatedAt: true
+        updatedAt: true,
+        calories: true,
+        protein: true,
+        carbs: true,
+        fat: true,
+        waterMl: true,
+        notes: true
       },
       orderBy: {
         date: 'desc'
@@ -348,16 +337,6 @@ export const nutritionRepository = {
       }
       throw error
     }
-  },
-
-  /**
-   * Update analysis status
-   */
-  async updateStatus(id: string, status: string) {
-    return prisma.nutrition.update({
-      where: { id },
-      data: { aiAnalysisStatus: status }
-    })
   },
 
   /**

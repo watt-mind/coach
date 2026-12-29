@@ -300,3 +300,14 @@ describe('markRaces', () => {
     expect(await sessions({ events, recorded: [coolDown] })).toHaveLength(1)
   })
 })
+
+it.each(['Handcycle', 'Wheelchair'])(
+  'fuels a %s race without offering a ride or run plan',
+  async (type) => {
+    const events = [race({ type, subType: null })]
+    expect(await sessions({ events })).toMatchObject([
+      { type, isRace: true, fuelingStrategy: 'HIGH_CARB' }
+    ])
+    expect(await sessions({ events, planned: [{ type, durationSec: 4 * HOUR }] })).toEqual([])
+  }
+)

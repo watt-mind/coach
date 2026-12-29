@@ -137,7 +137,7 @@ export const trialEndingReminderCron = task({
           eventKey: `TRIAL_ENDING_${trialEndKey}`,
           idempotencyKey: getReminderKey(user.id, user.trialEndsAt),
           audience: 'ENGAGEMENT',
-          subject: 'Your Coach Watts performance trial ends soon',
+          subject: 'Your Coach Watts trial ends soon',
           props: {
             name: user.name || 'Athlete',
             trialEndInstant: user.trialEndsAt.toISOString(),

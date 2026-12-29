@@ -126,7 +126,7 @@ describe('onboarding durable stages', () => {
           audience: 'ENGAGEMENT',
           subject:
             stage === 'day2'
-              ? 'Connect your training apps to unlock Coach Watts'
+              ? 'Connect your training apps'
               : 'How was your first week with Coach Watts?',
           props: { name: 'Alex' }
         })

@@ -10,9 +10,9 @@ export const metricTooltips: Record<string, string> = {
   'TSS (Load)':
     'Training Stress Score: A score based on duration and intensity relative to your FTP. 100 TSS is roughly 1 hour at max sustainable effort.',
   'Fitness (CTL)':
-    'Chronic Training Load: Your long-term fitness, representing a weighted average of your daily training load over the last 42 days.',
+    'Chronic Training Load: Your long-term fitness, a weighted average of your daily training load with a 42-day time constant.',
   'Fatigue (ATL)':
-    'Acute Training Load: Your recent fatigue, representing a weighted average of your daily training load over the last 7 days.',
+    'Acute Training Load: Your recent fatigue, a weighted average of your daily training load with a 7-day time constant.',
   'Form (TSB)':
     'Training Stress Balance: Fitness (CTL) minus Fatigue (ATL). Positive values indicate freshness; negative values indicate accumulated fatigue.',
 

@@ -1,6 +1,7 @@
 import { calendarDaysBetween } from '../../../shared/event-dates'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
+import { prisma } from '../../utils/db'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import {
   formatDateUTC,
@@ -204,24 +205,34 @@ export default defineEventHandler(async (event) => {
 
   const ftpByMonth = new Map<string, { date: Date; ftp: number; title: string }>()
 
-  const snapshots = periodWorkouts.filter(
-    (workout) => workout.ftp && (ofGeneralFtp || workout.source === 'intervals')
-  )
+  // Changes of the general FTP keep the day they were made on. Detected values are only proposals.
+  const changeLog = ofGeneralFtp
+    ? await prisma.metricHistory.findMany({
+        where: {
+          userId,
+          type: 'FTP',
+          source: 'MANUAL',
+          value: { gt: 0 },
+          date: { gte: startDate, lte: endDate }
+        },
+        select: { value: true, date: true }
+      })
+    : []
+
+  const snapshots: { date: Date; ftp: number; title: string }[] = [
+    ...periodWorkouts
+      .filter((workout) => workout.ftp && (ofGeneralFtp || workout.source === 'intervals'))
+      .map((workout) => ({
+        date: new Date(workout.date),
+        ftp: workout.ftp as number,
+        title: workout.title as string
+      })),
+    ...changeLog.map(({ value, date }) => ({ date, ftp: Math.round(value), title: 'FTP Change' }))
+  ].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   // 1. Process historical data points
-  snapshots.forEach((workout) => {
-    const monthKey = getMonthKey(new Date(workout.date))
-    const existing = ftpByMonth.get(monthKey)
-
-    // Keep the most recent FTP value for each month
-    if (!existing || new Date(workout.date) > existing.date) {
-      ftpByMonth.set(monthKey, {
-        date: new Date(workout.date),
-        ftp: workout.ftp,
-        title: workout.title
-      })
-    }
-  })
+  // Keep the most recent FTP value for each month
+  snapshots.forEach((snapshot) => ftpByMonth.set(getMonthKey(snapshot.date), snapshot))
 
   // 2. Add "Current" state if not covered by recent workout
   // This handles the case where user manually updated FTP in settings but hasn't done a workout yet with it
@@ -262,27 +273,26 @@ export default defineEventHandler(async (event) => {
   // stay monthly.
   const monthlyTimes = new Set(ftpData.map((point) => point.date.getTime()))
   let previousFtp: number | null = null
-  const changes = snapshots.flatMap((workout) => {
-    const changed = workout.ftp !== previousFtp
-    previousFtp = workout.ftp
-    const date = new Date(workout.date)
-    if (!changed || monthlyTimes.has(date.getTime())) return []
-    return [toPoint({ date, ftp: workout.ftp, title: workout.title })]
+  const changes = snapshots.flatMap((snapshot) => {
+    const changed = snapshot.ftp !== previousFtp
+    previousFtp = snapshot.ftp
+    if (!changed || monthlyTimes.has(snapshot.date.getTime())) return []
+    return [toPoint(snapshot)]
   })
   const series = [...ftpData, ...changes].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   // Calculate statistics
-  // Current FTP is always the profile FTP (source of truth for "Now")
-  const lastFtpEntry = ftpData.length > 0 ? ftpData[ftpData.length - 1] : null
-  const currentFTP = profileFtp || (lastFtpEntry ? lastFtpEntry.ftp : null)
+  // Only the profile says what the FTP is now: a cleared one stays unset, whatever past rides have
+  const currentFTP = profileFtp || null
 
   // The statistics use every recorded value; one per month is only for the chart.
   const recorded: { date: Date; ftp: number }[] = [
-    ...snapshots.map((workout) => ({ date: new Date(workout.date), ftp: workout.ftp })),
+    ...snapshots,
     ...(profileFtp ? [{ date: endDate, ftp: profileFtp }] : [])
   ]
   const recordedValues = recorded.map((entry) => entry.ftp)
-  const startingFTP = recordedValues[0] ?? null
+  // Today's setting alone says nothing about the past, so there is nothing to compare it with.
+  const startingFTP = snapshots.length > 0 ? recordedValues[0]! : null
   const peakFTP = recordedValues.length > 0 ? Math.max(...recordedValues) : null
   const floorFTP = recordedValues.length > 0 ? Math.min(...recordedValues) : null
 

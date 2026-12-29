@@ -41,6 +41,7 @@ vi.mock('../../../../../server/utils/training-stress', () => ({
     d.setUTCDate(d.getUTCDate() + days)
     return d
   },
+  FIRST_DAY_LOAD_RATIO: 5.5,
   LOAD_HISTORY_DAYS: 180,
   loadRowsForRange: vi.fn(),
   calculatePMCForDateRange: vi.fn(),
@@ -158,6 +159,51 @@ describe('GET /api/performance/pmc', () => {
   ])('keeps the calculated last point when %s', async (_case, summary) => {
     expect(await lastPointFor(summary)).toMatchObject({ ctl: 57, atl: 62, tsb: -5 })
   })
+
+  it.each([
+    ['the day before the period', [['2026-03-02', 30, 35]], 30, 35],
+    ['the loads before the data, when the period starts them', [], 40, 45]
+  ])('measures the change from %s', async (_, earlier, startCTL, startATL) => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    // The handler moves the date it gets, so every call needs its own
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2026-03-09T00:00:00Z'))
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 40, atl: 45 })
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue(
+      [...(earlier as [string, number, number][]), ['2026-03-03', 50, 60] as const].map(
+        ([day, ctl, atl]) => ({ date: new Date(day), ctl, atl, tsb: ctl - atl, tss: 0 })
+      ) as any
+    )
+
+    const { summary } = await handler({ query: { days: '7' } } as any)
+
+    expect(summary).toMatchObject({ startCTL, startATL })
+  })
+
+  it.each([
+    ['its first loads, when the provider knows earlier training', 60, 70, 60, 70],
+    ['zero, when the athlete starts training that day', 2, 12, 0, 0]
+  ])(
+    'measures the change of a history without earlier loads from %s',
+    async (_, ctl, atl, startCTL, startATL) => {
+      const handler = await getHandler()
+      const { calculatePMCForDateRange, getInitialPMCValues } =
+        await import('../../../../../server/utils/training-stress')
+      vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2026-03-09T00:00:00Z'))
+      vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+      vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+      vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+        { date: new Date('2026-03-03'), ctl, atl, tsb: ctl - atl, tss: 80 },
+        { date: new Date('2026-03-04'), ctl: 61, atl: 72, tsb: -11, tss: 80 }
+      ] as any)
+
+      const { summary } = await handler({ query: { days: '7' } } as any)
+
+      expect(summary).toMatchObject({ startCTL, startATL })
+    }
+  )
 
   it('ends the chart with the values of the summary', async () => {
     const handler = await getHandler()

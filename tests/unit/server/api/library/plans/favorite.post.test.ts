@@ -24,7 +24,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     },
     favoriteTrainingPlan: {
-      upsert: vi.fn(),
+      createMany: vi.fn(),
       deleteMany: vi.fn()
     }
   }
@@ -53,7 +53,7 @@ describe('POST /api/library/plans/favorite', () => {
     ).rejects.toMatchObject({
       statusCode: 401
     })
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('returns 400 for an invalid body', async () => {
@@ -61,7 +61,7 @@ describe('POST /api/library/plans/favorite', () => {
     await expect(
       callHandler(handler, { planId: 123, isFavorite: 'yes' }, { id: 'user-b' })
     ).rejects.toMatchObject({ statusCode: 400 })
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('denies favoriting an unrelated private template and creates no favorite', async () => {
@@ -86,7 +86,7 @@ describe('POST /api/library/plans/favorite', () => {
         })
       })
     )
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('denies favoriting a nonexistent plan without creating a favorite', async () => {
@@ -96,7 +96,7 @@ describe('POST /api/library/plans/favorite', () => {
     await expect(
       callHandler(handler, { planId: 'plan-missing', isFavorite: true }, { id: 'user-b' })
     ).rejects.toMatchObject({ statusCode: 404 })
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('denies favoriting a non-template plan', async () => {
@@ -112,7 +112,7 @@ describe('POST /api/library/plans/favorite', () => {
         where: expect.objectContaining({ isTemplate: true })
       })
     )
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('allows favoriting an own template', async () => {
@@ -126,10 +126,9 @@ describe('POST /api/library/plans/favorite', () => {
     )
 
     expect(result).toEqual({ success: true })
-    expect(prisma.favoriteTrainingPlan.upsert).toHaveBeenCalledWith({
-      where: { userId_planId: { userId: 'user-b', planId: 'plan-own' } },
-      create: { userId: 'user-b', planId: 'plan-own' },
-      update: {}
+    expect(prisma.favoriteTrainingPlan.createMany).toHaveBeenCalledWith({
+      data: { userId: 'user-b', planId: 'plan-own' },
+      skipDuplicates: true
     })
   })
 
@@ -151,7 +150,7 @@ describe('POST /api/library/plans/favorite', () => {
         })
       })
     )
-    expect(prisma.favoriteTrainingPlan.upsert).toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).toHaveBeenCalled()
   })
 
   it('allows favoriting a TEAM template for ACTIVE members only', async () => {
@@ -177,7 +176,7 @@ describe('POST /api/library/plans/favorite', () => {
         })
       })
     )
-    expect(prisma.favoriteTrainingPlan.upsert).toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).toHaveBeenCalled()
   })
 
   it('denies a TEAM template after membership ends', async () => {
@@ -189,7 +188,7 @@ describe('POST /api/library/plans/favorite', () => {
     await expect(
       callHandler(handler, { planId: 'plan-team', isFavorite: true }, { id: 'user-b' })
     ).rejects.toMatchObject({ statusCode: 404 })
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('allows favoriting a coach template in coaching scope', async () => {
@@ -211,9 +210,10 @@ describe('POST /api/library/plans/favorite', () => {
         })
       })
     )
-    expect(prisma.favoriteTrainingPlan.upsert).toHaveBeenCalledWith(
+    expect(prisma.favoriteTrainingPlan.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId_planId: { userId: 'athlete-1', planId: 'plan-coach' } }
+        data: { userId: 'athlete-1', planId: 'plan-coach' },
+        skipDuplicates: true
       })
     )
   })
@@ -238,7 +238,7 @@ describe('POST /api/library/plans/favorite', () => {
         })
       })
     )
-    expect(prisma.favoriteTrainingPlan.upsert).not.toHaveBeenCalled()
+    expect(prisma.favoriteTrainingPlan.createMany).not.toHaveBeenCalled()
   })
 
   it('unfavoriting is an idempotent delete scoped to the session user, even for stale favorites', async () => {

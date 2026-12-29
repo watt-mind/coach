@@ -199,7 +199,8 @@ export const generateCustomReportTask = task({
     })
 
     // Update report status
-    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+    const attempt = await startReportAttempt(reportId, context)
+    if (!attempt) return SUPERSEDED_RUN_RESULT
 
     try {
       // The request reserved a unit, but a job that waited very long has lost it.
@@ -208,7 +209,7 @@ export const generateCustomReportTask = task({
       } catch (error) {
         if (!isQuotaExceededError(error)) throw error
         logger.warn('Custom report quota exceeded', { userId, reportId })
-        await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+        await prisma.report.update({ where: attempt.where, data: { status: 'FAILED' } })
         return { success: false, reportId, userId, reason: 'QUOTA_EXCEEDED' }
       }
 
@@ -332,7 +333,7 @@ export const generateCustomReportTask = task({
         // An empty range is expected, so no throw: it would be retried and reported.
         logger.warn('No data available for custom report', { userId, reportId })
         await prisma.report.update({
-          where: { id: reportId },
+          where: attempt.where,
           data: { status: 'FAILED' }
         })
         return { success: false, reportId, userId, reason: 'NO_DATA' }
@@ -361,6 +362,7 @@ export const generateCustomReportTask = task({
           userId,
           operation: 'custom_report_generation',
           entityType: 'Report',
+          onUsageLogged: attempt.onUsageLogged,
           entityId: reportId
         }
       )
@@ -372,7 +374,7 @@ export const generateCustomReportTask = task({
       await prisma.$transaction(async (tx) => {
         // Update the report
         await tx.report.update({
-          where: { id: reportId },
+          where: attempt.where,
           data: {
             status: 'COMPLETED',
             ...(isCount ? { dateRangeStart: startDate } : {}),
@@ -430,9 +432,9 @@ export const generateCustomReportTask = task({
         }
       }
     } catch (error) {
+      if (!(await failReportAttempt(reportId, error, context, attempt)))
+        return SUPERSEDED_RUN_RESULT
       logger.error('Error generating custom report', { error })
-
-      await failReportAttempt(reportId, error, context)
 
       throw error
     }

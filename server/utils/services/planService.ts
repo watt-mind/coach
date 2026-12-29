@@ -16,15 +16,18 @@ import {
   recalculateUpcomingWeeks
 } from '../plans/week-targets'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../planned-workout-service'
 import { clearDaysTakenOver } from '../plans/replaced-plans'
+import { addUtcDays, laterDay } from '../plans/insert-weeks'
 import { MAX_BLOCK_WEEKS } from '../plans/block-durations'
 import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
+import { calendarDaysBetween } from '../../../shared/event-dates'
 import { isRestWeek } from '../../../shared/rest-week'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
@@ -76,7 +79,8 @@ export const planService = {
           today,
           baseVolumeMinutes: weeklyVolumeMinutes,
           recoveryRhythm,
-          rampBaseMinutes
+          rampBaseMinutes,
+          chosenVolumeMinutes: plan.weeklyVolumeMinutes
         })
 
         await tx.trainingPlan.update({
@@ -189,6 +193,27 @@ export const planService = {
 
         const movedIds: string[] = []
         const linkedIds = await findPlanWorkoutIds(tx, planId)
+
+        // The weeks generated for a day whose week goes away or moves no longer count as current.
+        const changedDays: Date[] = []
+        let start = new Date(plan.startDate!)
+        for (const { id, durationWeeks } of newBlockConfigs) {
+          const stored = plan.blocks.find((block) => block.id === id)
+          // The first block of some plans starts at another time of the same day.
+          const movedDays = stored && calendarDaysBetween(stored.startDate, start)
+          if (!stored || movedDays) changedDays.push(start)
+          else if (stored.durationWeeks !== durationWeeks) {
+            changedDays.push(addUtcDays(start, Math.min(stored.durationWeeks, durationWeeks) * 7))
+          }
+          start = addUtcDays(start, durationWeeks * 7)
+        }
+        for (const block of plan.blocks) {
+          if (!newBlockConfigs.some(({ id }) => id === block.id)) changedDays.push(block.startDate)
+        }
+        if (changedDays.length > 0) {
+          const firstDay = new Date(Math.min(...changedDays.map((day) => day.getTime())))
+          await endGeneratedWeeks(tx, userId, planId, laterDay(firstDay, today))
+        }
 
         // 1. Delete blocks that are no longer in the plan
         const newBlockIds = new Set(

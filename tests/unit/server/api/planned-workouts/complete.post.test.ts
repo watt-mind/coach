@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 
 const { tx, publish, stored } = vi.hoisted(() => ({
-  stored: { date: new Date('2026-12-10') },
+  stored: { date: new Date('2026-12-10') } as Record<string, any>,
   tx: {
     $queryRaw: vi.fn(),
     workout: {
@@ -18,6 +18,7 @@ const { tx, publish, stored } = vi.hoisted(() => ({
   publish: vi.fn()
 }))
 
+let saved: any
 vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', async (event: any) => event.body)
@@ -41,7 +42,8 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
   plannedWorkoutRepository: {
     getById: vi.fn(async () => ({ id: 'new', date: new Date('2026-12-10') })),
     update: vi.fn(async (_id: string, _userId: string, _data: object, check?: any) => {
-      await check?.({ date: stored.date, startTime: null })
+      await check?.({ startTime: null, completedWorkouts: [], ...stored })
+      saved = _data
       return { id: 'new', completed: true, date: stored.date }
     })
   }
@@ -106,6 +108,52 @@ describe('POST /api/planned-workouts/:id/complete', () => {
         stored.date = new Date('2026-12-10')
       }
     })
+
+    it('answers a repeat with the session as it is once a recording has completed it', async () => {
+      Object.assign(stored, { completed: true, completedWorkouts: [{ id: 'recording' }] })
+      saved = undefined
+      try {
+        await expect(markDone('2026-12-10T12:00:00Z')).resolves.toEqual({
+          success: true,
+          plannedWorkout: { id: 'new', date: new Date('2026-12-10') },
+          workout: null
+        })
+        expect(saved).toBeUndefined()
+      } finally {
+        delete stored.completedWorkouts
+        delete stored.completed
+      }
+    })
+
+    it.each([
+      [{ model: 'pro' }, { model: 'pro', wasSkippedBeforeDone: true }],
+      [null, { wasSkippedBeforeDone: true }]
+    ])(
+      'notes beside the generation context %j that the workout was skipped',
+      async (context, noted) => {
+        Object.assign(stored, { completionStatus: 'SKIPPED', lastGenerationContext: context })
+        try {
+          await markDone('2026-12-10T12:00:00Z')
+          expect(saved).toMatchObject({ completed: true, lastGenerationContext: noted })
+          // A session without steps must not look as if it had some.
+          expect(saved).not.toHaveProperty('structuredWorkout')
+          // A repeated request changes nothing about it.
+          Object.assign(stored, {
+            completed: true,
+            completionStatus: 'COMPLETED',
+            lastGenerationContext: noted
+          })
+          await markDone('2026-12-10T12:00:00Z')
+          expect(saved).not.toHaveProperty('lastGenerationContext')
+        } finally {
+          Object.assign(stored, {
+            completed: false,
+            completionStatus: 'PENDING',
+            lastGenerationContext: null
+          })
+        }
+      }
+    )
 
     it('accepts today', async () => {
       await expect(markDone('2026-12-10T12:00:00Z')).resolves.toMatchObject({ success: true })

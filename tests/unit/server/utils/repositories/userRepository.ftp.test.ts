@@ -178,6 +178,15 @@ describe('the FTP of a workout (CW-1392)', () => {
     expect(await ftpOf('2026-04-01', 'GravelRide')).toBe(270)
   })
 
+  it('uses the FTP history of the profile supplying the gravel threshold', async () => {
+    db.profiles = [
+      { id: 'road', types: ['Ride'], ftp: 280 },
+      { id: 'gravel', types: ['GravelRide'], lthr: 155 }
+    ]
+    db.workouts = [workout('2026-03-02', 270, 'Ride', { intensity: 0.8 })]
+    expect(await ftpOf('2026-04-01', 'GravelRide')).toBe(270)
+  })
+
   it('is unknown when nothing is set', async () => {
     db.userFtp = null
     expect(await ftpOf('2026-05-01')).toBeNull()

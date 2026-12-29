@@ -1,5 +1,6 @@
 import { measuredPower } from './power-gaps'
 import { hasUsableClock, sampleCoverageSeconds } from './sample-clock'
+import { hasPowerZonesOfItsSport } from './workout-support-matrix'
 
 export interface Zone {
   name: string
@@ -9,6 +10,23 @@ export interface Zone {
 
 export function isValidHeartRate(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+/** A channel of zeros and gaps alone measured nothing. */
+export function hasReadings(values: unknown): values is (number | null)[] {
+  return Array.isArray(values) && values.some((value) => typeof value === 'number' && value > 0)
+}
+
+/** Stored times of a power channel of zeros were counted from those zeros, all in zone 1. */
+export function storedPowerZoneTimes(watts: unknown, stored: unknown) {
+  const countedFromZeros =
+    Array.isArray(watts) &&
+    watts.length > 0 &&
+    !hasReadings(watts) &&
+    Array.isArray(stored) &&
+    stored[0] > 0 &&
+    stored.slice(1).every((seconds) => !seconds)
+  return countedFromZeros ? null : stored
 }
 
 /**
@@ -31,12 +49,13 @@ export function calculateZoneSeconds(
   times: unknown,
   values: (number | null | undefined)[],
   zones: Zone[],
-  isReading: (value: number) => boolean = () => true
+  isReading: (value: number) => boolean = () => true,
+  coverage?: number[]
 ): number[] {
   const seconds = new Array<number>(zones.length).fill(0)
   const covered =
     Array.isArray(times) && times.length >= values.length * 0.95 && hasUsableClock(times)
-      ? sampleCoverageSeconds(times as number[])
+      ? (coverage ?? sampleCoverageSeconds(times as number[]))
       : null
 
   values.forEach((value, index) => {
@@ -51,7 +70,8 @@ export function calculateZoneSeconds(
 
 /**
  * A workout's times in zones by the athlete's current boundaries. The stored times were counted
- * against older ones, so they only stand in for a channel without readings or without zones.
+ * against older ones, so they only stand in for a channel without readings or without zones. An
+ * empty list of power times says that the athlete has no power zones for this sport.
  */
 export function currentZoneTimes(
   stream: {
@@ -62,7 +82,11 @@ export function currentZoneTimes(
     powerZoneTimes?: unknown
     extrasMeta?: unknown
   },
-  settings: { hrZones?: unknown; powerZones?: unknown } | null | undefined
+  settings:
+    | { hrZones?: unknown; powerZones?: unknown; isDefault?: boolean; types?: string[] }
+    | null
+    | undefined,
+  type: string | null | undefined
 ) {
   const count = (
     readings: unknown,
@@ -70,12 +94,16 @@ export function currentZoneTimes(
     stored: unknown,
     isReading?: (value: number) => boolean
   ) =>
-    Array.isArray(readings) && readings.length > 0 && Array.isArray(zones) && zones.length > 0
+    hasReadings(readings) && Array.isArray(zones) && zones.length > 0
       ? calculateZoneSeconds(stream.time, readings, zones, isReading)
       : stored
 
+  const watts = measuredPower(stream)
+
   return {
     hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
-    powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
+    powerZoneTimes: hasPowerZonesOfItsSport(type, settings)
+      ? count(watts, settings?.powerZones, storedPowerZoneTimes(watts, stream.powerZoneTimes))
+      : []
   }
 }

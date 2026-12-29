@@ -256,6 +256,13 @@ describe('scaleTssTargetToVolume (CW-1196)', () => {
     expect(scaleTssTargetToVolume({ volumeTargetMinutes: 600, tssTarget: 300 }, 180)).toBe(90)
   })
 
+  it('does not carry on a target that an older change of the volume left behind (CW-1538)', () => {
+    const week = { volumeTargetMinutes: 360, tssTarget: 100, updatedAt: new Date('2026-12-01') }
+    expect(scaleTssTargetToVolume(week, 180)).toBe(150)
+    const recent = { ...week, updatedAt: new Date('2026-12-26') }
+    expect(scaleTssTargetToVolume(recent, 180)).toBe(50)
+  })
+
   it('uses the usual TSS per hour for a week without targets', () => {
     expect(scaleTssTargetToVolume({ volumeTargetMinutes: 0, tssTarget: 0 }, 120)).toBe(100)
   })
@@ -321,6 +328,33 @@ describe('recalculateUpcomingWeeks (CW-1218)', () => {
       ['w6', 211],
       ['w8', 387]
     ])
+  })
+
+  it('does not bring back the volume from before a break with a new rhythm', () => {
+    const volumes = [600, 0, 0, 144, 240, 240]
+    const plan = {
+      type: 'BASE',
+      order: 1,
+      durationWeeks: 6,
+      weeks: volumes.map((volumeTargetMinutes, i) =>
+        week(i + 1, {
+          volumeTargetMinutes,
+          tssTarget: Math.round((volumeTargetMinutes / 60) * 50),
+          isRecovery: i === 3
+        })
+      )
+    }
+    const change = (weeks: number) =>
+      recalculateUpcomingWeeks({
+        blocks: [{ ...plan, weeks: plan.weeks.slice(0, weeks) }],
+        today: day(16),
+        recoveryRhythm: 5,
+        chosenVolumeMinutes: 240
+      })
+    const comeback = { id: 'w4', isRecovery: false, volumeTargetMinutes: 240, tssTarget: 200 }
+    expect(change(6)[0]).toEqual(comeback)
+    // Also as the last week, where no later one tells the volume
+    expect(change(4)).toEqual([comeback])
   })
 
   it('does not put a recovery week right after the current one', () => {

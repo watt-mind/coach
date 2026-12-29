@@ -22,7 +22,6 @@ import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMet
 import { remediationService } from '../../../../../server/utils/services/remediationService'
 import {
   buildDayFuelingPlan,
-  calculateGlycogenState,
   estimateDailyCarbTargetGrams,
   selectRelevantWorkouts,
   simulateEnergyDay
@@ -126,10 +125,13 @@ vi.mock('../../../../../server/utils/nutrition-domain', async (importOriginal) =
   return {
     simulateEnergyDay: vi.fn(),
     estimateDailyCarbTargetGrams: vi.fn(),
-    calculateGlycogenState: vi.fn(),
     classifyGlycogenPercentage: actual.classifyGlycogenPercentage,
     hasLoggedNutritionData: actual.hasLoggedNutritionData,
     carryForwardGlycogen: actual.carryForwardGlycogen,
+    getDateKey: actual.getDateKey,
+    isExercise: actual.isExercise,
+    resolveWorkoutDurationMin: actual.resolveWorkoutDurationMin,
+    toWorkoutEvents: actual.toWorkoutEvents,
     calculateFuelingStrategy: vi.fn(),
     calculateDailyCalorieBreakdown: vi.fn(),
     calculateMacroTargetCalories: vi.fn(),
@@ -176,24 +178,6 @@ describe('metabolicService smoke coverage', () => {
     )
     expect(selectRelevantWorkouts).toHaveBeenCalledWith(completed, planned)
     expect(result).toEqual(merged)
-  })
-
-  it('getGlycogenState should execute without reference errors and use nutrition settings', async () => {
-    vi.mocked(getUserNutritionSettings).mockResolvedValue({
-      fuelState1Min: 3
-    } as any)
-    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
-    vi.mocked(workoutRepository.getForUser).mockResolvedValue([] as any)
-    vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([] as any)
-    vi.mocked(selectRelevantWorkouts).mockReturnValue([] as any)
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ weight: 70 } as any)
-    vi.mocked(calculateGlycogenState).mockReturnValue({ percentage: 78 } as any)
-
-    const result = await metabolicService.getGlycogenState(userId, date, 90, new Date(date))
-
-    expect(getUserNutritionSettings).toHaveBeenCalledWith(userId)
-    expect(calculateGlycogenState).toHaveBeenCalled()
-    expect(result).toEqual({ percentage: 78 })
   })
 
   it('getMetabolicStateForDate should not throw when recursion fallback uses metabolic floor', async () => {
@@ -1739,5 +1723,27 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     lock.take.mockRejectedValueOnce(new Error('busy'))
     await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: true })
     expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledTimes(3)
+  })
+
+  it('getDailyTimeline explains a day that is over at its last point', async () => {
+    const points = [30, 40, 50].map((level, i) => ({
+      level,
+      timestamp: Date.parse('2026-02-13T23:30:00.000Z') + i * 15 * 60000
+    }))
+    const explain = vi.fn().mockReturnValue({ depletion: [] })
+    vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([] as any)
+    vi.spyOn(metabolicService, 'simulateDayCore').mockResolvedValue({ points, explain } as any)
+
+    const { liveStatus } = await metabolicService.getDailyTimeline(
+      'user-123',
+      new Date('2026-02-13T00:00:00.000Z'),
+      80,
+      0,
+      new Date('2026-02-13T23:59:59.999Z'),
+      null
+    )
+
+    expect(liveStatus).toMatchObject({ percentage: 50, breakdown: { depletion: [] } })
+    expect(explain).toHaveBeenCalledWith(2)
   })
 })

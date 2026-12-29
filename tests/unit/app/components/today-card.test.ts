@@ -57,6 +57,27 @@ describe('Today card', () => {
     status.value = null
   })
 
+  it('closes the instructions at once and gives them back only after a failure', async () => {
+    const wrapper = await mountCard()
+    const vm = wrapper.vm as any
+    let answer!: (taken: boolean) => void
+    const store = useRecommendationStore()
+    const generate = vi
+      .spyOn(store, 'generateTodayRecommendation')
+      .mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    for (const taken of [false, true]) {
+      vm.showRefine = true
+      const sent = vm.handleRefine('Sore calf')
+      await flushPromises()
+      expect(vm.showRefine).toBe(false)
+      expect(vm.refineUnsent).toBe(true)
+      answer(taken)
+      await sent
+      expect(vm.refineUnsent).toBe(!taken)
+    }
+    generate.mockRestore()
+  })
+
   it('draws the chart with the saved settings of the sport', async () => {
     useRecommendationStore().todayWorkouts = [
       { ...ride, type: 'Run', structuredWorkout: { steps: [{}] } }

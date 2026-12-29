@@ -4,12 +4,12 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.stubGlobal('readBody', async (event: any) => event.body)
 
-const h = vi.hoisted(() => ({ findUnique: vi.fn(), create: vi.fn() }))
+const h = vi.hoisted(() => ({ findTemplate: vi.fn(), findUnique: vi.fn(), create: vi.fn() }))
 
 vi.mock('../../../../../../server/utils/db', () => {
   const prisma: any = {
     workout: { findUnique: h.findUnique },
-    workoutTemplate: { create: h.create }
+    workoutTemplate: { findUnique: h.findTemplate, create: h.create }
   }
   prisma.$transaction = (run: any) => run(prisma)
   return { prisma }
@@ -34,6 +34,19 @@ describe('saving a completed workout to the library', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     h.create.mockResolvedValue({ id: 't1', userId: 'user-1' })
+  })
+
+  it('returns the original template when a client repeats a save', async () => {
+    const creationId = '6c444d14-61c8-41fc-b677-340c3e744220'
+    const body = { workoutId: 'w1', title: 'Steady', creationId }
+    h.findUnique.mockResolvedValue(completed)
+    h.findTemplate
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: creationId, userId: 'user-1' })
+    h.create.mockImplementationOnce(({ data }) => data)
+    expect((await handler({ body })).templateId).toBe(creationId)
+    expect((await handler({ body })).templateId).toBe(creationId)
+    expect(h.create).toHaveBeenCalledTimes(1)
   })
 
   it('takes the numbers of the plan with its steps', async () => {

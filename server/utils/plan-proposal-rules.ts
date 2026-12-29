@@ -11,6 +11,8 @@ type ChangedSession = {
   title: string
   type: string | null
   date: string
+  /** Of an accepted proposal: whether the plan got this change. Older ones do not say. */
+  isMade?: boolean
 }
 export type PlanChange = ChangedSession &
   // The times are only there when the session gets another one.
@@ -47,13 +49,15 @@ export interface ProposalInputs {
   planSessions: PlanSession[]
   /** Local days with any open planned session but rest, also outside the plan. */
   plannedDays: Set<string>
-  /** Missed key sessions that no workout stands in for. */
+  /** Missed sessions that no workout stands in for. */
   missedIds: Set<string>
   /** Open sessions that a workout which is not linked to them stands in for. */
   doneIds: Set<string>
   /** Local days (yyyy-MM-dd) with a visible workout. */
   trainedDays: Set<string>
-  /** Local days with a hard workout, or with an open key session ahead, also outside the plan. */
+  /** Local days with a session that the athlete marked as done without a workout. */
+  doneByHandDays: Set<string>
+  /** Local days with a hard workout or a key session done by hand, or with an open key session ahead, also outside the plan. */
   hardDays: Set<string>
   /** Local days on which the athlete has logged an illness or injury. */
   unwellDays: Set<string>
@@ -61,7 +65,7 @@ export interface ProposalInputs {
   notedUnwellDays: Set<string>
   /** Last days of the illnesses and injuries that were entered with an end. */
   unwellEnds: Set<string>
-  /** On holiday at some point in the last week. */
+  /** On holiday or travelling at some point in the last week. */
   isAway: boolean
   /** Days with a holiday, illness or injury in the calendar, also those still to begin. */
   blockedDays: Set<string>
@@ -69,7 +73,7 @@ export interface ProposalInputs {
   eventDays: Set<string>
   /** The start time of the session on another day; undefined when that day has no room for it. */
   findStart: (session: PlanSession, date: Date) => string | null | undefined
-  /** TSS of the visible workouts of the last 7 and the last 28 days. */
+  /** TSS of the visible workouts and the sessions done by hand of the last 7 and the last 28 days. */
   weekTss: number
   monthTss: number
 }
@@ -172,17 +176,21 @@ function whenUnwell(inputs: ProposalInputs): PlanChange[] {
 }
 
 function afterLowWeek(inputs: ProposalInputs): PlanChange[] {
-  const { today, planSessions, trainedDays, weekTss, monthTss } = inputs
+  const { today, planSessions, missedIds, trainedDays, doneByHandDays, weekTss, monthTss } = inputs
   if (isUnwell(inputs)) return []
   const missed = planSessions.filter(
     (session) =>
       session.date < today &&
       !isRest(session) &&
       (session.tss ?? 0) > 0 &&
-      !trainedDays.has(day(session.date))
+      // Not one that the athlete moved by a day
+      missedIds.has(session.id) &&
+      !trainedDays.has(day(session.date)) &&
+      !doneByHandDays.has(day(session.date))
   )
   if (missed.length < LOW_WEEK_MISSED) return []
-  if (weekTss > (weekTss + sum(missed.map(({ tss }) => tss))) * LOW_WEEK_SHARE) return []
+  const missedTss = sum(missed.map(({ tss }) => tss))
+  if (weekTss > (weekTss + missedTss) * LOW_WEEK_SHARE) return []
 
   const next = changeable(inputs, today, LOW_WEEK_AHEAD_DAYS)
   const planned = sum(next.map(({ tss }) => tss))
@@ -212,7 +220,8 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
   // Nobody who was ill or away is asked to catch up.
   if ([...inputs.unwellDays].some((date) => date <= day(today)) || inputs.isAway) return []
 
-  const isTaken = (date: Date) => plannedDays.has(day(date)) || trainedDays.has(day(date))
+  const isTaken = (date: Date) =>
+    [plannedDays, trainedDays, inputs.doneByHandDays].some((days) => days.has(day(date)))
   for (const missed of candidates) {
     for (let offset = 0; offset <= MOVE_WITHIN_DAYS; offset++) {
       const target = plus(today, offset)

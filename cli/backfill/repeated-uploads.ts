@@ -115,8 +115,8 @@ export async function findRepeatedUploads(
 }
 
 /**
- * Visible workouts of one activity that each have copies of their own. A sync merges only recent
- * ones, see compareAgainSince.
+ * Visible workouts that count one activity twice. A sync merges only recent ones, see
+ * compareAgainSince.
  */
 export async function findDoubledWorkouts(
   prisma: PrismaClient,
@@ -132,18 +132,24 @@ export async function findDoubledWorkouts(
   const found = await groupByRecording(
     prisma,
     await loadWorkoutsToDeduplicate(prisma, userId),
-    (all) => deduplicationService.findDuplicateGroups(all).filter((group) => group.comparedAgain)
+    (all) => deduplicationService.findDuplicateGroups(all, { onlyDoubled: true })
   )
   // A merge would take what the athlete wrote or corrected out of view
   const hidesEdited = (group: DuplicateGroup) =>
     group.workouts.some((w) => group.toDelete.includes(w.id) && isEditedUpload(w))
+  // The merge moves a recording only to a workout that has none
+  const losesRecording = (group: DuplicateGroup) => {
+    const best = group.workouts.find((w) => w.id === group.bestWorkoutId)
+    return countSamples(best) > 0 && group.workouts.some((w) => !coversRecording(best, w))
+  }
+  const isHeld = (group: DuplicateGroup) => hidesEdited(group) || losesRecording(group)
   const groups = found
-    .filter((group) => group.workouts.every((w) => updatedAt.has(w.id)) && !hidesEdited(group))
+    .filter((group) => group.workouts.every((w) => updatedAt.has(w.id)) && !isHeld(group))
     .map((group) => ({
       ...group,
       workouts: group.workouts.map((w) => ({ ...w, updatedAt: updatedAt.get(w.id) }))
     }))
-  const kept = found.filter(hidesEdited).reduce((sum, { workouts }) => sum + workouts.length, 0)
+  const kept = found.filter(isHeld).reduce((sum, { workouts }) => sum + workouts.length, 0)
   return { groups, kept }
 }
 
@@ -224,9 +230,10 @@ stays, if possible one with a GPS track. The others are linked to it, and nothin
 Uploads with another summary, or with more heart rate, power or track, keep one upload each.
 Uploads that the athlete separated, corrected or wrote about, and other sources stay as they are.
 
-With --all-sources it covers activities that are visible twice, although each of the two already has
-copies, such as an upload and the same activity from Garmin. The two overlap, or their starts differ
-by a time zone. After each sync the app does this for the last 30 days itself. Run
+With --all-sources it covers activities that are visible twice, such as an upload and the same
+activity from Garmin. The two have a similar sport, distance and duration, and they overlap, or their
+starts differ by a time zone. Both stay if each has a part of the recording that the other lacks.
+After each sync the app does this for the last 30 days itself, and leaves older activities alone. Run
 "impossible-loads" first, or a wrong load can move to the workout that stays.
 
 A comparison with the plan is worked out again if the workout that stays gets new data.
@@ -266,8 +273,6 @@ Of a step at which the run was stopped by force, only the links can be restored.
         where: onlyId
           ? { id: onlyId }
           : {
-              // Only a hidden copy can keep two visible ones apart
-              ...(options.allSources && { AND: { workouts: { some: { isDuplicate: true } } } }),
               workouts: {
                 some: { isDuplicate: false, ...(!options.allSources && { source: 'fit_file' }) }
               }

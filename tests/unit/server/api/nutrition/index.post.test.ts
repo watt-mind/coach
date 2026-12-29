@@ -541,6 +541,144 @@ describe('POST /api/nutrition meal bucketing', () => {
     })
   })
 
+  describe('a day stored by the released version', () => {
+    // Written by the released upload handler for this request
+    const oats = {
+      name: 'Oats',
+      calories: 300,
+      protein: 10,
+      logged_at: '2026-07-21T08:00:00Z',
+      meal: 'BREAKFAST'
+    }
+    const releasedItem = {
+      ...oats,
+      id: '77e696c5-422e-5f80-89ea-d2b85df40a10',
+      source: 'oauth:app-1',
+      absorptionType: 'BALANCED'
+    }
+    const releasedUploads = ['5d2ee0b0-71ff-59a4-805d-27c443f75b08']
+    const ownId = '33333333-3333-4333-8333-333333333333'
+    let stored: any
+
+    const releasedDay = (entry: object = releasedItem) => ({
+      id: 'n1',
+      date: new Date('2026-07-21'),
+      breakfast: [entry],
+      lunch: [],
+      dinner: [],
+      snacks: [],
+      calories: 300,
+      protein: 10,
+      rawJson: { appliedUploads: releasedUploads }
+    })
+    const send = async (payload: object) => {
+      const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+      return (await handler({
+        context: { authType: 'oauth', oauthAppId: 'app-1' },
+        body: { date: '2026-07-21', ...payload }
+      } as any)) as any
+    }
+    beforeEach(() => {
+      stored = releasedDay()
+      vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => stored)
+      vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+        async (_u, _d, _s, data) => {
+          stored = { ...stored, ...data }
+          return stored
+        }
+      )
+    })
+
+    it.each(['r1', undefined])('adds nothing for a retry with request ID %s', async (requestId) => {
+      const { data } = await send({ requestId, items: [oats] })
+      expect(data.breakfast).toHaveLength(1)
+      expect(data.calories).toBe(300)
+    })
+
+    it('knows its food also when the released request had no key', async () => {
+      stored.rawJson = null
+      const { data } = await send({ items: [oats] })
+      expect(data.breakfast).toHaveLength(1)
+    })
+
+    it('keeps the old key for the retry window and drops it after', async () => {
+      vi.useFakeTimers({ now: new Date('2026-07-21T09:00:00Z'), toFake: ['Date'] })
+      try {
+        await send({ requestId: 'other', calories: 500 })
+        expect(stored.rawJson.appliedUploads[0]).toContain(`${releasedUploads[0]}@`)
+        vi.setSystemTime(new Date('2026-07-29T09:00:00Z'))
+        await send({ requestId: 'later', calories: 600 })
+        expect(stored.rawJson.appliedUploads).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('corrects an item that nobody has edited', async () => {
+      stored = releasedDay({ ...releasedItem, id: ownId })
+      const result = await send({
+        requestId: 'r2',
+        items: [{ ...oats, id: ownId, calories: 400 }]
+      })
+      expect(result.data.breakfast).toMatchObject([{ calories: 400, protein: 10 }])
+      expect(result.data.calories).toBe(400)
+      expect(result).not.toHaveProperty('notUpdated')
+    })
+
+    const edited = { ...releasedItem, id: ownId, protein: 15, fluidMl: 0, water_ml: 0 }
+
+    it('refuses to correct only an item that was edited here, also when asked again', async () => {
+      stored = releasedDay(edited)
+      const request = { requestId: 'r2', items: [{ ...oats, id: ownId, calories: 400 }] }
+      for (let i = 0; i < 2; i++) {
+        await expect(send(request)).rejects.toMatchObject({
+          statusCode: 409,
+          data: { notUpdated: [ownId] }
+        })
+      }
+      expect(stored.breakfast).toEqual([edited])
+    })
+
+    it('saves the other items and names the one it left, also on a retry', async () => {
+      stored = releasedDay(edited)
+      const request = {
+        requestId: 'r2',
+        items: [
+          { ...oats, id: ownId, calories: 400 },
+          { ...oats, name: 'Milk', id: '44444444-4444-4444-8444-444444444444' }
+        ]
+      }
+      for (let i = 0; i < 2; i++) {
+        const result = await send(request)
+        expect(result).toMatchObject({ success: true, notUpdated: [ownId] })
+        expect(result.data.breakfast).toMatchObject([
+          { calories: 300, protein: 15 },
+          { name: 'Milk' }
+        ])
+      }
+    })
+
+    it('does not undo a later correction when a request that changed nothing comes again', async () => {
+      const item = { ...oats, id: ownId }
+      stored = releasedDay({ ...releasedItem, id: ownId })
+      stored.breakfast[0].uploadedAs = oats
+      await send({ requestId: 'repeat', items: [item] })
+      await send({ requestId: 'fix', items: [{ ...item, calories: 400 }] })
+      const { data } = await send({ requestId: 'repeat', items: [item] })
+      expect(data.breakfast[0].calories).toBe(400)
+    })
+
+    it('keeps an edit of a field that a correction left out', async () => {
+      const item = { ...oats, id: ownId }
+      stored = releasedDay({ ...releasedItem, id: ownId, uploadedAs: oats })
+      stored.breakfast[0].protein = 15
+      const { protein: _protein, ...withoutProtein } = item
+      await send({ items: [{ ...withoutProtein, calories: 320 }] })
+      const { data } = await send({ items: [{ ...item, calories: 320 }] })
+      expect(data.breakfast).toMatchObject([{ calories: 320, protein: 15 }])
+    })
+  })
+
   it('keeps stored water on a later macros-only upload', async () => {
     scalarDay()
     await post({ waterMl: 1500 })
@@ -712,5 +850,109 @@ describe('POST /api/nutrition from an app without item IDs', () => {
     expect(day.calories).toBe(200)
     expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledOnce()
     expect(nutritionPlanService.reconcileLoggedMealsForDate).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('POST /api/nutrition of an item sent again', () => {
+  const oats = {
+    ...item('Oats', '07:30'),
+    id: '11111111-1111-4111-8111-111111111111',
+    calories: 300,
+    meal: 'BREAKFAST'
+  }
+  const app = { context: { authType: 'oauth', oauthAppId: 'app' } } as any
+  let day: any
+
+  async function send(items: any[], event = app) {
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    body = { date: '2026-07-21', items }
+    return handler(event)
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+    vi.stubGlobal('createError', (error: any) => error)
+    vi.stubGlobal('readBody', async () => body)
+    vi.stubGlobal('formatUserTime', () => '12:0')
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: [] } as any)
+    day = null
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => day)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockReset()
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_userId, _date, _existing, data) =>
+        (day = { id: 'n1', updatedAt: new Date(0), ...data }) as any
+    )
+  })
+
+  it('applies the correction of an app and recalculates the day', async () => {
+    await send([oats])
+    await send([{ ...oats, calories: 450 }, item('Banana', '10:00')])
+
+    expect(day.breakfast).toEqual([expect.objectContaining({ id: oats.id, calories: 450 })])
+    expect(day.calories).toBe(550)
+  })
+
+  it('adds nothing for a repeat, and keeps an edit made here', async () => {
+    await send([oats])
+    day.breakfast[0] = { ...day.breakfast[0], calories: 500 }
+    day.calories = 500
+    const { calories, id, ...rest } = oats
+
+    await send([{ ...rest, id, calories }])
+
+    expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledOnce()
+    expect(day.calories).toBe(500)
+
+    // Only what the app changes is applied
+    await send([{ ...oats, carbs: 60 }])
+
+    expect(day.breakfast[0]).toMatchObject({ calories: 500, carbs: 60 })
+  })
+
+  it('moves the food when the app names another meal', async () => {
+    await send([oats])
+    await send([{ ...oats, meal: 'LUNCH' }])
+
+    expect(day.breakfast).toEqual([])
+    expect(day.lunch).toEqual([expect.objectContaining({ id: oats.id, mealChosen: true })])
+    expect(day.calories).toBe(300)
+  })
+
+  it('leaves a food that another app or a food provider saved', async () => {
+    day = { id: 'n1', breakfast: [{ id: oats.id, source: 'yazio', calories: 200 }] }
+
+    await send([oats])
+
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
+  })
+
+  it('keeps a named meal, also when it was eaten around a session', async () => {
+    const { meal, ...unnamed } = item('Gel', '10:00') as any
+
+    await send([oats, unnamed])
+
+    expect(day.breakfast[0].mealChosen).toBe(true)
+    expect([...day.lunch, ...day.snacks, ...day.breakfast.slice(1)][0].mealChosen).toBeUndefined()
+  })
+
+  it("reads a time without an offset as the athlete's own", async () => {
+    vi.mocked(getUserTimezone).mockResolvedValue('America/Los_Angeles')
+
+    await send([
+      { ...item('Lunch', '12:00'), logged_at: '2026-07-21T12:00:00' },
+      { ...item('Snack', '12:00'), logged_at: '2026-07-21T15:00:00+02:00' }
+    ])
+
+    const times = [day.breakfast, day.lunch, day.dinner, day.snacks]
+      .flat()
+      .map((i: any) => i.logged_at)
+    expect(times.sort()).toEqual(['2026-07-21T15:00:00+02:00', '2026-07-21T19:00:00.000Z'])
+  })
+
+  it.each([{ calories: -200 }, { carbs: -1 }])('refuses %j', async (negative) => {
+    await expect(send([{ ...oats, ...negative }])).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
 })

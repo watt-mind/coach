@@ -28,7 +28,7 @@ vi.mock('../../../../../../server/utils/services/chatService', () => ({
 }))
 vi.mock('../../../../../../server/utils/services/chatTurnService', () => ({
   chatTurnService: {
-    getRequestSnapshot: () => ({}),
+    getRequestSnapshot: (turn: any) => turn.metadata?.request ?? {},
     buildStableRequestMessages: vi.fn(async () => []),
     createTurn,
     enqueueTurn
@@ -85,6 +85,26 @@ describe('POST /api/chat/turns/:id/retry', () => {
 
     await expect(handler(event)).resolves.toMatchObject({ success: true, turnId: 'turn-2' })
     expect(enqueueTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries with the question as it was edited', async () => {
+    db.chatTurn.findUnique.mockResolvedValue({
+      id: 'turn-1',
+      userId: 'user-1',
+      roomId: 'room-1',
+      lineageId: 'lineage-1',
+      userMessageId: 'message-1',
+      metadata: { request: { content: 'I train on Tuesdays' } }
+    })
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'message-1',
+      roomId: 'room-1',
+      content: 'I train on Thursdays'
+    })
+
+    await handler(event)
+
+    expect(createTurn.mock.calls[0]![0].request.content).toBe('I train on Thursdays')
   })
 
   it('returns the attempt that is already running, also while it saves a change (CW-1342)', async () => {

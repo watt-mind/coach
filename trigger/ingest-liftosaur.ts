@@ -1,3 +1,7 @@
+import {
+  writeSyncStatus,
+  integrationDisconnectedResult
+} from '../server/utils/integration-sync-status'
 import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
@@ -134,7 +138,8 @@ export const ingestLiftosaurTask = task({
     const integration = await prisma.integration.findUnique({
       where: { userId_provider: { userId, provider: 'liftosaur' } }
     })
-    if (!integration?.accessToken) {
+    if (!integration) return integrationDisconnectedResult('Liftosaur', payload)
+    if (!integration.accessToken) {
       throw new IntegrationAuthError({
         provider: 'liftosaur',
         integrationId: integration?.id || 'missing',
@@ -147,10 +152,8 @@ export const ingestLiftosaurTask = task({
     const ingestWorkouts = shouldIngestActivities('liftosaur', integration.ingestWorkouts, settings)
     const ingestMeasurements = settings.ingestMeasurements === true
 
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING', errorMessage: null }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING', errorMessage: null })))
+      return integrationDisconnectedResult('Liftosaur', payload)
 
     let newWorkouts = 0
     let skipped = 0
@@ -402,16 +405,13 @@ export const ingestLiftosaurTask = task({
         }
       }
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage:
-            skipped > 0 ? `${skipped} Liftosaur record(s) could not be imported.` : null,
-          initialSyncCompleted: true
-        }
+      const recorded = await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: skipped > 0 ? `${skipped} Liftosaur record(s) could not be imported.` : null,
+        initialSyncCompleted: true
       })
+      if (!recorded) return integrationDisconnectedResult('Liftosaur', payload)
 
       return {
         success: true,
@@ -423,14 +423,16 @@ export const ingestLiftosaurTask = task({
       }
     } catch (error) {
       const normalizedError = providerError(error, integration.id)
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      const recorded = await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage:
             normalizedError instanceof Error ? normalizedError.message : 'Liftosaur sync failed.'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
+      if (!recorded) return integrationDisconnectedResult('Liftosaur', payload)
       throw normalizedError
     } finally {
       await loads.refresh()

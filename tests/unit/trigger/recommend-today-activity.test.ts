@@ -42,6 +42,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
+    trainingPlan: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
     activityRecommendation: { update: vi.fn(), findFirst: vi.fn() },
     userNotification: { findFirst: vi.fn() }
@@ -193,33 +194,6 @@ describe('recommendTodayActivityTask', () => {
 
     generateStructuredAnalysis.mockRejectedValue(new Error('Gemini unavailable'))
   })
-
-  it.each([
-    [10, 'no'],
-    [7, 'yes'],
-    [92, 'no'],
-    [69, 'yes']
-  ] as const)(
-    'compares Fitbit quality %i on the alert percentage scale',
-    async (sleepQuality, poorSleep) => {
-      const { wellnessRepository } =
-        await import('../../../server/utils/repositories/wellnessRepository')
-      const metric = { id: 'w', lastSource: 'fitbit', sleepQuality, sleepHours: 8 } as any
-      vi.mocked(wellnessRepository.getByDate)
-        .mockResolvedValueOnce(metric)
-        .mockResolvedValueOnce(metric)
-      const { recommendTodayActivityTask } =
-        await import('../../../trigger/recommend-today-activity')
-      await expect(
-        (recommendTodayActivityTask as any).run({
-          userId: 'user-1',
-          date: new Date('2026-03-10T00:00:00.000Z'),
-          recommendationId: 'rec-1'
-        })
-      ).rejects.toThrow('Gemini unavailable')
-      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${poorSleep}`)
-    }
-  )
 
   it.each([
     [null, 'like Casein or Cottage Cheese'],
@@ -548,7 +522,7 @@ describe('recommendTodayActivityTask', () => {
         expect(updateUnreadNotification).toHaveBeenCalledExactlyOnceWith(
           'user-1',
           'recommendation-ready:2026-03-10',
-          expect.objectContaining({ message: 'March 10: REST' })
+          expect.objectContaining({ message: 'March 10: Rest day' })
         )
         expect(createUserNotification).not.toHaveBeenCalled()
         expect(sendExpoPushToUser).not.toHaveBeenCalled()

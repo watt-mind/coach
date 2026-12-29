@@ -9,10 +9,11 @@
     rooms: any[]
     currentRoomId: string
     loading: boolean
+    deleteRoom: (roomId: string) => Promise<boolean>
   }>()
 
   const emit = defineEmits<{
-    (e: 'select' | 'delete', roomId: string): void
+    (e: 'select', roomId: string): void
     (e: 'rename', roomId: string, newName: string): void
   }>()
 
@@ -78,8 +79,8 @@
         :rooms="rooms"
         :current-room-id="currentRoomId"
         :loading="loading"
+        :delete-room="deleteRoom"
         @select="handleSelect"
-        @delete="emit('delete', $event)"
         @rename="(roomId, newName) => emit('rename', roomId, newName)"
       />
       <div v-else class="space-y-2 py-4 px-3">

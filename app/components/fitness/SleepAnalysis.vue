@@ -197,10 +197,10 @@
   })
 
   const consistencyPercentage = computed(
-    () => props.sleep?.score?.sleep_consistency_percentage || null
+    () => props.sleep?.score?.sleep_consistency_percentage ?? null
   )
-  const respiratoryRate = computed(() => props.sleep?.score?.respiratory_rate || null)
-  const disturbances = computed(() => props.sleep?.score?.stage_summary?.disturbance_count || null)
+  const respiratoryRate = computed(() => props.sleep?.score?.respiratory_rate ?? null)
+  const disturbances = computed(() => props.sleep?.score?.stage_summary?.disturbance_count ?? null)
 
   const sleepNeeded = computed(() => {
     const sn = props.sleep?.score?.sleep_needed

@@ -1,6 +1,7 @@
 import type { Integration } from '@prisma/client'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import { stepIntensity } from '../../shared/planned-step-reading'
+import { cutAtCharacters } from '../../shared/truncate-text'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { ensureValidGarminToken } from './garmin'
@@ -63,7 +64,7 @@ function getGarminHeaders(accessToken: string) {
 }
 
 function shorten(text: string, maxLength: number): string {
-  return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text
+  return text.length > maxLength ? `${cutAtCharacters(text, maxLength - 1).trimEnd()}…` : text
 }
 
 /** An answer of Garmin that is not a success. */
@@ -215,7 +216,7 @@ function collectMetricCandidates(
 
   if (isZoneUnits(pace?.units)) {
     pushZone('PACE', pace)
-  } else if (pace?.range) {
+  } else if (pace?.units === 'm/s' && pace.range) {
     const start = Number(pace.range.start) || 0
     const end = Number(pace.range.end) || 0
     candidates.push({
@@ -223,11 +224,18 @@ function collectMetricCandidates(
       targetValueLow: Math.min(start, end),
       targetValueHigh: Math.max(start, end)
     })
-  } else if (typeof pace?.value === 'number') {
+  } else if (pace?.units === 'm/s' && typeof pace.value === 'number') {
     candidates.push({ kind: 'PACE', targetValue: pace.value })
   }
 
-  if (cadence != null) {
+  if (step.cadenceRange) {
+    const { start, end } = step.cadenceRange
+    candidates.push({
+      kind: 'CADENCE',
+      targetValueLow: Math.min(start, end),
+      targetValueHigh: Math.max(start, end)
+    })
+  } else if (cadence != null) {
     candidates.push({ kind: 'CADENCE', targetValue: cadence })
   }
 
@@ -373,15 +381,15 @@ function buildWorkoutStep(
   // in the step and the watch gets an open one.
   const isSwim = sport === 'LAP_SWIMMING'
   const targets = isSwim ? { targetType: 'OPEN' } : getTargets(step, sport, thresholds)
-  const description = isSwim
-    ? [step.name, swimTargetText(step, thresholds)].filter(Boolean).join(' - ')
-    : step.name
+  const targetText = isSwim ? swimTargetText(step, thresholds) : ''
+  const nameLimit = GARMIN_STEP_DESCRIPTION_MAX_LEN - (targetText ? targetText.length + 3 : 0)
+  const description = [shorten(step.name || '', nameLimit), targetText].filter(Boolean).join(' - ')
 
   return {
     type: 'WorkoutStep',
     stepOrder,
     intensity: stepIntensity(step.type).toUpperCase(),
-    description: shorten(description || '', GARMIN_STEP_DESCRIPTION_MAX_LEN) || undefined,
+    description: description || undefined,
     durationType,
     ...(durationValue > 0 ? { durationValue } : {}),
     ...(durationType === 'DISTANCE' ? { durationValueType: 'METER' } : {}),

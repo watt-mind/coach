@@ -25,6 +25,7 @@
   "detail_field_type": "種類",
   "detail_field_duration": "時間",
   "detail_field_target": "目標",
+  "detail_field_reps": "繰り返し回数",
   "detail_field_missing_local": "ローカルになし",
   "detail_field_missing_remote": "リモートになし",
   "detail_local_only": "ローカルのみのステップ:",

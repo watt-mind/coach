@@ -76,7 +76,7 @@
     </template>
 
     <template #body>
-      <div class="p-6">
+      <div>
         <UDashboardToolbar class="mb-4" :ui="{ left: 'flex-wrap w-full' }">
           <template #left>
             <UInput
@@ -94,25 +94,23 @@
           </template>
         </UDashboardToolbar>
 
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-900">
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted">
                 <tr>
                   <th
                     v-for="col in columns"
                     :key="col.key"
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+                    class="px-4 py-3 text-left text-xs font-medium text-muted"
                   >
                     {{ col.label }}
                   </th>
                 </tr>
               </thead>
-              <tbody
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody class="bg-default divide-y divide-default">
                 <tr v-if="error">
-                  <td colspan="7" class="px-6 py-12 text-center text-sm space-y-3">
+                  <td colspan="7" class="px-4 py-12 text-center text-sm space-y-3">
                     <p class="font-medium text-error">Failed to load audit logs.</p>
                     <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
                       Retry
@@ -120,10 +118,10 @@
                   </td>
                 </tr>
                 <tr v-for="row in logs as any[]" v-else :key="row.id">
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                     {{ formatDate(row.createdAt) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap">
+                  <td class="px-4 py-4 whitespace-nowrap">
                     <UBadge
                       :color="
                         row.action.includes('DELETE') || row.action.includes('REVOKE')
@@ -136,25 +134,25 @@
                       {{ row.action }}
                     </UBadge>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap">
+                  <td class="px-4 py-4 whitespace-nowrap">
                     <div v-if="row.user" class="flex flex-col">
-                      <span class="text-sm font-medium text-gray-900 dark:text-white">
+                      <span class="text-sm font-medium text-highlighted">
                         {{ row.user.name || 'Unknown' }}
                       </span>
-                      <span class="text-xs text-gray-500">{{ row.user.email }}</span>
+                      <span class="text-xs text-muted">{{ row.user.email }}</span>
                     </div>
-                    <span v-else class="text-gray-400 text-xs italic">System / Unknown</span>
+                    <span v-else class="text-muted text-xs">System / Unknown</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                     {{ row.resourceType || '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-400 font-mono">
+                  <td class="px-4 py-4 whitespace-nowrap text-xs text-muted font-mono">
                     {{ row.resourceId || '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-500">
+                  <td class="px-4 py-4 whitespace-nowrap text-xs text-muted">
                     {{ row.ipAddress || '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap">
+                  <td class="px-4 py-4 whitespace-nowrap">
                     <UPopover>
                       <UButton
                         v-if="row.metadata"
@@ -164,7 +162,7 @@
                         size="xs"
                         label="View"
                       />
-                      <span v-else class="text-gray-400">-</span>
+                      <span v-else class="text-muted">-</span>
 
                       <template #content>
                         <div class="p-4 max-w-sm overflow-auto max-h-64">

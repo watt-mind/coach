@@ -14,6 +14,11 @@ describe('getAppNavigation', () => {
     expect(ids()).toEqual(['today', 'plan', 'activities', 'progress', 'nutrition', 'chat'])
   })
 
+  it('leads to the calendar from the plan too', () => {
+    const plan = getAppNavigation(athlete).find((section) => section.id === 'plan')
+    expect(plan?.pages.map((page) => page.to)).toContain('/activities')
+  })
+
   it('leaves nutrition out when tracking is off', () => {
     expect(ids({ nutritionEnabled: false, isCoach: false })).not.toContain('nutrition')
   })
@@ -34,6 +39,7 @@ describe('findActiveNavPage', () => {
     ['/recommendations/1', undefined, 'today/recommendations'],
     ['/plan', undefined, 'plan/training_plan'],
     ['/library/plans/1/architect', undefined, 'plan/library_plans'],
+    ['/activities', undefined, 'activities/coaching_calendar'],
     ['/workouts/1', undefined, 'activities/workouts'],
     ['/workouts/planned/1', undefined, 'activities/coaching_calendar'],
     ['/recovery', undefined, 'progress/wellness'],

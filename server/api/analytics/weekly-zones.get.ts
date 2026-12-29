@@ -1,3 +1,5 @@
+import { usesGeneralFtp } from '../../../shared/workout-support-matrix'
+import { hasOwnFtp } from '../../utils/workout-ftp'
 import { measuredPower } from '../../../shared/power-gaps'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
@@ -5,7 +7,12 @@ import { userRepository } from '../../utils/repositories/userRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { calculateZoneSeconds, isValidHeartRate } from '../../../shared/zone-times'
+import {
+  calculateZoneSeconds,
+  hasReadings,
+  isValidHeartRate,
+  storedPowerZoneTimes
+} from '../../../shared/zone-times'
 import { resolveDisplayZones } from '../../utils/analytics/display-zones'
 import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { getServerSession } from '../../utils/session'
@@ -97,7 +104,12 @@ export default defineEventHandler(async (event) => {
   // zones (for example, running and cycling Z3) into the same bar segment.
   const displaySettings =
     findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
-  const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
+  const generalPower = usesGeneralFtp(sport)
+  const { power, hr: hrZones } = resolveDisplayZones(
+    displaySettings,
+    generalPower ? user : { ...user, ftp: null }
+  )
+  const powerZones = generalPower || hasOwnFtp(displaySettings) ? power : []
 
   // 2. Initialize buckets
   const weeklyData = new Map<
@@ -158,14 +170,21 @@ export default defineEventHandler(async (event) => {
       const watts = measuredPower(streams)
       const hr = (streams.heartrate as number[]) || []
 
-      const powerSeconds = watts.length
-        ? calculateZoneSeconds(time, watts, powerZones)
-        : storedZoneSeconds(streams.powerZoneTimes, powerZones.length)
-      const hrSeconds = hr.length
-        ? calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
+      const coverage = time.length ? sampleCoverageSeconds(time) : undefined
+      const measuresPower = sport || usesGeneralFtp(workout.type)
+      const powerSeconds = !measuresPower
+        ? []
+        : hasReadings(watts)
+          ? calculateZoneSeconds(time, watts, powerZones, undefined, coverage)
+          : storedZoneSeconds(
+              storedPowerZoneTimes(watts, streams.powerZoneTimes),
+              powerZones.length
+            )
+      const hrSeconds = hasReadings(hr)
+        ? calculateZoneSeconds(time, hr, hrZones, isValidHeartRate, coverage)
         : storedZoneSeconds(streams.hrZoneTimes, hrZones.length)
-      bucket.totalDuration += time.length
-        ? sampleCoverageSeconds(time).reduce((sum, seconds) => sum + seconds, 0)
+      bucket.totalDuration += coverage
+        ? coverage.reduce((sum, seconds) => sum + seconds, 0)
         : Math.max(watts.length, hr.length, sumOf(powerSeconds), sumOf(hrSeconds))
       powerSeconds.forEach((seconds, i) => (bucket.powerZones[i]! += seconds))
       hrSeconds.forEach((seconds, i) => (bucket.hrZones[i]! += seconds))

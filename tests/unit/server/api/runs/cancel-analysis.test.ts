@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
   updateNutrition: vi.fn(),
   updateWellness: vi.fn(),
   updateAdherence: vi.fn(),
-  updateStructureRun: vi.fn()
+  updateStructureRun: vi.fn(),
+  findWorkout: vi.fn(async (): Promise<any> => null),
+  findWellness: vi.fn(async (): Promise<any> => null),
+  findNutrition: vi.fn(async (): Promise<any> => null)
 }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
@@ -24,11 +27,12 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { updateAnalysis: mocks.updateWorkout }
 }))
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
-  nutritionRepository: { updateMany: mocks.updateNutrition }
+  nutritionRepository: { updateMany: mocks.updateNutrition, getById: mocks.findNutrition }
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    wellness: { updateMany: mocks.updateWellness },
+    workout: { findFirst: mocks.findWorkout },
+    wellness: { findFirst: mocks.findWellness, updateMany: mocks.updateWellness },
     planAdherence: { updateMany: mocks.updateAdherence },
     workoutStructureGenerationRun: { updateMany: mocks.updateStructureRun }
   }
@@ -57,6 +61,24 @@ it('ends the workout analysis that waited for the cancelled job', async () => {
     { userId: 'user-1' }
   )
   expect(mocks.updateAdherence).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['the earlier result', { aiAnalysis: 'Good', overallScore: 7 }, 'COMPLETED'],
+  [
+    'an outdated result',
+    { aiAnalysis: 'Good', overallScore: null, aiAnalysisJson: { scores: { overall: 7 } } },
+    'OUTDATED'
+  ]
+])('keeps %s when a repeat is cancelled', async (_, stored, status) => {
+  mocks.findWorkout.mockResolvedValueOnce(stored)
+  await cancel('analyze-workout', 'workout:w1')
+  expect(mocks.updateWorkout).toHaveBeenCalledWith(
+    'w1',
+    unfinished.in,
+    { aiAnalysisStatus: status },
+    { userId: 'user-1' }
+  )
 })
 
 it('ends the plan comparison', async () => {
@@ -89,6 +111,15 @@ it('releases a queued wellness analysis on cancellation', async () => {
     where: { id: 'w', userId: 'user-1', aiAnalysisStatus: unfinished },
     data: { aiAnalysisStatus: 'FAILED' }
   })
+})
+
+it.each([
+  ['wellness', mocks.findWellness, mocks.updateWellness],
+  ['nutrition', mocks.findNutrition, mocks.updateNutrition]
+])('keeps the earlier %s analysis when a repeat is cancelled', async (kind, find, update) => {
+  find.mockResolvedValueOnce({ aiAnalysisJson: { summary: 'Good' } })
+  await cancel(`analyze-${kind}`, `${kind}:x`)
+  expect(JSON.stringify(update.mock.calls[0])).toContain('"aiAnalysisStatus":"COMPLETED"')
 })
 
 describe('beside another run of the same task', () => {

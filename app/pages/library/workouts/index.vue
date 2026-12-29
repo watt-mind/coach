@@ -71,34 +71,18 @@
           </div>
         </div>
 
+        <UAlert
+          v-if="folderError"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="folderError"
+          :actions="[{ label: t('retry'), onClick: refreshFolders }]"
+        />
+
         <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div v-if="librarySource !== 'all'" class="hidden lg:block">
             <UCard :ui="{ body: 'p-4' }" class="sticky top-4">
-              <UAlert
-                v-if="folderError"
-                color="error"
-                variant="soft"
-                icon="i-ph-warning-circle-bold"
-                :title="folderError"
-                :description="tl('workouts_folders_load_failed')"
-                class="mb-4"
-              >
-                <template #actions>
-                  <UButton
-                    color="error"
-                    variant="soft"
-                    size="xs"
-                    icon="i-ph-arrows-clockwise-bold"
-                    @click="
-                      () => {
-                        void refreshFolders()
-                      }
-                    "
-                  >
-                    {{ tl('workouts_retry') }}
-                  </UButton>
-                </template>
-              </UAlert>
               <WorkoutFolderSelector
                 :title="tl('workouts_library_title')"
                 :tree="folderTree"
@@ -603,14 +587,16 @@
   </UDashboardPanel>
 
   <!-- Editor Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isEditorOpen"
+    :saving="savingTemplate"
     :title="editingTemplate?.id ? tl('workouts_edit_template') : tl('workouts_new_template')"
     :description="tl('workouts_template_desc')"
   >
     <template #body>
       <div>
         <WorkoutTemplateEditor
+          v-model:saving="savingTemplate"
           :template="editingTemplate"
           :owner-scope="
             editingTemplate?.ownerScope || (librarySource === 'athlete' ? 'athlete' : 'coach')
@@ -620,10 +606,11 @@
         />
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isUseSessionModalOpen"
+    :saving="schedulingSession"
     :title="t('library_use_session')"
     :description="useSessionDescription"
   >
@@ -659,11 +646,12 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Delete Confirmation -->
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteModalOpen"
+    :saving="deleting"
     :title="tl('workouts_delete_template')"
     :description="tl('workouts_delete_template_desc')"
   >
@@ -691,10 +679,11 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isFolderModalOpen"
+    :saving="savingFolder"
     :title="folderModalMode === 'rename' ? tl('workouts_rename_folder') : tl('workouts_new_folder')"
   >
     <template #body>
@@ -729,10 +718,11 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteFolderModalOpen"
+    :saving="savingFolder"
     :title="tl('workouts_delete_folder')"
     :description="tl('workouts_delete_folder_desc')"
   >
@@ -760,9 +750,13 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal v-model:open="isMoveTemplatesModalOpen" :title="tl('workouts_move_to_folder_title')">
+  <UiSaveModal
+    v-model:open="isMoveTemplatesModalOpen"
+    :saving="movingTemplates"
+    :title="tl('workouts_move_to_folder_title')"
+  >
     <template #body>
       <div>
         <WorkoutFolderSelector
@@ -801,7 +795,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <USlideover
     v-if="librarySource !== 'all'"
@@ -932,6 +926,7 @@
       await createWorkout(`${template.id}:${date}`, (creationId) =>
         $fetch<any, string & {}>('/api/planned-workouts', {
           method: 'POST',
+          timeout: 60_000,
           body: {
             creationId,
             date,
@@ -962,6 +957,7 @@
   }
 
   const isEditorOpen = ref(false)
+  const savingTemplate = ref(false)
   const isDeleteModalOpen = ref(false)
   const editingTemplate = ref<any>(null)
   const deleting = ref(false)
@@ -982,6 +978,7 @@
   const previewTemplateId = ref<string | null>(null)
   const {
     tree: folderTree,
+    flat: loadedFolders,
     counts: folderCounts,
     selectedScope,
     selectedFolderLabel,
@@ -1168,11 +1165,13 @@
   }
 
   async function deleteTemplate() {
+    if (deleting.value) return
     if (!editingTemplate.value) return
 
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/library/workouts/${editingTemplate.value.id}`, {
+        timeout: 60_000,
         method: 'DELETE',
         query: {
           scope: editingTemplate.value.ownerScope
@@ -1230,23 +1229,31 @@
     isDeleteFolderModalOpen.value = true
   }
 
+  const createFolderOnce = createRepeatable()
+  watch(loadedFolders, (loaded) => createFolderOnce.forgetShown(loaded))
+
   async function submitFolderForm() {
-    if (!folderFormName.value.trim()) return
+    if (savingFolder.value || !folderFormName.value.trim()) return
 
     savingFolder.value = true
     try {
       if (folderModalMode.value === 'create') {
-        await $fetch<any, string & {}>('/api/library/workout-folders', {
-          method: 'POST',
-          body: {
-            name: folderFormName.value.trim(),
-            parentId: folderParentId.value,
-            ownerScope: librarySource.value
-          }
-        })
+        const body = {
+          name: folderFormName.value.trim(),
+          parentId: folderParentId.value,
+          ownerScope: librarySource.value
+        }
+        await createFolderOnce(`folder:${JSON.stringify(body)}`, (creationId) =>
+          $fetch<any, string & {}>('/api/library/workout-folders', {
+            method: 'POST',
+            timeout: 60_000,
+            body: { ...body, creationId }
+          })
+        )
       } else if (activeFolder.value) {
         await $fetch<any, string & {}>(`/api/library/workout-folders/${activeFolder.value.id}`, {
           method: 'PATCH',
+          timeout: 60_000,
           body: {
             name: folderFormName.value.trim(),
             ownerScope: activeFolder.value.ownerScope || librarySource.value
@@ -1254,9 +1261,9 @@
         })
       }
 
-      await refreshFolders()
+      void refreshFolders()
       // The cards name their folder.
-      if (folderModalMode.value === 'rename') await refresh()
+      if (folderModalMode.value === 'rename') void refresh()
       isFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({
@@ -1270,18 +1277,20 @@
   }
 
   async function deleteFolder() {
+    if (savingFolder.value) return
     if (!activeFolder.value) return
 
     savingFolder.value = true
     try {
       await $fetch<any, string & {}>(`/api/library/workout-folders/${activeFolder.value.id}`, {
+        timeout: 60_000,
         method: 'DELETE',
         query: {
           scope: activeFolder.value.ownerScope || librarySource.value
         }
       })
-      await refresh()
-      await refreshFolders()
+      void refresh()
+      void refreshFolders()
       isDeleteFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({
@@ -1326,6 +1335,7 @@
   }
 
   async function moveSelectedTemplates() {
+    if (movingTemplates.value) return
     if (moveTemplatesTargetScope.value === 'all') {
       toast.add({
         title: tl.value('workouts_toast_choose'),
@@ -1338,6 +1348,7 @@
     movingTemplates.value = true
     try {
       await $fetch<any, string & {}>('/api/library/workouts/bulk-move', {
+        timeout: 60_000,
         method: 'POST',
         body: {
           templateIds: moveTemplateIds.value,
@@ -1350,8 +1361,8 @@
         (id) => !moveTemplateIds.value.includes(id)
       )
       isMoveTemplatesModalOpen.value = false
-      await refresh()
-      await refreshFolders()
+      void refresh()
+      void refreshFolders()
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_move_failed'),

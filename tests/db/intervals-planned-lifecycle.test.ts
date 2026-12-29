@@ -61,7 +61,8 @@ const published = (data: any) => ({
   name: data.title,
   description: data.workout_doc || data.description,
   start_date_local: `${data.date.toISOString().slice(0, 10)}T06:00:00`,
-  moving_time: data.durationSec
+  // A duration of 0 is not sent, so the event keeps the one it has.
+  ...(data.durationSec && { moving_time: data.durationSec })
 })
 const online = () => {
   vi.mocked(updateIntervalsPlannedWorkout).mockImplementation(async (_integration, id, data) => {
@@ -641,8 +642,7 @@ it.each(imports)(
   async (_n, run) => {
     await edit({ type: 'Rest', title: 'Rest Day' })
     // Publishing a rest day does not clear the duration there.
-    await save({ durationSec: 0, tss: 0 })
-    calendar.get(EVENT_ID).moving_time = 3600
+    expect(calendar.get(EVENT_ID).moving_time).toBe(3600)
     await bulk()
     expect(await plan()).toMatchObject({ type: 'Rest', durationSec: 0 })
 

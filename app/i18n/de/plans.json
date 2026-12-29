@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "z. B. Diese Woche 3 Krafteinheiten, dienstags kein Schwimmen und sonntags eine lange Ausfahrt.",
   "ai_keep_workouts": "Vorhandene Workouts behalten?",
   "ai_keep_hint": "Wähle Workouts, die fix bleiben sollen. Die KI plant drumherum.",
+  "ai_workouts_load_failed": "Die Workouts dieser Woche konnten nicht geladen werden.",
   "ai_planning_for": "Planung für",
   "activity_run": "Laufen",
   "activity_ride": "Radfahren",

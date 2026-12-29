@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { getServerSession } from '../../../utils/session'
+import { createOnce } from '../../../utils/create-once'
 import { prisma } from '../../../utils/db'
 import {
   annotateLibraryOwner,
@@ -58,12 +59,19 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: error.message })
   }
 
-  const item = await (prisma as any).strengthExerciseLibraryItem.create({
-    data: {
-      userId: ownerUserId,
-      ...normalized
-    }
-  })
+  const item = await createOnce(
+    body?.creationId,
+    ownerUserId,
+    (id) => prisma.strengthExerciseLibraryItem.findUnique({ where: { id } }),
+    (id) =>
+      prisma.strengthExerciseLibraryItem.create({
+        data: {
+          ...normalized,
+          userId: ownerUserId,
+          id
+        }
+      })
+  )
 
   return annotateLibraryOwner(context, item)
 })

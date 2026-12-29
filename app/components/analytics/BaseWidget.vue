@@ -4,6 +4,7 @@
   import { useDocumentVisibility } from '@vueuse/core'
   import { useActivityRealtime } from '~/composables/useActivityRealtime'
   import { chartUnitForField } from '~/utils/display-units'
+  import { canShowDifference, metricUnit } from '~/utils/analytics-series-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
   import {
     resolveChartGrouping,
@@ -36,10 +37,12 @@
     type?: 'line' | 'bar'
     yAxisID?: string
     showLine?: boolean
-    pointRadius?: number
+    pointRadius?: number | number[]
     fill?: boolean | string
     tension?: number
     borderDash?: number[]
+    /** Pairs of points of a recorded series that no line joins, because the sensor was off. */
+    outages?: [from: number, to: number][]
     overlayMeta?: Record<string, any>
   }
 
@@ -103,6 +106,7 @@
     return !datasets.some((dataset: any) => dataset.data?.some(hasValue))
   })
   const lastFetchedConfig = ref<string | null>(null)
+  let pendingConfig: string | null = null
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
 
@@ -130,55 +134,6 @@
     tsb: chartLineColor('amber')
   }))
 
-  const metricUnits: Record<string, string> = {
-    durationSec: 'duration',
-    elapsedTimeSec: 'duration',
-    tss: 'tss',
-    trainingLoad: 'load',
-    averageWatts: 'W',
-    normalizedPower: 'W',
-    averageHr: 'bpm',
-    distanceMeters: 'm',
-    intensity: '',
-    calories: 'kcal',
-    efficiencyFactor: '',
-    decoupling: '%',
-    powerHrRatio: '',
-    kilojoules: 'kJ',
-    trimp: 'load',
-    hrLoad: 'load',
-    workAboveFtp: 'kJ',
-    caloriesGoal: 'kcal',
-    protein: 'g',
-    proteinGoal: 'g',
-    carbs: 'g',
-    carbsGoal: 'g',
-    fat: 'g',
-    fatGoal: 'g',
-    fiber: 'g',
-    sugar: 'g',
-    waterMl: 'ml',
-    overallScore: 'score',
-    macroBalanceScore: 'score',
-    qualityScore: 'score',
-    adherenceScore: 'score',
-    hydrationScore: 'score',
-    startingGlycogenPercentage: '%',
-    endingGlycogenPercentage: '%',
-    startingFluidDeficit: 'L',
-    endingFluidDeficit: 'L',
-    hrv: 'ms',
-    restingHr: 'bpm',
-    sleepHours: 'h',
-    sleepScore: '%',
-    recoveryScore: '%',
-    readiness: '%',
-    weight: 'kg',
-    ctl: 'load',
-    atl: 'load',
-    tsb: 'load'
-  }
-
   const visualType = computed(() => props.config.visualType || props.config.type || 'line')
   const isHeatmap = computed(() => visualType.value === 'heatmap')
   const isDensityHeatmap = computed(() => visualType.value === 'density-heatmap')
@@ -186,12 +141,7 @@
 
   const activeOverlays = computed(() => resolveChartOverlays(props.config))
 
-  /** A count has no unit of the counted field: 3 sessions, not 3 seconds. */
-  function unitOfMetric(index: number) {
-    const metric = props.config.metrics?.[index]
-    if (!metric?.field) return ''
-    return metric.aggregation === 'count' ? 'sessions' : metricUnits[metric.field] || ''
-  }
+  const unitOfMetric = (index: number) => metricUnit(props.config, index)
 
   const axisUnits = computed(() => {
     const primaryMetricUnit = unitOfMetric(0)
@@ -361,6 +311,16 @@
     return color
   }
 
+  /** Hides the part of a line that crosses an outage. */
+  function outageSegment(outages: [from: number, to: number][]) {
+    const hidden = new Set(
+      outages.flatMap(([from, to]) => Array.from({ length: to - from }, (_, i) => from + i))
+    )
+    const color = ({ p0DataIndex }: { p0DataIndex: number }) =>
+      hidden.has(p0DataIndex) ? 'transparent' : undefined
+    return { borderColor: color, backgroundColor: color }
+  }
+
   function normalizeDataset(ds: WidgetDataset, index: number, labelsLength: number) {
     const datasetType =
       visualType.value === 'radar'
@@ -416,7 +376,9 @@
         ds.pointRadius ??
         (settings.showPoints ? 3 : visualType.value === 'scatter' ? 4 : labelsLength > 50 ? 0 : 3),
       pointHoverRadius: visualType.value === 'scatter' ? 5 : 4,
-      spanGaps: true,
+      // A recorded sensor series shows its outages; a trend over days connects its points.
+      spanGaps: props.config.analysis?.mode !== 'stream' || Boolean(ds.outages),
+      ...(ds.outages?.length && { segment: outageSegment(ds.outages) }),
       overlayMeta: ds.overlayMeta
     }
   }
@@ -559,7 +521,8 @@
       }
     }
 
-    if (settings.showDelta && primaryDatasets.length >= 2) {
+    // Saved charts can have the setting on for series that cannot be subtracted.
+    if (settings.showDelta && primaryDatasets.length >= 2 && canShowDifference(props.config)) {
       const delta = calculateDelta(
         normalizeNumericSeries(primaryDatasets[0].data),
         normalizeNumericSeries(primaryDatasets[1].data)
@@ -710,6 +673,8 @@
     // While another request runs, or after it failed, the chart is not the one of the last config.
     const isShown = !loading.value && !error.value
     if (!force && isShown && lastFetchedConfig.value === currentConfigStr) return
+    if (!force && pendingConfig === currentConfigStr) return
+    pendingConfig = currentConfigStr
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
@@ -755,16 +720,15 @@
       const endpoint = props.config.endpoint || '/api/analytics/query'
       const { _meta, instanceId, ...savedConfig } = props.config
       const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
-      const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
-      if (requestId !== activeRequestId.value) return
-
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
         ? resolvePreviousTimeRange(timeRange, resolveChartGrouping(props.config))
         : null
-      const previousResponse =
+      const [response, previousResponse] = await Promise.all([
+        fetchChartResponse(endpoint, requestConfig, timeRange),
         previousRange && !isHeatmap.value
-          ? await fetchChartResponse(endpoint, requestConfig, previousRange)
+          ? fetchChartResponse(endpoint, requestConfig, previousRange)
           : null
+      ])
       if (requestId !== activeRequestId.value) return
 
       const overlayEvents = await fetchWellnessEventOverlays(timeRange)
@@ -841,6 +805,7 @@
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {
+        pendingConfig = null
         loading.value = false
       }
     }

@@ -26,7 +26,9 @@ export interface ParsedWorkoutStep {
     units?: string
   }
   cadence?: number
+  cadenceRange?: { start: number; end: number }
   rpe?: number
+  rpeCue?: boolean
   /** Only where the text tells which of two targets goes first. */
   primaryTarget?: 'rpe'
   stroke?: string
@@ -42,7 +44,7 @@ const PACE_UNITS = String.raw`km|kilomet(?:er|re)s?|mi(?:les?)?|m(?:trs?|et(?:er
 const PER_DISTANCE = String.raw`\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d+)?\s*(${PACE_UNITS})\b`
 /** "5:00/km", "4:45-5:00 min/km" or, with a unit on both ends, "8:00/mi - 5:30/km" */
 const TIMED_PACE = new RegExp(
-  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}`,
+  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}(?:\s+pace\b)?`,
   'i'
 )
 
@@ -305,9 +307,17 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
         /(?<![\d.])(\d+(?:\.\d+)?)(?:(\s*[-–]\s*)(\d+(?:\.\d+)?))?(\s*)(%|(?:w(?:atts?)?|bpm|rpm)(?![a-z/]))/gi,
         (token, start, dash, end, space, unit, offset: number, line: string) => {
           const kind = unit[0].toLowerCase()
+          if (
+            kind === '%' &&
+            !end &&
+            Number(start) === 0 &&
+            /^\s*(incline|inclination|grade|gradient)\b/i.test(line.slice(offset + token.length))
+          ) {
+            return protectNameTargets(token, false)
+          }
           if (seen.has(kind)) return token
           // "6.5 %" is a grade, and so is "6.5%" with a "90%" on the line, which goes before "80 %".
-          const isGrade = kind === '%' && Number(end ?? start) < 20
+          const isGrade = kind === '%' && Number(end ?? start) < 20 && start !== '0'
           const hasOther = kind === '%' && /(?:[2-9]\d|\d{3})(?:\.\d+)?%/.test(line)
           // The watts of "90% (225 W)" explain the target.
           const isExplanation =
@@ -555,10 +565,18 @@ export const WorkoutParser = {
     }
 
     // 1. Extract Cadence: "90rpm"
-    const rpmMatch = text.match(/(\d+)\s*rpm/i)
+    const rpmMatch = text.match(
+      /(?<![\w.])(?:(?<!\b(?:rpe|z|zone)\s*)([2-9]\d|[1-9]\d{2})\s*[-–]\s*)?(\d+)\s*rpm/i
+    )
     if (rpmMatch) {
-      step.cadence = parseInt(rpmMatch[1] || '0', 10)
-      text = text.replace(rpmMatch[0], '').trim()
+      const start = Number(rpmMatch[1] ?? rpmMatch[2])
+      const end = Number(rpmMatch[2])
+      step.cadence = Math.round((start + end) / 2)
+      if (rpmMatch[1]) step.cadenceRange = { start, end }
+      text = text
+        .replace(rpmMatch[0], '')
+        .replace(/\s*[-–]\s*$/, '')
+        .trim()
     }
 
     const rpeMatch = isSwim ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.-])/i) : null
@@ -572,7 +590,7 @@ export const WorkoutParser = {
     // Zone targets and m/s paces are read first: "4.20 m/s" is not a distance, and the
     // "HR"/"Pace" behind a zone must not label a percentage elsewhere on the line.
     const speedMatch = text.match(
-      /(?:ramp\s+)?(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*m\/s\b/i
+      /(?:ramp\s+)?(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*m\/s\b(?:\s+pace\b)?/i
     )
     if (speedMatch) {
       const start = Number(speedMatch[1])
@@ -690,9 +708,9 @@ export const WorkoutParser = {
       const label = behind?.[1] || text.match(/(?<!\d-?%\s*)\b(lthr|hr|pace)\b(?!-)/i)?.[1]
       return label?.toLowerCase()
     }
-    let rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
+    let rampMatch = text.match(/(?:\bramp\s+)?(\d+)-(\d+)%/i)
     // In "80% 75-85% HR" the range says what it is of, and the share in front is the first target.
-    const first = text.match(/(?<![\d.-])([2-9]\d|\d{3})%(?!\s*(?:ftp|lthr|hr|pace)\b)/i)
+    const first = text.match(/(?<![\d.-])(0|[2-9]\d|\d{3})%(?!\s*(?:ftp|lthr|hr|pace)\b)/i)
     if (
       rampMatch &&
       first &&
@@ -713,11 +731,18 @@ export const WorkoutParser = {
       } else if (label === 'pace') {
         step.pace = { range: { start, end }, ramp: isRamp, units: 'Pace' }
       } else {
-        step.power = { range: { start, end }, ramp: isRamp, units: '%' }
+        // Readers take a share above 3 for a whole percentage. Keep both ends on one scale.
+        const range =
+          Math.max(start, end) > 3
+            ? { start: Number(rampMatch[1]), end: Number(rampMatch[2]) }
+            : { start, end }
+        step.power = { range, ramp: isRamp, units: '%' }
       }
       text = text.replace(rampMatch[0] || '', '').trim()
     } else {
-      const pctMatch = text.match(/(\d+)%/i)
+      const pctMatch = /\bramp\s+\d+%[^%]*$/i.test(originalText)
+        ? text.match(/(?:\bramp\s+)?(\d+)%/i)
+        : text.match(/(\d+)%/)
       if (pctMatch) {
         const value = parseInt(pctMatch[1] || '0', 10) / 100
         const label = percentLabel(pctMatch)
@@ -726,7 +751,7 @@ export const WorkoutParser = {
         } else if (label === 'pace') {
           step.pace = { value, units: 'Pace' }
         } else {
-          step.power = { value, units: '%' }
+          step.power = { value: value > 3 ? Number(pctMatch[1]) : value, units: '%' }
         }
         text = text.replace(pctMatch[0] || '', '').trim()
       }
@@ -749,11 +774,12 @@ export const WorkoutParser = {
       step.power = { value: parseInt(wattMatch[1] || '0', 10), units: 'w' }
       text = text.replace(wattMatch[0] || '', '').trim()
     }
-    const bpmRangeMatch = text.match(/(\d+)\s*-\s*(\d+)\s*bpm/i)
+    const bpmRangeMatch = text.match(/(?:ramp\s+)?(\d+)\s*-\s*(\d+)\s*bpm/i)
     const bpmMatch = bpmRangeMatch ? null : text.match(/(\d+)bpm/i)
     if (bpmRangeMatch) {
       step.heartRate = {
         range: { start: Number(bpmRangeMatch[1]), end: Number(bpmRangeMatch[2]) },
+        ...(/^ramp\b/i.test(bpmRangeMatch[0]) && { ramp: true }),
         units: 'bpm'
       }
       text = text.replace(bpmRangeMatch[0], '').trim()
@@ -790,14 +816,16 @@ export const WorkoutParser = {
       )
     }
 
-    // The serializer writes an effort where a step has nothing else.
-    const effortMatch =
-      !isSwim && !step.power && !step.heartRate && !step.pace
-        ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.]|\s*[-–])/i)
-        : null
+    if (!step.power && (step.heartRate || step.pace) && /(?:^|\s)0%(?=\s|$)/.test(text)) {
+      step.power = { value: 0, units: '%' }
+      text = text.replace(/(?:^|\s)0%(?=\s|$)/, ' ').trim()
+    }
+
+    const effortMatch = isSwim ? null : text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.]|\s*[-–])/i)
     if (effortMatch) {
       step.rpe = Number(effortMatch[1])
-      step.primaryTarget = 'rpe'
+      if (!step.power && !step.heartRate && !step.pace) step.primaryTarget = 'rpe'
+      else step.rpeCue = true
       text = text.replace(effortMatch[0], '').trim()
     }
 
@@ -833,7 +861,7 @@ export const WorkoutParser = {
       // A speed is no share of the threshold, so it does not tell an easy step.
       const pace = step.pace?.units === 'm/s' ? undefined : step.pace
       const targetValue =
-        step.power?.value ??
+        (step.power?.value === 0 && step.heartRate ? undefined : step.power?.value) ??
         (step.power?.range
           ? (step.power.range.start + step.power.range.end) / 2
           : (step.heartRate?.value ??
@@ -851,7 +879,7 @@ export const WorkoutParser = {
 
       if (
         hasRecoveryLabel ||
-        (typeof targetValue === 'number' && Number.isFinite(targetValue) && targetValue < 0.6)
+        (typeof targetValue === 'number' && targetValue > 0 && targetValue < 0.6)
       ) {
         step.type = 'Rest'
       }

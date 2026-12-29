@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
+    setupFiles: ['tests/db/no-network.ts'],
     include: ['tests/db/**/*.test.ts'],
     fileParallelism: false
   }

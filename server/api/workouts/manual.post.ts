@@ -12,6 +12,7 @@ import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-wor
 import { hasEditedTss } from '../../utils/workout-edits'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { editWorkout } from '../../utils/services/workoutEditService'
+import { readSettledEntry, relinkCorrectedWorkout } from '../../utils/workout-relink'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -40,7 +41,12 @@ defineRouteMeta({
               distanceMeters: { type: 'number' },
               tss: { type: 'number' },
               rpe: { type: 'integer' },
-              plannedWorkoutId: { type: 'string' },
+              plannedWorkoutId: {
+                type: 'string',
+                nullable: true,
+                description:
+                  'The planned workout that this entry completes. In a correction, another one replaces the link, null removes it, and leaving it out keeps it.'
+              },
               entryId: {
                 type: 'string',
                 description:
@@ -165,10 +171,10 @@ export default defineEventHandler(async (event) => {
     checkPlan(plannedWorkout)
   }
 
-  const correct = (saved: Workout) => {
+  const correct = async (saved: Workout) => {
     const storedRpe = rpe && Math.trunc(rpe)
     const notes = body.notes || null
-    return editWorkout(
+    const corrected = await editWorkout(
       userId,
       saved,
       {
@@ -194,6 +200,11 @@ export default defineEventHandler(async (event) => {
       undefined,
       { isLoadEntered: tss !== null }
     )
+    const planId = body.plannedWorkoutId === undefined ? undefined : body.plannedWorkoutId || null
+    if (planId !== undefined && planId !== (corrected.plannedWorkoutId ?? null)) {
+      await relinkCorrectedWorkout(userId, saved.id, planId, checkPlan)
+    }
+    return corrected
   }
 
   try {
@@ -232,6 +243,13 @@ export default defineEventHandler(async (event) => {
     } catch (error) {
       console.error('Error calculating workout stress metrics:', error)
       // Don't fail the request if stress calculation fails
+    }
+
+    // The calculation can have stored an estimated load, and a correction another plan.
+    try {
+      Object.assign(workout, await readSettledEntry(workout.id))
+    } catch (error) {
+      console.error('Error reading the calculated load:', error)
     }
 
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.

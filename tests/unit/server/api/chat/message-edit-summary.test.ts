@@ -7,6 +7,12 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 const { db, tx, checkQuota } = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
+    userMemory: {
+      findMany: vi.fn(async (): Promise<any[]> => []),
+      update: vi.fn(),
+      deleteMany: vi.fn()
+    },
     chatTurn: {
       findFirst: vi.fn(),
       findMany: vi.fn(async (): Promise<any[]> => []),
@@ -33,6 +39,8 @@ const { db, tx, checkQuota } = vi.hoisted(() => {
   }
   return { db, tx, checkQuota: vi.fn() }
 })
+const dispatchTask = vi.hoisted(() => vi.fn(async () => ({ id: 'run-1' })))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
 const deletePrivateAsset = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../../server/utils/storage', () => ({ deletePrivateAsset }))
@@ -147,6 +155,90 @@ describe('PATCH /api/chat/messages/:id history summary', () => {
     expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat')
     expect(db.$transaction).not.toHaveBeenCalled()
     expect(db.chatMessage.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/chat/messages/:id without a new answer (CW-1543)', () => {
+  const edit = (content: string) =>
+    handler({ context: { params: { id: 'msg-2' } }, body: { content, roomId: 'room-1' } })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'msg-2',
+      roomId: 'room-1',
+      senderId: 'user-1',
+      content: 'My target is 3:45',
+      metadata: {},
+      createdAt: createdAt['msg-2']
+    })
+    db.chatParticipant.findUnique.mockResolvedValue({
+      room: { id: 'room-1', deletedAt: null, createdAt: new Date('2026-05-01T00:00:00Z') }
+    })
+    tx.chatMessage.findUnique.mockImplementation(async ({ where }: any) => ({
+      createdAt: createdAt[where.id]
+    }))
+    tx.chatMessage.update.mockResolvedValue({ id: 'msg-2' })
+  })
+
+  it('rebuilds a summary that covers the message', async () => {
+    tx.chatRoom.findUnique.mockResolvedValue({ metadata: roomMetadata('msg-3') })
+
+    await expect(edit('My target is 4:15')).resolves.toMatchObject({ message: { id: 'msg-2' } })
+
+    expect(tx.chatRoom.update).toHaveBeenCalledWith({
+      where: { id: 'room-1' },
+      data: { metadata: keptMetadata }
+    })
+    expect(dispatchTask).toHaveBeenCalledWith('summarize-chat', {
+      roomId: 'room-1',
+      userId: 'user-1'
+    })
+  })
+
+  it.each([
+    ['the summary ends before it', 'msg-1', 'My target is 4:15'],
+    ['the text stays the same', 'msg-3', 'My target is 3:45']
+  ])('keeps the summary when %s', async (_label, cursor, content) => {
+    tx.chatRoom.findUnique.mockResolvedValue({ metadata: roomMetadata(cursor) })
+
+    await edit(content)
+
+    expect(tx.chatMessage.update).toHaveBeenCalledTimes(1)
+    expect(tx.chatRoom.update).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('removes the automatic facts that rest on the message alone', async () => {
+    tx.chatRoom.findUnique.mockResolvedValue({ metadata: {} })
+    const fact = (id: string, sourceMessageIds: string[], extra: any = {}) => ({
+      id,
+      source: 'AUTO',
+      pinned: false,
+      updatedAt: createdAt['msg-1'],
+      ...extra,
+      metadata: { sourceMessageIds, ...extra.metadata }
+    })
+    tx.userMemory.findMany.mockResolvedValueOnce([
+      fact('only-here', ['msg-2']),
+      fact('elsewhere-too', ['msg-1', 'msg-2']),
+      fact('other', ['msg-1']),
+      fact('pinned', ['msg-2'], { pinned: true }),
+      fact('edited-by-hand', ['msg-2'], { metadata: { changedByUser: true } }),
+      { id: 'older', source: 'AUTO', pinned: false, metadata: { extraction: 'llm' } }
+    ])
+
+    await edit("I don't own an indoor bike")
+
+    expect(tx.userMemory.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['only-here'] } } })
+    expect(tx.userMemory.update.mock.calls).toEqual([
+      [
+        {
+          where: { id: 'elsewhere-too' },
+          data: { metadata: { sourceMessageIds: ['msg-1'] }, updatedAt: createdAt['msg-1'] }
+        }
+      ]
+    ])
   })
 })
 

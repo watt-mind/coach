@@ -1,10 +1,20 @@
 import type { Prisma, Workout } from '@prisma/client'
+import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
+import { findOwnEntries, handOverOrigin, mergeRecord, releaseTakenPlan } from './merge-record'
+import { withdrawDetectedThresholds } from './detected-thresholds'
 import { completeLinkedPlan } from './planned-workout-linking'
-import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
+import {
+  deduplicationService,
+  findCorrectedLoad,
+  findStoredPrimary
+} from './services/deduplicationService'
 import { lockUser } from './user-lock'
+import { removeWorkoutNotices } from './workout-analysis-notification'
 import { discardResultsWithoutRecording } from './workout-analysis-result'
-import { transferredPlanEdits } from './workout-edits'
+import { EDITABLE_FIELDS, transferredPlanEdits } from './workout-edits'
+import { getSessionRpe } from '../../shared/training-load'
+import { isPossibleSpeed } from '../../shared/workout-limits'
 
 type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> &
   Partial<Pick<Workout, 'autoLinkDisabledAt'>>
@@ -20,6 +30,44 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
     plannedWorkoutId: manualId ?? survivorPlanId ?? previous.plannedWorkoutId,
     ...transferredPlanEdits(survivor.manuallyEditedFields, Boolean(manualId))
   }
+}
+
+/** When the original is going away, keep its corrections unless the copy has its own. */
+function survivingEdits(copy: Workout, original: Workout) {
+  const load = findCorrectedLoad(copy, [original])
+  const fields = load?.manuallyEditedFields ?? copy.manuallyEditedFields ?? []
+  const { data: entries, donors, isAnalyzed } = findOwnEntries(copy, [original])
+  const keys = [...EDITABLE_FIELDS, 'rpe', 'feel'] as const
+  const edits: Partial<Pick<Workout, (typeof keys)[number] | 'averageSpeed' | 'sessionRpe'>> = {}
+  for (const key of keys) {
+    if (!(key in donors) && fields.includes(key)) continue
+    if (!original.manuallyEditedFields?.includes(key)) continue
+    if (original[key] !== undefined) Object.assign(edits, { [key]: original[key] })
+  }
+  let seconds = edits.durationSec ?? copy.durationSec
+  if (edits.durationSec !== undefined || edits.distanceMeters !== undefined) {
+    const meters = edits.distanceMeters === undefined ? copy.distanceMeters : edits.distanceMeters
+    if (!isPossibleSpeed(edits.type ?? copy.type, meters, seconds)) {
+      // A distance and a duration from different recordings can be impossible together.
+      delete edits.distanceMeters
+      delete edits.durationSec
+      seconds = copy.durationSec
+    } else if (copy.averageSpeed) {
+      edits.averageSpeed = meters && seconds > 0 ? meters / seconds : null
+    }
+  }
+  if (edits.rpe !== undefined || (edits.durationSec !== undefined && copy.rpe)) {
+    edits.sessionRpe = getSessionRpe(edits.rpe === undefined ? copy.rpe : edits.rpe, seconds)
+  }
+  const inherited = keys.filter((key) => edits[key] !== undefined)
+  const changed = Boolean(load) || inherited.some((key) => key !== 'title' && key !== 'description')
+  const data =
+    load || inherited.length
+      ? { ...edits, ...load, manuallyEditedFields: [...new Set([...fields, ...inherited])] }
+      : {}
+  const { notes, notesUpdatedAt } = entries
+  if (donors.notes) Object.assign(data, { notes, notesUpdatedAt })
+  return { data, changed, hasLoad: Boolean(load), donors, isAnalyzed }
 }
 
 /**
@@ -72,7 +120,7 @@ async function handOverRecordings(
  * the other copies to that one. A hidden workout can have copies of its own (CW-1397): these stay
  * hidden behind the visible workout at the end of its links. Where there is none, as in older data,
  * the best of them becomes visible. Returns the earliest date whose training load changes, or null
- * when it stays the same. The recording and the exercises stay with a copy that has none.
+ * when it stays the same. What was detected in the workout and not accepted goes. The recording and the exercises stay with a copy that has none.
  * `onPromoted` gets the copy that became visible, or the visible one that got a recording: it can
  * hold records that the deleted workout did not, so the caller checks it for personal bests after
  * the commit, with the date of a copy that became visible. Call it before the transaction changes anything else.
@@ -86,6 +134,8 @@ export async function promoteBestDuplicate(
   await lockUser(tx, userId)
   const workout = await tx.workout.findFirst({ where: { id, userId } })
   if (!workout) return null
+  await removeWorkoutNotices(tx, userId, [workout.id])
+  await withdrawDetectedThresholds(tx, userId, [id])
   if (workout.isDuplicate) {
     // Deleting it would clear their link, and then nothing would show them again.
     const primaryId = await findStoredPrimary(tx, workout.id)
@@ -106,6 +156,7 @@ export async function promoteBestDuplicate(
         where: { userId, duplicateOf: workout.id },
         data: { duplicateOf: primaryId }
       })
+      await handOverOrigin(tx, userId, workout.id, [primaryId, ...siblings.map(({ id }) => id)])
       return null
     }
   }
@@ -126,20 +177,38 @@ export async function promoteBestDuplicate(
     workout.id,
     ranked.map((copy) => copy.id)
   )
-  const link = promotedPlan(survivor, workout)
+  Object.assign(survivor, await releaseTakenPlan(tx, userId, survivor, [workout.id]))
+  const { data: edits, changed, hasLoad, donors, isAnalyzed } = survivingEdits(survivor, workout)
+  const link = promotedPlan({ ...survivor, ...edits }, workout)
+  const written = { ...edits, ...link }
+  // The deleted workout can have got these from another copy, which can still be separated
+  const record = mergeRecord(survivor, written, {
+    load: hasLoad ? workout : undefined,
+    plan: link.plannedWorkoutId !== survivor.plannedWorkoutId ? workout : undefined,
+    entries: donors
+  })
+  if (changed) await discardResultsWithoutRecording(tx, [survivor.id])
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {
       isDuplicate: false,
       duplicateOf: null,
-      ...link
+      ...written,
+      ...record
     }
   })
+  if (isAnalyzed) await workoutRepository.markAnalysisOutdated(survivor.id, undefined, tx)
   await completeLinkedPlan(tx, link.plannedWorkoutId)
   await tx.workout.updateMany({
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }
   })
+  await handOverOrigin(
+    tx,
+    userId,
+    workout.id,
+    ranked.map((copy) => copy.id)
+  )
   onPromoted?.(survivor.id, survivor.date)
   return survivor.date < workout.date ? survivor.date : workout.date
 }

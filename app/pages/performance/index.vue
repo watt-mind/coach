@@ -95,6 +95,7 @@
               max: 500,
               step: 10,
               showOverlays: false,
+              showTypeOption: true,
               showEstimatedFtpOption: true
             })
           "
@@ -168,7 +169,8 @@
                 unit: 'h',
                 max: 50,
                 step: 1,
-                showOverlays: false
+                showOverlays: false,
+                defaultType: 'bar'
               })
             "
           />
@@ -191,7 +193,8 @@
               openChartSettings('performance', t('trajectory_workout_title'), {
                 max: 10,
                 step: 1,
-                showOverlays: false
+                showOverlays: false,
+                showTypeOption: true
               })
             "
           />
@@ -214,7 +217,8 @@
               openChartSettings('nutrition', t('trajectory_nutrition_title'), {
                 max: 10,
                 step: 1,
-                showOverlays: false
+                showOverlays: false,
+                showTypeOption: true
               })
             "
           />
@@ -238,6 +242,7 @@
           :max="activeMetricSettings.max"
           :step="activeMetricSettings.step"
           :show-overlays="activeMetricSettings.showOverlays"
+          :show-type-option="activeMetricSettings.showTypeOption ?? false"
           :show-freshness-bands-option="activeMetricSettings.showFreshnessBandsOption"
           :show-estimated-ftp-option="activeMetricSettings.showEstimatedFtpOption"
           :show-wellness-events-option="activeMetricSettings.showWellnessEventsOption"
@@ -285,6 +290,7 @@
     max?: number
     step?: number
     showOverlays?: boolean
+    showTypeOption?: boolean
     showFreshnessBandsOption?: boolean
     showEstimatedFtpOption?: boolean
     showWellnessEventsOption?: boolean

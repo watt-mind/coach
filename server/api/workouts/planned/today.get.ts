@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
+import { sortByStartTime } from '../../../utils/planned-start-time'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { getUserTimezone, getUserLocalDate } from '../../../utils/date'
@@ -126,7 +127,7 @@ export default defineEventHandler(async (event) => {
     }
   })) as WithRecordings[]
 
-  return workouts.map((plan) => ({
+  return sortByStartTime(workouts).map((plan) => ({
     ...plan,
     completedWorkouts: plan.completedWorkouts.map(withTssOrigin)
   }))

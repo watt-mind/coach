@@ -103,6 +103,59 @@ describe('workout map page', () => {
     await flushPromises()
     expect(page.selectedSegmentSummary).toBeNull()
   })
+
+  it('selects the lap, interval or climb that is tapped', async () => {
+    const page = await mount(
+      { data: { id: 'w1', title: 'Run', type: 'Run' } },
+      {
+        data: {
+          ...recording,
+          lapSplits: [
+            { lap: 1, time: 2, distance: 5 },
+            { lap: 2, time: 601, distance: 900 }
+          ],
+          // Longer recordings arrive thinned out, so the exact times lie between two samples
+          detectedClimbs: [
+            { start_index: 1, end_index: 3, start_time: 1.5, end_time: 580, ascent: 40 }
+          ]
+        }
+      }
+    )
+    const summary = { startTime: 2, durationSec: 601, distanceMeters: 900, averageHr: 150.4 }
+    const request = vi.fn((_url: string, _options: any) => Promise.resolve(summary))
+    vi.stubGlobal('$fetch', request)
+    const lastBody = () => request.mock.lastCall![1].body
+
+    page.selectSplit(page.lapSplits[1])
+    expect(lastBody()).toMatchObject({ startTime: 2, endTime: 603 })
+    expect(page.isSelectedSplit(page.lapSplits[1])).toBe(true)
+    expect(page.isSelectedSplit(page.lapSplits[0])).toBe(false)
+    await flushPromises()
+    expect(page.selectedSegmentMetricItems.map((item: any) => item.label)).toEqual([
+      'map_duration',
+      'map_dist',
+      'metrics_avg_hr'
+    ])
+
+    page.segmentTab = 'climbs'
+    page.selectSplit(page.detectedClimbs[0])
+    expect(lastBody()).toMatchObject({ startTime: 1.5, endTime: 580 })
+
+    // The pointer never leaves a row that was tapped
+    page.onSplitHover(page.detectedClimbs[0])
+    page.onChartSelect([2, 4])
+    expect(page.activeHighlightRange).toEqual([2, 4])
+  })
+
+  it('gives the room of the map to the charts without a route', async () => {
+    const indoor = await mount(
+      { data: { id: 'w1', title: 'Trainer' } },
+      { data: { time: [0, 1], watts: [200, 210] } }
+    )
+    expect(indoor.hasRoute).toBe(false)
+    expect(indoor.pageTitle).toBe('Trainer')
+    expect((await mount({ data: { id: 'w1' } }, { data: recording })).hasRoute).toBe(true)
+  })
 })
 
 it('uses Fahrenheit on the map temperature scale and readings', async () => {
@@ -114,4 +167,18 @@ it('uses Fahrenheit on the map temperature scale and readings', async () => {
   await flushPromises()
   expect(page.displayStreams.temp).toEqual([32, 68])
   expect(page.getStreamMetadata('temp').unit).toBe('°F')
+})
+
+it('tells a failed load of the power peaks from a workout without any', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('boom'))
+  vi.stubGlobal('$fetch', fetch)
+  const page = await mount(
+    { data: { id: 'w1', title: 'Ride' } },
+    { data: { time: [0, 1], watts: [200, 210] } }
+  )
+  expect(page.peakPowerError).toBeTruthy()
+
+  fetch.mockResolvedValue({ powerCurve: [] })
+  await page.fetchPeakPowerWindows()
+  expect(page.peakPowerError).toBeNull()
 })

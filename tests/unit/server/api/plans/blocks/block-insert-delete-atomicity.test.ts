@@ -19,8 +19,18 @@ const { state, tx, globalClient } = vi.hoisted(() => {
       findFirst: async () => ({
         id: 'plan-a',
         startDate: new Date('2027-01-04'),
-        blocks: [{ id: 'block-b', order: 1, durationWeeks: 1, weeks: [] }]
-      })
+        status: 'ACTIVE',
+        blocks: [
+          {
+            id: 'block-b',
+            order: 1,
+            durationWeeks: 1,
+            startDate: new Date('2027-01-04'),
+            weeks: []
+          }
+        ]
+      }),
+      update: async () => ({})
     },
     $executeRaw: async (sql: TemplateStringsArray) => log(sql.join().match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: {
@@ -70,6 +80,7 @@ vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -109,7 +120,8 @@ beforeEach(() => {
   vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
     id: 'block-a',
     trainingPlanId: 'plan-a',
-    plan: { userId: 'user-a' },
+    plan: { userId: 'user-a', status: 'ACTIVE' },
+    startDate: new Date('2027-01-04'),
     durationWeeks: 2,
     order: 1,
     weeks: [{ id: 'week-1' }]

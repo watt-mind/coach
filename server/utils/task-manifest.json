@@ -669,6 +669,10 @@
     }
   },
   {
+    "id": "refresh-timezone-days",
+    "maxDuration": 300
+  },
+  {
     "id": "review-goals",
     "maxDuration": 300,
     "queue": {

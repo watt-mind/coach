@@ -1,4 +1,5 @@
 import { Marked } from 'marked'
+import { cutAtCharacters } from '../../shared/truncate-text'
 
 export function escapeHtml(value: string) {
   return value
@@ -72,7 +73,7 @@ export function renderSafeNotes(value?: string | null) {
 
 /** The first line of notes in Markdown as plain text. */
 export function notesFirstLine(value?: string | null) {
-  const line = (value ?? '').trimStart().split('\n', 1)[0]!.slice(0, 500)
+  const line = cutAtCharacters((value ?? '').trimStart().split('\n', 1)[0]!, 500)
   // Twice, for bold inside italics
   const emphasis = /(^|[^\\\w*_`])(\*{1,3}|_{1,3}|`)(\S|\S.*?[^\s\\])\2(?![\w*_])/g
   return line

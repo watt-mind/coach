@@ -221,7 +221,7 @@
   const submitting = ref(false)
   const pendingVolume = ref<number | null>(null)
   // Adding the same drink again after a lost answer must not count it twice
-  let unconfirmed: { id: string; date: string; volumeMl: number } | null = null
+  const unconfirmed = new Map<string, { id: string; date: string; volumeMl: number }>()
 
   function normalizeQuickAddVolumes(values: unknown) {
     const fallback = [250, 500, 750]
@@ -276,10 +276,21 @@
   )
   watch(
     () => props.nutrition?.waterMl,
-    () => {
-      // The total shows whether the drink was saved, so the next one is a new drink
-      unconfirmed = null
-      optimisticWaterMl.value = null
+    () => (optimisticWaterMl.value = null)
+  )
+  // A drink that the loaded record holds was saved, so the next one is a new drink. A changed
+  // total does not tell: it can come from the refresh after an earlier drink.
+  watch(
+    () =>
+      ['breakfast', 'lunch', 'dinner', 'snacks']
+        .flatMap((meal) => props.nutrition?.[meal] ?? [])
+        .map((item: any) => item?.id)
+        .join(),
+    (ids) => {
+      const saved = new Set(ids.split(','))
+      for (const [key, drink] of unconfirmed) {
+        if (saved.has(drink.id)) unconfirmed.delete(key)
+      }
     }
   )
 
@@ -287,7 +298,9 @@
   const targetWaterMl = computed(() => props.nutrition?.fuelingPlan?.dailyTotals?.fluid || 2000)
   const progressPercent = computed(() => {
     if (targetWaterMl.value <= 0) return 0
-    return Math.round((effectiveWaterMl.value / targetWaterMl.value) * 100)
+    const percent = Math.round((effectiveWaterMl.value / targetWaterMl.value) * 100)
+    // 100% only once the target is met, not when rounding reaches it
+    return effectiveWaterMl.value < targetWaterMl.value ? Math.min(99, percent) : percent
   })
   const actualLiters = computed(() => `${formatNumber(effectiveWaterMl.value / 1000, 1)} L`)
   const targetLiters = computed(() => `${formatNumber(targetWaterMl.value / 1000, 1)} L`)
@@ -326,17 +339,17 @@
     submitting.value = true
     pendingVolume.value = volumeMl
     const date = currentDay() === dayOfDate ? props.date : currentDay()
-    if (unconfirmed?.date !== date || unconfirmed.volumeMl !== volumeMl) {
-      unconfirmed = { id: safeRandomUUID(), date, volumeMl }
-    }
+    const key = `${date}:${volumeMl}`
+    const drink = unconfirmed.get(key) ?? { id: safeRandomUUID(), date, volumeMl }
+    unconfirmed.set(key, drink)
 
     try {
       const response = await ($fetch as any)('/api/nutrition/hydration-quick-add', {
         method: 'POST',
-        body: unconfirmed
+        body: drink
       })
+      unconfirmed.delete(key)
       if (request !== submission) return
-      unconfirmed = null
       if (typeof response?.totalWaterMl === 'number') {
         optimisticWaterMl.value = response.totalWaterMl
       }

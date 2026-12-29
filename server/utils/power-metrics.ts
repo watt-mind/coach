@@ -1,4 +1,9 @@
 import type { PowerGap } from '../../shared/power-gaps'
+import {
+  estimatePauseGapSeconds,
+  sampleCadenceSeconds,
+  sampleCoverageSeconds
+} from '../../shared/sample-clock'
 import { replaceImplausiblePower } from './stream-plausibility'
 
 export interface PowerSummaryMetrics {
@@ -31,6 +36,52 @@ export function normalizeWattsStream(watts: unknown, time?: unknown): number[] {
 /** A longer gap between two samples is a pause, not a device that records less often. */
 const MAX_SAMPLE_SEC = 30
 
+/** Smart recording leaves fewer seconds than this between most samples. */
+const MAX_SMART_RECORDING_SEC = 15
+
+/** Whether the device records at a slow fixed interval, such as once a minute. */
+export function isSlowRecording(time: number[]): boolean {
+  return sampleCadenceSeconds(time) > MAX_SMART_RECORDING_SEC
+}
+
+/** Also keeps a broken clock from filling hours with one reading. */
+const MAX_SLOW_SAMPLE_SEC = 600
+
+/** After how many seconds a gap is a pause: `usual`, or longer for a device that records rarely. */
+function maxSampleSeconds(time: number[], usual: number): number {
+  if (!isSlowRecording(time)) return usual
+  return Math.max(usual, Math.min(MAX_SLOW_SAMPLE_SEC, estimatePauseGapSeconds(time)))
+}
+
+/** Whether nearly all samples outside pauses are one slow interval apart. */
+export function isFixedSlowRate(time: number[]): boolean {
+  if (!isSlowRecording(time)) return false
+  const step = sampleCadenceSeconds(time)
+  const pauseAfter = estimatePauseGapSeconds(time)
+  let gaps = 0
+  let regular = 0
+  for (let i = 1; i < time.length; i++) {
+    const gap = time[i]! - time[i - 1]!
+    if (!(gap > 0 && gap <= pauseAfter)) continue
+    gaps++
+    if (Math.abs(gap - step) <= 1) regular++
+  }
+  return step <= MAX_SLOW_SAMPLE_SEC && gaps > 1 && regular >= gaps * 0.9
+}
+
+/**
+ * The seconds each sample of a slow fixed-rate recording stands for, by the clock that zone times
+ * use: the time since the previous sample, one interval for the first and after a pause. So the
+ * last reading and those next to a pause count as much as the others. Null for other recordings.
+ */
+function fixedRateSeconds(time: number[]): number[] | null {
+  if (!isFixedSlowRate(time)) return null
+  const step = sampleCadenceSeconds(time)
+  return sampleCoverageSeconds(time).map((covered) =>
+    Math.round(covered > MAX_SLOW_SAMPLE_SEC ? step : covered)
+  )
+}
+
 /**
  * One value per second, as the 30-second windows of normalized power expect. Devices that record
  * less often leave several seconds between samples, during which the last value holds.
@@ -38,12 +89,16 @@ const MAX_SAMPLE_SEC = 30
 export function resampleToSeconds(watts: number[], time?: number[] | null): number[] {
   if (!time || time.length !== watts.length) return watts
 
+  const fixed = fixedRateSeconds(time)
+  if (fixed) return watts.flatMap((value, i) => Array<number>(fixed[i]!).fill(value))
+
   const n = watts.length
+  const maxSeconds = maxSampleSeconds(time, MAX_SAMPLE_SEC)
   let totalLength = 0
   let needsExpansion = false
   for (let i = 0; i < n; i++) {
     const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
-    if (seconds > 1 && seconds <= MAX_SAMPLE_SEC) {
+    if (seconds > 1 && seconds <= maxSeconds) {
       needsExpansion = true
       totalLength += seconds
     } else {
@@ -57,7 +112,7 @@ export function resampleToSeconds(watts: number[], time?: number[] | null): numb
   for (let i = 0; i < n; i++) {
     const value = watts[i]!
     const seconds = Math.round((time[i + 1] ?? 0) - time[i]!)
-    if (seconds > 1 && seconds <= MAX_SAMPLE_SEC) {
+    if (seconds > 1 && seconds <= maxSeconds) {
       for (let j = 0; j < seconds; j++) out[pos++] = value
     } else {
       out[pos++] = value
@@ -71,14 +126,17 @@ export function powerPerSecond(watts: number[], time?: number[] | null): number[
   return resampleToSeconds(replaceImplausiblePower(watts), time)
 }
 
-/** Sensors report at least this often. In a longer gap nothing was measured. */
+/** Most sensors report at least this often. In a longer gap nothing was measured. */
 const MAX_READING_SEC = 60
 
 /** For how many seconds each sample stands. */
 export function sampleSeconds(time: number[]): number[] {
+  const fixed = fixedRateSeconds(time)
+  if (fixed) return fixed
+  const maxSeconds = maxSampleSeconds(time, MAX_READING_SEC)
   return time.map((at, i) => {
     const seconds = Math.round((time[i + 1] ?? 0) - at)
-    return seconds > 1 && seconds <= MAX_READING_SEC ? seconds : 1
+    return seconds > 1 && seconds <= maxSeconds ? seconds : 1
   })
 }
 

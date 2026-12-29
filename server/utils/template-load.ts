@@ -9,6 +9,7 @@ import {
   splitPaceTarget,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
+import { sportFamily } from '../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -20,9 +21,15 @@ import { resolveSportLoadTargeting } from './sport-load-targeting'
  */
 export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
   if (!structure || typeof structure !== 'object') return structure
-  const { isLoadHandSet: _previous, ...rest } = structure as Record<string, unknown>
+  const {
+    isLoadHandSet: _previous,
+    loadRating: _rating,
+    ...rest
+  } = structure as Record<string, unknown>
   return isHandSet ? { ...rest, isLoadHandSet: true } : rest
 }
+
+export const hasHandSetMark = (structure: unknown) => Boolean((structure as any)?.isLoadHandSet)
 
 type TemplateSession = {
   type: string
@@ -95,10 +102,13 @@ function computeFormerMetrics(structure: unknown, targeting: Targeting) {
   const { powerZones } = targeting.refs as { powerZones?: unknown[] }
   // An empty zone at the end leaves the one before it without a cap.
   const refs = { ...targeting.refs, ...(powerZones?.length && { powerZones: [...powerZones, {}] }) }
+  const family = sportFamily(targeting.workoutType)
+  // Walks and hikes used the running defaults for untargeted work, warm-ups and recovery.
+  const workoutType = family === 'Walk' || family === 'Hike' ? 'Run' : targeting.workoutType
   const marked = markImportedLengths(structure as any)
   return computeStructuredWorkoutMetrics(
     { ...marked, steps: marked.steps.map(formerStep) },
-    { ...targeting, refs }
+    { ...targeting, refs, workoutType }
   )
 }
 
@@ -132,7 +142,10 @@ function isCalculated(
   targetings: Targeting[],
   sessionDurationSec?: number | null
 ) {
-  if ((structure as any)?.isLoadHandSet) return false
+  if (hasHandSetMark(structure)) return false
+  // A planned workout says what was last calculated for it.
+  const rated = (structure as any)?.loadRating?.tss
+  if (typeof rated === 'number') return Math.abs(rated - load) < 0.5
   // The load of a strength session used to be that of its sets, whatever its length.
   const metrics = targetings.flatMap((targeting) =>
     [
@@ -142,6 +155,16 @@ function isCalculated(
     ].flat()
   )
   if (metrics.some(({ tss }) => Math.abs(tss - load) <= 1)) return true
+  // A changed threshold need not reproduce the original intensity. A calculated load still
+  // agrees with that stored intensity and the duration of the steps, to two decimal places.
+  // The duration of steps by distance depends on the thresholds as well.
+  const durations = [sessionDurationSec, metrics[0]?.durationSec].filter(Number) as number[]
+  const variesWithProfile = metrics.some(({ tss }) => tss !== metrics[0]?.tss)
+  if (variesWithProfile && durations.length && intensity) {
+    return durations.some(
+      (duration) => Math.abs(Math.sqrt((36 * load) / duration) - intensity) <= 0.011
+    )
+  }
   // Steps without targets have no intensity that could contradict the stored one.
   const known = metrics.flatMap(({ workIntensity }) => workIntensity ?? [])
   return (
@@ -153,7 +176,38 @@ function isCalculated(
 
 /** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
 export const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
-  load === 0 && Boolean((structure as any)?.isLoadHandSet)
+  load === 0 && hasHandSetMark(structure)
+
+async function sessionTargetings(structure: unknown, workoutType: string, userIds: string[]) {
+  const targetings = await targetingsFor(userIds, workoutType)
+  const snapshot = (structure as any)?.zoneProfileSnapshot
+  if (snapshot) {
+    const { refs } = resolveSportLoadTargeting({
+      ftp: snapshot.power?.thresholdWatts,
+      lthr: snapshot.heartRate?.thresholdBpm,
+      thresholdPace: snapshot.pace?.thresholdMps,
+      powerZones: snapshot.power?.ranges,
+      hrZones: snapshot.heartRate?.ranges,
+      paceZones: snapshot.pace?.ranges
+    })
+    targetings.push({ ...targetings[0]!, refs })
+  }
+  return targetings
+}
+
+/** Classify the original steps while they still match the stored load. */
+export async function legacySessionLoad(
+  session: LoadedSession & { type: string; tss: number },
+  userId: string
+) {
+  const { tss, workIntensity, structuredWorkout, durationSec } = session
+  const targetings = await sessionTargetings(structuredWorkout, session.type, [userId])
+  if (!isCalculated(tss, workIntensity, structuredWorkout, targetings, durationSec)) {
+    return { isLoadHandSet: true }
+  }
+  const { ftp, lthr, maxHr, thresholdPace } = targetings[0]!.refs
+  return { loadRating: { tss, refs: { ftp, lthr, maxHr, thresholdPace } } }
+}
 
 /** Whether a load is one somebody chose, which scheduling and editing must not replace. */
 export async function isHandSetLoad(
@@ -165,7 +219,7 @@ export async function isHandSetLoad(
   sessionDurationSec?: number | null
 ) {
   if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
-  const targetings = await targetingsFor(userIds, workoutType)
+  const targetings = await sessionTargetings(structure, workoutType, userIds)
   return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
 
@@ -181,6 +235,8 @@ type LoadedSession = {
 function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   const { tss, workIntensity, durationSec, structuredWorkout } = session
   if (!tss) return isZeroLoadHandSet(tss, structuredWorkout) ? 0 : null
+  // Also when it equals what Intervals.icu had calculated: the athlete can choose that number.
+  if (tss > 0 && hasHandSetMark(structuredWorkout)) return tss
   // Intervals.icu calculates this one from the steps, in its own way.
   const remoteLoad = Number((session.rawJson as any)?.icu_training_load)
   if (remoteLoad > 0 && Math.abs(remoteLoad - tss) <= 0.1) return null
@@ -191,6 +247,7 @@ function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   if (
     isStrength &&
     !structure.isLoadHandSet &&
+    typeof structure.loadRating?.tss !== 'number' &&
     Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
   )
     return null

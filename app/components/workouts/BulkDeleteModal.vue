@@ -1,6 +1,7 @@
 <template>
-  <UModal
+  <UiSaveModal
     v-model:open="isOpen"
+    :saving="deleting"
     :title="t('bulk_delete_title')"
     :description="t('bulk_delete_description')"
   >
@@ -126,7 +127,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
@@ -150,6 +151,7 @@
   })
 
   const toast = useToast()
+  const { serverError } = useServerMessage()
   const { getUserLocalDate } = useFormat()
   const step = ref<'filter' | 'confirm'>('filter')
   const previewing = ref(false)
@@ -227,7 +229,7 @@
       if (!isLatest()) return
       toast.add({
         title: t.value('bulk_delete_preview_failed'),
-        description: err.message || t.value('bulk_delete_preview_failed_desc'),
+        description: serverError(err) || t.value('bulk_delete_preview_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -241,6 +243,8 @@
     try {
       const res = (await ($fetch as any)('/api/workouts/planned/bulk-delete', {
         method: 'POST',
+        // Large deletions also refresh fueling targets for the affected days.
+        timeout: 5 * 60_000,
         body: {
           ...preview.value.filters,
           ids: preview.value.ids,
@@ -250,11 +254,15 @@
         success: boolean
         preview?: boolean
         deleted?: Counts
+        stayInIntervals?: number
       }
       if (res.deleted) {
+        const done = t.value('bulk_delete_done_desc', { count: res.deleted.total })
         toast.add({
           title: t.value('bulk_delete_done'),
-          description: t.value('bulk_delete_done_desc', { count: res.deleted.total }),
+          description: res.stayInIntervals
+            ? `${done} ${t.value('bulk_delete_stay_in_intervals', { count: res.stayInIntervals })}`
+            : done,
           color: 'success'
         })
 
@@ -264,7 +272,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('bulk_delete_failed'),
-        description: err.message || t.value('bulk_delete_failed_desc'),
+        description: serverError(err) || t.value('bulk_delete_failed_desc'),
         color: 'error'
       })
     } finally {

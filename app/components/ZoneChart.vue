@@ -181,7 +181,13 @@
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
   import { measuredPower } from '../../shared/power-gaps'
-  import { calculateZoneSeconds, getZoneIndex, isValidHeartRate } from '../../shared/zone-times'
+  import {
+    calculateZoneSeconds,
+    getZoneIndex,
+    hasReadings,
+    isValidHeartRate
+  } from '../../shared/zone-times'
+  import { hasPowerZonesOfItsSport } from '../../shared/workout-support-matrix'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
   const { serverError } = useServerMessage()
@@ -219,18 +225,26 @@
 
   const hasHrData = computed(() => {
     return !!(
-      localStreamData.value?.heartrate?.length > 0 || localStreamData.value?.hrZoneTimes?.length > 0
+      hasReadings(localStreamData.value?.heartrate) ||
+      localStreamData.value?.hrZoneTimes?.length > 0
     )
   })
 
   const hasPowerData = computed(() => {
     return !!(
-      localStreamData.value?.watts?.length > 0 || localStreamData.value?.powerZoneTimes?.length > 0
+      userZones.value?.powerZones?.length > 0 &&
+      (hasReadings(localStreamData.value?.watts) ||
+        localStreamData.value?.powerZoneTimes?.length > 0)
     )
   })
 
   const hasZoneData = computed(() => {
-    return hasStreamData.value && currentZones.value && currentZones.value.length > 0
+    return (
+      hasStreamData.value &&
+      (hasHrData.value || hasPowerData.value) &&
+      currentZones.value &&
+      currentZones.value.length > 0
+    )
   })
 
   const currentZones = computed(() => {
@@ -409,7 +423,7 @@
 
       // Stored zone times are from the boundaries of their day, so they only stand in without
       // the readings to count against the boundaries shown here.
-      if (!values?.length || !time.length) {
+      if (!hasReadings(values) || !time.length) {
         const stored =
           selectedZoneType.value === 'hr'
             ? localStreamData.value.hrZoneTimes
@@ -551,13 +565,16 @@
         const workout = (props as any).workout
         if (workout?.user) {
           const settings = workout.user.sportSettings || []
-          const defaultProfile = settings.find((s: any) => s.isDefault)
+          const activeProfile = getSportSettingsForActivity(
+            settings,
+            props.activityType || workout.type
+          )
 
           userZones.value = {
-            hrZones: defaultProfile?.hrZones || workout.user.hrZones || getDefaultHrZones(),
-            powerZones:
-              defaultProfile?.powerZones || workout.user.powerZones || getDefaultPowerZones(),
-            loadPreference: defaultProfile?.loadPreference
+            hrZones: activeProfile?.hrZones || workout.user.hrZones || getDefaultHrZones(),
+            powerZones: powerZonesOf(activeProfile, workout.type, workout.user.powerZones),
+            targetPolicy: activeProfile?.targetPolicy,
+            loadPreference: activeProfile?.loadPreference
           }
         } else {
           // Fetch full profile
@@ -571,7 +588,8 @@
 
             userZones.value = {
               hrZones: activeProfile?.hrZones || getDefaultHrZones(),
-              powerZones: activeProfile?.powerZones || getDefaultPowerZones(),
+              powerZones: powerZonesOf(activeProfile),
+              targetPolicy: activeProfile?.targetPolicy,
               loadPreference: activeProfile?.loadPreference
             }
           }
@@ -613,6 +631,12 @@
       defaultZone('zone_name_aerobic_capacity', 186, 200),
       defaultZone('zone_name_anaerobic_hr', 201, 220)
     ]
+  }
+
+  /** None when the athlete has none for this sport: those of cycling don't fit a run. */
+  function powerZonesOf(profile: any, type?: string | null, general?: any) {
+    if (!hasPowerZonesOfItsSport(props.activityType || type, profile)) return []
+    return profile?.powerZones || general || getDefaultPowerZones()
   }
 
   function getDefaultPowerZones() {

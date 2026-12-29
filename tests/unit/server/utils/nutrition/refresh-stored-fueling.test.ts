@@ -17,7 +17,11 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { getForUser: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: vi.fn() }
+  metabolicService: {
+    calculateFuelingPlanForDate: vi.fn(),
+    calculateFuelingPlansForRange: vi.fn(),
+    recloseDays: vi.fn()
+  }
 }))
 const { refreshPlannedDays } = vi.hoisted(() => ({ refreshPlannedDays: vi.fn() }))
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
@@ -41,6 +45,26 @@ describe('refreshStoredFuelingPlans', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('plans days within two weeks in one pass, without those that are locked (CW-1301)', async () => {
+    const rows = ['2026-07-21', '2026-07-22', '2026-07-23', '2026-08-03', '2026-08-04']
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue(
+      rows.map((key) => ({ date: day(key), isManualLock: key === '2026-07-22' })) as any
+    )
+    await refreshStoredFuelingPlans('u', rows.map(day), 'Test')
+
+    expect(vi.mocked(metabolicService.calculateFuelingPlansForRange).mock.calls).toEqual([
+      [
+        'u',
+        day('2026-07-21'),
+        day('2026-08-03'),
+        { persist: true, onlyDays: new Set(['2026-07-21', '2026-07-23', '2026-08-03']) }
+      ]
+    ])
+    expect(vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls).toEqual([
+      ['u', day('2026-08-04'), { persist: true }]
+    ])
+  })
+
   it('does not rebuild a day already calculated during the settings refresh', async () => {
     const today = day('2026-07-21')
     const tomorrow = day('2026-07-22')
@@ -63,6 +87,9 @@ describe('refreshStoredFuelingPlans', () => {
       { date: day('2026-07-23'), isManualLock: false },
       { date: day('2026-07-24'), isManualLock: false }
     ] as any)
+    vi.mocked(metabolicService.calculateFuelingPlansForRange).mockRejectedValueOnce(
+      new Error('boom')
+    )
     vi.mocked(metabolicService.calculateFuelingPlanForDate).mockRejectedValueOnce(new Error('boom'))
 
     await expect(
@@ -105,8 +132,12 @@ describe('refreshFuelingAfterImport (CW-1391)', () => {
     durationSec: 3600,
     ...extra
   })
-  const refreshed = () =>
-    vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls.map((call) => call[1])
+  const refreshed = () => [
+    ...vi
+      .mocked(metabolicService.calculateFuelingPlansForRange)
+      .mock.calls.flatMap((call) => [...call[3]!.onlyDays!].map(day)),
+    ...vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls.map((call) => call[1])
+  ]
 
   beforeEach(() => {
     vi.clearAllMocks()

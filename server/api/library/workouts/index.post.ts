@@ -1,3 +1,5 @@
+import { saveInLibraryFolder } from '../../../utils/library-folder'
+import { createOnce } from '../../../utils/create-once'
 import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
@@ -96,16 +98,6 @@ export default defineEventHandler(async (event) => {
     data.structuredWorkout = canonical
   }
 
-  if (data.folderId) {
-    const folder = await (prisma as any).workoutTemplateFolder.findFirst({
-      where: { id: data.folderId, userId: ownerUserId }
-    })
-
-    if (!folder) {
-      throw createError({ statusCode: 404, message: 'Folder not found' })
-    }
-  }
-
   // Calculate duration/load if structure is provided but explicit values are missing
   if (!data.durationSec && data.structuredWorkout) {
     data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout, data.type)
@@ -141,31 +133,41 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const template = await (prisma as any).workoutTemplate.create({
-    data: {
-      userId: ownerUserId,
-      folderId: data.folderId ?? null,
-      title: data.title,
-      description: data.description,
-      type: data.type,
-      sport: data.sport ?? sportOfType(data.type),
-      category: data.category,
-      structuredWorkout: data.structuredWorkout,
-      tags: data.tags || [],
-      durationSec: data.durationSec || 0,
-      tss: data.tss,
-      workIntensity: data.workIntensity
-    },
-    include: {
-      folder: {
-        select: {
-          id: true,
-          name: true,
-          parentId: true
-        }
+  const include = {
+    folder: {
+      select: {
+        id: true,
+        name: true,
+        parentId: true
       }
     }
-  })
+  }
+  const template = await createOnce<any>(
+    body?.creationId,
+    ownerUserId,
+    (id) => (prisma as any).workoutTemplate.findUnique({ where: { id }, include }),
+    (id) =>
+      saveInLibraryFolder('workout', ownerUserId, data.folderId, (tx) =>
+        tx.workoutTemplate.create({
+          data: {
+            ...(id && { id }),
+            userId: ownerUserId,
+            folderId: data.folderId ?? null,
+            title: data.title,
+            description: data.description,
+            type: data.type,
+            sport: data.sport ?? sportOfType(data.type),
+            category: data.category,
+            structuredWorkout: data.structuredWorkout,
+            tags: data.tags || [],
+            durationSec: data.durationSec || 0,
+            tss: data.tss,
+            workIntensity: data.workIntensity
+          },
+          include
+        })
+      )
+  )
 
   return annotateLibraryOwner(context, template)
 })

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   findAdjustedHandSetLoad,
+  findEditedSessionLoad,
   findHandSetLoad,
   isHandSetLoad
 } from '../../../../server/utils/template-load'
@@ -74,4 +75,40 @@ it('keeps a load of 0 set by hand when the AI replaces or adjusts the steps', as
   expect(await findHandSetLoad(marked, ['athlete'])).toBe(0)
   expect(await findAdjustedHandSetLoad(marked, structuredWorkout, ['athlete'])).toBe(0)
   expect(await findHandSetLoad(template, ['athlete'])).toBeNull()
+})
+
+it.each(['Hike', 'Walk', 'Treadmill walk'])(
+  'recognizes the former effort of %s edits',
+  async (type) => {
+    const structuredWorkout = { steps: [{ type: 'Active', durationSeconds: 3600 }] }
+    const next = { steps: [...structuredWorkout.steps, { type: 'Cooldown', durationSeconds: 300 }] }
+    const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+    for (const tss of [30, 80]) {
+      const previous = { type, tss, workIntensity: 0.75, structuredWorkout }
+      expect(
+        findEditedSessionLoad(
+          previous,
+          next,
+          { workoutType: type, refs, fallbackOrder: ['rpe'] },
+          'keep'
+        )
+      ).toBe(tss)
+      expect(await findAdjustedHandSetLoad(previous, next, ['athlete'])).toBe(
+        Math.round((tss * 17) / 16)
+      )
+    }
+    expect(await isHandSetLoad(56, null, structuredWorkout, type, ['athlete'])).toBe(false)
+    const withWarmup = { steps: [{ type: 'Warmup', durationSeconds: 600 }, ...next.steps] }
+    expect(await isHandSetLoad(62, null, withWarmup, type, ['athlete'])).toBe(false)
+  }
+)
+
+it('keeps a strength load entered one point above its saved rating', async () => {
+  const session = {
+    type: 'WeightTraining',
+    durationSec: 2700,
+    tss: 31,
+    structuredWorkout: { exercises: [{ name: 'Squat', sets: 2 }], loadRating: { tss: 30 } }
+  }
+  expect(await findHandSetLoad(session, ['athlete'])).toBe(31)
 })

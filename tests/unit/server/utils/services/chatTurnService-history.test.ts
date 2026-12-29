@@ -197,6 +197,48 @@ describe('chat turn execution history', () => {
     })
   })
 
+  it('tells the model which message the athlete replies to (CW-1543)', async () => {
+    const answer = message('answer-a', 'ai_agent', 'Your Morning Ride was easy.', null, {
+      toolCalls: [
+        {
+          name: 'get_recent_workouts',
+          args: {},
+          response: {
+            workouts: [
+              { id: 'ride-1', title: 'Morning Ride', date: '2026-01-01' },
+              { id: 'run-1', title: 'Evening Run', date: '2026-01-01' }
+            ]
+          }
+        }
+      ]
+    })
+    const reply = {
+      ...message('user-b', 'user-1', 'Make it shorter', turn('b', 'QUEUED')),
+      replyToId: 'answer-a'
+    }
+    const notes = async () => {
+      const last = (await chatTurnService.buildStableRequestMessages('room-1', 'user-b')).at(-1)
+      expect(last.content).toBe('Make it shorter')
+      return last.parts[1].text
+    }
+
+    mocks.findMany.mockResolvedValueOnce([reply, answer])
+    const note = await notes()
+    expect(note).toContain('Your Morning Ride was easy.')
+    expect(note).toContain('ride-1')
+    expect(note).not.toContain('run-1')
+
+    // A long and old message is read separately, only from this room.
+    mocks.findMany
+      .mockResolvedValueOnce([reply])
+      .mockResolvedValueOnce([{ ...answer, content: 'x'.repeat(5_000), metadata: {} }])
+    expect((await notes()).length).toBeLessThan(900)
+    expect(mocks.findMany.mock.lastCall![0].where).toEqual({
+      roomId: 'room-1',
+      id: { in: ['answer-a'] }
+    })
+  })
+
   it('tells the model what the answer before an edit has saved (CW-1411)', async () => {
     const keptChanges = [
       { toolName: 'log_hydration_intake', args: { volume_ml: 500 }, result: { id: 'drink-1' } }

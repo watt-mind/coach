@@ -4,6 +4,7 @@ import {
   EmailNotSendableError,
   IntegrationAuthError,
   IntegrationProviderError,
+  PlanChangedMeanwhileError,
   shouldReportIntegrationErrorToSentry
 } from '../../../../server/utils/integration-errors'
 
@@ -32,6 +33,16 @@ describe('integration-errors', () => {
 
   it('reports an email held by another run only on the final attempt (CW-1215)', () => {
     const error = new EmailNotSendableError('Email is not in a sendable state (status: SENDING)')
+
+    expect([1, 2, 3].map((n) => shouldReportIntegrationErrorToSentry(error, n, 3))).toEqual([
+      false,
+      false,
+      true
+    ])
+  })
+
+  it('reports advice about a changed plan only when the last attempt fails too (CW-1528)', () => {
+    const error = new PlanChangedMeanwhileError()
 
     expect([1, 2, 3].map((n) => shouldReportIntegrationErrorToSentry(error, n, 3))).toEqual([
       false,

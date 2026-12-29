@@ -282,6 +282,7 @@
   "overview_rhr_bpm": "Resting HR (bpm)",
   "overview_systolic": "Systolic",
   "overview_target": "Target",
+  "overview_median": "Median",
   "table_date": "Date",
   "table_recovery": "Recov",
   "table_readiness": "Readiness",

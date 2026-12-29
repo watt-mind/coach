@@ -25,6 +25,21 @@ export function hasLoggedIntake(day: IntakeDay & { waterMl?: number | null }): b
   return DAY_TOTALS.some((field) => (day[field] ?? 0) > 0)
 }
 
+const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
+
+type NutritionDay = Parameters<typeof hasLoggedIntake>[0] & {
+  [meal in (typeof MEALS)[number]]?: unknown
+} & { notes?: string | null }
+
+/** Whether the athlete entered anything for the day: food, drinks or notes. */
+export function hasNutritionData(day: NutritionDay): boolean {
+  return (
+    hasLoggedIntake(day) ||
+    MEALS.some((meal) => ((day[meal] as unknown[] | null | undefined)?.length ?? 0) > 0) ||
+    Boolean(day.notes)
+  )
+}
+
 /** `hasLoggedIntake` as a database filter. */
 export const LOGGED_INTAKE_WHERE = {
   OR: [

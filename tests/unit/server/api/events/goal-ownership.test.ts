@@ -18,6 +18,9 @@ const { db, goals } = vi.hoisted(() => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: { ...db, $transaction: (run: any) => run({ ...db, $queryRaw: async () => [] }) }
 }))

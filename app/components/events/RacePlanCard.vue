@@ -95,6 +95,52 @@
         <p v-if="hasClimb" class="mt-2 text-sm text-muted">{{ t('race_plan_climbs') }}</p>
       </section>
 
+      <section v-if="power || plan.powerNeedsDuration">
+        <h3 class="text-sm font-semibold text-highlighted">{{ t('race_plan_power') }}</h3>
+        <template v-if="power">
+          <p class="mt-1 text-2xl font-semibold text-highlighted tabular-nums">
+            {{
+              t('race_plan_power_range', {
+                from: formatNumber(power.watts.low),
+                to: formatNumber(power.watts.high)
+              })
+            }}
+          </p>
+          <p class="mt-2 text-sm text-muted">
+            {{
+              t(power.isLeg ? 'race_plan_power_leg' : 'race_plan_power_ride', {
+                time: formatClock(power.seconds)
+              })
+            }}
+            {{
+              t('race_plan_power_basis', {
+                percent: rangeText(power.percent),
+                ftp: formatNumber(power.ftp)
+              })
+            }}
+          </p>
+          <p v-if="power.climbWatts" class="mt-1 text-sm text-muted">
+            {{ t('race_plan_power_climbs', { watts: formatNumber(power.climbWatts) }) }}
+          </p>
+          <p v-if="power.shortLongestRideSec !== null" class="mt-1 text-sm text-muted">
+            {{ t('race_plan_power_long_ride', { time: formatClock(power.shortLongestRideSec) }) }}
+          </p>
+        </template>
+        <div v-else class="mt-1 space-y-3">
+          <p class="text-sm text-muted">{{ t('race_plan_power_needs_duration') }}</p>
+          <!-- The section about fueling has the same button. -->
+          <UButton
+            v-if="!plan.hasNutrition"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            @click="emit('edit')"
+          >
+            {{ t('race_plan_add_duration') }}
+          </UButton>
+        </div>
+      </section>
+
       <section v-if="plan.hasNutrition">
         <h3 class="text-sm font-semibold text-highlighted">{{ t('race_plan_fueling') }}</h3>
         <template v-if="fueling">
@@ -191,6 +237,7 @@
   const failed = ref(false)
 
   const prediction = computed(() => plan.value?.prediction)
+  const power = computed(() => plan.value?.power)
   const fueling = computed(() => plan.value?.fueling)
   const hasClimb = computed(() => (props.event.elevation ?? 0) > 0)
 

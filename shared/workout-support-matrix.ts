@@ -4,7 +4,7 @@
  */
 import { adaptiveSport } from './adaptive-sports'
 import { MULTISPORT } from './multisport'
-import { isWholeSession, raceSports } from './sport-family'
+import { isWholeSession, raceSports, sportFamily } from './sport-family'
 
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
 
@@ -282,9 +282,10 @@ export function namedWorkoutSport(type?: string | null): string | null {
  * named no sport, such as a plain "Workout", only gets one.
  */
 export function isMovedToOtherSport(from?: string | null, to?: string | null): boolean {
-  return (
-    namedWorkoutSport(from) !== null && normalizeWorkoutSport(from) !== normalizeWorkoutSport(to)
-  )
+  const sport = namedWorkoutSport(from)
+  if (!sport) return false
+  if (sport !== namedWorkoutSport(to)) return true
+  return sport === 'run' && (sportFamily(from) === 'Walk') !== (sportFamily(to) === 'Walk')
 }
 
 export function getSupportLevel(
@@ -502,6 +503,18 @@ export function validateCanonicalForDestination(
   visit(structure.steps, 'steps')
 
   return issues
+}
+
+/**
+ * Whether the power zones of a profile say something about a workout: those of cycling don't fit a
+ * run, which gets the general profile when the athlete has none for running.
+ */
+export function hasPowerZonesOfItsSport(
+  type: string | null | undefined,
+  profile: { isDefault?: boolean; types?: string[]; powerZones?: unknown } | null | undefined
+): boolean {
+  if (usesGeneralFtp(type)) return true
+  return hasOwnFtp(profile) && Array.isArray(profile?.powerZones) && profile.powerZones.length > 0
 }
 
 /** Whether the FTP of a profile is one of another sport: not the general one, nor shared with rides. */

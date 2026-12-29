@@ -300,9 +300,12 @@
 
     try {
       await $fetch<any, string & {}>(`/api/goals/${goalToDelete.value}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
       refreshGoals()
+      showDeleteModal.value = false
+      goalToDelete.value = null
       toast.add({
         title: t.value('page_toast_deleted'),
         color: 'success'
@@ -315,8 +318,6 @@
       })
     } finally {
       deleting.value = false
-      showDeleteModal.value = false
-      goalToDelete.value = null
     }
   }
 
@@ -1123,20 +1124,21 @@
           </div>
 
           <!-- Delete Confirmation Modal -->
-          <UModal
+          <UiSaveModal
             v-model:open="showDeleteModal"
+            :saving="deleting"
             :title="t('page_delete_title')"
             :description="t('page_delete_desc')"
             :ui="{ footer: 'justify-end' }"
           >
-            <template #footer="{ close }">
+            <template #footer>
               <UButton
                 :label="t('page_cancel')"
                 variant="outline"
                 color="neutral"
                 @click="
                   () => {
-                    void close()
+                    showDeleteModal = false
                   }
                 "
               />
@@ -1151,7 +1153,7 @@
                 "
               />
             </template>
-          </UModal>
+          </UiSaveModal>
         </div>
       </div>
     </template>

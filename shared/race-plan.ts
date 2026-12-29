@@ -1,4 +1,5 @@
-import { isWholeSession } from './sport-family'
+import { adaptiveSport } from './adaptive-sports'
+import { isWholeSession, raceFormat, sportFamily } from './sport-family'
 
 /** The fixed formulas behind the race plan of an event: finish time, pacing, fueling, race week. */
 
@@ -96,6 +97,22 @@ export interface RaceFueling {
   isShort: boolean
 }
 
+export interface RacePower {
+  /** Normalized power to hold. */
+  watts: { low: number; high: number }
+  /** The same as a share of the threshold power, in percent. */
+  percent: { low: number; high: number }
+  ftp: number
+  /** The riding time that this is for. */
+  seconds: number
+  /** The bike leg of a longer race, whose time is an estimate. */
+  isLeg: boolean
+  /** Where a climb should stay below, on a course with climbs. */
+  climbWatts: number | null
+  /** Set when no ride of the last weeks came near the riding time. */
+  shortLongestRideSec: number | null
+}
+
 export type RaceWeekStep = 'taper' | 'gear' | 'carbs' | 'logistics' | 'breakfast' | 'start'
 
 export interface RacePlan {
@@ -109,6 +126,10 @@ export interface RacePlan {
    */
   unlikelyDuration: { seconds: number; isFaster: boolean } | null
   sections: RaceSection[]
+  /** What to ride at, for athletes with a power meter. */
+  power: RacePower | null
+  /** The only thing missing for `power` is how long the race takes. */
+  powerNeedsDuration: boolean
   fueling: RaceFueling | null
   /** False when the athlete turned nutrition tracking off. */
   hasNutrition: boolean
@@ -120,9 +141,16 @@ export function raceSport({ type, subType }: Pick<RaceEvent, 'type' | 'subType'>
   if (/^social.ride$/i.test(subType || '')) return null
   const name = (type || '').toLowerCase()
   if (isWholeSession(name) || isWholeSession(subType)) return 'TRIATHLON'
-  if (name.includes('run')) return 'RUN'
-  if (/ride|bike|cycl/.test(name)) return 'RIDE'
+  const family = sportFamily(name)
+  if (family === 'Run') return 'RUN'
+  if (family === 'Ride') return 'RIDE'
   return null
+}
+
+/** Race fueling also applies to adaptive events without a cycling or running plan. */
+export function enduranceRaceSport(event: Pick<RaceEvent, 'type' | 'subType'>) {
+  if (/^social.ride$/i.test(event.subType || '')) return null
+  return adaptiveSport(event.type) ?? raceSport(event)
 }
 
 /** Meters. A distance that is a standard one but for rounding counts as the standard one. */
@@ -375,7 +403,99 @@ export function raceFueling(options: {
 }
 
 /** Races that are decided at the front from the first minute. */
-const FAST_START = /criterium|cyclocross|road race|xc/i
+const FAST_START = /\bcrit(erium)?\b|cyclo[- ]?cross|road ?race|\bxco?\b/i
+/** Races without a steady effort, and those where a motor helps. */
+const UNSTEADY_RIDE = /downhill|enduro|bmx|track/i
+const MOTOR_RIDE = /e-?(mountain-?)?bik|electric/i
+
+export const hasMotor = (type?: string | null) => MOTOR_RIDE.test(type ?? '')
+
+/**
+ * What a trained amateur holds, as normalized power by threshold power, for hours of riding. The
+ * usual guidelines for time trials, long road events and long-distance triathlon.
+ */
+const RIDE_INTENSITY = [
+  { hours: 0.33, low: 1, high: 1.06 },
+  { hours: 1, low: 0.94, high: 1 },
+  { hours: 2, low: 0.87, high: 0.93 },
+  { hours: 3, low: 0.81, high: 0.88 },
+  { hours: 4, low: 0.77, high: 0.84 },
+  { hours: 6, low: 0.7, high: 0.78 },
+  { hours: 8, low: 0.65, high: 0.73 },
+  { hours: 12, low: 0.58, high: 0.67 },
+  { hours: 24, low: 0.48, high: 0.57 }
+]
+/** What a triathlete keeps for the run, as a share of the threshold power. */
+const RUN_RESERVE = 0.07
+const BIKE_SHARE: Record<string, number> = { triathlon: 0.5, duathlon: 0.55, aquabike: 0.85 }
+/** From here on a hard climb costs more later than it gains. */
+const STEADY_CLIMBS_FROM_SEC = 1.25 * HOUR
+
+function rideIntensity(seconds: number) {
+  const hours = seconds / HOUR
+  const next = RIDE_INTENSITY.findIndex((point) => point.hours >= hours)
+  if (next === 0) return RIDE_INTENSITY[0]!
+  if (next < 0) return null
+  const from = RIDE_INTENSITY[next - 1]!
+  const to = RIDE_INTENSITY[next]!
+  const share = (hours - from.hours) / (to.hours - from.hours)
+  return {
+    low: from.low + (to.low - from.low) * share,
+    high: from.high + (to.high - from.high) * share
+  }
+}
+
+/** The part of a race that is ridden at a steady power; null for a race without one. */
+export function steadyBikeShare(
+  event: Pick<RaceEvent, 'type' | 'subType'> & { title?: string | null }
+): number | null {
+  // Synced events have no race type, but often a title that tells.
+  const kind = `${event.type ?? ''} ${event.subType || event.title || ''}`.replaceAll('_', ' ')
+  if (adaptiveSport(kind) || UNSTEADY_RIDE.test(kind) || hasMotor(kind)) return null
+  const sport = raceSport(event)
+  if (sport === 'RIDE') return FAST_START.test(kind) ? null : 1
+  // The race type tells a duathlon from a triathlon, both have the sport Triathlon.
+  const format = raceFormat(event.subType) ?? raceFormat(event.type)
+  return sport === 'TRIATHLON' ? (BIKE_SHARE[format ?? ''] ?? null) : null
+}
+
+/** Null for more hours than there is a guideline for. */
+export function racePower(options: {
+  raceSec: number
+  /** See `steadyBikeShare`. */
+  bikeShare: number
+  /** False for a race that ends on the bike. */
+  hasRunAfter: boolean
+  ftp: number
+  hasClimbs: boolean
+  longestRideSec: number
+}): RacePower | null {
+  const { bikeShare, ftp, longestRideSec } = options
+  const isLeg = bikeShare < 1
+  const seconds = isLeg ? roundTo(options.raceSec * bikeShare, 300) : options.raceSec
+  const intensity = rideIntensity(seconds)
+  if (!intensity) return null
+  const { low, high } = intensity
+  const reserve = options.hasRunAfter ? RUN_RESERVE : 0
+  const watts = { low: roundTo((low - reserve) * ftp, 5), high: roundTo((high - reserve) * ftp, 5) }
+  const isLongRideShort = seconds > 2 * HOUR && longestRideSec < seconds * 0.6
+
+  return {
+    watts,
+    percent: { low: Math.round((low - reserve) * 100), high: Math.round((high - reserve) * 100) },
+    ftp,
+    seconds,
+    isLeg,
+    climbWatts:
+      options.hasClimbs && seconds >= STEADY_CLIMBS_FROM_SEC
+        ? roundTo(Math.min(ftp, watts.high * 1.1), 5)
+        : null,
+    shortLongestRideSec: isLongRideShort ? longestRideSec : null
+  }
+}
+
+/** Before any race but one of priority C, which is part of the training. */
+export const TAPER_DAYS = 7
 
 export function raceWeek(options: {
   hasCarbLoading: boolean
@@ -385,8 +505,7 @@ export function raceWeek(options: {
 }) {
   const { hasNutrition } = options
   const steps: RacePlan['week'] = []
-  // A C race is part of the training.
-  if (options.priority !== 'C') steps.push({ step: 'taper', daysBefore: 7 })
+  if (options.priority !== 'C') steps.push({ step: 'taper', daysBefore: TAPER_DAYS })
   steps.push({ step: 'gear', daysBefore: 3 })
   if (hasNutrition && options.hasCarbLoading) {
     steps.push({ step: 'carbs', daysBefore: RACE_LOADING_DAYS })

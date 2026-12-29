@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { isPlannedNote } from '../../shared/planned-note'
 
 const NOT_TRAINING = ['Note', 'Rest']
 export const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
@@ -27,6 +28,15 @@ export const isAthleteRace = (
 ) =>
   raceIds.has(workout.externalId) ||
   (workout.managedBy === 'USER' && RACE_CATEGORIES.includes(workout.category ?? ''))
+
+/**
+ * Whether a planned workout is a session that the athlete made or took over. No generator replaces
+ * it, so a new schedule has to be planned around it while it is open.
+ */
+export const isOwnSession = (
+  workout: Parameters<typeof isAthleteRace>[0] & { type?: string | null },
+  raceIds: Set<string | null>
+) => workout.managedBy === 'USER' && !isPlannedNote(workout) && !isAthleteRace(workout, raceIds)
 
 /** `isAthleteRace` as filters: the races among an athlete's planned workouts, and the others. */
 export async function loadRaceFilters(client: Prisma.TransactionClient, userId: string) {
@@ -76,7 +86,10 @@ export const NOT_NOTE_WHERE = {
 /** Which sessions compliance counts: those of past days, and today's once they are done. */
 export function dueSessionWhere(today: Date) {
   return {
-    OR: [{ date: { lt: today } }, { date: today, completed: true }]
+    OR: [
+      { date: { lt: today }, completionStatus: { not: 'SKIPPED' } },
+      { date: today, completed: true }
+    ]
   } satisfies Prisma.PlannedWorkoutWhereInput
 }
 
@@ -85,15 +98,20 @@ export function dueSessionWhere(today: Date) {
  * sessions are reported apart: they are planned, but not due yet.
  */
 export function countDueSessions(
-  rows: Array<{ date: Date; completed: boolean | null; _count: { _all: number } }>,
+  rows: Array<{
+    date: Date
+    completed: boolean | null
+    completionStatus?: string
+    _count: { _all: number }
+  }>,
   today: Date,
   since: Date
 ) {
   let plannedCount = 0
   let completedCount = 0
   let openTodayCount = 0
-  for (const { date, completed, _count } of rows) {
-    if (date < since || date > today) continue
+  for (const { date, completed, completionStatus, _count } of rows) {
+    if (date < since || date > today || completionStatus === 'SKIPPED') continue
     if (!completed && date.getTime() === today.getTime()) {
       openTodayCount += _count._all
       continue
@@ -123,4 +141,10 @@ export const PLANNED_SESSION_WHERE = {
     { OR: [{ category: null }, { category: { notIn: [...RACE_CATEGORIES, ...NOT_TRAINING] } }] },
     { OR: [{ type: null }, { type: { notIn: NOT_TRAINING } }] }
   ]
+} satisfies Prisma.PlannedWorkoutWhereInput
+
+/** Marked as done without a visible activity. A reopened plan can have the one from its old date. */
+export const COMPLETED_WITHOUT_RECORDING = {
+  completed: true,
+  completedWorkouts: { none: { isDuplicate: false } }
 } satisfies Prisma.PlannedWorkoutWhereInput

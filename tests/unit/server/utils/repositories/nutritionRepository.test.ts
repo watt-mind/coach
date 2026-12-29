@@ -71,6 +71,19 @@ describe('nutritionRepository', () => {
       )
     })
 
+    it.each([
+      ['protein', 100, 100.5, true],
+      ['protein', 100, 100.00000001, false],
+      ['calories', 2000, 2000.4, false],
+      ['calories', 2000, 2001, true]
+    ])(
+      'knows what the column rounds: %s from %d to %d (CW-1521)',
+      async (field, from, to, isNew) => {
+        const data = await save({ [field]: to }, { [field]: from })
+        expect('aiAnalysisStatus' in data).toBe(isNew)
+      }
+    )
+
     it('is cleared by a merged upload too', async () => {
       vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
       await nutritionRepository.saveWithVersionCheck(
@@ -187,6 +200,15 @@ describe('nutritionRepository', () => {
           })
         })
       )
+    })
+
+    it('offers a day skipped as empty again, so that later notes count', async () => {
+      vi.mocked(prisma.nutrition.findMany).mockResolvedValue([])
+
+      await nutritionRepository.getPendingAnalysis(userId)
+
+      const where: any = vi.mocked(prisma.nutrition.findMany).mock.calls.at(-1)![0]!.where
+      expect(where.OR).toContainEqual({ aiAnalysisStatus: 'SKIPPED_EMPTY' })
     })
 
     it('scopes to an end date when provided', async () => {

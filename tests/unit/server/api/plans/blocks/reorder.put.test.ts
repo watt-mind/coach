@@ -51,6 +51,7 @@ vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
   clearDaysTakenOver: vi.fn(async () => 0)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => []),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn()
@@ -73,6 +74,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     vi.mocked(trainingPlanRepository.getById).mockResolvedValue({
       id: 'plan-attacker',
       userId: 'attacker-1',
+      status: 'ACTIVE',
       startDate: new Date('2026-01-05T00:00:00.000Z'),
       blocks: [
         {

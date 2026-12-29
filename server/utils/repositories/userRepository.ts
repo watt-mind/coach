@@ -2,7 +2,7 @@ import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
 import { namedWorkoutSport, usesGeneralFtp } from '../../../shared/workout-support-matrix'
-import { findSportProfile } from '../../../shared/sport-family'
+import { findSportProfile, thresholdProfile } from '../../../shared/sport-family'
 import { sportSettingsRepository } from './sportSettingsRepository'
 
 /** Devices can sync a few days late. */
@@ -132,7 +132,7 @@ export const userRepository = {
     const generalFtp = user?.ftp || null
     /** The profile with an FTP of its own. Null for a sport that has the general one. */
     const findOwnProfile = (type?: string | null) => {
-      const profile = findSportProfile<any>(settings, type)
+      const profile = thresholdProfile(findSportProfile<any>(settings, type), 'ftp')
       return !profile?.ftp || profile.isDefault || profile.ftp === generalFtp ? null : profile
     }
     const profile = findSportProfile<any>(settings, activityType)

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   body: vi.fn(),
   findFirst: vi.fn(),
+  findUnique: vi.fn(),
   update: vi.fn(async ({ data }: any) => data),
   create: vi.fn(async ({ data }: any) => data)
 }))
@@ -27,6 +28,7 @@ describe('POST /api/analytics/dashboards', () => {
     const client = {
       dashboard: {
         findFirst: mocks.findFirst,
+        findUnique: mocks.findUnique,
         update: mocks.update,
         create: mocks.create,
         count: vi.fn().mockResolvedValue(1)
@@ -47,6 +49,25 @@ describe('POST /api/analytics/dashboards', () => {
 
     expect(mocks.update).not.toHaveBeenCalled()
     expect(mocks.create.mock.calls[0]![0].data).toMatchObject({ name: 'Main Dashboard', order: 1 })
+  })
+
+  it('returns the original dashboard on a repeated creation without updating its layout', async () => {
+    mocks.body.mockResolvedValue({ creationId: id, name: 'Base', layout: [] })
+    mocks.findUnique.mockResolvedValueOnce(null)
+    const saved = await handler({})
+    expect(saved).toMatchObject({ id, ownerId: 'user-1' })
+    const changed = { ...saved, name: 'Renamed' }
+    mocks.findUnique.mockResolvedValueOnce(changed)
+    expect(await handler({})).toEqual(changed)
+    expect(mocks.create).toHaveBeenCalledTimes(1)
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('does not return another owner’s dashboard when creation IDs collide', async () => {
+    mocks.body.mockResolvedValue({ creationId: id, name: 'Base' })
+    mocks.findUnique.mockResolvedValueOnce({ id, ownerId: 'other' })
+    await expect(handler({})).rejects.toMatchObject({ statusCode: 409 })
+    expect(mocks.create).not.toHaveBeenCalled()
   })
 
   it('keeps the stored scope and date range when they are left out', async () => {
@@ -117,6 +138,15 @@ describe('POST /api/analytics/dashboards', () => {
       { id: 'w1' },
       { id: 'w2' }
     ])
+  })
+
+  it('keeps an edited pin once on retry and allows another instance of the same chart', async () => {
+    const edited = { id: 'pmc', instanceId: 'original', name: 'Edited' }
+    mocks.findFirst.mockResolvedValue({ id, layout: [edited] })
+    const another = { id: 'pmc', instanceId: 'second' }
+    mocks.body.mockResolvedValue({ id, addWidgets: [{ ...edited, name: 'Old' }, another] })
+    const saved = await handler({})
+    expect(saved.layout.slice(1)).toEqual([edited, another])
   })
 
   it('does not create a dashboard without a name', async () => {

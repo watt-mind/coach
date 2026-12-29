@@ -105,7 +105,7 @@ function buildWorkoutResponse(overrides: Record<string, any> = {}) {
 // stubbing replaces those components (and their slot content) entirely, so
 // we give them slot-preserving stubs while still shallow-stubbing everything
 // else (Nuxt UI primitives, nested workout view components, modals, ...).
-async function mountPage() {
+async function mountPage(renderForm = false) {
   const wrapper = await mountSuspended(PlannedWorkoutDetailPage, {
     shallow: true,
     global: {
@@ -118,6 +118,11 @@ async function mountPage() {
         // These two gate ALL of the page's #body content behind *named*
         // slots, which renderStubDefaultSlot does not cover, so they need
         // explicit slot-preserving templates.
+        ...(renderForm && {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UInput: { template: '<input />' },
+          UiSaveModal: false
+        }),
         UDashboardPanel: {
           template: '<div><slot name="header" /><slot name="body" /><slot /></div>'
         },
@@ -160,6 +165,86 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['openTimeModal', 'submitTime', 'showTimeModal', 'date'],
+    ['openTssModal', 'submitTss', 'showTssModal', 'number']
+  ] as const)(
+    'protects the submitted fields until %s can be retried',
+    async (open, submit, visible, type) => {
+      const wrapper = await mountPage(true)
+      const page = wrapper.vm as any
+      page[open]()
+      await nextTick()
+      const input = () => wrapper.get(`input[type="${type}"]`).element as HTMLInputElement
+      const locked = () => input().disabled || !!input().closest('fieldset:disabled, [inert]')
+      expect(locked()).toBe(false)
+      const request = Promise.withResolvers<never>()
+      fetchMock.mockReturnValueOnce(request.promise)
+      const saving = page[submit]()
+      await nextTick()
+      expect(locked()).toBe(true)
+      request.reject(new Error('offline'))
+      await saving
+      await nextTick()
+      expect(page[visible]).toBe(true)
+      expect(locked()).toBe(false)
+    }
+  )
+
+  it('locks the submitted message context until a failed request can be retried', async () => {
+    const wrapper = await mountPage(true)
+    const page = wrapper.vm as any
+    page.openMessageModal()
+    await nextTick()
+    const request = Promise.withResolvers<never>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    const sending = page.submitMessages()
+    await nextTick()
+    const locked = () => !!wrapper.get('u-textarea-stub').element.closest('[inert]')
+    expect(locked()).toBe(true)
+    request.reject(new Error('offline'))
+    await sending
+    await nextTick()
+    expect(locked()).toBe(false)
+  })
+
+  it('opens the messages dialog unlocked while an earlier job still writes them', async () => {
+    const wrapper = await mountPage(true)
+    const page = wrapper.vm as any
+    page.openMessageModal()
+    fetchMock.mockResolvedValueOnce({ success: true })
+    await page.submitMessages()
+    expect(page.showMessageModal).toBe(false)
+    expect(page.generatingMessages).toBe(true)
+    page.openMessageModal()
+    await nextTick()
+    expect(wrapper.get('u-textarea-stub').element.closest('[inert]')).toBeNull()
+  })
+
+  it('reuses the library creation id after a lost response', async () => {
+    const vm = (await mountPage()).vm as any
+    fetchMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+    await vm.saveToLibrary()
+    await vm.saveToLibrary()
+    const ids = fetchMock.mock.calls
+      .filter(([url]) => url === '/api/library/workouts/save')
+      .map(([, options]) => options.body.creationId)
+    expect(ids).toEqual([expect.any(String), ids[0]])
+  })
+
+  it('saves to the library once while the request runs', async () => {
+    const answered = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/library/workouts/save' ? {} : answered(url)
+    )
+    const vm = (await mountPage()).vm as any
+
+    await Promise.all([vm.saveToLibrary(), vm.saveToLibrary()])
+
+    const saves = fetchMock.mock.calls.filter(([url]) => url === '/api/library/workouts/save')
+    expect(saves).toHaveLength(1)
   })
 
   it('asks before unsaved step edits are left for another page or workout', async () => {
@@ -426,6 +511,26 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
     const mountState = async () => proxyRefs(((await mountPage()) as any).setupState) as any
 
+    it('locks the step editor while it saves, so that no later edit is lost', async () => {
+      let finish!: (value: unknown) => void
+      respond({
+        [url]: () => structured(4),
+        [`${url}/structure`]: () => new Promise((resolve) => (finish = resolve))
+      })
+      const wrapper = await mountPage()
+      const page = proxyRefs((wrapper as any).setupState) as any
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(false)
+
+      const saving = page.handleSaveStructure([{ name: 'Edited' }])
+      await nextTick()
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(true)
+
+      finish({ success: true })
+      await saving
+      await flushPromises()
+      expect(wrapper.find('[inert]:not([inert="false"])').exists()).toBe(false)
+    })
+
     it('opens the exercise editor, not the interval text, for strength (CW-1337)', async () => {
       const strength = structured(4)
       strength.workout.type = 'Gym'
@@ -653,6 +758,35 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
         expect.objectContaining({ description: expect.stringContaining('has changed since') })
       )
       expect(page.resolvingConflict).toBe(false)
+    })
+
+    it('shows steps completed while hidden even past the polling timeout', async () => {
+      isInFlight = true
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      try {
+        const { page } = await open()
+        page.adjusting = true
+        hidden.mockReturnValue(true)
+        document.dispatchEvent(new Event('visibilitychange'))
+        fetchMock.mockClear()
+        await vi.advanceTimersByTimeAsync(183_000)
+        expect(fetchMock.mock.calls.filter(([path]) => path === url)).toHaveLength(0)
+
+        isInFlight = false
+        workout.structuredWorkout = { steps: [{ name: 'New' }] }
+        hidden.mockReturnValue(false)
+        document.dispatchEvent(new Event('visibilitychange'))
+        await flushPromises()
+        expect(page.workout.structuredWorkout.steps[0].name).toBe('New')
+        expect(page.adjusting).toBe(false)
+        fetchMock.mockClear()
+        await vi.advanceTimersByTimeAsync(6000)
+        expect(fetchMock.mock.calls.filter(([path]) => path === url)).toHaveLength(0)
+      } finally {
+        hidden.mockRestore()
+        vi.useRealTimers()
+      }
     })
 
     it('waits for new steps although the old ones are there', async () => {

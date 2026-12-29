@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
 
   return items.map((item) => ({
     ...item,
+    ...(item.kind === 'journey_event' ? { supportsPartialEdit: true } : {}),
     startAt: item.startAt.toISOString(),
     endAt: item.endAt.toISOString()
   }))

@@ -6,10 +6,12 @@ import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { transferredPlanEdits } from '../../utils/workout-edits'
 import { discardResultsOfOldLoad } from '../../utils/workout-analysis-result'
+import { findOwnEntries, mergeRecord, releaseTakenPlan } from '../../utils/merge-record'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { findCorrectedLoad } from '../../utils/services/deduplicationService'
+import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { thresholdDetectionService } from '../../utils/services/thresholdDetectionService'
 
@@ -98,6 +100,11 @@ export default defineEventHandler(async (event) => {
       // Read before the links change below, so that no side of an earlier merge is lost
       const copies = await findDuplicateGroup(tx, userId, [primaryWorkoutId, secondaryWorkoutId])
 
+      for (const workout of workouts.filter((w) => w.isDuplicate)) {
+        const copyIds = copies.map((w) => w.id)
+        Object.assign(workout, await releaseTakenPlan(tx, userId, workout, copyIds))
+      }
+
       // If primary needs a planned workout link, take the one of a visible workout first: the plan
       // of a hidden copy may be open again
       const linked = copies.filter((w) => !w.isDuplicate && w.plannedWorkoutId)
@@ -148,6 +155,32 @@ export default defineEventHandler(async (event) => {
         others
       )
 
+      const ownEntries = findOwnEntries(
+        primaryWorkout,
+        others,
+        correctedLoad?.manuallyEditedFields ??
+          planEdits.manuallyEditedFields ??
+          primaryWorkout.manuallyEditedFields
+      )
+
+      const record = mergeRecord(
+        primaryWorkout,
+        {
+          ...(copiesPlan && { plannedWorkoutId: copiedPlanId, ...planEdits }),
+          ...correctedLoad
+        },
+        {
+          load: others.find(
+            (w) =>
+              !w.isDuplicate &&
+              w.tss === correctedLoad?.tss &&
+              w.manuallyEditedFields?.includes('tss')
+          ),
+          plan: copiesPlan ? donor : undefined,
+          entries: ownEntries.donors
+        }
+      )
+
       // Ensure primary is NOT a duplicate (in case it was previously)
       await tx.workout.update({
         where: { id: primaryWorkoutId },
@@ -155,10 +188,15 @@ export default defineEventHandler(async (event) => {
           isDuplicate: false,
           duplicateOf: null,
           autoLinkDisabledAt,
-          ...correctedLoad
+          ...correctedLoad,
+          ...ownEntries.data,
+          ...record
         }
       })
       await discardResultsOfOldLoad(primaryWorkout, correctedLoad, tx)
+      if (ownEntries.isAnalyzed) {
+        await workoutRepository.markAnalysisOutdated(primaryWorkoutId, undefined, tx)
+      }
       await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)
 
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that

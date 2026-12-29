@@ -86,6 +86,7 @@
                     label: t('detail_save_to_library'),
                     icon: 'i-ph-bookmark-simple-bold',
                     class: '2xl:hidden',
+                    disabled: savingToLibrary,
                     onSelect: () => saveToLibrary()
                   },
                   {
@@ -454,6 +455,16 @@
               :workout-id="workout.id"
               :recording-version="workout.streams?.updatedAt"
             />
+            <UButton
+              icon="i-ph-chart-bar-bold"
+              size="sm"
+              variant="outline"
+              color="neutral"
+              class="mt-4"
+              :to="`/workouts/${workout.id}/map?tab=peaks`"
+            >
+              {{ t('section_analysis_peaks') }}
+            </UButton>
           </UiFold>
 
           <UiFold
@@ -793,8 +804,9 @@
   />
 
   <!-- Delete Confirmation Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteModalOpen"
+    :saving="deleting"
     :title="t('modal_delete_title')"
     :description="t('modal_delete_desc')"
   >
@@ -827,7 +839,7 @@
         />
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isDuplicateUnlinkModalOpen"
@@ -870,6 +882,8 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
+  import { tagChanges } from '~/utils/tag-changes'
   import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
@@ -1146,7 +1160,11 @@
     return normalizedLocalTagDraft.value.some((tag, index) => tag !== localWorkoutTags.value[index])
   })
 
+  // The tags that the draft was filled from
+  let openedLocalTags: string[] = []
+
   const syncLocalTagDraft = () => {
+    openedLocalTags = [...localWorkoutTags.value]
     localTagDraft.value = [...localWorkoutTags.value]
   }
 
@@ -1992,14 +2010,13 @@
     try {
       const response = (await ($fetch as any)(`/api/workouts/${workout.value.id}`, {
         method: 'PATCH',
-        body: {
-          setLocalTags: submittedTags
-        }
+        body: tagChanges(openedLocalTags, submittedTags)
       })) as { success: boolean; workout: any }
 
       // The answer holds no streams or other relations: take over only what was saved
       workout.value.tags = response.workout.tags
       if (isSameTagList(normalizedLocalTagDraft.value, submittedTags)) syncLocalTagDraft()
+      else openedLocalTags = submittedTags
 
       toast.add({
         title: t.value('detail_tags_updated'),
@@ -2403,9 +2420,11 @@
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
+      isDeleteModalOpen.value = false
       toast.add({
         title: t.value('delete_success_title'),
         description: t.value('delete_success_desc'),
@@ -2424,7 +2443,6 @@
       })
     } finally {
       deleting.value = false
-      isDeleteModalOpen.value = false
     }
   }
 
@@ -2656,9 +2674,9 @@
         plan?.distanceMeters &&
         planned(`${distanceValue(plan.distanceMeters)} ${distanceUnit.value}`),
       load:
-        plan?.tss &&
-        getStressScoreUnit(workout.value) === 'TSS' &&
-        planned(formatNumber(Math.round(plan.tss)))
+        plan?.tss != null && getStressScoreUnit(workout.value) === 'TSS'
+          ? planned(formatNumber(Math.round(plan.tss)))
+          : undefined
     }
     const set = intervalSet.value
     const metric = executionMetric.value
@@ -2730,7 +2748,7 @@
       {
         key: isTrimp ? 'TRIMP' : 'TSS (Load)',
         label: isTrimp ? 'TRIMP' : t.value('detail_load_tss'),
-        help: tt.value('tss_load'),
+        help: tt.value(isTrimp ? 'trimp' : 'tss_load'),
         metric: load,
         value: formatNumber(load)
       }
@@ -2818,17 +2836,16 @@
     return Math.round(workout.ctl - workout.atl)
   }
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveToLibrary() {
-    if (!workout.value) return
+    if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {
-      await $fetch<any, string & {}>('/api/library/workouts/save', {
-        method: 'POST',
-        body: {
-          workoutId: workout.value.id,
-          title: workout.value.title
-        }
+      await saveLibraryCopy({
+        workoutId: workout.value.id,
+        title: workout.value.title
       })
 
       toast.add({

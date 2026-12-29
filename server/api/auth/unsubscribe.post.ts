@@ -8,8 +8,9 @@ const unsubscribeSchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
+  // The unsubscribe button of a mail app posts to the address in the header, with a body of its own
   const body = await readBody(event)
-  const result = unsubscribeSchema.safeParse(body)
+  const result = unsubscribeSchema.safeParse({ token: getQuery(event).token, ...body })
 
   if (!result.success) {
     throw createError({

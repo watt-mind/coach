@@ -657,7 +657,14 @@
     'analyze-workout',
     {
       refresh: () => Promise.all([fetchWorkouts(), refreshWorkoutTrends()]),
-      announce({ completed, failure }) {
+      announce({ completed, failure, skipped }) {
+        if (skipped) {
+          toast.add({
+            title: t.value('analyze_all_nothing_new'),
+            color: 'info',
+            icon: 'i-ph-info-bold'
+          })
+        }
         if (completed) {
           toast.add({
             title: t.value('index_analysis_complete'),
@@ -711,6 +718,9 @@
 
   // Filter options
   const workoutTypeOptions = useWorkoutTypeOptions()
+  const recordedSports = computed(
+    () => new Set(allWorkouts.value.map((w) => getCanonicalActivityType(w.type || '')))
+  )
   const activityTypeOptions = computed(() => [
     { label: t.value('index_all_sports'), value: undefined },
     { label: t.value('index_sport_run'), value: 'Run' },
@@ -721,8 +731,7 @@
       ({ value }) =>
         !['Ride', 'Run', 'Swim', 'Workout', 'Other'].includes(value) &&
         // The chosen one stays, also when no activity with the chosen tags has it
-        (value === filterType.value ||
-          allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value))
+        (value === filterType.value || recordedSports.value.has(value))
     ),
     { label: t.value('index_other'), value: 'Other' }
   ])
@@ -781,9 +790,13 @@
     loading.value = true
     const tags = joinTagQuery(selectedWorkoutTags.value)
     try {
-      // Page through the whole history so All Time totals are complete
-      const workouts = await fetchAllPages<any>((offset, limit) =>
-        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags, compact: true } })
+      // A 5,000-workout history fits in one compact response, with room to detect the end.
+      const workouts = await fetchAllPages<any>(
+        (offset, limit) =>
+          $fetch<any, string & {}>('/api/workouts', {
+            query: { limit, offset, tags, compact: true }
+          }),
+        6000
       )
       // A tag change while paging starts a newer fetch; drop this stale result
       if (fetchId !== latestFetch) return
@@ -806,19 +819,19 @@
 
   // Computed properties
   // The athlete's calendar day of a workout, as the list shows it
-  function workoutDayKey(workout: any) {
-    return formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd')
-  }
+  const workoutDays = computed(() =>
+    allWorkouts.value.map((workout) => formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd'))
+  )
 
   const summaryPeriodWindow = computed(() => {
     const today = localDay.value
     if (selectedPeriod.value !== ALL_TIME) return getPeriodWindow(today, selectedPeriod.value)
 
     // All time reaches back to the first activity, however old
-    const first = allWorkouts.value.reduce((oldest, workout) => {
-      const key = workoutDayKey(workout)
-      return key < oldest ? key : oldest
-    }, dayKey(today))
+    const first = workoutDays.value.reduce(
+      (oldest, key) => (key < oldest ? key : oldest),
+      dayKey(today)
+    )
     const firstDay = new Date(`${first}T00:00:00Z`)
     const days = Math.round((today.getTime() - firstDay.getTime()) / 86_400_000) + 1
     return getPeriodWindow(today, days)
@@ -827,8 +840,8 @@
   function workoutsBetween(start: Date, end: Date) {
     const from = dayKey(start)
     const to = dayKey(end)
-    return allWorkouts.value.filter((w) => {
-      const key = workoutDayKey(w)
+    return allWorkouts.value.filter((_, i) => {
+      const key = workoutDays.value[i]!
       return key >= from && key <= to
     })
   }
@@ -1355,8 +1368,8 @@
       indexByKey.set(key, i)
     }
 
-    allWorkouts.value.forEach((workout) => {
-      const key = workoutDayKey(workout)
+    allWorkouts.value.forEach((workout, i) => {
+      const key = workoutDays.value[i]!
       const index = indexByKey.get(key)
       if (index === undefined || values[index] === undefined) return
       values[index] += workloadScore(workout)
@@ -1389,8 +1402,8 @@
 
     const indexByWeek = new Map(buckets.map((bucket, index) => [bucket.key, index]))
 
-    allWorkouts.value.forEach((workout) => {
-      const day = new Date(`${workoutDayKey(workout)}T00:00:00Z`)
+    allWorkouts.value.forEach((workout, i) => {
+      const day = new Date(`${workoutDays.value[i]}T00:00:00Z`)
       const index = indexByWeek.get(dayKey(weekStartMonday(day)))
       if (index === undefined || !buckets[index]) return
 

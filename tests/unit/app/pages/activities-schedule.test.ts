@@ -77,6 +77,72 @@ describe('calendar page (CW-1410)', () => {
     }
   })
 
+  it('retries the same library copy after a lost reply', async () => {
+    const vm = await mountPage()
+    const ride = { id: 'w1', source: 'completed', title: 'Ride' }
+    respond = () => {
+      throw new Error('offline')
+    }
+    await vm.saveActivityToLibrary(ride)
+    respond = () => ({})
+    await vm.saveActivityToLibrary(ride)
+    await vm.saveActivityToLibrary(ride)
+    const [first, retry, fresh] = calls('POST').map(([, request]: any) => request.body.creationId)
+    expect(first).toBeTruthy()
+    expect(retry).toBe(first)
+    expect(fresh).not.toBe(first)
+  })
+
+  it.each(['link', 'merge', 'match'])('locks the calendar confirmation during %s', async (kind) => {
+    const wrapper = await mountSuspended(ActivitiesPage, {
+      shallow: true,
+      global: {
+        stubs: {
+          UiSaveModal: false,
+          UModal: {
+            props: ['open', 'dismissible', 'close'],
+            template:
+              '<div v-if="open" data-dialog :data-locked="dismissible === false && close === false"><slot name="body"/></div>'
+          }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    const request = Promise.withResolvers<never>()
+    respond = () => request.promise
+    const done = { id: 'done', source: 'completed', title: 'Ride' }
+    let sending
+    if (kind === 'link') {
+      vm.onLinkActivity({ planned: { id: 'plan' }, completed: done })
+      sending = vm.confirmLink()
+    } else if (kind === 'merge') {
+      vm.onMergeActivity({ source: done, target: { ...done, id: 'other' } })
+      sending = vm.confirmMerge()
+    } else {
+      vm.showMatcherModal = true
+      await flushPromises()
+      wrapper.getComponent({ name: 'WorkoutMatcher' }).vm.$emit('update:matching', true)
+    }
+    await flushPromises()
+    expect(wrapper.get('[data-dialog]').attributes('data-locked')).toBe('true')
+    if (kind !== 'match') {
+      request.reject(new Error('offline'))
+      await sending
+      await flushPromises()
+      expect(wrapper.get('[data-dialog]').attributes('data-locked')).toBe('false')
+    }
+  })
+
+  it('saves one library template for a double tap', async () => {
+    const vm = await mountPage()
+    const ride = { id: 'w1', source: 'completed', title: 'Ride' }
+    await Promise.all([vm.saveActivityToLibrary(ride), vm.saveActivityToLibrary(ride)])
+    expect(calls('POST')).toHaveLength(1)
+
+    await vm.saveActivityToLibrary(ride)
+    expect(calls('POST')).toHaveLength(2)
+  })
+
   it('shows each day of a long note with its own wellness and nutrition', async () => {
     const vm = await mountPage()
     const days = ['08', '09', '10'].map((day) =>
@@ -162,6 +228,18 @@ describe('calendar page (CW-1410)', () => {
     expect(addToast).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ color: 'warning', description: 'toast_schedule_pending_desc' })
     )
+  })
+
+  it('says which link a dragged plan expects to replace', async () => {
+    const vm = await mountPage()
+    for (const [completed, expected] of [
+      [{ id: 'w1' }, { expectUnlinked: true }],
+      [{ id: 'w1', plannedWorkoutId: 'old' }, { expectedPlannedWorkoutId: 'old' }]
+    ]) {
+      vm.onLinkActivity({ planned: { id: 'p1' }, completed })
+      await vm.confirmLink()
+      expect(calls('POST').at(-1)![1].body).toEqual({ plannedWorkoutId: 'p1', ...expected })
+    }
   })
 
   it('compares the week with the plans of linked sessions too (CW-1441)', async () => {

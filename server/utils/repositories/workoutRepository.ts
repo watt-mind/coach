@@ -89,9 +89,10 @@ export const workoutRepository = {
       limit?: number
       orderBy?: Prisma.WorkoutOrderByWithRelationInput
       include?: Prisma.WorkoutInclude
+      select?: Prisma.WorkoutSelect
     } = {}
   ) {
-    return prisma.workout.findMany({
+    const query = {
       where: {
         userId: { in: userIds },
         isDuplicate: false,
@@ -101,9 +102,11 @@ export const workoutRepository = {
         }
       },
       take: options.limit,
-      orderBy: options.orderBy || { date: 'desc' },
-      include: options.include
-    })
+      orderBy: options.orderBy || { date: 'desc' }
+    } satisfies Prisma.WorkoutFindManyArgs
+    return options.select
+      ? prisma.workout.findMany({ ...query, select: options.select })
+      : prisma.workout.findMany({ ...query, include: options.include })
   },
 
   /**
@@ -226,6 +229,8 @@ export const workoutRepository = {
           // Its run may have died; the caller leaves out the ones that are still working
           { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
+          // Only asked for by hand: an automatic run must not take these up again
+          { aiAnalysisStatus: 'QUOTA_EXCEEDED' },
           { aiAnalysisStatus: 'OUTDATED' }
         ]
       },

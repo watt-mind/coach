@@ -67,7 +67,7 @@
                 <p class="text-sm font-semibold text-default">
                   {{ t('glycogen_modal_depletion') }}
                 </p>
-                <p class="text-xs text-muted">{{ t('glycogen_modal_source_history') }}</p>
+                <p class="text-xs text-muted">{{ t(depletionSource) }}</p>
               </div>
               <p class="whitespace-nowrap text-sm font-semibold text-error">
                 -{{ totalDepletion }}%
@@ -92,6 +92,7 @@
                       })
                     }}
                   </p>
+                  <p v-if="event.projected" class="text-muted">{{ t('glycogen_modal_planned') }}</p>
                 </div>
                 <span class="font-semibold text-error">-{{ event.value }}%</span>
               </div>
@@ -149,6 +150,15 @@
     return props.breakdown.depletion.reduce((sum, e) => sum + e.value, 0)
   })
 
+  const depletionSource = computed(() => {
+    const events = props.breakdown.depletion
+    const projected = events.filter((event) => event.projected).length
+    if (!projected) return 'glycogen_modal_source_history'
+    return projected === events.length
+      ? 'glycogen_modal_source_plan'
+      : 'glycogen_modal_source_mixed'
+  })
+
   const tankColorClass = computed(() => {
     if (props.state === 1) return 'text-success'
     if (props.state === 2) return 'text-warning'
@@ -164,8 +174,11 @@
       })
     }
     if (props.state === 2) {
-      if (props.breakdown.depletion.length > 0) {
+      if (props.breakdown.depletion.some((event) => !event.projected)) {
         return t.value('glycogen_modal_tip_drained')
+      }
+      if (props.breakdown.depletion.length > 0) {
+        return t.value('glycogen_modal_tip_projected')
       }
       return t.value('glycogen_modal_tip_maintenance')
     }

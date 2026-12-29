@@ -3,8 +3,14 @@ import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { promotedPlan } from '../../../utils/duplicate-promotion'
+import { findOwnEntries, mergeRecord, releaseTakenPlan } from '../../../utils/merge-record'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
-import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import {
+  completeLinkedPlan,
+  resetPlanWithoutActivities
+} from '../../../utils/planned-workout-linking'
+import { discardPlanAdherence } from '../../../utils/outdated-adherence'
+import { workoutRepository } from '../../../utils/repositories/workoutRepository'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
@@ -103,27 +109,46 @@ export default defineEventHandler(async (event) => {
       }
 
       // 1. Update the new primary (the one being promoted)
+      const group = await findDuplicateGroup(tx, userId, [id, oldPrimaryId])
+      const groupIds = group.map((workout) => workout.id)
+      Object.assign(
+        workoutToPromote,
+        await releaseTakenPlan(tx, userId, workoutToPromote, groupIds)
+      )
       const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
+      const isPlanTaken = link.plannedWorkoutId !== workoutToPromote.plannedWorkoutId
+      const ownEntries = findOwnEntries(
+        workoutToPromote,
+        [oldPrimaryWorkout],
+        link.manuallyEditedFields ?? workoutToPromote.manuallyEditedFields
+      )
+      const record = mergeRecord(workoutToPromote, link, {
+        plan: isPlanTaken ? oldPrimaryWorkout : undefined,
+        entries: ownEntries.donors
+      })
 
       await tx.workout.update({
         where: { id },
         data: {
           isDuplicate: false,
           duplicateOf: null,
-          ...link
+          ...link,
+          ...ownEntries.data,
+          ...record
         }
       })
       await completeLinkedPlan(tx, link.plannedWorkoutId)
 
       // 2. Hide the whole group behind it: the old primary, its other copies and anything
       // they are linked to
-      const group = await findDuplicateGroup(tx, userId, [id, oldPrimaryId])
-      const clearedMarker = await hideBehind(
-        tx,
-        userId,
-        id,
-        group.map((workout) => workout.id)
-      )
+      const clearedMarker = await hideBehind(tx, userId, id, groupIds)
+      // What was worked out against its own plan says nothing about the one it took over
+      if (isPlanTaken && workoutToPromote.plannedWorkoutId) {
+        await resetPlanWithoutActivities(tx, workoutToPromote.plannedWorkoutId)
+        await discardPlanAdherence(id, tx)
+        await workoutRepository.markAnalysisOutdated(id, undefined, tx)
+      }
+      if (ownEntries.isAnalyzed) await workoutRepository.markAnalysisOutdated(id, undefined, tx)
       return {
         workoutToPromote,
         oldPrimaryWorkout,

@@ -91,6 +91,33 @@ describe('analysisTools', () => {
   })
 
   describe('analyze_training_load', () => {
+    const run = async (workouts: object[]) => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue(workouts as any)
+      return (await tools.analyze_training_load.execute!(
+        { start_date: '2026-01-05', end_date: '2026-01-11' },
+        { toolCallId: '1', messages: [], context: {} }
+      )) as any
+    }
+    const unmeasured = { date: new Date('2026-01-06'), tss: null, trimp: null }
+
+    it('reports unknown load instead of zero', async () => {
+      await expect(run([unmeasured, unmeasured])).resolves.toMatchObject({
+        total_tss: null,
+        avg_tss: null,
+        tss_workouts: 0,
+        workouts_without_load: 2
+      })
+    })
+
+    it('says how many workouts the average leaves out', async () => {
+      await expect(run([unmeasured, { ...unmeasured, tss: 60 }])).resolves.toMatchObject({
+        total_tss: 60,
+        avg_tss: 60,
+        tss_workouts: 1,
+        workouts_without_load: 1
+      })
+    })
+
     it('does not query workouts for a wholly future range', async () => {
       const result = await tools.analyze_training_load.execute!(
         { start_date: '2099-01-01', end_date: '2099-01-02' },

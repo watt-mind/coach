@@ -8,6 +8,7 @@ import { impossibleWellnessError } from './body-range-errors'
 import { requireAuth } from './auth-guard'
 import { athleteMetricsService } from './athleteMetricsService'
 import { recalculateStressAfterDate } from './calculate-workout-stress'
+import { parseWellnessDay } from './date'
 import { prisma } from './db'
 import {
   applyMeasurementCorrections,
@@ -138,17 +139,15 @@ export async function handleWellnessPatch(
   }
 
   if (body.date !== undefined) {
-    const parsedDate = new Date(body.date)
-    if (Number.isNaN(parsedDate.getTime())) {
+    const day = parseWellnessDay(body.date, user.timezone || 'UTC')
+    if (!day) {
       throw createError({
         statusCode: 400,
         message: 'Invalid date format'
       })
     }
 
-    incomingData.date = new Date(
-      Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
-    )
+    incomingData.date = day
   }
 
   // The form always sends both sleep durations. When one was edited, the other follows it.

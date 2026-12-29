@@ -75,6 +75,14 @@ describe('MetricDetailModal (CW-1344)', () => {
     expect((wrapper.vm as any).delta7d).toBeCloseTo(delta)
   })
 
+  it('compares Form in points, so that a rise from below zero is one', async () => {
+    vi.stubGlobal('$fetch', async () => historyOf(-10))
+    const wrapper = await mount({ metricKey: 'Form (TSB)', value: '-5', numericValue: -5 })
+    expect((wrapper.vm as any).delta7d).toBe(5)
+    expect(wrapper.text()).toContain('↑ 5')
+    expect(wrapper.text()).not.toContain('%')
+  })
+
   it('compares the speed of a ride in one unit', async () => {
     vi.stubGlobal('$fetch', async () => historyOf(10))
     const ride = { metricKey: 'Average Speed', value: '36.0', unit: 'km/h', activityType: 'Ride' }

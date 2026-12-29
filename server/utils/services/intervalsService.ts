@@ -3,6 +3,7 @@ import { UnrecoverableError } from 'bullmq'
 import type { Integration, Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { HIDDEN_RACE } from '../hidden-race'
+import { HIDDEN_WORKOUT } from '../hidden-workout'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
@@ -35,6 +36,8 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository, isUnpublishedEvent } from '../repositories/eventRepository'
 import { keepGoalDeadlines } from '../goal-deadlines'
+import { processQueuedRemovals } from '../planned-workout-service'
+import { clearNewRaceDays } from '../race-day-sessions'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -57,6 +60,7 @@ import {
   detectSurges
 } from '../pacing'
 import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
+import { hasReadings } from '../../../shared/zone-times'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import {
@@ -90,7 +94,10 @@ import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot
 } from '../../../shared/structured-workout-contract'
-import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
+import {
+  hasPowerZonesOfItsSport,
+  normalizeWorkoutSport
+} from '../../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 
 const THRESHOLDS_OF_ZONES = {
@@ -312,7 +319,8 @@ async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
           operation: 'DELETE',
           status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
         },
-        HIDDEN_RACE
+        HIDDEN_RACE,
+        HIDDEN_WORKOUT
       ]
     },
     select: { payload: true }
@@ -383,8 +391,8 @@ async function requeueUnpublishedRaces(userId: string) {
  * Sends the removals of what was deleted while the athlete was disconnected. What is on the calendar
  * again, because an older version imported it once more, stays.
  */
-async function requeueOfflineRemovals(userId: string) {
-  const removals = await prisma.syncQueue.findMany({
+async function requeueOfflineRemovals(userId: string, connectedAccount: string | null) {
+  const failed = await prisma.syncQueue.findMany({
     where: {
       userId,
       entityType: { in: ['planned_workout', 'racing_event'] },
@@ -394,6 +402,15 @@ async function requeueOfflineRemovals(userId: string) {
     },
     select: { id: true, entityType: true, payload: true }
   })
+  // Intervals.icu numbers accounts with and without an "i". Of older removals the account is unknown.
+  const plainId = (account: unknown) => String(account).replace(/^i/, '')
+  const isOfOtherAccount = ({ payload }: { payload: unknown }) => {
+    const { athleteId } = (payload ?? {}) as { athleteId?: string }
+    // Zero stands for the owner of the API key.
+    const connected = plainId(connectedAccount ?? 0)
+    return Boolean(athleteId) && connected !== '0' && plainId(athleteId) !== connected
+  }
+  const removals = failed.filter((removal) => !isOfOtherAccount(removal))
   if (removals.length === 0) return
 
   const eventIdOf = ({ payload }: { payload: unknown }) => String((payload as any)?.externalId)
@@ -1012,22 +1029,26 @@ async function importRace(
   versions: Map<string, number>
 ) {
   const seen = { updatedAt: versions.get(externalId) }
+  let queuedRemovals = 0
   const saved = await prisma.$transaction(async (tx) => {
     // Deleting a race waits for this import, or has finished before the check.
     await lockUser(tx, userId)
     if (await hasRaceChanged(userId, externalId, versions, tx)) return null
+    const where = { userId_source_externalId: { userId, source: 'intervals', externalId } }
+    const before = await tx.event.findUnique({ where })
     await keepGoalDeadlines(
       userId,
       { source: 'intervals', externalId },
       () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx, seen),
       tx
     )
-    return tx.event.findUnique({
-      where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
-      select: { updatedAt: true }
-    })
+    const race = await tx.event.findUnique({ where })
+    // The days are refreshed with the rest of the import.
+    if (race) ({ queuedRemovals } = await clearNewRaceDays(tx, userId, before, race))
+    return race
   }, USER_LOCK_TRANSACTION)
   if (saved) versions.set(externalId, saved.updatedAt.getTime())
+  await processQueuedRemovals(queuedRemovals)
 }
 
 /**
@@ -1492,7 +1513,9 @@ export const IntervalsService = {
     await yieldTaskHeartbeat()
 
     const powerZoneTimes: number[] | null =
-      wattsData && powerZones.length > 0
+      hasReadings(wattsData) &&
+      powerZones.length > 0 &&
+      hasPowerZonesOfItsSport(activityType, sportProfile)
         ? calculateZoneSeconds(timeData, wattsData, powerZones)
         : null
     await yieldTaskHeartbeat()
@@ -1895,11 +1918,14 @@ export const IntervalsService = {
       console.log(
         `[Intervals Sync] ⏭️ Skipping planned workout sync for user ${userId} (disabled in settings)`
       )
+      // Removals do not depend on the setting.
+      await requeueOfflineRemovals(userId, integration.externalUserId)
       return { plannedWorkouts: 0, events: 0, notes: 0 }
     }
 
     // Before fetching: what is fetched does not know of later edits, published or not.
     const raceVersions = await readRaceVersions(userId)
+    const requestedAt = new Date()
     let plannedWorkouts = await fetchIntervalsPlannedWorkouts(integration, startDate, endDate)
     console.log(
       `[Intervals Sync] Retrieved ${plannedWorkouts.length} planned items for ${startDate.toISOString().split('T')[0]} to ${endDate.toISOString().split('T')[0]}`
@@ -1949,7 +1975,7 @@ export const IntervalsService = {
       )
     }
 
-    // SMART SYNC RECONCILIATION
+    // A response cannot tell us whether items added or changed while waiting for it are gone.
     // Remove local items that no longer exist in Intervals (orphans)
     // This handles deletions/moves that missed webhooks
 
@@ -1959,6 +1985,7 @@ export const IntervalsService = {
     const localWorkouts = await prisma.plannedWorkout.findMany({
       where: {
         userId,
+        updatedAt: { lt: requestedAt },
         date: { gte: startDate, lte: endDate },
         OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
       },
@@ -1974,6 +2001,7 @@ export const IntervalsService = {
     const localNotes = await prisma.calendarNote.findMany({
       where: {
         userId,
+        updatedAt: { lt: requestedAt },
         startDate: { gte: startDate, lte: endDate },
         source: 'intervals'
       },
@@ -1984,6 +2012,7 @@ export const IntervalsService = {
     const localEvents = await prisma.event.findMany({
       where: {
         userId,
+        updatedAt: { lt: requestedAt },
         date: { gte: startDate, lte: endDate },
         source: 'intervals',
         OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
@@ -2166,7 +2195,7 @@ export const IntervalsService = {
     }
 
     await requeueUnpublishedRaces(userId)
-    await requeueOfflineRemovals(userId)
+    await requeueOfflineRemovals(userId, integration.externalUserId)
 
     return { plannedWorkouts: plannedUpserted, events: eventsUpserted, notes: notesUpserted }
   },
@@ -2176,18 +2205,19 @@ export const IntervalsService = {
    * If the deleted workout was a canonical workout, promote one of its duplicates.
    */
   async deleteActivity(userId: string, activityId: string) {
-    const workoutToDelete = await prisma.workout.findFirst({
-      where: { userId, source: 'intervals', externalId: activityId }
-    })
-
-    if (!workoutToDelete) return
-
     let recalculateFrom: Date | null = null
     let pbTypes: string[] = []
     let promotedId: string | undefined
     let clearedMarker: ClearedBackfillMarker | undefined
 
     await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workoutToDelete = await tx.workout.findFirst({
+        where: { userId, source: 'intervals', externalId: activityId }
+      })
+
+      if (!workoutToDelete) return
+
       recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete, (promoted) => {
         promotedId = promoted
       })

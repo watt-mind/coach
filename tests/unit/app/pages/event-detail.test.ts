@@ -54,3 +54,13 @@ it('names an archived goal as such', async () => {
   expect(w.html()).toContain('page_detail_status_archived')
   expect(w.html()).not.toContain('page_detail_status_active')
 })
+
+it('keeps the delete confirmation open when removing the race fails', async () => {
+  const request = vi.fn().mockResolvedValue({ id: 'race', title: 'Race', date: '2026-07-01' })
+  const vm = (await page(request)).vm as any
+  vm.confirmDeleteEvent()
+  request.mockRejectedValueOnce(new Error('offline'))
+  await vm.deleteEvent()
+  expect(vm.isDeleteModalOpen).toBe(true)
+  expect(vm.deleting).toBe(false)
+})

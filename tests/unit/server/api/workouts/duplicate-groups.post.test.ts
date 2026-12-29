@@ -45,6 +45,7 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.in) return value.in.includes(row[key])
+      if (value?.notIn) return !value.notIn.includes(row[key])
       if (value && 'not' in Object(value)) return (row[key] ?? null) !== value.not
       return row[key] === value
     })
@@ -105,7 +106,12 @@ const links = () => Object.fromEntries(db.workouts.map((w) => [w.id, w.duplicate
 describe('manual duplicate groups', () => {
   beforeEach(() => {
     db.workouts = [copy('a'), copy('b'), copy('c')]
-    db.plans = ['p', 'q'].map((id) => ({ id, completed: true, completionStatus: 'COMPLETED' }))
+    db.plans = ['p', 'q'].map((id) => ({
+      id,
+      userId: 'user-1',
+      completed: true,
+      completionStatus: 'COMPLETED'
+    }))
     db.records = [{ userId: 'user-1', workoutId: 'b' }]
   })
 
@@ -161,7 +167,11 @@ describe('manual duplicate groups', () => {
     ]
     await merge('a', 'b')
     expect(db.workouts[0].tss).toBe(expected)
-    if (expected === 0) expect(db.workouts[0]).toMatchObject(corrected)
+    if (expected !== 0) return
+    expect(db.workouts[0]).toMatchObject({
+      ...corrected,
+      manuallyEditedFields: [...corrected.manuallyEditedFields, 'chosenCopy']
+    })
   })
 
   it('keeps the choice of the plan that comes with a corrected load', async () => {
@@ -177,6 +187,7 @@ describe('manual duplicate groups', () => {
     await merge('a', 'b')
     expect(db.workouts[0]).toMatchObject({ tss: 0, plannedWorkoutId: 'p' })
     expect(db.workouts[0].manuallyEditedFields.sort()).toEqual([
+      'chosenCopy',
       'plannedWorkoutId',
       'trainingLoad',
       'tss'
@@ -279,7 +290,7 @@ describe('manual duplicate groups', () => {
     await promote('b')
     expect(db.workouts[1]).toMatchObject({
       plannedWorkoutId: 'p',
-      manuallyEditedFields: ['type', 'plannedWorkoutId']
+      manuallyEditedFields: ['type', 'plannedWorkoutId', 'chosenCopy']
     })
   })
 

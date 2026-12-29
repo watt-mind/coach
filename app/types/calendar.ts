@@ -79,8 +79,14 @@ export interface CalendarActivity {
     type?: string
     category?: string | null
     structuredWorkout?: any
+    completed?: boolean
+    completionStatus?: string | null
+    lastGenerationSettingsSnapshot?: any
+    createdFromSettingsSnapshot?: any
   } | null
   structuredWorkout?: any | null
+  lastGenerationSettingsSnapshot?: any
+  createdFromSettingsSnapshot?: any
 
   // Training Load
   ctl?: number | null // Chronic Training Load (Fitness)

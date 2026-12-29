@@ -168,7 +168,8 @@ export const analyzeLast3WorkoutsTask = task({
     logger.log('Starting Last 3 Workouts analysis', { userId, reportId })
 
     // Update report status to PROCESSING
-    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+    const attempt = await startReportAttempt(reportId, context)
+    if (!attempt) return SUPERSEDED_RUN_RESULT
 
     try {
       const timezone = await getUserTimezone(userId)
@@ -188,7 +189,7 @@ export const analyzeLast3WorkoutsTask = task({
         logger.warn('No cycling workouts found for analysis', { userId })
 
         await prisma.report.update({
-          where: { id: reportId },
+          where: attempt.where,
           data: { status: 'FAILED' }
         })
 
@@ -239,6 +240,7 @@ export const analyzeLast3WorkoutsTask = task({
         userId,
         operation: 'last_3_workouts_analysis',
         entityType: 'Report',
+        onUsageLogged: attempt.onUsageLogged,
         entityId: reportId
       })
       assertReportHasContent(structuredAnalysis, lastThreeWorkoutsAnalysisSchema)
@@ -259,7 +261,7 @@ export const analyzeLast3WorkoutsTask = task({
       await prisma.$transaction(async (tx) => {
         // Update the report
         await tx.report.update({
-          where: { id: reportId },
+          where: attempt.where,
           data: {
             status: 'COMPLETED',
             markdown: markdownAnalysis,
@@ -292,9 +294,9 @@ export const analyzeLast3WorkoutsTask = task({
         sectionsCount: structuredAnalysis.sections?.length || 0
       }
     } catch (error) {
+      if (!(await failReportAttempt(reportId, error, context, attempt)))
+        return SUPERSEDED_RUN_RESULT
       logger.error('Error generating Last 3 Workouts analysis', { error })
-
-      await failReportAttempt(reportId, error, context)
 
       throw error
     }
