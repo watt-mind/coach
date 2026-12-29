@@ -46,6 +46,7 @@ import { hasPlanEnded } from '../plans/ended-plan'
 import { outdatedTssTarget, scaleTssTargetToVolume } from '../plans/week-targets'
 import { sessionLoadWarning, weekTargetWarning } from '../plans/load-warning'
 import { recoveryTargets, saveWeekOff } from '../plans/change-week'
+import { isSameTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { completeWeekFocus } from '../plans/complete-week-focus'
 import { isRestWeek } from '../../../shared/rest-week'
 import type { AiSettings } from '../ai-user-settings'
@@ -1341,10 +1342,17 @@ export const planningTools = (
 
   get_current_plan: tool({
     description:
-      'Get the current plan: this week with its daily workouts and summary (`plan`), and the multi-week training plan with its blocks (`training_plan`). That plan is over if it has `ended_on`. If a plan that starts later has replaced it, that one is `next_training_plan`.',
-    inputSchema: z.object({}),
-    execute: async () => {
-      const today = getUserLocalDate(timezone)
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the multi-week training plan with its blocks (`training_plan`). That plan is over if it has `ended_on`. If a plan that starts later has replaced it, that one is `next_training_plan`. Pass a date to get the week of that day instead, with its `week_id`, dates and targets, also when it has no workouts yet.',
+    inputSchema: z.object({
+      date: z
+        .string()
+        .optional()
+        .describe('YYYY-MM-DD, any day of the week to read. Defaults to today.')
+    }),
+    execute: async ({ date }) => {
+      const asked = date ? parsePlanningDateInput('date', date, { date }) : null
+      if (asked && 'error' in asked) return asked.error
+      const today = asked?.date ?? getUserLocalDate(timezone)
       const current = await readCurrentPlan(userId, today)
       const { weeklyPlan, endedWeeklyPlan, planOfDay, trainingPlan, trainingWeek, week } = current
       const { nextPlan, startsOn, endedOn } = planOfDay
@@ -1362,7 +1370,8 @@ export const planningTools = (
           primary_focus: block.primaryFocus
         }))
       })
-      const notes = describePlanOfDay(planOfDay, timezone, today)
+      // The notes speak of today.
+      const notes = asked ? [] : describePlanOfDay(planOfDay, timezone, today)
       const training = trainingPlan
         ? {
             training_plan: describePlan(trainingPlan),
@@ -1384,6 +1393,8 @@ export const planningTools = (
             status: weeklyPlan?.status,
             target_tss: week.targetTss,
             target_minutes: week.targetMinutes,
+            focus: trainingWeek ? weekFocus(trainingWeek) || undefined : undefined,
+            is_recovery: trainingWeek?.isRecovery,
             total_tss: week.totalTss,
             total_minutes: week.totalMinutes,
             workout_count: week.workoutCount,
@@ -1406,7 +1417,7 @@ export const planningTools = (
       const last = await readLiveWeek(userId, endedWeeklyPlan)
       return {
         ...training,
-        message: `No weekly plan covers today. The last one ended on ${formatDateUTC(endedWeeklyPlan.weekEndDate)}.`,
+        message: `No weekly plan covers ${asked ? date : 'today'}. The last one ended on ${formatDateUTC(endedWeeklyPlan.weekEndDate)}.`,
         suggestion: 'Ask me to plan your week',
         last_plan: {
           id: endedWeeklyPlan.id,
@@ -1422,18 +1433,21 @@ export const planningTools = (
 
   update_training_week: tool({
     description:
-      'Update a training week target or focus. Use this when the user wants to change weekly TSS, volume, recovery status, or focus for an existing plan week. A volume of 0 takes the week off and removes its open generated workouts, but none that the athlete added or edited.',
+      'Update only the target or focus of a training week: weekly TSS, volume, recovery status, or focus of an existing plan week. The workouts on the calendar stay as they are, so this does not make a week lighter by itself: for that, generate the week again. A volume of 0 takes the week off and removes its open generated workouts, but none that the athlete added or edited.',
     inputSchema: trainingWeekUpdateSchema,
     needsApproval: async () => true,
-    execute: async ({
-      week_id,
-      workout_id,
-      tss_target,
-      volume_target_minutes,
-      focus_key,
-      focus_label,
-      is_recovery
-    }) => {
+    execute: async (
+      {
+        week_id,
+        workout_id,
+        tss_target,
+        volume_target_minutes,
+        focus_key,
+        focus_label,
+        is_recovery
+      },
+      options
+    ) => {
       const updateData: Record<string, unknown> = {}
 
       if (tss_target !== undefined) updateData.tssTarget = tss_target
@@ -1528,11 +1542,33 @@ export const planningTools = (
         })
       }
       const isWeekOff = volume_target_minutes !== undefined && isRestWeek(updateData)
-      const updatedWeek = isWeekOff
-        ? await saveWeekOff(userId, week, week.block.plan.id, (tx) =>
-            trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
-          )
-        : await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      const assertApproved = assertAsApproved(options)
+      let updatedWeek
+      try {
+        updatedWeek = isWeekOff
+          ? await saveWeekOff(userId, week, week.block.plan.id, async (tx) => {
+              // Extending an earlier block moves the week to other days, whose sessions must stay.
+              const current = await tx.trainingWeek.findUnique({
+                where: { id: targetWeekId! },
+                select: TRAINING_WEEK_IDENTITY
+              })
+              if (!isSameTrainingWeek(current, { ...week, id: targetWeekId! })) {
+                throw createError({
+                  statusCode: 409,
+                  message: 'The dates of this training week were changed in the meantime.'
+                })
+              }
+              assertApproved?.(current!)
+              return trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
+            })
+          : await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      } catch (error: any) {
+        if (error?.statusCode !== 409) throw error
+        return refuseWrite({
+          success: false,
+          error: `${error.message} Nothing was changed. Read the week again and ask the athlete.`
+        })
+      }
       const loadWarning = await weekTargetWarning(userId, timezone, updatedWeek, week)
 
       return {
@@ -1554,7 +1590,7 @@ export const planningTools = (
         ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         message: isWeekOff
           ? 'Training week updated successfully. It is off now, so its open generated workouts were removed.'
-          : 'Training week updated successfully.'
+          : 'The target of the training week was updated. The workouts on the calendar were not changed.'
       }
     }
   }),
@@ -2928,7 +2964,7 @@ export const planningTools = (
 
   modify_training_plan_structure: tool({
     description:
-      'Modify the structure of the active training plan (add, remove, or resize training blocks).',
+      'Modify the structure of the active training plan (add, remove, or resize training blocks). It cannot create a new plan.',
     inputSchema: z.object({
       plan_id: z.string().describe('`training_plan.id` from get_current_plan, not `plan.id`'),
       operations: z.array(

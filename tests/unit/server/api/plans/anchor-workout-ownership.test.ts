@@ -72,7 +72,11 @@ describe.each(routes)('anchor workout ownership: %s', (_name, call) => {
       id: 'b',
       plan: { id: 'plan-1', status: 'DRAFT', isTemplate: false }
     })
-    prisma.trainingWeek.findFirst.mockResolvedValue({ id: 'w' })
+    prisma.trainingWeek.findFirst.mockResolvedValue({
+      id: 'w',
+      startDate: new Date('2026-03-16'),
+      endDate: new Date('2026-03-22')
+    })
     dispatchTask.mockResolvedValue({ id: 'run-1' })
   })
 
@@ -172,7 +176,11 @@ it.each([
     id: 'b',
     plan: { id: 'plan-1', status, isTemplate: false }
   })
-  prisma.trainingWeek.findFirst.mockResolvedValue({ id: 'w' })
+  prisma.trainingWeek.findFirst.mockResolvedValue({
+    id: 'w',
+    startDate: new Date('2026-03-16'),
+    endDate: new Date('2026-03-22')
+  })
   dispatchTask.mockResolvedValue({ id: 'run-1' })
 
   await generateWeek({ body: { blockId: 'b', weekId: 'w' } })

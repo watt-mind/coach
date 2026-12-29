@@ -916,7 +916,8 @@ The athlete's configured units are **${distanceUnitLabel}** for distance/pace/el
     ? `## Training Plan Management (CRITICAL)
 
 You MUST use tools to make changes to the training plan:
-- **ADD workout** → call \`create_planned_workout\`
+- **GENERATE, redo or lighten a whole week** → call \`generate_training_week\`
+- **ADD one workout** → call \`create_planned_workout\`
 - **MODIFY workout** → call \`update_planned_workout\`
 - **RESCHEDULE workout (date/time move)** → call \`reschedule_planned_workout\`
 - **DELETE workout** → call \`delete_planned_workout\`
@@ -1034,9 +1035,9 @@ ${athleteContext}
 ${dateReference}
 
 **Date Logic**:
-When users say "next Monday", "this weekend", "tomorrow", refer to the reference above.
+When users say "next Monday", "tomorrow", refer to the reference above.
 ${nextSevenDays[1] ? `- "Tomorrow" = ${nextSevenDays[1].dayName}, ${nextSevenDays[1].dateStr}` : ''}
-- "This weekend" = Saturday & Sunday in the list above
+- "This week", "next week", "the next two weeks", "this weekend": call \`resolve_temporal_reference\` and use its \`start_date\` and \`end_date\`. Weeks run from Monday to Sunday
 - For writes, if the user gives a relative date instead of YYYY-MM-DD, call \`resolve_temporal_reference\` first and use its \`resolved_date\`.
 - Use the exact dates (YYYY-MM-DD format) when creating or modifying workouts
 

@@ -52,6 +52,26 @@
   )
 
   const { formatToolName } = useToolName()
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  /** What approving the generation of a week does to the calendar. */
+  const weekNote = computed(() => {
+    if (props.toolCall.toolName !== 'generate_training_week') return ''
+    const [start, end] = [props.toolCall.args?.start_date, props.toolCall.args?.end_date].map(
+      (value) => {
+        const day = new Date(String(value))
+        return Number.isNaN(day.getTime())
+          ? String(value ?? '')
+          : formatLocalizedDate(day, {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              timeZone: 'UTC'
+            })
+      }
+    )
+    return t.value('approval_week_note', { start, end })
+  })
 
   // Split around the tool name so it can stay bold in any word order
   const questionParts = computed(() =>
@@ -161,6 +181,8 @@
           {{ questionParts[0] }}<strong>{{ formatToolName(toolCall.toolName) }}</strong
           >{{ questionParts[1] }}
         </p>
+
+        <p v-if="weekNote" class="mb-3 text-xs text-default">{{ weekNote }}</p>
 
         <!-- Arguments Preview -->
         <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0" class="mb-3">

@@ -6,6 +6,7 @@ import { nutritionPlanService, windowOfSessions } from '../services/nutritionPla
 import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
 import { formatDateUTC, parseCalendarDate } from '../date'
+import { describeTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { formatErrorForLog } from '../errorFormatter'
 import {
   fluidsInFood,
@@ -114,14 +115,6 @@ const TARGET_READERS: Record<string, ReadTarget> = {
     const current = !args.workout_id && parseCalendarDate(String(args.current_date))
     if (!current) return undefined
     return (await findWorkoutsToReschedule(userId, current, args)).map(({ id }) => id).sort()
-  },
-
-  update_training_week: async (userId, { week_id, workout_id }) => {
-    if (week_id || !workout_id) return undefined
-    const workout: any = await plannedWorkoutRepository.getById(workout_id, userId, {
-      select: { trainingWeekId: true }
-    })
-    return workout?.trainingWeekId ?? null
   }
 }
 
@@ -129,6 +122,20 @@ const sessionsOfMeal = (args: any, sessionIds: SessionIds) =>
   windowWorkoutIds({
     plannedWorkoutIds: args.planned_workout_ids?.length ? args.planned_workout_ids : sessionIds
   })
+
+const readTrainingWeek: ReadTarget = async (userId, { week_id, workout_id }) => {
+  const workout: any =
+    !week_id &&
+    (await plannedWorkoutRepository.getById(workout_id, userId, {
+      select: { trainingWeekId: true }
+    }))
+  const id = week_id || workout?.trainingWeekId
+  if (!id) return null
+  return prisma.trainingWeek.findFirst({
+    where: { id, block: { plan: { userId } } },
+    select: TRAINING_WEEK_IDENTITY
+  })
+}
 
 const readPlannedWorkout: ReadTarget = (userId, { workout_id }) =>
   plannedWorkoutRepository.getById(workout_id, userId, {
@@ -179,6 +186,7 @@ const RECORD_READERS: Record<
     ])
     return { meals: plan?.meals ?? [], windows }
   },
+  update_training_week: readTrainingWeek,
   delete_planned_workout: readPlannedWorkout,
   delete_workout: readPlannedWorkout,
   skip_planned_workout: readPlannedWorkout,
@@ -248,6 +256,8 @@ const TARGETS_IN_RECORD: Record<
     return describeMeals(meal ? [meal] : [])
   },
 
+  update_training_week: (_args, week) => week && describeTrainingWeek(week),
+
   delete_planned_workout: describePlannedWorkout,
   delete_workout: describePlannedWorkout,
   skip_planned_workout: describePlannedWorkout,
@@ -299,6 +309,7 @@ const TARGETS_IN_RECORD: Record<
 
 /** The same targets as earlier versions stored them, for the approvals that still wait. */
 const EARLIER_TARGETS_IN_RECORD: typeof TARGETS_IN_RECORD = {
+  update_training_week: ({ week_id }, week) => (week_id ? undefined : (week?.id ?? null)),
   delete_planned_workout: describeEarlierWorkout,
   delete_workout: describeEarlierWorkout,
   skip_planned_workout: describeEarlierWorkout,

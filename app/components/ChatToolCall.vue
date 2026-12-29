@@ -105,6 +105,7 @@
       get_training_availability: 'i-ph-clock-bold',
       update_training_availability: 'i-ph-calendar-blank-bold',
       generate_training_plan: 'i-ph-sparkle-bold',
+      generate_training_week: 'i-ph-sparkle-bold',
       get_current_plan: 'i-ph-file-text-bold',
       get_workout_stream: 'i-ph-chart-bar-bold',
       create_chart: 'i-ph-chart-line-up-bold',

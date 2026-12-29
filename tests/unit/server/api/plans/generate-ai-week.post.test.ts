@@ -34,7 +34,8 @@ const generate = async (status: string, body: object) => {
   } as any)
   vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue({
     id: 'week-1',
-    startDate: new Date('2026-03-16')
+    startDate: new Date('2026-03-16'),
+    endDate: new Date('2026-03-22')
   } as any)
   const handler = (await import('../../../../../server/api/plans/generate-ai-week.post'))
     .default as any
@@ -56,6 +57,16 @@ describe('POST /api/plans/generate-ai-week', () => {
   ])('generates a week of a plan that is %s with %o', async (status, body, preview) => {
     await expect(generate(status, body)).resolves.toMatchObject({ jobId: 'job-1' })
     expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({ preview })
+  })
+
+  it('marks the job with its days, so that the chat sees it running', async () => {
+    await generate('ACTIVE', {})
+    expect(vi.mocked(dispatchTask).mock.calls[0]![2]!.tags).toEqual([
+      'user:user-1',
+      'days:2026-03-16..2026-03-22'
+    ])
+    await generate('DRAFT', {})
+    expect(vi.mocked(dispatchTask).mock.calls[1]![2]!.tags).toContain('week-preview')
   })
 
   it.each([

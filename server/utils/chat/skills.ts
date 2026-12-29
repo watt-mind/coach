@@ -192,11 +192,14 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
       'get_current_plan',
       'get_planned_workout_details',
       'get_planned_workout_structure',
+      'get_generation_status',
       'get_training_availability'
     ],
     instructionFragment: `## Planning Read Skill
 
 - Use planning read tools when the athlete asks about upcoming workouts, plan structure, or scheduled sessions.
+- For the plan week, targets or week ID of another day than today, call \`get_current_plan\` with its date.
+- When the athlete asks whether a generation is done, call \`get_generation_status\`. Do not infer it from an earlier answer.
 - Prefer the smallest read-only planning tool that answers the question.
 - If the user references a workout by title, date, or rough timeframe, identify the matching planned workout via planning read tools instead of guessing.
 - If a natural-language timeframe is not directly supported, either resolve it with tools or fall back to an explicit date-range lookup before asking the user to restate it.
@@ -209,7 +212,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   planning_write: {
     id: 'planning_write',
     description:
-      'Planning mutation workflows: create, move, swap, skip, adjust, publish, or delete planned workouts and training availability.',
+      'Planning mutation workflows: generate, redo or lighten a whole training week, answer requests for a new training plan, create, move, swap, skip, adjust, publish, or delete planned workouts and training availability.',
     toolNames: [
       'resolve_temporal_reference',
       'get_planned_workouts',
@@ -217,6 +220,8 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
       'get_current_plan',
       'get_planned_workout_details',
       'get_planned_workout_structure',
+      'generate_training_week',
+      'get_generation_status',
       'update_training_week',
       'set_planned_workout_structure',
       'patch_planned_workout_structure',
@@ -237,7 +242,14 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
     instructionFragment: `## Planning Write Skill
 
 - You must use planning tools for plan mutations. Do not describe the change without calling the tool.
-- For relative date phrases used in writes, call \`resolve_temporal_reference\` before mutating.
+- For relative date phrases used in writes, call \`resolve_temporal_reference\` before mutating. A phrase such as "next week" or "next two weeks" gives a start and an end date.
+- For a whole week of training ("plan my week", "generate next week") call \`generate_training_week\`, never a series of \`create_planned_workout\` calls. Use \`create_planned_workout\` only for sessions that the athlete names one by one.
+- For several weeks, call \`generate_training_week\` once for each week.
+- When the athlete wants a week lighter, harder, different or done again, call \`generate_training_week\` for it with their wish. \`update_training_week\` changes only the target of a plan week and leaves its workouts as they are.
+- Pass what applies to that week only, such as days they cannot train, tiredness, sports or hours, in \`instructions\`. Do not change the availability schedule for it.
+- \`generate_training_week\` only starts the generation. Say that the week is being generated and that the sessions will appear on the calendar, never that it is done or what it contains. \`get_generation_status\` tells whether it has finished.
+- You cannot create a new training plan. When the athlete asks for one, for example for a race, say so honestly: a new plan is set up on the Training plan page (\`/plan\`). Offer to generate a single week meanwhile. Do not build a plan out of single workouts.
+- For the week ID, dates and targets of a plan week, call \`get_current_plan\` with any day of that week.
 - If the user refers to a workout by title, date, sport, or rough timeframe rather than by ID, first use planning read/search tools to identify the exact target record. Do not ask for an ID that you can discover yourself.
 - For delete or update requests, perform discovery with planning tools first, then call the mutation tool once the target is clear.
 - If multiple plausible target workouts are found, ask a concise clarification question that names the candidates.
@@ -259,6 +271,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Do not claim a workout was created, updated, moved, published, or deleted unless the planning tool actually ran successfully.`,
     contextFlags: ['planning', 'date_context', 'time'],
     approvalToolNames: [
+      'generate_training_week',
       'update_training_availability',
       'set_planned_workout_structure',
       'patch_planned_workout_structure',
@@ -964,7 +977,7 @@ Rules:
 - Multiple skills are allowed when one skill provides the main workflow and another provides required helper context or supporting tools.
 - Use "support" for tickets, issues, bugs, or support workflows.
 - Use "planning_read" for upcoming/planned workout questions.
-- Use "planning_write" for creating, moving, adjusting, publishing, or deleting planned workouts or availability.
+- Use "planning_write" for generating or changing a whole training week, for requests for a new training plan, and for creating, moving, adjusting, publishing, or deleting planned workouts or availability.
 - Use "workout_read" for completed or recent workout analysis.
 - Use "workout_update" for edits to a completed workout record.
 - Use "profile" for athlete profile, sport settings, zones, units, or preference changes.

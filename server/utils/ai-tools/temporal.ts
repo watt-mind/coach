@@ -5,19 +5,21 @@ import {
   resolveRelativeDateReference,
   buildInvalidCalendarDateResult,
   formatDateUTC,
-  getUserLocalDate
+  getUserLocalDate,
+  parseCalendarDate
 } from '../date'
+import { resolveWeekReference } from './week-range'
 
 export const temporalTools = (_userId: string, timezone: string, messageSentAt?: Date) => ({
   resolve_temporal_reference: tool({
     description:
-      'Resolve relative date phrases and simple date arithmetic into a mathematically valid calendar date. Use this before any date-sensitive write when the user said things like "yesterday", "last night", "day before yesterday", "next Monday", or when you need to add/subtract days from a known YYYY-MM-DD date.',
+      'Resolve relative date phrases and simple date arithmetic into a mathematically valid calendar date. A week or weekend gives `start_date` and `end_date` instead of `resolved_date`. Use this before any date-sensitive write when the user said things like "yesterday", "last night", "day before yesterday", "next Monday", or when you need to add/subtract days from a known YYYY-MM-DD date.',
     inputSchema: z.object({
       reference: z
         .string()
         .optional()
         .describe(
-          'Relative phrase like "yesterday", "last night", "day before yesterday", or "next Monday".'
+          'Relative phrase like "yesterday", "last night", "day before yesterday", "next Monday", "this week", "next two weeks" or "this weekend". Always in English: translate it first.'
         ),
       base_date: z
         .string()
@@ -43,6 +45,25 @@ export const temporalTools = (_userId: string, timezone: string, messageSentAt?:
       }
 
       if (reference) {
+        const base = parseCalendarDate(base_date?.trim() || sentOn())
+        const range = base && resolveWeekReference(reference, formatDateUTC(base))
+        if (range) {
+          const shift = (day: string) => {
+            const shifted = adjustCalendarDate(day, offset_days ?? 0)
+            return shifted.success ? shifted.resolvedDateString : day
+          }
+          return {
+            success: true,
+            reference,
+            ...(offset_days !== undefined && { offset_days }),
+            base_date: formatDateUTC(base),
+            start_date: shift(range.start),
+            end_date: shift(range.end),
+            timezone,
+            explanation: `Resolved "${reference}" relative to ${formatDateUTC(base)}. Weeks run from Monday to Sunday.`
+          }
+        }
+
         const resolved = resolveRelativeDateReference(
           reference,
           timezone,
