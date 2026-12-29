@@ -156,11 +156,16 @@ export default defineEventHandler(async (event) => {
 
   const xAllowsNonPositive = allowsNonPositive(analysis.xField)
 
-  // Find bounds — for grade, include zero and negative values
-  const validXValues = xAllowsNonPositive
-    ? xRaw.filter((v) => Number.isFinite(v))
-    : xRaw.filter((v) => v > 0)
-  const validYValues = yValues.filter((v) => v > 0)
+  const validXValues: number[] = []
+  const validYValues: number[] = []
+  for (let i = 0; i < Math.min(xRaw.length, yValues.length); i++) {
+    const x = xRaw[i]!
+    const y = yValues[i]!
+    if (!Number.isFinite(x) || !Number.isFinite(y) || y <= 0 || (!xAllowsNonPositive && x <= 0))
+      continue
+    validXValues.push(x)
+    validYValues.push(y)
+  }
 
   const xBounds = valueRange(validXValues)
   const yBounds = valueRange(validYValues)
@@ -188,13 +193,9 @@ export default defineEventHandler(async (event) => {
   // Populate matrix — key by bin INDEX (not label string) to avoid label-collision bugs
   const matrixMap = new Map<string, number>()
 
-  for (let i = 0; i < xRaw.length; i++) {
-    const x = xRaw[i]!
-    const y = yValues[i]!
-
-    // Always require positive power (y); for grade allow zero/negative x
-    if (y <= 0) continue
-    if (!xAllowsNonPositive && x <= 0) continue
+  for (let i = 0; i < validXValues.length; i++) {
+    const x = validXValues[i]!
+    const y = validYValues[i]!
 
     const xBin = Math.min(analysis.xBins - 1, Math.max(0, Math.floor((x - xMin) / xStep)))
     const yBin = Math.min(analysis.yBins - 1, Math.max(0, Math.floor((y - yMin) / yStep)))
