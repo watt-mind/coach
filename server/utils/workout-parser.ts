@@ -170,6 +170,11 @@ const CUE_BEFORE_CLAUSE = new RegExp(
 )
 /** From 85% or zone 3 on, a target is that of the work: "4x 8m with 2m easy recovery at 95%". */
 const HARD_TARGET = /(?<![\d.,])(?:8[5-9]|9\d|1\d\d)(?:[.,]\d+)?\s*%|\bz(?:one\s*)?[3-9]/i
+/** The words at the start of a text that say how a recovery is done: "easy jog". */
+const LEADING_CUES = new RegExp(
+  String.raw`^[\s,;]*(?:(?:${REST_CUE}|(?:off|${REST_WORD})(?![\p{L}\d]))[\s,;]*)+`,
+  'iu'
+)
 /** "1h 30m recovery" is one time with a name, not an hour and a rest. */
 const SPLIT_TIME = /(?:\d\s*h\s+\d+\s*m|\d\s*m\s+[0-5]?\d\s*s)$/i
 const SENDOFF = new RegExp(
@@ -186,17 +191,35 @@ function clockSeconds(text: string) {
   )
 }
 
+/** A target with its label: "at 95% FTP". */
+const LABELLED_TARGET = new RegExp(
+  String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
+  'giu'
+)
+
+const TARGET_AT_END = new RegExp(String.raw`\s+${LABELLED_TARGET.source}$`, 'iu')
+
 /** The words of a text that are no target with its label, nor a stroke or equipment. */
-const withoutTargets = (text: string) =>
-  text
-    .replace(
-      new RegExp(
-        String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
-        'giu'
-      ),
-      ''
-    )
-    .replace(SWIM_FIELD, '')
+const withoutTargets = (text: string) => text.replace(LABELLED_TARGET, '').replace(SWIM_FIELD, '')
+
+/**
+ * Divides the text behind a rest that has the hard target of the work in it, in any order: the
+ * cues of the recovery stay with the rest, and the target goes to the work with all other words.
+ */
+function splitHardTarget(text: string) {
+  const targets: string[] = []
+  const left = text.replace(LABELLED_TARGET, (target) => {
+    if (!HARD_TARGET.test(target) && !/rpm$/i.test(target)) return target
+    targets.push(target)
+    return ' '
+  })
+  const cues = left.match(LEADING_CUES)?.[0] ?? ''
+  // An easier target behind the cue is the one of the recovery.
+  const easier = left.slice(cues.length).match(LABELLED_TARGET)?.[0] ?? ''
+  const own = cues && `${cues}${easier}`
+  const words = own ? left.slice(cues.length).replace(easier, ' ') : left
+  return { own, other: [...targets, words].join(' ') }
+}
 
 const hasWords = (text: string) => /[^\s,;.)]/.test(text)
 
@@ -291,9 +314,33 @@ const UNREAD_REST = new RegExp(
 export const namesRest = (name: string) =>
   name.search(UNREAD_REST) >= 0 || name.search(REST_PART) >= 0
 
+/**
+ * Whether the length of the rest cannot be told from that of the work, because the hard target
+ * stands in front of the second one: "8m recovery 95% 2m", "8m 2m 95% easy recovery".
+ */
+function isMixedWithRest(text: string, { steps, work, rest }: StepLine) {
+  const [step, pause] = steps
+  if (!rest) {
+    const plain = text.replace(SET_PREFIX, '')
+    return (
+      new RegExp(String.raw`\b${REST_WORD}`, 'i').test(plain) &&
+      (hasUnclearLength(plain) || /\dm\s+\d+\s*m(?!\w)/i.test(plain.replace(/(\d)\s+m\b/gi, '$1m')))
+    )
+  }
+  const isRestFirst = /^\s*\|/.test(work)
+  if (!isRestFirst || !step || !pause) return false
+  const lengthAt = work.replace(TARGET, (target) => ' '.repeat(target.length)).search(LENGTH)
+  return (
+    work.search(HARD_TARGET) < lengthAt &&
+    ((pause.durationSeconds ?? 0) > (step.durationSeconds ?? Infinity) ||
+      (pause.distance ?? 0) > (step.distance ?? Infinity))
+  )
+}
+
 /** Whether a line has more in it than the length of its work, a rest and a send-off. */
 function isUnclearLine(text: string, { steps, work, rest }: StepLine, isSwim: boolean) {
   const [step, pause] = steps
+  if (HARD_TARGET.test(text) && isMixedWithRest(text, { steps, work, rest })) return true
   if (SET_PREFIX.test(text)) {
     if (step!.durationSeconds && step!.distance) return true
     if (hasUnclearLength(work)) return true
@@ -750,15 +797,15 @@ export const WorkoutParser = {
           own = own.slice(0, cueEnd)
         }
       }
-      const cue = cueText(own)
-      const targets = own.replace(SWIM_FIELD, '').match(TARGET) || []
-      const ownsTarget = targets.some((target) => !/rpm$/i.test(target))
+      const targetsOf = (text: string) => text.replace(SWIM_FIELD, '').match(TARGET) || []
+      // "8m easy 95% recovery 2m": the cue is the recovery's, also in front of a hard target.
+      const hardEnd = HARD_TARGET.test(before) ? (before.match(TARGET_AT_END)?.[0] ?? '') : ''
       const leading =
         /^\s*(?!and|with|w\b)[\w]/i.test(match[0]) && /recover/i.test(match[0])
-          ? before.match(CUE_BEFORE_CLAUSE)
+          ? before.slice(0, before.length - hardEnd.length).match(CUE_BEFORE_CLAUSE)
           : null
-      if (leading && targets.length) {
-        const withoutCue = before.slice(0, leading.index)
+      if (leading && (hardEnd || HARD_TARGET.test(before) || targetsOf(own).length)) {
+        const withoutCue = before.slice(0, leading.index) + hardEnd
         if (hasLength(read(withoutCue))) {
           before = withoutCue
           first = read(before)
@@ -766,11 +813,21 @@ export const WorkoutParser = {
           cues.push(leading[0].trim())
         }
       }
+      let keepsCue = false
+      if (!isInBrackets && !hasTargets(first) && HARD_TARGET.test(own)) {
+        const split = before ? splitHardTarget(own) : { own: '', other: own }
+        own = split.own
+        keepsCue = Boolean(own)
+        other = `${split.other} ${other}`
+      }
+      const cue = cueText(own)
+      const targets = targetsOf(own)
+      const ownsTarget = targets.some((target) => !/rpm$/i.test(target))
       const isOwn =
         isInBrackets ||
+        keepsCue ||
         RECOVERY_CUE.test(cue) ||
         (targets.length > 0 &&
-          (hasTargets(first) || !targets.some((target) => HARD_TARGET.test(target))) &&
           (cues.some((words) => MOVING_CUE_IN_CLAUSE.test(words)) ||
             MOVING_CUE.test(cueText(withoutTargets(own))))) ||
         (ownsTarget && first.type !== 'Rest' && read(`1m ${cue}`).type === 'Rest') ||

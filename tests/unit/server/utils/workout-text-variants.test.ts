@@ -43,6 +43,9 @@ const placed = (line: string, expected: string): Array<[string, string]> => [
   [`2x\n  3x\n    - ${line}`, `2(3(${expected}))`]
 ]
 
+const placedIn = (type: string, line: string) =>
+  placed(line, '').map(([text]) => [type, text] as const)
+
 const everywhere: Array<[string, string, string]> = [
   // The send-off of a swim, in front of its target and behind it
   ['Swim', '100m on 2:00 1:40/100m', '100m 1 @120'],
@@ -121,6 +124,63 @@ const recoveries = (
   })
 )
 
+const ordersOf = (parts: string[]): string[][] =>
+  parts.length < 2
+    ? [parts]
+    : parts.flatMap((part, index) =>
+        ordersOf(parts.filter((_, other) => other !== index)).map((rest) => [part, ...rest])
+      )
+
+/**
+ * A target that no recovery has belongs to the work, in every order of the words. It has to stand
+ * next to the length of the work or behind both; anywhere else the line is refused.
+ */
+const hardTargets = (
+  [
+    ['Ride', '8m', '2m', 'easy', '95%', '480s 0.95 | R 120s "easy"'],
+    ['Ride', '8m hard', '2m', 'spin', '95%', '480s 0.95 "hard" | R 120s "Recovery spin"'],
+    ['Ride', '8m', '2m', 'easy', '95% LTHR', '480s 0.95 | R 120s "easy"'],
+    ['Run', '400m', '200m', 'jog', '95% HR', '400m 0.95 | R 200m "jog"'],
+    ['Run', '400m', '200m', 'easy', '105% Pace', '400m 1.05 | R 200m "easy"'],
+    ['Run', '400m', '200m', 'jog', 'Z4 Pace', '400m 4 | R 200m "jog"']
+  ] as const
+).flatMap(([type, work, length, cue, target, expected]) =>
+  ordersOf([cue, 'recovery', length, target]).map((words) => ({
+    type: type as string,
+    line: `${work} ${words.join(' ')}`,
+    expected: expected as string,
+    isRead:
+      words.indexOf(target) > Math.max(words.indexOf(length), words.indexOf('recovery')) ||
+      words.indexOf(target) < Math.min(words.indexOf(length), words.indexOf('recovery'))
+  }))
+)
+
+it.each(
+  hardTargets.filter(({ isRead }) => !isRead).flatMap(({ type, line }) => placedIn(type, line))
+)('refuses a hard target between the words of the recovery, %s %j', (type, text) => {
+  expect(WorkoutParser.findUnreadIntervalLines(text, { workoutType: type })).toHaveLength(1)
+})
+
+// A share of the threshold pace cannot be written without the athlete's settings.
+it.each(
+  hardTargets
+    .filter(({ isRead, line }) => isRead && line.includes('Pace'))
+    .flatMap(({ type, line, expected }) =>
+      placed(line, expected).map(([text, steps]) => [type, text, steps] as const)
+    )
+)('gives a hard pace to the work, %s %j', (type, text, expected) => {
+  expect(short(parse(type, text))).toBe(expected)
+  expect(WorkoutParser.findUnreadIntervalLines(text, { workoutType: type })).toEqual([])
+})
+
+it('still reads a rest in front of its work, and a recovery ride with a target', () => {
+  const unread = (text: string) =>
+    WorkoutParser.findUnreadIntervalLines(text, { workoutType: 'Ride' })
+  expect(unread('- 4x 90s rest 110% 4m')).toEqual([])
+  expect(unread('- 4x 2m rest easy 30s 150%')).toEqual([])
+  expect(unread('- 1h 30m recovery 95%')).toEqual([])
+})
+
 /** With the target in front of the length, the line is refused rather than guessed at. */
 it.each(['jog at 6:00/km 200m', 'at 6:00/km jog 200m', 'at 6:00/km 200m jog'])(
   'refuses a recovery written as %j',
@@ -178,7 +238,13 @@ it.each(['Main set rest easy 1:00', 'Main set 0:45 easy recovery'])(
 
 describe('the text of planned steps', () => {
   const cases = [
-    ...[...everywhere, ...recoveries].flatMap(([type, line, expected]) =>
+    ...[
+      ...everywhere,
+      ...recoveries,
+      ...hardTargets
+        .filter(({ isRead, line }) => isRead && !line.includes('Pace'))
+        .map(({ type, line, expected }) => [type, line, expected] as const)
+    ].flatMap(([type, line, expected]) =>
       placed(line, expected).map(([text, steps]) => [type, text, steps] as const)
     ),
     ...lines
