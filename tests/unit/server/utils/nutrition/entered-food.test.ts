@@ -123,7 +123,7 @@ describe('nutrients corrected on imported food', () => {
             }
           ] as any,
           recipe_portions: []
-        },
+        } as any,
         'athlete',
         '2026-03-12'
       )

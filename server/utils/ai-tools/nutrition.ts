@@ -1175,7 +1175,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateUtc)
           fuelingPlan = {
             ...fuelingPlan,
-            windows: nutritionPlanService.markSavedMeals(fuelingPlan.windows, mealPlan?.meals ?? [])
+            windows: nutritionPlanService.markSavedMeals(live.windows, mealPlan?.meals ?? [])
           }
         }
       }
