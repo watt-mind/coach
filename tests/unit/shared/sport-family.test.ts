@@ -352,3 +352,18 @@ describe('spellings of a sport in database filters (CW-1596)', () => {
     }
   })
 })
+
+it.each([
+  ['Walk', 'Nordic Walking'],
+  ['Hike', 'Hiking'],
+  ['WeightTraining', 'Gym'],
+  ['Wheelchair', 'WheelchairPushRun'],
+  ['Handcycle', 'HandCycling']
+])('includes imported %s sessions in the Performance selector and charts', (sport, recorded) => {
+  expect(selectableSports([recorded])).toContain(sport)
+  expect(performanceSportTypes(sport)).toContain(recorded)
+  expect(sportTypeFilter(sport)).toEqual({
+    type: { in: expect.arrayContaining([sport, recorded]) }
+  })
+  expect(performanceSportTypes(sport)).not.toContain('Run')
+})
