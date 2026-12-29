@@ -1,3 +1,4 @@
+import { useNow } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
@@ -223,7 +224,10 @@ export const useUserStore = defineStore('user', () => {
     }
   })
 
-  const isTrialActive = computed(() => Boolean(user.value && isUserTrialActive(user.value)))
+  const trialClock = useNow({ interval: 60_000 })
+  const isTrialActive = computed(() =>
+    Boolean(user.value && isUserTrialActive({ ...user.value, now: trialClock.value }))
+  )
 
   /** Whether access really ends with the trial: a partner grant can last longer. */
   const losesAccessAfterTrial = computed(
@@ -238,7 +242,7 @@ export const useUserStore = defineStore('user', () => {
   const trialDaysRemaining = computed(() => {
     if (!user.value?.trialEndsAt || !isTrialActive.value) return 0
     const end = new Date(user.value.trialEndsAt).getTime()
-    const now = new Date().getTime()
+    const now = trialClock.value.getTime()
     return Math.max(0, Math.ceil((end - now) / (1000 * 60 * 60 * 24)))
   })
 

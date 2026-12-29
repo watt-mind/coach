@@ -560,6 +560,9 @@ describe('metabolicService smoke coverage', () => {
       ['short', { durationSec: 30 * 60 }],
       ['in the afternoon', { startTime: '15:00' }],
       ['already completed', { completed: true }],
+      ['marked done by status', { completionStatus: 'COMPLETED' }],
+      ['recorded early', { completedWorkouts: [{ id: 'ride' }] }],
+      ['now a rest day', { type: 'Rest' }],
       ['skipped', { completionStatus: 'SKIPPED' }]
     ])('does not alert for a session that is %s', async (_, overrides) => {
       planned(overrides)
@@ -630,6 +633,7 @@ describe('metabolicService smoke coverage', () => {
     it.each([
       ['skipped', { ...hardMorningWorkout, completionStatus: 'SKIPPED' }],
       ['moved to the evening', { ...hardMorningWorkout, startTime: '18:00' }],
+      ['recorded', { ...hardMorningWorkout, completedWorkouts: [{ id: 'ride' }] }],
       ['moved to another day or deleted', null]
     ])('does not alert for a session that was %s meanwhile', async (_, now) => {
       planned()

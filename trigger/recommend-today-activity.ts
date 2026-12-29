@@ -414,17 +414,14 @@ export async function runRecommendTodayActivity(
       payloadDate: payloadDateObj.toISOString()
     })
 
-    // 3. Update Recommendation Date if needed
-    // If the payload date (likely server UTC) differs from user's local date, sync them.
-    if (recommendationId && effectiveDate.getTime() !== payloadDateObj.getTime()) {
-      logger.log('Date mismatch detected. Updating recommendation date to match user local date.', {
-        oldDate: payloadDateObj,
-        newDate: effectiveDate
-      })
-      await prisma.activityRecommendation.update({
-        where: { id: recommendationId },
-        data: { date: effectiveDate }
-      })
+    // Manual feedback belongs to the local day of the processing placeholder.
+    if (
+      source === 'MANUAL' &&
+      recommendationId &&
+      effectiveDate.getTime() !== payloadDateObj.getTime()
+    ) {
+      await activityRecommendationRepository.failUnfinished(recommendationId, userId)
+      return { success: true, skipped: true, reason: 'DAY_OVER' }
     }
 
     // Use effectiveDate for all subsequent queries
