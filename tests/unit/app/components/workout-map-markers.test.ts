@@ -36,6 +36,15 @@ it('draws the route and lap across regular GPS fixes but stops at a tunnel and a
   map.unmount()
 })
 
+it('draws one route across a single lost fix of a dense track', async () => {
+  const coordinates = Array.from({ length: 9 }, (_, i) => (i === 4 ? null : [47, 19 + i / 1000]))
+  const map = await mountSuspended(WorkoutMap, { props: { coordinates } })
+  expect(
+    map.findAll('[data-route]').map((line) => JSON.parse(line.attributes('data-route')!))
+  ).toEqual([coordinates.filter(Boolean)])
+  map.unmount()
+})
+
 it('marks the first and last GPS fix while preserving the original highlight index', async () => {
   const map = await mountSuspended(WorkoutMap, {
     props: { coordinates: [null, [47, 19], null, [48, 20], [49, 21], null], highlightIndex: 3 }

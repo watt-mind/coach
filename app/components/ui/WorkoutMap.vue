@@ -459,7 +459,8 @@
     latLngs.value.forEach((point, index) => {
       if (point) indices.push(index)
     })
-    const spacing = gpsSampleSpacing(indices)
+    // A single lost fix is no gap in the route, as in the GPX export.
+    const spacing = Math.max(2, gpsSampleSpacing(indices))
     const time = props.streams?.time
     const times = Array.isArray(time) ? indices.map((i) => time[i]) : []
     const pauseAfter = estimatePauseGapSeconds(times)
