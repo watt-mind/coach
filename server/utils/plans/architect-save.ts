@@ -104,6 +104,16 @@ export function removesStoredItems(plan: any, blocks: StableBlock[]) {
   return ids(plan.blocks).some((id) => !sent.has(id))
 }
 
+/** Whether the request leaves out a workout that this version of the plan has. */
+export function leavesOutWorkouts(plan: any, blocks: StableBlock[]) {
+  const ids = (blocks: any[]): string[] =>
+    blocks.flatMap((block) =>
+      block.weeks.flatMap((week: any) => week.workouts.map((workout: any) => workout.id))
+    )
+  const sent = new Set(ids(blocks))
+  return ids(plan.blocks).some((id) => !sent.has(id))
+}
+
 /**
  * The blocks of a request for a plan on the calendar, together with the stored workouts it leaves
  * out of weeks that stay. Only what the athlete removed (`removedIds`) goes: another workout can be
