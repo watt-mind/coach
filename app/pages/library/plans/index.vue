@@ -641,8 +641,7 @@
   )
 
   const planItems = computed(() => {
-    const list =
-      lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : (plans.value ?? [])
+    const list = lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : []
     if (Array.isArray(list)) return list
     return [...(list.coach || []), ...(list.athlete || [])]
   })

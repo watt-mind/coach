@@ -491,3 +491,31 @@ it('removes dropped plans from the selection only after a successful move', asyn
   await pending
   expect(vm.selectedPlanIds).toEqual(['c'])
 })
+
+it.each([
+  [PlansPage, 'plans', 'planItems'],
+  [WorkoutsPage, 'loadedTemplates', 'templateItems']
+] as const)(
+  'hides the previous library while loading another source (%#)',
+  async (page, data, items) => {
+    const wrapper = await mountSuspended(page as any, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    await flushPromises()
+    vm[data] = [{ id: 'athlete-item' }]
+    await flushPromises()
+    expect(vm[items]).toEqual([{ id: 'athlete-item' }])
+
+    const next = Promise.withResolvers<never[]>()
+    listRequest.mockReturnValueOnce(next.promise)
+    try {
+      vm.librarySource = 'coach'
+      await vi.waitFor(() => expect(vm.loading).toBe(true))
+      expect(vm[items]).toEqual([])
+    } finally {
+      next.resolve([])
+      await flushPromises()
+      wrapper.unmount()
+    }
+  }
+)
