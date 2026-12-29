@@ -56,7 +56,7 @@
   import { computed } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { activityDetailValue } from '~/utils/activity-detail'
-  import { getGarminCredit } from '#shared/garmin'
+  import { getWorkoutCredit } from '~/utils/workout-source'
 
   const props = defineProps<{
     item: any
@@ -66,6 +66,7 @@
   defineEmits(['click'])
 
   const { t } = useTranslate('dashboard')
+  const { t: workoutT } = useTranslate('workout')
 
   // The API writes these two titles in English.
   const title = computed(() => {
@@ -81,18 +82,11 @@
 
   const sourceLabel = computed(() => {
     if (props.item.type !== 'workout') return ''
-    const garmin = getGarminCredit(props.item)
-    if (props.item.source === 'garmin') return garmin
-    return [providerLabel.value, garmin].filter(Boolean).join(' · ')
-  })
-
-  const providerLabel = computed(() => {
-    if (props.item.sourceName) return props.item.sourceName
-    if (!props.item.source) return ''
-
-    const source = String(props.item.source)
-    if (source === 'intervals') return 'Intervals.icu'
-    return source.charAt(0).toUpperCase() + source.slice(1)
+    const { source, sourceName, deviceName } = props.item
+    return getWorkoutCredit(
+      { source, deviceName, sourceName: sourceName === source ? undefined : sourceName },
+      workoutT.value
+    )
   })
 
   // Heart rate, power, calories and time say what they are by their unit.
