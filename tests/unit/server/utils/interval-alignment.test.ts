@@ -527,6 +527,53 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     })
   })
 
+  describe('a plan that ends with its last interval (CW-1589)', () => {
+    const steps = [step(900, 50), repeat(5, step(180, 116), step(180, 50)), step(600, 100)]
+    const intervals = times(5, [180, 348], [180, 150])
+
+    it.each([
+      [600, 5, 145],
+      [600, 5, 200],
+      [600, 60, 200],
+      [480, 15, 145],
+      [480, 60, 145]
+    ])('finds %i seconds of it before %i minutes at %i W', (seconds, minutes, watts) => {
+      const workout = ride([[900, 150], ...intervals, [seconds, 294], [minutes * 60, watts]])
+      const { watts: found, adherence } = analyze(workout, steps)
+      expect(largestError(found, workout)).toBeLessThanOrEqual(4)
+      expect(adherence.workIntervalHitRate).toBe(100)
+      expect(adherence.structureMatched).toBe(true)
+    })
+
+    it('keeps the last interval of a set with longer rests than planned', () => {
+      const hard = step(120, 110)
+      const plan = [step(900, 50), repeat(4, hard, step(120, 50)), hard]
+      const workout = ride([[900, 150], ...times(4, [120, 330], [300, 150]), [120, 330]])
+      expect(analyze(workout, plan).adherence).toMatchObject({
+        workIntervalHitRate: 100,
+        executionClassification: 'as_prescribed'
+      })
+    })
+
+    it.each([
+      ['steady', [[4800, 225]]],
+      ['hilly', times(5, [600, 270], [420, 175])],
+      ['fading', [260, 250, 240, 220, 200, 185, 170].map((watts) => [700, watts])]
+    ] as Array<[string, Array<[number, number]>]>)(
+      'leaves a %s ride whole that went on for longer',
+      (_name, main) => {
+        const workout = ride([[600, 120], ...main])
+        const { intervals: found } = buildDetectedIntervalCandidate(
+          workout,
+          { structuredWorkout: { steps: [step(600, 50, { type: 'Warmup' }), step(3000, 76)] } },
+          REFS
+        )
+        expect(found.map(({ type }) => type)).toEqual(['WARMUP', 'WORK'])
+        expect(found[1]!.duration).toBeGreaterThan(4700)
+      }
+    )
+  })
+
   it('keeps soft recoveries out of the intervals', () => {
     for (const watts of [20, 60, 90]) {
       const workout = ride([[900, 150], ...times(4, [600, 300], [300, watts]), [900, 150]])
