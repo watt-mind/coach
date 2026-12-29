@@ -220,3 +220,26 @@ it('shows the athlete’s local calendar day in the completed workout preview', 
   expect(wrapper.text()).toContain('Late ride')
   expect(wrapper.text()).toContain('Mar 8, 2026')
 })
+
+it('identifies athletes without names and namesakes in the scheduling and copy menus', async () => {
+  const page = await mountCalendar()
+  page.athletes = ['Alex', 'Alex', null, 'Bea'].map((name, i) => ({
+    athleteId: String(i),
+    athlete: { id: String(i), name, email: `athlete${i}@example.test` }
+  }))
+  page.primaryAthleteId = '0'
+  page.isSplitView = true
+  page.secondaryAthleteId = '2'
+  const labels = (options: { label: string }[]) => options.map(({ label }) => label)
+  expect(labels(page.athletePickerOptions)).toEqual([
+    'Alex (athlete0@example.test)',
+    'Alex (athlete1@example.test)',
+    'athlete2@example.test',
+    'Bea'
+  ])
+  expect(labels(page.comparisonAthletePickerOptions)).toEqual(
+    labels(page.athletePickerOptions).slice(1)
+  )
+  expect(page.workoutDrawerScheduleTargets[0].label).toContain('athlete0@example.test')
+  expect(page.workoutDrawerScheduleTargets[7].label).toContain('athlete2@example.test')
+})

@@ -715,6 +715,7 @@
 
 <script setup lang="ts">
   import { getEffectiveTss, getStressScoreUnit } from '~~/shared/training-load'
+  import { athleteLabels } from '~/utils/athlete-labels'
   import { useTranslate } from '@tolgee/vue'
   import { CalendarDate, getLocalTimeZone } from '@internationalized/date'
   import { useMediaQuery } from '@vueuse/core'
@@ -863,21 +864,24 @@
       `${rel.athlete.name || ''} ${rel.athlete.email || ''}`.toLowerCase().includes(query)
     )
   })
+  const labels = computed(() =>
+    athleteLabels(
+      athletes.value.map((rel) => rel.athlete),
+      t.value('team_role_athlete')
+    )
+  )
   const athletePickerOptions = computed(() =>
-    athletes.value.map((rel) => ({
-      label: rel.athlete.name,
-      value: rel.athleteId,
-      avatar: rel.athlete.image ? { src: rel.athlete.image, alt: rel.athlete.name } : undefined
-    }))
+    athletes.value.map((rel) => {
+      const label = labels.value.get(rel.athleteId)!
+      return {
+        label,
+        value: rel.athleteId,
+        avatar: rel.athlete.image ? { src: rel.athlete.image, alt: label } : undefined
+      }
+    })
   )
   const comparisonAthletePickerOptions = computed(() =>
-    athletes.value
-      .filter((rel) => rel.athleteId !== primaryAthleteId.value)
-      .map((rel) => ({
-        label: rel.athlete.name,
-        value: rel.athleteId,
-        avatar: rel.athlete.image ? { src: rel.athlete.image, alt: rel.athlete.name } : undefined
-      }))
+    athletePickerOptions.value.filter((option) => option.value !== primaryAthleteId.value)
   )
   const selectedPlannedWorkoutEndpointBase = computed(() =>
     selectedPlannedWorkoutAthleteId.value
@@ -1044,15 +1048,12 @@
   function addWorkoutToComparison(athleteId: string, activity: any) {
     if (!activity?.id) return
 
-    const athlete =
-      athletes.value.find((relationship) => relationship.athleteId === athleteId)?.athlete || null
-
     const changed = comparisonStore.toggleWorkout({
       id: activity.id,
       title: activity.title || t.value('preview_workout_fallback'),
       type: activity.type || null,
       date: activity.date || null,
-      athleteName: athlete?.name || athlete?.email || t.value('team_role_athlete')
+      athleteName: labels.value.get(athleteId) || t.value('team_role_athlete')
     })
     if (!changed) return
 
@@ -1477,7 +1478,7 @@
         const nextDate = addDays(start, index)
         targets.push({
           athleteId: entry.athlete.id,
-          label: `${entry.athlete.name} • ${formatDay(nextDate, { weekday: 'short' })}`,
+          label: `${labels.value.get(entry.athlete.id)} • ${formatDay(nextDate, { weekday: 'short' })}`,
           date: formatDateUTC(nextDate, 'yyyy-MM-dd')
         })
       }

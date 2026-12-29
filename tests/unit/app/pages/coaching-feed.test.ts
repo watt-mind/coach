@@ -68,3 +68,42 @@ it('opens a feed recording on its local Sunday even weeks later', async () => {
   expect(page.showWorkoutPreviewModal).toBe(true)
   calendar.unmount()
 })
+
+it('identifies an unnamed athlete in both the compliance grid and activity feed', async () => {
+  const athlete = { id: 'a', name: null, email: 'rider@example.test' }
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async () => ({
+      weekDays: [],
+      athletes: [{ id: 'a', name: null, fullData: athlete }],
+      feed: [
+        {
+          type: 'workout',
+          id: 'w',
+          date: '2026-03-08T11:00Z',
+          athlete: { id: 'a', name: null },
+          link: '/coaching/calendar?athlete=a'
+        }
+      ]
+    }))
+  )
+  const page = await mountSuspended(Overview, {
+    shallow: true,
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+        CoachingActivityFeed: {
+          props: ['feed'],
+          template: '<span>{{ feed[0].athlete.name }}</span>'
+        },
+        CoachingWeeklyCompliance: {
+          props: ['athletes'],
+          template: '<span>{{ athletes[0].name }}</span>'
+        }
+      }
+    }
+  })
+  await flushPromises()
+  expect(page.text().split(athlete.email)).toHaveLength(3)
+  page.unmount()
+})

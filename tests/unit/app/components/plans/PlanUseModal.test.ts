@@ -150,6 +150,23 @@ describe('PlanUseModal athlete picker availability', () => {
     wrapper.unmount()
   })
 
+  it('distinguishes athletes with the same name before applying a plan', async () => {
+    isCoachingModeState.value = false
+    fetchMock.mockResolvedValue(
+      ['a', 'b'].map((id) => ({
+        athleteId: id,
+        athlete: { id, name: 'Alex', email: id + '@example.test' }
+      }))
+    )
+    const wrapper = await mountModal()
+    await flushPromises()
+    expect((wrapper.vm as any).athleteTargetOptions.slice(1)).toEqual([
+      { label: 'Alex (a@example.test)', value: 'a' },
+      { label: 'Alex (b@example.test)', value: 'b' }
+    ])
+    wrapper.unmount()
+  })
+
   it('takes a new id once the plan of the old one has ended', async () => {
     isCoachingModeState.value = true
     const wrapper = await mountModal()
