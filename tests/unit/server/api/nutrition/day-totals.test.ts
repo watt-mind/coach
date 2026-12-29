@@ -5,6 +5,7 @@ import { deletedEntries, withDeletions } from '../../../../../server/utils/nutri
 import {
   assumedMealWater,
   recalculateNutritionTotals,
+  dayTotals,
   recalculateTotalsAfterItemChange,
   withStatedAmounts
 } from '../../../../../server/utils/nutrition/totals'
@@ -752,6 +753,33 @@ describe('an app and the athlete change the same food (CW-1612)', () => {
     expect(day.waterMl).toBe(1820)
   })
 
+  it.each<[string, { first: Step[]; then: Step[]; total: number }]>([
+    ['on top of an earlier floor', { first: [], then: [remove('Rice')], total: 3600 }],
+    ['also in another order', { first: [], then: [remove('Rice'), total(300)], total: 3600 }],
+    [
+      'and within a later one',
+      { first: [() => upload('diary', { items: [item], waterMl: 1500 })], then: [], total: 2100 }
+    ],
+    [
+      'also without its food',
+      {
+        first: [() => upload('diary', { items: [item], waterMl: 1500 }), remove('Rice')],
+        then: [log('oats', 100)],
+        total: 2500
+      }
+    ]
+  ])('counts the water of a second app %s', async (_, { first, then, total: expected }) => {
+    for (const step of first) await step()
+    await upload('scale', { waterMl: 2000 })
+    if (!first.length) await upload('diary', { items: [item], waterMl: 1500 })
+    for (const step of then) await step()
+    const before = day.waterMl
+    await upload('scale', { waterMl: 2000 })
+    expect(day.waterMl).toBe(before)
+    await upload('scale', { waterMl: 2100 })
+    expect(day.waterMl).toBe(expected)
+  })
+
   it('assumes the water of a meal once beside a total', async () => {
     const drink = { id: 'd', name: 'Water', water_ml: 300, entryType: 'HYDRATION' }
     change({ lunch: [{ ...drink, withMeal: 'lunch', source: 'manual' }] })
@@ -770,6 +798,7 @@ describe('an app and the athlete change the same food (CW-1612)', () => {
  * (d) A repeated request changes nothing, also after edits and deletions.
  * (e) Deleted food and its correction do not come back.
  * (f) An operation on one source leaves what counts of the food of another.
+ * (g) The stored total is what the stored notes give, so the next change starts from it.
  */
 describe('what holds for every day (CW-1612)', () => {
   const NO_ID = { authType: 'api_key', apiKeyId: 'k1' }
@@ -965,12 +994,53 @@ describe('what holds for every day (CW-1612)', () => {
         }
         expect(Math.abs((day?.calories ?? 0) - expected), `(a, b) ${at}`).toBeLessThanOrEqual(1)
         if (floors.size) expect(day.waterMl, `(b) ${at}`).toBeGreaterThanOrEqual(2000)
+        const { waterMl } = dayTotals(day ?? {})
+        expect(Math.abs((day?.waterMl ?? 0) - waterMl), `(g) ${at}`).toBeLessThanOrEqual(1)
 
         const [totals, foods] = [totalsOf(), countedOf()]
         for (const again of last.values()) {
           await again()
           expect([totalsOf(), countedOf()], `(d) ${at}`).toEqual([totals, foods])
         }
+      }
+    }
+  })
+
+  it('adds up the water of several apps, also after their food is deleted', async () => {
+    for (let seed = 1; seed <= 120; seed++) {
+      day = null
+      const random = randomOf(seed)
+      const int = (max: number) => Math.floor(random() * max)
+      const apps = ['a', 'b', 'c']
+      const stated = new Map<string, number>()
+      const floors = new Map<string, { total: number; within: Set<string> }>()
+
+      for (let i = 0; i < 12; i++) {
+        const app = apps[int(3)]!
+        const waterMl = (1 + int(12)) * 250
+        const kind = random()
+        if (kind < 0.4) {
+          const id = `${apps.indexOf(app) + 1}1111111-1111-4111-8111-111111111111`
+          const food = { id, name: `Food of ${app}`, calories: 300, logged_at: `${DAY}T12:00:00Z` }
+          await upload(app, { items: [{ ...food, meal: 'LUNCH' }], waterMl })
+          stated.set(app, waterMl)
+        } else if (kind < 0.7) {
+          changeFood(`oauth:${app}`, 0, () => [])
+        } else {
+          const scale = ['one', 'two'][int(2)]!
+          await upload(scale, { waterMl })
+          const within = floors.get(scale)?.within ?? new Set(stated.keys())
+          floors.set(scale, { total: waterMl, within })
+        }
+        const sumBeside = (within = new Set<string>()) =>
+          [...stated].reduce((sum, [of, ml]) => sum + (within.has(of) ? 0 : ml), 0)
+        const expected = Math.max(
+          sumBeside(),
+          ...[...floors.values()].map(({ total, within }) => total + sumBeside(within))
+        )
+        expect(day?.waterMl ?? 0, `seed ${seed}, step ${i}`).toBe(expected)
+        change({})
+        expect(day?.waterMl ?? 0, `(d) seed ${seed}, step ${i}`).toBe(expected)
       }
     }
   })

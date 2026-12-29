@@ -15,7 +15,8 @@ import {
   isUnnamedUpload,
   isUploadSource,
   normalizeFluidFields,
-  statedTotalsOf
+  statedTotalsOf,
+  withRenamedFloor
 } from './totals'
 import { withStatedTotals } from './synced-day'
 
@@ -465,12 +466,20 @@ export function withUploadsOf<T extends Record<string, any>>(
         const foods = all.filter(([id]) => adopted.has(id) === isAdopted)
         // Water beyond the foods goes with the ones that are sent again
         const isBeyondHere = (isOnlyKey || all.some(([id]) => adopted.has(id))) === isAdopted
-        const beyond = isBeyondHere && note.beyond ? { beyond: note.beyond } : {}
+        const beyond =
+          isBeyondHere && note.beyond
+            ? { beyond: note.beyond, ...(note.within && { within: note.within }) }
+            : {}
         return foods.length || 'beyond' in beyond
           ? [[key, { foods: Object.fromEntries(foods), ...beyond }]]
           : []
       })
     )
+  const appsOfKeys = {
+    ...apps,
+    manual: split(false),
+    [source]: { ...split(true), ...apps[source] }
+  }
   return {
     ...day,
     ...Object.fromEntries(
@@ -480,7 +489,7 @@ export function withUploadsOf<T extends Record<string, any>>(
       ])
     ),
     rawJson: withStatedTotals(day.rawJson, {
-      apps: { ...apps, manual: split(false), [source]: { ...split(true), ...apps[source] } },
+      apps: isOnlyKey ? withRenamedFloor(appsOfKeys, 'manual', source) : appsOfKeys,
       floors: isOnlyKey ? { ...floors, [source]: { ...ofDay, ...floors[source] } } : stated.floors,
       gone: isOnlyKey ? { ...gone, [source]: { ...ofGone, ...gone[source] } } : stated.gone
     })
