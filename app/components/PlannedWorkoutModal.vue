@@ -349,6 +349,10 @@
           />
         </div>
 
+        <UBadge v-else-if="isSkippedWorkout(plannedWorkout)" color="neutral" variant="subtle">
+          {{ t('detail_skipped') }}
+        </UBadge>
+
         <!-- Mark Complete Section -->
         <div
           v-if="
@@ -364,7 +368,7 @@
             :loading="loading"
             @click="
               () => {
-                void confirmMarkCompleteWithoutActivity()
+                void confirmStatusChange()
               }
             "
           >
@@ -386,6 +390,18 @@
           >
             <UIcon name="i-ph-link-bold" class="w-4 h-4 mr-2" />
             {{ t('modal_link_activity') }}
+          </UButton>
+
+          <UButton
+            v-if="plannedWorkout.type !== 'Rest' && !isSkippedWorkout(plannedWorkout)"
+            color="neutral"
+            variant="outline"
+            block
+            class="py-2.5"
+            :loading="loading"
+            @click="confirmStatusChange('skip')"
+          >
+            {{ t('modal_skip') }}
           </UButton>
         </div>
 
@@ -697,12 +713,11 @@
     </template>
   </UModal>
 
-  <!-- Confirm Mark Complete Modal -->
   <UiSaveModal
-    v-model:open="showMarkCompleteConfirm"
+    v-model:open="showStatusConfirm"
     :saving="loading"
-    :title="t('modal_mark_done_title')"
-    :description="t('modal_mark_done_desc')"
+    :title="statusAction === 'skip' ? t('modal_skip') : t('modal_mark_done_title')"
+    :description="statusAction === 'skip' ? t('modal_skip_desc') : t('modal_mark_done_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -711,7 +726,7 @@
           variant="outline"
           @click="
             () => {
-              showMarkCompleteConfirm = false
+              showStatusConfirm = false
             }
           "
         >
@@ -722,7 +737,7 @@
           :loading="loading"
           @click="
             () => {
-              void executeMarkCompleteWithoutActivity()
+              void saveStatusChange()
             }
           "
         >
@@ -891,6 +906,7 @@
   import { formatCompactDuration } from '~/utils/duration'
   import { localTimeInstant } from '~/utils/local-time'
   import { plannedWorkoutView } from '~/utils/planned-workout-view'
+  import { isSkippedWorkout } from '~/utils/today-answer'
   import { createLatestRequest } from '~/utils/latest-request'
   import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -1028,7 +1044,8 @@
   })
 
   const showDeleteConfirm = ref(false)
-  const showMarkCompleteConfirm = ref(false)
+  const statusAction = ref<'complete' | 'skip'>('complete')
+  const showStatusConfirm = ref(false)
 
   const workoutView = computed(() =>
     plannedWorkoutView(props.plannedWorkout?.type, props.plannedWorkout?.structuredWorkout)
@@ -1118,7 +1135,7 @@
     workoutsFailed.value = false
     showManualEntry.value = false
     showDeleteConfirm.value = false
-    showMarkCompleteConfirm.value = false
+    showStatusConfirm.value = false
     showTimeModal.value = false
     showNoteModal.value = false
     resetManualWorkout()
@@ -1233,31 +1250,34 @@
     }
   }
 
-  function confirmMarkCompleteWithoutActivity() {
+  function confirmStatusChange(action: 'complete' | 'skip' = 'complete') {
     if (!props.plannedWorkout) return
-    showMarkCompleteConfirm.value = true
+    statusAction.value = action
+    showStatusConfirm.value = true
   }
 
-  async function executeMarkCompleteWithoutActivity() {
+  async function saveStatusChange() {
     if (!props.plannedWorkout) return
 
+    const action = statusAction.value
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
+      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/${action}`, {
         method: 'POST',
         timeout: 60_000,
-        body: {} // No workoutId
+        body: action === 'complete' ? {} : undefined
       })
 
-      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
+      if (props.plannedWorkout?.id === id) showStatusConfirm.value = false
       emit('completed', id)
       closeModalFor(id)
     } catch (error: any) {
-      console.error('Error marking complete:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: serverError(error) || t.value('modal_complete_failed'),
+        description:
+          serverError(error) ||
+          t.value(action === 'skip' ? 'modal_skip_failed' : 'modal_complete_failed'),
         color: 'error'
       })
     } finally {
