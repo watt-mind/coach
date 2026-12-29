@@ -101,6 +101,21 @@ describe('POST /api/library/plans/[id]/import', () => {
     expect(copiedWorkout().syncStatus).toBe('LOCAL_ONLY')
   })
 
+  it.each([0, 55])(
+    'keeps only the entered load of %i for the first generated steps',
+    async (tss) => {
+      const plan = source('PUBLIC', 'FREE')
+      Object.assign(plan.blocks[0]!.weeks[0]!.workouts[0]!, {
+        tss,
+        rawJson: { id: 123, coachWattsEnteredLoad: tss }
+      })
+      store(plan)
+      await importAs('athlete')
+
+      expect(copiedWorkout().rawJson).toEqual({ coachWattsEnteredLoad: tss })
+    }
+  )
+
   function expectNoPrivateData() {
     expect(copy().goalId).toBeUndefined()
     for (const key of [

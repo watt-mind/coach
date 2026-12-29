@@ -52,6 +52,7 @@ import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
 } from '../../shared/planned-step-traversal'
+import { expandWallRests } from '../../shared/planned-wall-rests'
 
 type FactConfidence = 'low' | 'medium' | 'high'
 type FactSeverity = 'low' | 'moderate' | 'high' | 'unknown'
@@ -1675,7 +1676,9 @@ function getTimedPlanSteps(plan: any, refs: AnalysisRefs, workoutType?: string |
       isSpeedUnknown: targetDistanceStepSeconds(step, context) === null
     }
   }
-  return getStructuredSteps(plan?.structuredWorkout).map(addTime)
+  return expandWallRests(getStructuredSteps(plan?.structuredWorkout), {
+    thresholdPace: refs.thresholdPace
+  }).map(addTime)
 }
 
 function getTargetValue(target: any): number | null {
@@ -2034,11 +2037,11 @@ function toDetectionPlannedSteps(
   const types = classifyPlannedSteps(executableSteps, refs)
 
   for (const [index, step] of executableSteps.entries()) {
+    const seconds = plannedStepDurationSeconds(step) || undefined
     planned.push({
       name: step.name,
-      durationSeconds:
-        Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
-      duration: Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
+      durationSeconds: seconds,
+      duration: seconds,
       type: types[index],
       power: step.power,
       heartRate: plannedMetricTarget(step, 'heartRate'),
@@ -4507,10 +4510,8 @@ function deriveAdherence(params: {
     !result.comparable &&
     (result.isUnknown ||
       planned.metric === 'rpe' ||
-      // A distance without a target is done when it was covered
-      (planned.metric === null && planned.distanceMeters !== undefined) ||
-      (planned.metric !== null &&
-        resolveComparableTargetValue(planned, refs) === null &&
+      planned.metric === null ||
+      (resolveComparableTargetValue(planned, refs) === null &&
         !resolveComparableTargetBounds(planned, refs)))
 
   /**

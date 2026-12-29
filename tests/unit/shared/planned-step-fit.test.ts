@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   fitStepsToDuration,
   getStructuredWorkoutStepDurationSec,
+  moveMessagesWithSteps,
   scaleStructureToDuration,
   withOneSpelling
 } from '../../../shared/planned-step-scaling'
@@ -23,6 +24,33 @@ const fit = (steps: any[], minutes: number, type = 'Run') => {
 const minutesOf = (structure: any) => structure.steps.map((s: any) => s.durationSeconds / 60)
 
 describe('steps that older imports stored', () => {
+  it.each([
+    { distance: 100, durationSec: 130 },
+    {
+      steps: [
+        { distance: 50, durationSec: 70 },
+        { distance: 50, durationSec: 70 }
+      ]
+    }
+  ])('fits an estimated swim into its two-minute send-off: %o', (swim) => {
+    const structure = { steps: [{ ...swim, reps: 4, sendoffSeconds: 120 }] }
+    expect(getStructuredWorkoutStepDurationSec(structure)).toBe(480)
+  })
+
+  it.each(['durationSec', 'duration_s', 'elapsed_time'])(
+    'counts repeated lengths stored in %s',
+    (key) => {
+      const structure = { steps: [step('Warmup', 10), { reps: 3, steps: [{ [key]: 300 }] }] }
+      expect(getStructuredWorkoutStepDurationSec(structure)).toBe(1500)
+    }
+  )
+
+  it('keeps a prompt at the start of the second step after editing legacy steps', () => {
+    const before = { steps: [{ elapsed_time: 600 }, { durationSec: 300 }] }
+    const after = { steps: [easy(15), easy(5)], messages: [{ timestamp: 600, text: 'Go' }] }
+    expect(moveMessagesWithSteps(before, after).messages[0]?.timestamp).toBe(900)
+  })
+
   it.each(['duration_s', 'elapsed_time'])('stretches a length in %s with the session', (key) => {
     const stored = { steps: [{ type: 'Active', [key]: 1800 }] }
 
