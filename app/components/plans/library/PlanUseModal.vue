@@ -166,7 +166,7 @@
       })
 
       open.value = false
-      await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
+      await navigateTo(`/coaching/calendar?athlete=${body.athleteId}&date=${body.startDate}`)
     } catch (error: any) {
       toast.add({
         title: t.value('overview_apply_failed'),

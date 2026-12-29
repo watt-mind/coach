@@ -27,7 +27,8 @@ mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date('2026-06-10T00:00:00.000Z')
 }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
-mockNuxtImport('navigateTo', () => vi.fn())
+const navigate = vi.hoisted(() => vi.fn())
+mockNuxtImport('navigateTo', () => navigate)
 
 const mountModal = () =>
   mountSuspended(PlanUseModal, {
@@ -128,6 +129,24 @@ describe('PlanUseModal athlete picker availability', () => {
     await state.confirmUsePlan()
     const [, options] = fetchMock.mock.calls.find(([url]) => url.endsWith('/apply'))!
     expect(options.body).toMatchObject({ athleteId: 'b', replaceFutureWorkouts: false })
+    wrapper.unmount()
+  })
+
+  it('opens the submitted athlete and start week after a delayed application', async () => {
+    isCoachingModeState.value = false
+    const wrapper = await mountModal()
+    await flushPromises()
+    const state = (wrapper.vm as any).$.setupState
+    state.selectedTargetUserId = 'a'
+    state.startDate = '2027-01-03'
+    const slow = Promise.withResolvers<unknown>()
+    fetchMock.mockReturnValueOnce(slow.promise)
+    const applying = state.confirmUsePlan()
+    state.selectedTargetUserId = 'b'
+    state.startDate = '2027-01-11'
+    slow.resolve({ createdCount: 2 })
+    await applying
+    expect(navigate).toHaveBeenCalledWith('/coaching/calendar?athlete=a&date=2027-01-03')
     wrapper.unmount()
   })
 
