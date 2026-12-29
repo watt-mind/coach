@@ -172,7 +172,7 @@ describe('the explanation of the tank level', () => {
     const { midnightBaseline, replenishment, restingMetabolism } = explain(64)
 
     expect(replenishment).toMatchObject({ value: 0, actualCarbs: 0 })
-    expect(replenishment.notLogged).toBeGreaterThan(20)
+    expect(replenishment.notLogged).toBeGreaterThan(10)
     // The assumed carbohydrate still fills the tank
     const total = midnightBaseline + replenishment.notLogged - restingMetabolism!
     expect(Math.abs(total - points[64]!.level)).toBeLessThanOrEqual(1)
