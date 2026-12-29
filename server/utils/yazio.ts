@@ -507,9 +507,9 @@ export function mergeYazioNutritionWithExisting(
   for (const key of NUTRIENT_KEYS) totals[key] += beyond[key]
 
   // What Yazio reported beyond its items last time is worked out anew
-  const { apps: formerApps, floors } = statedTotalsOf(existingNutrition)
-  const { yazio: _last, ...apps } = formerApps
-  const stated = { apps, floors }
+  const former = statedTotalsOf(existingNutrition)
+  const { yazio: _last, ...apps } = former.apps
+  const stated = { ...former, apps }
   const independent = keepIndependentTotals(totals, {
     stored: existingNutrition,
     merged: mergedMeals,
@@ -528,7 +528,7 @@ export function mergeYazioNutritionWithExisting(
       (key) => [key, beyondYazioFoods(mergedMeals, totals[key] - ofItems[key])]
     )
   )
-  const notes = { apps: { ...apps, yazio: beyondItems }, floors }
+  const notes = { ...stated, apps: { ...apps, yazio: beyondItems } }
   const rawJson = withStatedTotals(
     {
       ...incomingNutrition.rawJson,

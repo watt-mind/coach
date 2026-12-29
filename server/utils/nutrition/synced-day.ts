@@ -1,5 +1,10 @@
 /** What a sync keeps of a stored day, shared by the providers that import food. */
-import { isStated, recalculateNutritionTotals, type StatedTotals } from './totals'
+import {
+  isStated,
+  recalculateNutritionTotals,
+  withoutDeletedFoods,
+  type StatedTotals
+} from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 const NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const
@@ -47,7 +52,7 @@ export function withDeletions(day: Day, mealChanges: Day): { rawJson?: any } {
   const entries = idsOf(gone.filter((item) => !isFromProvider(item)))
   return {
     rawJson: {
-      ...rawJson,
+      ...withStatedTotals(rawJson, withoutDeletedFoods(day, gone)),
       ...(imports.size ? { deletedImports: [...imports] } : {}),
       ...(entries.length
         ? {
@@ -183,22 +188,33 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
 }
 
 /** Notes in `rawJson` what apps stated for the day. An upload can't bring notes of its own. */
-export function withStatedTotals(rawJson: unknown, { apps, floors }: StatedTotals) {
+export function withStatedTotals(
+  rawJson: unknown,
+  { apps, floors, gone }: StatedTotals
+): Day | null {
   const metadata: Day | null =
     rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
-  const noted = [apps, floors].map((ofApps) =>
+  const noted = [apps, floors, gone].map((ofApps) =>
     Object.fromEntries(
       Object.entries(ofApps).filter(([, totals]) => Object.keys(totals).length > 0)
     )
   )
   if (noted.every((ofApps) => Object.keys(ofApps).length === 0)) {
-    if (!metadata || !('statedTotals' in metadata)) return rawJson
+    if (!metadata || !('statedTotals' in metadata)) return rawJson as Day | null
     const { statedTotals: _none, ...others } = metadata
     return others
   }
-  return { ...metadata, statedTotals: { apps: noted[0], floors: noted[1] } }
+  const [notedApps, notedFloors, notedGone] = noted
+  return {
+    ...metadata,
+    statedTotals: {
+      apps: notedApps,
+      floors: notedFloors,
+      ...(Object.keys(notedGone!).length ? { gone: notedGone } : {})
+    }
+  }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>

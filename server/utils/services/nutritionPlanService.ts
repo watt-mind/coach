@@ -9,6 +9,7 @@ import {
   getUserLocalDate
 } from '../date'
 import { eatingDateKey, loggedAtOnDay } from '../nutrition/eating-day'
+import { withStatedAmounts } from '../nutrition/totals'
 import {
   foodOfPlannedMeal,
   isPlannedMealEaten,
@@ -1457,8 +1458,10 @@ export const nutritionPlanService = {
     }, 0)
   },
 
-  buildLoggedItems(nutrition: any, timezone: string, date: Date) {
+  buildLoggedItems(stored: any, timezone: string, date: Date) {
     const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
+    // With the amounts that the day total counts, where the notes about them were read
+    const nutrition = stored?.rawJson ? withStatedAmounts(stored) : stored
     return mealTypes.flatMap((mealType) => {
       const items = Array.isArray(nutrition?.[mealType]) ? nutrition[mealType] : []
       return items.map((item: any) => ({
