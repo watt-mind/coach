@@ -46,6 +46,13 @@ import {
   formatStoredDay,
   calculateAge
 } from '../server/utils/date'
+import {
+  easeForRecovery,
+  formatHealthEvents,
+  limitsForRecovery,
+  loadRecoveryState
+} from '../server/utils/plans/recovery-need'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '../app/utils/training-constants'
@@ -470,8 +477,21 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     currentCursor.setUTCDate(currentCursor.getUTCDate() + 1)
   }
 
-  const recentTraining = await loadRecentTraining(userId)
-  /** What the plan asks of a week, or less when the athlete comes back from a break. */
+  const nextWeek = weekSchedules.find(({ endDate }) => endDate >= userLocalToday)
+  const firstDay = new Date(
+    Math.max(userLocalToday.getTime(), nextWeek?.startDate.getTime() ?? userLocalToday.getTime())
+  )
+  const [recentTraining, recoveryState] = await Promise.all([
+    loadRecentTraining(userId),
+    loadRecoveryState(userId, { timezone, firstDay, fitness: currentFitness })
+  ])
+  /** Recovery concerns the first days: the running week, and the next one when that is nearly over. */
+  const recoveryNeedOf = (schedule: { startDate: Date; endDate: Date }) =>
+    schedule.endDate >= userLocalToday &&
+    schedule.startDate.getTime() - firstDay.getTime() <= 3 * 86400000
+      ? recoveryState.need
+      : null
+  /** What the plan asks of a week, or less after a break and while the athlete recovers. */
   const targetsNow = (week: Parameters<typeof ownTssTarget>[0] & { weekNumber: number }) => {
     const schedule = weekSchedules.find((s) => s.weekNumber === week.weekNumber)
     const targets = {
@@ -479,13 +499,21 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       tssTarget: ownTssTarget(week)
     }
     if (!schedule) return targets
-    const eased = easeAfterBreak(targets, recentTraining, {
+    const afterBreak = easeAfterBreak(targets, recentTraining, {
       weeksAhead: weeksAhead(userLocalToday, schedule.endDate)
     })
-    return eased ?? targets
+    return (
+      easeForRecovery(afterBreak ?? targets, recentTraining, recoveryNeedOf(schedule)) ??
+      afterBreak ??
+      targets
+    )
   }
   const isEased = (week: (typeof block.weeks)[number]) =>
     targetsNow(week).volumeTargetMinutes !== week.volumeTargetMinutes
+  const recoveryWeek = (weekNumber: number) => {
+    const schedule = weekSchedules.find((s) => s.weekNumber === weekNumber)
+    return schedule && recoveryNeedOf(schedule)
+  }
   // Map existing weeks to get volume targets before we delete them
   const volumeTargets = block.weeks
     .map((w) => {
@@ -493,10 +521,14 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
         return `Week ${w.weekNumber}: 0 mins - the athlete takes this week off. NO workouts.`
       }
       const { volumeTargetMinutes, tssTarget } = targetsNow(w)
-      return `Week ${w.weekNumber}: ${volumeTargetMinutes ?? 0} mins (TSS ~${tssTarget ?? w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}${isEased(w) ? ' - lighter after a break' : ''}`
+      return `Week ${w.weekNumber}: ${volumeTargetMinutes ?? 0} mins (TSS ~${tssTarget ?? w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}${isEased(w) ? (recoveryWeek(w.weekNumber) ? ' - lighter, RECOVERY FIRST' : ' - lighter after a break') : ''}`
     })
     .join('\n')
-  const breakNote = block.weeks.some(isEased)
+  const recoveryWeeksNow = block.weeks.filter((w) => !isRestWeek(w) && recoveryWeek(w.weekNumber))
+  const recoveryNote = recoveryWeeksNow.length
+    ? `\nRECOVERY FIRST in week ${recoveryWeeksNow.map((w) => w.weekNumber).join(' and ')}, because of ${recoveryState.need!.reason}. This goes before the phase and the progression of the block. Start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four days left and at most one short one after them, and say in the explanation of the week why it is light.`
+    : ''
+  const breakNote = block.weeks.some((w) => isEased(w) && !recoveryWeek(w.weekNumber))
     ? "\nBACK AFTER A BREAK: two of the athlete's last weeks together had less than half of their usual training, and they are building up again. The plan's targets of the weeks marked above are lowered for a safe return. Start them with easy sessions, keep hard ones few and short, and say in their explanation that they are lighter because of those light weeks."
     : ''
 
@@ -674,11 +706,15 @@ ${multiDayEventGuidance(events)}`
   const customInstructions = (block.plan as any).customInstructions || ''
 
   // Fixed limits, which the check of the answer below holds the weeks to.
-  const limitsOf = (schedule: { endDate: Date }) =>
-    generatedWeekLimits(recentTraining, {
-      weeksAhead: weeksAhead(userLocalToday, schedule.endDate),
-      hasPlanTargets: true
-    })
+  const limitsOf = (schedule: { startDate: Date; endDate: Date }) =>
+    limitsForRecovery(
+      generatedWeekLimits(recentTraining, {
+        weeksAhead: weeksAhead(userLocalToday, schedule.endDate),
+        hasPlanTargets: true
+      }),
+      recentTraining,
+      recoveryNeedOf(schedule)
+    )
   const longRunRule =
     recentTraining && sports.includes('Run')
       ? `- **LONGEST RUN**: Because of how far the athlete has run lately, no single run may last longer than: ${weekSchedules
@@ -716,7 +752,7 @@ ${
 - TSB (Form): ${currentFitness.tsb.toFixed(1)}
 - Status: ${currentFitness.formStatus.description}`
 }
-
+${formatHealthEvents(recoveryState.events, timezone)}${HEALTH_SAFETY_RULES}
 ${
   customInstructions
     ? `ATHLETE CUSTOM INSTRUCTIONS & CONSTRAINTS (IMPORTANT):
@@ -744,7 +780,7 @@ CURRENT BLOCK CONTEXT:
 - Recovery Weeks: ${recoveryWeeks}
 
 VOLUME TARGETS (Baseline from Plan Wizard):
-${volumeTargets}${breakNote}
+${volumeTargets}${breakNote}${recoveryNote}
 *These are HARD weekly duration budgets chosen by the athlete. The sum of all workout durations in a week MUST be within ±10% of that week's target. Never exceed it, and reduce recovery weeks accordingly.*
 
 WEEKLY SCHEDULE CONSTRAINTS (Explicit Dates):

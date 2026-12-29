@@ -270,10 +270,10 @@ async function askChat(userId: string, messages: string[]) {
     const { turn } = await chatTurnService.createTurnOnce({
       roomId: room.id,
       userId,
-      userMessageId: message.id,
+      userMessageId: message!.id,
       request: {
         files: [],
-        lastMessageId: message.id,
+        lastMessageId: message!.id,
         content,
         coachingContext: { actorUserId: userId, isCoaching: false }
       } as any

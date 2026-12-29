@@ -9,6 +9,7 @@ import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
 // No body measurements: the profile weight is the current one
+import { loadRecoveryState } from '../../../server/utils/plans/recovery-need'
 vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
   bodyMeasurementRepository: { getLatestForMetric: async () => null }
 }))
@@ -24,6 +25,14 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
 
 vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
+}))
+vi.mock('../../../server/utils/plans/recovery-need', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/plans/recovery-need')>()),
+  loadRecoveryState: vi.fn(async () => ({
+    events: [],
+    fitness: { ctl: 0, atl: 0, tsb: 0, day: null },
+    need: null
+  }))
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
@@ -2143,6 +2152,36 @@ describe('generateWeeklyPlan task', () => {
           expect(generate.mock.calls[1]![0]).toContain('no run may last longer than 75 minutes')
           expect(minutes(created)).toEqual([60, 75])
           expect(created[1].tss).toBe(75)
+        })
+
+        it('puts recovery before the phase and the target of the plan (CW-1635)', async () => {
+          vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+            events: [],
+            fitness: { ctl: 45, atl: 94, tsb: -49, day: null } as any,
+            need: { reason: 'severe fatigue', share: 0.5 }
+          })
+          const rides = ['03-10', '03-03', '02-24', '02-17'].map((d) => ({
+            ...run60,
+            type: 'Ride',
+            durationSec: 36000,
+            tss: 500,
+            date: new Date(`2026-${d}`)
+          }))
+          vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+            where.date?.gt ? rides : []) as any)
+          const { created, generate } = await run(
+            [['16', '17', '19', '21'].map((d) => day(`2026-03-${d}`, 150, 120))],
+            {},
+            { volumeTargetMinutes: 600, tssTarget: 500 }
+          )
+          const prompt = generate.mock.calls[0]![0]
+          expect(prompt).toContain('CURRENT PHASE: RECOVERY FIRST, because of severe fatigue')
+          expect(prompt).not.toContain('Focus strictly on')
+          expect(prompt).toContain('to 300 minutes, TSS 250')
+          expect(prompt).not.toContain('BACK AFTER A BREAK')
+          const total = minutes(created).reduce((sum, m) => sum + m, 0)
+          expect(total).toBeGreaterThan(200)
+          expect(total).toBeLessThanOrEqual(345)
         })
 
         describe('after a break', () => {

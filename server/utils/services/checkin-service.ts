@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
+import { HEALTH_SAFETY_RULES } from '../coach-safety'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import { describePlanOfDay, readPlanOfDay } from '../plans/plan-of-day'
@@ -627,7 +628,7 @@ ${formatAthleteIdentity(aiSettings)}
     }
 
     prompt += `
-${ATHLETE_AUTONOMY_PROMPT_BLOCK}
+${ATHLETE_AUTONOMY_PROMPT_BLOCK}${HEALTH_SAFETY_RULES}
 
 ${buildCalendarSourceOfTruthPrompt(openWorkouts)}
 

@@ -48,6 +48,14 @@ import {
   planSportsOf,
   textSessionRule
 } from '../shared/plan-sports'
+import {
+  easeForRecovery,
+  formatFitness,
+  formatHealthEvents,
+  limitsForRecovery,
+  loadRecoveryState
+} from '../server/utils/plans/recovery-need'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { describePlanRaceGap } from '../server/utils/plans/plan-span'
 import { weekFocus } from '../app/utils/week-focus'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -998,16 +1006,27 @@ export async function runGenerateWeeklyPlan(payload: {
   const planTargets = planWeeks.length
     ? planTargetsForPeriod(planWeeks, calendarStart, calendarEnd)
     : null
-  const recentTraining = await loadRecentTraining(userId)
+  const [recentTraining, recoveryState] = await Promise.all([
+    loadRecentTraining(userId),
+    loadRecoveryState(userId, { timezone, firstDay: new Date(firstPlannedDay) })
+  ])
+  const recoveryNeed = recoveryState.need
+  const periodDays = calendarDaysBetween(calendarStart, calendarEnd) + 1
   const weeksUntilEnd = weeksAhead(getUserLocalDate(timezone), calendarEnd)
   type PlanTargets = Record<'volumeTargetMinutes' | 'tssTarget' | 'ownTssTarget', number | null>
-  /** What the plan asks of these days, or less when the athlete comes back from a break. */
+  /** What the plan asks of these days, or less after a break and while the athlete recovers. */
   const targetsNow = (targets: PlanTargets): PlanTargets => {
-    const ease = (tssTarget: number | null) =>
-      easeAfterBreak({ ...targets, tssTarget }, recentTraining, {
+    const ease = (tssTarget: number | null) => {
+      const planned = { ...targets, tssTarget }
+      const afterBreak = easeAfterBreak(planned, recentTraining, {
         weeksAhead: weeksUntilEnd,
-        days: calendarDaysBetween(calendarStart, calendarEnd) + 1
+        days: periodDays
       })
+      return (
+        easeForRecovery(afterBreak ?? planned, recentTraining, recoveryNeed, periodDays) ??
+        afterBreak
+      )
+    }
     const eased = ease(targets.tssTarget)
     if (!eased) return targets
     return { ...eased, ownTssTarget: ease(targets.ownTssTarget)?.tssTarget ?? null }
@@ -1040,7 +1059,9 @@ ${planWeeks.map(describePlanWeek).join('')}`
     if (!isOneWholeWeek) {
       planContext += `Targets for the planned days, as their share of these weeks: ${planTargets?.volumeTargetMinutes ?? 0} minutes, TSS ${planTargets?.tssTarget ?? 'not set'}\n`
     }
-    if (isEased) {
+    if (isEased && recoveryNeed) {
+      planContext += `RECOVERY FIRST: because of ${recoveryNeed.reason}, the targets above are lowered for the planned days, to ${weekVolumeTargetMinutes ? `${weekVolumeTargetMinutes} minutes, ` : ''}TSS ${weekTssTarget ?? 'not set'}. Follow the lowered ones and say in weekSummary why the week is lighter than the plan.\n`
+    } else if (isEased) {
       planContext += `BACK AFTER A BREAK: two of the athlete's last weeks together had less than half of their usual training, so they are building up again. For a safe return, the targets above are lowered for the planned days, to ${weekVolumeTargetMinutes ? `${weekVolumeTargetMinutes} minutes, ` : ''}TSS ${weekTssTarget ?? 'not set'}. Follow the lowered ones, start with easy sessions and keep hard ones few and short. Say in weekSummary that the week is lighter than the plan because of those light weeks, and that the athlete can ask for the full week if they trained without recording it.\n`
     }
     const { block, weekNumber } = planWeeks[0]!
@@ -1085,6 +1106,11 @@ ${planWeeks.map(describePlanWeek).join('')}`
         phaseInstruction = `\nRECOMMENDED PHASE: SPECIALTY/PEAK. Focus on maximum specificity, race simulation, and tapering.`
       }
     }
+  }
+
+  // Any phase would ask for more than the athlete can take now.
+  if (recoveryNeed) {
+    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A race in this time is only for an athlete who is free of symptoms.`
   }
 
   const sportsPlan = trainingWeekId ? plannedWeek?.block.plan : activeWeeks[0]?.block?.plan
@@ -1161,21 +1187,30 @@ ${planWeeks.map(describePlanWeek).join('')}`
   )
 
   // Fixed limits, which the check of the answer below holds the week to.
-  const weekLimits = generatedWeekLimits(recentTraining, {
-    weeksAhead: weeksUntilEnd,
-    days: effectiveDaysToPlan,
-    hasPlanTargets: Boolean(weekVolumeTargetMinutes || weekTssTarget)
-  })
+  const weekLimits = limitsForRecovery(
+    generatedWeekLimits(recentTraining, {
+      weeksAhead: weeksUntilEnd,
+      days: effectiveDaysToPlan,
+      hasPlanTargets: Boolean(weekVolumeTargetMinutes || weekTssTarget)
+    }),
+    recentTraining,
+    recoveryNeed,
+    effectiveDaysToPlan
+  )
   // Calculate current and target TSS values
   const currentWeeklyTSS = trainingContext.loadTrend.weeklyTSSAvg
-  const targetMinTSS = Math.round(currentWeeklyTSS * 1.05) // 5% increase
-  const targetMaxTSS = Math.round(currentWeeklyTSS * 1.1) // 10% increase
+  // 5 to 10% more than lately, or clearly less while the athlete recovers.
+  const [least, most] = recoveryNeed
+    ? [recoveryNeed.share - 0.2, recoveryNeed.share]
+    : ([1.05, 1.1] as const)
+  const targetMinTSS = Math.round(currentWeeklyTSS * least)
+  const targetMaxTSS = Math.round(currentWeeklyTSS * most)
   // The plan week decides when there is one: a second range from recent load would contradict it.
   let tssTargetText = 'no recent load on record, so start conservatively'
   if (weekTssTarget)
-    tssTargetText = `about ${weekTssTarget}, as set by the master plan${isEased ? ' and lowered after a break' : ''}`
+    tssTargetText = `about ${weekTssTarget}, as set by the master plan${isEased ? ` and lowered ${recoveryNeed ? `because of ${recoveryNeed.reason}` : 'after a break'}` : ''}`
   else if (targetMaxTSS > 0) {
-    tssTargetText = `${targetMinTSS} - ${targetMaxTSS}`
+    tssTargetText = `${targetMinTSS} - ${targetMaxTSS}${recoveryNeed ? `, less than usual because of ${recoveryNeed.reason}` : ''}`
     // An athlete with TRIMP alone must get a target too.
     const weeklyTrimp = Math.round(trainingContext.loadTrend.weeklyTrimpAvg ?? 0)
     if (weeklyTrimp > 0) {
@@ -1385,13 +1420,14 @@ ${extraThisWeek.map((w) => `- ${describeWorkout(w)}`).join('\n')}
 `
     : ''
 }RECENT TRAINING (Last 14 days${extraThisWeek.length > 0 || anchoredSessions.some(isCompleted) ? ', without this week' : ''}):
-${earlierWorkouts.slice(0, 3).map(describeWorkout).join(', ') || 'No recent workouts'}
+${earlierWorkouts.map(describeWorkout).join(', ') || 'No recent workouts'}
 
 RECENT RECOVERY (Last 7 days):
 - Average recovery score: ${formatAverageRecovery(recentWellness)}
 - Latest HRV (rMSSD): ${latestHrv ?? 'N/A'} ms
 - Latest resting HR: ${latestRestingHr ?? 'N/A'} bpm
-
+${formatFitness(recoveryState.fitness)}
+${formatHealthEvents(recoveryState.events, timezone)}${HEALTH_SAFETY_RULES}
 PLANNING PERIOD:
 - Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)
 - End: ${formatDateUTC(calendarEnd)} (YYYY-MM-DD)
@@ -1400,7 +1436,7 @@ ${hasPastDays ? `- First day for new workouts: ${firstPlannedDay}. Add nothing o
 ${calendar}
 
 INSTRUCTIONS:
-1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles.
+1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles. Only the HEALTH AND SAFETY rules come before them.
 2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days${sharedDays.length ? `, except on ${sharedDays.join(', ')} if the User Instructions ask for a session besides or instead of the locked one, which stays either way. There, list only the session that is added` : ''}. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
@@ -1409,7 +1445,7 @@ INSTRUCTIONS:
    - "Gym" means strength training.
    - Set timeOfDay only when the athlete's instructions ask for a time of day.
 5. **PROGRESSION**:
-   - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
+   - If User Instructions are absent/minimal, ${recoveryNeed ? 'keep the week light, as the current phase says' : 'aim for progressive overload based on the current phase'}.
    - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${remainingText}${hasUnmeasuredLoad ? ' The load of some sessions done this week was not measured: allow for it by their duration, and state no TSS for them.' : ''}${hasPastDays ? ' The days before the first day for new workouts count with what was done, and an open session of today with what is planned. Do not move the load they missed to the remaining days.' : ''}${limitRule}
    - ${SESSION_LOAD_RULE}
    - Do not state a total TSS or total duration in weekSummary.
@@ -1459,7 +1495,7 @@ INSTRUCTIONS:
       : ''
   }
 
-Create a structured, progressive plan for the next ${effectiveDaysToPlan} days.
+Create a structured${recoveryNeed ? '' : ', progressive'} plan for the next ${effectiveDaysToPlan} days.
 Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasoning and descriptions.`
 
   logger.log(`Generating plan with Gemini (${aiSettings.aiModelPreference})`)

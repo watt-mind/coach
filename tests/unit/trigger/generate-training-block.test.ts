@@ -5,6 +5,8 @@ import { getCurrentFitnessSummary } from '../../../server/utils/training-stress'
 import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 import { runGenerateTrainingBlock } from '../../../trigger/generate-training-block'
 
+import { loadRecoveryState } from '../../../server/utils/plans/recovery-need'
+
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   upload: vi.fn(),
@@ -46,7 +48,6 @@ const mocks = vi.hoisted(() => ({
     syncQueue: { create: vi.fn() }
   }
 }))
-
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -58,6 +59,10 @@ vi.mock('../../../server/utils/task-registry', () => ({
 }))
 vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
+}))
+vi.mock('../../../server/utils/plans/recovery-need', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/plans/recovery-need')>()),
+  loadRecoveryState: vi.fn(async () => ({ events: [], need: null }))
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: mocks.prisma }))
 vi.mock('../../../server/utils/plans/replaced-plans', () => ({
@@ -1226,6 +1231,31 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       const block = await mocks.prisma.trainingBlock.findUnique()
       for (const week of block.weeks) Object.assign(week, target)
       mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    })
+
+    it('puts recovery first in the coming week only (CW-1635)', async () => {
+      vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+        events: [],
+        need: { reason: 'a recent illness', share: 0.6 }
+      } as any)
+      mocks.prisma.workout.findMany.mockReset().mockResolvedValue(
+        [2, 9, 16, 23].map((days) => ({
+          type: 'Ride',
+          date: new Date(Date.parse('2026-10-12T08:00:00Z') - days * 86400000),
+          durationSec: 36000,
+          tss: 500
+        }))
+      )
+      storedWeeks()
+      answer(ride(150, 120))
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      const prompt = mocks.generate.mock.calls[0]![0]
+      expect(prompt).toContain('Week 1: 360 mins (TSS ~300) - lighter, RECOVERY FIRST')
+      expect(prompt).toMatch(/Week 2: 600 mins \(TSS ~500\)\n/)
+      expect(prompt).toContain('RECOVERY FIRST in week 1, because of a recent illness')
+      expect(prompt).not.toContain('BACK AFTER A BREAK')
+      expect(totals('durationSec')[0]).toBeLessThanOrEqual(400 * 60)
     })
 
     it('starts below the plan and builds up again', async () => {

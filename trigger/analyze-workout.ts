@@ -2,6 +2,10 @@ import './init'
 import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import {
+  formatWellnessEventsForPrompt,
+  getWellnessEventOverlaysForUser
+} from '../server/utils/services/wellnessEventService'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -125,7 +129,8 @@ export const analyzeWorkoutTask = task({
       const workoutLocalDate = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
 
       // Fetch the athlete and their recent symptoms
-      const [user, recentJourneyEvents] = await Promise.all([
+      const workoutDay = new Date(workoutLocalDate)
+      const [user, recentJourneyEvents, healthEvents] = await Promise.all([
         prisma.user.findUnique({
           where: { id: workout.userId },
           select: {
@@ -162,6 +167,10 @@ export const analyzeWorkoutTask = task({
             severity: true,
             description: true
           }
+        }),
+        getWellnessEventOverlaysForUser(workout.userId, {
+          startDate: new Date(workoutDay.getTime() - 7 * 24 * 60 * 60 * 1000),
+          endDate: workoutDay
         })
       ])
       if (user)
@@ -323,7 +332,12 @@ export const analyzeWorkoutTask = task({
         workout.plannedWorkout,
         analysisFactsV2,
         {
-          symptoms: recentJourneyEvents
+          symptoms: recentJourneyEvents,
+          healthEvents: formatWellnessEventsForPrompt(
+            healthEvents,
+            timezone,
+            'ILLNESS, INJURY AND OTHER EVENTS (the workout day and the 7 days before)'
+          )
         }
       )
 
