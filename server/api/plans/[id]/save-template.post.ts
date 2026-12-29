@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
   const planId = getRouterParam(event, 'id')
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { name, description } = body
 
   if (!planId) {

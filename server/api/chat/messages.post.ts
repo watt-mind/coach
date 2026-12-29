@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const session = event.context.session
   const userId = user.id
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { roomId, messages, files, replyMessage } = body
   const sentMessage = Array.isArray(messages) ? messages.at(-1) : null
   if (sentMessage?.role === 'tool') {

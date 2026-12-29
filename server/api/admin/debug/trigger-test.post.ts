@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { taskName } = body
 
   if (!taskName) {

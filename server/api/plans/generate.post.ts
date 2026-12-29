@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   // Default to 7 days if not specified
   const daysToPlan = body.days || 7

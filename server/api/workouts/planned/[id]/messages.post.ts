@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const workoutId = getRouterParam(event, 'id')
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { tone, context } = messageRequestSchema.parse(body)
 
   const workout = await prisma.plannedWorkout.findFirst({

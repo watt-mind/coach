@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
   rejectCredentialsForOthers(session)
 
   const workoutId = getRouterParam(event, 'id')
-  const { action } = await readBody(event)
+  const { action } = (await readBody(event)) ?? {}
 
   if (!workoutId) {
     throw createError({ statusCode: 400, message: 'Workout ID required' })

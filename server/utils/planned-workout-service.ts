@@ -140,6 +140,8 @@ export function assertPlannedDuration(body: any, stored?: StoredPlannedValues) {
 
 /** The same check for a change of a stored planned workout. */
 export async function assertPlannedChange(userId: string, workoutId: string, body: any) {
+  // An empty change would still mark the workout as edited.
+  if (!body) throw createError({ statusCode: 400, message: 'Invalid request body' })
   // An omitted date stays as it is; an emptied one would be taken for that while the time changes.
   if (body?.date === '' || body?.date === null) {
     throw createError({ statusCode: 400, message: 'A planned workout needs a date.' })
