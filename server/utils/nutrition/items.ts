@@ -154,12 +154,13 @@ export function keepAtNextSync(item: Record<string, any>, field: 'Time' | 'Meal'
  * edit gives is stored as given. Clients send the stored `water_ml` back unchanged, and it would
  * otherwise win over a corrected amount or unit. `replaced` says that the item now holds another
  * food, so nothing that described the old one is kept or scaled. `fromApp` marks what an app sends
- * again, which is not water the athlete added here.
+ * again, which is not water the athlete added here. `exact` says that only changed values are given,
+ * so that none of them is a rounded copy of the stored one.
  */
 export function applyItemEdit(
   stored: Record<string, any>,
   given: Record<string, any>,
-  options: { replaced?: boolean; fromApp?: boolean } = {}
+  options: { replaced?: boolean; fromApp?: boolean; exact?: boolean } = {}
 ) {
   const loggedAt = String(given.logged_at ?? '').trim()
   const isMovedInTime = loggedAt !== '' && loggedAt !== String(stored.logged_at ?? '').trim()
@@ -170,7 +171,7 @@ export function applyItemEdit(
   if (options.fromApp) return edited
   return withWaterMark(
     stored,
-    options.replaced ? edited : withCorrectedNutrients(stored, given, edited),
+    options.replaced ? edited : withCorrectedNutrients(stored, given, edited, options.exact),
     options.replaced
   )
 }
@@ -192,7 +193,8 @@ function withWaterPortion(stored: Record<string, any>, edit: Record<string, any>
 function withCorrectedNutrients(
   stored: Record<string, any>,
   given: Record<string, any>,
-  edited: Record<string, any>
+  edited: Record<string, any>,
+  exact = false
 ) {
   const isImport =
     (stored.source === 'yazio' || stored.source === 'fitbit') && !stored.importReplaced
@@ -201,7 +203,7 @@ function withCorrectedNutrients(
         // The mobile app sends every value back, rounded
         (field) =>
           given[field] !== undefined &&
-          Math.abs(Number(given[field]) - Number(stored[field] ?? 0)) > 0.5
+          Math.abs(Number(given[field]) - Number(stored[field] ?? 0)) > (exact ? 0 : 0.5)
       )
     : []
   return changed.length

@@ -3,6 +3,7 @@ import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import {
   findSportProfile,
   SPORT_TYPE_GROUPS,
+  performanceSportTypes,
   selectableSports,
   sportFamily,
   sportProfileMatches,
@@ -108,11 +109,11 @@ describe('sport selector', () => {
     // Else the runs of this athlete could only be chosen one spelling at a time
     expect(selectableSports(['Treadmill', 'Running'])).toEqual(['Run', 'Treadmill', 'Running'])
     expect(sportTypeFilter('Rowing')).toEqual({
-      type: { in: ['Rowing', 'Row', 'Indoorrowing'] }
+      type: { in: expect.arrayContaining(['Rowing', 'Row', 'Indoorrowing']) }
     })
     expect(sportTypeFilter('Run')).toEqual({
       type: {
-        in: [
+        in: expect.arrayContaining([
           'Run',
           'Running',
           'Treadmill',
@@ -120,7 +121,7 @@ describe('sport selector', () => {
           'TrailRun',
           'Trailrunning',
           'VirtualRun'
-        ]
+        ])
       }
     })
     expect(sportTypeFilter('VirtualRun')).toEqual({ type: 'VirtualRun' })
@@ -149,7 +150,15 @@ it('uses a strength profile across gym and weight training spellings', () => {
 it('includes open water sessions in the swim selector and its charts', () => {
   expect(selectableSports(['OpenWaterSwim'])).toEqual(['Swim', 'OpenWaterSwim'])
   expect(sportTypeFilter('Swim')).toEqual({
-    type: { in: ['Swim', 'Swimming', 'Lapswimming', 'Openwaterswimming', 'OpenWaterSwim'] }
+    type: {
+      in: expect.arrayContaining([
+        'Swim',
+        'Swimming',
+        'Lapswimming',
+        'Openwaterswimming',
+        'OpenWaterSwim'
+      ])
+    }
   })
   expect(sportTypeFilter('OpenWaterSwim')).toEqual({ type: 'OpenWaterSwim' })
 })
@@ -323,4 +332,23 @@ it.each([
       }
     }
   }
+})
+
+describe('spellings of a sport in database filters (CW-1596)', () => {
+  it.each([
+    ['Ride', ['MountainBiking', 'mountain_biking', 'IndoorCycling', 'E-Bike', 'GRAVEL_CYCLING']],
+    ['Run', ['TrailRunning', 'Trail Running', 'trail_running', 'run']],
+    ['Swim', ['OpenWaterSwimming', 'lap_swimming', 'Open Water Swim']]
+  ])('finds what counts as %s', (sport, spellings) => {
+    expect(spellings.map(sportFamily)).toEqual(spellings.map(() => sport))
+    expect(performanceSportTypes(sport)).toEqual(expect.arrayContaining(spellings))
+    expect(selectableSports(spellings)[0]).toBe(sport)
+  })
+
+  it('lists no spelling of another sport', () => {
+    for (const sport of ['Ride', 'Run', 'Swim', 'Rowing']) {
+      const families = new Set(performanceSportTypes(sport).map(sportFamily))
+      expect([...families]).toEqual([sport])
+    }
+  })
 })

@@ -1105,7 +1105,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           if (slot && edit.name && !/^\s*\[/.test(edit.name)) edit.name = `${slot}${edit.name}`
           if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
-          const edited = applyItemEdit(updatedItems[index], edit, { replaced })
+          const edited = applyItemEdit(updatedItems[index], edit, { replaced, exact: true })
           checkFood(edited, currentItems[index])
           updatedItems[index] = edited
           updatedCount++
