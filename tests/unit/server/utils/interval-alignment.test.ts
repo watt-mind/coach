@@ -531,6 +531,21 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     const steps = [step(900, 50), repeat(5, step(180, 116), step(180, 50)), step(600, 100)]
     const intervals = times(5, [180, 348], [180, 150])
 
+    it.each(['durationSec', 'elapsed_time'])(
+      'finds the last effort stored with %s before the ride home',
+      (key) => {
+        const workout = ride([[900, 150], ...intervals, [600, 294], [600, 145]])
+        const { durationSeconds, ...last } = step(600, 100)
+        const plan = {
+          structuredWorkout: { steps: [...steps.slice(0, -1), { ...last, [key]: durationSeconds }] }
+        }
+        const result = buildDetectedIntervalCandidate(workout, plan, REFS)
+        const effort = result.intervals.findLast(({ type }) => type === 'WORK')
+        expect(effort?.planned_step_id).toBe('step-11')
+        expect(effort?.avg_power).toBeCloseTo(294, -1)
+      }
+    )
+
     it.each([
       [600, 5, 145],
       [600, 5, 200],

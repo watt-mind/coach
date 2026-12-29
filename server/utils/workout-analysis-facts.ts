@@ -2032,11 +2032,11 @@ function toDetectionPlannedSteps(
   const types = classifyPlannedSteps(executableSteps, refs)
 
   for (const [index, step] of executableSteps.entries()) {
+    const seconds = plannedStepDurationSeconds(step) || undefined
     planned.push({
       name: step.name,
-      durationSeconds:
-        Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
-      duration: Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
+      durationSeconds: seconds,
+      duration: seconds,
       type: types[index],
       power: step.power,
       heartRate: plannedMetricTarget(step, 'heartRate'),
