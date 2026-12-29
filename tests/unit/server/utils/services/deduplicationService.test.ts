@@ -772,6 +772,65 @@ describe('deduplicationService on a sync of an account with older workouts (CW-1
     expect(sync([wahoo, hidden])).toEqual([])
   })
 
+  describe('and the athlete corrected one of them (CW-1301)', () => {
+    const shown = (corrected: object, other: object, edited = ['type']) => {
+      const [group] = deduplicationService.findDuplicateGroups([
+        row('strava', { manuallyEditedFields: edited, ...corrected }),
+        row('garmin', { averageHr: 100, averageWatts: 200, normalizedPower: 210, ...other })
+      ])
+      return group?.bestWorkoutId
+    }
+
+    it.each([
+      ['type'],
+      ['date'],
+      ['durationSec'],
+      ['distanceMeters'],
+      ['elevationGain'],
+      ['calories']
+    ])('keeps showing the one with a corrected %s', (field) => {
+      expect(shown({}, {}, [field])).toBe('strava')
+      expect(shown({}, { isDuplicate: true, duplicateOf: 'strava' }, [field])).toBeUndefined()
+    })
+
+    it('shows the one with more data after another edit, or one of an entry by hand', () => {
+      expect(shown({}, {}, ['title', 'plannedWorkoutId'])).toBe('garmin')
+      expect(shown({ source: 'manual' }, {})).toBe('garmin')
+      expect(shown({ isDuplicate: true, duplicateOf: 'garmin' }, {})).toBeUndefined()
+    })
+
+    it('shows the whole activity instead of one cut short, unless its size was corrected', () => {
+      const short = { durationSec: 1800, distanceMeters: 10000 }
+      const whole = { durationSec: 3600, distanceMeters: 20000 }
+      expect(shown(short, whole)).toBe('garmin')
+      expect(shown(short, whole, ['durationSec'])).toBe('strava')
+    })
+
+    describe('and it no longer resembles a third copy', () => {
+      const data = { averageHr: 100, averageWatts: 200 }
+      const corrected = row('strava', { durationSec: 4800, manuallyEditedFields: ['durationSec'] })
+      const between = row('intervals', { durationSec: 9000, ...data })
+      const longest = row('garmin', { durationSec: 10800, ...data, normalizedPower: 210 })
+
+      it('does not show both of them', () => {
+        expect(deduplicationService.areDuplicates(corrected, between)).toBe(true)
+        expect(deduplicationService.areDuplicates(corrected, longest)).toBe(false)
+        const [group] = deduplicationService.findDuplicateGroups([corrected, between, longest])
+        expect(group!.bestWorkoutId).toBe('intervals')
+      })
+
+      it('does not take the hidden one from it', () => {
+        const hidden = { ...between, isDuplicate: true, duplicateOf: 'garmin' }
+        const [group] = deduplicationService.findDuplicateGroups([corrected, hidden, longest])
+        expect(group).toMatchObject({ bestWorkoutId: 'intervals', keepWinnerHidden: true })
+      })
+    })
+
+    it('prefers the one the athlete chose to show', () => {
+      expect(shown({}, { manuallyEditedFields: ['chosenCopy'] })).toBe('garmin')
+    })
+  })
+
   it('keeps showing the fuller recording that the second comparison chose', () => {
     const size = { time: 1200, track: 0, power: 0 }
     const rows = [

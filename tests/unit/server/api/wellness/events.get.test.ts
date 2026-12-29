@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { overlays } = vi.hoisted(() => ({ overlays: vi.fn(async (..._args: any[]) => []) }))
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -9,9 +9,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../server/utils/date')>()),
-  getUserTimezone: vi.fn(async () => 'UTC'),
-  getUserLocalDate: vi.fn(() => new Date('2026-03-11T00:00:00Z')),
-  getStartOfYearUTC: vi.fn(() => new Date('2026-01-01T00:00:00Z'))
+  getUserTimezone: vi.fn(async () => 'UTC')
 }))
 vi.mock('../../../../../server/utils/services/wellnessEventService', () => ({
   getWellnessEventOverlaysForUser: overlays
@@ -24,7 +22,19 @@ const startOf = async (days?: string) => {
 }
 
 describe('GET /api/wellness/events days', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers().setSystemTime(new Date('2026-03-11T00:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('starts YTD on January 1 for an athlete already in the new year in Tokyo', async () => {
+    const dates = await import('../../../../../server/utils/date')
+    vi.setSystemTime(new Date('2026-12-31T16:00:00Z'))
+    vi.mocked(dates.getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
+    expect(await startOf('YTD')).toBe('2027-01-01')
+    expect(overlays.mock.lastCall![1].endDate).toEqual(new Date('2027-01-01T23:59:59.999Z'))
+  })
 
   it.each([
     [undefined, '2026-02-09'],
