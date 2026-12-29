@@ -890,7 +890,6 @@
   }
 
   function openCreateFolder(parentId: string | null) {
-    showFolderModal.value = false
     folderModalMode.value = 'create'
     folderParentId.value = parentId
     folderFormName.value = ''
@@ -898,7 +897,6 @@
   }
 
   function openRenameFolder(folder: any) {
-    showFolderModal.value = false
     folderModalMode.value = 'rename'
     activeFolder.value = folder
     folderFormName.value = folder.name
@@ -906,7 +904,6 @@
   }
 
   function openDeleteFolder(folder: any) {
-    showFolderModal.value = false
     activeFolder.value = folder
     isDeleteFolderModalOpen.value = true
   }
