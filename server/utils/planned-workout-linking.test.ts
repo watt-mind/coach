@@ -45,6 +45,28 @@ describe('planned workout linking', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
   })
 
+  it.each([
+    ['WheelchairPushRun', 'Wheelchair'],
+    ['Wheelchair Push Walk', 'Wheelchair'],
+    ['HandCycling', 'Handcycle'],
+    ['Handcycle', 'Hand Bike']
+  ])('links %s only to the matching adaptive plan %s', async (type, planned) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(
+      ['Run', 'Walk', 'Ride', planned].map((sport) => ({
+        id: sport,
+        type: sport,
+        completed: false,
+        durationSec: 2602
+      })) as any
+    )
+    const match = await findMatchingPlannedWorkoutForWorkout({
+      ...workout,
+      type,
+      autoLinkDisabledAt: null
+    })
+    expect(match?.id).toBe(planned)
+  })
+
   describe('after an edit of the date', () => {
     const from = new Date('2026-04-17T05:41:08Z')
     const day = (date: string, category = 'WORKOUT') => ({

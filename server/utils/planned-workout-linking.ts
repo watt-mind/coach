@@ -1,5 +1,6 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
+import { adaptiveSport } from '../../shared/adaptive-sports'
 import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
 import { isPlannedNote } from '../../shared/planned-note'
 import { sportProfileTypes } from '../../shared/ski-types'
@@ -41,6 +42,8 @@ export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   const skiTypes = sportProfileTypes('Ski').map((type) => type.toLowerCase())
   if (planType === 'ski') return skiTypes.includes(workoutType)
   if (workoutType === 'ski') return skiTypes.includes(planType)
+  const adaptive = adaptiveSport(workoutType)
+  if (adaptive) return adaptive === adaptiveSport(planType)
   const family = sportFamily(workoutType)
   return family !== null && family === sportFamily(planType)
 }
