@@ -13,6 +13,7 @@ import { wellnessTools } from './ai-tools/wellness'
 import { journeyTools } from './ai-tools/journey'
 import { availabilityTools } from './ai-tools/availability'
 import { memoryTools } from './ai-tools/memory'
+import { goalTools } from './ai-tools/goals'
 import { timeTools } from './ai-tools/time'
 import { temporalTools } from './ai-tools/temporal'
 import { summaryTools } from './ai-tools/summary'
@@ -70,6 +71,7 @@ export const getToolsWithContext = (
     ...journeyTools(userId, timezone, settings),
     ...availabilityTools(userId, settings),
     ...memoryTools(userId, chatRoomId),
+    ...goalTools(userId, timezone),
     ...timeTools(userId, timezone),
     ...temporalTools(userId, timezone, executionContext?.messageSentAt),
     ...summaryTools(userId, timezone, mcpContext),

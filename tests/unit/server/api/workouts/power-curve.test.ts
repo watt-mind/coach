@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { performanceSportTypes } from '../../../../../shared/sport-family'
 
 import { getServerSession } from '../../../../../server/utils/session'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -324,15 +325,7 @@ describe('GET /api/workouts/power-curve', () => {
     const { where } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1] as any
     expect(where).toEqual({
       type: {
-        in: [
-          'Ride',
-          'VirtualRide',
-          'GravelRide',
-          'MountainBikeRide',
-          'EBikeRide',
-          'EMountainBikeRide',
-          'TrackRide'
-        ]
+        in: performanceSportTypes('Ride')
       }
     })
   })

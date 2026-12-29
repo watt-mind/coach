@@ -472,6 +472,15 @@ describe('PATCH /api/goals/:id editable fields', () => {
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(prisma.goal.update).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [404, null],
+    [403, { ...ownedGoal, userId: 'someone-else' }]
+  ])('answers %i before it checks the payload', async (statusCode, goal) => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue(goal as any)
+    const event = { context: { params: { id: 'goal-1' } }, body: { targetValue: 'x' } }
+    await expect((await getHandler())(event as any)).rejects.toMatchObject({ statusCode })
+  })
 })
 
 describe('PATCH /api/goals/:id with other races', () => {

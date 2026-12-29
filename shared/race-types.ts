@@ -24,6 +24,8 @@ const RACE_TYPES_BY_SPORT: Record<string, string[]> = {
   ]
 }
 
+export const RACE_TYPES = Object.values(RACE_TYPES_BY_SPORT).flat()
+
 /** Undefined for a value that isn't a known race type. */
 export function sportForRaceType(raceType: string | null | undefined) {
   return Object.keys(RACE_TYPES_BY_SPORT).find((sport) =>

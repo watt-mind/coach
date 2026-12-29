@@ -97,6 +97,28 @@ describe('chatContextService', () => {
     )
   })
 
+  it('gives the target of a goal whose title alone says what it measures', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'UTC', ftp: 260 } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([
+      {
+        id: 'g1',
+        type: 'PERFORMANCE',
+        title: 'Raise FTP',
+        metric: null,
+        targetValue: 300,
+        startValue: 250,
+        currentValue: null,
+        priority: 'HIGH',
+        createdAt: new Date('2026-01-01'),
+        events: []
+      }
+    ] as any)
+
+    const { context } = await buildAthleteContext(userId)
+
+    expect(context).toContain('Target: FTP (Watts) = 300 (Current: 260, Start: 250')
+  })
+
   it('leaves out skipped workouts and names an ended weekly plan as such (CW-1411)', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
     vi.mocked(prisma.goal.findMany).mockResolvedValue([])
