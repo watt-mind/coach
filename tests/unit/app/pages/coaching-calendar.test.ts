@@ -179,3 +179,21 @@ it('keeps the prescribed distance and time when scheduling a session from a plan
   })
   expect(body).not.toHaveProperty('trainingWeekId')
 })
+
+it.each(['completed', 'planned'])(
+  'discards a late %s preview after changing athletes',
+  async (source) => {
+    const state = await mountCalendar()
+    state.primaryAthleteId = 'first'
+    await flushPromises()
+    const slow = Promise.withResolvers<unknown>()
+    fetchMock.mockReturnValueOnce(slow.promise)
+    const preview = state.onActivityClick('first', { source, id: 'old' })
+    state.primaryAthleteId = 'second'
+    await flushPromises()
+    slow.resolve({ id: 'old' })
+    await preview
+    expect(state.showPlannedWorkoutModal).toBe(false)
+    expect(state.showWorkoutPreviewModal).toBe(false)
+  }
+)

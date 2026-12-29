@@ -774,6 +774,7 @@
   const {
     primaryAthleteId,
     secondaryAthleteId,
+    visibleAthleteIds,
     viewMode,
     isSplitView,
     isNavigationSynced,
@@ -1305,7 +1306,13 @@
     }
   }
 
-  let latestActivityRequest = 0
+  let latestActivityRequest: { athleteId: string } | null = null
+  watch(visibleAthleteIds, (ids) => {
+    if (latestActivityRequest && !ids.includes(latestActivityRequest.athleteId)) {
+      latestActivityRequest = null
+    }
+  })
+
   // A slow change can finish after a workout of another athlete was opened
   const plannedWorkoutAthletes = new Map<string, string>()
 
@@ -1333,7 +1340,8 @@
   }
 
   async function onActivityClick(athleteId: string, activity: any) {
-    const request = ++latestActivityRequest
+    const request = { athleteId }
+    latestActivityRequest = request
     try {
       if (activity.source === 'planned') {
         const plannedWorkout = await $fetch<any, string & {}>(
