@@ -1,5 +1,9 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../utils/calculate-workout-stress'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
@@ -145,6 +149,18 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutUnlink] Failed to enqueue personal best reconciliation:', error)
     })
 
+    // Without the load of the copy, the workout that stays needs its own
+    const withoutLoad = workout.duplicateOf
+      ? await prisma.workout.findFirst({
+          where: { id: workout.duplicateOf, userId, isDuplicate: false, tss: null },
+          select: { id: true }
+        })
+      : null
+    if (withoutLoad) {
+      await calculateWorkoutStress(withoutLoad.id, userId).catch((error) => {
+        console.error('[WorkoutUnlink] Failed to calculate the load of the workout left:', error)
+      })
+    }
     await recalculateStressAfterDate(
       userId,
       dates.reduce((a, b) => (a < b ? a : b))

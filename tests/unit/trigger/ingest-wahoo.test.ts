@@ -119,6 +119,24 @@ describe('fetchAllWahooWorkouts pagination', () => {
     expect(fetchWahooWorkouts).toHaveBeenCalledTimes(2)
   })
 
+  it('asks again for a page that is empty before the reported total', async () => {
+    vi.mocked(fetchWahooWorkouts)
+      .mockResolvedValueOnce({ workouts: [makeWorkout(1)], total: 2 })
+      .mockResolvedValueOnce({ workouts: [], total: 2 })
+      .mockResolvedValueOnce({ workouts: [makeWorkout(2)], total: 2 })
+
+    await expect(fetchAllWahooWorkouts({} as any)).resolves.toHaveLength(2)
+  })
+
+  it('keeps what it has when the total counts workouts that are never listed', async () => {
+    vi.mocked(fetchWahooWorkouts)
+      .mockResolvedValueOnce({ workouts: [makeWorkout(1)], total: 2 })
+      .mockResolvedValue({ workouts: [], total: 2 })
+
+    await expect(fetchAllWahooWorkouts({} as any)).resolves.toHaveLength(1)
+    expect(fetchWahooWorkouts).toHaveBeenCalledTimes(4)
+  })
+
   it('stops immediately when the first page is empty', async () => {
     vi.mocked(fetchWahooWorkouts).mockResolvedValueOnce({ workouts: [], total: 0 })
 
@@ -243,6 +261,24 @@ describe('Wahoo FIT ownership', () => {
       { concurrencyKey: 'user-b', tags: ['user:user-b'] }
     )
   }
+
+  it('discards the fetched history if the connection was replaced during the request', async () => {
+    vi.mocked(fetchWahooWorkouts).mockImplementationOnce(async () => {
+      vi.mocked(prisma.integration.findUnique).mockResolvedValue(null)
+      return { workouts: [workout], total: 1 }
+    })
+
+    const result = await (ingestWahooTask as any).run(payload)
+
+    expect(result.success).toBe(false)
+    expect(result.message).toContain('disconnected')
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(prisma.integration.findUnique).toHaveBeenLastCalledWith({
+      where: { id: 'integration-b' },
+      select: { id: true }
+    })
+  })
 
   it('includes workouts started during webhook deduplication and preserves explicit ends', async () => {
     vi.useFakeTimers({ now: new Date('2026-01-01T00:01:00Z') })

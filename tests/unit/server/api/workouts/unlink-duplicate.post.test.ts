@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import unlinkDuplicateHandler from '../../../../../server/api/workouts/[id]/unlink-duplicate.post'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
+import { calculateWorkoutStress } from '../../../../../server/utils/calculate-workout-stress'
 import { prisma } from '../../../../../server/utils/db'
 import { USER_LOCK_TRANSACTION } from '../../../../../server/utils/user-lock'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
@@ -29,6 +30,7 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1' } }))
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn(async () => {}),
   recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
@@ -276,6 +278,24 @@ describe('separating what a merge moved', () => {
       customMetrics: {}
     })
     expect(row('b')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
+  })
+
+  it('gives back a provider load and calculates the own one of the workout left', async () => {
+    const load = { tss: 64, trainingLoad: 64 }
+    const before = { tss: null, trainingLoad: null, marks: [] }
+    Object.assign(row('a'), load, {
+      customMetrics: { movedByMerge: { load: { from: 'b', measured: true, ...load, before } } }
+    })
+    Object.assign(row('b'), load, {
+      manuallyEditedFields: [],
+      isDuplicate: true,
+      duplicateOf: 'a'
+    })
+
+    await separate('b')
+
+    expect(row('a')).toMatchObject({ tss: null, trainingLoad: null })
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('a', expect.any(String))
   })
 
   it('leaves a planned workout open that goes back to a hidden copy', async () => {
