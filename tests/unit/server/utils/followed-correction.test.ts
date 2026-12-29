@@ -65,7 +65,7 @@ describe('a correction of a merged entry', () => {
     const data = followCorrectedEntry(merged(), { ...hidden, tss: null, rpe: 7 }, [])
 
     expect(data).toMatchObject({ tss: 55, trainingLoad: 58 })
-    expect(data!.manuallyEditedFields).not.toContain('tss')
+    expect((data as any).manuallyEditedFields).not.toContain('tss')
   })
 
   it('leaves an activity alone that got the values through another merge', () => {

@@ -306,7 +306,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
       if (!workout.structuredWorkout) {
         const enteredLoad = copiedEnteredLoad(workout)
         return {
-          ...(enteredLoad !== undefined && { rawJson: enteredLoadMark(enteredLoad) }),
+          rawJson: enteredLoad === undefined ? undefined : enteredLoadMark(enteredLoad),
           durationSec: workout.durationSec,
           distanceMeters: workout.distanceMeters,
           tss: workout.tss,
