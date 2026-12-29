@@ -7,6 +7,7 @@ import {
   workoutStreamRepository,
   type WorkoutStreamOptionalField
 } from '../../../utils/repositories/workoutStreamRepository'
+import { lttb } from '../../../utils/analytics/lttb'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
@@ -37,15 +38,6 @@ function toNumberArray(stream: unknown) {
       return Number.isNaN(numeric) ? null : numeric
     })
     .filter((value): value is number => value !== null)
-}
-
-function evenlySampleIndices(length: number, targetPoints: number) {
-  if (length <= targetPoints) {
-    return Array.from({ length }, (_, index) => index)
-  }
-
-  const step = (length - 1) / (targetPoints - 1)
-  return Array.from({ length: targetPoints }, (_, index) => Math.round(index * step))
 }
 
 function resolveAlignedSeries(
@@ -79,7 +71,17 @@ function resolveAlignedSeries(
 
   if (axisStream.length === 0) return null
 
-  const indices = evenlySampleIndices(Math.min(axisStream.length, valueStream.length), 180)
+  const readings: number[] = []
+  for (let i = 0; i < Math.min(axisStream.length, valueStream.length); i++) {
+    if (valueStream[i] != null) readings.push(i)
+  }
+  if (!readings.length) return null
+  const indices = lttb(
+    readings,
+    180,
+    (i) => axisStream[i]!,
+    (i) => valueStream[i]!
+  )
   const sampledAxis = indices.map((index) => axisStream[index] ?? 0)
   const sampledValues = indices.map((index) => {
     const value = valueStream[index] ?? null
@@ -185,7 +187,7 @@ export default defineEventHandler(async (event) => {
     labels,
     datasets: resolvedSeries.map((series: any) => ({
       label: series.label,
-      data: series.points.filter((point: any) => point.y !== null),
+      data: series.points,
       type: 'line',
       showLine: true,
       pointRadius: 0

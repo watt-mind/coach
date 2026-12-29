@@ -226,6 +226,30 @@ describe('compared streams', () => {
     expect(mocks.streams.mock.lastCall![1]).toEqual({ fields: ['extrasMeta'] })
   })
 
+  it('keeps brief sensor readings and efforts between sampling points on long rides', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    const time = Array.from({ length: 72001 }, (_, i) => i)
+    const sprint = (t: number) => t >= 600 && t < 630
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        ['a', { time, heartrate: time.map((t) => (sprint(t) ? 160 : 0)) }],
+        ['b', { time, heartrate: time.map((t) => (sprint(t) ? 160 : 120)) }]
+      ])
+    )
+    body = {
+      comparison: { type: 'workouts', mode: 'stream', workoutIds: ['a', 'b'], field: 'heartrate' }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets[0].data).toHaveLength(30)
+    expect(datasets[0].data[0]).toEqual({ x: 600, y: 160 })
+    expect(datasets[1].data).toHaveLength(180)
+    expect(datasets[1].data).toContainEqual(expect.objectContaining({ y: 160 }))
+  })
+
   it('keeps the first and the last sample of a long recording', async () => {
     const { default: handler } =
       await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
