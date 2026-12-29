@@ -22,10 +22,26 @@ async function getDaysToClose(userId: string, lastEndedDay: Date): Promise<Date[
     orderBy: { date: 'desc' },
     select: { date: true }
   })
-  if (!lastClosed) return [lastEndedDay]
+  let firstDay: number
+  if (lastClosed) {
+    firstDay = lastClosed.date.getTime() + DAY_MS
+  } else {
+    const firstLog = await prisma.nutrition.findFirst({
+      where: {
+        userId,
+        date: {
+          gte: new Date(lastEndedDay.getTime() - (CATCH_UP_DAYS - 1) * DAY_MS),
+          lt: lastEndedDay
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: { date: true }
+    })
+    firstDay = firstLog?.date.getTime() ?? lastEndedDay.getTime()
+  }
 
   const days: Date[] = []
-  for (let t = lastClosed.date.getTime() + DAY_MS; t <= lastEndedDay.getTime(); t += DAY_MS) {
+  for (let t = firstDay; t <= lastEndedDay.getTime(); t += DAY_MS) {
     days.push(new Date(t))
   }
   return days
