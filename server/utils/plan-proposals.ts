@@ -290,6 +290,7 @@ type CurrentWorkout = Pick<
   | 'id'
   | 'date'
   | 'startTime'
+  | 'type'
   | 'durationSec'
   | 'tss'
   | 'structureHash'
@@ -337,6 +338,7 @@ const findWorkouts = (userId: string, changes: PlanChange[]) =>
       id: true,
       date: true,
       startTime: true,
+      type: true,
       durationSec: true,
       tss: true,
       structureHash: true,
@@ -404,6 +406,8 @@ function isAsAccepted(
   const session = shortened.find(({ id }) => id === change.workoutId)
   if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
   if (!session) return true
+  // Another sport keeps duration and load, but its old values are none for the new one
+  if (session.type !== undefined && workout.type !== session.type) return false
   // Steps that were only generated since, with their own load, are not an edit.
   // Removing the steps for another sport also counts as an edit by the AI, so they have to be there.
   if (
@@ -749,6 +753,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
           userId,
           date: new Date(change.date),
           durationSec: change.toSec,
+          type: before.type,
           completed: { not: true },
           completedWorkouts: { none: { isDuplicate: false } },
           ...(after ?? (change.toTss !== null && { tss: change.toTss }))

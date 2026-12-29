@@ -250,7 +250,12 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
   )
 }
 
-type NewPlannedWorkoutOptions = { publish?: boolean; keepTss?: boolean }
+type NewPlannedWorkoutOptions = {
+  publish?: boolean
+  keepTss?: boolean
+  /** The load of the copied session, where an athlete gave it and there are no steps to mark. */
+  enteredLoad?: number
+}
 
 /**
  * Checks a new workout and returns the row to create, without writing anything. `publish` tells
@@ -323,7 +328,7 @@ export async function preparePlannedWorkoutForUser(
     ...(structureWrite ? structureWrite.data : {}),
     ...(isWithinWorkoutLimit('distanceMeters', distanceMeters) && { distanceMeters }),
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
-    rawJson: {}
+    rawJson: options.enteredLoad === undefined ? {} : enteredLoadMark(options.enteredLoad)
   } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
   // Picked together with the creation, around what is on the calendar then. Only the default time
   // moves: without one the session stays open, and a race does not go around the training.
@@ -1380,8 +1385,13 @@ async function updateStoredPlannedWorkout(
     const structure = changes.structuredWorkout ?? existing.structuredWorkout
     const marked = structureWithEnteredLoad(structure, body.tss)
     if (marked) changes.structuredWorkout = marked
-    if (typeof body.tss === 'number' && enteredLoadOf(existing.rawJson) !== undefined) {
+    // Without steps only `rawJson` can tell the first ones that this load was chosen
+    const isMarked = enteredLoadOf(existing.rawJson) !== undefined
+    if (typeof body.tss === 'number' && (isMarked || !hasRenderableStructure(structure))) {
       changes.rawJson = { ...(existing.rawJson as object), ...enteredLoadMark(body.tss) }
+    } else if (body.tss === null && isMarked) {
+      const { coachWattsEnteredLoad: _cleared, ...raw } = existing.rawJson as Record<string, any>
+      changes.rawJson = raw
     }
   }
   // Also when there were no steps to change: a generation can have saved some meanwhile.

@@ -1236,6 +1236,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   options: CanonicalWriteOptions & {
     plannedWorkoutId: string
     expectedGenerationRevision?: number
+    /** With `expectedGenerationRevision`: a new load does not move that one, but it was read. */
+    expectedTss?: number | null
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
     /** Writes only while the description is still this one: editing it alone moves no revision. */
@@ -1375,7 +1377,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
     const result = await client.plannedWorkout.updateMany({
       where: {
         id: options.plannedWorkoutId,
-        generationRevision: options.expectedGenerationRevision
+        generationRevision: options.expectedGenerationRevision,
+        ...(options.expectedTss !== undefined && { tss: options.expectedTss })
       },
       data
     })

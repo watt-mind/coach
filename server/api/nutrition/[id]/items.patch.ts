@@ -167,7 +167,9 @@ function findUnidentified(
   // A repeated request must not take another serving once the one it named is gone
   if (namesTime && timeMustMatch) return -1
   const timeOf = (food: any) => Date.parse(food.logged_at) || 0
-  const lastLogged = (ofSentTime.length ? ofSentTime : equal).sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
+  const lastLogged = (ofSentTime.length ? ofSentTime : equal).sort(
+    (a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index
+  )
   return lastLogged.at(-1)?.index ?? -1
 }
 

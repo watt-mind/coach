@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MockLanguageModelV4 } from 'ai/test'
 import { z } from 'zod'
 
@@ -22,7 +22,9 @@ const h = vi.hoisted(() => {
     persistOps: [] as string[],
     maxSteps: 5,
     messages: undefined as any[] | undefined,
-    summary: vi.fn()
+    summary: vi.fn(),
+    memory: false,
+    extract: vi.fn(async () => ({ candidates: [] }))
   }
 })
 
@@ -103,7 +105,7 @@ vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
   })
 }))
 vi.mock('../../../../../server/utils/ai-user-settings', () => ({
-  getUserAiSettings: async () => ({ aiModelPreference: 'flash', aiMemoryEnabled: false })
+  getUserAiSettings: async () => ({ aiModelPreference: 'flash', aiMemoryEnabled: h.memory })
 }))
 vi.mock('../../../../../server/utils/ai-tools', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -121,8 +123,13 @@ vi.mock('../../../../../server/utils/services/chatContextService', () => ({
 }))
 vi.mock('../../../../../server/utils/services/userMemoryService', () => ({
   userMemoryService: {
-    composePromptMemoryBlock: async () => ({ globalBlock: '', roomBlock: '' })
+    composePromptMemoryBlock: async () => ({ globalBlock: '', roomBlock: '' }),
+    listMemories: async () => [],
+    saveMemoryCandidates: async () => []
   }
+}))
+vi.mock('../../../../../server/utils/chat/memory-extraction', () => ({
+  extractMemoryCandidatesFromConversation: h.extract
 }))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: async () => ({}) }))
 vi.mock('../../../../../server/utils/ws-state', () => ({
@@ -138,6 +145,7 @@ vi.mock('../../../../../server/utils/chat/skills', async (importOriginal) => ({
   classifyChatSkills: async () => ({
     skillIds: Object.keys(h.tools).length ? ['planning_write'] : ['general_chat'],
     confidence: 1,
+    extractMemories: h.memory,
     useTools: Object.keys(h.tools).length > 0
   })
 }))
@@ -783,6 +791,30 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
     await executeChatTurn('turn-1', 'run-1')
 
     expect(h.toolContext.messageSentAt).toEqual(new Date('2026-12-28T22:50:00Z'))
+  })
+
+  it('dates what it remembers by the message, not by a later retry', async () => {
+    h.memory = true
+    onTestFinished(() => void (h.memory = false))
+    h.messages = [
+      {
+        id: 'm1',
+        role: 'user',
+        parts: [{ type: 'text', text: 'I prefer mornings' }],
+        metadata: { sentAt: '2026-12-21T07:00:00Z' }
+      }
+    ]
+    h.model = scriptedModel(answer('Noted.'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(h.extract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({ createdAt: new Date('2026-12-21T07:00:00Z') })
+        ])
+      })
+    )
   })
 
   it('asks for approval of a call that waits for it', async () => {

@@ -1351,6 +1351,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
       let finalSystemInstruction = instructionWithMemory
 
+      // When the athlete said it: a retry runs later than its message was written
+      const messageSentAt =
+        readSentAt(submittedMessages.findLast((message) => message?.role === 'user')) ??
+        turn.createdAt
+
       const google = createGeminiProvider()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
@@ -1360,9 +1365,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         userId: turn.userId,
         actorUserId,
         // After an approval, the message that asked for the change
-        messageSentAt:
-          readSentAt(submittedMessages.findLast((message) => message?.role === 'user')) ??
-          turn.createdAt
+        messageSentAt
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
@@ -2490,7 +2493,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                   roomId: turn.roomId,
                   turnId: activeTurn.id,
                   messages: [
-                    { role: 'user', content, id: turn.userMessageId, createdAt: turn.createdAt },
+                    { role: 'user', content, id: turn.userMessageId, createdAt: messageSentAt },
                     ...(assistantText.trim()
                       ? [{ role: 'assistant' as const, content: assistantText.trim() }]
                       : [])
