@@ -144,7 +144,7 @@ export async function beginStructureGenerationRun(
     }
 
     const running = options.mergeRunning
-      ? await findActiveStructureGenerationRun(options.plannedWorkoutId, tx)
+      ? await findUnfinishedRequest(tx, options.plannedWorkoutId)
       : null
     const mergedRequest =
       running?.mode === 'adjust' && running.requestSnapshot
@@ -323,6 +323,31 @@ export async function findActiveStructureGenerationRun(
   if (!run) return null
   const age = Date.now() - (run.startedAt ?? run.createdAt).getTime()
   return age > STRUCTURE_GENERATION_RUN_STALE_AFTER_MS ? null : run
+}
+
+/**
+ * The active run whose request is not in the steps yet. A run stays active while it publishes the
+ * steps that it has saved, and doing its request again would apply it twice.
+ */
+async function findUnfinishedRequest(tx: Prisma.TransactionClient, plannedWorkoutId: string) {
+  // Runs before the workout, the lock order of the other changes. The job saves its steps without
+  // the user lock, so either they are there by now or it finds a newer revision.
+  await tx.$queryRaw`
+    SELECT "id" FROM "WorkoutStructureGenerationRun"
+    WHERE "plannedWorkoutId" = ${plannedWorkoutId} AND "status" IN ('PENDING', 'RUNNING')
+    ORDER BY "id" FOR UPDATE`
+  await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  const run = await findActiveStructureGenerationRun(plannedWorkoutId, tx)
+  if (!run?.startedAt) return run
+  const workout = await tx.plannedWorkout.findUnique({
+    where: { id: plannedWorkoutId },
+    select: { lastStructureEditSource: true, lastStructureEditedAt: true }
+  })
+  const isSaved =
+    workout?.lastStructureEditSource === 'AI' &&
+    workout.lastStructureEditedAt !== null &&
+    workout.lastStructureEditedAt >= run.startedAt
+  return isSaved ? null : run
 }
 
 /** What `isBeingAdjusted` reads of a planned workout. */

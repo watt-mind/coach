@@ -581,8 +581,7 @@ function eventToSave(existing: any, event: RemoteEvent) {
  * none.
  */
 export async function savePublishedEvent(workoutId: string, event: any, publishedAt: Date) {
-  const fields = buildPublishedEventFields(event, publishedAt)
-  if (!('rawJson' in fields)) return false
+  if (!('rawJson' in buildPublishedEventFields(event, publishedAt, null))) return false
   const workout = await prisma.plannedWorkout.findUnique({
     where: { id: workoutId },
     select: { syncConflict: true, rawJson: true }
@@ -596,7 +595,7 @@ export async function savePublishedEvent(workoutId: string, event: any, publishe
   await prisma.plannedWorkout.updateMany({
     where: { id: workoutId },
     data: {
-      ...fields,
+      ...buildPublishedEventFields(event, publishedAt, saved),
       ...(isImported && { syncConflict: false, pendingRemoteStructuredWorkout: Prisma.DbNull })
     }
   })

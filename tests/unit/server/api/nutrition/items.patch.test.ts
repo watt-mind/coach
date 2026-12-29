@@ -827,6 +827,15 @@ describe('PATCH /api/nutrition/:id/items', () => {
       }
     )
 
+    it.each(['08:15', '2026-07-21T08:15:45Z'])(
+      'deletes one of two servings of the very same time for "%s"',
+      async (logged_at) => {
+        gels([atSecond('a', '45.200'), atSecond('b', '45.200'), gel('c', '16:00')])
+
+        expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toHaveLength(2)
+      }
+    )
+
     it('takes a written millisecond of zero as exact', async () => {
       gels([atSecond('a', '45.400')])
 

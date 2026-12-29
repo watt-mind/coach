@@ -110,7 +110,7 @@ function toInstant(value: string, day: Date, timezone: string) {
 
 /**
  * Of equal foods, the ones whose time is the sent one: exactly, or else as exactly as the sent one
- * is written.
+ * is written. Servings of the very same time are as good as one: no client can tell them apart.
  */
 function findOfSentTime<T extends { food: any }>(
   equal: T[],
@@ -136,7 +136,8 @@ function findOfSentTime<T extends { food: any }>(
       }
     }
   }
-  return near.map(({ entry }) => entry)
+  const isOneMoment = near.every(({ at }) => at === near[0]!.at)
+  return (isOneMoment ? near.slice(0, 1) : near).map(({ entry }) => entry)
 }
 
 /**

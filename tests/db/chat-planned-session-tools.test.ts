@@ -329,6 +329,31 @@ describe('while an adjustment is running', () => {
       }
     })
   })
+
+  it.each([
+    ['repeats a request that is not in the steps yet', -1000, true],
+    ['does not repeat a request whose steps are saved', 1000, false]
+  ])('%s', async (_name, savedAfterStart, isRepeated) => {
+    const [first] = await runs()
+    const startedAt = new Date()
+    await prisma.workoutStructureGenerationRun.update({
+      where: { id: first!.id },
+      data: { status: 'RUNNING', startedAt }
+    })
+    await prisma.plannedWorkout.update({
+      where: { id: ride },
+      data: {
+        lastStructureEditSource: 'AI',
+        lastStructureEditedAt: new Date(startedAt.getTime() + savedAfterStart)
+      }
+    })
+
+    await call('adjust_planned_workout', { workout_id: ride, instructions: 'Longer warm-up' })
+
+    const { adjustments } = (await runs()).at(-1)!.requestSnapshot as any
+    expect(adjustments.feedback).toContain('Longer warm-up')
+    expect(adjustments.feedback.includes('Shorter rests')).toBe(isRepeated)
+  })
 })
 
 describe('swap_planned_workouts', () => {
