@@ -1548,8 +1548,9 @@ export const nutritionPlanService = {
     date: Date,
     timezone: string,
     windows: any[],
-    readRow = this.cachedNutritionReader(userId)
+    cachedReader?: (day: Date) => Promise<any>
   ) {
+    const readRow = cachedReader ?? this.cachedNutritionReader(userId)
     const [own, ...others] = await Promise.all(
       [0, -1, 1].map(async (offset) => {
         const day = addUtcDays(date, offset)
