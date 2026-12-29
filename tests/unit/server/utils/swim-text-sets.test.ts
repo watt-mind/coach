@@ -333,3 +333,11 @@ it('sends no power of cycling to a watch for a run', () => {
     })
   ).not.toThrow()
 })
+
+it('keeps the pace and time of repeated pool lengths through a text edit', () => {
+  const first = save('Swim', '- 40x 25yd 1:30/100yd')
+  const written = editorText('Swim', first.structure)
+  const second = save('Swim', written, {}, first.structure)
+  expect(second.metrics).toEqual(first.metrics)
+  expect(written).toContain('25yd 1:30/100y Pace')
+})

@@ -212,3 +212,13 @@ describe('flat exercises in the editor', () => {
     })
   })
 })
+
+it.each([{}, { prescriptionType: 'duration' }])(
+  'counts each hold and rest in a flat strength session %j',
+  (mode) => {
+    const exercises = [{ name: 'Plank', sets: 4, duration: 45, rest: '30s', ...mode }]
+    const blocks = normalizeStrengthBlocks({ exercises })
+    expect(summarizeStrengthBlocks(blocks).durationSec).toBe(300)
+    expect(computeStrengthExerciseMetrics(exercises)).toMatchObject({ durationSec: 300, tss: 3 })
+  }
+)

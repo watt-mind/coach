@@ -1104,14 +1104,14 @@ export const WorkoutConverter = {
           ? { meters: 500, label: '500m' }
           : { meters: 1000, label: 'km' }
     /** "5:00/km Pace" or "5:00-4:45/km Pace": Intervals.icu reads no speed in m/s. */
-    const formatSpeed = (start: number, end = start) => {
+    const formatSpeed = (start: number, end = start, unit = paceUnit) => {
       if (!(start > 0 && end > 0)) return ''
       const clock = (speed: number) => {
-        const seconds = Math.round(paceUnit.meters / speed)
+        const seconds = Math.round(unit.meters / speed)
         return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
       }
       const [from, to] = [clock(start), clock(end)]
-      return `${from === to ? from : `${from}-${to}`}/${paceUnit.label} Pace`
+      return `${from === to ? from : `${from}-${to}`}/${unit.label} Pace`
     }
     /** A speed as it was meant: as a share of the threshold pace, or as a pace. */
     const formatEnteredSpeed = (kind: string | undefined, start: number, end = start) => {
@@ -1543,7 +1543,25 @@ export const WorkoutConverter = {
         const intensities: string[] = []
         const getPowerStr = () => formatMetric(power, 'power')
         const getHrStr = () => formatMetric(heartRate, 'hr')
-        const getPaceStr = () => formatMetric(pace, 'pace')
+        const getPaceStr = () => {
+          // A whole second per 100 m can change the time of every repeat in a yard pool.
+          // Intervals.icu knows the unit as "/100y".
+          if (distanceStr.endsWith('yd') && pace?.units === 'm/s' && rawPace?.kind === 'absolute') {
+            const start = pace.range?.start ?? pace.value
+            const end = pace.range?.end ?? start
+            if (start && end) {
+              const seconds = Math.round(length.value / ((start + end) / 2))
+              const atSplit = (meters: number) => {
+                const speed = (mps: number) => meters / Math.round(meters / mps)
+                return Math.round(length.value / ((speed(start) + speed(end)) / 2))
+              }
+              if (atSplit(100) !== seconds && atSplit(91.44) === seconds) {
+                return formatSpeed(start, end, { meters: 91.44, label: '100y' })
+              }
+            }
+          }
+          return formatMetric(pace, 'pace')
+        }
         const getRpeStr = () =>
           typeof step.rpe === 'number' && Number.isFinite(step.rpe) ? `RPE ${step.rpe}` : ''
         const chosenToken = chosenMetric === 'heartRate' ? 'hr' : chosenMetric

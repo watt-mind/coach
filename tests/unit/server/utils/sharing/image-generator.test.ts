@@ -110,6 +110,18 @@ describe('workout image statistics', () => {
     expect(imageGenerator.prepareImageData({ ...run, averageSpeed: 4 }).stat1Value).toBe('6:00')
   })
 
+  it.each([
+    ['Rowing', '3:00', '/500 M'],
+    ['Swim', '0:36', '/100 M'],
+    ['Run', '6:00', '/KM']
+  ])('shows the unit of the pace of a %s', (type, pace, unit) => {
+    const workout = { ...baseWorkout, type, distanceMeters: 5000, durationSec: 1800 }
+    expect(imageGenerator.prepareImageData(workout)).toMatchObject({
+      stat1Value: pace,
+      stat1Unit: unit
+    })
+  })
+
   it('shows no number for an unknown distance', () => {
     const data = imageGenerator.prepareImageData({ ...baseWorkout, distanceMeters: null })
     expect(data.heroValue).toBe('--')

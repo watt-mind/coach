@@ -869,7 +869,7 @@ function formatSetAmount(value: unknown, prescriptionMode: string) {
     // Durations are saved in seconds. Text such as "1 min" already has its unit, but "1m" would
     // read as a distance.
     if (PLAIN_NUMBER.test(amount)) return `${withDecimalPoint(amount)} s`
-    return amount.replace(/^(\d+)\s*m$/i, '$1 min')
+    return amount.replace(/(\d),(?=\d)/g, '$1.').replace(/(\d)\s*m$/i, '$1 min')
   }
   if (prescriptionMode === 'reps_per_side') return `${amount}/side reps`
   const unit = PRESCRIPTION_UNITS[prescriptionMode] || 'reps'

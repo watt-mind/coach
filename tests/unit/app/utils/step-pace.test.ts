@@ -77,3 +77,8 @@ it('shows a captured swim speed range even without a duplicate raw range', () =>
   const pace = { units: 'm/s', kind: 'absolute', rangeMps: { min: 1, max: 1.25 } }
   expect(enteredTargetText({ pace }, context('Swim'))).toBe('1:20-1:40/100 m')
 })
+
+it.each(['Rowing', 'Indoor Rowing', 'VirtualRow'])('shows %s targets per 500 m', (type) => {
+  const step = savedStep('- 10m 2:00/500m', type)
+  expect(enteredTargetText(step, context(type, 'Miles'))).toBe('2:00/500 m')
+})
