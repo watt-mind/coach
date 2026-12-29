@@ -138,6 +138,7 @@ describe('normalizeTSS estimate from the duration', () => {
     ['Gym', null, null, 40],
     ['Hike', null, null, 16],
     ['Walking', null, null, 16],
+    ['WheelchairPushWalk', null, null, 36],
     ['Hike', 95, null, 14],
     ['Ride', 152, null, 64],
     ['Ride', 152, 160, 90]

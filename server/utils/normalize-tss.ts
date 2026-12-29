@@ -109,11 +109,12 @@ function estimateTSSFromDuration(
     return Math.round(durationHours * 100 * (estimatedIF * estimatedIF))
   }
 
-  if (sportFamily(type) === 'Strength') return strengthSessionTss(durationSeconds)
+  const family = sportFamily(type)
+  if (family === 'Strength') return strengthSessionTss(durationSeconds)
 
   // Fallback if no HR data: Assume moderate activity (IF ~0.6)
   // 0.6^2 = 0.36 -> 36 TSS/hr. Walks and hikes are easier, at about 0.4.
-  return Math.round(durationHours * (/walk|\bhik/i.test(type ?? '') ? 16 : 36))
+  return Math.round(durationHours * (family === 'Walk' || family === 'Hike' ? 16 : 36))
 }
 
 /**
