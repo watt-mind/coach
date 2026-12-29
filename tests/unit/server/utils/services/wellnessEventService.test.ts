@@ -16,6 +16,20 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 }))
 
 describe('buildWellnessEventOverlays', () => {
+  it('keeps the titles of separate travel and recovery notes on the same day', () => {
+    const day = { category: 'NOTE', startDate: new Date('2026-02-20') }
+    const events = buildWellnessEventOverlays({
+      calendarNotes: [
+        { ...day, id: 'travel', title: 'Travel to NYC' },
+        { ...day, id: 'rest', title: 'Recovery after flight' }
+      ]
+    })
+    expect(events.map(({ label, kind }) => [label, kind])).toEqual([
+      ['Travel to NYC', 'travel'],
+      ['Recovery after flight', 'recovery']
+    ])
+  })
+
   it('distinguishes illness from hills, treadmills and Achilles injuries', () => {
     const date = new Date('2026-02-20')
     const events = buildWellnessEventOverlays({

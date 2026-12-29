@@ -205,8 +205,11 @@ export function buildWellnessEventOverlays(input: {
   for (const note of input.calendarNotes || []) {
     if (!isWellnessCalendarNote(note)) continue
 
+    const category = note.category?.toUpperCase() || 'NOTE'
     const label =
-      WELLNESS_CATEGORY_LABELS[`${note.category || ''}`.toUpperCase()] || titleCaseTag(note.title)
+      category === 'NOTE'
+        ? note.title.trim() || WELLNESS_CATEGORY_LABELS.NOTE!
+        : WELLNESS_CATEGORY_LABELS[category] || titleCaseTag(note.title)
     const startDate = startOfUtcDay(note.startDate)
     const endDate = startOfUtcDay(getCalendarNoteDisplayEndDate(note) || note.startDate)
 
