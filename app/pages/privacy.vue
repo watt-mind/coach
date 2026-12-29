@@ -1,5 +1,5 @@
 <template>
-  <DocsReadingPage title="Privacy Policy" subtitle="Effective Date: December 25, 2026">
+  <DocsReadingPage title="Privacy Policy" subtitle="Effective Date: December 30, 2026">
     <div>
       <h2>1. Introduction</h2>
       <p>
@@ -114,16 +114,21 @@
 
       <p>
         <strong>AI Analysis:</strong> We send the data that is needed for a coaching task to the
-        Google Gemini API, which is run by Google. This can include workouts, health data,
-        check-ins, nutrition, goals, profile details, chat messages, photos and voice recordings.
-        Google returns the recommendation, analysis, plan, reply or transcript.
+        Google Gemini API, which is run by Google, or to Azure OpenAI, which is run by Microsoft.
+        Which of them we use depends on the task. This can include workouts, health data, check-ins,
+        nutrition, goals, profile details, chat messages, photos and voice recordings. The service
+        returns the recommendation, analysis, plan, reply or transcript.
       </p>
       <p>
         <strong>No Training on Your Data:</strong> We use the paid Gemini API. Under its terms,
         Google does not use the data we send, or the answers, to improve its products. Google keeps
-        them for a limited time to detect misuse and to meet legal obligations.
+        them for a limited time to detect misuse and to meet legal obligations. Under Microsoft's
+        terms, the data we send and the answers are not used to train AI models or to improve
+        products, and OpenAI does not receive them. Microsoft processes them in the European Union.
+        We don't ask Microsoft to store answers. If its systems suspect misuse, Microsoft can store
+        the messages concerned and authorized Microsoft employees can read them.
       </p>
-      <p>
+      <p id="quality-review">
         <strong>Quality Review:</strong> To find unsafe, wrong or failed answers of the AI coach and
         to fix them, we review a selection of chats with the help of Claude, an AI service of
         Anthropic. A chat can include what you wrote about your health. Before a chat is reviewed,
@@ -167,7 +172,7 @@
       <ul>
         <li><strong>Hosting:</strong> NewPush Europe Kft., Hungary (servers and database).</li>
         <li><strong>Network Security and Delivery:</strong> Cloudflare.</li>
-        <li><strong>AI Processing:</strong> Google (Gemini API).</li>
+        <li><strong>AI Processing:</strong> Google (Gemini API) and Microsoft (Azure OpenAI).</li>
         <li>
           <strong>Quality Review of AI Chats:</strong> Anthropic (Claude). It receives selected
           chats without your name, email address and account details.
@@ -212,10 +217,10 @@
       <p>Watt Mind Kft. is located in Hungary (European Union).</p>
       <p>
         <strong>Data Storage:</strong> While we are headquartered in the EU, some of the providers
-        named above, such as Google and Anthropic, may process data in the United States or other
-        regions. We ensure that such transfers are protected by standard contractual clauses (SCCs)
-        or other legally recognized transfer mechanisms to ensure a level of data protection
-        equivalent to that in the EU.
+        named above, such as Google, Microsoft and Anthropic, may process data in the United States
+        or other regions. We ensure that such transfers are protected by standard contractual
+        clauses (SCCs) or other legally recognized transfer mechanisms to ensure a level of data
+        protection equivalent to that in the EU.
       </p>
     </div>
 

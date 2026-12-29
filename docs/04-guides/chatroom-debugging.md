@@ -117,3 +117,17 @@ If the command shows:
 - or a generic fallback response,
 
 then the issue is backend execution or model behavior.
+
+## Nightly Quality Review
+
+```bash
+pnpm cw:cli debug chat-review --prod
+```
+
+It prints chats of the last 24 hours with signs of trouble (failed, retried, repeated, complaints, health topics) and a small sample of others. Names, email addresses, links and account ids are removed. It reads only what athletes wrote after they had read the notice about the review, and skips athletes who turned off AI data sharing or opted out. When someone opts out by email:
+
+```bash
+pnpm cw:cli debug chat-review --opt-out <userId> --prod
+```
+
+Names of other people that a chat mentions are not recognized. Never copy chat text into tickets, pull requests or reports.
