@@ -6,6 +6,7 @@ import {
   assumedMealWater,
   recalculateNutritionTotals,
   dayTotals,
+  itemKcal,
   recalculateTotalsAfterItemChange,
   withStatedAmounts
 } from '../../../../../server/utils/nutrition/totals'
@@ -786,6 +787,60 @@ describe('an app and the athlete change the same food (CW-1612)', () => {
     await upload('scale', { waterMl: 2000 })
     change({ lunch: [...day.lunch, { id: 'p', name: 'Pasta', calories: 500, source: 'manual' }] })
     expect(day.waterMl).toBe(2100)
+  })
+})
+
+describe('food that an app sends without calories (CW-1627)', () => {
+  const meal = {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'Pasta',
+    calories: 500,
+    logged_at: `${DAY}T12:00:00Z`
+  }
+  const gel = { ...meal, id: meal.id.replace(/^1/, '2'), name: 'Gel', calories: undefined }
+  const simulated = () =>
+    MEALS.flatMap((key) => (withStatedAmounts(day) as any)[key] ?? []).reduce(
+      (sum, item) => sum + itemKcal(item),
+      0
+    )
+
+  it.each<[string, object, object, number]>([
+    ['counts with its macros', { carbs: 25 }, {}, 600],
+    ['counts protein and fat too', { carbs: 10, protein: 5, fat: 2 }, {}, 578],
+    ['stays without any where the app says so', { carbs: 25, calories: 0 }, {}, 500],
+    ['holds its own calories where the app states them', { carbs: 25, calories: 90 }, {}, 590],
+    ['gives way to the total of the app', { carbs: 25 }, { calories: 550 }, 550],
+    ['holds none without macros', {}, {}, 500]
+  ])('%s', async (_, values, totals, expected) => {
+    const body = { items: [meal, { ...gel, ...values }], ...totals }
+    for (let i = 0; i < 2; i++) {
+      await upload('diary', body)
+      expect(day.calories).toBe(expected)
+      expect(simulated()).toBeCloseTo(expected)
+    }
+    day = null
+    await post({ authType: 'api_key', apiKeyId: 'k1' }, body)
+    expect(day.calories).toBe(expected)
+  })
+
+  it('follows a correction of its macros, but not over an edit made here', async () => {
+    await upload('diary', { items: [{ ...gel, carbs: 25 }] })
+    await upload('diary', { items: [{ ...gel, carbs: 50 }] })
+    expect(day.calories).toBe(200)
+    edit('Gel', { calories: 180 })()
+    await upload('diary', { items: [{ ...gel, carbs: 60 }] })
+    expect(day.calories).toBe(180)
+    await upload('diary', { items: [{ ...gel, carbs: 60, calories: 230 }] })
+    expect(day.calories).toBe(230)
+  })
+
+  it('leaves the total of a stored day as it was', async () => {
+    const stored = { ...gel, carbs: 25, source: 'oauth:diary' }
+    day = { snacks: [{ ...stored, uploadedAs: { ...gel, carbs: 25 } }], calories: 500 }
+    await upload('diary', { items: [{ ...gel, carbs: 25 }] })
+    expect(day.calories).toBe(500)
+    log('oats', 100)()
+    expect(day.calories).toBe(600)
   })
 })
 

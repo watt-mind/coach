@@ -1,4 +1,5 @@
 import { findVolumes, parseQuantity, volumeOfUnit } from '../../../shared/food-portion'
+import { calculateMacroTargetCalories } from '../nutrition-domain/energy'
 import {
   ALCOHOL_WORDS,
   COFFEE_TEA_WORDS,
@@ -393,12 +394,28 @@ const sumOf = (amounts: number[]) => amounts.reduce((sum, amount) => sum + amoun
 /** The mark that `withStatedAmounts` gives food whose energy an app stated. It is never stored. */
 const hasStatedCalories = (item: any): boolean => item?.hasStatedCalories === true
 
+/** Importers write 0 for a figure that their service leaves out. Elsewhere a zero is one. */
+const statesCalories = (item: any): boolean =>
+  hasStatedCalories(item) ||
+  toNumber(item?.calories) !== 0 ||
+  (item?.calories != null && !isProviderSource(item.source ?? null))
+
 /** The energy of a logged item, from its macros where nobody states any. */
 export const itemKcal = (item: any): number =>
-  toNumber(item?.calories) ||
-  (hasStatedCalories(item)
-    ? 0
-    : toNumber(item?.carbs) * 4 + toNumber(item?.protein) * 4 + toNumber(item?.fat) * 9)
+  statesCalories(item)
+    ? toNumber(item.calories)
+    : calculateMacroTargetCalories(
+        toNumber(item?.carbs),
+        toNumber(item?.protein),
+        toNumber(item?.fat)
+      )
+
+/** A food as it is stored when an app sends it: with the energy of its macros if it states none. */
+export function withDerivedCalories<T extends Record<string, any>>(item: T): T {
+  if (item.calories != null) return item
+  const calories = itemKcal(item)
+  return calories > 0 ? { ...item, calories } : item
+}
 
 const explicitAmount = (item: any, key: TotalKey): number =>
   key === 'waterMl' ? getItemHydrationContributionMl(item || {}) : toNumber(item?.[key])

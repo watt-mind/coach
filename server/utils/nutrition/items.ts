@@ -15,7 +15,9 @@ import {
   isUnnamedUpload,
   isUploadSource,
   normalizeFluidFields,
+  itemKcal,
   statedTotalsOf,
+  withDerivedCalories,
   withRenamedFloor
 } from './totals'
 import { withStatedTotals } from './synced-day'
@@ -422,7 +424,10 @@ export function uploadBaseline(stored: Record<string, any>): Record<string, any>
 
 /** Whether a stored upload is the food that is sent now, by all that the app tells about it. */
 const isSameUpload = (stored: any, sent: Record<string, any>) =>
-  UPLOAD_NUTRIENTS.every((field) => stored[field] === sent[field]) &&
+  // Calories that the app leaves out are stored since CW-1627
+  UPLOAD_NUTRIENTS.every(
+    (field) => withDerivedCalories(stored)[field] === withDerivedCalories(sent)[field]
+  ) &&
   String(stored.name) === String(sent.name) &&
   Date.parse(stored.logged_at) === Date.parse(sent.logged_at)
 
@@ -542,8 +547,14 @@ export function applyUploadCorrection(stored: Record<string, any>, sent: Record<
       scaled[field]
     ])
   )
+  const corrected = applyItemEdit(stored, edit, { fromApp: true })
+  // Calories that were worked out from the macros follow them, unless the athlete changed them
+  const isDerived =
+    before.calories === undefined &&
+    now.calories === undefined &&
+    (stored.calories === undefined || stored.calories === itemKcal(before))
   return {
-    ...applyItemEdit(stored, edit, { fromApp: true }),
+    ...(isDerived ? withDerivedCalories({ ...corrected, calories: undefined }) : corrected),
     uploadedAs: { ...before, ...portion, ...now }
   }
 }
