@@ -3,6 +3,7 @@ import type { Workout } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { noteText } from '../../../shared/analysis-status'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
@@ -11,6 +12,7 @@ import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-wor
 import { hasEditedTss } from '../../utils/workout-edits'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { editWorkout } from '../../utils/services/workoutEditService'
+import { readSettledEntry, relinkCorrectedWorkout } from '../../utils/workout-relink'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -39,7 +41,12 @@ defineRouteMeta({
               distanceMeters: { type: 'number' },
               tss: { type: 'number' },
               rpe: { type: 'integer' },
-              plannedWorkoutId: { type: 'string' },
+              plannedWorkoutId: {
+                type: 'string',
+                nullable: true,
+                description:
+                  'The planned workout that this entry completes. In a correction, another one replaces the link, null removes it, and leaving it out keeps it.'
+              },
               entryId: {
                 type: 'string',
                 description:
@@ -164,10 +171,12 @@ export default defineEventHandler(async (event) => {
     checkPlan(plannedWorkout)
   }
 
-  const correct = (saved: Workout) => {
+  // The link of the activity that shows a merged entry, for the answer
+  let shownPlan: { plannedWorkoutId: string | null } | undefined
+  const correct = async (saved: Workout) => {
     const storedRpe = rpe && Math.trunc(rpe)
     const notes = body.notes || null
-    return editWorkout(
+    const corrected = await editWorkout(
       userId,
       saved,
       {
@@ -185,11 +194,24 @@ export default defineEventHandler(async (event) => {
           rpe: storedRpe,
           sessionRpe: getSessionRpe(storedRpe, durationSec)
         }),
-        ...(notes !== saved.notes && { notes, notesUpdatedAt: new Date() })
+        ...(notes !== saved.notes && {
+          notes,
+          ...(noteText(notes) !== noteText(saved.notes) && { notesUpdatedAt: new Date() })
+        })
       },
       undefined,
       { isLoadEntered: tss !== null }
     )
+    const planId = body.plannedWorkoutId === undefined ? undefined : body.plannedWorkoutId || null
+    // A merged entry is hidden: its own link says nothing about the activity that shows it
+    if (
+      planId !== undefined &&
+      (corrected.isDuplicate || planId !== (corrected.plannedWorkoutId ?? null))
+    ) {
+      await relinkCorrectedWorkout(userId, saved.id, planId, checkPlan)
+      shownPlan = { plannedWorkoutId: planId }
+    }
+    return corrected
   }
 
   try {
@@ -228,6 +250,13 @@ export default defineEventHandler(async (event) => {
     } catch (error) {
       console.error('Error calculating workout stress metrics:', error)
       // Don't fail the request if stress calculation fails
+    }
+
+    // The calculation can have stored an estimated load, and a correction another plan.
+    try {
+      Object.assign(workout, await readSettledEntry(workout.id), shownPlan)
+    } catch (error) {
+      console.error('Error reading the calculated load:', error)
     }
 
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.

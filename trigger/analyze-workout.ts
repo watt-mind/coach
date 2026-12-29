@@ -70,10 +70,11 @@ export const analyzeWorkoutTask = task({
 
     logger.log('Starting workout analysis', { workoutId, source })
 
+    let claimed = false
     try {
       // A queued run is claimed before the workout is read: an edit from here on marks the row
       // OUTDATED, and no later write of this run replaces that.
-      const claimed = await workoutRepository.updateAnalysis(
+      claimed = await workoutRepository.updateAnalysis(
         workoutId,
         isRetryAttempt(context)
           ? getStartableAnalysisStatuses(context)
@@ -168,7 +169,7 @@ export const analyzeWorkoutTask = task({
 
       // A copy that deduplication has hidden gets no analysis of its own
       if (source === 'AUTOMATIC' && workout.isDuplicate) {
-        await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
+        await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
           aiAnalysisStatus: 'NOT_STARTED'
         })
         return { success: true, skipped: true, reason: 'DUPLICATE' }
@@ -185,7 +186,9 @@ export const analyzeWorkoutTask = task({
           todayLocalDate,
           timezone
         })
-        await workoutRepository.updateStatus(workoutId, 'NOT_STARTED')
+        await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+          aiAnalysisStatus: 'NOT_STARTED'
+        })
         return { success: true, skipped: true, reason: 'FUTURE_DATE' }
       }
 
@@ -207,7 +210,9 @@ export const analyzeWorkoutTask = task({
           workoutId,
           type: workout.type
         })
-        await workoutRepository.updateStatus(workoutId, 'SKIPPED_UNSUPPORTED_TYPE')
+        await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+          aiAnalysisStatus: 'SKIPPED_UNSUPPORTED_TYPE'
+        })
         return { success: true, skipped: true, reason: 'UNSUPPORTED_TYPE' }
       }
 
@@ -226,7 +231,9 @@ export const analyzeWorkoutTask = task({
           workoutId,
           date: workout.date
         })
-        await workoutRepository.updateStatus(workoutId, 'SKIPPED_EMPTY')
+        await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+          aiAnalysisStatus: 'SKIPPED_EMPTY'
+        })
         return { success: true, skipped: true, reason: 'EMPTY_SESSION' }
       }
 
@@ -239,7 +246,9 @@ export const analyzeWorkoutTask = task({
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           logger.warn('Workout analysis quota exceeded', { userId: workout.userId, workoutId })
-          await workoutRepository.updateStatus(workoutId, 'QUOTA_EXCEEDED')
+          await workoutRepository.updateAnalysis(workoutId, ['PROCESSING'], {
+            aiAnalysisStatus: 'QUOTA_EXCEEDED'
+          })
           return { success: false, reason: 'QUOTA_EXCEEDED' }
         }
         throw quotaError
@@ -359,7 +368,8 @@ export const analyzeWorkoutTask = task({
           pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
           executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
         },
-        source
+        source,
+        workoutRecord.plannedWorkout
       )
       if (!saved) {
         if (source === 'AUTOMATIC') {
@@ -470,9 +480,13 @@ export const analyzeWorkoutTask = task({
     } catch (error) {
       logger.error('Error generating workout analysis', { error })
 
-      await workoutRepository.updateAnalysis(workoutId, getOwnedAnalysisStatuses(context), {
-        aiAnalysisStatus: getFailedAttemptStatus(error, context)
-      })
+      await workoutRepository.updateAnalysis(
+        workoutId,
+        getOwnedAnalysisStatuses(context, claimed),
+        {
+          aiAnalysisStatus: getFailedAttemptStatus(error, context)
+        }
+      )
 
       throw error
     }

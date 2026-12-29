@@ -336,6 +336,7 @@ type LoadWorkoutRow = Prisma.WorkoutGetPayload<{ select: typeof LOAD_ROW_SELECT 
 export interface LoadRows {
   /** Nothing is missing on this day (a UTC midnight) and after it. */
   completeFrom: Date
+  entireHistory?: boolean
   workouts: LoadWorkoutRow[]
   wellness: ({ date: Date } & { [K in keyof Loads]: number | null })[]
   /** What the athlete entered by hand, by day. */
@@ -416,6 +417,25 @@ export async function loadRowsForUsers(
   for (const { userId, ...edit } of edits) {
     for (const [day, loads] of toEnteredLoads([edit])) rows.get(userId)?.entered.set(day, loads)
   }
+
+  // Without stored loads, each summary would look for an older baseline and read the
+  // history again from day one. Check together which histories are already complete.
+  const withoutLoads = userIds.filter((id) => {
+    const history = rows.get(id)!
+    return !history.workouts.some(hasRealLoads) && !history.wellness.some(hasRealLoads)
+  })
+  if (withoutLoads.length) {
+    const earlier = { date: { lt: where.date.gte } }
+    const complete = await prisma.user.findMany({
+      where: {
+        id: { in: withoutLoads },
+        workouts: { none: { ...earlier, isDuplicate: false } },
+        wellness: { none: earlier }
+      },
+      select: { id: true }
+    })
+    for (const { id } of complete) rows.get(id)!.entireHistory = true
+  }
   return rows
 }
 
@@ -459,7 +479,10 @@ export async function calculatePMCForDateRange(
     gte: startOfLoadDay(historyStart, timezone),
     lt: startOfLoadDay(addDays(endDateTime, 1), timezone)
   }
-  const rows = options.rows && historyStart >= options.rows.completeFrom ? options.rows : undefined
+  const rows =
+    options.rows && (options.rows.entireHistory || historyStart >= options.rows.completeFrom)
+      ? options.rows
+      : undefined
   const [workouts, wellness]: [LoadWorkoutRow[], LoadRows['wellness']] = rows
     ? [
         rows.workouts.filter(({ date }) => date >= workoutDates.gte && date < workoutDates.lt),
@@ -631,21 +654,28 @@ async function findTrainingStart(
   userId: string,
   prisma: any,
   timezone: string,
-  beforeDay: Date
+  beforeDay: Date,
+  rows?: LoadRows
 ): Promise<LoadSource | null> {
-  const [workout, entry] = await Promise.all([
-    prisma.workout.findFirst({
-      where: { userId, isDuplicate: false, date: { lt: startOfLoadDay(beforeDay, timezone) } },
-      orderBy: { date: 'asc' },
-      select: { date: true }
-    }),
-    // One value entered by hand also starts the calculation.
-    prisma.wellness.findFirst({
-      where: { userId, date: { lt: beforeDay }, ...ENTERED_LOAD_WHERE },
-      orderBy: { date: 'asc' },
-      select: { date: true }
-    })
-  ])
+  const before = startOfLoadDay(beforeDay, timezone)
+  const [workout, entry] = rows?.entireHistory
+    ? [
+        rows.workouts.find(({ date }) => date < before),
+        rows.wellness.find(({ date }) => date < beforeDay && rows.entered.has(date.getTime()))
+      ]
+    : await Promise.all([
+        prisma.workout.findFirst({
+          where: { userId, isDuplicate: false, date: { lt: before } },
+          orderBy: { date: 'asc' },
+          select: { date: true }
+        }),
+        // One value entered by hand also starts the calculation.
+        prisma.wellness.findFirst({
+          where: { userId, date: { lt: beforeDay }, ...ENTERED_LOAD_WHERE },
+          orderBy: { date: 'asc' },
+          select: { date: true }
+        })
+      ])
   const days = [
     workout && getUserLocalDate(timezone, workout.date),
     entry && getUserLocalDate('UTC', entry.date)
@@ -705,7 +735,7 @@ export async function findLatestLoads(
   const isComplete = [dayOfWorkout(workout), dayOfWellness(wellness)].some(
     (day) => day && day >= rows!.completeFrom
   )
-  if (!isComplete) {
+  if (!isComplete && (exact || !rows?.entireHistory)) {
     ;[workout, wellness] = await Promise.all([
       find('workout', beforeInstant),
       find('wellness', beforeDay)
@@ -774,7 +804,7 @@ export async function backfillPMCMetrics(userId: string): Promise<number> {
  * ATL over CTL on the first day of training: 6 by our formula, 5.7 by the one of Intervals.icu. One
  * day later it is 5.3 at most, so this much means that there was no load before the day.
  */
-const FIRST_DAY_LOAD_RATIO = 5.5
+export const FIRST_DAY_LOAD_RATIO = 5.5
 
 /**
  * Get the fitness summary of the athlete's current day: the last stored loads, advanced to today
@@ -800,7 +830,7 @@ export async function getCurrentFitnessSummary(
   const beforeDay = addDays(today, 1)
   let source =
     (await findLatestLoads(userId, prisma, timezone, { beforeDay, exact, rows })) ??
-    (await findTrainingStart(userId, prisma, timezone, beforeDay))
+    (await findTrainingStart(userId, prisma, timezone, beforeDay, rows))
   if (!source) {
     return {
       ctl: 0,

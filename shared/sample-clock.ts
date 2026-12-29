@@ -15,6 +15,7 @@ export function sampleCadenceSeconds(times: number[]): number {
 
   if (gaps.length === 0) return 0
 
+  if (gaps.every((gap) => gap === gaps[0])) return gaps[0]!
   gaps.sort((a, b) => a - b)
   return gaps[Math.floor(gaps.length / 2)] ?? 0
 }
@@ -28,7 +29,11 @@ export function sampleCadenceSeconds(times: number[]): number {
  * own normal spacing instead of a single hardcoded number.
  */
 export function estimatePauseGapSeconds(times: number[]): number {
-  return Math.max(MIN_PAUSE_GAP_SEC, sampleCadenceSeconds(times) * PAUSE_GAP_MULTIPLE)
+  return pauseGapForCadence(sampleCadenceSeconds(times))
+}
+
+function pauseGapForCadence(step: number) {
+  return Math.max(MIN_PAUSE_GAP_SEC, step * PAUSE_GAP_MULTIPLE)
 }
 
 /** False when the clock stands still or runs behind for more than a few samples. */
@@ -61,7 +66,7 @@ export function sampleClock(times: number[]): { seconds: number[]; pauses: numbe
   }
 
   const first = step || 1
-  const pauseAfter = estimatePauseGapSeconds(times)
+  const pauseAfter = pauseGapForCadence(step)
   let previous: number | null = null
 
   const seconds = times.map((time, i) => {

@@ -103,7 +103,7 @@
           :llm-usage-id="llmUsageId"
           :initial-feedback-text="feedbackText"
           @cancel="isModalOpen = false"
-          @submit="isModalOpen = false"
+          @submit="onTextSaved"
         />
       </template>
     </UModal>
@@ -114,6 +114,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('common')
+  const { saveFeedback } = useAiFeedback()
 
   const props = defineProps<{
     llmUsageId?: string
@@ -122,8 +123,20 @@
     hideUsageLink?: boolean
   }>()
 
+  const emit = defineEmits<{
+    (e: 'rated', rating: { feedback: string; feedbackText: string }): void
+  }>()
+
   const feedback = ref(props.initialFeedback)
   const feedbackText = ref(props.initialFeedbackText || '')
+  // The answer can be replaced, or rated in another place on the page.
+  watch(
+    [() => props.llmUsageId, () => props.initialFeedback, () => props.initialFeedbackText],
+    () => {
+      feedback.value = props.initialFeedback
+      feedbackText.value = props.initialFeedbackText || ''
+    }
+  )
   const isModalOpen = ref(false)
   const loading = ref<string | null>(null)
   const { trackAiFeedback, trackAiLogView } = useAnalytics()
@@ -133,23 +146,27 @@
 
     loading.value = type
     try {
-      await $fetch<any, string & {}>('/api/llm/feedback', {
-        method: 'POST',
-        body: {
-          llmUsageId: props.llmUsageId,
-          feedback: type,
-          feedbackText: text
-        }
+      const saved = await saveFeedback({
+        llmUsageId: props.llmUsageId,
+        feedback: type,
+        feedbackText: text
       })
+      if (!saved) return
       feedback.value = type
+      emit('rated', { feedback: type, feedbackText: feedbackText.value })
 
       // Track feedback submission
       trackAiFeedback(type === 'THUMBS_UP' ? 'positive' : 'negative', 'ai_response')
-    } catch (e) {
-      console.error('Failed to submit feedback', e)
     } finally {
       loading.value = null
     }
+  }
+
+  function onTextSaved(text: string) {
+    isModalOpen.value = false
+    feedback.value = 'THUMBS_DOWN'
+    feedbackText.value = text
+    emit('rated', { feedback: 'THUMBS_DOWN', feedbackText: text })
   }
 
   function handleThumbsDown() {

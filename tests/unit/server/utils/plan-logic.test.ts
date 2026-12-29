@@ -7,6 +7,9 @@ vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
 }))
 
+vi.mock('../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 // Mock prisma
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {

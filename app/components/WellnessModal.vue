@@ -455,20 +455,20 @@
                     class="flex-1 bg-elevated rounded-lg hover:bg-data-purple transition-all duration-300 relative group"
                     :style="{
                       height: day.sleepHours
-                        ? `${Math.max((day.sleepHours / 12) * 100, 10)}%`
+                        ? `${Math.max((day.sleepHours / maxSleep) * 100, 10)}%`
                         : '4px'
                     }"
                   >
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '—' }}
+                      {{ day.sleepHours != null ? formatNumber(day.sleepHours, 1) + ' h' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '–' }}
+                      {{ day.sleepHours != null ? formatNumber(day.sleepHours, 1) + ' h' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -614,7 +614,12 @@
         </div>
 
         <!-- 4. Daily Logs & Custom Metrics -->
-        <div v-if="wellnessData.id" class="space-y-6 pt-6 border-t border-default">
+        <!-- The saved record replaces the form, so nothing is entered meanwhile. -->
+        <fieldset
+          v-if="wellnessData.id"
+          :disabled="savingWellness"
+          class="min-w-0 space-y-6 pt-6 border-t border-default"
+        >
           <div>
             <h3 class="text-sm font-semibold text-highlighted px-1 mb-4">
               {{ t('wellness_modal_logs_title') }}
@@ -631,6 +636,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="warning"
                     @change="touched.add('mood')"
                   />
@@ -647,6 +653,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="warning"
                     @change="touched.add('stress')"
                   />
@@ -667,6 +674,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="neutral"
                     @change="touched.add('fatigue')"
                   />
@@ -687,6 +695,7 @@
                     :min="1"
                     :max="10"
                     :step="1"
+                    :disabled="savingWellness"
                     color="error"
                     @change="touched.add('soreness')"
                   />
@@ -734,7 +743,7 @@
               :rows="3"
             />
           </UFormField>
-        </div>
+        </fieldset>
       </div>
 
       <div v-else-if="fetchError" class="py-12 text-center space-y-4">
@@ -792,6 +801,7 @@
     isRunForOtherWellness
   } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError, errorText } = useServerMessage()
 
@@ -938,13 +948,17 @@
     })
   })
 
-  onTaskFailed('analyze-wellness', async (run) => {
-    if (isRunForOtherWellness(run, wellnessData.value?.id)) return
-    if (props.date) {
-      await fetchWellnessData(props.date, { background: true })
-    }
-    analyzingWellness.value = false
-  })
+  onTaskFailed(
+    'analyze-wellness',
+    async (run) => {
+      if (isRunForOtherWellness(run, wellnessData.value?.id)) return
+      if (props.date) {
+        await fetchWellnessData(props.date, { background: true })
+      }
+      analyzingWellness.value = false
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   let latestFetch = 0
   let finishedSaves = 0
@@ -1054,7 +1068,7 @@
       if (wellnessData.value?.id === id) {
         const record = { ...wellnessData.value, ...withSleepHours(response.wellness) }
         // The editor moves on to the saved record, else it would send its old values back
-        localWellness.value = withUnsavedEdits(record)
+        localWellness.value = toForm(record)
         wellnessData.value = record
       }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
@@ -1139,6 +1153,9 @@
     const values = trendData.value.filter((d) => d.hrv != null).map((d) => d.hrv)
     return values.length > 0 ? Math.max(...values) * 1.2 : 100
   })
+
+  // A full bar is 12 hours, or the longest night where one is longer.
+  const maxSleep = computed(() => Math.max(12, ...trendData.value.map((d) => d.sleepHours ?? 0)))
 
   const maxRHR = computed(() => {
     const values = trendData.value.filter((d) => d.restingHr != null).map((d) => d.restingHr)

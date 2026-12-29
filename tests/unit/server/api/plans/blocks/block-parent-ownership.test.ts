@@ -12,16 +12,24 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../../server/utils/db', () => ({
-  prisma: { $transaction: vi.fn(), $queryRaw: vi.fn() }
+  prisma: {
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
+    trainingPlan: { findFirst: vi.fn(async () => null) }
+  }
 }))
 vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
 }))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -54,7 +62,8 @@ const handlers = {
 const ownedBlock = () => ({
   id: 'block-a',
   trainingPlanId: 'plan-a',
-  plan: { userId: 'user-a' },
+  plan: { userId: 'user-a', status: 'ACTIVE' },
+  startDate: new Date('2027-01-04'),
   durationWeeks: 2,
   order: 1,
   type: 'BASE',
@@ -128,7 +137,14 @@ it('deletes a matching owned block and shifts/reorders subsequent blocks of its 
   const handler = await handlers.DELETE()
   await expect(handler(request())).resolves.toEqual({ success: true })
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -14, expect.any(Date), prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+    'plan-a',
+    1,
+    -14,
+    expect.any(Date),
+    prisma,
+    []
+  )
   expect(trainingBlockRepository.updateMany).toHaveBeenCalledExactlyOnceWith(
     { trainingPlanId: 'plan-a', order: { gt: 1 } },
     { order: { decrement: 1 } },
@@ -147,7 +163,14 @@ it('shrinks a matching owned block and updates its schedule', async () => {
   const handler = await handlers.PATCH()
   await handler(request())
   expect(requireAuth).toHaveBeenCalledWith(request(), ['plan:write'])
-  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -7, expect.any(Date), prisma)
+  expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+    'plan-a',
+    1,
+    -7,
+    expect.any(Date),
+    prisma,
+    []
+  )
   expect(trainingWeekRepository.deleteMany).toHaveBeenCalledExactlyOnceWith(
     { id: { in: ['week-2'] } },
     prisma

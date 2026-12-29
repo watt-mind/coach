@@ -169,5 +169,5 @@
   "avg_carbs": "Carbohidratos medios",
   "avg_fat": "Grasa media",
   "data_cutoff_note": "Incluye las actividades recibidas hasta {time}. Las posteriores no están en este informe.",
-  "records_changed_note": "Algunos de los registros de abajo se modificaron después de redactar este informe. Es posible que el análisis no coincida con ellos."
+  "records_changed_note": "Se modificaron o eliminaron registros usados en este informe. El análisis podría estar desactualizado."
 }

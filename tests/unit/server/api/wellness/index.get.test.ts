@@ -91,7 +91,13 @@ describe('GET /api/wellness', () => {
     const handler = await getHandler()
     await handler({ query: { compact: 'true' } } as any)
     const select = vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]!.select
-    expect(select).toMatchObject({ hrv: true, readiness: true, sleepHours: true, restingHr: true })
+    expect(select).toMatchObject({
+      hrv: true,
+      readiness: true,
+      sleepHours: true,
+      restingHr: true,
+      spO2: true
+    })
     expect(select).not.toHaveProperty('customMetrics')
     expect(prisma.llmUsage.findMany).not.toHaveBeenCalled()
     await handler({ query: {} } as any)

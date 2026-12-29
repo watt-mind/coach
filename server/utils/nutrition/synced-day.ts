@@ -66,23 +66,57 @@ export function withProviderSnapshot(uploaded: unknown, stored: unknown) {
   return { ...metadata, ...snapshot }
 }
 
-/** More than an app sends for one day while it still repeats a request. */
-const MAX_APPLIED_UPLOADS = 50
+/** How long an app can repeat an upload with a request ID. */
+const UPLOAD_RETRY_MS = 7 * 24 * 60 * 60 * 1000
+/** Only keeps the row small: more than one upload a minute for a whole day. */
+const MAX_APPLIED_UPLOADS = 2000
 
-/** The uploads with a request ID that this day already holds, as keys. */
+/**
+ * The uploads with a request ID that this day already holds, as `content.date@minute`: hashes of
+ * what was sent and of its date, and the time in base 36.
+ */
 export const appliedUploads = (rawJson: unknown): string[] => {
-  const keys = (rawJson as Day | null | undefined)?.appliedUploads
-  return Array.isArray(keys) ? keys : []
+  const entries = (rawJson as Day | null | undefined)?.appliedUploads
+  // An app can have sent a field of this name in its own `rawJson`
+  return Array.isArray(entries) ? entries.filter((entry) => typeof entry === 'string') : []
+}
+
+/**
+ * The note of an upload, if the day has one. `keys` can be of the content alone, or with the date.
+ * `isPartial` says that some of its items could not be updated.
+ */
+export const findAppliedUpload = (rawJson: unknown, keys: string[]) => {
+  for (const entry of appliedUploads(rawJson)) {
+    const [content, date, partial] = entry.split('@')[0]!.split('.')
+    if (keys.includes(content!) || keys.includes(`${content}.${date}`)) {
+      return { isPartial: partial === 'p' }
+    }
+  }
+  return null
+}
+
+export const appliedUploadEntry = (key: string) =>
+  `${key}@${Math.floor(Date.now() / 60_000).toString(36)}`
+
+function withoutExpired(entries: string[]) {
+  const oldest = Math.floor((Date.now() - UPLOAD_RETRY_MS) / 60_000)
+  return (
+    entries
+      // Notes of the released version carry no time: they expire from their first rewrite
+      .map((entry) => (entry.includes('@') ? entry : appliedUploadEntry(entry)))
+      .filter((entry) => parseInt(entry.split('@')[1] ?? '', 36) >= oldest)
+      .slice(-MAX_APPLIED_UPLOADS)
+  )
 }
 
 /** Notes uploads in `rawJson`, so that the write that applies one also tells that it did. */
-export function withAppliedUploads(rawJson: unknown, keys: string[]) {
-  if (keys.length === 0) return rawJson
+export function withAppliedUploads(rawJson: unknown, entries: string[]) {
+  if (entries.length === 0) return rawJson
   const metadata =
     rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
-  return { ...metadata, appliedUploads: keys.slice(-MAX_APPLIED_UPLOADS) }
+  return { ...metadata, appliedUploads: withoutExpired(entries) }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>

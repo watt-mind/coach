@@ -1,5 +1,8 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { isPlannedNote } from '../../shared/planned-note'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { formatUserDate, getUserTimezone } from './date'
 import { resolveNewWorkoutStartTime } from './default-start-time'
 import { availabilityRepository } from './repositories/availabilityRepository'
 
@@ -14,6 +17,8 @@ interface Slot extends Interval {
 }
 
 const DAY_MINUTES = 24 * 60
+const DAY_MS = DAY_MINUTES * 60 * 1000
+const ROUND_MINUTES = 5
 
 /** When a session of that time of day can start, and when it does without a slot in between. */
 const TIMES_OF_DAY: Record<string, Interval & { usual: number }> = {
@@ -32,7 +37,19 @@ export interface BookedWorkout {
   date: Date
   startTime?: string | null
   durationSec?: number | null
+  type?: string | null
+  category?: string | null
+  completionStatus?: string | null
 }
+
+export const BOOKED_WORKOUT_FIELDS = {
+  date: true,
+  startTime: true,
+  durationSec: true,
+  type: true,
+  category: true,
+  completionStatus: true
+} satisfies Prisma.PlannedWorkoutSelect
 
 const toMinutes = (time: unknown): number | null => {
   const match = typeof time === 'string' ? /^(\d{1,2}):(\d{2})/.exec(time) : null
@@ -56,8 +73,20 @@ function slotIntervals(slots: unknown): Slot[] {
     .sort((a, b) => a.start - b.start)
 }
 
-export function hasTimeSlots(availability: DayAvailability[]): boolean {
-  return availability.some((day) => slotIntervals(day.slots).length > 0)
+/** The days from `first` to `last` and the ones next to them, whose sessions can run past midnight. */
+export const withNeighbourDays = (first: Date, last: Date) => ({
+  gte: new Date(first.getTime() - DAY_MS),
+  lte: new Date(last.getTime() + DAY_MS)
+})
+
+/** Without slots and a default time, workouts get no start time. */
+export function hasStartTimes(
+  availability: DayAvailability[],
+  defaultStartTime: string | null | undefined
+): boolean {
+  return (
+    Boolean(defaultStartTime) || availability.some((day) => slotIntervals(day.slots).length > 0)
+  )
 }
 
 /** Whether the athlete marked the day as one without training. A day without a record is not. */
@@ -91,22 +120,61 @@ function freeParts(slots: Interval[], booked: Interval[]): Interval[] {
   )
 }
 
+const overlaps = (start: number, minutes: number, booked: Interval[]) =>
+  booked.some((taken) => start < taken.end && start + Math.max(1, minutes) > taken.start)
+
+/** Outside the slots, a session starts and ends between these times where it can. */
+const USUAL_DAY: Interval = { start: 6 * 60, end: 22 * 60 }
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
+
+/** The start closest to `wished` from which a session fits into a free part of `window`. */
+function closestStartIn(
+  window: Interval,
+  booked: Interval[],
+  minutes: number,
+  wished: number
+): number | null {
+  const starts = freeParts([window], booked)
+    .filter((part) => part.end - part.start >= Math.max(1, minutes))
+    .map((part) => clamp(wished, part.start, part.end - minutes))
+  // Of two that are as close, the later one: the earlier one can be before the athlete's day.
+  return starts.length > 0
+    ? starts.reduce((a, b) => (Math.abs(b - wished) <= Math.abs(a - wished) ? b : a))
+    : null
+}
+
+/** The free start closest to `wished`, whatever the slots are, or null on a day without room. */
+function closestFreeStart(booked: Interval[], minutes: number, wished: number): number | null {
+  const wholeDay = { start: 0, end: DAY_MINUTES }
+  const usual = {
+    start: Math.min(USUAL_DAY.start, wished),
+    end: Math.max(USUAL_DAY.end, Math.min(wished + minutes, DAY_MINUTES))
+  }
+  return (
+    closestStartIn(usual, booked, minutes, wished) ??
+    closestStartIn(wholeDay, booked, minutes, wished)
+  )
+}
+
 /**
  * The default time when the workout fits into the free part of a slot from there on, else the start
- * of the first free time that is long enough, else of the longest one. Slots for the workout's sport
- * come first. A full day is treated like an empty one.
+ * of the first free time that is long enough, else of the longest one from which the workout runs
+ * into no other. Slots for the workout's sport come first. Without such a time it starts outside the
+ * slots, as close to them as it can, and first inside `period`, the time of day the athlete asked
+ * for. Null when every start would run into another session.
  */
 function pickSlotTime(
   slots: Slot[],
   booked: Interval[],
   defaultStartTime: string | null | undefined,
   minutes: number,
-  type: string | null | undefined
-): string {
+  type: string | null | undefined,
+  period?: Interval
+): string | null {
   const matching = slots.filter((slot) => allowsType(slot, type))
-  let free = freeParts(matching, booked)
-  if (free.length === 0) free = freeParts(slots, booked)
-  if (free.length === 0) free = matching.length > 0 ? matching : slots
+  const wishedSlots = matching.length > 0 ? matching : slots
+  const free = freeParts(wishedSlots, booked)
 
   const preferred = toMinutes(defaultStartTime)
   if (
@@ -117,10 +185,26 @@ function pickSlotTime(
   }
 
   const length = (part: Interval) => part.end - part.start
-  const chosen =
-    free.find((part) => length(part) >= minutes) ??
-    free.reduce((longest, part) => (length(part) > length(longest) ? part : longest))
-  return toTime(chosen.start)
+  const longestFree = (parts: Interval[]) =>
+    parts.find((part) => length(part) >= minutes) ??
+    parts
+      .filter((part) => !overlaps(part.start, minutes, booked))
+      .sort((a, b) => length(b) - length(a))[0]
+  const chosen = longestFree(free) ?? longestFree(freeParts(slots, booked))
+  const wished = wishedSlots[0]!.start
+  if (chosen) return toTime(chosen.start)
+
+  // A session may run past the time of day it starts in.
+  const inPeriod = period && {
+    start: period.start,
+    end: Math.min(period.end + Math.max(1, minutes) - 1, DAY_MINUTES)
+  }
+  const start =
+    (inPeriod && closestStartIn(inPeriod, booked, minutes, wished)) ??
+    closestFreeStart(booked, minutes, wished) ??
+    // With nothing booked there is nothing to overlap.
+    (booked.length === 0 ? wished : null)
+  return start === null ? null : toTime(start)
 }
 
 /** The parts of the slots in which the session can start at the time of day the athlete asked for. */
@@ -150,22 +234,34 @@ function slotsAtTimeOfDay(
 
 /**
  * Start times for generated workouts, from the athlete's availability slots and default time. Each
- * call takes its time, so that another workout of the same day gets a different one.
+ * call takes its time, so that another workout of the same day gets a different one. A workout for
+ * today never starts in the past. It has no time when it no longer fits into the day, or when it
+ * would run into another session.
  */
 export function createStartTimePicker(options: {
   availability: DayAvailability[]
   defaultStartTime: string | null | undefined
-  /** Workouts already on those days. */
+  /** Workouts already on those days and the ones next to them. */
   booked?: BookedWorkout[]
+  /** The athlete's timezone. */
+  timezone: string
+  now?: Date
 }) {
-  const booked = new Map<string, Interval[]>()
+  const now = options.now ?? new Date()
+  const today = formatUserDate(now, options.timezone)
+  const minutesNow = toMinutes(formatUserDate(now, options.timezone, 'HH:mm'))!
+  const earliestToday = Math.ceil(minutesNow / ROUND_MINUTES) * ROUND_MINUTES
+  // In minutes since 1970, because a session can run past midnight.
+  const booked: Interval[] = []
+  const dayStart = (date: Date) => Math.floor(date.getTime() / DAY_MS) * DAY_MINUTES
 
-  const book = ({ date, startTime, durationSec }: BookedWorkout) => {
+  const book = (workout: BookedWorkout) => {
+    const { date, startTime, durationSec } = workout
     const start = toMinutes(startTime)
-    if (start === null) return
-    const day = date.toISOString().slice(0, 10)
-    const end = start + Math.max(1, Math.round((durationSec || 0) / 60))
-    booked.set(day, [...(booked.get(day) ?? []), { start, end }])
+    // Notes and skipped sessions take no time.
+    if (start === null || isPlannedNote(workout) || workout.completionStatus === 'SKIPPED') return
+    const from = dayStart(date) + start
+    booked.push({ start: from, end: from + Math.max(1, Math.ceil((durationSec || 0) / 60)) })
   }
   options.booked?.forEach(book)
 
@@ -183,7 +279,14 @@ export function createStartTimePicker(options: {
       const slots = slotIntervals(
         options.availability.find((day) => day.dayOfWeek === date.getUTCDay())?.slots
       )
-      const minutes = Math.round((durationSec || 0) / 60)
+      const minutes = Math.max(1, Math.ceil((durationSec || 0) / 60))
+      const day = date.toISOString().slice(0, 10)
+      const earliest = day === today ? earliestToday : 0
+      // Also what still runs from the day before, and what the session could run into on the next.
+      const taken = booked
+        .map(({ start, end }) => ({ start: start - dayStart(date), end: end - dayStart(date) }))
+        .filter(({ start, end }) => end > 0 && start < DAY_MINUTES + minutes)
+      if (earliest > 0) taken.push({ start: 0, end: earliest })
       const timeOfDay = TIMES_OF_DAY[requestedTimeOfDay ?? '']
       const candidates = timeOfDay
         ? slotsAtTimeOfDay(slots, timeOfDay, options.defaultStartTime, minutes)
@@ -191,20 +294,34 @@ export function createStartTimePicker(options: {
       if (candidates.length > 0) {
         startTime = pickSlotTime(
           candidates,
-          booked.get(date.toISOString().slice(0, 10)) ?? [],
+          taken,
           options.defaultStartTime,
           minutes,
-          type
+          type,
+          timeOfDay
         )
+      } else {
+        const preferred = toMinutes(startTime)
+        if (preferred !== null && overlaps(preferred, minutes, taken)) {
+          const free = closestFreeStart(taken, minutes, preferred)
+          startTime = free === null ? null : toTime(free)
+        }
+      }
+      if (earliest > 0) {
+        const start = toMinutes(startTime)
+        // The athlete's own default time stays, as on the other days, unless it was moved.
+        const isOwnTime =
+          (start !== earliest || candidates.length === 0) &&
+          start === toMinutes(options.defaultStartTime)
+        const isTooLate = !isOwnTime && start !== null && start + minutes > DAY_MINUTES
+        if (start !== null && (start < earliest || isTooLate)) startTime = null
       }
     }
     // An explicit time is booked by the caller, which knows all of them up front.
-    if (!explicit) book({ date, startTime, durationSec })
+    if (!explicit) book({ date, startTime, durationSec, type })
     return startTime
   }
 }
-
-const ROUND_MINUTES = 5
 
 /**
  * When a session can start on a day without other training, from `earliest` (in minutes) on: at its
@@ -255,6 +372,43 @@ export function findStartTime(
   return toTime(usual ?? possible[0]!.start)
 }
 
+/**
+ * Picks start times for new workouts between `first` and `last`, around what is on the calendar and
+ * `booked`. With the transaction that saves them as `client`, after `lockUser`, two requests cannot
+ * pick the same time.
+ */
+export async function loadStartTimePicker(options: {
+  userId: string
+  first: Date
+  last: Date
+  defaultStartTime: string | null | undefined
+  booked?: BookedWorkout[]
+  client?: Prisma.TransactionClient
+  now?: Date
+}) {
+  const { userId, first, last, defaultStartTime, booked = [], client = prisma, now } = options
+  const timezone = await getUserTimezone(userId, client)
+  const availability =
+    first.getTime() === last.getTime()
+      ? [await availabilityRepository.getForDay(userId, first.getUTCDay(), client)].flatMap(
+          (day) => day ?? []
+        )
+      : await availabilityRepository.getFullSchedule(userId, client)
+  const onCalendar = hasStartTimes(availability, defaultStartTime)
+    ? await client.plannedWorkout.findMany({
+        where: { userId, date: withNeighbourDays(first, last) },
+        select: BOOKED_WORKOUT_FIELDS
+      })
+    : []
+  return createStartTimePicker({
+    availability,
+    defaultStartTime,
+    booked: [...onCalendar, ...booked],
+    timezone,
+    now
+  })
+}
+
 /** The start time of a single new workout, around those already on its day. */
 export async function pickStartTimeForDay(options: {
   userId: string
@@ -262,15 +416,10 @@ export async function pickStartTimeForDay(options: {
   type: string | null | undefined
   durationSec: number | null | undefined
   defaultStartTime: string | null | undefined
+  client?: Prisma.TransactionClient
+  now?: Date
 }): Promise<string | null> {
-  const { userId, date, type, durationSec, defaultStartTime } = options
-  const day = await availabilityRepository.getForDay(userId, date.getUTCDay())
-  const availability = day ? [day] : []
-  const booked = hasTimeSlots(availability)
-    ? await prisma.plannedWorkout.findMany({
-        where: { userId, date },
-        select: { date: true, startTime: true, durationSec: true }
-      })
-    : []
-  return createStartTimePicker({ availability, defaultStartTime, booked })(date, type, durationSec)
+  const { date, type, durationSec, ...rest } = options
+  const pickStartTime = await loadStartTimePicker({ ...rest, first: date, last: date })
+  return pickStartTime(date, type, durationSec)
 }

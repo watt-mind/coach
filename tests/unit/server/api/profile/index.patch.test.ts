@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findUnique, updateMetrics, recordProfileMetrics, readBodyMock } = vi.hoisted(() => ({
+const {
+  findUnique,
+  updateMetrics,
+  recordProfileMetrics,
+  readBodyMock,
+  applySportThresholdChanges,
+  deleteSettings
+} = vi.hoisted(() => ({
+  applySportThresholdChanges: vi.fn(),
+  deleteSettings: vi.fn(),
   findUnique: vi.fn(),
   updateMetrics: vi.fn(),
   recordProfileMetrics: vi.fn(),
@@ -24,20 +33,32 @@ vi.stubGlobal('readBody', readBodyMock)
 vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
 vi.stubGlobal('prisma', { user: { findUnique, update: vi.fn() } })
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique, update: vi.fn() } }
+  prisma: {
+    user: { findUnique, update: vi.fn() },
+    $transaction: (run: any) => run({ $queryRaw: vi.fn() })
+  }
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
 vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
-  athleteMetricsService: { updateMetrics, updateFuelingPlans: vi.fn() }
+  athleteMetricsService: {
+    updateMetrics,
+    updateFuelingPlans: vi.fn(),
+    applySportThresholdChanges
+  }
 }))
 vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
   bodyMeasurementService: { recordProfileMetrics }
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]), getDefault: vi.fn() }
+  sportSettingsRepository: {
+    getByUserId: vi.fn().mockResolvedValue([]),
+    getDefault: vi.fn(),
+    upsertSettings: vi.fn().mockResolvedValue([]),
+    deleteSettings
+  }
 }))
 
 async function patch(body: Record<string, unknown>) {
@@ -139,5 +160,22 @@ describe('PATCH /api/profile sport settings', () => {
       patch({ weight: 71, sportSettings: [{ id: 'deleted', types: ['Ride'] }] })
     ).rejects.toMatchObject({ statusCode: 404 })
     expect(updateMetrics).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/profile sport profile removal', () => {
+  it('follows up on the thresholds after the profile is gone', async () => {
+    vi.clearAllMocks()
+    findUnique.mockResolvedValue({ weight: 70 })
+    readBodyMock.mockResolvedValue({ deletedSportSettingIds: ['ride'] })
+    const handler = (await import('../../../../../server/api/profile/index.patch')).default
+
+    await handler({} as any)
+
+    expect(deleteSettings).toHaveBeenCalledWith('user-1', ['ride'])
+    expect(applySportThresholdChanges).toHaveBeenCalledOnce()
+    expect(deleteSettings.mock.invocationCallOrder[0]!).toBeLessThan(
+      applySportThresholdChanges.mock.invocationCallOrder[0]!
+    )
   })
 })

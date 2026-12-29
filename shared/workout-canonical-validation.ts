@@ -33,6 +33,7 @@ function paceMidMps(pace: any): number | null {
     const max = Number(pace.rangeMps.max)
     if (Number.isFinite(min) && Number.isFinite(max)) return (min + max) / 2
   }
+  if (pace.kind === 'relative' || pace.kind === 'zone') return null
   const start = Number(pace?.range?.start)
   const end = Number(pace?.range?.end)
   if (Number.isFinite(start) && Number.isFinite(end)) return (start + end) / 2

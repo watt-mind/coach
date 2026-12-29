@@ -3,6 +3,8 @@ import { normalizeFitSport } from './activity-mapping'
 import { findPauses, fitTime, toActiveTimes, withSessionStarts } from './fit-clock'
 import {
   coversWorkoutWithPower,
+  isFixedSlowRate,
+  isSlowRecording,
   MAX_COASTING_SEC,
   normalizeWattsStream,
   sampleSeconds,
@@ -765,6 +767,20 @@ function poolDistance(session: any, lengths: any[] = []): number {
   return (swum || session.num_active_lengths || 0) * (session.pool_length || 0)
 }
 
+/** The active time of a session in seconds, worked out when the file does not state it. */
+export function fitSessionDuration(
+  session: any,
+  fitData: FitData,
+  measured = reconstructSessionFromRecords(fitData.records, fitData.events)
+): number | undefined {
+  if (session.total_timer_time) return session.total_timer_time
+  const pausedSec = findPauses({ ...fitData, sessions: [session] }).reduce(
+    (sum, { from, to }) => sum + to - from,
+    0
+  )
+  return Math.max(0, (session.total_elapsed_time || 0) - pausedSec) || measured?.total_timer_time
+}
+
 /**
  * The session with the values that it does not state worked out from its records, one by one.
  * Calories and ascent stay open. Power is only filled in where the meter covers the workout.
@@ -776,16 +792,9 @@ export function completeFitSession(
   powerReadings: PowerReadings | null
 ) {
   const measured = reconstructSessionFromRecords(fitData.records, fitData.events)
-  const pausedSec = findPauses({ ...fitData, sessions: [session] }).reduce(
-    (sum, { from, to }) => sum + to - from,
-    0
-  )
   const completed = {
     ...session,
-    total_timer_time:
-      session.total_timer_time ||
-      Math.max(0, (session.total_elapsed_time || 0) - pausedSec) ||
-      measured?.total_timer_time,
+    total_timer_time: fitSessionDuration(session, fitData, measured),
     total_distance:
       session.total_distance ??
       (measured?.total_distance || poolDistance(session, fitData.lengths) || undefined),
@@ -799,8 +808,18 @@ export function completeFitSession(
   const recording = { ...streams, extrasMeta: { powerReadings } }
   if (!coversWorkoutWithPower(recording, completed.total_timer_time)) return completed
   const watts = measuredPower(recording)
-  const power = summarizePowerFromWatts(watts, streams.time)
-  const joules = normalizeWattsStream(watts, streams.time).reduce((sum, value) => sum + value, 0)
+  // Between samples a minute apart a pause does not stand out, but the timer tells it.
+  const times = isSlowRecording(streams.time)
+    ? toActiveTimes(streams.time, findPauses(fitData, completed.total_timer_time))
+    : streams.time
+  const power = summarizePowerFromWatts(watts, times)
+  const seconds = normalizeWattsStream(watts, times)
+  // The first of samples far apart stands for an interval before the recording, which is no work
+  const share =
+    isFixedSlowRate(streams.time) && completed.total_timer_time
+      ? Math.min(1, completed.total_timer_time / seconds.length)
+      : 1
+  const joules = Math.round(seconds.reduce((sum, value) => sum + value, 0) * share)
   return {
     ...completed,
     avg_power: session.avg_power || power?.averageWatts,

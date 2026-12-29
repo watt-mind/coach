@@ -374,7 +374,8 @@ export async function calculateSegmentSummary(
   const { hr: hrZones, power: powerZones } = resolveWorkoutZones(
     sportSettings || defaultProfile,
     user,
-    defaultProfile
+    defaultProfile,
+    workout.type
   )
 
   const coverage = segmentCoverage(time || [], startIdx, endIdx, window)

@@ -45,3 +45,19 @@ it.each(['BUILD', 'PEAK'] as const)('gives a %s start no base phase', (phase) =>
     ['PEAK', 2]
   ])
 })
+
+it('makes no block longer than the timeline editor allows (CW-1516)', () => {
+  for (let total = 4; total <= 104; total++) {
+    const durations = weeks(linearBlocks(total))!
+    expect(Math.max(...durations)).toBeLessThanOrEqual(12)
+    expect(durations.reduce((sum, n) => sum + n, 0)).toBe(total)
+  }
+  expect(
+    fitBlocksToWeeks(blocks(['BASE', 4], ['PEAK', 2]), 27)!.map((b) => [b.name, b.durationWeeks])
+  ).toEqual([
+    ['BASE (1/3)', 8],
+    ['BASE (2/3)', 8],
+    ['BASE (3/3)', 9],
+    ['PEAK', 2]
+  ])
+})

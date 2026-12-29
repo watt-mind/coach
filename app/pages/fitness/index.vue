@@ -74,7 +74,7 @@
           </div>
 
           <div
-            v-if="isPeriodIncomplete"
+            v-if="isPeriodIncomplete || isPeriodOutdated"
             class="space-y-2 rounded-xl border border-default bg-default p-4 sm:p-5"
           >
             <p class="text-sm text-muted" role="alert">{{ t('status_error_load_failed') }}</p>
@@ -459,7 +459,7 @@
     if (!pmcData.value?.data?.length) return 0
     const data = pmcData.value.data
     const current = data[data.length - 1]?.ctl || 0
-    const start = data[0]?.ctl || 0
+    const start = pmcData.value.summary?.startCTL ?? 0
     return current - start
   })
 
@@ -536,6 +536,15 @@
   const wellnessFailed = ref(false)
   /** The first day of what is loaded, and null before anything is. */
   const loadedFrom = ref<number | null>(null)
+  /** The day up to which it is loaded. */
+  const loadedTo = ref<number | null>(null)
+  /** Loaded before the day changed, and the new day could not be loaded. */
+  const isPeriodOutdated = computed(
+    () =>
+      wellnessFailed.value &&
+      loadedTo.value !== null &&
+      loadedTo.value < +getSelectedPeriodRange().endDate
+  )
   /** A longer period than the loaded one would be calculated from a part of its days. */
   const isPeriodIncomplete = computed(
     () =>
@@ -571,6 +580,7 @@
       if (request !== latestRequest) return
       allWellness.value = wellness
       loadedFrom.value = selectedPeriod.value === ALL_TIME ? 0 : +baselineStart
+      loadedTo.value = +endDate
     } catch (error) {
       if (request !== latestRequest) return
       wellnessFailed.value = true
@@ -700,6 +710,28 @@
     )
   }
 
+  /** A level line at the middle value of the shown readings. */
+  function medianDataset(tone: ChartColor, data: any[]) {
+    const values = data.filter((value) => value != null).sort((a, b) => a - b)
+    if (!values.length) return []
+    const middle = Math.floor(values.length / 2)
+    const median = values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2
+    return [
+      {
+        type: 'line',
+        label: t.value('overview_median'),
+        data: new Array(data.length).fill(median),
+        borderColor: chartAlpha(tone, 0.6),
+        backgroundColor: 'transparent',
+        borderDash: [8, 3],
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+        spanGaps: true
+      }
+    ]
+  }
+
   const recoveryTrendData = computed(() => {
     const history = chartWellness.value.filter((w) => w.recoveryScore != null)
     const from = shownFrom(history.map((w) => w.date))
@@ -816,6 +848,15 @@
           spanGaps: true
         })
       }
+    }
+
+    if (settings.showMedian) {
+      datasets.push(
+        ...medianDataset(
+          'green',
+          recentWellness.map((w) => w.recoveryScore)
+        )
+      )
     }
 
     // Target Line
@@ -1005,6 +1046,8 @@
       }
     }
 
+    if (settings.showMedian) datasets.push(...medianDataset(tone, shown))
+
     // Determine target value: prioritize manual setting, fallback to weight goal for weight chart
     let targetValue = settings.targetValue
     if (
@@ -1019,6 +1062,7 @@
       datasets.push({
         type: 'line',
         label: t.value('overview_target'),
+        isTarget: true,
         data: new Array(shown.length).fill(targetValue),
         borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
@@ -1120,42 +1164,33 @@
   })
 
   const bpTrendData = computed(() => {
-    const recentWellness = [...periodWellness.value]
-      .filter((w) => w.systolic || w.diastolic)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const history = chartWellness.value.filter((w) => w.systolic || w.diastolic)
+    const dates = history.map((w) => w.date)
+    const recentWellness = history.slice(shownFrom(dates))
 
     const labels = wellnessLabels(recentWellness)
-
-    const datasets: any[] = []
     const settings = chartSettings.value.bp || defaultChartSettings.bp || {}
 
-    datasets.push({
-      type: settings.type || 'line',
-      label: t.value('overview_systolic'),
-      data: recentWellness.map((w) => w.systolic),
-      borderColor: chartColors.pink,
-      backgroundColor: chartAlpha('pink', settings.opacity ?? 0.08),
-      cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
-      borderWidth: 2,
-      pointRadius: settings.showPoints ? 3 : 0,
-      pointHoverRadius: 6,
-      fill: settings.type === 'line' ? 'origin' : false,
-      spanGaps: true
-    })
+    // Each of the two readings gets its own overlays, named after it
+    const series = (field: 'systolic' | 'diastolic', tone: ChartColor) => {
+      const name = t.value(`overview_${field}`)
+      const [readings, ...overlays] = getChartDataset(
+        'bp',
+        dates,
+        history.map((w) => w[field]),
+        tone,
+        name
+      )
+      return [
+        { ...readings, isReading: true },
+        // One target stands for the chart, not for each reading
+        ...overlays
+          .filter((dataset) => !dataset.isTarget)
+          .map((dataset) => ({ ...dataset, label: `${name}: ${dataset.label}` }))
+      ]
+    }
 
-    datasets.push({
-      type: settings.type || 'line',
-      label: t.value('overview_diastolic'),
-      data: recentWellness.map((w) => w.diastolic),
-      borderColor: chartColors.cyan,
-      backgroundColor: chartAlpha('cyan', settings.opacity ?? 0.08),
-      cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
-      borderWidth: 2,
-      pointRadius: settings.showPoints ? 3 : 0,
-      pointHoverRadius: 6,
-      fill: settings.type === 'line' ? 'origin' : false,
-      spanGaps: true
-    })
+    const datasets: any[] = [...series('systolic', 'pink'), ...series('diastolic', 'cyan')]
 
     if (settings.showTarget && settings.targetValue !== undefined) {
       datasets.push({
@@ -1305,8 +1340,8 @@
     opts.plugins.datalabels = {
       display: (context: any) => {
         if (!settings.showLabels) return false
-        // Only show for the primary dataset (index 0) and if enabled in settings
-        if (context.datasetIndex !== 0) return false
+        // Only the readings: the first dataset, and the second reading of blood pressure
+        if (context.datasetIndex !== 0 && !context.dataset.isReading) return false
 
         // If too many points for the current width, hide labels to avoid overlap
         const numPoints = context.chart.data.labels.length
@@ -1426,6 +1461,7 @@
         }
       }
     } else if (key === 'bp') {
+      opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
     }
 
@@ -1453,6 +1489,8 @@
   watch([filterRecovery, filterSleep], () => {
     currentPage.value = 1
   })
+
+  useClampedPage(currentPage, () => tableWellness.value.length, itemsPerPage)
 
   watch(
     selectedPeriod,

@@ -1,8 +1,9 @@
-import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
-import { Prisma } from '@prisma/client'
+import { Prisma, type Nutrition } from '@prisma/client'
 import { INTAKE_FIELDS } from '../../../shared/nutrition-intake'
 import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { hasChangedTargets } from '../nutrition/analysis-targets'
+import { isSameIntake } from '../nutrition/same-intake'
 
 /** Sentinel returned by `updateWithVersionCheck` when the row changed since it was read. */
 export const CONCURRENT_UPDATE_CONFLICT = Symbol('CONCURRENT_UPDATE_CONFLICT')
@@ -25,36 +26,38 @@ const CLEARED_ANALYSIS = {
   timingOptimizationExplanation: null
 }
 
-/** Imported food stored before it had a `name` holds the same text as its product name only. */
-const withName = (items: unknown) =>
-  Array.isArray(items)
-    ? items.map((item) =>
-        item?.product_name && item.name === undefined ? { ...item, name: item.product_name } : item
-      )
-    : items
-
-/** Whether writing `next` over `prev` leaves the logged intake as it is. */
-function isSameIntake(next: unknown, prev: unknown) {
-  if (prev === undefined) return false
-  // Int columns store a fraction as a whole number
-  if (typeof next === 'number' && typeof prev === 'number' && Number.isInteger(prev)) {
-    return Math.abs(next - prev) < 1
+/** What `markAnalysisOutdated` does, for a write that is guarded by the version of `stored`. */
+function outdatedAnalysis(stored: Partial<Nutrition>) {
+  if (stored.aiAnalysisStatus === 'COMPLETED' || stored.aiAnalysisStatus === 'PROCESSING') {
+    return { ...CLEARED_ANALYSIS, aiAnalysisStatus: 'OUTDATED' }
   }
-  // Stored JSON has no undefined values, and its object keys in any order
-  return isDeepStrictEqual(withName(JSON.parse(JSON.stringify(next))), withName(prev))
+  if (!stored.aiAnalyzedAt) return {}
+  const { aiAnalysisStatus: _status, ...cleared } = CLEARED_ANALYSIS
+  return cleared
 }
 
-/** Without the stored row every write of an intake field counts as a change. */
-const clearStaleAnalysis = <T extends object>(data: T, stored?: object) =>
-  INTAKE_FIELDS.some((field) => {
+/**
+ * Adds to a write what it does to the analysis of the day. Without the stored row every write of an
+ * intake field counts as a change, and new targets are not noticed.
+ */
+function clearStaleAnalysis<T extends object>(data: T, stored?: object) {
+  const isIntakeChanged = INTAKE_FIELDS.some((field) => {
     const next = (data as Record<string, unknown>)[field]
     return (
       next !== undefined &&
-      !isSameIntake(next, (stored as Record<string, unknown> | undefined)?.[field])
+      !isSameIntake(field, next, (stored as Record<string, unknown> | undefined)?.[field])
     )
   })
-    ? { ...data, ...CLEARED_ANALYSIS }
+  if (isIntakeChanged) return { ...data, ...CLEARED_ANALYSIS }
+  if (!stored) return data
+
+  const written = Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined)
+  )
+  return hasChangedTargets(stored, { ...stored, ...written })
+    ? { ...data, ...outdatedAnalysis(stored) }
     : data
+}
 
 export const nutritionRepository = {
   /**
@@ -181,14 +184,23 @@ export const nutritionRepository = {
           // Its run may have died; the claim leaves out the ones that are still working
           { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
-          { aiAnalysisStatus: 'QUOTA_EXCEEDED' }
+          { aiAnalysisStatus: 'QUOTA_EXCEEDED' },
+          { aiAnalysisStatus: 'OUTDATED' },
+          // Can have got notes or training since; the caller leaves out the still empty ones
+          { aiAnalysisStatus: 'SKIPPED_EMPTY' }
         ]
       },
       select: {
         id: true,
         date: true,
         aiAnalysisStatus: true,
-        updatedAt: true
+        updatedAt: true,
+        calories: true,
+        protein: true,
+        carbs: true,
+        fat: true,
+        waterMl: true,
+        notes: true
       },
       orderBy: {
         date: 'desc'
@@ -261,7 +273,10 @@ export const nutritionRepository = {
     expectedUpdatedAt: Date,
     data: Prisma.NutritionUpdateInput,
     client?: Prisma.TransactionClient,
-    /** The row as it was read. With it, a write that leaves the intake as it is keeps the analysis. */
+    /**
+     * The row as it was read. With it, a write that leaves the intake as it is keeps the analysis,
+     * and one that changes the targets makes it outdated.
+     */
     stored?: object
   ) {
     const update = (tx: Prisma.TransactionClient) =>
@@ -325,29 +340,44 @@ export const nutritionRepository = {
   },
 
   /**
-   * Update analysis status
-   */
-  async updateStatus(id: string, status: string) {
-    return prisma.nutrition.update({
-      where: { id },
-      data: { aiAnalysisStatus: status }
-    })
-  },
-
-  /**
    * Update the analysis of an entry whose analysis status is still one of `statuses`.
-   * Returns whether it was updated.
+   * `where` can hold what the analysis was made from. Returns whether it was updated.
    */
   async updateAnalysis(
     id: string,
     statuses: string[],
-    data: Prisma.NutritionUpdateManyMutationInput
+    data: Prisma.NutritionUpdateManyMutationInput,
+    where?: Prisma.NutritionWhereInput
   ): Promise<boolean> {
     const { count } = await prisma.nutrition.updateMany({
-      where: { id, aiAnalysisStatus: { in: statuses } },
+      where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data
     })
     return count > 0
+  },
+
+  /**
+   * Takes back an analysis whose targets, training or notes changed. Unlike the NOT_STARTED of a day
+   * with other food, this status does not make the next import start a new analysis.
+   */
+  async markAnalysisOutdated(id: string, statuses = ['COMPLETED', 'PROCESSING']): Promise<boolean> {
+    const isOutdated = await this.updateAnalysis(id, statuses, {
+      ...CLEARED_ANALYSIS,
+      aiAnalysisStatus: 'OUTDATED'
+    })
+    if (!isOutdated) {
+      // An earlier analysis that a failed or waiting one has not replaced yet
+      const { aiAnalysisStatus: _status, ...cleared } = CLEARED_ANALYSIS
+      await prisma.nutrition.updateMany({
+        where: {
+          id,
+          aiAnalyzedAt: { not: null },
+          aiAnalysisStatus: { notIn: ['COMPLETED', 'PROCESSING'] }
+        },
+        data: cleared
+      })
+    }
+    return isOutdated
   },
 
   /**

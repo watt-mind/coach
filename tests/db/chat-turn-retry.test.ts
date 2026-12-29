@@ -132,3 +132,68 @@ it('hands over what the attempts of a retried message saved when it is edited (C
     'log_nutrition_meal'
   ])
 })
+
+it.each([
+  ['Resume', 'log_hydration_intake', ['log_hydration_intake']],
+  ['Retry', 'log_hydration_intake', ['log_hydration_intake']],
+  ['Resume', 'get_nutrition_log', undefined]
+])('%s names what %s already saved (CW-1543)', async (button, toolName, keptAdditions) => {
+  await prisma.chatTurn.update({ where: { id }, data: { status: 'INTERRUPTED' } })
+  await prisma.chatTurnToolExecution.create({
+    data: {
+      turnId: id,
+      lineageId: id,
+      toolCallId: toolName,
+      toolName,
+      argsHash: toolName,
+      idempotencyKey: toolName,
+      status: 'COMPLETED',
+      result: { success: true, id: 'drink-1' },
+      metadata: { args: { volume_ml: 500, logged_at: '08:00' } }
+    }
+  })
+
+  const { turnId } = await (button === 'Resume' ? resume({ params: { id } }) : click())
+
+  const turn = await prisma.chatTurn.findUniqueOrThrow({ where: { id: turnId } })
+  const question = (turn.metadata as any).request.messages.at(-1)
+  expect(question.metadata.keptAdditions).toEqual(keptAdditions)
+  expect(question.content).toBe('Hi')
+  expect(JSON.stringify(question.parts).includes('drink-1')).toBe(Boolean(keptAdditions))
+  const saved = await prisma.chatMessage.findUniqueOrThrow({ where: { id: turn.userMessageId } })
+  expect(Boolean((saved.metadata as any)?.keptChanges)).toBe(Boolean(keptAdditions))
+})
+
+it('forgets an automatic fact with the text it came from (CW-1543)', async () => {
+  await prisma.chatParticipant.create({ data: { userId: id, roomId: id } })
+  const fact = (content: string, sourceMessageIds: string[]) =>
+    prisma.userMemory.create({
+      data: {
+        userId: id,
+        scope: 'GLOBAL',
+        category: 'PROFILE',
+        source: 'AUTO',
+        content,
+        normalizedKey: content,
+        updatedAt: new Date('2026-01-01T00:00:00Z'),
+        metadata: { sourceMessageIds }
+      }
+    })
+  await fact('here', [id])
+  await fact('both', [id, 'other'])
+
+  await editMessage({
+    context: { params: { id } },
+    params: { id },
+    body: { content: 'Edited', regenerateFromEdit: true }
+  })
+
+  const left = await prisma.userMemory.findMany({ where: { userId: id } })
+  expect(left).toMatchObject([
+    {
+      content: 'both',
+      metadata: { sourceMessageIds: ['other'] },
+      updatedAt: new Date('2026-01-01T00:00:00Z')
+    }
+  ])
+})

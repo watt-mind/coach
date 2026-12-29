@@ -11,11 +11,13 @@ vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     updateAnalysis: async (_id: string, statuses: string[], data: any, where: any = {}) => {
       const matches = Object.entries(where).every(([key, value]: [string, any]) =>
-        value?.gt
-          ? db.row[key] > value.gt
-          : value?.gte
-            ? db.row[key] >= value.gte && db.row[key] <= value.lte
-            : db.row[key] === value
+        value?.is
+          ? db.row[key]?.updatedAt === value.is.updatedAt
+          : value?.gt
+            ? db.row[key] > value.gt
+            : value?.gte
+              ? db.row[key] >= value.gte && db.row[key] <= value.lte
+              : db.row[key] === value
       )
       if (!statuses.includes(db.row.aiAnalysisStatus) || !matches) return null
       return Object.assign(db.row, data)
@@ -112,6 +114,32 @@ describe('saving the answer of an analysis', () => {
 
     await expect(saveWorkoutAnalysis(read, readAt, answer, 'AUTOMATIC')).resolves.toBe('OUTDATED')
     expect(db.row).toMatchObject({ aiAnalysis: null, aiAnalysisStatus: 'OUTDATED' })
+  })
+
+  it.each([
+    ['a rating', { rpe: 8 }],
+    ['the planned session', { plannedWorkout: { id: 'p1', type: 'Ride', durationSec: 5400 } }]
+  ])('keeps an automatic answer as outdated when only %s changed', async (_name, change) => {
+    const plan: any = { id: 'p1', type: 'Ride', durationSec: 3600 }
+    Object.assign(read, { rpe: 4 })
+    Object.assign(db.row, { rpe: 4, plannedWorkout: plan, aiAnalysis: null, isDuplicate: false })
+    Object.assign(db.row, change)
+
+    // Without the answer, the next sync would pay for a second one
+    await expect(saveWorkoutAnalysis(read, readAt, answer, 'AUTOMATIC', plan)).resolves.toBe(
+      'OUTDATED'
+    )
+    expect(db.row).toMatchObject({ aiAnalysis: 'Good ride', overallScore: null })
+  })
+
+  it('stays current when a first rating arrives and the plan is as it was read', async () => {
+    const plan: any = { id: 'p1', type: 'Ride', durationSec: 3600, title: 'Easy' }
+    Object.assign(read, { rpe: null, feel: null })
+    Object.assign(db.row, { rpe: 8, feel: 2, plannedWorkout: { ...plan, title: 'Endurance' } })
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer, 'MANUAL', plan)).resolves.toBe(
+      'COMPLETED'
+    )
   })
 
   it('replaces the outdated answer that an older run saved meanwhile', async () => {

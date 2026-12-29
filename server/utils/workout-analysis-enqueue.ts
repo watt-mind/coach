@@ -102,7 +102,7 @@ const isUnfinished = (status: string | null) => status === 'PENDING' || status =
  * Leaves out the unfinished analyses that still have a job. A process that ended between the claim
  * and the dispatch leaves a claim without one, which nothing else would ever pick up.
  */
-async function withoutRunningAnalyses<
+export async function withoutRunningAnalyses<
   T extends { id: string; aiAnalysisStatus: string | null; updatedAt: Date }
 >(userId: string, workouts: T[]): Promise<T[]> {
   const tagOf = (workout: T) => `workout:${workout.id}`
@@ -160,40 +160,47 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(
   })
 
   let queued = 0
+  /** Left for the next scan; one failure must not keep the others from being tried. */
+  const failed: string[] = []
   for (const workout of await withoutRunningAnalyses(userId, candidates)) {
     if (!isWorkoutEligibleForAutomaticInsights(workout.type)) continue
 
-    if (workout.aiAnalysisStatus === 'FAILED' || isUnfinished(workout.aiAnalysisStatus)) {
-      const attempts = await prisma.auditLog.count({
-        where: {
-          userId,
-          action: 'AUTO_ANALYZE_WORKOUT',
-          resourceType: 'Workout',
-          resourceId: workout.id
-        }
+    try {
+      if (workout.aiAnalysisStatus === 'FAILED' || isUnfinished(workout.aiAnalysisStatus)) {
+        const attempts = await prisma.auditLog.count({
+          where: {
+            userId,
+            action: 'AUTO_ANALYZE_WORKOUT',
+            resourceType: 'Workout',
+            resourceId: workout.id
+          }
+        })
+        if (attempts >= MAX_AUTOMATIC_ATTEMPTS) continue
+      }
+
+      const result = await enqueueWorkoutAnalysis({
+        workoutId: workout.id,
+        userId,
+        currentStatus: workout.aiAnalysisStatus,
+        updatedAt: workout.updatedAt,
+        source: 'AUTOMATIC',
+        allowReanalysis: workout.aiAnalysisStatus === 'OUTDATED'
       })
-      if (attempts >= MAX_AUTOMATIC_ATTEMPTS) continue
+
+      if (!result.queued) continue
+      queued++
+      await auditLogRepository.log({
+        userId,
+        action: 'AUTO_ANALYZE_WORKOUT',
+        resourceType: 'Workout',
+        resourceId: workout.id,
+        metadata: { title: workout.title, date: workout.date.toISOString() }
+      })
+    } catch (error) {
+      failed.push(workout.id)
+      console.error(`[AutoAnalyze] Failed to queue workout ${workout.id}:`, error)
     }
-
-    const result = await enqueueWorkoutAnalysis({
-      workoutId: workout.id,
-      userId,
-      currentStatus: workout.aiAnalysisStatus,
-      updatedAt: workout.updatedAt,
-      source: 'AUTOMATIC',
-      allowReanalysis: workout.aiAnalysisStatus === 'OUTDATED'
-    })
-
-    if (!result.queued) continue
-    queued++
-    await auditLogRepository.log({
-      userId,
-      action: 'AUTO_ANALYZE_WORKOUT',
-      resourceType: 'Workout',
-      resourceId: workout.id,
-      metadata: { title: workout.title, date: workout.date.toISOString() }
-    })
   }
 
-  return { enabled: true, queued }
+  return { enabled: true, queued, ...(failed.length > 0 && { failed }) }
 }

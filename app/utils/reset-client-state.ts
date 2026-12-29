@@ -100,6 +100,7 @@ export function resetClientState() {
   notificationStore.notifications = []
   notificationStore.unreadCount = 0
   notificationStore.total = 0
+  notificationStore.page = 1
   notificationStore.loading = false
   notificationStore.error = null
 

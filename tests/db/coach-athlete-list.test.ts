@@ -9,6 +9,8 @@ import {
 } from '../../server/utils/training-stress'
 
 const coachId = 'list-coach'
+// The rows are seeded around one day, so the clock must not pass midnight during the run.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T10:00:00Z') })
 const today = new Date(new Date().setUTCHours(0, 0, 0, 0))
 const daysAgo = (days: number, hour = 0) =>
   new Date(addDays(today, -days).getTime() + hour * 60 * 60 * 1000)
@@ -25,6 +27,7 @@ const athletes: {
   wellnessLoads?: Loads
 }[] = [
   { id: 'list-nothing' },
+  { id: 'list-recent-only', timezone: 'America/Los_Angeles', workouts: [0, 7, 149] },
   { id: 'list-own-loads', workouts: [1, 3, 8, 20], workoutLoads: { ctl: 40, atl: 50 } },
   { id: 'list-no-loads', timezone: 'America/Los_Angeles', workouts: [0, 2, 5, 100, 300] },
   {
@@ -95,10 +98,12 @@ describe("a coach's list of athletes", () => {
       data: [
         plan('done', 2, null, true),
         plan('missed', 1, 'Workout'),
+        { ...plan('rested', 1, null), type: 'Ride', completionStatus: 'SKIPPED' },
         plan('race', 1, 'RACE_A'),
         plan('note', 1, 'Note'),
         { ...plan('rest', 1, null), type: 'Rest' },
         { ...plan('skipped', 0, null), type: 'Ride', completionStatus: 'SKIPPED' },
+        { ...plan('open', 0, null), userId: 'list-recent-only' },
         plan('done-today', 0, 'WORKOUT', true),
         plan('next', -1, null),
         plan('later', -2, 'WORKOUT')
@@ -128,6 +133,7 @@ describe("a coach's list of athletes", () => {
 
   afterAll(async () => {
     await clean()
+    vi.useRealTimers()
     await prisma.$disconnect()
   })
 
@@ -159,8 +165,12 @@ describe("a coach's list of athletes", () => {
       plannedWorkouts: [{ title: 'next' }],
       events: [{ title: 'Main' }],
       recommendations: [{ recommendation: 'rest' }],
-      // What is still open today isn't due yet.
-      stats: { plannedCount: 3, completedCount: 2, adherence7d: 67, openTodayCount: 1 }
+      stats: { plannedCount: 3, completedCount: 2, adherence7d: 67, openTodayCount: 0 }
+    })
+    expect(athlete('list-recent-only').stats).toMatchObject({
+      plannedCount: 0,
+      completedCount: 0,
+      openTodayCount: 1
     })
     expect(athlete('list-no-loads')).toMatchObject({
       plannedWorkouts: [],
@@ -172,6 +182,28 @@ describe("a coach's list of athletes", () => {
       score: 70,
       date: today
     })
+  })
+
+  it('leaves a skipped ride out of the coach’s weekly grid and adherence', async () => {
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    vi.stubGlobal('defineRouteMeta', () => {})
+    vi.stubGlobal('prisma', prisma)
+    vi.doMock('../../server/utils/auth-guard', () => ({
+      requireAuth: async () => ({ id: coachId })
+    }))
+    try {
+      const { default: overview } = await import('../../server/api/coaching/overview.get')
+      const { athletes } = await overview({ context: {} } as any)
+      const athlete = athletes.find(({ id }) => id === 'list-own-loads')!
+      expect(athlete.compliance[1]!.planned.map(({ title }) => title)).toEqual(['missed'])
+      expect(athlete.fullData.stats.adherence7d).toBe(67)
+      const detail = await coachingRepository.getEnrichedAthleteForCoach(coachId, athlete.id)
+      expect(detail?.stats.adherence7d).toBe(67)
+      expect(detail?.stats.openTodayCount).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.doUnmock('../../server/utils/auth-guard')
+    }
   })
 
   it('asks nothing for a single athlete whose recent loads are stored', async () => {
@@ -187,5 +219,7 @@ describe("a coach's list of athletes", () => {
 
     expect(askedFor).toContainEqual({ in: ids })
     expect(askedFor).not.toContain('list-own-loads')
+    expect(askedFor).not.toContain('list-recent-only')
+    expect(askedFor).not.toContain('list-nothing')
   })
 })

@@ -59,6 +59,12 @@ vi.mock('../../../../../server/utils/services/workoutEditService', () => ({
   editWorkout: vi.fn(async (_userId: string, saved: any, edit: any) => ({ ...saved, ...edit }))
 }))
 
+const { relinkCorrectedWorkout } = vi.hoisted(() => ({ relinkCorrectedWorkout: vi.fn() }))
+vi.mock('../../../../../server/utils/workout-relink', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  relinkCorrectedWorkout
+}))
+
 const getHandler = async () =>
   (await import('../../../../../server/api/workouts/manual.post')).default
 
@@ -74,6 +80,7 @@ const planned = { id: 'planned-1', date: new Date('2026-07-28') }
 describe('POST /api/workouts/manual', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockReset()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
   })
@@ -142,6 +149,24 @@ describe('POST /api/workouts/manual', () => {
       expect.objectContaining({ userId: 'user-1', plannedWorkoutId: 'planned-1' }),
       { completePlanned: true, checkPlan: expect.any(Function) }
     )
+  })
+
+  it('answers with the load that was estimated after the save', async () => {
+    const saved = { id: 'workout-1', date: new Date(body.date), tss: null, tssEstimate: null }
+    workoutRepositoryMock.create.mockResolvedValue({ ...saved })
+    vi.mocked(calculateWorkoutStress).mockImplementationOnce(async () => {
+      Object.assign(saved, { tss: 30, tssEstimate: 30 })
+      return { ctl: 10, atl: 12 }
+    })
+    vi.mocked(prisma.workout.findUnique).mockImplementationOnce((async () => saved) as any)
+
+    const request = { context: {}, body: { ...body, plannedWorkoutId: null } } as any
+    expect((await (await getHandler())(request)).workout).toMatchObject({
+      tss: 30,
+      tssEstimate: 30,
+      ctl: 10,
+      atl: 12
+    })
   })
 
   it('refuses to complete a plan of a future day', async () => {
@@ -264,6 +289,20 @@ describe('POST /api/workouts/manual', () => {
       expect(vi.mocked(editWorkout).mock.calls[0]![5]).toEqual({ isLoadEntered })
     })
 
+    it.each([
+      ['Felt  good', false],
+      ['Felt bad', true]
+    ])('dates the note anew only when its text changes: %s', async (notes, isDated) => {
+      const stored = { ...saved, notes: 'Felt good' }
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(stored as any)
+      await (
+        await getHandler()
+      )({ context: {}, body: { ...again, notes } } as any)
+      const extra = vi.mocked(editWorkout).mock.calls[0]![3]!
+      expect(extra.notes).toBe(notes)
+      expect('notesUpdatedAt' in extra).toBe(isDated)
+    })
+
     it('does so when the first request is saved at the same moment', async () => {
       vi.mocked(prisma.workout.findUnique)
         .mockResolvedValueOnce(null)
@@ -282,6 +321,43 @@ describe('POST /api/workouts/manual', () => {
       const request = { context: {}, body: { ...again, durationSec: -5 } } as any
       await expect((await getHandler())(request)).rejects.toMatchObject({ statusCode: 400 })
       expect(editWorkout).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['another plan', 'planned-1', 'planned-0', 'planned-1'],
+      ['no plan', null, 'planned-0', null],
+      ['the same plan', 'planned-1', 'planned-1', undefined],
+      ['nothing about a plan', undefined, 'planned-0', undefined]
+    ])('follows a correction that names %s', async (_name, named, linked, relinkedTo) => {
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+        ...saved,
+        plannedWorkoutId: linked
+      } as any)
+      await (
+        await getHandler()
+      )({ context: {}, body: { ...again, plannedWorkoutId: named } } as any)
+
+      expect(relinkCorrectedWorkout.mock.calls).toEqual(
+        relinkedTo === undefined ? [] : [['user-1', 'workout-1', relinkedTo, expect.any(Function)]]
+      )
+    })
+
+    it('unlinks the activity that shows a merged entry', async () => {
+      vi.mocked(prisma.workout.findUnique)
+        .mockResolvedValueOnce({ ...saved, isDuplicate: true, plannedWorkoutId: null } as any)
+        .mockResolvedValue({ plannedWorkoutId: null } as any)
+      const request = { context: {}, body: { ...again, plannedWorkoutId: null } } as any
+
+      const result = await (await getHandler())(request)
+
+      expect(relinkCorrectedWorkout).toHaveBeenCalledWith(
+        'user-1',
+        'workout-1',
+        null,
+        expect.any(Function)
+      )
+      expect(result.workout.plannedWorkoutId).toBeNull()
     })
 
     it('changes nothing without the word of the client', async () => {

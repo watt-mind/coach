@@ -14,7 +14,8 @@ mockNuxtImport('navigateTo', () => navigate)
 mockNuxtImport('useLibrarySource', () => () => ({ source: ref('all'), options: ref([]) }))
 const fetchMock = vi.hoisted(() => vi.fn())
 
-mockNuxtImport('useRequestFetch', () => () => async () => [])
+const listRequest = vi.hoisted(() => vi.fn(async (_url: string, _options?: any) => []))
+mockNuxtImport('useRequestFetch', () => () => listRequest)
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z')
@@ -67,6 +68,7 @@ it('moves from the combined list using the selected plan owner', async () => {
   await vm.moveSelectedPlans()
   expect(fetchMock).toHaveBeenCalledWith('/api/library/plans/bulk-move', {
     method: 'POST',
+    timeout: 60_000,
     body: { planIds: ['p'], folderId: null, ownerScope: 'coach' }
   })
 })
@@ -91,7 +93,10 @@ describe('library plan deletion (CW-1166)', () => {
 
     await vm.deletePlan()
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/plans/plan-1', { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/plans/plan-1', {
+      method: 'DELETE',
+      timeout: 60_000
+    })
   })
 })
 
@@ -105,6 +110,7 @@ describe('library session scheduling (CW-1166)', () => {
     await vm.scheduleSession()
     expect(fetchMock).toHaveBeenCalledWith('/api/planned-workouts', {
       method: 'POST',
+      timeout: 60_000,
       body: expect.objectContaining({
         date: '2026-07-31',
         title: 'Sweet Spot',
@@ -183,6 +189,58 @@ it('finds a workout by the German sport filter label or the saved type', async (
   }
 })
 
+it('locks the submitted drawer draft until a failure permits editing again', async () => {
+  const wrapper = await mountSuspended(WorkoutDrawer, {
+    shallow: true,
+    props: { open: true, librarySource: 'athlete', templates: [] },
+    global: {
+      stubs: {
+        UiSaveModal: false,
+        UModal: { template: '<div><slot name="body"/></div>' },
+        UFormField: { template: '<div><slot/></div>' },
+        UTextarea: { template: '<textarea/>' }
+      }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.openCreateModal('note')
+  vm.draftTemplate.title = 'Race'
+  const request = Promise.withResolvers<never>()
+  fetchMock.mockReturnValueOnce(request.promise)
+  const sending = vm.createLibraryTemplate()
+  await flushPromises()
+  const locked = () => !!wrapper.get('textarea').element.closest('[inert]')
+  expect(locked()).toBe(true)
+  request.reject(new Error('offline'))
+  await sending
+  await flushPromises()
+  expect(locked()).toBe(false)
+})
+
+it('reuses the creation id only for an unchanged drawer draft after a failure', async () => {
+  const wrapper = await mountSuspended(WorkoutDrawer, {
+    shallow: true,
+    props: { open: true, librarySource: 'athlete', templates: [] }
+  })
+  const vm = wrapper.vm as any
+  vm.openCreateModal('note')
+  vm.draftTemplate.title = 'Race'
+  fetchMock
+    .mockClear()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+  await vm.createLibraryTemplate()
+  await vm.createLibraryTemplate()
+  vm.draftTemplate.description = 'New'
+  await vm.createLibraryTemplate()
+  const [first, retry, edited] = fetchMock.mock.calls
+    .filter(([url]) => url === '/api/library/workouts')
+    .map(([, request]) => request.body.creationId)
+  expect(first).toBeTruthy()
+  expect(retry).toBe(first)
+  expect(edited).not.toBe(first)
+})
+
 it('searches by the translated sport shown on plan drawer templates', async () => {
   const wrapper = await mountSuspended(WorkoutDrawer, {
     shallow: true,
@@ -203,4 +261,212 @@ it('finds a sport outside the four library filters by its translated name', asyn
   vm.searchQuery = 'Wandern'
   await flushPromises()
   expect(vm.visibleGroups[0]?.items[0]?.id).toBe('walk')
+})
+
+it('creates one plan for a double tap on New Plan', async () => {
+  const vm = await mountPage(PlansPage)
+  fetchMock.mockClear()
+  await Promise.all([vm.createNewPlanTemplate(), vm.createNewPlanTemplate()])
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/library/plans')).toHaveLength(1)
+})
+
+it.each([
+  [
+    'renaming',
+    (vm: any) => {
+      vm.openRenameFolder({ id: 'f1', name: 'Base' })
+      vm.folderFormName = 'Winter'
+      return vm.submitFolderForm()
+    }
+  ],
+  ['moving', (vm: any) => vm.moveFolder({ folderId: 'f1', parentId: null })]
+])('loads the plan cards again after %s a folder', async (_name, change) => {
+  const request = vi.fn(async () => ({}))
+  vi.stubGlobal('$fetch', request)
+  const vm = await mountPage(PlansPage)
+  await flushPromises()
+  listRequest.mockClear()
+  await change(vm)
+  expect(listRequest.mock.calls.map(([url]) => url)).toContain('/api/library/plans')
+})
+
+describe('creating the same again after a lost answer (CW-1525)', () => {
+  const sentIds = () =>
+    fetchMock.mock.calls.flatMap(([, options]) => options?.body?.creationId ?? [])
+
+  it('makes another blueprint once the saved one is on the list', async () => {
+    const vm = await mountPage(PlansPage)
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await vm.createNewPlanTemplate()
+    await vm.createNewPlanTemplate()
+    vm.plans = [{ id: sentIds()[0] }]
+    await flushPromises()
+    await vm.createNewPlanTemplate()
+
+    const [first, repeated, another] = sentIds()
+    expect(repeated).toBe(first)
+    expect(another).not.toBe(first)
+  })
+
+  it.each([
+    ['plan', PlansPage],
+    ['workout', WorkoutsPage]
+  ])('makes another %s folder once the saved one is on the list', async (_name, page) => {
+    const vm = await mountPage(page)
+    await flushPromises()
+    fetchMock.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
+    vm.folderModalMode = 'create'
+    vm.folderFormName = 'Base'
+    await vm.submitFolderForm()
+    await vm.submitFolderForm()
+    vm.loadedFolders = [{ id: sentIds()[0], parentId: null }]
+    await flushPromises()
+    await vm.submitFolderForm()
+
+    const [first, repeated, another] = sentIds()
+    expect(repeated).toBe(first)
+    expect(another).not.toBe(first)
+  })
+})
+
+it.each([
+  ['plan', PlansPage],
+  ['workout', WorkoutsPage]
+])('keeps a confirmed %s folder save separate from a failed list reload', async (kind, page) => {
+  const vm = await mountPage(page)
+  await flushPromises()
+  const url = '/api/library/' + kind + '-folders'
+  const saved = { id: 'new-folder', name: 'Spring', parentId: null, children: [] }
+  fetchMock.mockClear().mockImplementation(async (path, options) => {
+    if (path !== url) return []
+    if (options.method === 'POST') return saved
+    throw new Error('offline')
+  })
+
+  vm.openCreateFolder(null)
+  vm.folderFormName = saved.name
+  await vm.submitFolderForm()
+
+  expect(vm.isFolderModalOpen).toBe(false)
+  expect(vm.folderError).toBe('folders_load_failed')
+  fetchMock.mockResolvedValue({ tree: [saved], flat: [saved] })
+  await vm.refreshFolders()
+  expect(vm.folderError).toBeNull()
+  expect(vm.loadedFolders).toEqual([saved])
+  expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
+})
+
+it.each([
+  ['plan', PlansPage],
+  ['workout', WorkoutsPage]
+])(
+  'closes the %s folder editor on acknowledgement even while the list is pending',
+  async (kind, page) => {
+    const vm = await mountPage(page)
+    await flushPromises()
+    const reload = Promise.withResolvers<unknown>()
+    fetchMock.mockImplementation((path, options) =>
+      path === '/api/library/' + kind + '-folders' && !options.method
+        ? reload.promise
+        : Promise.resolve({})
+    )
+    vm.openCreateFolder(null)
+    vm.folderFormName = 'Base'
+    const save = vm.submitFolderForm()
+    await flushPromises()
+    try {
+      expect(vm.isFolderModalOpen).toBe(false)
+      expect(vm.savingFolder).toBe(false)
+    } finally {
+      reload.resolve({ tree: [], flat: [] })
+      await save
+    }
+  }
+)
+
+it.each([
+  [PlansPage, 'isDeletePlanModalOpen', 'confirmDeletePlan', 'deletePlan'],
+  [WorkoutsPage, 'isDeleteModalOpen', 'confirmDelete', 'deleteTemplate'],
+  [PlansPage, 'isDeleteFolderModalOpen', 'openDeleteFolder', 'deleteFolder'],
+  [WorkoutsPage, 'isDeleteFolderModalOpen', 'openDeleteFolder', 'deleteFolder'],
+  [PlansPage, 'isMovePlansModalOpen', 'openMovePlansModal', 'moveSelectedPlans'],
+  [WorkoutsPage, 'isMoveTemplatesModalOpen', 'openMoveTemplatesModal', 'moveSelectedTemplates']
+] as const)(
+  'locks library dialog %# only until the request settles',
+  async (page, flag, open, submit) => {
+    const wrapper = await mountSuspended(page as any, {
+      shallow: true,
+      global: {
+        stubs: {
+          UiSaveModal: false,
+          UModal: {
+            props: {
+              open: Boolean,
+              dismissible: { type: Boolean, default: true },
+              close: { type: Boolean, default: true }
+            },
+            template:
+              '<div v-if="open" class="dialog" :data-dismissible="dismissible" :data-close="close"><slot name="body"/><slot name="footer"/></div>'
+          }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    await flushPromises()
+    const moving = submit.startsWith('move')
+    await vm[open](moving ? ['a'] : { id: 'a', name: 'Base' })
+    if (moving)
+      vm[page === PlansPage ? 'movePlansTargetScope' : 'moveTemplatesTargetScope'] = 'unfiled'
+    const request = Promise.withResolvers<never>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    const pending = vm[submit]()
+    await flushPromises()
+    try {
+      expect(fetchMock.mock.calls.at(-1)?.[1].timeout).toBe(60_000)
+      const modal = wrapper.get('.dialog')
+      expect(modal.attributes('data-dismissible')).toBe('false')
+      expect(modal.attributes('data-close')).toBe('false')
+      expect(modal.find('fieldset[disabled]').exists()).toBe(true)
+      if (moving) expect(modal.find('fieldset[inert]').exists()).toBe(true)
+    } finally {
+      request.reject(new Error('offline'))
+      await pending
+      await flushPromises()
+    }
+    expect(vm[flag]).toBe(true)
+    expect(wrapper.get('.dialog').attributes('data-dismissible')).toBe('true')
+    wrapper.unmount()
+  }
+)
+
+it.each([
+  ['workouts', WorkoutsPage, 'showFolderSlideover'],
+  ['plans', PlansPage, 'showFolderModal']
+] as const)('opens the %s folder editor above the mobile folder list', async (kind, page, show) => {
+  const wrapper = await mountSuspended(page as any, {
+    global: {
+      stubs: {
+        UDashboardPanel: true,
+        PlanUseModal: true,
+        PlanShareModal: true,
+        WorkoutTemplatePreviewModal: true,
+        WorkoutFolderSelector: true,
+        TrainingPlanFolderSelector: true
+      }
+    }
+  })
+  try {
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    vm[show] = true
+    await flushPromises()
+    vm.openCreateFolder(null)
+    await flushPromises()
+    const dialogs = document.querySelectorAll('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
+    expect(dialogs[1].textContent).toContain(kind + '_new_folder')
+  } finally {
+    wrapper.unmount()
+  }
 })

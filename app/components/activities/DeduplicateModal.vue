@@ -3,7 +3,8 @@
     v-model:open="isOpen"
     :title="t('dedup_title')"
     :ui="{ content: 'sm:max-w-2xl' }"
-    :prevent-close="isLoading"
+    :dismissible="!submitting"
+    :close="!submitting"
     :description="t('dedup_desc')"
   >
     <template #body>
@@ -300,6 +301,11 @@
           <p v-if="resultStats.skipped > 0" role="status" class="text-warning mt-2">
             {{ t('dedup_skipped', { count: resultStats.skipped }) }}
           </p>
+          <ul v-if="skippedGroups.length" class="mt-2 text-sm text-default">
+            <li v-for="group in skippedGroups" :key="group.number">
+              {{ t('dedup_group') }} {{ group.number }} · {{ group.title }}
+            </li>
+          </ul>
         </div>
       </div>
     </template>
@@ -415,11 +421,14 @@
   const state = ref<DedupeState>('idle')
   const duplicateGroups = ref<any[]>([])
   const resultStats = ref({ kept: 0, deleted: 0, skipped: 0 })
+  const skippedGroups = ref<{ number: number; title: string }[]>([])
   const currentTaskId = ref<string | null>(null)
   const selectedGroups = ref<Set<string>>(new Set())
 
-  // Computed property for loading state to prevent closing
-  const isLoading = computed(() => state.value === 'scanning' || state.value === 'processing')
+  // Once queued, a long-running scan or merge can continue in the background.
+  const submitting = computed(
+    () => !currentTaskId.value && (state.value === 'scanning' || state.value === 'processing')
+  )
 
   const allSelected = computed({
     get: () =>
@@ -465,6 +474,10 @@
             deleted: run.output.workoutsDeleted || 0,
             skipped: run.output.groupsSkipped || 0
           }
+          const skipped = new Set(run.output.skippedBestWorkoutIds ?? [])
+          skippedGroups.value = duplicateGroups.value.flatMap(({ bestWorkout }, index) =>
+            skipped.has(bestWorkout.id) ? [{ number: index + 1, title: bestWorkout.title }] : []
+          )
           state.value = 'success'
           emit('updated')
         }
@@ -501,6 +514,7 @@
     try {
       const res = await ($fetch as any)('/api/workouts/deduplicate', {
         method: 'POST',
+        timeout: 60_000,
         body: { dryRun: true }
       })
 
@@ -545,6 +559,7 @@
     try {
       const res = await ($fetch as any)('/api/workouts/deduplicate', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           dryRun: false,
           // During a release an older server or worker can get this. Without the ids it merges all.
@@ -565,12 +580,12 @@
         // Watcher will handle the rest
       }
     } catch (err) {
-      handleError(t.value('dedup_start_failed'))
+      handleError(t.value('dedup_start_failed'), 'review')
     }
   }
 
-  function handleError(msg: string) {
-    state.value = 'idle' // Reset
+  function handleError(msg: string, nextState: DedupeState = 'idle') {
+    state.value = nextState
     const toast = useToast()
     toast.add({
       title: t.value('dedup_error'),

@@ -10,6 +10,5 @@
   "decision_modify": "Изменить тренировку",
   "decision_reduce": "Снизьте интенсивность",
   "decision_rest": "День отдыха",
-  "decision_optional": "Необязательная тренировка",
-  "threshold_pace": "Пороговый темп"
+  "decision_optional": "Необязательная тренировка"
 }

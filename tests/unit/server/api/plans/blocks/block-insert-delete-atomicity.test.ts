@@ -19,8 +19,18 @@ const { state, tx, globalClient } = vi.hoisted(() => {
       findFirst: async () => ({
         id: 'plan-a',
         startDate: new Date('2027-01-04'),
-        blocks: [{ id: 'block-b', order: 1, durationWeeks: 1, weeks: [] }]
-      })
+        status: 'ACTIVE',
+        blocks: [
+          {
+            id: 'block-b',
+            order: 1,
+            durationWeeks: 1,
+            startDate: new Date('2027-01-04'),
+            weeks: []
+          }
+        ]
+      }),
+      update: async () => ({})
     },
     $executeRaw: async (sql: TemplateStringsArray) => log(sql.join().match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: {
@@ -52,6 +62,9 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
@@ -60,10 +73,14 @@ vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
 }))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -103,7 +120,8 @@ beforeEach(() => {
   vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
     id: 'block-a',
     trainingPlanId: 'plan-a',
-    plan: { userId: 'user-a' },
+    plan: { userId: 'user-a', status: 'ACTIVE' },
+    startDate: new Date('2027-01-04'),
     durationWeeks: 2,
     order: 1,
     weeks: [{ id: 'week-1' }]

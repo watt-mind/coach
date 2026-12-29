@@ -16,13 +16,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
   fetchMock.mockReset()
 })
-async function mountGroups(defaultTeamId?: string) {
+async function mountGroups(defaultTeamId?: string, athletes: { id: string; name: string }[] = []) {
   vi.stubGlobal('$fetch', fetchMock)
   const wrapper = await mountSuspended(GroupManager, {
     shallow: true,
     props: {
       groups: [],
-      athletes: [],
+      athletes,
       activeGroupId: 'all',
       defaultTeamId,
       teams: ['OWNER', 'ADMIN', 'COACH', 'ATHLETE'].map((role) => ({
@@ -95,4 +95,23 @@ it('opens the form empty after a cancelled entry', async () => {
   state.isCreateModalOpen = true
   await nextTick()
   expect(state.newGroup).toEqual({ name: '', description: '', teamId: 'COACH' })
+})
+
+it('shows a confirmed membership even when the member list cannot be reloaded', async () => {
+  const athlete = { id: 'a', name: 'Sam' }
+  const state = await mountGroups(undefined, [athlete])
+  fetchMock.mockResolvedValueOnce({ members: [] })
+  await state.openMemberManager({ id: 'g' })
+  state.selectedAthleteId = athlete.id
+  fetchMock
+    .mockResolvedValueOnce({ athleteId: athlete.id, groupId: 'g' })
+    .mockRejectedValue(new Error('offline'))
+
+  await state.addMember()
+
+  expect(state.currentMembers).toEqual([
+    expect.objectContaining({ athleteId: athlete.id, athlete })
+  ])
+  expect(state.availableAthleteOptions).toEqual([])
+  expect(state.selectedAthleteId).toBe('')
 })

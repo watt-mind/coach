@@ -73,7 +73,7 @@ Manage user accounts, statistics, and quotas.
 - `trials backfill [--days <n>] [--apply] [--prod]` previews trial periods measured from account creation. Use `--apply` to save them.
 - `data export <identifier> [--output <file>] [--prod]` exports the account to a JSON file.
 - `data api-pull [--output <file>] [--host <url>] [--key <key>]` downloads the export using the `X-API-Key` header. Both export commands treat `--output` as a file path and create missing parent directories.
-- `data import <path>` imports an export as a new user.
+- `data import <path>` imports an export as a new user. `--clear` replaces the data of the account that has the same email.
 - `data transfer`: Selectively copy a user's data from one instance's database onto an existing user in another (prod → testing). See [Data Management](./data-management.md#developer-workflow-prod-to-testing-transfer).
 
 #### 2b. Subscriptions (`subscriptions`)

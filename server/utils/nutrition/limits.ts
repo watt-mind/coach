@@ -7,6 +7,7 @@ export const MAX_DAY_KCAL = 50000
 export const MAX_DAY_GRAMS = 10000
 
 const GRAM_FIELDS = ['protein', 'carbs', 'fat', 'fiber', 'sugar']
+const NON_NEGATIVE_FIELDS = ['calories', ...GRAM_FIELDS, 'water_ml', 'waterMl', 'fluidMl']
 
 /** A stored value above the limit can be kept or lowered, so that its entry stays editable. */
 function isTooHigh(values: any, stored: any, field: string, max: number) {
@@ -29,6 +30,14 @@ function assertWithin(
 }
 
 export function assertPlausibleFood(item: unknown, stored?: unknown) {
+  // As with the upper limits, a stored negative value can be kept or raised
+  const isNegative = (field: string) => {
+    const value = Number((item as any)?.[field])
+    return value < 0 && !(value >= Number((stored as any)?.[field]))
+  }
+  if (NON_NEGATIVE_FIELDS.some(isNegative)) {
+    throw createError({ statusCode: 400, message: 'Food values cannot be negative.' })
+  }
   assertWithin(
     item,
     stored,

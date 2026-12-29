@@ -9,6 +9,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     $transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(prisma),
     $executeRaw: vi.fn(),
     user: { findUnique: vi.fn() },
+    workout: { findUnique: vi.fn() },
+    recommendation: { findUnique: vi.fn() },
     emailSuppression: { findFirst: vi.fn() },
     emailDelivery: {
       findUnique: vi.fn(),
@@ -142,6 +144,110 @@ describe('dispatch consent revalidation', () => {
       }
     }
   )
+  it.each([
+    ['deleted', null],
+    ['merged into another one', { isDuplicate: true }]
+  ])('sends nothing about a workout that was %s (CW-1540)', async (_name, workout) => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(workout as any)
+    row.eventKey = 'WORKOUT_INSIGHTS_READY_ride'
+
+    expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SUPPRESSED')
+    await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      templateKey: 'WorkoutAnalysisReady',
+      eventKey: row.eventKey,
+      audience: 'ENGAGEMENT',
+      subject: 'Ready',
+      props: { workoutTitle: 'Ride' }
+    })
+
+    expect(send).not.toHaveBeenCalled()
+    expect(prisma.emailDelivery.create).not.toHaveBeenCalled()
+    expect(prisma.workout.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'ride' } })
+    )
+  })
+  const detection = {
+    status: 'ACTIVE',
+    metric: 'FTP',
+    history: { workoutId: 'ride', newValue: 285 }
+  }
+  const thresholdProps = {
+    newValue: 285,
+    thresholdValue: 285,
+    recommendationUrl: 'https://coachwatts.com/recommendations/rec-1'
+  }
+  const threshold = {
+    templateKey: 'ThresholdUpdateDetected',
+    eventKey: 'THRESHOLD_UPDATE_FTP_ride'
+  }
+
+  it.each([
+    ['was withdrawn', null],
+    ['was dismissed', { ...detection, status: 'DISMISSED' }],
+    ['now proposes another value', { ...detection, history: { workoutId: 'ride', newValue: 257 } }],
+    ['now comes from another workout', { ...detection, history: { workoutId: 'b', newValue: 285 } }]
+  ])('sends no threshold email after the detection %s', async (_name, recommendation) => {
+    vi.mocked(prisma.recommendation.findUnique).mockResolvedValue(recommendation as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({ isDuplicate: false } as any)
+    Object.assign(user.emailPreferences[0], { thresholdUpdates: true })
+    Object.assign(row, threshold, { metadata: thresholdProps })
+
+    expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SUPPRESSED')
+    await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      ...threshold,
+      audience: 'ENGAGEMENT',
+      subject: 'Level up',
+      props: thresholdProps
+    })
+
+    expect(send).not.toHaveBeenCalled()
+    expect(prisma.emailDelivery.create).not.toHaveBeenCalled()
+  })
+
+  it('sends a threshold email after a merge moved the detection to the other copy', async () => {
+    vi.mocked(prisma.recommendation.findUnique).mockResolvedValue({
+      ...detection,
+      history: { workoutId: 'copy', newValue: 285 }
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      isDuplicate: true,
+      duplicateOf: 'copy'
+    } as any)
+    Object.assign(user.emailPreferences[0], { thresholdUpdates: true })
+    Object.assign(row, threshold, { metadata: thresholdProps })
+
+    expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SENT')
+  })
+
+  it.each([
+    ['that still holds', thresholdProps],
+    ['queued without a recommendation', { newValue: 285 }]
+  ])('sends a threshold email %s', async (_name, metadata) => {
+    vi.mocked(prisma.recommendation.findUnique).mockResolvedValue(detection as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({ isDuplicate: false } as any)
+    Object.assign(user.emailPreferences[0], { thresholdUpdates: true })
+    Object.assign(row, threshold, { metadata })
+
+    expect((await EmailDeliveryService.dispatch(row.id)).status).toBe('SENT')
+  })
+
+  it('lets mail apps unsubscribe in one step from optional email only', async () => {
+    const metadata = { unsubscribeUrl: 'https://coachwatts.com/unsubscribe?token=abc.def' }
+    Object.assign(row, { metadata })
+    await EmailDeliveryService.dispatch(row.id)
+    expect(send.mock.lastCall![0].headers).toEqual({
+      'List-Unsubscribe': '<https://coachwatts.com/api/auth/unsubscribe?token=abc.def>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+    })
+
+    Object.assign(row, { metadata, status: 'QUEUED', audience: 'TRANSACTIONAL' })
+    await EmailDeliveryService.dispatch(row.id)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.lastCall![0].headers).toBeUndefined()
+  })
+
   it('queues a localized subscription subject for the purchased tier', async () => {
     vi.stubEnv('DISABLE_EMAILS', 'true')
     user.uiLanguage = 'de-DE'
@@ -160,7 +266,7 @@ describe('dispatch consent revalidation', () => {
     expect(result?.status).toBe('QUEUED')
     expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.metadata).toMatchObject({
       lang: 'de',
-      copy: { heading: 'SUPPORTER ist aktiv', action: 'Coach Watts öffnen' }
+      copy: { heading: 'Supporter ist aktiv', action: 'Coach Watts öffnen' }
     })
     expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.subject).toBe(
       'Willkommen bei Coach Watts Supporter!'

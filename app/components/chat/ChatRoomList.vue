@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { cutAtCharacters } from '#shared/truncate-text'
   import { chatPreviewText, chatRoomName } from '~/utils/stored-texts'
 
   const { t } = useTranslate('chat')
@@ -10,10 +11,11 @@
     rooms: any[]
     currentRoomId: string
     loading: boolean
+    deleteRoom: (roomId: string) => Promise<boolean>
   }>()
 
   const emit = defineEmits<{
-    (e: 'select' | 'delete', roomId: string): void
+    (e: 'select', roomId: string): void
     (e: 'rename', roomId: string, newName: string): void
   }>()
 
@@ -49,19 +51,47 @@
     isReportModalOpen.value = true
   }
 
-  function handleDelete() {
-    if (roomToDelete.value) {
-      emit('delete', roomToDelete.value)
+  const deleting = ref(false)
+
+  async function handleDelete() {
+    const roomId = roomToDelete.value
+    if (!roomId || deleting.value) return
+    deleting.value = true
+    try {
+      if (!(await props.deleteRoom(roomId))) return
       isDeleteModalOpen.value = false
       roomToDelete.value = null
+    } finally {
+      deleting.value = false
     }
   }
 
-  function handleRename() {
-    if (roomToRename.value && newRoomName.value.trim()) {
-      emit('rename', roomToRename.value.roomId, newRoomName.value.trim())
+  const renaming = ref(false)
+
+  async function handleRename() {
+    const roomId = roomToRename.value?.roomId
+    const name = newRoomName.value.trim()
+    if (!roomId || !name || renaming.value) return
+
+    renaming.value = true
+    try {
+      await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
+        method: 'PATCH',
+        timeout: 60_000,
+        body: { name }
+      })
+      emit('rename', roomId, name)
       isRenameModalOpen.value = false
       roomToRename.value = null
+      toast.add({ title: t.value('toast_room_renamed'), color: 'success' })
+    } catch {
+      toast.add({
+        title: t.value('common_error_title'),
+        description: t.value('toast_room_rename_failed'),
+        color: 'error'
+      })
+    } finally {
+      renaming.value = false
     }
   }
 
@@ -221,7 +251,7 @@
       .replace(/[*_`#>|]+/g, '')
       .replace(/\s+/g, ' ')
       .trim()
-    return content.length > 50 ? `${content.slice(0, 50)}...` : content
+    return content.length > 50 ? `${cutAtCharacters(content, 50)}...` : content
   }
 
   const visibleRooms = computed(() =>
@@ -326,9 +356,10 @@
       {{ t('sidebar_empty_history') }}
     </div>
 
-    <UModal
+    <UiSaveModal
       v-if="isRenameModalOpen"
       v-model:open="isRenameModalOpen"
+      :saving="renaming"
       :title="t('modal_rename_title')"
       :description="t('modal_rename_desc')"
     >
@@ -358,6 +389,7 @@
             {{ t('action_cancel') }}
           </UButton>
           <UButton
+            :loading="renaming"
             :disabled="!newRoomName.trim()"
             @click="
               () => {
@@ -369,7 +401,7 @@
           </UButton>
         </div>
       </template>
-    </UModal>
+    </UiSaveModal>
 
     <UModal
       v-if="isShareModalOpen"
@@ -438,9 +470,10 @@
       </template>
     </UModal>
 
-    <UModal
+    <UiSaveModal
       v-if="isDeleteModalOpen"
       v-model:open="isDeleteModalOpen"
+      :saving="deleting"
       :title="t('modal_delete_title')"
       :description="t('modal_delete_desc')"
     >
@@ -464,6 +497,7 @@
           </UButton>
           <UButton
             color="error"
+            :loading="deleting"
             @click="
               () => {
                 void handleDelete()
@@ -474,6 +508,6 @@
           </UButton>
         </div>
       </template>
-    </UModal>
+    </UiSaveModal>
   </div>
 </template>

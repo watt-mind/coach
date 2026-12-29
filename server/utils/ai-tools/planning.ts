@@ -1,4 +1,5 @@
 import { SERVER_MESSAGES } from '../../../shared/server-messages'
+import { cutAtCharacters } from '../../../shared/truncate-text'
 import {
   applyStrengthSummaryPatch,
   flattenStrengthBlocksToExercises,
@@ -6,21 +7,23 @@ import {
 } from '../strength-exercise-library'
 import { parseEventStartTime, invalidStartTime } from '../event-schedule'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
-import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
+import { COMPLETION_FIELDS } from '../published-event-removal'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
-import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
+import { completionField, readCurrentPlan, readLiveWeek, sessionStatus } from '../plans/live-week'
+import { describePlanOfDay } from '../plans/plan-of-day'
 import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
 import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
-import { isPlannedNote } from '../../../shared/planned-note'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
 import {
   refreshCompletedDays,
+  refreshReopenedPlanDay,
   refreshStoredFuelingPlans
 } from '../nutrition/refresh-stored-fueling'
 import { GOAL_MESSAGES } from '../goal-errors'
@@ -39,7 +42,11 @@ import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { hasPlanEnded } from '../plans/ended-plan'
-import { scaleTssTargetToVolume } from '../plans/week-targets'
+import { outdatedTssTarget, scaleTssTargetToVolume } from '../plans/week-targets'
+import { sessionLoadWarning, weekTargetWarning } from '../plans/load-warning'
+import { recoveryTargets, saveWeekOff } from '../plans/change-week'
+import { completeWeekFocus } from '../plans/complete-week-focus'
+import { isRestWeek } from '../../../shared/rest-week'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { labelTargetUnits, readTarget } from './step-target-units'
@@ -68,7 +75,6 @@ import {
 } from '../planned-workout-structure-trigger'
 import {
   deletePlannedWorkoutForUser,
-  takeOverPlannedWorkout,
   updatePlannedWorkoutForUser
 } from '../planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../planned-workout-intervals-publish'
@@ -77,6 +83,7 @@ import {
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
 import { sportSearchFilter } from '../../../shared/sport-family'
+import { parseToolDateRange } from './date-range'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import {
   buildCanonicalPlannedWorkoutWriteData,
@@ -89,6 +96,7 @@ import {
   resolvePreservedPlannedDurationSec,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../planned-workout-manual-structure-edit'
+import { containsText } from '../../../shared/text-filter'
 
 function generationOutcome(status: StructureGenerationStatus) {
   if (status !== 'failed') return { success: true }
@@ -116,6 +124,12 @@ const structureEditWorkoutSelect = {
   createdFromSettingsSnapshot: true,
   user: { select: { ftp: true, lthr: true, maxHr: true } }
 } as const
+
+/** What a deletion leaves in Intervals.icu for now or for good. */
+const remoteCopyOf = (deleted: { syncStatus?: string; staysInIntervals?: boolean }) => ({
+  ...(deleted.syncStatus && { removal_pending: true }),
+  ...(deleted.staysInIntervals && { stays_in_intervals: true })
+})
 
 const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'> = {
   synced: 'SYNCED',
@@ -279,104 +293,12 @@ async function moveUnlessMovedMeanwhile(
   }
 }
 
-/** Names a skipped or completed workout, which would otherwise read as one still to come. */
-function sessionStatus(row: {
-  completed?: boolean | null
-  completionStatus?: string | null
-  completedWorkouts?: unknown[]
-}) {
-  return isCompletedPlannedWorkout({
-    completed: row.completed ?? null,
-    completionStatus: row.completionStatus ?? null,
-    completedWorkouts: row.completedWorkouts ?? []
-  })
-    ? 'COMPLETED'
-    : row.completionStatus
-}
-function completionField(row: Parameters<typeof sessionStatus>[0]) {
-  const status = sessionStatus(row)
-  return status && status !== 'PENDING' ? { completion_status: status } : {}
-}
-
-/**
- * The sessions of a plan's week as the calendar has them now. The plan record keeps the week as
- * it was generated; only its explanation of a session comes from there.
- */
-async function readLiveWeek(
-  userId: string,
-  plan: { weekStartDate: Date; weekEndDate: Date; planJson: unknown }
-) {
-  const rows = await prisma.plannedWorkout.findMany({
-    where: { userId, date: { gte: plan.weekStartDate, lte: plan.weekEndDate } },
-    orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-    select: {
-      id: true,
-      date: true,
-      startTime: true,
-      title: true,
-      type: true,
-      category: true,
-      durationSec: true,
-      tss: true,
-      description: true,
-      ...COMPLETION_FIELDS
-    }
-  })
-  const sessions = rows.filter((row) => !isPlannedNote(row))
-
-  const planDays: any[] = [...((plan.planJson as any)?.days || [])]
-  const reasons = new Map<string, string>()
-  // The same day first, so that a repeated title does not take the reason of a moved session.
-  for (const sameDay of [true, false]) {
-    for (const session of sessions) {
-      if (reasons.has(session.id)) continue
-      const index = planDays.findIndex(
-        (day) =>
-          day.title === session.title &&
-          (!sameDay || String(day.date).startsWith(formatDateUTC(session.date)))
-      )
-      if (index === -1) continue
-      const [day] = planDays.splice(index, 1)
-      if (day.reasoningText) reasons.set(session.id, day.reasoningText)
-    }
-  }
-
-  // A skipped session stays in the list, but is no training load any more.
-  const live = sessions.filter((session) => sessionStatus(session) !== 'SKIPPED')
-
-  return {
-    totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
-    workoutCount: live.filter((session) => session.type !== 'Rest').length,
-    days: sessions.map((session) => ({
-      workout_id: session.id,
-      date: formatDateUTC(session.date),
-      dayOfWeek: session.date.getUTCDay(),
-      startTime: session.startTime,
-      workoutType: session.type,
-      title: session.title,
-      description: session.description,
-      durationMinutes: Math.round((session.durationSec || 0) / 60),
-      targetTSS: session.tss,
-      reasoningText: reasons.get(session.id),
-      ...completionField(session)
-    }))
-  }
-}
-
 /** The saved fueling targets of a day depend on its planned workouts. */
 function refreshFuelingTargets(userId: string, date: Date) {
   return refreshStoredFuelingPlans(userId, [date], 'PlanningTools', {
     includePast: true,
     createMissing: true
   })
-}
-
-function findFocus(name: string | undefined) {
-  const comparable = (text: string) => text.toLowerCase().replace(/[\s_-]+/g, ' ')
-  return TRAINING_BLOCK_FOCUSES.find(
-    ({ value, label }) =>
-      name !== undefined && [value, label].some((text) => comparable(text) === comparable(name))
-  )
 }
 
 const STEP_INTENT_VALUES = [
@@ -406,7 +328,7 @@ const CHAT_TARGET_SPLIT_MAX_CHARS = 240
 function truncateChatText(value: string, maxChars: number) {
   const trimmed = value.trim()
   if (trimmed.length <= maxChars) return trimmed
-  return `${trimmed.slice(0, Math.max(0, maxChars - 3)).trimEnd()}...`
+  return `${cutAtCharacters(trimmed, maxChars - 3).trimEnd()}...`
 }
 
 function compactStructuredStepForChat(step: unknown): unknown {
@@ -1097,27 +1019,6 @@ async function finishStructureEdit(
   }
 }
 
-/** The multi-week plan, whose IDs the structure editor takes. A weekly plan has other ones. */
-async function readActiveTrainingPlan(userId: string) {
-  const plan = await trainingPlanRepository.getActive(userId, {
-    include: { blocks: { orderBy: { order: 'asc' } } }
-  })
-  if (!plan) return null
-
-  return {
-    id: plan.id,
-    name: plan.name || undefined,
-    blocks: plan.blocks.map((block) => ({
-      id: block.id,
-      name: block.name,
-      type: block.type,
-      order: block.order,
-      duration_weeks: block.durationWeeks,
-      primary_focus: block.primaryFocus
-    }))
-  }
-}
-
 export const planningTools = (
   userId: string,
   timezone: string,
@@ -1138,8 +1039,10 @@ export const planningTools = (
         .describe('Number of matches to skip for the next page')
     }),
     execute: async ({ start_date, end_date, limit = 20, offset = 0 }) => {
-      const start = start_date ? new Date(`${start_date}T00:00:00Z`) : getUserLocalDate(timezone)
-      const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
+      const start = range.start ?? getUserLocalDate(timezone)
+      const end = range.end
 
       const [workouts, total] = await Promise.all([
         plannedWorkoutRepository.list(userId, {
@@ -1159,7 +1062,9 @@ export const planningTools = (
             ...COMPLETION_FIELDS
           }
         }),
-        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end } } })
+        prisma.plannedWorkout.count({
+          where: { userId, date: { gte: start, lte: end }, ...NOT_TEMPLATE_WHERE }
+        })
       ])
 
       return {
@@ -1185,7 +1090,7 @@ export const planningTools = (
     description: 'Search for planned workouts by title, description or type.',
     inputSchema: z.object({
       query: z.string().describe('Search term for title or description'),
-      type: z.string().optional(),
+      type: z.string().optional().describe('Sport, as in get_recent_workouts'),
       start_date: z.string().optional().describe('YYYY-MM-DD'),
       end_date: z.string().optional().describe('YYYY-MM-DD'),
       limit: z.number().int().positive().max(100).optional(),
@@ -1197,14 +1102,12 @@ export const planningTools = (
         .describe('Number of matches to skip for the next page')
     }),
     execute: async ({ query, type, start_date, end_date, limit = 10, offset = 0 }) => {
-      const start = start_date ? new Date(`${start_date}T00:00:00Z`) : undefined
-      const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
+      const { start, end } = range
 
       const where: any = {
-        OR: [
-          { title: { contains: query, mode: 'insensitive' } },
-          { description: { contains: query, mode: 'insensitive' } }
-        ]
+        OR: [{ title: containsText(query) }, { description: containsText(query) }]
       }
 
       if (type) {
@@ -1229,7 +1132,9 @@ export const planningTools = (
             ...COMPLETION_FIELDS
           }
         }),
-        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end }, ...where } })
+        prisma.plannedWorkout.count({
+          where: { userId, date: { gte: start, lte: end }, AND: [NOT_TEMPLATE_WHERE, where] }
+        })
       ])
 
       return {
@@ -1252,16 +1157,61 @@ export const planningTools = (
 
   get_current_plan: tool({
     description:
-      'Get the current plan: this week with its daily workouts and summary (`plan`), and the active multi-week training plan with its blocks (`training_plan`).',
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the multi-week training plan with its blocks (`training_plan`). That plan is over if it has `ended_on`. If a plan that starts later has replaced it, that one is `next_training_plan`.',
     inputSchema: z.object({}),
     execute: async () => {
-      const [{ plan, isCurrent }, trainingPlan] = await Promise.all([
-        findWeeklyPlan(userId, getUserLocalDate(timezone)),
-        readActiveTrainingPlan(userId)
-      ])
-      const training = trainingPlan ? { training_plan: trainingPlan } : {}
+      const today = getUserLocalDate(timezone)
+      const current = await readCurrentPlan(userId, today)
+      const { weeklyPlan, endedWeeklyPlan, planOfDay, trainingPlan, trainingWeek, week } = current
+      const { nextPlan, startsOn, endedOn } = planOfDay
+      const describePlan = (plan: NonNullable<typeof trainingPlan>) => ({
+        id: plan.id,
+        name: plan.name || undefined,
+        ...(plan !== nextPlan && endedOn && { ended_on: endedOn }),
+        ...(plan === (nextPlan ?? trainingPlan) && startsOn && { starts_on: startsOn }),
+        blocks: plan.blocks.map((block) => ({
+          id: block.id,
+          name: block.name,
+          type: block.type,
+          order: block.order,
+          duration_weeks: block.durationWeeks,
+          primary_focus: block.primaryFocus
+        }))
+      })
+      const notes = describePlanOfDay(planOfDay, timezone, today)
+      const training = trainingPlan
+        ? {
+            training_plan: describePlan(trainingPlan),
+            ...(nextPlan && { next_training_plan: describePlan(nextPlan) }),
+            ...(notes.length > 0 && { training_plan_notes: notes.join(' ') })
+          }
+        : {}
 
-      if (!plan) {
+      if (week) {
+        const planJson = weeklyPlan?.planJson as any
+        return {
+          ...training,
+          plan: {
+            id: weeklyPlan?.id,
+            week_id: trainingWeek?.id,
+            week_start: formatDateUTC(week.weekStartDate),
+            week_end: formatDateUTC(week.weekEndDate),
+            days_planned: weeklyPlan?.daysPlanned,
+            status: weeklyPlan?.status,
+            target_tss: week.targetTss,
+            target_minutes: week.targetMinutes,
+            total_tss: week.totalTss,
+            total_minutes: week.totalMinutes,
+            workout_count: week.workoutCount,
+            summary: planJson?.weekSummary,
+            days: week.days,
+            generated_at: weeklyPlan ? formatUserDate(weeklyPlan.createdAt, timezone) : undefined,
+            model_version: weeklyPlan?.modelVersion
+          }
+        }
+      }
+
+      if (!endedWeeklyPlan) {
         return {
           ...training,
           message: trainingPlan ? 'No weekly plan found' : 'No training plan found',
@@ -1269,40 +1219,18 @@ export const planningTools = (
         }
       }
 
-      if (!isCurrent) {
-        const week = await readLiveWeek(userId, plan)
-        return {
-          ...training,
-          message: `No weekly plan covers today. The last one ended on ${formatDateUTC(plan.weekEndDate)}.`,
-          suggestion: 'Ask me to plan your week',
-          last_plan: {
-            id: plan.id,
-            week_start: formatDateUTC(plan.weekStartDate),
-            week_end: formatDateUTC(plan.weekEndDate),
-            total_tss: week.totalTss,
-            workout_count: week.workoutCount,
-            summary: (plan.planJson as any)?.weekSummary
-          }
-        }
-      }
-
-      const planJson = plan.planJson as any
-      const week = await readLiveWeek(userId, plan)
-
+      const last = await readLiveWeek(userId, endedWeeklyPlan)
       return {
         ...training,
-        plan: {
-          id: plan.id,
-          week_start: formatDateUTC(plan.weekStartDate),
-          week_end: formatDateUTC(plan.weekEndDate),
-          days_planned: plan.daysPlanned,
-          status: plan.status,
-          total_tss: week.totalTss,
-          workout_count: week.workoutCount,
-          summary: planJson?.weekSummary,
-          days: week.days,
-          generated_at: formatUserDate(plan.createdAt, timezone),
-          model_version: plan.modelVersion
+        message: `No weekly plan covers today. The last one ended on ${formatDateUTC(endedWeeklyPlan.weekEndDate)}.`,
+        suggestion: 'Ask me to plan your week',
+        last_plan: {
+          id: endedWeeklyPlan.id,
+          week_start: formatDateUTC(endedWeeklyPlan.weekStartDate),
+          week_end: formatDateUTC(endedWeeklyPlan.weekEndDate),
+          total_tss: last.totalTss,
+          workout_count: last.workoutCount,
+          summary: (endedWeeklyPlan.planJson as any)?.weekSummary
         }
       }
     }
@@ -1310,7 +1238,7 @@ export const planningTools = (
 
   update_training_week: tool({
     description:
-      'Update a training week target or focus. Use this when the user wants to change weekly TSS, volume, recovery status, or focus for an existing plan week.',
+      'Update a training week target or focus. Use this when the user wants to change weekly TSS, volume, recovery status, or focus for an existing plan week. A volume of 0 takes the week off and removes its open generated workouts, but none that the athlete added or edited.',
     inputSchema: trainingWeekUpdateSchema,
     needsApproval: async () => true,
     execute: async ({
@@ -1385,25 +1313,23 @@ export const planningTools = (
         return refuseWrite({ success: false, error: 'Training week not found.' })
       }
 
-      // The label is shown before the key, and the recovery flag sets the load of the week, so
-      // neither may stay behind when the focus changes.
-      const focus = findFocus(focus_key ?? focus_label)
-      if (focus_key === undefined && focus) updateData.focusKey = focus.value
-      if (focus_key !== undefined && focus_label === undefined && focus_key !== week.focusKey) {
-        updateData.focusLabel = focus?.label ?? null
-      }
-      // A focus that is only repeated leaves the flag: a week of any focus can be a recovery week.
-      const isNewFocus =
-        focus_key !== undefined
-          ? focus_key !== week.focusKey
-          : !!focus && focus.value !== week.focusKey
-      if (is_recovery === undefined && isNewFocus) {
-        updateData.isRecovery = focus?.value === 'RECOVERY'
+      Object.assign(updateData, completeWeekFocus(week, updateData))
+
+      if (
+        typeof updateData.isRecovery === 'boolean' &&
+        volume_target_minutes === undefined &&
+        tss_target === undefined
+      ) {
+        Object.assign(
+          updateData,
+          await recoveryTargets(week, week.block.plan.id, updateData.isRecovery)
+        )
       }
 
       if (volume_target_minutes !== undefined && tss_target === undefined) {
         updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
+      Object.assign(updateData, outdatedTssTarget(week, updateData))
 
       if (volume_target_minutes !== undefined && volume_target_minutes > MAX_WEEKLY_HOURS * 60) {
         return refuseWrite({ success: false, error: GOAL_MESSAGES.hours })
@@ -1417,7 +1343,13 @@ export const planningTools = (
               : GOAL_MESSAGES.load
         })
       }
-      const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      const isWeekOff = volume_target_minutes !== undefined && isRestWeek(updateData)
+      const updatedWeek = isWeekOff
+        ? await saveWeekOff(userId, week, week.block.plan.id, (tx) =>
+            trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
+          )
+        : await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      const loadWarning = await weekTargetWarning(userId, timezone, updatedWeek, week)
 
       return {
         success: true,
@@ -1435,7 +1367,10 @@ export const planningTools = (
           plan_status: week.block.plan.status,
           plan_name: week.block.plan.name || undefined
         },
-        message: 'Training week updated successfully.'
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
+        message: isWeekOff
+          ? 'Training week updated successfully. It is off now, so its open generated workouts were removed.'
+          : 'Training week updated successfully.'
       }
     }
   }),
@@ -1930,6 +1865,8 @@ export const planningTools = (
         completionStatus: 'PENDING'
       })
 
+      const loadWarning = await sessionLoadWarning(userId, timezone, workout)
+
       let uploadPending = false
       if (!shouldGenerate) {
         try {
@@ -1999,6 +1936,7 @@ export const planningTools = (
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
         ...(uploadPending ? { status: 'PENDING', intervals_synced: false } : {}),
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         message: uploadPending
           ? 'Planned workout saved. Intervals.icu sync is pending.'
           : generationSkippedByPolicy
@@ -2023,41 +1961,57 @@ export const planningTools = (
       'Update an existing planned workout (rename, reschedule, etc). If updating the date from a relative phrase, first call `resolve_temporal_reference` and use its `resolved_date`.',
     inputSchema: requiresSeenSchedule(
       mcpContext,
-      z.object({
-        workout_id: z.string(),
-        date: z.string().optional(),
-        current_date: z
-          .string()
-          .optional()
-          .describe(
-            'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
-          ),
-        current_time_of_day: z
-          .string()
-          .optional()
-          .describe('When moving, pass the start time exactly as read, or "" for no time.'),
-        time_of_day: startTimeSchema,
-        title: z.string().optional(),
-        description: z.string().optional(),
-        type: z.string().optional(),
-        duration_minutes: z.number().int().positive().max(1440).optional(),
-        tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
-        generate_structure: z
-          .boolean()
-          .optional()
-          .describe(
-            'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
-          ),
-        targeting_override: targetingOverrideSchema.describe(
-          'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
-        )
-      })
+      z
+        .object({
+          workout_id: z.string(),
+          date: z.string().optional(),
+          current_date: z
+            .string()
+            .optional()
+            .describe(
+              'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
+            ),
+          current_time_of_day: z
+            .string()
+            .optional()
+            .describe('When moving, pass the start time exactly as read, or "" for no time.'),
+          time_of_day: startTimeSchema,
+          title: z.string().optional(),
+          description: z.string().optional(),
+          type: z.string().optional(),
+          duration_minutes: z.number().int().positive().max(1440).optional(),
+          tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
+          generate_structure: z
+            .boolean()
+            .optional()
+            .describe(
+              'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
+            ),
+          targeting_override: targetingOverrideSchema.describe(
+            'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
+          )
+        })
+        // A misnamed field such as duration_seconds would be dropped, and nothing changed
+        .strict()
     ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
       const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
       if (startTime === null)
         return refuseWrite({ success: false, error: invalidStartTime().message })
+      const edits = [args.title, args.description, args.type, args.tss, args.duration_minutes]
+      if (
+        !args.date &&
+        startTime === undefined &&
+        edits.every((value) => value === undefined) &&
+        args.generate_structure !== true
+      ) {
+        return refuseWrite({
+          success: false,
+          error:
+            'No change given. Nothing was saved. Pass date, time_of_day, title, description, type, duration_minutes, tss or generate_structure: true.'
+        })
+      }
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -2071,7 +2025,14 @@ export const planningTools = (
       }
 
       const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-        select: { id: true, date: true, startTime: true }
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          type: true,
+          durationSec: true,
+          tss: true
+        }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
@@ -2104,6 +2065,7 @@ export const planningTools = (
         : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
       if ('refused' in saved) return saved.refused
       const { workout, syncStatus } = saved
+      const loadWarning = await sessionLoadWarning(userId, timezone, workout, existing)
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
@@ -2142,6 +2104,7 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         status: toolSyncStatus[syncStatus],
         ...generationOutcome(structureStatus)
       }
@@ -2214,7 +2177,15 @@ export const planningTools = (
       }
 
       const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
-        select: { id: true, date: true, startTime: true, title: true }
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          title: true,
+          type: true,
+          durationSec: true,
+          tss: true
+        }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
       const refused = getMovedMeanwhileResult(existing, args)
@@ -2228,6 +2199,7 @@ export const planningTools = (
       )
       if ('refused' in saved) return saved.refused
       const { workout: updated, syncStatus } = saved
+      const loadWarning = await sessionLoadWarning(userId, timezone, updated, existing)
 
       return {
         success: true,
@@ -2237,6 +2209,7 @@ export const planningTools = (
         previous_time_of_day: existing.startTime,
         new_date: formatDateUTC(updated.date),
         new_time_of_day: updated.startTime,
+        ...(loadWarning ? { training_load_warning: loadWarning } : {}),
         status: toolSyncStatus[syncStatus],
         message:
           syncStatus === 'pending'
@@ -2293,10 +2266,6 @@ export const planningTools = (
           quotaCheckedAtEnqueue: true
         })
         if (queued.status !== 'queued') throw new Error(queued.error)
-        // The adjustment runs already, so a failure here must not make the coach start another one.
-        await takeOverPlannedWorkout(userId, workout_id).catch((error) =>
-          console.error('Failed to mark the adjusted workout as edited:', error)
-        )
         return {
           success: true,
           workout_id,
@@ -2389,7 +2358,11 @@ export const planningTools = (
         })
         return {
           success: true,
-          message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
+          ...remoteCopyOf(deleted),
+          message:
+            deleted.syncStatus || deleted.staysInIntervals
+              ? deleted.message
+              : 'Planned workout deleted.'
         }
       } catch (e: any) {
         if (e.statusCode === 404) return { success: false, error: 'Planned workout not found.' }
@@ -2415,7 +2388,11 @@ export const planningTools = (
           })
           return {
             success: true,
-            message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
+            ...remoteCopyOf(deleted),
+            message:
+              deleted.syncStatus || deleted.staysInIntervals
+                ? deleted.message
+                : 'Planned workout deleted.'
           }
         } catch (e: any) {
           if (e.statusCode !== 404) {
@@ -2457,6 +2434,14 @@ export const planningTools = (
               date: existingWorkout.date,
               error: recalcError
             }
+          )
+        }
+        if (deleted?.plannedWorkoutId) {
+          await refreshReopenedPlanDay(
+            userId,
+            deleted.plannedWorkoutId,
+            existingWorkout.date,
+            'PlanningTools'
           )
         }
         // The copy that shows again can be on another day.

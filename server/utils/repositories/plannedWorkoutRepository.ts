@@ -1,16 +1,23 @@
 import { prisma } from '../db'
-import type { Prisma } from '@prisma/client'
+import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
+import type { PlannedWorkout, Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+import { withAnalysesLosingPlans } from '../workout-analysis-result'
+import { workoutRepository } from './workoutRepository'
 
 /** What a check together with an update sees of the workout as it is then. */
 const CURRENT_SESSION_SELECT = {
+  structuredWorkout: true,
   date: true,
   startTime: true,
   durationSec: true,
   tss: true,
   completed: true,
   completionStatus: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 },
+  lastGenerationContext: true,
+  structureRevision: true,
   structureHash: true,
   lastStructureEditSource: true
 } as const
@@ -82,12 +89,21 @@ export const plannedWorkoutRepository = {
   },
 
   /**
-   * Create a new planned workout
+   * Create a new planned workout. `resolve` returns the fields that depend on what else is on the
+   * calendar; no other change of it comes in between.
    */
-  async create(data: Prisma.PlannedWorkoutUncheckedCreateInput) {
-    const created = await prisma.plannedWorkout.create({
-      data
-    })
+  async create(
+    data: Prisma.PlannedWorkoutUncheckedCreateInput,
+    resolve?: (
+      tx: Prisma.TransactionClient
+    ) => Promise<Partial<Prisma.PlannedWorkoutUncheckedCreateInput>>
+  ) {
+    const created = resolve
+      ? await prisma.$transaction(async (tx) => {
+          await lockUser(tx, data.userId)
+          return tx.plannedWorkout.create({ data: { ...data, ...(await resolve(tx)) } })
+        }, USER_LOCK_TRANSACTION)
+      : await prisma.plannedWorkout.create({ data })
 
     await publishActivityEvent(created.userId, {
       scope: 'calendar',
@@ -102,7 +118,8 @@ export const plannedWorkoutRepository = {
   /**
    * Update a planned workout
    * Enforces userId check if provided. With `beforeUpdate`, nothing is saved when it throws for
-   * the schedule as it is stored at that moment; what it writes with `tx` is saved together.
+   * the schedule as it is stored at that moment; what it writes with `tx` is saved together. So is
+   * what `afterUpdate` writes, which gets the workout as this update leaves it.
    */
   async update(
     id: string,
@@ -110,26 +127,30 @@ export const plannedWorkoutRepository = {
     data: Prisma.PlannedWorkoutUpdateInput,
     beforeUpdate?: (current: CurrentSession, tx: Prisma.TransactionClient) => void | Promise<void>,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    expected?: { description: string | null; syncStatus?: string | null }
+    expected?: { description: string | null; syncStatus?: string | null },
+    afterUpdate?: (saved: PlannedWorkout, tx: Prisma.TransactionClient) => Promise<void>
   ) {
     const args = { where: { id, userId, ...expected }, data }
-    const updated = beforeUpdate
-      ? await prisma.$transaction(async (tx) => {
-          await lockUser(tx, userId)
-          // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
-          await tx.$queryRaw`
+    const updated =
+      beforeUpdate || afterUpdate
+        ? await prisma.$transaction(async (tx) => {
+            await lockUser(tx, userId)
+            // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
+            await tx.$queryRaw`
             SELECT "id" FROM "WorkoutStructureGenerationRun"
             WHERE "plannedWorkoutId" = ${id} AND "status" IN ('PENDING', 'RUNNING')
             ORDER BY "id" FOR UPDATE`
-          await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
-          const current = await tx.plannedWorkout.findFirst({
-            where: { id, userId },
-            select: CURRENT_SESSION_SELECT
-          })
-          if (current) await beforeUpdate(current, tx)
-          return await tx.plannedWorkout.update(args)
-        }, USER_LOCK_TRANSACTION)
-      : await prisma.plannedWorkout.update(args)
+            await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
+            const current = await tx.plannedWorkout.findFirst({
+              where: { id, userId },
+              select: CURRENT_SESSION_SELECT
+            })
+            if (current) await beforeUpdate?.(current, tx)
+            const saved = await tx.plannedWorkout.update(args)
+            await afterUpdate?.(saved, tx)
+            return saved
+          }, USER_LOCK_TRANSACTION)
+        : await prisma.plannedWorkout.update(args)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',
@@ -142,12 +163,18 @@ export const plannedWorkoutRepository = {
   },
 
   /**
-   * Delete a planned workout
+   * Delete a planned workout. A recording of it stays, and its analysis is marked as outdated.
    */
   async delete(id: string, userId: string) {
-    const deleted = await prisma.plannedWorkout.delete({
-      where: { id, userId }
-    })
+    const { result: deleted, outdatedIds } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      return withAnalysesLosingPlans(tx, [id], () =>
+        tx.plannedWorkout.delete({ where: { id, userId } })
+      )
+    }, USER_LOCK_TRANSACTION)
+    for (const workoutId of outdatedIds) {
+      await workoutRepository.announceUpdate({ id: workoutId, userId })
+    }
 
     await publishActivityEvent(userId, {
       scope: 'calendar',
@@ -160,7 +187,7 @@ export const plannedWorkoutRepository = {
   },
 
   /**
-   * List planned workouts with filters
+   * List the planned workouts of the calendar, without those of saved plan templates
    */
   async list(
     userId: string,
@@ -199,7 +226,7 @@ export const plannedWorkoutRepository = {
     }
 
     return prisma.plannedWorkout.findMany({
-      where,
+      where: { ...where, AND: [NOT_TEMPLATE_WHERE, ...[where.AND ?? []].flat()] },
       orderBy:
         options.orderBy ||
         (options.offset === undefined

@@ -11,8 +11,9 @@ import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from './task-r
  * user is not told to start a second run. A later attempt therefore only owns a row that is still
  * PROCESSING: any other status was written by a newer run, by an edit or by the user.
  */
-export function getOwnedAnalysisStatuses(context?: TaskAttemptContext): string[] {
-  return isRetryAttempt(context)
+export function getOwnedAnalysisStatuses(context?: TaskAttemptContext, claimed = false): string[] {
+  // After a successful claim, PENDING belongs to a later request even on the first attempt.
+  return claimed || isRetryAttempt(context)
     ? ['PROCESSING']
     : ['NOT_STARTED', 'PENDING', 'PROCESSING', 'FAILED']
 }
@@ -50,31 +51,53 @@ export function getFailedAttemptStatus(error: unknown, context?: TaskAttemptCont
 
 export const SUPERSEDED_RUN_RESULT = { success: true, skipped: true, reason: 'SUPERSEDED' }
 
-/**
- * Marks a report as PROCESSING. Every request creates its own report, so a later attempt only has
- * to stop when the report is completed or gone. Returns `false` in that case.
- */
+interface ReportAttempt {
+  where: { id: string; status: string; updatedAt: Date }
+  usageId?: string
+  onUsageLogged: (id: string) => void
+}
+
+/** A stalled worker can resume after the queue has started its replacement. */
 export async function startReportAttempt(
   reportId: string,
-  context?: TaskAttemptContext
-): Promise<boolean> {
-  if (isRetryAttempt(context)) {
+  context?: TaskAttemptContext,
+  templateId?: string
+): Promise<ReportAttempt | null> {
+  const retry = isRetryAttempt(context)
+  const previous = retry
+    ? await prisma.report.findUnique({ where: { id: reportId }, select: { updatedAt: true } })
+    : null
+  if (retry && !previous) return null
+  const updatedAt = new Date(Math.max(Date.now(), (previous?.updatedAt?.getTime() ?? 0) + 1))
+  const data = { status: 'PROCESSING', updatedAt, templateId }
+  if (previous) {
     const { count } = await prisma.report.updateMany({
-      where: { id: reportId, status: { not: 'COMPLETED' } },
-      data: { status: 'PROCESSING' }
+      where: { id: reportId, updatedAt: previous.updatedAt, status: { not: 'COMPLETED' } },
+      data
     })
-    // An attempt that died after the model had answered could not do this itself.
-    if (count > 0) await releaseReportUsage(reportId)
-    return count > 0
+    if (!count) return null
+    await releaseReportUsage(reportId)
+  } else {
+    try {
+      await prisma.report.update({
+        where: { id: reportId, status: { in: ['PENDING', 'QUEUED'] } },
+        data
+      })
+    } catch (error) {
+      if (!isRecordNotFoundError(error)) throw error
+      if (await prisma.report.findUnique({ where: { id: reportId }, select: { id: true } }))
+        return null
+      throw new AbortTaskRunError('Report not found')
+    }
   }
 
-  try {
-    await prisma.report.update({ where: { id: reportId }, data: { status: 'PROCESSING' } })
-    return true
-  } catch (error) {
-    if (isRecordNotFoundError(error)) throw new AbortTaskRunError('Report not found')
-    throw error
+  const attempt: ReportAttempt = {
+    where: { id: reportId, status: 'PROCESSING', updatedAt },
+    onUsageLogged(id) {
+      attempt.usageId = id
+    }
   }
+  return attempt
 }
 
 const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== ''
@@ -96,18 +119,24 @@ export function assertReportHasContent(analysis: any, schema: any) {
   if (!hasSummary || !hasSection) throw new Error('The report came back without an analysis')
 }
 
-/** Gives back the allowance, and marks a report as FAILED unless another attempt will follow. */
+/** False when the report was deleted or another attempt now owns it. */
 export async function failReportAttempt(
   reportId: string,
   error: unknown,
-  context?: TaskAttemptContext
-): Promise<void> {
-  await releaseReportUsage(reportId)
-  if (willRetryTask(error, context)) return
+  context?: TaskAttemptContext,
+  attempt?: ReportAttempt
+): Promise<boolean> {
   try {
-    await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+    await prisma.report.update({
+      where: attempt?.where ?? { id: reportId, status: { not: 'COMPLETED' } },
+      data: { status: getFailedAttemptStatus(error, context) }
+    })
   } catch (updateError) {
-    // The user deleted the report meanwhile; the caller rethrows the original error.
     if (!isRecordNotFoundError(updateError)) throw updateError
+    if (attempt?.usageId) await releaseReportUsage(reportId, { usageId: attempt.usageId })
+    return false
   }
+  if (attempt?.usageId) await releaseReportUsage(reportId, { usageId: attempt.usageId })
+  else await releaseReportUsage(reportId)
+  return true
 }

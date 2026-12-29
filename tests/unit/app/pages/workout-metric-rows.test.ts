@@ -148,4 +148,20 @@ describe('workout metric rows (CW-1165)', () => {
     expect(rows.join()).not.toContain('translated:metrics_tss')
     wrapper.unmount()
   })
+
+  it('explains a load that is TRIMP as TRIMP', async () => {
+    vi.stubGlobal('$fetch', async (url: string) =>
+      url === '/api/workouts/w1'
+        ? { id: 'w1', title: 'Run', type: 'Run', date: '2026-06-01T10:00:00Z', trimp: 80 }
+        : url.endsWith('/definitions')
+          ? []
+          : { points: [] }
+    )
+
+    const wrapper = await mountSuspended(WorkoutPage, { shallow: true })
+    await flushPromises()
+
+    const row = (wrapper.vm as any).$.setupState.impactRows.at(-1)
+    expect(row).toMatchObject({ key: 'TRIMP', help: 'translated:trimp' })
+  })
 })

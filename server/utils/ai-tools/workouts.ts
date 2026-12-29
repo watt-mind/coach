@@ -57,6 +57,7 @@ import {
 } from '../workout-analysis-facts'
 import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
 import { sportSearchFilter } from '../../../shared/sport-family'
+import { containsText } from '../../../shared/text-filter'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -219,7 +220,7 @@ async function withCurrentZoneTimes(loadSettings: LoadSettings, workout: Record<
   if (!stream?.heartrate?.length && !stream?.watts?.length) return workout
 
   const settings = await loadSettings()
-  return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings) } }
+  return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings, workout.type) } }
 }
 
 // The stored pacing verdict is from the import, when it was not known yet whether the splits of this
@@ -293,21 +294,25 @@ const workoutChanged =
   'This workout changed. Nothing was saved. Read the workout again and ask the athlete before retrying.'
 const fixedWorkoutDate =
   'Use resolve_temporal_reference first and pass YYYY-MM-DD for a completed workout.'
-function completedWorkoutInstant(input: string, timezone: string) {
+/**
+ * The latest day of a month and day without a year. Resolved when the tool is called, so that the
+ * approval shows the year and a later approval saves that day.
+ */
+function withYear(input: string, timezone: string) {
   const value = input.trim()
-  let date = value
   if (/^\d{2}-\d{2}$/.test(value)) {
     const today = getUserLocalDate(timezone)
     // A leap day can be eight years back across a century.
     for (let back = 0; back <= 8; back++) {
       const candidate = String(today.getUTCFullYear() - back) + '-' + value
       const day = parseCalendarDate(candidate)
-      if (day && day <= today) {
-        date = candidate
-        break
-      }
+      if (day && day <= today) return candidate
     }
   }
+  return value
+}
+function completedWorkoutInstant(input: string, timezone: string) {
+  const date = withYear(input, timezone)
   return parseIsoDateOrTimestamp(date) ? parseWorkoutInstant(date, timezone) : new Date(Number.NaN)
 }
 
@@ -335,7 +340,9 @@ const workoutToolsForZone = (
       type: z
         .string()
         .optional()
-        .describe('Filter by sport type (Ride, Run, Swim, WeightTraining, etc)'),
+        .describe(
+          'Filter by sport. Ride, Run, Swim, Walk or Hike include all their kinds; VirtualRide, TrailRun etc. only that kind.'
+        ),
       days: z.number().optional().describe('Number of calendar days to cover, today included')
     }),
     execute: async ({ limit: requestedLimit, type, days }) => {
@@ -401,7 +408,7 @@ const workoutToolsForZone = (
     inputSchema: z.object({
       workout_id: z.string().optional().describe('Specific workout ID if known'),
       title_search: z.string().optional().describe('Partial title match'),
-      type: z.string().optional(),
+      type: z.string().optional().describe('Sport, as in get_recent_workouts'),
       date: z.string().optional().describe('Specific date (YYYY-MM-DD)'),
       include_duplicates: z
         .boolean()
@@ -434,7 +441,7 @@ const workoutToolsForZone = (
       const where: any = {}
 
       if (workout_id && !relative_position) where.id = workout_id
-      if (title_search) where.title = { contains: title_search, mode: 'insensitive' }
+      if (title_search) where.title = containsText(title_search)
       if (type) where.AND = [sportSearchFilter(type)]
       if (date) {
         if (!parseCalendarDate(date)) return buildInvalidCalendarDateResult('date', date)
@@ -930,34 +937,44 @@ const workoutToolsForZone = (
   update_workout: tool({
     description:
       'Update a completed workout metadata (rename/date/description/metrics). Use update_workout_tags for tag changes.',
-    inputSchema: z.object({
-      workout_id: z.string().describe('The ID of the workout to update'),
-      title: z.string().optional().describe('New workout title'),
-      type: z.string().optional().describe('New workout type/sport'),
-      date: z
-        .string()
-        .optional()
-        .describe(
-          'New workout date (ISO or latest MM-DD). Resolve relative words before approval.'
-        ),
-      description: z
-        .string()
-        .nullable()
-        .optional()
-        .describe('Workout description. Use null to clear.'),
-      duration_seconds: z.number().min(0).optional().describe('Duration in seconds'),
-      distance_meters: z.number().min(0).nullable().optional().describe('Distance in meters'),
-      training_load: z.number().min(0).nullable().optional().describe('Training load value'),
-      tss: z.number().min(0).nullable().optional().describe('Training Stress Score'),
-      rpe: z.number().int().min(1).max(10).optional().describe('Rate of perceived exertion (1-10)'),
-      feel: z
-        .number()
-        .int()
-        .min(1)
-        .max(5)
-        .optional()
-        .describe('How the athlete felt: 1 = very weak, 5 = very strong')
-    }),
+    // Strict: a misnamed field such as duration_minutes would be dropped, and the rest saved
+    inputSchema: z
+      .object({
+        workout_id: z.string().describe('The ID of the workout to update'),
+        title: z.string().optional().describe('New workout title'),
+        type: z.string().optional().describe('New workout type/sport'),
+        date: z
+          .string()
+          .transform((value) => withYear(value, timezone))
+          .optional()
+          .describe(
+            'New workout date (ISO or latest MM-DD). Resolve relative words before approval.'
+          ),
+        description: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Workout description. Use null to clear.'),
+        duration_seconds: z.number().min(0).optional().describe('Duration in seconds'),
+        distance_meters: z.number().min(0).nullable().optional().describe('Distance in meters'),
+        training_load: z.number().min(0).nullable().optional().describe('Training load value'),
+        tss: z.number().min(0).nullable().optional().describe('Training Stress Score'),
+        rpe: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe('Rate of perceived exertion (1-10)'),
+        feel: z
+          .number()
+          .int()
+          .min(1)
+          .max(5)
+          .optional()
+          .describe('How the athlete felt: 1 = very weak, 5 = very strong')
+      })
+      .strict(),
     needsApproval: async () => true,
     execute: async ({
       workout_id,
@@ -1080,6 +1097,13 @@ const workoutToolsForZone = (
         })
       }
 
+      if (!add_tags?.length && !remove_tags?.length && !set_local_tags && !clear_local) {
+        return refuseWrite({
+          error:
+            'No tag change given. Nothing was saved. Pass add_tags, remove_tags, set_local_tags or clear_local.'
+        })
+      }
+
       const workout = await workoutRepository.getById(workout_id, userId)
       if (!workout) return refuseWrite({ error: 'Workout not found' })
 
@@ -1127,6 +1151,7 @@ const workoutToolsForZone = (
       title: z.string().describe('Workout title'),
       date: z
         .string()
+        .transform((value) => withYear(value, timezone))
         .describe('Workout date (ISO or latest MM-DD). Resolve relative words before approval.'),
       duration_seconds: z.number().int().positive().describe('Duration in seconds'),
       type: z.string().optional().describe('Sport type (Ride, Run, Swim, WeightTraining, etc.)'),

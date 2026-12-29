@@ -145,3 +145,55 @@ describe('AvailabilitySettings while saving', () => {
     expect(wrapper.attributes('inert')).toBeUndefined()
   })
 })
+
+describe('AvailabilitySettings access that no activity names', () => {
+  // As the chat saves it: access without an activity that says so, and slots without an ID
+  const run = {
+    name: 'Morning Run',
+    startTime: '07:00',
+    duration: 60,
+    activityTypes: ['Run'],
+    gymAccess: true,
+    bikeAccess: false
+  }
+  const gym = {
+    id: 'g',
+    name: 'Gym',
+    startTime: '17:00',
+    duration: 60,
+    activityTypes: ['Gym'],
+    gymAccess: true,
+    bikeAccess: true
+  }
+  const ride = { ...gym, id: 'r', name: 'Ride', activityTypes: ['Ride'], gymAccess: false }
+  const week = (slots: any[], flags: object) => [{ dayOfWeek: 1, slots, ...flags }]
+
+  it('stays when only the time changes', async () => {
+    const { day, emitted } = await mount(week([run], { gymAccess: true, bikeAccess: false }))
+    day(1).slots[0].startTime = '08:00'
+
+    expect((emitted() as any[])[0]).toMatchObject({ gymAccess: true, bikeAccess: false })
+  })
+
+  it('goes off when the athlete takes the activity off the session', async () => {
+    const flags = { gymAccess: true, bikeAccess: true }
+    const { day, emitted } = await mount(week([gym, ride], flags))
+    day(1).slots[0].activityTypes = ['Run']
+    day(1).slots[1].activityTypes = ['Run']
+
+    const saved = (emitted() as any[])[0]
+    expect(saved).toMatchObject({ gymAccess: false, bikeAccess: false })
+    expect(saved.slots[0]).toMatchObject({ gymAccess: false })
+    expect(saved.slots[1]).toMatchObject({ bikeAccess: false })
+  })
+
+  it('goes off when the athlete removes the session with the activity', async () => {
+    const custom = { ...gym, id: 'c', activityTypes: [], gymAccess: false }
+    const { setup, day, emitted } = await mount(
+      week([ride, custom], { gymAccess: false, bikeAccess: true })
+    )
+    setup.removeSlot(day(1), 0)
+
+    expect((emitted() as any[])[0]).toMatchObject({ gymAccess: false, bikeAccess: false })
+  })
+})

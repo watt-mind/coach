@@ -7,7 +7,7 @@
           <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_visuals') }}
           </h3>
-          <div class="flex items-center justify-between">
+          <div v-if="showTypeOption" class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_type') }}
             </div>
@@ -22,7 +22,10 @@
             />
           </div>
 
-          <div v-if="settings.type === 'line'" class="flex items-center justify-between">
+          <div
+            v-if="(showTypeOption ? settings.type : defaultType) === 'line'"
+            class="flex items-center justify-between"
+          >
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_smoothing') }}
             </div>
@@ -277,6 +280,8 @@
       max?: number
       step?: number
       showOverlays?: boolean
+      /** Off for a chart that can only be drawn one way, the one of `defaultType`. */
+      showTypeOption?: boolean
       showTargetOption?: boolean
       showFreshnessBandsOption?: boolean
       showEstimatedFtpOption?: boolean
@@ -290,6 +295,7 @@
       max: 100,
       step: 1,
       showOverlays: true,
+      showTypeOption: true,
       showTargetOption: true,
       showFreshnessBandsOption: false,
       showEstimatedFtpOption: false,

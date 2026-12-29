@@ -130,7 +130,7 @@
     </template>
 
     <template #body>
-      <div class="p-6">
+      <div>
         <UDashboardToolbar class="mb-4">
           <template #left>
             <div class="flex flex-wrap gap-4">
@@ -188,15 +188,15 @@
           </template>
         </UDashboardToolbar>
 
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-900">
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted">
                 <tr>
                   <th
                     v-for="col in columns"
                     :key="col.key"
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+                    class="px-4 py-3 text-left text-xs font-medium text-muted"
                     :class="{
                       'text-center': col.key === 'status',
                       'text-right': col.key === 'cost' || col.key === 'actions'
@@ -206,27 +206,23 @@
                   </th>
                 </tr>
               </thead>
-              <tbody
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody class="bg-default divide-y divide-default">
                 <template v-for="log in data?.logs" :key="log.id">
                   <tr
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
+                    class="hover:bg-muted transition-colors cursor-pointer"
                     @click="
                       () => {
                         void toggleExpand(log.id)
                       }
                     "
                   >
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                       <div class="flex flex-col">
                         <span>{{ formatDate(log.createdAt) }}</span>
                         <span class="text-xs">{{ formatTime(log.createdAt) }}</span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div class="flex items-center gap-2">
                         <UAvatar
                           :src="log.user?.image || undefined"
@@ -234,22 +230,22 @@
                           size="xs"
                         />
                         <div class="flex flex-col">
-                          <span class="text-sm font-medium text-gray-900 dark:text-white">{{
+                          <span class="text-sm font-medium text-highlighted">{{
                             log.user?.name || 'Unknown'
                           }}</span>
-                          <span class="text-xs text-gray-500">{{ log.user?.email }}</span>
+                          <span class="text-xs text-muted">{{ log.user?.email }}</span>
                         </div>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <UBadge color="neutral" variant="soft" size="xs" class="capitalize">
                         {{ log.operation.replace(/_/g, ' ') }}
                       </UBadge>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-xs font-mono text-gray-500">
+                    <td class="px-4 py-4 whitespace-nowrap text-xs font-mono text-muted">
                       {{ log.model }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap">
+                    <td class="px-4 py-4 whitespace-nowrap">
                       <div v-if="log.feedback" class="flex items-center gap-1.5">
                         <UIcon
                           :name="
@@ -257,36 +253,36 @@
                               ? 'i-ph-thumbs-up-bold'
                               : 'i-ph-thumbs-down-bold'
                           "
-                          :class="log.feedback === 'THUMBS_UP' ? 'text-green-500' : 'text-red-500'"
+                          :class="log.feedback === 'THUMBS_UP' ? 'text-success' : 'text-error'"
                           class="w-4 h-4"
                         />
                         <span
                           v-if="log.feedbackText"
-                          class="text-xs text-gray-500 italic truncate max-w-[150px]"
+                          class="text-xs text-muted truncate max-w-[150px]"
                         >
                           "{{ log.feedbackText }}"
                         </span>
                       </div>
-                      <span v-else class="text-gray-400 text-xs">-</span>
+                      <span v-else class="text-muted text-xs">-</span>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-center">
+                    <td class="px-4 py-4 whitespace-nowrap text-center">
                       <UIcon
                         :name="log.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
-                        :class="log.success ? 'text-green-500' : 'text-red-500'"
+                        :class="log.success ? 'text-success' : 'text-error'"
                         class="w-5 h-5"
                       />
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right">
+                    <td class="px-4 py-4 whitespace-nowrap text-right">
                       <div class="flex flex-col items-end">
-                        <span class="font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                        <span class="font-mono font-medium text-highlighted">
                           ${{ (log.estimatedCost || 0).toFixed(5) }}
                         </span>
-                        <span class="text-xs text-gray-500 font-mono">
+                        <span class="text-xs text-muted font-mono">
                           {{ log.totalTokens?.toLocaleString() || 0 }} toks
                         </span>
                       </div>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right">
+                    <td class="px-4 py-4 whitespace-nowrap text-right">
                       <UButton
                         aria-label="Show or hide details"
                         :icon="
@@ -300,39 +296,31 @@
                     </td>
                   </tr>
                   <!-- Details Row -->
-                  <tr v-if="expandedRows.has(log.id)" class="bg-gray-50 dark:bg-gray-800/50">
+                  <tr v-if="expandedRows.has(log.id)" class="bg-muted">
                     <td colspan="8" class="p-4">
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                         <div>
-                          <h4 class="font-semibold mb-2 text-gray-700 dark:text-gray-300">
-                            Details
-                          </h4>
+                          <h4 class="font-semibold mb-2 text-toned">Details</h4>
                           <dl class="space-y-1">
                             <div class="flex justify-between">
-                              <dt class="text-gray-500">Duration:</dt>
+                              <dt class="text-muted">Duration:</dt>
                               <dd class="font-mono">{{ log.durationMs }}ms</dd>
                             </div>
                             <div class="flex justify-between">
-                              <dt class="text-gray-500">Log ID:</dt>
+                              <dt class="text-muted">Log ID:</dt>
                               <dd class="font-mono text-xs">{{ log.id }}</dd>
                             </div>
-                            <div v-if="!log.success" class="mt-2 text-red-500">
+                            <div v-if="!log.success" class="mt-2 text-error">
                               <dt class="font-semibold">Error:</dt>
-                              <dd
-                                class="font-mono text-xs bg-red-100 dark:bg-red-900/20 p-2 rounded mt-1"
-                              >
+                              <dd class="font-mono text-xs bg-error/10 p-2 rounded mt-1">
                                 {{ log.errorType }}: {{ log.errorMessage }}
                               </dd>
                             </div>
                           </dl>
                         </div>
                         <div v-if="log.feedback || log.feedbackText">
-                          <h4 class="font-semibold mb-2 text-gray-700 dark:text-gray-300">
-                            Full Feedback
-                          </h4>
-                          <div
-                            class="bg-white dark:bg-gray-900 p-3 rounded border border-gray-200 dark:border-gray-700"
-                          >
+                          <h4 class="font-semibold mb-2 text-toned">Full Feedback</h4>
+                          <div class="bg-default p-3 rounded border border-default">
                             <div class="flex items-center gap-2 mb-2">
                               <UIcon
                                 v-if="log.feedback"
@@ -342,15 +330,12 @@
                                     : 'i-ph-thumbs-down-bold'
                                 "
                                 :class="
-                                  log.feedback === 'THUMBS_UP' ? 'text-green-500' : 'text-red-500'
+                                  log.feedback === 'THUMBS_UP' ? 'text-success' : 'text-error'
                                 "
                               />
                               <span class="font-medium">{{ log.feedback }}</span>
                             </div>
-                            <p
-                              v-if="log.feedbackText"
-                              class="text-gray-600 dark:text-gray-400 italic"
-                            >
+                            <p v-if="log.feedbackText" class="text-toned">
                               "{{ log.feedbackText }}"
                             </p>
                           </div>
@@ -371,10 +356,10 @@
                 </template>
 
                 <tr v-if="!data?.logs.length && !pending">
-                  <td colspan="8" class="p-8 text-center text-gray-500">
+                  <td colspan="8" class="p-8 text-center text-muted">
                     <UIcon
                       name="i-ph-magnifying-glass-bold"
-                      class="w-8 h-8 mx-auto mb-2 text-gray-400"
+                      class="w-8 h-8 mx-auto mb-2 text-muted"
                     />
                     No logs found matching your filters.
                   </td>

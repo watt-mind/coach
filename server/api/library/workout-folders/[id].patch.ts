@@ -54,28 +54,24 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (parentId) {
-    const parent = await (prisma as any).workoutTemplateFolder.findFirst({
-      where: { id: parentId, userId: ownerUserId }
-    })
-
-    if (!parent) {
-      throw createError({ statusCode: 404, message: 'Target parent folder not found' })
-    }
-  }
-
-  const nextParentId = parentId === undefined ? existing.parentId : parentId
   const updated = await prisma.$transaction(async (tx) => {
     const model = tx.workoutTemplateFolder
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
+    const current = await model.findFirst({ where: { id, userId: ownerUserId } })
+    if (!current) throw createError({ statusCode: 404, message: 'Folder not found' })
     if (parentId === undefined && beforeId === undefined)
       return model.update({ where: { id: existing.id }, data: { name } })
-    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
+    const previousParent = current.parentId
+    const nextParentId = parentId === undefined ? previousParent : parentId
     if (parentId) {
-      const allFolders = await (tx as any).workoutTemplateFolder.findMany({
+      const allFolders = await model.findMany({
         where: { userId: ownerUserId },
         select: { id: true, parentId: true }
       })
 
+      if (!allFolders.some((folder) => folder.id === parentId)) {
+        throw createError({ statusCode: 404, message: 'Target parent folder not found' })
+      }
       if (isWorkoutTemplateFolderDescendant(parentId, id, allFolders)) {
         throw createError({
           statusCode: 400,
@@ -97,8 +93,7 @@ export default defineEventHandler(async (event) => {
     const index = beforeId ? ordered.findIndex((f) => f.id === beforeId) : ordered.length
     if (index < 0)
       throw createError({ statusCode: 400, message: 'Target sibling must share the target parent' })
-    const previousParent = existing.parentId
-    ordered.splice(index, 0, existing)
+    ordered.splice(index, 0, current)
     const writePositions = async (list: typeof ordered) => {
       for (const [order, folder] of list.entries()) {
         const moved =

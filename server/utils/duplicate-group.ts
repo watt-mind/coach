@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { resetPlanWithoutActivities } from './planned-workout-linking'
 import { pbDetectionService } from './services/pbDetectionService'
+import { CHOSEN_COPY } from './workout-edits'
 
 /**
  * The given workouts with every workout joined to them by a duplicate link, in either direction
@@ -18,6 +19,7 @@ export async function findDuplicateGroup(
       where: { userId, OR: [{ id: { in: known } }, { duplicateOf: { in: known } }] },
       select: {
         id: true,
+        createdAt: true,
         date: true,
         isDuplicate: true,
         duplicateOf: true,
@@ -30,7 +32,15 @@ export async function findDuplicateGroup(
         tss: true,
         tssEstimate: true,
         trainingLoad: true,
-        manuallyEditedFields: true
+        title: true,
+        description: true,
+        rpe: true,
+        sessionRpe: true,
+        feel: true,
+        notes: true,
+        notesUpdatedAt: true,
+        manuallyEditedFields: true,
+        customMetrics: true
       }
     })
     for (const workout of workouts) {
@@ -42,7 +52,8 @@ export async function findDuplicateGroup(
 }
 
 /**
- * Hides every other workout of the group behind the primary and moves their records to it. Plans
+ * Hides every other workout of the group behind the primary, which the athlete chose, and moves
+ * their records to it. A sync keeps that choice until the next one. Plans
  * that only a hidden workout had completed are planned again, so link the primary before. The
  * primary may not have the efforts of the records, so these are due for a check: pass the returned
  * marker to `queueUnsupportedRecords` after the commit.
@@ -62,6 +73,21 @@ export async function hideBehind(
     where: { userId, id: { in: others } },
     data: { isDuplicate: true, duplicateOf: primaryId }
   })
+  const members = await tx.workout.findMany({
+    where: { userId, id: { in: [primaryId, ...others] } },
+    select: { id: true, manuallyEditedFields: true }
+  })
+  for (const { id, manuallyEditedFields } of members) {
+    const fields = manuallyEditedFields ?? []
+    if (fields.includes(CHOSEN_COPY) === (id === primaryId)) continue
+    await tx.workout.update({
+      where: { id },
+      data: {
+        manuallyEditedFields:
+          id === primaryId ? [...fields, CHOSEN_COPY] : fields.filter((f) => f !== CHOSEN_COPY)
+      }
+    })
+  }
   await tx.personalBest.updateMany({
     where: { userId, workoutId: { in: others } },
     data: { workoutId: primaryId }

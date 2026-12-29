@@ -10,6 +10,7 @@ import { isPreviewOnlyPlan } from '../../utils/plans/draft-preview'
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
   const userId = user.id
+  const requestedAt = new Date().toISOString()
 
   const { blockId, weekId, instructions, anchorWorkoutIds, preview } = await readBody(event)
 
@@ -88,7 +89,8 @@ export default defineEventHandler(async (event) => {
       trainingWeekId: week.id, // Pass the specific training week ID to link to
       planId: block.plan.id,
       preview: isPreview,
-      anchorWorkoutIds: keptWorkoutIds
+      anchorWorkoutIds: keptWorkoutIds,
+      requestedAt
     },
     {
       tags: [`user:${userId}`]

@@ -7,7 +7,7 @@ defineRouteMeta({
     tags: ['Events'],
     summary: 'Get the race plan of an event',
     description:
-      'Returns the likely finish time, pacing, fueling and race week of a coming event, or null for events without one (session or Bearer with goal:read, workout:read and nutrition:read).',
+      'Returns the likely finish time, pacing, power target, fueling and race week of a coming event, or null for events without one (session or Bearer with goal:read, workout:read and nutrition:read).',
     inputSchema: [
       {
         in: 'path',

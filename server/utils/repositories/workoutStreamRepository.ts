@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { isCheckedAfterAnalysis, THRESHOLD_METRICS } from '../detected-thresholds'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { replaceImplausiblePower, WHOLE_NUMBER_OFFSET } from '../stream-plausibility'
 
@@ -316,6 +317,12 @@ export interface FindManyByWorkoutIdsOptions {
    * recording. A row that can't be decoded is still left out: another attempt would not read it.
    */
   throwOnFailure?: boolean
+
+  /**
+   * Also return a row without any samples when it has `extrasMeta`, which names the sport of the
+   * recording. Only for bulk reads of every column.
+   */
+  includeMetadataOnly?: boolean
 
   /**
    * Reads through this transaction. Only for `fields: []`. A failed query aborts the transaction, so
@@ -705,7 +712,7 @@ type StreamPresenceRow = {
  * the whole series: an empty array takes up to 16 bytes, one with an element at
  * least 25.
  */
-const V2_HAS_DATA_SQL = Prisma.sql`COALESCE(
+export const V2_HAS_DATA_SQL = Prisma.sql`COALESCE(
   COALESCE(pg_column_size("time"), 0) > 16
   OR COALESCE(pg_column_size("heartrate"), 0) > 16
   OR COALESCE(pg_column_size("watts"), 0) > 16
@@ -966,11 +973,17 @@ export const workoutStreamRepository = {
     const v2Records = v2Chunks.flat()
 
     const missingIds: string[] = []
+    const metadataOnly = new Map<string, NormalizedStream>()
+    const keepMetadata = (stream: NormalizedStream) => {
+      if (!options?.includeMetadataOnly || stream.extrasMeta == null) return
+      if (!metadataOnly.has(stream.workoutId)) metadataOnly.set(stream.workoutId, stream)
+    }
     for (const normalized of v2Records) {
       const id = normalized.workoutId
       if (hasUsableStreamData(normalized)) {
         result.set(id, normalized)
       } else {
+        keepMetadata(normalized)
         missingIds.push(id)
       }
     }
@@ -999,9 +1012,12 @@ export const workoutStreamRepository = {
         const normalized = toNormalizedFromV1(r)
         if (hasUsableStreamData(normalized)) {
           result.set(r.workoutId, normalized)
+        } else {
+          keepMetadata(normalized)
         }
       }
     }
+    for (const [id, stream] of metadataOnly) if (!result.has(id)) result.set(id, stream)
 
     return result
   },
@@ -1528,7 +1544,12 @@ export const workoutStreamRepository = {
     )
     const stored =
       channels.length > 0 ? await readThresholdChannels(workoutId).catch(() => channels) : []
-    const hasNewChannel = channels.some((channel) => !stored.includes(channel))
+    const newChannels = channels.filter((channel) => !stored.includes(channel))
+    const hasNewChannel = newChannels.length > 0
+
+    const detectedIn = DETECTION_COLUMNS.some((column) => column in updateData)
+      ? await readRecordingToCompare(workoutId)
+      : null
 
     const write = () =>
       (prisma as any).workoutStreamV2.upsert({
@@ -1565,9 +1586,21 @@ export const workoutStreamRepository = {
       })
     }
 
+    const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
+    const changed = detectedIn ? changedColumns(detectedIn, updateData) : []
+    if (changed.length > 0) {
+      // A new channel is checked as a whole below, with its message
+      await thresholdDetectionService.recheckAfterCorrection(
+        workoutId,
+        hasNewChannel ? [] : changed,
+        detectedIn!
+      )
+    }
     if (hasNewChannel) {
-      const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
-      await thresholdDetectionService.detectFromLateStreams(workoutId)
+      await thresholdDetectionService.detectFromLateStreams(workoutId, {
+        channels: newChannels,
+        before: detectedIn ?? undefined
+      })
     }
 
     return saved
@@ -1576,6 +1609,44 @@ export const workoutStreamRepository = {
 
 /** The channels that tell a threshold of the athlete. */
 const THRESHOLD_CHANNELS = ['heartrate', 'watts', 'velocity'] as const
+
+const DETECTION_COLUMNS = ['time', ...THRESHOLD_CHANNELS] as const
+
+/**
+ * What is stored of a recording that a threshold was detected in, or may be after its analysis. Null
+ * for any other one.
+ */
+async function readRecordingToCompare(workoutId: string) {
+  try {
+    const detected = await prisma.metricHistory.findFirst({
+      where: { workoutId, source: 'AUTOMATIC', type: { in: THRESHOLD_METRICS } },
+      select: { id: true }
+    })
+    if (!detected) {
+      const workout = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { aiAnalysisStatus: true, date: true }
+      })
+      if (!isCheckedAfterAnalysis(workout)) return null
+    }
+    return ((await workoutStreamRepository.findByWorkoutId(workoutId)) ?? {}) as Record<string, any>
+  } catch (error) {
+    console.error('[workoutStreamRepository] Failed to read the recording of a threshold', {
+      workoutId,
+      error
+    })
+    return null
+  }
+}
+
+/** Every sync saves its recordings again, mostly with the same samples. */
+const changedColumns = (stored: Record<string, any>, written: Record<string, any>) =>
+  DETECTION_COLUMNS.filter((column) => {
+    if (!(column in written)) return false
+    const before: number[] = stored[column] ?? []
+    const after: number[] = written[column] ?? []
+    return before.length !== after.length || after.some((value, index) => value !== before[index])
+  })
 
 /** Which of them a stored recording has readings of. A missing sensor can be stored as zeros. */
 async function readThresholdChannels(workoutId: string) {

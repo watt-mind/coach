@@ -389,6 +389,7 @@
 <script setup lang="ts">
   import { useIntervalFn } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError } = useServerMessage()
 
@@ -562,21 +563,26 @@
     }
   })
 
-  onTaskFailed('generate-daily-checkin', async (run) => {
-    if (viewingHistory.value) return
-    regenerating.value = null
-    loading.value = false
-    error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
-    if (checkin.value) {
-      checkin.value = { ...checkin.value, status: 'FAILED' }
-    }
-    toast.add({
-      title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
-      description: error.value ?? undefined,
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-daily-checkin',
+    async (run) => {
+      if (viewingHistory.value) return
+      regenerating.value = null
+      loading.value = false
+      error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
+      if (checkin.value) {
+        checkin.value = { ...checkin.value, status: 'FAILED' }
+      }
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
+        description: error.value ?? undefined,
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   function questionTexts(questions: { id: string; text: string }[]) {
     return Object.fromEntries(questions.map((q) => [q.id, q.text]))
@@ -593,6 +599,25 @@
       localQuestions.value = []
     }
     checkin.value = entry
+  }
+
+  /** What a background refresh must not undo: answers that are not saved yet, and removals. */
+  function takeEdits() {
+    const shown = localQuestions.value
+    const chosen = shown.filter((q) => answers.value[q.id] !== (q.answer || undefined))
+    const edits = chosen.map((q) => ({ id: q.id, text: q.text, answer: answers.value[q.id] }))
+    const removed: any[] = shown.length
+      ? (checkin.value?.questions ?? []).filter((q: any) => !shown.some(({ id }) => id === q.id))
+      : []
+    // Regeneration can reuse an id for another question
+    const isSame = (a: any) => (b: any) => a.id === b.id && a.text === b.text
+    return {
+      withoutRemoved: (questions: any[]) => questions.filter((q) => !removed.some(isSame(q))),
+      withEdits: (questions: any[]) => ({
+        ...storedAnswers(questions),
+        ...storedAnswers(edits.filter((edit) => questions.some(isSame(edit))))
+      })
+    }
   }
 
   async function fetchToday(silent = false, taskCompleted = false) {
@@ -631,24 +656,20 @@
           }
           regenerating.value = null
         }
+        const edits = takeEdits()
         showCheckin(data)
 
         // Populate questions if available (stale-while-revalidate)
-        if (data.questions && data.questions.length > 0) {
-          localQuestions.value = data.questions
+        const stored = data.questions ?? []
+        if (stored.length > 0 || data.status === 'COMPLETED') {
+          localQuestions.value = silent ? edits.withoutRemoved(stored) : stored
         }
+
+        // Opening it again drops the choices that were never saved
+        answers.value = silent ? edits.withEdits(localQuestions.value) : storedAnswers(stored)
 
         // Keep what the athlete is typing while a silent refresh runs
         if (!silent || userNotes.value === loadedNotes.value) loadNotes(data.userNotes)
-
-        if (data.status === 'COMPLETED') {
-          // Update reliable data
-          localQuestions.value = data.questions || []
-          // Pre-fill answers if they exist
-          data.questions.forEach((q: any) => {
-            if (q.answer) answers.value[q.id] = q.answer
-          })
-        }
       } else if (!silent) {
         // Generate if not found
         await generate(false)
@@ -785,7 +806,14 @@
       else {
         // The next save compares with what is stored now, and is refused otherwise
         loadedNotes.value = sentNotes
-        if (saved?.questions) checkin.value = { ...checkin.value, ...saved }
+        if (saved?.questions) {
+          checkin.value = { ...checkin.value, ...saved }
+          const stored = new Map(saved.questions.map((q: any) => [q.id, q.answer]))
+          localQuestions.value = localQuestions.value.map((q) => ({
+            ...q,
+            answer: stored.get(q.id)
+          }))
+        }
       }
       // Maybe toast success?
     } catch (e: any) {
@@ -793,7 +821,10 @@
       if ((e.statusCode ?? e.status) === 409 && Array.isArray(current?.questions)) {
         if (version !== editorVersion) return
         const draft = userNotes.value
+        const edits = takeEdits()
         loadCheckinIntoEditor({ ...checkin.value, ...current })
+        localQuestions.value = edits.withoutRemoved(localQuestions.value)
+        answers.value = edits.withEdits(localQuestions.value)
         userNotes.value = draft
         toast.add({ title: t.value('daily_checkin_questions_changed'), color: 'warning' })
         return
@@ -837,12 +868,11 @@
     checkin.value = entry
     localQuestions.value = entry.questions || []
     loadNotes(entry.userNotes)
-    answers.value = {}
-    for (const question of entry.questions || []) {
-      if (question.answer) {
-        answers.value[question.id] = question.answer
-      }
-    }
+    answers.value = storedAnswers(entry.questions || [])
+  }
+
+  function storedAnswers(questions: { id: string; answer?: string | null }[]) {
+    return Object.fromEntries(questions.flatMap((q) => (q.answer ? [[q.id, q.answer]] : [])))
   }
 
   async function deleteCheckin() {

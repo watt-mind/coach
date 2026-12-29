@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { findSportProfile } from '../../../../shared/sport-family'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 import { userRepository } from '../../../../server/utils/repositories/userRepository'
 import { metabolicService } from '../../../../server/utils/services/metabolicService'
@@ -23,7 +24,7 @@ const {
   findManyGoalMock,
   updateGoalMock,
   findManyRecommendationMock,
-  upsertWellnessMock,
+  createWellnessMock,
   updateManyMock,
   createHistoryMock,
   createHistoriesMock
@@ -36,7 +37,7 @@ const {
   findManyGoalMock: vi.fn(),
   updateGoalMock: vi.fn(),
   findManyRecommendationMock: vi.fn(),
-  upsertWellnessMock: vi.fn(),
+  createWellnessMock: vi.fn(),
   updateManyMock: vi.fn(),
   createHistoryMock: vi.fn(),
   createHistoriesMock: vi.fn()
@@ -60,7 +61,8 @@ vi.mock('../../../../server/utils/db', () => ({
       update: updateGoalMock
     },
     wellness: {
-      upsert: upsertWellnessMock
+      findUnique: vi.fn(),
+      create: createWellnessMock
     },
     metricHistory: {
       create: createHistoryMock,
@@ -346,6 +348,17 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     setUp()
   })
 
+  it('saves an inherited pace to its source for a workout without a recorded profile id', async () => {
+    const settings = findSportProfile(
+      [{ id: 'trail', types: ['TrailRun'], lthr: 165 }, profile.run],
+      'TrailRun'
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(settings)
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'TrailRun' })
+    await apply('THRESHOLD_PACE', { oldValue: 1000 / 3, newValue: 250, workoutId: 'trail-1' })
+    expect(updatedProfiles()).toEqual(['run'])
+  })
+
   it('stores a running pace only in the run profile', async () => {
     await apply('THRESHOLD_PACE', { oldValue: 1000 / 3, newValue: 250, sportProfileId: 'run' })
 
@@ -626,6 +639,29 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     } as any)
   })
 
+  it('updates inherited LTHR and local max HR on their own profiles', async () => {
+    const settings = findSportProfile(
+      [
+        { id: 'trail', types: ['TrailRun'], maxHr: 195 },
+        { id: 'run', types: ['Run'], lthr: 165 }
+      ],
+      'TrailRun'
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(settings)
+    await athleteMetricsService.updateMetrics(
+      'user-1',
+      { lthr: 167, maxHr: 197 },
+      { sportType: 'TrailRun' }
+    )
+    const writes = new Map(
+      updateSportSettingsMock.mock.calls.map(([call]) => [call.where.id, call.data])
+    )
+    expect(writes.get('run')).toMatchObject({ lthr: 167 })
+    expect(writes.get('run')).not.toHaveProperty('maxHr')
+    expect(writes.get('trail')).toMatchObject({ maxHr: 197 })
+    expect(writes.get('trail')).not.toHaveProperty('lthr')
+  })
+
   async function writtenZoneKeys(metrics: Record<string, number>) {
     await athleteMetricsService.updateMetrics('user-1', metrics)
     const { data } = updateSportSettingsMock.mock.calls[0]![0]
@@ -871,20 +907,69 @@ describe('athleteMetricsService.applySportThresholdChanges', () => {
     })
   })
 
-  it.each([
-    ['refreshes the fueling plans after a change of', 250, 1],
-    ['keeps the fueling plans without a change of', 240, 0]
-  ])('%s the indoor FTP', async (_name, indoorFtp, times) => {
-    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
-    const ride = { id: 'ride', name: 'Ride', isDefault: false, ftp: 260, indoorFtp: 240 }
+  const ride = {
+    id: 'ride',
+    name: 'Ride',
+    types: ['Ride'],
+    isDefault: false,
+    ftp: 260,
+    indoorFtp: 240
+  }
 
-    await athleteMetricsService.applySportThresholdChanges(
-      'user-1',
-      [...stored, ride],
-      [{ ...ride, indoorFtp }]
-    )
+  it.each([
+    ['refreshes the fueling plans after a change of', [{ ...ride, indoorFtp: 250 }], 1],
+    ['refreshes the fueling plans after removing the profile with', [], 1],
+    ['refreshes the fueling plans after unassigning the rides of', [{ ...ride, types: [] }], 1],
+    ['keeps the fueling plans without a change of', [ride], 0]
+  ])('%s the indoor FTP', async (_name, saved, times) => {
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValueOnce([...stored, ...saved])
+
+    await athleteMetricsService.applySportThresholdChanges('user-1', [...stored, ride], [])
 
     expect(refresh).toHaveBeenCalledTimes(times)
+    refresh.mockRestore()
+  })
+
+  it.each([
+    [250, 1],
+    [240, 0]
+  ])('follows an imported indoor FTP of %i', async (indoorFtp, times) => {
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+    vi.mocked(sportSettingsRepository.getByUserId)
+      .mockResolvedValueOnce([...stored, ride])
+      .mockResolvedValueOnce([...stored, { ...ride, indoorFtp }])
+
+    await athleteMetricsService.withFuelingFollowingIndoorFtp('user-1', async () => {})
+
+    expect(refresh).toHaveBeenCalledTimes(times)
+    refresh.mockRestore()
+  })
+
+  it('follows an indoor FTP that was saved before the import failed', async () => {
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+    vi.mocked(sportSettingsRepository.getByUserId)
+      .mockResolvedValueOnce([...stored, ride])
+      .mockResolvedValueOnce([...stored, { ...ride, indoorFtp: 250 }])
+
+    await expect(
+      athleteMetricsService.withFuelingFollowingIndoorFtp('user-1', async () => {
+        throw new Error('connection lost')
+      })
+    ).rejects.toThrow('connection lost')
+
+    expect(refresh).toHaveBeenCalledTimes(1)
+    refresh.mockRestore()
+  })
+
+  it('refreshes the fueling plans after the FTP of the Default profile is cleared', async () => {
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { id: stored[0]!.id, ftp: null }
+    ])
+
+    expect(refresh).toHaveBeenCalledOnce()
     refresh.mockRestore()
   })
 
@@ -926,7 +1011,7 @@ describe('athleteMetricsService.updateMetrics', () => {
     await athleteMetricsService.updateMetrics('user-1', { weight: 70 })
 
     expect(getUserLocalDate).toHaveBeenCalledWith('America/Los_Angeles', expect.any(Date))
-    expect(upsertWellnessMock.mock.calls[0]![0].where.userId_date.date).toEqual(day)
+    expect(createWellnessMock.mock.calls[0]![0].data.date).toEqual(day)
   })
 })
 

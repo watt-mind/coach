@@ -82,6 +82,14 @@ export const SERVER_MESSAGES = {
   chat_intervals_failed:
     'The workout was saved, but interval generation failed to start. Retry only the intervals.',
   chat_tool_failed: "I couldn't complete {tool}: {reason}",
+  chat_sync_pending:
+    'Saved here, but Intervals.icu does not have this change yet. The sync is still pending.',
+  chat_intervals_queued: 'The intervals are still being generated.',
+  chat_delete_pending: 'Workout deleted. It will be removed from Intervals.icu automatically.',
+  chat_delete_kept_race:
+    'Workout deleted here. It belongs to a race in Intervals.icu, so the next sync brings it back unless the race is deleted.',
+  chat_delete_kept_imported:
+    'Workout deleted here. It was imported, so it stays in Intervals.icu; syncing does not bring it back.',
   chat_zones_not_moved:
     'Some zones are custom, so they did not follow the new threshold and still have their old bounds. You can recalculate them in Settings under Sports.',
   chat_day_totals:
@@ -308,6 +316,7 @@ export const SERVER_MESSAGES = {
   plan_ended_generate: 'This plan has ended, so no workouts can be generated for it.',
   plan_adapt_unavailable: 'This plan adjustment is not available yet. Your plan was not changed.',
   plan_move_past: 'This change would move upcoming workouts into the past.',
+  plan_already_over: 'This plan would already be over. Choose a later start date.',
   recommendation_accepted: 'Recommendation already accepted',
   recommendation_no_changes: 'No suggested modifications found',
   recommendation_threshold_changed:
@@ -315,7 +324,7 @@ export const SERVER_MESSAGES = {
   recommendation_outdated:
     'This advice is out of date. Review the latest recommendation before changing your plan.',
   recommendation_updated:
-    'This recommendation was updated after you opened it. Check the new version before you complete it.',
+    'This recommendation was updated after you opened it. Check the new version first.',
   recommendation_profile_gone:
     'The sport profile of this recommendation no longer exists, so nothing was changed.',
   recommendation_other_sport_power:
@@ -365,6 +374,7 @@ export const SERVER_MESSAGES = {
   goal_value_too_low:
     'A goal needs a target above zero, and its other values must not be negative.',
   goal_weekly_hours_too_high: 'A week has only 168 hours.',
+  planned_date_required: 'A planned workout needs a date.',
   planned_duration_range: 'The duration of a planned workout must be between 0 and 24 hours.',
   recovery_event_future_day: 'A recovery event cannot be logged for a future day.',
   lthr_above_max_hr: 'The threshold heart rate must not be higher than the maximum heart rate.',

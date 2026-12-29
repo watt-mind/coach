@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { dispatchTask } from '../../utils/task-dispatcher'
-import { RUN_DISTANCE_TYPE, withSportRecordTypes } from '../../../shared/personal-best-types'
+import { dispatchTask, getTaskRun, getTaskRunOutcome } from '../../utils/task-dispatcher'
+import { hasOutdatedRunRecords, withSportRecordTypes } from '../../../shared/personal-best-types'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -133,10 +133,8 @@ export default defineEventHandler(async (event) => {
   if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(user.id)).value
 
   let personalBestsPending = false
-  // A legacy worker can advance the shared timestamp during rollout or rollback.
-  const outdatedRuns =
-    user.runningRecordsV1At?.getTime() !== user.personalBestsBackfilledAt?.getTime() &&
-    user.personalBests.some(({ type }: { type: string }) => RUN_DISTANCE_TYPE.test(type))
+  let personalBestsFailed = false
+  const outdatedRuns = hasOutdatedRunRecords(user)
   if (!user.personalBestsBackfilledAt || outdatedRuns) {
     try {
       const hasStreamedWorkout = await prisma.workout.findFirst({
@@ -148,8 +146,7 @@ export default defineEventHandler(async (event) => {
         select: { id: true }
       })
       if (hasStreamedWorkout) {
-        personalBestsPending = true
-        await dispatchTask(
+        const { id: runId } = await dispatchTask(
           'rebuild-personal-bests',
           { userId: user.id, mode: 'backfill' },
           {
@@ -162,8 +159,21 @@ export default defineEventHandler(async (event) => {
             idempotencyKeyTTL: '10m'
           }
         )
+        // For ten minutes this is the earlier rebuild, also when that one has ended: only an
+        // unfinished one sends the completion that the page waits for.
+        const outcome = getTaskRunOutcome((await getTaskRun(runId).catch(() => null))?.status)
+        personalBestsPending = outcome === 'running' || outcome === 'unknown'
+        personalBestsFailed = outcome === 'failed'
+        if (outcome === 'completed') {
+          user.personalBests = await prisma.personalBest.findMany({
+            where: { userId: user.id },
+            select: personalBestSelect,
+            orderBy: { type: 'asc' }
+          })
+        }
       }
     } catch (error) {
+      personalBestsFailed = true
       console.warn('Failed to enqueue personal bests backfill during athlete profile load', {
         userId: user.id,
         error
@@ -198,6 +208,7 @@ export default defineEventHandler(async (event) => {
     },
     personalBests: withSportRecordTypes(user.personalBests),
     personalBestsPending,
+    personalBestsFailed,
     scores: {
       currentFitness: user.currentFitnessScore,
       currentFitnessExplanation: user.currentFitnessExplanation,

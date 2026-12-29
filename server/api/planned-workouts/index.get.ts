@@ -98,6 +98,7 @@ export default defineEventHandler(async (event) => {
       workIntensity: true,
       completed: true,
       completionStatus: true,
+      completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 },
       startTime: true,
       structuredWorkout: withSteps,
       lastGenerationSettingsSnapshot: withSteps,
@@ -114,5 +115,10 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return plannedWorkouts
+  return plannedWorkouts.map((row) => {
+    const { completedWorkouts, ...plan } = row as typeof row & {
+      completedWorkouts: { id: string }[]
+    }
+    return { ...plan, isDoneElsewhere: completedWorkouts.length > 0 }
+  })
 })

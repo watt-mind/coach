@@ -296,25 +296,25 @@
       v-model:open="isOpen"
       collapsible
       resizable
-      class="bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800"
-      :ui="{ footer: 'lg:border-t lg:border-default' }"
+      class="border-r border-default"
+      :ui="{ footer: 'border-t border-default' }"
     >
       <template #header="{ collapsed }">
         <NuxtLink
           to="/admin"
-          class="flex items-center w-full overflow-hidden shrink-0"
-          :class="collapsed ? 'p-1 justify-center' : 'p-4 justify-start lg:justify-center'"
+          class="flex min-w-0 items-center"
+          :class="collapsed ? 'justify-center' : 'px-2.5'"
         >
-          <BrandLettering v-if="!collapsed" on-dark size-class="h-4 lg:h-5" />
+          <BrandLettering v-if="!collapsed" on-dark size-class="h-3.5" />
           <img
             v-else
-            src="/media/logo.webp"
+            src="/media/logo.svg"
             alt="Coach Watts"
             width="537"
             height="537"
             loading="eager"
             decoding="async"
-            class="size-12 object-contain"
+            class="size-10 object-contain"
           />
         </NuxtLink>
       </template>
@@ -332,20 +332,7 @@
         <div class="w-full">
           <div v-if="!collapsed" class="px-4 pb-2">
             <div class="flex items-center justify-center gap-4 mb-4">
-              <NuxtLink
-                to="https://www.strava.com/clubs/2004142"
-                target="_blank"
-                class="hover:opacity-100 transition-opacity"
-              >
-                <img
-                  src="/images/logos/strava_powered_by_black.png"
-                  alt="Powered by Strava"
-                  width="176"
-                  height="60"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 dark:hidden"
-                />
+              <NuxtLink to="https://www.strava.com/clubs/2004142" target="_blank">
                 <img
                   src="/images/logos/strava_powered_by.png"
                   alt="Powered by Strava"
@@ -353,23 +340,10 @@
                   height="60"
                   loading="lazy"
                   decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 hidden dark:block"
+                  class="h-6 w-auto"
                 />
               </NuxtLink>
-              <NuxtLink
-                to="https://www.garmin.com"
-                target="_blank"
-                class="hover:opacity-100 transition-opacity"
-              >
-                <img
-                  src="/images/logos/WorksWithGarmin-Black.svg"
-                  alt="Works with Garmin"
-                  width="221"
-                  height="127"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 dark:hidden"
-                />
+              <NuxtLink to="https://www.garmin.com" target="_blank">
                 <img
                   src="/images/logos/WorksWithGarmin-White.svg"
                   alt="Works with Garmin"
@@ -377,7 +351,7 @@
                   height="127"
                   loading="lazy"
                   decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 hidden dark:block"
+                  class="h-6 w-auto"
                 />
               </NuxtLink>
             </div>
@@ -417,7 +391,7 @@
           >
             <UAvatar v-if="user" :alt="user.email || ''" size="md" />
             <div class="flex-1 min-w-0 flex flex-col items-start gap-0.5">
-              <p class="text-sm font-medium truncate text-gray-900 dark:text-white">
+              <p class="text-sm font-medium truncate text-highlighted">
                 {{ user?.name || user?.email }}
               </p>
               <UButton
@@ -425,7 +399,7 @@
                 color="neutral"
                 size="xs"
                 :padded="false"
-                class="p-0 h-auto font-normal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                class="p-0 h-auto text-muted hover:text-highlighted"
                 @click="
                   () => {
                     void logout('/login')
@@ -445,7 +419,7 @@
               color="neutral"
               size="xs"
               :padded="false"
-              class="text-gray-400 dark:text-gray-400 font-normal hover:text-gray-600 dark:hover:text-gray-300 transition-colors text-[10px]"
+              class="text-muted hover:text-highlighted"
             >
               {{ sidebarVersionDisplay }}
             </UButton>
@@ -453,7 +427,7 @@
 
           <div v-if="collapsed" class="flex justify-center pb-0">
             <UTooltip :text="buildVersionDisplay" :content="{ side: 'right' }">
-              <span class="text-[10px] text-gray-400 dark:text-gray-400 font-mono cursor-default">
+              <span class="text-2xs text-muted cursor-default">
                 {{ config.public.version }}
               </span>
             </UTooltip>

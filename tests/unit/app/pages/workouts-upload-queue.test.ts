@@ -90,4 +90,26 @@ describe('FIT upload', () => {
     expect(vm.selectedFiles).toEqual([])
     expect(vm.sentFiles).toEqual([])
   })
+
+  it('keeps only the files that failed (CW-1525)', async () => {
+    vi.stubGlobal('$fetch', async (url: string) =>
+      url === '/api/workouts/upload-fit'
+        ? {
+            results: {
+              processed: 1,
+              duplicates: 0,
+              failed: 1,
+              errors: ['run.fit: broken'],
+              items: [{ state: 'queued' }, { state: 'failed' }]
+            }
+          }
+        : []
+    )
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.addFiles([new File(['a'], 'ride.fit'), new File(['b'], 'run.fit')])
+    await vm.uploadFiles()
+
+    expect(vm.selectedFiles.map((file: File) => file.name)).toEqual(['run.fit'])
+  })
 })

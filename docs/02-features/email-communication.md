@@ -4,7 +4,7 @@ The Coach Watts Email Communication System is a centralized, compliant, and bran
 
 ## Key Features
 
-- **Branded Templates**: Custom Vue-based templates using `@vue-email/nuxt`, following the official style guide (Public Sans, Action Green).
+- **Branded Templates**: Vue templates in `app/emails` with one shared design for light and dark mode, in all ten languages of the app (see [Templates](#templates)).
 - **Automated Dispatch (Default)**: Outbound emails are automatically dispatched via Resend after being rendered and recorded in the database.
 - **Optional Approval Gate**: Manual review can be re-enabled globally by setting `DISABLE_EMAILS=true` in the environment. In this mode, emails are held in `QUEUED` status for manual approval in the `/admin/emails` dashboard.
 - **User Preference Center**: Granular opt-in/opt-out controls in user settings (Training Insights, Product, Marketing, etc.).
@@ -24,6 +24,21 @@ The Coach Watts Email Communication System is a centralized, compliant, and bran
 4.  **Dispatch**: Unless `DISABLE_EMAILS=true` is set, the system automatically transitions the status to `SENDING` and dispatches the email via Resend API.
 5.  **Admin Review (Optional)**: If automatic dispatch is disabled, admins preview the rendered HTML and metadata in the dashboard and click "Send Now" to manually trigger sending.
 6.  **Webhook Ingestion**: Resend webhooks notify the system of delivery, open, and click events, which are processed by the `ResendService` in the background worker.
+
+## Templates
+
+Each file directly in `app/emails` is one email. The shared parts are in `app/emails/email` and are available in every template without an import, named after their folder: `email/Button.vue` is `<EmailButton>`.
+
+- `EmailLayout` is the frame with header and footer. `kind="account"` marks a service message and `kind="invite"` an invitation; both leave out the unsubscribe link.
+- `EmailTitle`, `EmailText`, `EmailPanel`, `EmailList`, `EmailFacts` and `EmailStats` hold the content. `EmailButton` adds the UTM parameters to its link; pass `content` for `utm_content`.
+
+**Texts** come from `server/utils/email-locales/{language}.json`, English included, and reach the template as `copy`. Add a new text in all ten languages; a test renders every email in each one. The daily recommendation has its texts in `server/utils/daily-recommendation-i18n.ts`. Subjects that contain a value are in `app/i18n/{language}/email-subjects.json`; every other email uses its heading as the subject.
+
+**Mail apps support little HTML and CSS**, so:
+
+- Write styles inline, lay out columns with tables, and use PNG images (no SVG, flexbox or gradients).
+- Colors are values from `shared/colors/tokens.json`; a test checks this. The dark mode is a set of `cw-` classes in `EmailLayout`, so an element with a color needs the matching class.
+- Templates run in a sandbox without browser or Node globals such as `URL`. A `!` (non-null assertion) inside a template expression breaks the rendering.
 
 ## Campaigns & Automated Flows
 
@@ -54,11 +69,12 @@ The Coach Watts Email Communication System is a centralized, compliant, and bran
 
 ### Cryptographic Unsubscribe Tokens
 
-Every email footer contains a unique, expiring, secure link:
+The footer of every optional email has two links: one to the communication settings, and a unique, expiring link that unsubscribes from all optional email as soon as it is opened:
 `https://coachwatts.com/unsubscribe?token=BASE64URL_PAYLOAD.HMAC_SIGNATURE`
 
-- **Generation**: `server/utils/unsubscribe-token.ts` signs a payload (`sub`, `purpose`, `iat`, `exp`, `nonce`) with `NUXT_AUTH_SECRET`.
+- **Generation**: `server/utils/unsubscribe-token.ts` signs a payload (`sub`, `purpose`, `iat`, `exp`, `nonce`) with `INTERNAL_API_TOKEN`.
 - **Verification**: The `/unsubscribe` page verifies the signature to ensure only the account owner can use the link.
+- **Mail apps**: Optional emails carry the `List-Unsubscribe` headers (RFC 8058), so Gmail or Apple Mail can show their own unsubscribe button. It posts to `/api/auth/unsubscribe?token=…`.
 - **Suppression**: Unsubscribing via the token adds the user to the `EmailSuppression` table (manual reason) and updates their global preference.
 
 ## User Settings
@@ -106,4 +122,4 @@ Users can manage their experience in **Settings > Profile > Communication**:
   - `subscription_started`
 - `utm_content` for CTA-level attribution (for example `cta_connect_apps`, `cta_view_analysis`).
 
-**Implementation Note**: Tracking is centralized in the `send-email` task orchestrator. Templates simply append the provided `utmQuery` prop to their links, ensuring all outbound communication follows these conventions without hardcoded strings.
+**Implementation Note**: Tracking is centralized in the `send-email` task orchestrator. Templates pass the provided `utmQuery` prop to `EmailButton`, ensuring all outbound communication follows these conventions without hardcoded strings.

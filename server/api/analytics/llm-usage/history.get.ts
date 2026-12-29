@@ -1,6 +1,8 @@
+import type { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { containsText } from '../../../../shared/text-filter'
 
 defineRouteMeta({
   openAPI: {
@@ -17,6 +19,21 @@ defineRouteMeta({
         name: 'pageSize',
         in: 'query',
         schema: { type: 'integer', default: 20 }
+      },
+      {
+        name: 'search',
+        in: 'query',
+        schema: { type: 'string' }
+      },
+      {
+        name: 'sortBy',
+        in: 'query',
+        schema: { type: 'string', enum: ['createdAt', 'tokens', 'duration'], default: 'createdAt' }
+      },
+      {
+        name: 'sortDir',
+        in: 'query',
+        schema: { type: 'string', enum: ['asc', 'desc'], default: 'desc' }
       }
     ],
     responses: {
@@ -57,8 +74,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const query = getQuery(event)
-  const page = parseInt(query.page as string) || 1
-  const pageSize = parseInt(query.pageSize as string) || 20
+  const page = Math.max(1, Math.min(parseInt(query.page as string) || 1, 1_000_000))
+  const pageSize = Math.max(1, Math.min(parseInt(query.pageSize as string) || 20, 100))
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 100) : ''
+  const sortDir = query.sortDir === 'asc' ? 'asc' : 'desc'
+  const orderBy: Prisma.LlmUsageOrderByWithRelationInput =
+    query.sortBy === 'tokens'
+      ? { totalTokens: { sort: sortDir, nulls: 'last' } }
+      : query.sortBy === 'duration'
+        ? { durationMs: { sort: sortDir, nulls: 'last' } }
+        : { createdAt: sortDir }
 
   const user = await prisma.user.findUnique({
     where: { email: session.user.email }
@@ -74,21 +99,28 @@ export default defineEventHandler(async (event) => {
   // Calculate pagination
   const skip = (page - 1) * pageSize
 
+  // Stored names use underscores where the athlete sees spaces.
+  const where: Prisma.LlmUsageWhereInput = {
+    userId: user.id,
+    ...(search
+      ? {
+          OR: [
+            { operation: containsText(search.replace(/\s+/g, '_')) },
+            { model: containsText(search) },
+            { entityType: containsText(search) }
+          ]
+        }
+      : {})
+  }
+
   // Fetch total count
-  const total = await prisma.llmUsage.count({
-    where: {
-      userId: user.id
-    }
-  })
+  const total = await prisma.llmUsage.count({ where })
 
   // Fetch paginated data
   const items = await prisma.llmUsage.findMany({
-    where: {
-      userId: user.id
-    },
-    orderBy: {
-      createdAt: 'desc'
-    },
+    where,
+    // The id keeps equal values from moving between pages.
+    orderBy: [orderBy, { id: 'asc' }],
     skip,
     take: pageSize,
     select: {

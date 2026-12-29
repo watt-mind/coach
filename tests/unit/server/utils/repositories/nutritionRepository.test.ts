@@ -71,6 +71,19 @@ describe('nutritionRepository', () => {
       )
     })
 
+    it.each([
+      ['protein', 100, 100.5, true],
+      ['protein', 100, 100.00000001, false],
+      ['calories', 2000, 2000.4, false],
+      ['calories', 2000, 2001, true]
+    ])(
+      'knows what the column rounds: %s from %d to %d (CW-1521)',
+      async (field, from, to, isNew) => {
+        const data = await save({ [field]: to }, { [field]: from })
+        expect('aiAnalysisStatus' in data).toBe(isNew)
+      }
+    )
+
     it('is cleared by a merged upload too', async () => {
       vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
       await nutritionRepository.saveWithVersionCheck(
@@ -83,6 +96,56 @@ describe('nutritionRepository', () => {
       expect(vi.mocked(prisma.nutrition.update).mock.calls[0]![0].data).toMatchObject({
         aiAnalysisStatus: 'NOT_STARTED'
       })
+    })
+  })
+
+  describe('analysis of a day with new goals', () => {
+    const date = new Date('2026-07-21')
+    const analyzed = {
+      id: 'n-1',
+      updatedAt: new Date('2026-07-21T08:00:00Z'),
+      calories: 1900,
+      caloriesGoal: 2000,
+      proteinGoal: 150.4,
+      aiAnalysisStatus: 'COMPLETED',
+      aiAnalyzedAt: new Date('2026-07-21T07:00:00Z')
+    }
+    const save = async (data: Prisma.NutritionUncheckedUpdateInput, stored = {}) => {
+      vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
+      const read = { ...analyzed, ...stored }
+      await nutritionRepository.saveWithVersionCheck(userId, date, read, data, 'yazio')
+      return vi.mocked(prisma.nutrition.update).mock.lastCall![0].data
+    }
+
+    it.each(['COMPLETED', 'PROCESSING'])('is outdated in the same write: %s', async (status) => {
+      await expect(
+        save({ calories: 1900, caloriesGoal: 2600 }, { aiAnalysisStatus: status })
+      ).resolves.toMatchObject({
+        caloriesGoal: 2600,
+        aiAnalysisStatus: 'OUTDATED',
+        aiAnalysis: null,
+        adherenceScore: null
+      })
+    })
+
+    it('leaves the status of a waiting analysis and clears the earlier one', async () => {
+      const data = await save({ caloriesGoal: 2600 }, { aiAnalysisStatus: 'PENDING' })
+      expect(data).toMatchObject({ aiAnalysis: null, adherenceScore: null })
+      expect(data).not.toHaveProperty('aiAnalysisStatus')
+    })
+
+    it('counts as not started when the food changed too', async () => {
+      await expect(save({ calories: 900, caloriesGoal: 2600 })).resolves.toMatchObject({
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
+    })
+
+    it.each([
+      ['the same goals', { caloriesGoal: 2000, proteinGoal: 150.4 }],
+      ['rounded goals', { caloriesGoal: 2000.7, proteinGoal: 150.6 }],
+      ['no goals', { caloriesGoal: undefined }]
+    ])('stays with %s', async (_name, goals) => {
+      expect(await save(goals)).not.toHaveProperty('aiAnalysis')
     })
   })
 
@@ -137,6 +200,15 @@ describe('nutritionRepository', () => {
           })
         })
       )
+    })
+
+    it('offers a day skipped as empty again, so that later notes count', async () => {
+      vi.mocked(prisma.nutrition.findMany).mockResolvedValue([])
+
+      await nutritionRepository.getPendingAnalysis(userId)
+
+      const where: any = vi.mocked(prisma.nutrition.findMany).mock.calls.at(-1)![0]!.where
+      expect(where.OR).toContainEqual({ aiAnalysisStatus: 'SKIPPED_EMPTY' })
     })
 
     it('scopes to an end date when provided', async () => {

@@ -27,7 +27,7 @@ export class DashboardPage {
       .first()
     this.checkinModal = page.locator('[role="dialog"], div.fixed.inset-0').first()
     this.wellnessModal = page.locator('[role="dialog"], div.fixed.inset-0').first()
-    this.navCalendar = page.getByRole('link', { name: /calendar/i })
+    this.navCalendar = page.getByRole('link', { name: /calendar/i }).first()
     this.navActivities = page.getByRole('link', { name: /activities/i })
     this.navFitness = page.getByRole('link', { name: /fitness|health/i })
     this.navChat = page.getByRole('link', { name: /chat/i })

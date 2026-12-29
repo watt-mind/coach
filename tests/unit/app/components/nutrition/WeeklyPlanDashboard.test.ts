@@ -152,6 +152,11 @@ describe('WeeklyPlanDashboard', () => {
     })
   })
 
+  it('does not list a skipped meal in the summary of the day', async () => {
+    const wrapper = await mountWith([{ ...meal('a', 'kept'), status: 'SKIPPED' }])
+    expect((wrapper.vm as any).planDays[0].keyMeals).toEqual([])
+  })
+
   it('does not count a window that is over as a gap, nor its day as complete', async () => {
     expect((await mountWith([])).vm).toMatchObject({
       weeklyStats: { daysComplete: 0, daysWithGaps: 1 }

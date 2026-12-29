@@ -498,11 +498,19 @@
         method: 'POST',
         body: { date: nutrition.value.date }
       })
-      toast.add({
-        title: t.value('detail_plan_updated_title'),
-        description: response?.message || t.value('detail_plan_updated_desc'),
-        color: 'primary'
-      })
+      toast.add(
+        response?.skipped
+          ? {
+              title: t.value('detail_plan_locked_title'),
+              description: t.value('detail_plan_locked_desc'),
+              color: 'warning'
+            }
+          : {
+              title: t.value('detail_plan_updated_title'),
+              description: t.value('detail_plan_updated_desc'),
+              color: 'primary'
+            }
+      )
       await load()
     } catch (error: any) {
       toast.add({

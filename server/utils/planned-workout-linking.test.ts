@@ -56,7 +56,13 @@ describe('planned workout linking', () => {
     async function move(
       to: string,
       plan: object,
-      { rawJson = null as object | null, legs = 0, start = from, timezone = 'Europe/Budapest' }
+      {
+        rawJson = null as object | null,
+        rawJsonBefore = undefined as object | undefined,
+        legs = 0,
+        start = from,
+        timezone = 'Europe/Budapest'
+      }
     ) {
       const tx = {
         $queryRaw: vi.fn(async () => []),
@@ -76,7 +82,14 @@ describe('planned workout linking', () => {
         plannedWorkout: { update: vi.fn() },
         planAdherence: { deleteMany: vi.fn() }
       }
-      const unlinked = await unlinkMovedWorkout(tx as any, 'user-1', 'workout-1', start, timezone)
+      const unlinked = await unlinkMovedWorkout(
+        tx as any,
+        'user-1',
+        'workout-1',
+        start,
+        timezone,
+        rawJsonBefore
+      )
       return { tx, unlinked }
     }
 
@@ -111,6 +124,17 @@ describe('planned workout linking', () => {
         '2026-04-17T05:50:00Z',
         day('2026-04-16', 'RACE_A'),
         { rawJson: { start_date_local: '2026-04-16T19:41:08' } }
+      ],
+      [
+        // 16:00 in Honolulu, first imported as if the venue were in UTC
+        'is a race whose venue time zone the provider corrected',
+        '2026-04-17T02:00:00Z',
+        day('2026-04-16', 'RACE_A'),
+        {
+          start: new Date('2026-04-16T16:00:00Z'),
+          rawJsonBefore: { startTimeOffsetInSeconds: 0 },
+          rawJson: { startTimeOffsetInSeconds: -36000 }
+        }
       ]
     ])('keeps the link when it %s', async (_name, to, plan, options) => {
       const { tx, unlinked } = await move(to, plan, options)
@@ -133,6 +157,44 @@ describe('planned workout linking', () => {
       autoLinkDisabledAt: null
     })
     expect(match?.id).toBe(planType)
+  })
+
+  it.each([
+    ['a ten minute warm-up', { durationSec: 600 }, {}, false],
+    ['the race', { durationSec: 6900 }, {}, true],
+    ['a race far faster than guessed', { durationSec: 3000, distanceMeters: 10000 }, {}, true],
+    ['an abandoned race', { durationSec: 2700, distanceMeters: 4000 }, {}, true],
+    ['a race with a wrong planned time', { durationSec: 2700 }, { distanceMeters: null }, true],
+    [
+      'a short race at its start time',
+      { durationSec: 1200, date: new Date('2026-04-17T06:03:00Z') },
+      { startTime: '08:00' },
+      true
+    ],
+    ['a short jog', { durationSec: 600, distanceMeters: 1500 }, {}, false],
+    ['a warm-up without a planned time', { durationSec: 600 }, { durationSec: null }, true],
+    ['a warm-up for a training run', { durationSec: 600 }, { category: 'WORKOUT' }, true]
+  ])('matches %s with the plan of the day: %#', async (_name, recorded, planned, matches) => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      {
+        id: 'race',
+        type: 'Run',
+        category: 'RACE_A',
+        durationSec: 7200,
+        distanceMeters: 10000,
+        startTime: '08:00',
+        date: new Date('2026-04-17T00:00:00Z'),
+        completed: false,
+        ...planned
+      }
+    ] as any)
+    const match = await findMatchingPlannedWorkoutForWorkout({
+      ...workout,
+      autoLinkDisabledAt: null,
+      ...recorded
+    })
+    expect(match?.id ?? null).toBe(matches ? 'race' : null)
   })
 
   it.each([
@@ -1094,6 +1156,17 @@ describe('planned workout linking', () => {
       const plan = race()
       expect((await importAll(plan, legs())).sort()).toEqual(['1', '2', '3'])
       expect(plan).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
+    })
+
+    it('waits for the real legs after a warm-up in all three sports', async () => {
+      const plan = race({ durationSec: 3 * 3600 })
+      const warmUps = [
+        leg('a', 'Cycling', -100, 10),
+        leg('b', 'Running', -88, 8),
+        leg('c', 'Swimming', -78, 8)
+      ]
+      expect(await importAll(plan, warmUps)).toEqual([])
+      expect(await importAll(plan, [swim(), bike(), run()])).toEqual(['1', '2', '3'])
     })
 
     it('uses the entered format at an event offering two races', async () => {

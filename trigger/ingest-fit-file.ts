@@ -14,6 +14,7 @@ import {
   extractFitExtrasMeta,
   splitFitSessions,
   completeFitSession,
+  fitSessionDuration,
   type FitData
 } from '../server/utils/fit'
 import { findPauses, toActiveTimes, withSessionStarts } from '../server/utils/fit-clock'
@@ -260,6 +261,7 @@ export async function runIngestFitFile(payload: {
         : `fit-import:${userId}:${identity.source}:${identity.externalId}`,
       {
         waitMs: IMPORT_LOCK_WAIT_MS,
+        localFallback: true,
         busyError: () => new Error('Another file of this workout is still being imported.')
       }
     )
@@ -278,7 +280,11 @@ export async function runIngestFitFile(payload: {
     )
     if (isUnidentified && !current.workoutId) {
       const ownExternalId = identity.externalId
-      const recording = { session: parts[0]!.session, records: parts[0]!.fitData.records }
+      const { session, fitData: firstData } = parts[0]!
+      const recording = {
+        session: { ...session, total_timer_time: fitSessionDuration(session, firstData) },
+        records: firstData.records
+      }
       for (let copy = 2; known && !(await isSameRecording(known, recording)); copy++) {
         logger.log('Another recording has the id of this file', { fitFileId, workoutId: known.id })
         identity.externalId = baseExternalId = `${ownExternalId}_recording_${copy}`
@@ -298,6 +304,10 @@ export async function runIngestFitFile(payload: {
           summary: {
             ...(!part.session.reconstructed &&
               normalizeFitSession(part.session, userId, fitFileMeta.filename)),
+            // Without records only the summary tells recordings apart.
+            ...(!part.fitData.records?.length && {
+              durationSec: Math.round(fitSessionDuration(part.session, part.fitData) ?? 0)
+            }),
             date: new Date(part.session.start_time)
           },
           records: part.fitData.records,

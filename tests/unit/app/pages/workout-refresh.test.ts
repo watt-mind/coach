@@ -2,11 +2,20 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import type { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import WorkoutTable from '../../../../app/components/workouts/WorkoutTable.vue'
 import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
 
-const { toast, navigate } = vi.hoisted(() => ({ toast: vi.fn(), navigate: vi.fn() }))
+const { toast, navigate, listeners } = vi.hoisted(() => ({
+  toast: vi.fn(),
+  navigate: vi.fn(),
+  listeners: [] as { refresh: () => unknown; isRelevant: (event: any) => boolean }[]
+}))
+mockNuxtImport('useActivityRealtime', () => (refresh: any, isRelevant: any) => {
+  listeners.push({ refresh, isRelevant })
+})
 mockNuxtImport('useToast', () => () => ({ add: toast }))
 mockNuxtImport('navigateTo', () => navigate)
 mockNuxtImport('useFormat', (original: any) => () => ({
@@ -125,6 +134,58 @@ describe('refreshing an open workout', () => {
     expect(page.intervalAnalysis).toEqual(shown)
   })
 
+  it('follows a change made elsewhere and shows that the recording was deleted', async () => {
+    let answer: () => unknown = () => ride()
+    listeners.length = 0
+    const page = await open(() => answer())
+    const { refresh, isRelevant } = listeners.at(-1)!
+    expect(isRelevant({ entityType: 'workout', entityId: 'w1' })).toBe(true)
+    expect(isRelevant({ entityType: 'bulk' })).toBe(true)
+    expect(isRelevant({ entityType: 'workout', entityId: 'w2' })).toBe(false)
+    expect(isRelevant({ entityType: 'planned_workout' })).toBe(false)
+
+    answer = () => ride({ title: 'New' })
+    await refresh()
+    expect(page.workout.title).toBe('New')
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = () => Promise.reject(Object.assign(new Error('down'), { statusCode: 502 }))
+    await refresh()
+    expect(page.workout.title).toBe('New')
+    expect(toast).not.toHaveBeenCalled()
+
+    answer = () => Promise.reject(Object.assign(new Error('gone'), { statusCode: 404 }))
+    await refresh()
+    expect(page.workout).toBeNull()
+    expect(page.error).toBeTruthy()
+
+    // The page must not end up empty when the next look at it fails otherwise
+    answer = () => Promise.reject(Object.assign(new Error('down'), { statusCode: 502 }))
+    await refresh()
+    expect(page.error).toBeTruthy()
+  })
+
+  it('does not load a workout again that was just deleted here', async () => {
+    listeners.length = 0
+    const page = await open(() => ride())
+    const { refresh } = listeners.at(-1)!
+    let leave!: () => void
+    const push = vi
+      .spyOn(useRouter(), 'push')
+      .mockImplementation(() => new Promise<void>((resolve) => (leave = resolve)))
+    const deletion = page.deleteWorkout()
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith('/activities')
+
+    const request = globalThis.$fetch as any
+    request.mockClear()
+    await refresh()
+    expect(request).not.toHaveBeenCalled()
+    leave()
+    await deletion
+    push.mockRestore()
+  })
+
   it('ignores the answer to an earlier request that arrives last', async () => {
     let answer: () => unknown = () => ride()
     const page = await open(() => answer())
@@ -184,4 +245,74 @@ it('does not ask the server while the tab is hidden or the page is left', async 
   unmount()
   await vi.advanceTimersByTimeAsync(120_000)
   expect(answer).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the delete confirmation open on a rejected activity deletion', async () => {
+  const page = await open(() => ride())
+  page.isDeleteModalOpen = true
+  vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(new Error('offline')))
+  await page.deleteWorkout()
+  expect(page.isDeleteModalOpen).toBe(true)
+  expect(page.deleting).toBe(false)
+})
+
+it.each(['table', 'detail'])('reuses the library creation id on a %s retry', async (view) => {
+  const page =
+    view === 'detail'
+      ? await open(() => ride())
+      : ((
+          await mountSuspended(WorkoutTable, {
+            shallow: true,
+            props: {
+              workouts: [],
+              loading: false,
+              currentPage: 1,
+              totalWorkouts: 0
+            }
+          })
+        ).vm as any)
+  const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  vi.stubGlobal('$fetch', send)
+  await page.saveToLibrary(ride())
+  await page.saveToLibrary(ride())
+  await page.saveToLibrary(ride())
+  const ids = send.mock.calls.map(([, options]) => options.body.creationId)
+  expect(ids).toHaveLength(3)
+  expect(ids[0]).toEqual(expect.any(String))
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[2]).not.toBe(ids[0])
+})
+
+it('keeps toolbar-only controls out of the workout menu keyboard order', async ({
+  onTestFinished
+}) => {
+  const { happyDOM } = window as unknown as Window
+  const width = window.innerWidth
+  happyDOM.setViewport({ width: 1280 })
+  onTestFinished(() => happyDOM.setViewport({ width }))
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (url: string) => (url === '/api/workouts/w1' ? ride() : []))
+  )
+  const wrapper = await mountSuspended(WorkoutPage, {
+    shallow: true,
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="header" /></div>' },
+        UDashboardNavbar: { template: '<div><slot name="right" /></div>' },
+        UDropdownMenu: {
+          props: ['items'],
+          template: '<div><span v-for="item in items.flat()">{{ item.label }}</span></div>'
+        }
+      }
+    }
+  })
+  await flushPromises()
+  expect(wrapper.findAll('span').map((item) => item.text())).toEqual([
+    'detail_save_to_library',
+    'detail_add_to_comparison',
+    'controls_edit',
+    'detail_debug_intervals',
+    'controls_delete'
+  ])
 })

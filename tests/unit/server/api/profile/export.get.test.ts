@@ -1,3 +1,7 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+import { createApp, sendStream, setHeaders, toNodeListener } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const setHeadersMock = vi.fn()
@@ -152,5 +156,27 @@ describe('GET /api/profile/export', () => {
       }
     })
     expect(payload.metadata.exportedAt).toEqual(expect.any(String))
+  })
+
+  it('breaks the connection when a section cannot be read', async () => {
+    const handler = await getHandler()
+    requireAuthMock.mockResolvedValue({ id: 'user-1', email: 'athlete@example.com' })
+    collectProfileMock.mockRejectedValue(new Error('database gone'))
+    setHeadersMock.mockImplementationOnce(setHeaders)
+    sendStreamMock.mockImplementationOnce(sendStream)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const app = createApp({ onError: () => {} }).use((event) => handler(event as any))
+    const server = createServer(toNodeListener(app))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+
+    try {
+      const { port } = server.address() as AddressInfo
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+      await expect(response.text()).rejects.toThrow()
+    } finally {
+      server.closeAllConnections()
+      server.close()
+      log.mockRestore()
+    }
   })
 })

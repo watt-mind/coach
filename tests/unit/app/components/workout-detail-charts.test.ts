@@ -10,6 +10,7 @@ import ExecutionChart from '../../../../app/components/workouts/detail/Execution
 import IntervalsAnalysis from '../../../../app/components/IntervalsAnalysis.vue'
 import PacingAnalysis from '../../../../app/components/PacingAnalysis.vue'
 import PowerCurveChart from '../../../../app/components/PowerCurveChart.vue'
+import WorkoutChart from '../../../../app/components/workouts/WorkoutChart.vue'
 import StreamChartModal from '../../../../app/components/charts/streams/StreamChartModal.vue'
 import WorkoutVerdict from '../../../../app/components/workouts/detail/WorkoutVerdict.vue'
 import ZoneChart from '../../../../app/components/ZoneChart.vue'
@@ -382,5 +383,24 @@ describe('verdict on a workout', () => {
 
     expect(text).toContain('[analysis_empty_title]')
     expect(text).not.toContain('[detail_audit_pending]')
+  })
+})
+
+describe('main set of a planned swim', () => {
+  it('gives the pace per 100 m (CW-1527)', async () => {
+    const work = { type: 'Active', durationSeconds: 300, pace: { value: 1, units: 'ratio' } }
+    const rest = { type: 'Rest', durationSeconds: 60, pace: { value: 0.6, units: 'ratio' } }
+    const wrapper = await mountSuspended(WorkoutChart, {
+      shallow: true,
+      props: {
+        workout: { type: 'Swim', structuredWorkout: { steps: [work, rest, work, rest, work] } },
+        sportSettings: { thresholdPace: 1, loadPreference: 'PACE' }
+      }
+    })
+    const vm = wrapper.vm as any
+    expect(vm.chartPreference).toBe('pace')
+    expect(JSON.stringify(vm.mainSet)).not.toContain('/km')
+    expect(vm.getAvgValue(work)).toBe('1:40')
+    expect(vm.paceUnit).toBe('/100 m')
   })
 })

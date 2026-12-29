@@ -8,6 +8,7 @@ const {
   releaseRecommendationUsage,
   generateStructuredAnalysis,
   createUserNotification,
+  updateUnreadNotification,
   sendExpoPushToUser,
   renewal
 } = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const {
   releaseRecommendationUsage: vi.fn(),
   generateStructuredAnalysis: vi.fn(),
   createUserNotification: vi.fn(),
+  updateUnreadNotification: vi.fn(),
   sendExpoPushToUser: vi.fn(),
   renewal: { noteRunInputs: vi.fn(), renewIfChangedDuringRun: vi.fn() }
 }))
@@ -25,6 +27,7 @@ const {
 vi.mock('../../../server/utils/recommendation-renewal', () => renewal)
 vi.mock('../../../server/utils/notifications', () => ({
   createUserNotification,
+  updateUnreadNotification,
   notificationEventId: (user: string, key: string) => user + key
 }))
 vi.mock('../../../server/utils/expo-push', () => ({ sendExpoPushToUser }))
@@ -39,6 +42,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
+    trainingPlan: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
     activityRecommendation: { update: vi.fn(), findFirst: vi.fn() },
     userNotification: { findFirst: vi.fn() }
@@ -190,33 +194,6 @@ describe('recommendTodayActivityTask', () => {
 
     generateStructuredAnalysis.mockRejectedValue(new Error('Gemini unavailable'))
   })
-
-  it.each([
-    [10, 'no'],
-    [7, 'yes'],
-    [92, 'no'],
-    [69, 'yes']
-  ] as const)(
-    'compares Fitbit quality %i on the alert percentage scale',
-    async (sleepQuality, poorSleep) => {
-      const { wellnessRepository } =
-        await import('../../../server/utils/repositories/wellnessRepository')
-      const metric = { id: 'w', lastSource: 'fitbit', sleepQuality, sleepHours: 8 } as any
-      vi.mocked(wellnessRepository.getByDate)
-        .mockResolvedValueOnce(metric)
-        .mockResolvedValueOnce(metric)
-      const { recommendTodayActivityTask } =
-        await import('../../../trigger/recommend-today-activity')
-      await expect(
-        (recommendTodayActivityTask as any).run({
-          userId: 'user-1',
-          date: new Date('2026-03-10T00:00:00.000Z'),
-          recommendationId: 'rec-1'
-        })
-      ).rejects.toThrow('Gemini unavailable')
-      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${poorSleep}`)
-    }
-  )
 
   it.each([
     [null, 'like Casein or Cottage Cheese'],
@@ -449,11 +426,17 @@ describe('recommendTodayActivityTask', () => {
     })
   })
   describe('a renewal by a sync (CW-1349)', () => {
-    async function run(state: { earlier: boolean; notified: boolean }, isRenewal = true) {
+    async function run(
+      state: { earlier?: boolean; notified: boolean },
+      isRenewal = true,
+      source = 'AUTOMATIC'
+    ) {
       const { prisma } = await import('../../../server/utils/db')
-      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(
-        state.earlier ? ({ id: 'rec-1' } as any) : null
-      )
+      if (state.earlier !== undefined) {
+        vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(
+          state.earlier ? ({ id: 'rec-1' } as any) : null
+        )
+      }
       vi.mocked(prisma.userNotification.findFirst).mockResolvedValue(
         state.notified ? ({ id: 'n-1' } as any) : null
       )
@@ -469,7 +452,7 @@ describe('recommendTodayActivityTask', () => {
       await (recommendTodayActivityTask as any).run({
         userId: 'user-1',
         date: new Date('2026-03-10T00:00:00.000Z'),
-        source: 'AUTOMATIC',
+        source,
         isRenewal
       })
       expect(activityRecommendationCreate).toHaveBeenCalledOnce()
@@ -519,7 +502,7 @@ describe('recommendTodayActivityTask', () => {
         await run({ earlier: false, notified: false })
         expect(createUserNotification.mock.calls[0]![1]).toMatchObject({
           title: 'Deine Empfehlung für heute ist da',
-          message: 'Ruhetag'
+          message: '10. März: Ruhetag'
         })
         expect(sendExpoPushToUser.mock.calls[0]![1]).toMatchObject({
           title: 'Deine Empfehlung für heute ist da',
@@ -527,6 +510,33 @@ describe('recommendTodayActivityTask', () => {
         })
       }
     )
+    it.each([true, false])(
+      'corrects the unread notice of the day, unless newer advice exists: %s',
+      async (isLatest) => {
+        const { prisma } = await import('../../../server/utils/db')
+        vi.mocked(prisma.activityRecommendation.findFirst).mockImplementation((async ({
+          orderBy
+        }: any) => ({ id: orderBy && isLatest ? 'rec-2' : 'rec-1' })) as any)
+        await run({ notified: true })
+        if (!isLatest) return expect(updateUnreadNotification).not.toHaveBeenCalled()
+        expect(updateUnreadNotification).toHaveBeenCalledExactlyOnceWith(
+          'user-1',
+          'recommendation-ready:2026-03-10',
+          expect.objectContaining({ message: 'March 10: Rest day' })
+        )
+        expect(createUserNotification).not.toHaveBeenCalled()
+        expect(sendExpoPushToUser).not.toHaveBeenCalled()
+      }
+    )
+
+    it('corrects it also for advice that the athlete asked for, without a new notice', async () => {
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue({ id: 'rec-2' } as any)
+      await run({ notified: false }, false, 'MANUAL')
+      expect(updateUnreadNotification).toHaveBeenCalledOnce()
+      expect(createUserNotification).not.toHaveBeenCalled()
+    })
+
     it('does not tell the athlete again on the same day', async () => {
       await run({ earlier: true, notified: true })
       expect(createUserNotification).not.toHaveBeenCalled()

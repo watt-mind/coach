@@ -10,6 +10,5 @@
   "decision_modify": "Training aanpassen",
   "decision_reduce": "Intensiteit verlagen",
   "decision_rest": "Rustdag",
-  "decision_optional": "Optionele training",
-  "threshold_pace": "Drempeltempo"
+  "decision_optional": "Optionele training"
 }

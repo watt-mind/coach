@@ -10,8 +10,10 @@ import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-resu
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
+import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-fueling'
 import { runSerializable } from '../../../utils/serializable-transaction'
 import { lockUser } from '../../../utils/user-lock'
+import { assertExpectedLink } from '../../../utils/expected-link'
 
 defineRouteMeta({
   openAPI: {
@@ -30,6 +32,11 @@ defineRouteMeta({
               expectUnlinked: {
                 type: 'boolean',
                 description: 'Refuse to replace a link to another planned workout.'
+              },
+              expectedPlannedWorkoutId: {
+                type: 'string',
+                description:
+                  'The planned workout the client saw as linked. Refuse if the link has changed since.'
               }
             }
           }
@@ -75,7 +82,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const { plannedWorkoutId, expectUnlinked } = body
+  const { plannedWorkoutId, expectUnlinked, expectedPlannedWorkoutId } = body
 
   if (!plannedWorkoutId) {
     throw createError({
@@ -111,7 +118,7 @@ export default defineEventHandler(async (event) => {
   if (!workout.isDuplicate) assertSameDayAsPlan(workout, plannedWorkout, timezone)
 
   try {
-    const { linkedWorkout, hadOtherPlan } = await runSerializable(async (tx) => {
+    const { linkedWorkout, reopenedPlanId } = await runSerializable(async (tx) => {
       await lockUser(tx, userId)
       // Serializable isolation prevents concurrent relinks from committing a
       // reconciliation based on an obsolete link or remaining-link count.
@@ -124,31 +131,30 @@ export default defineEventHandler(async (event) => {
       }
       const currentWorkout = await findVisibleWorkout(tx, selected)
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
-      if (
-        expectUnlinked &&
-        currentWorkout.plannedWorkoutId &&
-        currentWorkout.plannedWorkoutId !== plannedWorkoutId
-      ) {
-        throw createError({
-          statusCode: 409,
-          message: 'This workout was linked to another planned workout in the meantime.'
-        })
-      }
+      assertExpectedLink(currentWorkout.plannedWorkoutId, plannedWorkoutId, {
+        expectUnlinked,
+        expectedPlannedWorkoutId
+      })
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
       // An analysis from before the first link says nothing about another plan
       return {
         linkedWorkout: currentWorkout,
-        hadOtherPlan: Boolean(
-          currentWorkout.plannedWorkoutId && currentWorkout.plannedWorkoutId !== plannedWorkoutId
-        )
+        reopenedPlanId:
+          currentWorkout.plannedWorkoutId !== plannedWorkoutId
+            ? currentWorkout.plannedWorkoutId
+            : null
       }
     })
-    if (hadOtherPlan) await markAnalysesOutdatedByPlan([linkedWorkout.id])
+    if (reopenedPlanId) await markAnalysesOutdatedByPlan([linkedWorkout.id])
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
       if (await isNutritionTrackingEnabled(userId)) {
         await metabolicService.refreshFuelingPlanForWorkout(userId, linkedWorkout.date)
+        // The plan it left can lie on another local day, as after a change of time zone
+        if (reopenedPlanId) {
+          await refreshReopenedPlanDay(userId, reopenedPlanId, linkedWorkout.date, 'WorkoutLink')
+        }
       }
     } catch (err) {
       console.error('[WorkoutLink] Failed to trigger regeneration:', err)

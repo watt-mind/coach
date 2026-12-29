@@ -79,6 +79,7 @@ export default defineEventHandler(async (event) => {
       where: {
         userId: { in: athleteIds },
         date: { gte: plannedStartDate, lte: plannedEndDate },
+        completionStatus: { not: 'SKIPPED' },
         ...PLANNED_SESSION_WHERE
       },
       select: {
@@ -87,26 +88,29 @@ export default defineEventHandler(async (event) => {
         date: true,
         type: true,
         title: true,
-        completed: true
+        completed: true,
+        completionStatus: true
       }
     })
   ])
 
+  const workoutsByAthlete = Map.groupBy(allWorkouts, (w) => w.userId)
+  const plansByAthlete = Map.groupBy(allPlanned, (p) => p.userId)
+  const dayKeys = days.map((day) => format(day, 'yyyy-MM-dd'))
   const athletesWithCompliance = athleteRelationships.map((rel) => {
     const athlete = rel.athlete
     const athleteTimezone = athlete.timezone || 'UTC'
     const todayKey = formatDateUTC(getUserLocalDate(athleteTimezone, now))
 
-    const complianceDays = days.map((day) => {
-      const dayKey = format(day, 'yyyy-MM-dd')
-      const dayWorkouts = allWorkouts.filter(
-        (w) =>
-          w.userId === athlete.id &&
-          getTimestampDateKey(new Date(w.date), athleteTimezone) === dayKey
-      )
-      const dayPlanned = allPlanned.filter(
-        (p) => p.userId === athlete.id && formatDateUTC(new Date(p.date)) === dayKey
-      )
+    const workoutsByDay = Map.groupBy(workoutsByAthlete.get(athlete.id) ?? [], (w) =>
+      getTimestampDateKey(w.date, athleteTimezone)
+    )
+    const plannedByDay = Map.groupBy(plansByAthlete.get(athlete.id) ?? [], (p) =>
+      formatDateUTC(p.date)
+    )
+    const complianceDays = dayKeys.map((dayKey) => {
+      const dayWorkouts = workoutsByDay.get(dayKey) ?? []
+      const dayPlanned = plannedByDay.get(dayKey) ?? []
 
       let status = 'empty'
       if (dayPlanned.length > 0) {
@@ -116,6 +120,8 @@ export default defineEventHandler(async (event) => {
           status = 'completed'
         } else if (someCompleted || dayWorkouts.length > 0) {
           status = 'partially_completed'
+        } else if (dayPlanned.every((p) => p.completionStatus === 'SKIPPED')) {
+          status = 'skipped'
         } else {
           status = dayKey < todayKey ? 'missed' : 'planned'
         }
@@ -145,7 +151,13 @@ export default defineEventHandler(async (event) => {
   const recentWorkouts = await workoutRepository.getForUsers(athleteIds, {
     limit: 20,
     orderBy: { date: 'desc' },
-    include: {
+    select: {
+      id: true,
+      userId: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
       user: { select: { name: true, image: true } }
     }
   })

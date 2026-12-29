@@ -47,7 +47,16 @@ const proposal = {
   status: 'OPEN',
   createdAt: new Date('2099-12-23T07:00Z'),
   changes: [
-    { workoutId: 'p', date, action: 'SHORTEN', fromSec: 3600, toSec: 2100, fromTss: 60, toTss: 35 }
+    {
+      workoutId: 'p',
+      type: 'Ride',
+      date,
+      action: 'SHORTEN',
+      fromSec: 3600,
+      toSec: 2100,
+      fromTss: 60,
+      toTss: 35
+    }
   ]
 }
 beforeEach(() => {
@@ -84,6 +93,7 @@ it('restores a previously empty load on undo', async () => {
   db.planProposal.findFirst.mockResolvedValue(pending)
   db.plannedWorkout.findMany.mockResolvedValue([empty])
   db.plannedWorkout.findFirst.mockResolvedValue(empty)
+  db.plannedWorkout.update.mockResolvedValue(empty)
   await answerPlanProposal('u', 'UTC', 'proposal', 'accept')
   const { before, answeredAt } = db.planProposal.update.mock.calls.at(-1)![0].data
   expect(before[0]).toMatchObject({ durationSec: 3600, tss: null })
@@ -119,4 +129,18 @@ it('returns a stale conflict when a concurrent change prevents undo', async () =
     message: expect.stringContaining('plan has changed')
   })
   expect(db.plannedWorkout.updateMany).toHaveBeenCalledOnce()
+})
+
+it.each([
+  ['a recording that was just matched', { completedWorkouts: [{ id: 'w' }] }],
+  ['a completion', { completed: true }],
+  ['a skip', { completionStatus: 'SKIPPED' }]
+])('does not shorten a session after %s', async (_name, change) => {
+  db.plannedWorkout.findFirst
+    .mockResolvedValueOnce(original)
+    .mockResolvedValue({ ...original, ...change })
+  await expect(answerPlanProposal('u', 'UTC', 'proposal', 'accept')).rejects.toMatchObject({
+    statusCode: 409
+  })
+  expect(db.plannedWorkout.update).not.toHaveBeenCalled()
 })

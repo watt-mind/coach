@@ -1,7 +1,8 @@
 <template>
   <!-- Configure Custom Report Modal (Legacy/Advanced) -->
-  <UModal
+  <UiSaveModal
     v-model:open="showConfigModal"
+    :saving="startingCustomReport"
     :title="t('config_title', 'Configure Custom Report')"
     :description="
       t(
@@ -10,6 +11,7 @@
       )
     "
     :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
+    @after:leave="reportTrigger?.focus()"
   >
     <template #body>
       <ReportConfigModal
@@ -18,7 +20,7 @@
         @close="showConfigModal = false"
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Select Report Template Modal (New) -->
   <UModal
@@ -104,11 +106,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              @click="
-                () => {
-                  showSelectModal = true
-                }
-              "
+              @click="openReportSelector"
             >
               <span class="hidden sm:inline">{{ t('list_new_report', 'New Report') }}</span>
               <span class="sm:hidden">{{ t('list_new_report_short', 'New') }}</span>
@@ -198,11 +196,7 @@
             <UButton
               :loading="reportStore.generating"
               icon="i-ph-plus-bold"
-              @click="
-                () => {
-                  showSelectModal = true
-                }
-              "
+              @click="openReportSelector"
             >
               {{ t('list_empty_cta', 'Create First Report') }}
             </UButton>
@@ -342,6 +336,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { createRepeatable } from '~/utils/repeatable-create'
 
   const { enumLabel } = useEnumLabel()
 
@@ -350,6 +345,13 @@
   // State
   const showConfigModal = ref(false)
   const showSelectModal = ref(false)
+  let reportTrigger: HTMLElement | null = null
+
+  function openReportSelector(event: MouseEvent) {
+    reportTrigger = event.currentTarget as HTMLElement
+    showSelectModal.value = true
+  }
+
   const templates = ref<any[]>([])
   const loadingTemplates = ref(false)
   const toast = useToast()
@@ -448,12 +450,13 @@
     }
   }
 
+  const sendReport = createRepeatable()
+
   const generateReport = async (reportType: string, templateId?: string) => {
     showSelectModal.value = false
     try {
-      const reportId = await reportStore.generateReport(
-        reportType,
-        templateId ? { templateId } : undefined
+      const reportId = await sendReport(`${reportType}:${templateId ?? ''}`, (requestId) =>
+        reportStore.generateReport(reportType, templateId ? { templateId } : undefined, requestId)
       )
       navigateTo(`/report/${reportId}`)
     } catch (error) {
@@ -472,7 +475,9 @@
     if (startingCustomReport.value) return
     startingCustomReport.value = true
     try {
-      const reportId = await reportStore.generateReport('CUSTOM', config)
+      const reportId = await sendReport(JSON.stringify(config), (requestId) =>
+        reportStore.generateReport('CUSTOM', config, requestId)
+      )
       showConfigModal.value = false
       navigateTo(`/report/${reportId}`)
     } catch (error) {

@@ -18,7 +18,7 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
 
-  const { blockId, anchorWorkoutIds } = await readBody(event)
+  const { blockId, anchorWorkoutIds, leftOutWorkoutIds } = await readBody(event)
   const userId = authUser.id
 
   if (!blockId) {
@@ -62,6 +62,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
+  await plannedWorkoutRepository.assertOwned(userId, leftOutWorkoutIds)
 
   const activeJob = await findActiveBlockJob(userId, blockId)
   if (activeJob) return { success: true, jobId: activeJob.id }
@@ -98,6 +99,7 @@ export default defineEventHandler(async (event) => {
       userId,
       blockId: blockId,
       ...(anchorWorkoutIds?.length ? { anchorWorkoutIds } : {}),
+      ...(leftOutWorkoutIds?.length ? { leftOutWorkoutIds } : {}),
       ...(allowance === 'covered' ? { countsTowardQuota: false } : {}),
       ...(allowance === 'shared' ? { sharesUnitSince: block.createdAt.toISOString() } : {}),
       ...(isActivationStart ? { triggerStructureForWeekNumber: 1 } : {}),

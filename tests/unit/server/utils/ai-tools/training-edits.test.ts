@@ -48,8 +48,7 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
   }
 }))
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
-  updatePlannedWorkoutForUser: update,
-  takeOverPlannedWorkout: vi.fn(async () => undefined)
+  updatePlannedWorkoutForUser: update
 }))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({
   checkQuota: vi.fn(),

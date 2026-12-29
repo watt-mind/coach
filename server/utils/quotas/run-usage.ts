@@ -80,12 +80,12 @@ export function releaseRecommendationUsage(recommendationId: string, options?: R
 }
 
 /** `rethrow` is for a caller that tries again after a database error. */
-type ReleaseOptions = { rethrow?: boolean }
+type ReleaseOptions = { rethrow?: boolean; usageId?: string }
 
 async function releaseResultUsage(entityType: string, entityId: string, options?: ReleaseOptions) {
   try {
     const usages = await prisma.llmUsage.findMany({
-      where: { entityType, entityId, success: true, counted: true },
+      where: { id: options?.usageId, entityType, entityId, success: true, counted: true },
       select: { id: true, userId: true, operation: true }
     })
     for (const { id, userId, operation } of usages) {

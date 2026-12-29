@@ -1,5 +1,6 @@
 <script setup lang="ts">
   /** What to eat next, how much and when. Reads the answer of `/api/nutrition/active-feed`. */
+  import { ABSORPTION_ADVICE } from '~/utils/absorption-advice'
   import { useTranslate } from '@tolgee/vue'
   import { useDocumentVisibility, useNow } from '@vueuse/core'
   import { mealIngredientQuantity, mealShare } from '#shared/meal-share'
@@ -35,7 +36,16 @@
   /** The goal of today says nothing about a window that is planned with the day before or after. */
   const isGoalReached = computed(() => dailyCarbs.value?.reached && !nextWindow.value?.planDate)
   const required = computed(() => Math.max(0, nextWindow.value?.requiredCarbs || 0))
-  const covered = computed(() => Math.max(0, (nextWindow.value?.targetCarbs || 0) - required.value))
+  /** What was logged, saved as a meal or carried over to this window. */
+  const covered = computed(() => {
+    const { targetCarbs = 0, unmetCarbs, carryoverCredit = 0 } = nextWindow.value ?? {}
+    if (unmetCarbs == null) return Math.max(0, targetCarbs - required.value)
+    return Math.max(0, Math.round(targetCarbs - unmetCarbs + carryoverCredit))
+  })
+  /** The daily goal leaves less than the window still asks for. */
+  const isCapped = computed(
+    () => (nextWindow.value?.targetCarbs || 0) - covered.value - required.value > 1
+  )
 
   const state = computed(() => {
     if (!nextWindow.value) return 'done'
@@ -113,14 +123,6 @@
     const range = t.value('time_range', { start: clock(startTime), end: clock(endTime) })
     return `${range} · ${windowName(nextWindow.value)}`
   })
-
-  const ABSORPTION_ADVICE: Record<string, string> = {
-    RAPID: 'next_kind_quick',
-    FAST: 'next_kind_quick',
-    BALANCED: 'next_kind_balanced',
-    DENSE: 'next_kind_full',
-    HYPER_LOAD: 'next_kind_full'
-  }
 
   /** The suggested amount is a first portion of the window's target, never a second target. */
   const suggestion = computed(() => {
@@ -200,6 +202,9 @@
 
     <p v-if="state === 'target' && covered > 0" class="mt-1 text-sm tabular-nums text-muted">
       {{ t('next_partly_covered', { target: nextWindow.targetCarbs, covered }) }}
+    </p>
+    <p v-if="state === 'target' && isCapped" class="mt-1 text-sm tabular-nums text-muted">
+      {{ t('next_daily_budget', { grams: required }) }}
     </p>
 
     <p v-if="suggestion" class="mt-3 max-w-prose text-base text-toned">{{ suggestion }}</p>

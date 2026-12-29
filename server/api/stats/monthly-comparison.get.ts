@@ -80,7 +80,8 @@ export default defineEventHandler(async (event) => {
         },
         ...sportTypeFilter(sport),
         // Races count: once ridden they are in the completed totals too.
-        ...PLANNED_LOAD_WHERE
+        ...PLANNED_LOAD_WHERE,
+        completionStatus: { not: 'SKIPPED' }
       },
       select: {
         date: true,

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   destinationAllowsExport,
   getSupportLevel,
+  isMovedToOtherSport,
   validateCanonicalForDestination
 } from '../../../shared/workout-support-matrix'
 
@@ -50,4 +51,13 @@ describe('cues next to a target', () => {
   it('do not hide an unsupported target', () => {
     expect(ride({ pace: { value: 3, units: 'm/s' }, cadence: 90 }, 'zwo')).not.toEqual([])
   })
+})
+
+it('drops sport-specific estimates when changing between distinct plan sports', () => {
+  expect(isMovedToOtherSport('Rowing', 'NordicSki')).toBe(true)
+  expect(isMovedToOtherSport('Run', 'Hike')).toBe(true)
+  expect(isMovedToOtherSport('Walk', 'Run')).toBe(true)
+  expect(isMovedToOtherSport('Wheelchair', 'Handcycle')).toBe(true)
+  expect(isMovedToOtherSport('Run', 'TrailRun')).toBe(false)
+  expect(isMovedToOtherSport('Gym', 'WeightTraining')).toBe(false)
 })

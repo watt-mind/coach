@@ -18,13 +18,13 @@ describe('workout summary text of the emails', () => {
 
   it('writes the numbers as the language does', () => {
     expect(workoutSummaryText('de')('drift_ef', { pct: 4.3 })).toBe('EF-Abfall 4,3 %')
-    expect(workoutSummaryText(null)('drift_ef', { pct: 4.3 })).toBe('EF decay 4.3%')
+    expect(workoutSummaryText(null)('drift_ef', { pct: 4.3 })).toBe('efficiency loss 4.3%')
   })
 
   it('writes no minus in front of a zero', () => {
     const say = workoutSummaryText('en')
     expect(say.signed(-0)).toBe('+0')
-    expect(say('drift_ef', { pct: -0 })).toBe('EF decay 0%')
+    expect(say('drift_ef', { pct: -0 })).toBe('efficiency loss 0%')
   })
 
   it('writes the stream insights in the language of the athlete', () => {
@@ -46,10 +46,12 @@ describe('workout summary text of the emails', () => {
     })
 
     const text = [...result.bullets, result.whatItMeans, result.nextWorkoutSuggestion].join(' ')
-    expect(text).toContain('Datenqualität')
+    expect(text).toContain('Herz-Drift')
     expect(text).toContain('Entkopplung 4,3 %')
     // The duration mismatch is still found when its sentence is not English
     expect(result.whatItMeans).toContain('Lücken')
-    expect(text).not.toMatch(/Data quality|Stream note|Cardio drift|What this means|Next workout/)
+    expect(text).not.toMatch(
+      /Heart rate drift|Pacing: power|Intensity|What this means|For your next/
+    )
   })
 })

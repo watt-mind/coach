@@ -120,7 +120,7 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
   it('clears the replaced plan from today when the new one starts in the past', async () => {
     vi.setSystemTime(new Date('2026-03-09T23:30:00Z'))
 
-    await activate('2026-03-02')
+    await activate('2026-03-04')
 
     expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'old-plan', new Date('2026-03-10'))
   })

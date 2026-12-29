@@ -35,7 +35,7 @@ vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
   pbDetectionService: { detectFromSavedStreams: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/services/thresholdDetectionService', () => ({
-  thresholdDetectionService: { detectFromLateStreams: lateStreams }
+  thresholdDetectionService: { detectFromLateStreams: lateStreams, recheckAfterCorrection: vi.fn() }
 }))
 
 /** Flattened SQL text of the Nth prisma.$queryRaw call. */

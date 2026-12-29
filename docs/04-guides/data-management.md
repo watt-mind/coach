@@ -11,6 +11,9 @@ The system centers around the **User Universe**, a complete snapshot of a user's
 - **Activity History:** Completed workouts, raw `.fit` files, and high-frequency streams (Watts, HR, GPS).
 - **Health & Wellness:** HRV, sleep logs, daily metrics, and check-ins.
 - **AI Context:** Full chat history, AI-generated reports, and recommendations.
+- **Dashboards & Account:** Custom dashboards and fields, connections, sign-in methods, memberships and logs, without credentials.
+
+`metadata.notIncluded` in the file lists what is left out: file contents of chat attachments, secrets and share links, and what belongs to other people. A new table with athlete data has to be added to `collector.ts` and, to be restored, to `importer.ts`.
 
 ---
 
@@ -41,7 +44,7 @@ _The package will be saved and automatically compressed to the specified path._
 Inject the downloaded package into your local Postgres database. The tool automatically detects and decompresses `.gz` files.
 
 ```bash
-# Use the --clear flag to wipe the existing local user with that email
+# Use the --clear flag to replace the data of the existing local user with that email
 npx tsx cli/index.ts users data import ./backups/prod_state.json.gz --clear
 ```
 
@@ -57,9 +60,11 @@ npx tsx cli/index.ts users data import ./backups/prod_state.json.gz --email dev-
 
 The import process automatically **sanitizes** sensitive production data:
 
+- **Existing account:** `--clear` replaces the athlete's data and keeps the account with its id, sign-in methods, connections, subscription, teams and coaches. Rooms shared with others, usage rows of others and tables the archive does not hold stay as they are.
 - **Billing:** `stripeCustomerId` and `stripeSubscriptionId` are cleared to prevent accidental local billing.
-- **Integrations:** `accessToken` and `refreshToken` for Strava, Oura, etc., are redacted. You will need to re-authenticate integrations locally if you wish to sync new data.
-- **Identity:** Original UUIDs are preserved by default, ensuring all internal relations remain intact.
+- **Integrations:** Connections, sign-in methods, logs and support tickets are in the export for reading only and are not restored. Connect the services locally if you wish to sync new data.
+- **Identity:** Original UUIDs are preserved, except for the user ID when an account with that email exists already.
+- **Missing links:** A link to a row that is neither in the archive nor in the database, such as another athlete's plan template, is removed, and the command says so.
 
 ---
 

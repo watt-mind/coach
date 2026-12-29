@@ -66,6 +66,38 @@
       </template>
     </UModal>
 
+    <!-- Week Off Modal -->
+    <UModal
+      v-model:open="showWeekOffModal"
+      :title="t('dashboard_week_off_title')"
+      :description="t('dashboard_week_off_description')"
+    >
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            @click="
+              () => {
+                showWeekOffModal = false
+              }
+            "
+            >{{ t('dashboard_cancel') }}</UButton
+          >
+          <UButton
+            color="error"
+            :loading="savingWeekOff"
+            @click="
+              () => {
+                void confirmWeekOff()
+              }
+            "
+            >{{ t('dashboard_week_off_confirm') }}</UButton
+          >
+        </div>
+      </template>
+    </UModal>
+
     <!-- Save Template Modal -->
     <UModal
       v-model:open="showSaveTemplateModal"
@@ -352,6 +384,8 @@
     <div v-if="selectedWeek" class="rounded-xl border border-default bg-default">
       <WeeklyZoneSummary
         class="border-t-0"
+        :user-ftp="userFtp"
+        :can-generate="visibleWorkouts.some(canGenerateStructure)"
         :workouts="visibleWorkouts.filter((w: any) => w.completionStatus !== 'SKIPPED')"
         :loading="generatingAllStructures"
         @generate="generateAllStructureForWeek"
@@ -418,6 +452,8 @@
   const showSaveTemplateModal = ref(false)
   const showTimelineEditor = ref(false)
   const showAbandonModal = ref(false)
+  const showWeekOffModal = ref(false)
+  const savingWeekOff = ref(false)
   const showAIPlanModal = ref(false)
   const showOverview = ref(false)
   const templateName = ref('')
@@ -492,6 +528,22 @@
     }))
   )
 
+  // One at a time: saving the hours also rescales the TSS, which must not undo a TSS typed later.
+  let weekSaves: Promise<unknown> = Promise.resolve()
+
+  function patchWeek(weekId: string, body: object) {
+    const save = weekSaves.then(() =>
+      $fetch<any, string & {}>(`/api/plans/weeks/${weekId}`, {
+        method: 'PATCH',
+        body,
+        // One that is never answered must not hold up the next
+        timeout: 60_000
+      })
+    )
+    weekSaves = save.catch(() => {})
+    return save
+  }
+
   async function updateWeekFocus(value: string) {
     if (!selectedWeek.value) return
 
@@ -500,16 +552,12 @@
     if (!focus) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
+      await patchWeek(selectedWeek.value.id, {
+        focusKey: focus.value,
 
-        body: {
-          focusKey: focus.value,
+        focusLabel: focus.label,
 
-          focusLabel: focus.label,
-
-          isRecovery: focus.value === 'RECOVERY'
-        }
+        isRecovery: focus.value === 'RECOVERY'
       })
 
       emit('refresh')
@@ -530,12 +578,41 @@
     const hours = parseTarget(value)
     if (!selectedWeek.value || hours === null) return
 
-    try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
+    const minutes = Math.round(hours * 60)
+    if (minutes === 0 && hasOpenGeneratedWorkouts(selectedWeek.value)) {
+      // Closed, so that the field shows the stored hours again after a cancellation.
+      showWeekTargets.value = false
+      showWeekOffModal.value = true
+      return
+    }
+    await saveWeekVolume(minutes)
+  }
 
-        body: { volumeTargetMinutes: Math.round(hours * 60) }
-      })
+  /** Whether a week off would remove workouts, see `saveWeekOff` on the server. */
+  function hasOpenGeneratedWorkouts(week: any) {
+    const today = getUserLocalDate().getTime()
+    return (week.workouts || []).some(
+      (w: any) =>
+        w.managedBy !== 'USER' &&
+        !w.completed &&
+        !['COMPLETED', 'SKIPPED'].includes(w.completionStatus) &&
+        !w.completedWorkouts?.length &&
+        new Date(w.date).getTime() >= today
+    )
+  }
+
+  async function confirmWeekOff() {
+    savingWeekOff.value = true
+    await saveWeekVolume(0)
+    savingWeekOff.value = false
+    showWeekOffModal.value = false
+  }
+
+  async function saveWeekVolume(minutes: number) {
+    if (!selectedWeek.value) return
+
+    try {
+      await patchWeek(selectedWeek.value.id, { volumeTargetMinutes: minutes })
 
       emit('refresh')
 
@@ -550,11 +627,7 @@
     if (!selectedWeek.value || tss === null) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { tssTarget: tss }
-      })
+      await patchWeek(selectedWeek.value.id, { tssTarget: tss })
 
       emit('refresh')
 
@@ -570,11 +643,7 @@
     try {
       const newState = !selectedWeek.value.isRecovery
 
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { isRecovery: newState }
-      })
+      await patchWeek(selectedWeek.value.id, { isRecovery: newState })
 
       emit('refresh')
 
@@ -611,9 +680,7 @@
 
           endDate: week.endDate,
 
-          independentOnly: true,
-
-          limit: 50
+          independentOnly: true
         }
       })
 
@@ -798,42 +865,59 @@
     { statuses: GENERATION_FAILURE_STATUSES }
   )
 
-  onTaskFailed('generate-training-block', async () => {
-    emit('refresh')
-    generatingWorkouts.value = false
-    generatingBlockId.value = null
-    toast.add({
-      title: t.value('dashboard_block_failed'),
-      description: t.value('dashboard_block_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-training-block',
+    async (run) => {
+      emit('refresh')
+      generatingWorkouts.value = false
+      generatingBlockId.value = null
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_block_failed'),
+        description: t.value('dashboard_block_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('adapt-training-plan', async (run) => {
-    emit('refresh')
-    adapting.value = null
-    toast.add({
-      title: t.value('dashboard_adapt_failed'),
-      description: run.error?.message || t.value('dashboard_adapt_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'adapt-training-plan',
+    async (run) => {
+      emit('refresh')
+      adapting.value = null
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_adapt_failed'),
+        description: run.error?.message || t.value('dashboard_adapt_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('generate-weekly-plan', async (run) => {
-    emit('refresh')
-    generatingWorkouts.value = false
-    toast.add({
-      title: t.value('dashboard_plan_failed'),
-      description: run.error?.message || t.value('dashboard_plan_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-weekly-plan',
+    async (run) => {
+      emit('refresh')
+      void fetchIndependentWorkouts()
+      generatingWorkouts.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_plan_failed'),
+        description: run.error?.message || t.value('dashboard_plan_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   onTaskCompleted('adapt-training-plan', async (run) => {
     emit('refresh')
+    void fetchIndependentWorkouts()
 
     adapting.value = null
 
@@ -850,10 +934,12 @@
 
   onTaskCompleted('generate-weekly-plan', async (run) => {
     emit('refresh')
+    void fetchIndependentWorkouts()
 
     generatingWorkouts.value = false
 
-    if (run.resultUnknown) return
+    // The run of a later request reports the week that the athlete sees.
+    if (run.resultUnknown || run.output?.reason === 'SUPERSEDED') return
 
     if (run.output?.skipped) {
       showNothingGenerated()
@@ -1027,6 +1113,7 @@
         : [
             {
               label: t.value('dashboard_plan_with_ai'),
+              disabled: generatingWorkouts.value,
               icon: 'i-ph-sparkle-bold',
               onSelect: () => {
                 showAIPlanModal.value = true
@@ -1297,13 +1384,15 @@
     }
   }
 
-  /** The sessions whose row offers to generate steps, without the skipped ones. */
+  /** The sessions that still need steps, without the skipped and the completed ones. */
   function canGenerateStructure(w: any) {
     return (
       !w.structuredWorkout &&
       w.type !== 'Rest' &&
       w.type !== 'Active Recovery' &&
-      w.completionStatus !== 'SKIPPED'
+      w.completionStatus !== 'SKIPPED' &&
+      !w.completed &&
+      w.completionStatus !== 'COMPLETED'
     )
   }
 
@@ -1505,13 +1594,13 @@
   async function generatePlanWithAI(instructions?: string, anchorWorkoutIds?: string[]) {
     if (!selectedBlockId.value || !selectedWeekId.value) return
 
-    showAIPlanModal.value = false
     generatingWorkouts.value = true
 
     try {
       console.log('[Dashboard] Starting generate-ai-week', { weekId: selectedWeekId.value })
       await $fetch<any, string & {}>('/api/plans/generate-ai-week', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           blockId: selectedBlockId.value,
           weekId: selectedWeekId.value,
@@ -1519,6 +1608,7 @@
           anchorWorkoutIds
         }
       })
+      showAIPlanModal.value = false
       refreshRuns()
 
       toast.add({
@@ -1538,6 +1628,7 @@
           t.value('dashboard_week_planning_upgrade')
         )
       ) {
+        showAIPlanModal.value = false
         generatingWorkouts.value = false
         return
       }

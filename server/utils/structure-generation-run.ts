@@ -120,6 +120,18 @@ export async function beginStructureGenerationRun(
     })
     if (!workout) throw new Error('Planned workout not found')
 
+    // A retry of the same ad-hoc workout can arrive before the queue returns its job id.
+    if (options.source === 'ad-hoc' && !options.restartOf) {
+      const pending = await tx.workoutStructureGenerationRun.findFirst({
+        where: { plannedWorkoutId: options.plannedWorkoutId, source: 'ad-hoc', status: 'PENDING' },
+        select: { id: true, generationRevision: true, idempotencyKey: true }
+      })
+      if (pending) {
+        const { id, ...generation } = pending
+        return { runId: id, ...generation }
+      }
+    }
+
     if (options.restartOf) {
       // A run that begins at the same time has to commit before the check or wait for this one.
       await tx.$queryRaw`
@@ -294,6 +306,44 @@ export async function findActiveStructureGenerationRun(plannedWorkoutId: string)
   if (!run) return null
   const age = Date.now() - (run.startedAt ?? run.createdAt).getTime()
   return age > STRUCTURE_GENERATION_RUN_STALE_AFTER_MS ? null : run
+}
+
+/** What `isBeingAdjusted` reads of a planned workout. */
+export const RUNNING_ADJUSTMENTS = {
+  where: { mode: 'adjust', status: { in: ACTIVE_STATUSES } },
+  select: { startedAt: true, createdAt: true }
+} satisfies Prisma.PlannedWorkout$structureGenerationRunsArgs
+
+/**
+ * Whether the athlete's adjustment of a session still runs. The session becomes theirs only once the
+ * new steps are saved, so until then the planners have to leave it alone because of the run. One
+ * that failed, was cancelled or timed out holds nothing.
+ */
+export function isBeingAdjusted(workout: {
+  structureGenerationRuns?: Array<{ startedAt: Date | null; createdAt: Date }>
+}) {
+  const staleBefore = Date.now() - STRUCTURE_GENERATION_RUN_STALE_AFTER_MS
+  return Boolean(
+    workout.structureGenerationRuns?.some(
+      (run) => (run.startedAt ?? run.createdAt).getTime() >= staleBefore
+    )
+  )
+}
+
+/** The sessions that `isBeingAdjusted` holds for, as a filter. */
+export function beingAdjustedWhere() {
+  const staleBefore = new Date(Date.now() - STRUCTURE_GENERATION_RUN_STALE_AFTER_MS)
+  return {
+    structureGenerationRuns: {
+      some: {
+        ...RUNNING_ADJUSTMENTS.where,
+        OR: [
+          { startedAt: { gte: staleBefore } },
+          { startedAt: null, createdAt: { gte: staleBefore } }
+        ]
+      }
+    }
+  } satisfies Prisma.PlannedWorkoutWhereInput
 }
 
 export async function supersedeActiveStructureGenerationRuns(

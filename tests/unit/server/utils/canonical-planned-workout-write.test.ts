@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import {
   buildCanonicalPlannedWorkoutWriteData,
+  buildIntervalsImportPersistenceFields,
   buildTemplateStructureWriteData,
   persistIntervalsPlannedWorkoutImport,
   writeCanonicalPlannedWorkoutStructure
@@ -22,6 +23,7 @@ vi.stubGlobal('createError', (err: any) => {
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
@@ -31,7 +33,8 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 
-vi.mock('../../../../server/utils/planned-workout-structure-sync', () => ({
+vi.mock('../../../../server/utils/planned-workout-structure-sync', async (load) => ({
+  ...(await load<object>()),
   computeStructuredWorkoutHash: vi.fn((structure: unknown) => JSON.stringify(structure)),
   buildStructureEditFields: vi.fn((structure: unknown, source: string) => ({
     structuredWorkout: structure,
@@ -45,7 +48,8 @@ vi.mock('../../../../server/utils/planned-workout-structure-sync', () => ({
 vi.mock('../../../../server/utils/structured-workout-persistence', () => ({
   computeStructuredWorkoutMetrics: vi.fn(),
   getPendingSyncStatus: vi.fn((status?: string | null) => status || 'PENDING'),
-  hasRenderableStructure: vi.fn(() => true)
+  hasRenderableStructure: vi.fn(() => true),
+  hasUnratedSteps: vi.fn(() => false)
 }))
 
 describe('canonical planned workout write', () => {
@@ -77,6 +81,122 @@ describe('canonical planned workout write', () => {
       })
       return vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
     }
+
+    it('keeps the provider distance through import and a manual save of a partly paced swim', async () => {
+      const sportSettings = { thresholdPace: 1.25 }
+      const structuredWorkout = {
+        zoneProfileSnapshot: createZoneProfileSnapshot(sportSettings),
+        steps: [
+          { type: 'Warmup', durationSeconds: 900 },
+          { type: 'Active', durationSeconds: 1200, pace: { units: 'Pace', value: 0.9 } },
+          { type: 'Cooldown', durationSeconds: 600 }
+        ]
+      }
+      const imported = buildIntervalsImportPersistenceFields({
+        existingRecord: null,
+        normalizedPlanned: {
+          type: 'Swim',
+          distanceMeters: 2600,
+          durationSec: 2700,
+          structuredWorkout
+        },
+        sportSettings,
+        seenAt: new Date()
+      })
+      expect(imported.distanceMeters).toBe(2600)
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(imported as any)
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'MANUAL_EDIT',
+        structure: imported.structuredWorkout,
+        refs: { ...sportSettings, ftp: 0, lthr: 0, maxHr: 0 },
+        incrementRevision: false
+      })
+      expect(
+        vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
+      ).toBeUndefined()
+    })
+
+    it.each(['Swim', 'Rowing'])(
+      'keeps a stored %s total on adding a partly estimated set',
+      async (type) => {
+        const steps = [{ distance: 400 }, { durationSeconds: 300 }]
+        vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+          type,
+          structuredWorkout: { steps },
+          distanceMeters: 1200
+        } as any)
+        await writeCanonicalPlannedWorkoutStructure({
+          plannedWorkoutId: 'pw-1',
+          source: 'MANUAL_EDIT',
+          incrementRevision: false,
+          structure: {
+            steps: [...steps, { durationSeconds: 120, pace: { units: 'm/s', value: 1.25 } }]
+          }
+        })
+        expect(
+          vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
+        ).toBeUndefined()
+      }
+    )
+
+    describe.each(['Swim', 'Rowing'])('partly timed %s totals', (type) => {
+      const session = (reps: number, paced = true) => ({
+        steps: [
+          { type: 'Warmup', durationSeconds: 300 },
+          ...(reps ? [{ reps, steps: [{ distance: 100 }] }] : []),
+          ...(paced ? [{ durationSeconds: 120, pace: { units: 'm/s', value: 1.25 } }] : [])
+        ]
+      })
+
+      it.each([
+        [1000, 20, 2000],
+        [3000, 5, 2500],
+        [800, 5, 500],
+        [3000, 0, null],
+        [3000, 10, undefined]
+      ] as const)('adjusts a %s m total for %s repeats', async (distanceMeters, reps, expected) => {
+        for (const paced of [true, false]) {
+          vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+            type,
+            structuredWorkout: session(10),
+            distanceMeters
+          } as any)
+          await writeCanonicalPlannedWorkoutStructure({
+            plannedWorkoutId: 'pw-1',
+            source: 'MANUAL_EDIT',
+            incrementRevision: false,
+            structure: session(reps, paced)
+          })
+          expect(
+            vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
+          ).toBe(expected)
+        }
+      })
+    })
+
+    it.each([
+      { completed: true },
+      { completionStatus: 'COMPLETED' },
+      { completedWorkouts: [{ id: 'w-1' }] }
+    ])('keeps the planned totals of a done session (%j)', async (done) => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        type: 'Swim',
+        ...done
+      } as any)
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'AI_GENERATION',
+        allowDiagnostics: true,
+        structure: swimByDistance,
+        extra: { tss: 99 }
+      })
+      const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0]
+      expect(data.structuredWorkout).toBeDefined()
+      for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity'] as const) {
+        expect(data[field]).toBeUndefined()
+      }
+    })
 
     it('is cleared when the new steps have none', async () => {
       expect(await writtenDistance(swimByDistance, swimByTime)).toBeNull()

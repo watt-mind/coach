@@ -44,7 +44,11 @@ vi.mock('../../../server/utils/db', () => ({
     calendarNote: { findMany: notes },
     plannedWorkout: { findMany: planned },
     planProposal: { findMany: async () => [] },
-    report: { update: vi.fn(), findUnique: vi.fn(async () => null) },
+    report: {
+      update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findUnique: vi.fn(async () => ({ updatedAt: new Date(), dateRangeEnd: new Date() }))
+    },
     user: { findUnique: async () => ({ ...user }) },
     goal: { findMany: async () => goals }
   }
@@ -163,6 +167,7 @@ it('counts the days to a goal from the day of the report', async () => {
   // Requested on the deadline, run after midnight
   vi.setSystemTime(new Date('2027-01-01T00:00:30Z'))
   vi.mocked(prisma.report.findUnique).mockResolvedValueOnce({
+    updatedAt: new Date(),
     dateRangeEnd: new Date('2026-12-31T23:59:00Z')
   } as any)
   generate.mockClear()

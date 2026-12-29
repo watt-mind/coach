@@ -24,16 +24,12 @@ describe('workout email stream insights', () => {
       }
     })
 
-    expect(result.bullets.length).toBeGreaterThan(2)
-    expect(
-      result.bullets.some((bullet) =>
-        bullet.includes(
-          'Data quality: time/watts/heartrate/cadence/distance streams are complete and aligned'
-        )
-      )
-    ).toBe(true)
-    expect(result.bullets.some((bullet) => bullet.includes('Duration check:'))).toBe(true)
-    expect(result.bullets.some((bullet) => bullet.includes('Cardio drift:'))).toBe(true)
+    // Only what helps the athlete: the state of the recording shows in what the numbers mean
+    expect(result.bullets.map((bullet) => bullet.split(':')[0])).toEqual([
+      'Heart rate drift',
+      'Pacing',
+      'Intensity'
+    ])
     expect(result.bullets.length).toBeLessThanOrEqual(5)
     expect(result.whatItMeans).toBeTruthy()
     expect(result.nextWorkoutSuggestion).toBeTruthy()
@@ -46,9 +42,9 @@ describe('workout email stream insights', () => {
     const high = buildWorkoutStreamInsights({ decouplingPct: 15, streams })
     const low = buildWorkoutStreamInsights({ decouplingPct: 3, streams })
 
-    expect(high.bullets.join(' ')).toContain('strong drift signal')
+    expect(high.bullets.join(' ')).toContain('strong drift')
     expect(high.whatItMeans).not.toBe(low.whatItMeans)
-    expect(low.bullets.join(' ')).toContain('stable aerobic signal')
+    expect(low.bullets.join(' ')).toContain('(stable)')
   })
 
   it('splits the session in halves of time, not of samples', () => {
@@ -64,7 +60,7 @@ describe('workout email stream insights', () => {
         heartrate: time.map((t) => (t < 1800 ? 120 : 150))
       }
     })
-    expect(bullets.join(' ')).toContain('second-half power +100% and HR +25%')
+    expect(bullets.join(' ')).toContain('power +100% and heart rate +25% in the second half')
   })
 
   it('returns no insights when streams are missing', () => {

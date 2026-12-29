@@ -40,6 +40,7 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
     missedIds: new Set(planSessions.filter(({ date }) => date < today).map(({ id }) => id)),
     doneIds: new Set(),
     trainedDays: new Set([key(-6)]),
+    doneByHandDays: new Set(),
     hardDays: new Set(
       planSessions
         .filter((s) => s.date >= today && isKeySession(s))
@@ -127,6 +128,14 @@ describe('a missed key session (CW-1384)', () => {
     expect(propose([hard(-4)])).toBeNull()
     expect(propose([hard(-1)], { missedIds: new Set() })).toBeNull()
     expect(propose([hard(-1, { category: 'RACE_B' })])).toBeNull()
+  })
+
+  it('passes over a harder session whose week is over, or that cannot move', () => {
+    const lastWeek = hard(-2, { tss: 120, weekEnd: dayFrom(-1) })
+    expect(propose([lastWeek, hard(-1)])?.changes).toMatchObject([{ workoutId: 's-1' }])
+    const long = hard(-2, { tss: 120, durationSec: 14400 })
+    const findStart = ({ durationSec }: PlanSession) => (durationSec === 3600 ? null : undefined)
+    expect(propose([long, hard(-1)], { findStart })?.changes).toMatchObject([{ workoutId: 's-1' }])
   })
 
   it('is not offered to somebody who was ill or away', () => {
@@ -223,6 +232,18 @@ describe('a week far below the plan', () => {
         { workoutId: 's3', toSec: 3000 }
       ]
     })
+  })
+
+  it('does not count sessions that were only done a day late', () => {
+    const load = { weekTss: 40, monthTss: 400 }
+    const sessions = [
+      session(-5, { tss: 20 }),
+      session(-4, { tss: 20 }),
+      session(-2, { tss: 120 }),
+      session(2, { tss: 250, durationSec: 7200 })
+    ]
+    expect(propose(sessions, load)?.kind).toBe('LOW_WEEK')
+    expect(propose(sessions, { ...load, missedIds: new Set(['s-2']) })?.kind).toBe('MISSED')
   })
 
   it('waits until the athlete is well again', () => {

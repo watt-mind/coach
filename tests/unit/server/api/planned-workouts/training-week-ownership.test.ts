@@ -17,6 +17,7 @@ vi.mock('../../../../../server/utils/db', () => {
           ? { id: where.id, startDate: new Date('2027-01-04'), endDate: new Date('2027-01-10') }
           : null
     },
+    trainingAvailability: { findFirst: async () => null },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: null }) },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {

@@ -18,6 +18,9 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))
@@ -44,9 +47,14 @@ vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', (
   }
 }))
 
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => []),
-  queueMovedPlannedWorkouts: vi.fn()
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn()
 }))
 
 vi.mock('../../../../../../server/utils/date', () => ({
@@ -66,6 +74,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     vi.mocked(trainingPlanRepository.getById).mockResolvedValue({
       id: 'plan-attacker',
       userId: 'attacker-1',
+      status: 'ACTIVE',
       startDate: new Date('2026-01-05T00:00:00.000Z'),
       blocks: [
         {

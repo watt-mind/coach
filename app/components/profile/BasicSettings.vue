@@ -594,6 +594,10 @@
     highlightSections?: string[]
     focusSection?: string | null
     focusRequestId?: number
+    /** Sent in a save whose answer never came: the server may hold either value. */
+    unconfirmed?: string[]
+    /** Those values as sent, so that a form opened again does not send the older ones. */
+    unconfirmedValues?: Record<string, unknown>
   }>()
 
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
@@ -653,6 +657,15 @@
   }
 
   const localProfile = ref(loadFormProfile(props.modelValue))
+
+  /** Puts values that the server has not confirmed over those of the loaded profile. */
+  function applyUnsaved(edits: Record<string, unknown>) {
+    if ('weightUnits' in edits && !('weight' in edits)) {
+      localProfile.value.weight = loadedWeight(edits.weightUnits)
+    }
+    Object.assign(localProfile.value, edits)
+  }
+  applyUnsaved(props.unconfirmedValues ?? {})
 
   const { public: publicConfig } = useRuntimeConfig()
   const intervalsOauthEnabled = publicConfig.intervalsOauthEnabled !== false
@@ -769,6 +782,19 @@
   // The prop watcher only runs on later changes; a remount needs this.
   initializeHeightInputs()
 
+  // A save sent from an earlier form can fail after this one has opened
+  watch(
+    () => props.unconfirmedValues,
+    (values, before) => {
+      // Only what was sent just now: the others can have been edited here since
+      const sent = Object.entries(values ?? {}).filter(([key, value]) => before?.[key] !== value)
+      if (sent.length === 0) return
+      applyUnsaved(Object.fromEntries(sent))
+      dobValue.value = toDateInputValue(localProfile.value.dob)
+      initializeHeightInputs()
+    }
+  )
+
   function syncHeightFromFtIn() {
     const empty = (v: unknown) => v == null || v === ''
     localProfile.value.height =
@@ -817,7 +843,7 @@
     return formatDateUTC(date, 'yyyy-MM-dd')
   }
 
-  const dobValue = ref(toDateInputValue(props.modelValue.dob))
+  const dobValue = ref(toDateInputValue(localProfile.value.dob))
   const effectiveWeightLabel = computed(() => {
     const source = localProfile.value.effectiveWeightSource?.source
     return source ? measurementSourceLabel(source, (key) => tr(key, source)) : ''
@@ -850,11 +876,23 @@
     )
   })
 
+  // What was typed and not saved yet, exactly as typed. A value and its unit stay together.
+  function unsavedEdits() {
+    const keys = new Set(Object.keys(changedFields().changes))
+    if (keys.has('height')) keys.add('heightUnits')
+    if (keys.has('weight')) keys.add('weightUnits')
+    return Object.fromEntries([...keys].map((key) => [key, localProfile.value[key]]))
+  }
+
   watch(
     () => props.modelValue,
     (newVal) => {
+      // The form is locked while it saves, so what arrives then is the saved profile.
+      // A background refresh at any other time must not replace what was typed.
+      const edits = props.loading ? {} : unsavedEdits()
       localProfile.value = loadFormProfile(newVal)
-      dobValue.value = toDateInputValue(newVal.dob)
+      applyUnsaved(edits)
+      dobValue.value = toDateInputValue(localProfile.value.dob)
       initializeHeightInputs()
     },
     { deep: true }
@@ -1062,6 +1100,7 @@
     const changes = Object.fromEntries(
       Object.entries(current).filter(
         ([key, value]) =>
+          props.unconfirmed?.includes(key) ||
           value !== (key === 'weight' ? loadedWeight(current.weightUnits) : baseline[key])
       )
     )

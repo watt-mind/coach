@@ -274,6 +274,90 @@
   // Counts the openings, so that a late answer leaves the dialog opened after it alone
   let session = 0
 
+  /** The form as it shows a stored item. */
+  function formOf(item: any) {
+    const { formatDate } = useFormat()
+    const form = {
+      ...item,
+      name: item.name || item.product_name || '',
+      // Food logged in the chat has its portion in the quantity text only
+      ...portionOf(item),
+      // Water logged before it had a portion holds its volume only
+      ...(item.entryType === 'HYDRATION' && !item.amount
+        ? { amount: item.water_ml, unit: 'ml' }
+        : {}),
+      // `meal` is where the item is stored; `mealType` can be left over from before a move
+      mealType: item.meal || item.mealType || 'breakfast',
+      calories: Number(item.calories ?? 0) || 0,
+      carbs: Number(item.carbs ?? 0) || 0,
+      protein: Number(item.protein ?? 0) || 0,
+      fat: Number(item.fat ?? 0) || 0,
+      absorptionType: normalizeAbsorptionType(item.absorptionType)
+    }
+    if (form.logged_at && form.logged_at.includes('T')) {
+      form.logged_at = formatDate(form.logged_at, 'HH:mm')
+    }
+    return form
+  }
+
+  const FIELD_LABELS: Record<string, string> = {
+    mealType: 'field_meal_type',
+    name: 'field_food_name',
+    absorptionType: 'field_absorption',
+    amount: 'field_amount',
+    unit: 'field_unit',
+    calories: 'history_table_calories',
+    carbs: 'field_carbs_g',
+    protein: 'field_protein_g',
+    fat: 'field_fat_g',
+    logged_at: 'field_time'
+  }
+
+  function shownValue(field: string, value: any) {
+    if (field === 'unit' && value === 'serving') return t.value('unit_serving')
+    const options =
+      field === 'mealType'
+        ? mealTypes.value
+        : field === 'absorptionType'
+          ? absorptionTypes.value
+          : []
+    return options.find((option) => option.value === value)?.label ?? value ?? ''
+  }
+
+  /**
+   * Takes over what was changed elsewhere and keeps what was entered here. Returns the fields that
+   * were changed in both places, with their stored values.
+   */
+  function keepDraftOver(stored: any) {
+    const before = formOf(openedItem.value)
+    const now = formOf(stored)
+    const same = (a: unknown, b: unknown) => String(a ?? '') === String(b ?? '')
+    const clashes: string[] = []
+
+    for (const [field, label] of Object.entries(FIELD_LABELS)) {
+      // Another food was put in, so only where and when it was eaten can be taken over
+      if (replaced.value && field !== 'mealType' && field !== 'logged_at') continue
+      if (same(state.value[field], filledIn[field] ?? before[field])) {
+        state.value[field] = now[field]
+      } else if (!same(now[field], before[field]) && !same(now[field], state.value[field])) {
+        clashes.push(`${t.value(label)}: ${shownValue(field, now[field])}`)
+      }
+    }
+
+    openedItem.value = { ...stored }
+    openedTime.value = now.logged_at
+    openedAmount.value = now.amount
+    if (!replaced.value) {
+      // What the form does not show, such as fiber or fluid, would count as typed here
+      const shown = Object.keys(FIELD_LABELS).map((field) => [field, state.value[field]])
+      state.value = { ...now, ...Object.fromEntries(shown) }
+      portionBase = now
+      filledIn = {}
+      fillInNutrients()
+    }
+    return clashes
+  }
+
   watch(isOpen, (newValue) => {
     if (newValue) {
       session++
@@ -285,26 +369,7 @@
       const { formatDate, getUserLocalTime } = useFormat()
       if (props.initialData && props.mode === 'edit') {
         currentItemId.value = props.initialData.id
-        state.value = {
-          ...props.initialData,
-          name: props.initialData.name || props.initialData.product_name || '',
-          // Food logged in the chat has its portion in the quantity text only
-          ...portionOf(props.initialData),
-          // Water logged before it had a portion holds its volume only
-          ...(props.initialData.entryType === 'HYDRATION' && !props.initialData.amount
-            ? { amount: props.initialData.water_ml, unit: 'ml' }
-            : {}),
-          // `meal` is where the item is stored; `mealType` can be left over from before a move
-          mealType: props.initialData.meal || props.initialData.mealType || 'breakfast',
-          calories: Number(props.initialData.calories ?? 0) || 0,
-          carbs: Number(props.initialData.carbs ?? 0) || 0,
-          protein: Number(props.initialData.protein ?? 0) || 0,
-          fat: Number(props.initialData.fat ?? 0) || 0,
-          absorptionType: normalizeAbsorptionType(props.initialData.absorptionType)
-        }
-        if (state.value.logged_at && state.value.logged_at.includes('T')) {
-          state.value.logged_at = formatDate(state.value.logged_at, 'HH:mm')
-        }
+        state.value = formOf(props.initialData)
         openedItem.value = { ...props.initialData }
         openedTime.value = state.value.logged_at
         openedAmount.value = state.value.amount
@@ -413,14 +478,22 @@
       emit('updated')
     } catch (e) {
       console.error('Save error:', e)
-      // The stored items changed, so the open one no longer points at what it showed
-      if ((e as any)?.data?.data?.reload) {
-        if (isSameDialog()) isOpen.value = false
+      const conflict = (e as any)?.data?.data
+      let clashes: string[] = []
+      if (conflict?.reload) {
+        if (editing && conflict.stored && isSameDialog()) {
+          clashes = keepDraftOver({ ...conflict.stored, meal: conflict.mealType })
+        } else if (isSameDialog()) {
+          // The open one no longer points at what it showed
+          isOpen.value = false
+        }
         emit('updated')
       }
       toast.add({
         title: t.value('save_failed'),
-        description: serverError(e as any) || (e as any)?.message || t.value('save_failed_desc'),
+        description: clashes.length
+          ? t.value('conflict_kept', { changes: clashes.join(', ') })
+          : serverError(e as any) || (e as any)?.message || t.value('save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -430,7 +503,8 @@
 
   async function onDelete() {
     if (!confirm(t.value('delete_item_confirm'))) return
-    const original = props.initialData || {}
+    // The stored item as known now: after a conflict it can be in another meal than at opening
+    const original = openedItem.value || props.initialData || {}
     const submitted = session
     const isSameDialog = () => session === submitted
     loading.value = true
@@ -443,7 +517,14 @@
           mealType: original.meal || original.mealType || state.value.mealType,
           ...(currentItemId.value
             ? { itemId: currentItemId.value }
-            : { item: { name: original.name, calories: original.calories } })
+            : {
+                item: {
+                  name: original.name,
+                  calories: original.calories,
+                  // Names the serving among equal ones, also when the request is repeated
+                  ...(original.logged_at ? { logged_at: original.logged_at } : {})
+                }
+              })
         }
       })
       if (isSameDialog()) isOpen.value = false

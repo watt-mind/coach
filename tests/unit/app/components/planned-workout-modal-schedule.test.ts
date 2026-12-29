@@ -62,6 +62,41 @@ describe('planned workout modal (CW-1410)', () => {
     )
   })
 
+  it('confirms skipping a session and refreshes the calendar without completing it', async () => {
+    const fetch = vi.fn().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetch)
+    const workout = planned('w1', '2026-12-28')
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      props: { modelValue: true, plannedWorkout: workout },
+      global: {
+        stubs: {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UiSaveModal: {
+            props: ['open'],
+            template: '<div v-if="open"><slot name="footer" /></div>'
+          }
+        }
+      }
+    })
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)
+    expect(button('modal_skip')).toBeDefined()
+    await button('modal_skip')!.trigger('click')
+    expect(fetch).not.toHaveBeenCalledWith('/api/planned-workouts/w1/skip', expect.anything())
+    await button('modal_confirm')!.trigger('click')
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/planned-workouts/w1/skip',
+      expect.objectContaining({ method: 'POST' })
+    )
+    expect(wrapper.emitted('completed')).toEqual([['w1']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+
+    await wrapper.setProps({ plannedWorkout: { ...workout, completionStatus: 'SKIPPED' } })
+    expect(wrapper.text()).toContain('detail_skipped')
+    expect(button('modal_skip')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('takes back a workout that was marked as done, unless an activity completes it', async () => {
     const fetch = vi.fn().mockResolvedValue({ success: true })
     vi.stubGlobal('$fetch', fetch)
@@ -69,6 +104,23 @@ describe('planned workout modal (CW-1410)', () => {
     await (wrapper.vm as any).undoCompletion()
     expect(fetch).toHaveBeenCalledWith('/api/planned-workouts/w1/reopen', { method: 'POST' })
     expect(wrapper.emitted('completed')).toEqual([['w1']])
+  })
+
+  it.each([
+    [null, { expectUnlinked: true }],
+    ['other', { expectedPlannedWorkoutId: 'other' }]
+  ])('tells which link the picked activity showed (%s)', async (plannedWorkoutId, expected) => {
+    const fetch = vi.fn().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    vm.availableWorkouts = [{ id: 'x', plannedWorkoutId }]
+    vm.selectWorkout('x')
+    await vm.markComplete()
+    expect(fetch).toHaveBeenCalledWith('/api/planned-workouts/w1/complete', {
+      method: 'POST',
+      body: { workoutId: 'x', ...expected }
+    })
   })
 
   it('knows a workout of a future day', async () => {
@@ -159,6 +211,7 @@ describe('note dialogs', () => {
     await vm.saveNote()
     expect(fetch).toHaveBeenCalledWith('/api/coaching/athletes/a1/planned-workouts/n1', {
       method: 'PATCH',
+      timeout: 60_000,
       body: { title: 'Travel', description: '' }
     })
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'modal_note_saved' }))
@@ -186,4 +239,60 @@ describe('planned workout modal activity lookup', () => {
     await vm.fetchAvailableWorkouts()
     expect(vm.workoutsFailed).toBe(false)
   })
+})
+
+describe('a note that is being saved', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('takes no typing that the save would drop', async () => {
+    const fetchMock = vi.fn((_url: string, _options?: any) => new Promise(() => {}))
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      shallow: true,
+      props: { modelValue: true, plannedWorkout: { ...planned('n1', '2026-12-28'), type: 'Note' } },
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UFormField: { template: '<div><slot /></div>' }
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.openNoteModal()
+    await flushPromises()
+    const text = () => wrapper.findAllComponents({ name: 'UTextarea' }).at(-1)!
+    expect(text().props('disabled')).toBe(false)
+    void vm.saveNote()
+    await flushPromises()
+    expect(text().props('disabled')).toBe(true)
+    // Else a request without an answer would keep it locked
+    expect(fetchMock.mock.lastCall?.[1]).toHaveProperty('timeout')
+  })
+})
+
+it('shows a planned load of zero', async () => {
+  const wrapper = await mountSuspended(PlannedWorkoutModal, {
+    props: { modelValue: true, plannedWorkout: { ...planned('w1', '2026-12-28'), tss: 0 } },
+    global: { stubs: { UModal: { template: '<div><slot name="body" /></div>' } } }
+  })
+  expect(wrapper.text()).toContain('modal_intensity_tss')
+})
+
+it.each([
+  ['confirmDelete', 'executeDelete', 'showDeleteConfirm'],
+  ['confirmStatusChange', 'saveStatusChange', 'showStatusConfirm']
+])('keeps %s open on failure and closes it on retry', async (open, submit, visible) => {
+  const request = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', request)
+  const vm = (await mountModal()).vm as any
+  await flushPromises()
+  vm[open]()
+  request.mockRejectedValueOnce(new Error('offline'))
+  await vm[submit]()
+  expect(vm[visible]).toBe(true)
+  expect(vm.loading).toBe(false)
+  await vm[submit]()
+  expect(vm[visible]).toBe(false)
+  vi.unstubAllGlobals()
 })

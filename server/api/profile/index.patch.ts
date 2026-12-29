@@ -95,13 +95,12 @@ export default defineEventHandler(async (event) => {
 
     // Update Sport Settings (if explicitly provided)
     let updatedSettings: any[] = []
-    if (sportSettings) {
-      updatedSettings = await profileUpdateService.updateSportSettings(userId, sportSettings)
-    }
-
-    // After the upsert, so that a deletion wins over a stale entry in the list
-    if (deletedSportSettingIds?.length) {
-      await sportSettingsRepository.deleteSettings(userId, deletedSportSettingIds)
+    if (sportSettings || deletedSportSettingIds?.length) {
+      updatedSettings = await profileUpdateService.updateSportSettings(
+        userId,
+        sportSettings ?? [],
+        deletedSportSettingIds
+      )
     }
 
     if (!sportSettings) {

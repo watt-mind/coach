@@ -1,8 +1,22 @@
+import type { Prisma } from '@prisma/client'
 import { coachNotice } from './coach-notices'
 import { prisma } from './db'
 import { sendExpoPushToUser } from './expo-push'
 import { createUserNotification } from './notifications'
 import { isRecentForNotices } from './workout-notice-age'
+
+const activityLink = (workoutId: string) => `/activities/${workoutId}`
+
+/** Of an analysis or a new threshold: their link would open nothing once the activity is deleted. */
+export async function removeWorkoutNotices(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  workoutIds: string[]
+) {
+  await tx.userNotification.deleteMany({
+    where: { userId, link: { in: workoutIds.map(activityLink) } }
+  })
+}
 
 /**
  * Tells the athlete, once per activity, that the automatic analysis of a recent one is there. Never
@@ -27,7 +41,7 @@ export async function announceWorkoutAnalysis(workout: {
       user?.uiLanguage,
       workout.title ? { kind: 'analysis', title: workout.title } : { kind: 'analysisUntitled' }
     )
-    const link = `/activities/${workout.id}`
+    const link = activityLink(workout.id)
     const notification = await createUserNotification(
       workout.userId,
       { title, message, icon: 'i-ph-chart-bar-bold', link },

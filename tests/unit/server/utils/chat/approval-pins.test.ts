@@ -195,6 +195,80 @@ describe('approvals that are given after the data changed', () => {
     await expect(isRefusedAfter(toolName, args, change)).resolves.toBe(false)
   })
 
+  describe('a correction of a logged food', () => {
+    const bar = { id: 'food-9', name: 'Bar', amount: 1, unit: 'bar', calories: 200, carbs: 30 }
+    const args = (change: object) => ({
+      date,
+      meal_type: 'breakfast',
+      updates: [{ item_id: 'food-9', ...change }]
+    })
+    const changedTo = (values: object) => () => (db.day = { breakfast: [{ ...bar, ...values }] })
+    beforeEach(() => (db.day = { breakfast: [bar] }))
+
+    it.each([
+      [{ carbs: 32 }, { carbs: 35 }],
+      [{ protein: 25 }, { protein: 15 }],
+      [{ amount: 2 }, { carbs: 35 }],
+      [{ unit: 'g' }, { unit: 'piece' }]
+    ])('is refused for %o after the entry changed to %o', async (change, values) => {
+      expect(await isRefusedAfter('patch_nutrition_items', args(change), changedTo(values))).toBe(
+        true
+      )
+    })
+
+    it('runs for an unchanged entry, whatever a sync rounds differently', async () => {
+      const refused = await isRefusedAfter(
+        'patch_nutrition_items',
+        args({ carbs: 32 }),
+        changedTo({ carbs: 30.0000001, fiber: 4 })
+      )
+      expect(refused).toBe(false)
+    })
+
+    it('runs one that an earlier version prepared', async () => {
+      const target = [JSON.stringify(['food-9', 'Bar', 1, null, 200, 0, null])]
+      expect(
+        await refuseChangedTarget('user-1', {
+          toolName: 'patch_nutrition_items',
+          args: args({ carbs: 32 }),
+          targetHash: hashToolArgs(target)
+        })
+      ).toBeNull()
+    })
+  })
+
+  describe('an entry named by its ID', () => {
+    const pear = { ...banana, name: 'Pear' }
+    const replaceFood = () => (db.day = { ...db.day, breakfast: [pear, oats] })
+    const actions: Array<[string, any]> = [
+      ['delete_nutrition_item', { date, meal_type: 'breakfast', item_id: 'food-1' }],
+      [
+        'patch_nutrition_items',
+        { date, meal_type: 'breakfast', updates: [{ item_id: 'food-1', amount: 2 }] }
+      ],
+      ['delete_hydration', { date, item_id: 'water-1' }]
+    ]
+    const replace = (toolName: string) => () => {
+      if (toolName !== 'delete_hydration') return replaceFood()
+      db.day = { ...db.day, snacks: [drink('water-1', '08:00', 750)] }
+    }
+
+    it.each(actions)('refuses %s after the ID holds something else', async (toolName, args) => {
+      await expect(isRefusedAfter(toolName, args, replace(toolName))).resolves.toBe(true)
+    })
+
+    it.each(actions)('runs %s after other entries changed', async (toolName, args) => {
+      const other = () => (db.day = { ...db.day, lunch: [{ id: 'food-3', name: 'Rice' }] })
+      await expect(isRefusedAfter(toolName, args, other)).resolves.toBe(false)
+    })
+
+    it.each(actions)('runs %s that was stored without a snapshot', async (toolName, args) => {
+      replace(toolName)()
+      await expect(refuseChangedTarget('user-1', { toolName, args })).resolves.toBeNull()
+      expect(refuseChangedRecord({ toolName, args }, db.day)).toBeNull()
+    })
+  })
+
   describe('the water of a day', () => {
     const set = ['log_hydration_intake', { date, mode: 'SET', volume_ml: 2000 }] as const
     const clear = ['delete_hydration', { date }] as const
@@ -207,6 +281,14 @@ describe('approvals that are given after the data changed', () => {
       }
     )
 
+    it.each([set, clear])(
+      'refuses %s %j after a correction to less than the drinks (CW-1514)',
+      async (...action) => {
+        db.day = { snacks: [drink('water-1', '08:00')], waterMl: 500 }
+        await expect(isRefusedAfter(...action, () => (db.day.waterMl = 300))).resolves.toBe(true)
+      }
+    )
+
     it('refuses a new total after food with fluid, but not after a change of other food', async () => {
       const log = (item: any) => () => (db.day = { ...db.day, breakfast: [banana, oats, item] })
       await expect(isRefusedAfter(...set, log({ id: 'x', name: 'Rice' }))).resolves.toBe(false)
@@ -214,8 +296,10 @@ describe('approvals that are given after the data changed', () => {
     })
 
     it('allows a new total after a first meal, with which some water is only assumed', async () => {
+      // 500 ml drunk and 400 ml assumed with each meal
+      db.day.waterMl = 900
       const logRice = () =>
-        (db.day = { ...db.day, lunch: [{ id: 'x', name: 'Rice' }], waterMl: db.day.waterMl + 250 })
+        (db.day = { ...db.day, lunch: [{ id: 'x', name: 'Rice' }], waterMl: db.day.waterMl + 400 })
       await expect(isRefusedAfter(...set, logRice)).resolves.toBe(false)
     })
 

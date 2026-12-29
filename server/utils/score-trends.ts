@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { hasLoggedIntake } from '../../shared/nutrition-intake'
-import { getEndOfDayUTC, getStartOfDaysAgoUTC, getUserLocalDate } from './date'
+import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { formatUserDate, getEndOfDayUTC, getStartOfDaysAgoUTC, getUserLocalDate } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
 import { workoutRepository } from './repositories/workoutRepository'
 
@@ -24,6 +26,79 @@ export function itemsOfPeriod<T extends { date: Date }>(
       ? firstNutritionDay(timezone, period)
       : getStartOfDaysAgoUTC(timezone, period - 1)
   return items.filter((item) => new Date(item.date).getTime() >= start.getTime())
+}
+
+/** What an explanation is written from, besides the scores. */
+const DESCRIBED_WORKOUT_SELECT = {
+  title: true,
+  type: true,
+  durationSec: true,
+  ...WORKOUT_LOAD_SELECT,
+  averageWatts: true,
+  averageHr: true,
+  rpe: true,
+  feel: true
+} as const
+
+/**
+ * The workouts of the last `days` days, the latest first. It reads two days more, as an explanation
+ * lives for a day after the first workout of its period has left it: use `itemsOfPeriod`.
+ */
+export async function getTrendWorkouts(
+  userId: string,
+  timezone: string,
+  days: number
+): Promise<any[]> {
+  return workoutRepository.getForUser(userId, {
+    startDate: getStartOfDaysAgoUTC(timezone, days + 1),
+    // As the trend charts: later days are not part of the score that is explained.
+    endDate: getEndOfDayUTC(timezone),
+    orderBy: { date: 'desc' },
+    select: {
+      date: true,
+      ...DESCRIBED_WORKOUT_SELECT,
+      overallScore: true,
+      technicalScore: true,
+      effortScore: true,
+      pacingScore: true,
+      executionScore: true
+    }
+  })
+}
+
+/** A workout as an explanation is written from it. */
+export function describeWorkout(w: any, timezone: string): string {
+  return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, ${formatStressScore(w) ?? 'TSS: N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
+}
+
+/**
+ * One value for each workout. Stored with an explanation as `workoutFingerprints`. Always in UTC: an
+ * athlete who travels to another time zone has not changed the workouts.
+ */
+export function fingerprintWorkouts(workouts: any[]): string[] {
+  return workouts.map((workout) =>
+    createHash('sha256').update(describeWorkout(workout, 'UTC')).digest('hex').slice(0, 16)
+  )
+}
+
+/**
+ * Whether an explanation was written from a workout that was changed or removed since. A new one
+ * alone does not make it wrong. An explanation without fingerprints counts as current: it is older
+ * than those, or about nutrition.
+ */
+export function describesChangedWorkout(analysisData: unknown, workouts: any[]): boolean {
+  const stored = (analysisData as { workoutFingerprints?: string[] } | null)?.workoutFingerprints
+  if (!stored) return false
+  const remaining = new Map<string, number>()
+  for (const fingerprint of fingerprintWorkouts(workouts)) {
+    remaining.set(fingerprint, (remaining.get(fingerprint) ?? 0) + 1)
+  }
+  for (const fingerprint of stored) {
+    const count = remaining.get(fingerprint)
+    if (!count) return true
+    remaining.set(fingerprint, count - 1)
+  }
+  return false
 }
 
 /** Over the items that have the score, as the trend charts average it: a missing one is not 0. */
@@ -81,11 +156,17 @@ export function isSameScore(stored: number | null | undefined, current: number |
 }
 
 /**
- * The explanations whose score the data still gives. One that was written before a workout or a
+ * The explanations whose score and workouts the data still gives. One that was written before a workout or a
  * nutrition day was changed or deleted is left out.
  */
 export async function keepCurrentTrends<
-  T extends { type: string; period: number; metric: string; score: number | null }
+  T extends {
+    type: string
+    period: number
+    metric: string
+    score: number | null
+    analysisData?: unknown
+  }
 >(userId: string, timezone: string, trends: T[]): Promise<T[]> {
   if (trends.length === 0) return trends
   const longest = Math.max(...TREND_PERIODS)
@@ -108,24 +189,17 @@ export async function keepCurrentTrends<
         hydrationScore: true
       }
     }),
-    workoutRepository.getForUser(userId, {
-      startDate: getStartOfDaysAgoUTC(timezone, longest - 1),
-      endDate: getEndOfDayUTC(timezone),
-      select: {
-        date: true,
-        overallScore: true,
-        technicalScore: true,
-        effortScore: true,
-        pacingScore: true,
-        executionScore: true
-      }
-    })
+    getTrendWorkouts(userId, timezone, longest)
   ])
 
   return trends.filter((trend) => {
     const type = trend.type as TrendType
     const items: any[] = type === 'nutrition' ? nutrition : workouts
     const summary = summarizeScores(type, itemsOfPeriod(type, trend.period, items, timezone))
-    return !!summary && isSameScore(trend.score, metricAverage(summary, trend.metric))
+    return (
+      !!summary &&
+      isSameScore(trend.score, metricAverage(summary, trend.metric)) &&
+      !describesChangedWorkout(trend.analysisData, workouts)
+    )
   })
 }

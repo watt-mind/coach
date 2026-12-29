@@ -11,7 +11,7 @@ export function transferredPlanEdits(fields: string[] = [], manual: boolean) {
 }
 
 /** Imported workout values the athlete can correct. A later sync leaves a corrected one alone. */
-const EDITABLE_FIELDS = [
+export const EDITABLE_FIELDS = [
   'title',
   'type',
   'date',
@@ -70,6 +70,9 @@ export function isEstimatedTSS(workout: {
  */
 export const PENDING_LOAD = 'pendingLoad'
 
+/** Among the edited fields of a workout that the athlete chose to show instead of its copies. */
+export const CHOSEN_COPY = 'chosenCopy'
+
 /** Whether an edit was saved, but the calculation of the load that follows it never ended. */
 export function isLoadPending(
   workout: Parameters<typeof isEstimatedTSS>[0] & { manuallyEditedFields?: string[] | null }
@@ -93,13 +96,31 @@ type StoredEffort = {
   averageSpeed?: number | null
 }
 
-/** An import's update without the values the athlete corrected on the stored workout. */
+/** The session-RPE load follows a new effort or duration that comes without one. */
+function withSessionRpe<T extends object>(update: T, stored?: StoredEffort | null): T {
+  const { sessionRpe, ...sent } = update as StoredEffort
+  if (sessionRpe !== undefined || stored?.sessionRpe == null) return update
+
+  const rpe = sent.rpe === undefined ? stored.rpe : sent.rpe
+  const durationSec = sent.durationSec ?? stored.durationSec
+  const isRerated = (rpe ?? null) !== (stored.rpe ?? null)
+  if (!isRerated && durationSec === stored.durationSec) return update
+
+  const load = getSessionRpe(rpe, durationSec ?? 0)
+  // Without an effort, a new duration says nothing about the load of the provider
+  return load !== null || isRerated ? { ...update, sessionRpe: load } : update
+}
+
+/**
+ * An import's update without the values the athlete corrected on the stored workout, and with the
+ * session-RPE load that belongs to its values.
+ */
 export function keepManualEdits<T extends object>(
   update: T,
   stored?: (StoredEffort & { manuallyEditedFields?: string[] | null }) | null
 ): T {
   const edited = stored?.manuallyEditedFields
-  if (!edited?.length) return update
+  if (!edited?.length) return withSessionRpe(update, stored)
 
   const kept: Record<string, unknown> = { ...(update as Record<string, unknown>) }
   for (const field of edited) Reflect.deleteProperty(kept, field)
@@ -128,5 +149,5 @@ export function keepManualEdits<T extends object>(
     else if (kept.rpe === null)
       kept.sessionRpe = (update as { sessionRpe?: number | null }).sessionRpe ?? null
   }
-  return kept as T
+  return withSessionRpe(kept as T, stored)
 }

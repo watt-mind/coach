@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dispatchTask, dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
 import { ingestAllTask } from '../../../trigger/ingest-all'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../../../server/utils/workout-analysis-enqueue'
+import { getCurrentTaskExecution } from '../../../server/utils/task-registry'
 import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 
 const h = vi.hoisted(() => ({
@@ -9,6 +10,7 @@ const h = vi.hoisted(() => ({
   deduplicate: vi.fn(),
   findRecommendation: vi.fn(),
   recentWorkouts: vi.fn(),
+  nutrition: vi.fn(),
   report: {
     findFirst: vi.fn(async () => null),
     create: vi.fn(async () => ({ id: 'report-1' })),
@@ -22,6 +24,10 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
   task: (config: any) => config
 }))
 vi.mock('../../../trigger/init', () => ({}))
+vi.mock('../../../server/utils/task-registry', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentTaskExecution: vi.fn()
+}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
@@ -29,6 +35,9 @@ vi.mock('../../../server/utils/db', () => ({
     auditLog: { createMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getForUser: h.nutrition }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { count: h.recentWorkouts }
@@ -125,6 +134,21 @@ describe('ingest-all', () => {
     await run()
 
     expect(h.report.create).not.toHaveBeenCalled()
+  })
+
+  it('queues the other days when one nutrition analysis cannot be started (CW-1540)', async () => {
+    h.integrations.mockResolvedValue([{ provider: 'yazio', lastSyncAt: null }])
+    vi.mocked(getUserAiSettings).mockResolvedValueOnce({ aiAutoAnalyzeNutrition: true } as any)
+    h.nutrition.mockResolvedValue(['n-1', 'n-2'].map((id) => ({ id, date: new Date() })))
+    vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('Redis is busy'))
+    outputs['ingest-yazio'] = { success: true, counts: { nutrition: 2 } }
+
+    await run()
+
+    expect(vi.mocked(dispatchTask).mock.calls.map(([, payload]) => payload.nutritionId)).toEqual([
+      'n-1',
+      'n-2'
+    ])
   })
 
   it('marks the profile report as failed when its job cannot be started', async () => {
@@ -245,6 +269,18 @@ describe('ingest-all and the waiting Intervals.icu changes', () => {
       retryUserId: 'u1'
     })
   })
+})
+
+it.each([
+  [1, 1],
+  [2, 0]
+])('sends the waiting changes in attempt %i %i times (CW-1514)', async (attemptNumber, times) => {
+  vi.mocked(dispatchTaskAndWait).mockReset()
+  vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: {} } as any)
+  vi.mocked(getCurrentTaskExecution).mockReturnValueOnce({ attemptNumber } as any)
+  h.integrations.mockResolvedValue([])
+  await run()
+  expect(dispatchTaskAndWait).toHaveBeenCalledTimes(times)
 })
 
 describe('ingest-all with Strava switched off (CW-1222)', () => {

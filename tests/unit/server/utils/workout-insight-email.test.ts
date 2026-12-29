@@ -1,75 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildWorkoutReceivedActivityFingerprint,
-  buildInterestingCopy,
   evaluateWorkoutReceivedEligibility,
-  normalizeSubjectSpacing,
   formatEmailDistance
 } from '../../../../server/utils/workout-insight-email'
-
-describe('workout insight email subject formatting', () => {
-  it('adds missing spacing after punctuation around interpolated values', () => {
-    const subject = 'Great shift, Anderd93.66.7 km in the books.'
-    expect(normalizeSubjectSpacing(subject)).toBe('Great shift, Anderd93. 66.7 km in the books.')
-  })
-
-  it('preserves numeric punctuation for distances and thousands', () => {
-    const subject = 'Great shift, Alex. 66.7 km logged with 1,000 kJ.'
-    expect(normalizeSubjectSpacing(subject)).toBe(
-      'Great shift, Alex. 66.7 km logged with 1,000 kJ.'
-    )
-  })
-})
-
-describe('workout received copy variant rotation', () => {
-  it('avoids recently used variant ids per slot when alternatives exist', () => {
-    const recentVariantIds = {
-      heroTitle: new Set(['hero_distance_1']),
-      introLine: new Set(['intro_2']),
-      ctaLabel: new Set(['cta_3']),
-      nextStepMessage: new Set(['next_1']),
-      subject: new Set(['subject_distance_2'])
-    }
-
-    const copy = buildInterestingCopy({
-      workoutId: 'workout-1',
-      sportCategory: 'run',
-      workoutTitle: 'Morning Run',
-      firstName: 'Alex',
-      distanceLabel: '10.0 km',
-      recentVariantIds
-    })
-
-    expect(copy.copyVariantIds.heroTitle).not.toBe('hero_distance_1')
-    expect(copy.copyVariantIds.introLine).not.toBe('intro_2')
-    expect(copy.copyVariantIds.ctaLabel).not.toBe('cta_3')
-    expect(copy.copyVariantIds.nextStepMessage).not.toBe('next_1')
-    expect(copy.copyVariantIds.subject).not.toBe('subject_distance_2')
-  })
-
-  it('falls back to full pool when all variants for a slot were recently used', () => {
-    const recentVariantIds = {
-      heroTitle: new Set(['hero_distance_1', 'hero_distance_2', 'hero_distance_3']),
-      introLine: new Set<string>(),
-      ctaLabel: new Set<string>(),
-      nextStepMessage: new Set<string>(),
-      subject: new Set<string>()
-    }
-
-    const copy = buildInterestingCopy({
-      workoutId: 'workout-2',
-      sportCategory: 'run',
-      workoutTitle: 'Evening Run',
-      firstName: 'Taylor',
-      distanceLabel: '6.0 km',
-      recentVariantIds
-    })
-
-    expect(['hero_distance_1', 'hero_distance_2', 'hero_distance_3']).toContain(
-      copy.copyVariantIds.heroTitle
-    )
-  })
-})
 
 describe('workout received dedupe fingerprint', () => {
   it('produces the same fingerprint for equivalent activities across sources', () => {
@@ -176,7 +110,6 @@ vi.mock('../../../../server/utils/db', () => ({
     },
     user: { findUnique: vi.fn().mockResolvedValue({ id: 'user', timezone: 'UTC' }) },
     emailPreference: { findUnique: vi.fn().mockResolvedValue({ workoutAnalysis: true }) },
-    emailDelivery: { findMany: vi.fn().mockResolvedValue([]) },
     workoutStreamV2: { findMany: vi.fn() },
     workoutStream: { findMany: vi.fn() }
   }
@@ -336,14 +269,12 @@ describe('analysis emails that must not be sent', () => {
     await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
   })
 
-  it('sends no analysis email while no preferences are stored', async () => {
-    await expectSkipped(
-      'on-analysis-ready',
-      { date: new Date() },
-      null,
-      'email_preference_disabled'
-    )
-  })
+  it.each(['on-analysis-ready', 'on-adherence-ready'] as const)(
+    'sends no analysis email while no preferences are stored (%s)',
+    async (triggerType) => {
+      await expectSkipped(triggerType, { date: new Date() }, null, 'email_preference_disabled')
+    }
+  )
 
   it('skips workout insight and threshold emails when the user is deactivated', async () => {
     const { prisma } = await import('../../../../server/utils/db')
@@ -553,5 +484,31 @@ describe('threshold email', () => {
 
   it('is not sent for an activity from an import of older days', async () => {
     expect(await queueFor({}, new Date(Date.now() - 7 * 24 * hour))).toBeUndefined()
+  })
+})
+
+it('links the threshold email to the recommendation that applies the value (CW-1540)', async () => {
+  const { prisma } = await import('../../../../server/utils/db')
+  const { queueEmail } = await import('../../../../server/utils/email-service')
+  const { queueThresholdUpdateEmail } =
+    await import('../../../../server/utils/workout-insight-email')
+  vi.mocked(queueEmail).mockClear()
+  vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ date: new Date() } as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: 'Athlete' } as any)
+  vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce(null)
+
+  await queueThresholdUpdateEmail({
+    userId: 'user',
+    workoutId: 'ride',
+    recommendationId: 'advice',
+    metric: 'FTP',
+    oldValue: 240,
+    newValue: 255,
+    unit: 'W',
+    peakValue: 268
+  })
+
+  expect(vi.mocked(queueEmail).mock.calls[0]![0].props).toMatchObject({
+    recommendationUrl: expect.stringMatching(/\/recommendations\/advice$/)
   })
 })

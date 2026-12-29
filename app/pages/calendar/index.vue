@@ -55,7 +55,7 @@
     return [
       event.type && eventTypeLabel(tEvents.value, event.type),
       event.distance && t.value('course_distance', { distance: event.distance }),
-      event.elevation && t.value('course_elevation', { elevation: event.elevation })
+      event.elevation != null && t.value('course_elevation', { elevation: event.elevation })
     ]
       .filter(Boolean)
       .join(' · ')

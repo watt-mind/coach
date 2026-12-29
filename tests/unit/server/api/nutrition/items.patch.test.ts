@@ -89,6 +89,28 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('returns the stored food with a conflicting edit, so that the editor can keep its draft', async () => {
+    const day = baseNutrition()
+    day.breakfast[0] = { ...day.breakfast[0]!, amount: 150 } as any
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(day as any)
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: 'n1' },
+        body: {
+          action: 'update',
+          mealType: 'breakfast',
+          item: { id: 'item-1', name: 'Eggs', amount: 175 },
+          original: { id: 'item-1', name: 'Eggs', amount: 100 }
+        }
+      } as any)
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reload: true, mealType: 'breakfast', stored: { amount: 150 } }
+    })
+  })
+
   it('refuses a day that is not in the calendar', async () => {
     const handler = await getHandler()
 
@@ -719,6 +741,85 @@ describe('PATCH /api/nutrition/:id/items', () => {
       )
     })
 
+    const gels = (breakfast: any[]) => {
+      const day = { ...baseNutrition(), breakfast }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(day as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(day as any)
+    }
+    const gel = (id: string, time: string) => ({
+      id,
+      name: 'Gel',
+      calories: 100,
+      logged_at: `2026-07-21T${time}:00.000Z`
+    })
+    const removeGel = async (item: Record<string, unknown>) => {
+      const handler = await getHandler()
+      const result: any = await handler({
+        params: { id: 'n1' },
+        body: { action: 'delete', mealType: 'breakfast', item }
+      } as any)
+      return result.items.map((food: any) => food.id)
+    }
+
+    it('takes the id inside the item', async () => {
+      gels([gel('a', '08:15'), gel('b', '09:00')])
+
+      expect(await removeGel(gel('b', '09:00'))).toEqual(['a'])
+    })
+
+    it.each([
+      ['the one of the sent time', '2026-07-21T08:15:00.000Z', ['b', 'c']],
+      ['else the last logged one', undefined, ['a', 'c']]
+    ])('of equal foods without an id removes %s', async (_name, logged_at, left) => {
+      gels([gel('a', '08:15'), gel('b', '09:00'), gel('c', '08:40')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(left)
+    })
+
+    it('keeps the other serving when a delete without an id is sent again', async () => {
+      gels([gel('b', '16:00')])
+
+      await expect(
+        removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21T09:00:00.000Z' })
+      ).rejects.toMatchObject({ statusCode: 404 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['another zone', '2026-07-21T10:15:00+02:00'],
+      ['whole seconds', '2026-07-21T08:15:00Z'],
+      ['minutes only', '2026-07-21T08:15'],
+      ['a clock time', '08:15']
+    ])('finds the serving of a time written in %s', async (_name, logged_at) => {
+      gels([{ ...gel('a', '08:15'), logged_at: '2026-07-21T08:15:00.420Z' }, gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['b'])
+    })
+
+    it('takes the day of the entry alone as no time', async () => {
+      gels([gel('a', '08:15'), gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21' })).toEqual([
+        'a'
+      ])
+    })
+
+    it.each(['8:15 in the morning', 'morning', '2026-07-20'])(
+      'takes the last logged one when the client sends "%s" as its time',
+      async (logged_at) => {
+        gels([gel('a', '08:15'), gel('b', '09:00')])
+
+        expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['a'])
+      }
+    )
+
+    it('finds a food that only has its time as its date', async () => {
+      const { logged_at: date, ...food } = gel('a', '08:15')
+      gels([{ ...food, date }, gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at: date })).toEqual(['b'])
+    })
+
     it('fails instead of reporting success when nothing matches', async () => {
       await expect(remove({ mealType: 'lunch', itemId: 'item-1' })).rejects.toMatchObject({
         statusCode: 404
@@ -839,5 +940,40 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
 
     expect(result.items[0].logged_at).toBe('2026-07-21T12:00:00.000Z')
+  })
+})
+
+describe('PATCH /api/nutrition/:id/items of water and negative values', () => {
+  const send = async (day: any, item: any, action = 'add') => {
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(day)
+    vi.mocked(nutritionRepository.updateWithVersionCheck)
+      .mockReset()
+      .mockImplementation(async (_id, _at, data) => ({ ...day, ...data }) as any)
+    const handler = await getHandler()
+    return handler({ params: { id: 'n1' }, body: { action, mealType: 'breakfast', item } } as any)
+  }
+
+  it('adds plain water on top of a synced total, and nothing else', async () => {
+    const water = await send(baseNutrition(), { name: 'Water', water_ml: 500 })
+    expect((water as any).items[1].addsToSyncedTotal).toBe(true)
+
+    const juice = await send(baseNutrition(), { name: 'Juice', water_ml: 500, calories: 200 })
+    expect((juice as any).items[1].addsToSyncedTotal).toBeUndefined()
+  })
+
+  it('refuses a negative food, and keeps a stored one editable', async () => {
+    await expect(send(baseNutrition(), { name: 'Oops', calories: -200 })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    await expect(
+      send(baseNutrition(), { id: 'item-1', name: 'Eggs', water_ml: -100 }, 'update')
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    const day = baseNutrition()
+    day.breakfast[0]!.calories = -200
+    await expect(
+      send(day, { id: 'item-1', name: 'Boiled eggs', calories: -200 }, 'update')
+    ).resolves.toMatchObject({ success: true })
   })
 })

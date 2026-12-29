@@ -123,6 +123,14 @@ describe('POST /api/chat/turns/:id/resume', () => {
     expect(enqueueTurn).toHaveBeenCalledTimes(1)
   })
 
+  it('resumes with the question as it was edited', async () => {
+    db.chatMessage.findUnique.mockResolvedValue({ content: 'Log 300 ml', metadata: {} })
+
+    await handler(event)
+
+    expect(turn.metadata.request.content).toBe('Log 300 ml')
+  })
+
   it('resumes only once when two requests overlap', async () => {
     const results = await Promise.allSettled([handler(event), handler(event)])
 

@@ -31,6 +31,7 @@
   })
 
   const { tr } = useAdminStatsI18n()
+  const { formatDateTime } = useFormat()
 
   const { data: stats, pending } = await useFetch('/api/admin/stats/llm/overview')
 
@@ -150,60 +151,11 @@
     }
   }
 
-  // Helper to generate consistent colors for models
-  const getModelColor = (model: string) => {
-    const colors: Record<string, string> = {
-      'gemini-2.0-flash-exp': '#3b82f6', // Blue
-      'gemini-1.5-flash': '#60a5fa', // Light Blue
-      'gemini-1.5-pro': '#8b5cf6', // Purple
-      'gpt-4o': '#10b981', // Emerald
-      'gpt-4o-mini': '#34d399', // Light Emerald
-      'claude-3-5-sonnet': '#f59e0b', // Amber
-      'gemini-2.0-flash-thinking-exp': '#ec4899' // Pink
-    }
-    // Hash string to hex color fallback
-    if (!colors[model]) {
-      let hash = 0
-      for (let i = 0; i < model.length; i++) {
-        hash = model.charCodeAt(i) + ((hash << 5) - hash)
-      }
-      const c = (hash & 0x00ffffff).toString(16).toUpperCase()
-      return '#' + '00000'.substring(0, 6 - c.length) + c
-    }
-    return colors[model]
-  }
+  const getModelColor = createSeriesColors()
 
-  // Helper to generate consistent colors for operations
-  const getOperationColor = (operation: string) => {
-    const colors: Record<string, string> = {
-      chat: '#3b82f6', // Blue
-      recommend_today_activity: '#10b981', // Emerald
-      analyze_workout: '#f59e0b', // Amber
-      analyze_nutrition: '#ef4444', // Red
-      daily_checkin: '#8b5cf6', // Purple
-      generate_weekly_plan: '#ec4899', // Pink
-      generate_training_block: '#6366f1' // Indigo
-    }
-    if (!colors[operation]) {
-      let hash = 0
-      for (let i = 0; i < operation.length; i++) {
-        hash = operation.charCodeAt(i) + ((hash << 5) - hash)
-      }
-      const c = (hash & 0x00ffffff).toString(16).toUpperCase()
-      return '#' + '00000'.substring(0, 6 - c.length) + c
-    }
-    return colors[operation]
-  }
+  const getOperationColor = createSeriesColors()
 
-  // Helper to generate consistent colors for tools
-  const getToolColor = (tool: string) => {
-    let hash = 0
-    for (let i = 0; i < tool.length; i++) {
-      hash = tool.charCodeAt(i) + ((hash << 5) - hash)
-    }
-    const c = (hash & 0x00ffffff).toString(16).toUpperCase()
-    return '#' + '00000'.substring(0, 6 - c.length) + c
-  }
+  const getToolColor = createSeriesColors()
 
   const dailyCostsChartData = computed(() => {
     if (!stats.value?.dailyCostsByModel) return { labels: [], datasets: [] }
@@ -416,8 +368,8 @@
       datasets: [
         {
           label: 'Total Requests',
-          borderColor: '#3b82f6',
-          backgroundColor: '#3b82f633',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.2),
           fill: true,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)
@@ -446,8 +398,8 @@
       datasets: [
         {
           label: 'Total Unique Users',
-          borderColor: '#10b981', // Emerald
-          backgroundColor: '#10b98133', // Emerald with transparency
+          borderColor: chartColors.green,
+          backgroundColor: chartAlpha('green', 0.2),
           fill: true,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)
@@ -476,8 +428,8 @@
       datasets: [
         {
           label: 'Requests',
-          borderColor: '#8b5cf6', // Purple
-          backgroundColor: '#8b5cf6',
+          borderColor: chartColors.purple,
+          backgroundColor: chartColors.purple,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)
             return entry ? entry.count : 0
@@ -487,8 +439,8 @@
         },
         {
           label: 'Unique Users',
-          borderColor: '#10b981', // Emerald
-          backgroundColor: '#10b981',
+          borderColor: chartColors.green,
+          backgroundColor: chartColors.green,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)
             return entry ? entry.userCount : 0
@@ -556,13 +508,13 @@
       datasets: [
         {
           backgroundColor: [
-            '#3b82f6',
-            '#10b981',
-            '#f59e0b',
-            '#ef4444',
-            '#8b5cf6',
-            '#ec4899',
-            '#6366f1'
+            chartColors.blue,
+            chartColors.green,
+            chartColors.amber,
+            chartColors.red,
+            chartColors.purple,
+            chartColors.pink,
+            chartColors.indigo
           ],
           data: stats.value.usageByOperation.map((o) => o.count)
         }
@@ -577,7 +529,7 @@
       datasets: [
         {
           label: 'Tool Calls',
-          backgroundColor: '#0ea5e9', // Sky blue
+          backgroundColor: chartColors.cyan,
           data: stats.value.usageByTool.map((t) => t.count),
           borderRadius: 4
         }
@@ -592,7 +544,7 @@
       datasets: [
         {
           label: 'Feedback Responses',
-          backgroundColor: '#8b5cf6',
+          backgroundColor: chartColors.purple,
           data: stats.value.feedback.history.map((h) => h.count),
           borderRadius: 4
         }
@@ -627,33 +579,29 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
           <!-- Tokens Breakdown -->
           <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <UCard class="bg-blue-50/50 dark:bg-blue-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-blue-500 uppercase tracking-widest mb-1">
-                  Total Tokens
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Total Tokens</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals?.tokens?.total?.toLocaleString() ?? '0' }}
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-indigo-50/50 dark:bg-indigo-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
-                  Prompt Tokens
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Prompt Tokens</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals?.tokens?.prompt?.toLocaleString() ?? '0' }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{
                     (
                       ((stats?.totals?.tokens?.prompt || 0) / (stats?.totals?.tokens?.total || 1)) *
@@ -664,7 +612,7 @@
               </div>
             </UCard>
             <UCard
-              class="bg-emerald-50/50 dark:bg-emerald-900/10 hover:border-emerald-500 transition-colors cursor-pointer"
+              class="hover:border-success transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/stats/llm/caching')
@@ -673,14 +621,14 @@
             >
               <div class="text-center">
                 <div
-                  class="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-1 flex items-center justify-center gap-1"
+                  class="text-xs font-medium text-muted mb-1 flex items-center justify-center gap-1"
                 >
                   Cached Tokens <UIcon name="i-ph-arrow-square-out-bold" class="w-3 h-3" />
                 </div>
-                <div class="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                <div class="text-2xl font-semibold font-mono text-highlighted">
                   {{ stats?.totals?.tokens?.cached?.toLocaleString() || '0' }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{
                     (
                       ((stats?.totals?.tokens?.cached || 0) /
@@ -691,15 +639,13 @@
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-purple-50/50 dark:bg-purple-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-purple-500 uppercase tracking-widest mb-1">
-                  Completion Tokens
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Completion Tokens</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals?.tokens?.completion?.toLocaleString() ?? '0' }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{
                     (
                       ((stats?.totals?.tokens?.completion || 0) /
@@ -769,7 +715,7 @@
           <!-- NEW: Hourly Trends (Past 48 Hours) -->
           <div class="space-y-6">
             <div class="flex items-center gap-2 mt-4">
-              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-gray-400" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-muted" />
               <h2 class="text-lg font-semibold">Hourly Trends (Past 48 Hours)</h2>
             </div>
 
@@ -814,14 +760,14 @@
               <div class="h-64 relative">
                 <Pie :data="modelChartData" :options="pieOptions" />
               </div>
-              <div class="mt-4 space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
+              <div class="mt-4 space-y-2 border-t border-default pt-4">
                 <div
                   v-for="item in stats?.usageByModel.slice(0, 3)"
                   :key="item.model"
                   class="flex justify-between text-xs"
                 >
                   <span class="font-medium">{{ item.model }}</span>
-                  <span class="text-gray-500 font-mono">${{ (item.cost || 0).toFixed(4) }}</span>
+                  <span class="text-muted font-mono">${{ (item.cost || 0).toFixed(4) }}</span>
                 </div>
               </div>
             </UCard>
@@ -834,7 +780,7 @@
               <div class="h-64 relative">
                 <Pie :data="operationChartData" :options="pieOptions" />
               </div>
-              <div class="mt-4 space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
+              <div class="mt-4 space-y-2 border-t border-default pt-4">
                 <div
                   v-for="item in stats?.usageByOperation.slice(0, 3)"
                   :key="item.operation"
@@ -843,7 +789,7 @@
                   <span class="font-medium capitalize">{{
                     item.operation.replace(/_/g, ' ')
                   }}</span>
-                  <span class="text-gray-500 font-mono">${{ (item.cost || 0).toFixed(4) }}</span>
+                  <span class="text-muted font-mono">${{ (item.cost || 0).toFixed(4) }}</span>
                 </div>
               </div>
             </UCard>
@@ -858,14 +804,14 @@
               <div class="h-64 relative">
                 <Bar :data="toolChartData" :options="barOptions" />
               </div>
-              <div class="mt-4 space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
+              <div class="mt-4 space-y-2 border-t border-default pt-4">
                 <div
                   v-for="item in stats?.usageByTool.slice(0, 3)"
                   :key="item.name"
                   class="flex justify-between text-xs"
                 >
                   <span class="font-medium font-mono text-xs">{{ item.name }}</span>
-                  <span class="text-gray-500">{{ item.count }} calls</span>
+                  <span class="text-muted">{{ item.count }} calls</span>
                 </div>
               </div>
             </UCard>
@@ -889,14 +835,14 @@
               </template>
               <div class="flex flex-col items-center justify-center h-48 gap-6">
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-ph-thumbs-up-bold" class="w-8 h-8 text-green-500" />
-                  <span class="text-2xl font-bold">{{
+                  <UIcon name="i-ph-thumbs-up-bold" class="w-8 h-8 text-success" />
+                  <span class="text-2xl font-semibold">{{
                     stats?.feedback.summary.find((f) => f.type === 'THUMBS_UP')?.count || 0
                   }}</span>
                 </div>
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-ph-thumbs-down-bold" class="w-8 h-8 text-red-500" />
-                  <span class="text-2xl font-bold">{{
+                  <UIcon name="i-ph-thumbs-down-bold" class="w-8 h-8 text-error" />
+                  <span class="text-2xl font-semibold">{{
                     stats?.feedback.summary.find((f) => f.type === 'THUMBS_DOWN')?.count || 0
                   }}</span>
                 </div>
@@ -929,7 +875,7 @@
             <UCard>
               <template #header>
                 <div class="flex justify-between items-center">
-                  <h3 class="font-semibold text-red-500">Daily Failures by Operation</h3>
+                  <h3 class="font-semibold text-error">Daily Failures by Operation</h3>
                   <UButton
                     to="/admin/ai/failed-requests"
                     label="View Details"
@@ -953,7 +899,7 @@
               <template #header>
                 <div class="flex justify-between items-center">
                   <h3 class="font-semibold">Top Spenders</h3>
-                  <div class="flex gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
+                  <div class="flex gap-1 bg-elevated p-1 rounded-lg">
                     <UButton
                       size="xs"
                       :color="spenderTab === 'today' ? 'primary' : 'neutral'"
@@ -994,70 +940,58 @@
                 </div>
               </template>
               <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <table class="min-w-full divide-y divide-default">
                   <thead>
-                    <tr class="text-left text-xs uppercase text-gray-500">
+                    <tr class="text-left text-xs text-muted">
                       <th class="py-2">User</th>
                       <th class="py-2 text-right">Cost</th>
                     </tr>
                   </thead>
-                  <tbody
-                    v-if="spenderTab === 'today'"
-                    class="divide-y divide-gray-200 dark:divide-gray-700"
-                  >
+                  <tbody v-if="spenderTab === 'today'" class="divide-y divide-default">
                     <tr
                       v-for="(user, index) in stats?.topSpendersToday"
                       :key="user.userId || index"
                     >
                       <td class="py-2 text-sm">
                         <div class="font-medium">{{ user.name || 'Unknown' }}</div>
-                        <div class="text-xs text-gray-500">{{ user.email }}</div>
+                        <div class="text-xs text-muted">{{ user.email }}</div>
                       </td>
-                      <td
-                        class="py-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400"
-                      >
+                      <td class="py-2 text-right font-mono font-semibold text-highlighted">
                         ${{ (user.cost || 0).toFixed(4) }}
                       </td>
                     </tr>
                     <tr v-if="!stats?.topSpendersToday?.length">
-                      <td colspan="2" class="py-8 text-center text-gray-400 text-sm italic">
+                      <td colspan="2" class="py-8 text-center text-muted text-sm">
                         No spenders today
                       </td>
                     </tr>
                   </tbody>
-                  <tbody
-                    v-else-if="spenderTab === 'yesterday'"
-                    class="divide-y divide-gray-200 dark:divide-gray-700"
-                  >
+                  <tbody v-else-if="spenderTab === 'yesterday'" class="divide-y divide-default">
                     <tr
                       v-for="(user, index) in stats?.topSpendersYesterday"
                       :key="user.userId || index"
                     >
                       <td class="py-2 text-sm">
                         <div class="font-medium">{{ user.name || 'Unknown' }}</div>
-                        <div class="text-xs text-gray-500">{{ user.email }}</div>
+                        <div class="text-xs text-muted">{{ user.email }}</div>
                       </td>
-                      <td
-                        class="py-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400"
-                      >
+                      <td class="py-2 text-right font-mono font-semibold text-highlighted">
                         ${{ (user.cost || 0).toFixed(4) }}
                       </td>
                     </tr>
                     <tr v-if="!stats?.topSpendersYesterday?.length">
-                      <td colspan="2" class="py-8 text-center text-gray-400 text-sm italic">
+                      <td colspan="2" class="py-8 text-center text-muted text-sm">
                         No spenders yesterday
                       </td>
                     </tr>
                   </tbody>
-                  <tbody v-else class="divide-y divide-gray-200 dark:divide-gray-700">
+                  <tbody v-else class="divide-y divide-default">
                     <tr v-for="(user, index) in stats?.topSpenders" :key="user.userId || index">
                       <td class="py-2 text-sm">
                         <div class="font-medium">{{ user.name || 'Unknown' }}</div>
-                        <div class="text-xs text-gray-500">{{ user.email }}</div>
+                        <div class="text-xs text-muted">{{ user.email }}</div>
                       </td>
-                      <td
-                        class="py-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400"
-                      >
+                      <td class="py-2 text-right font-mono font-semibold text-highlighted">
                         ${{ (user.cost || 0).toFixed(4) }}
                       </td>
                     </tr>
@@ -1073,11 +1007,9 @@
               <h3 class="font-semibold">Recent Usage Logs</h3>
             </template>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+              <table class="min-w-full divide-y divide-default text-sm">
                 <thead>
-                  <tr
-                    class="text-left text-xs uppercase text-gray-500 bg-gray-50 dark:bg-gray-900/50"
-                  >
+                  <tr class="text-left text-xs text-muted bg-muted">
                     <th class="py-3 px-4">Time</th>
                     <th class="py-3 px-4">User</th>
                     <th class="py-3 px-4">Operation</th>
@@ -1089,16 +1021,16 @@
                     <th class="py-3 px-4 text-right"></th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="log in stats?.recentUsage"
                     :key="log.id"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                    class="hover:bg-muted transition-colors"
                   >
-                    <td class="py-2 px-4 whitespace-nowrap text-gray-500">
-                      {{ new Date(log.createdAt).toLocaleString() }}
+                    <td class="py-2 px-4 whitespace-nowrap text-muted">
+                      {{ formatDateTime(log.createdAt, 'MMM d, yyyy h:mm:ss a') }}
                     </td>
-                    <td class="py-2 px-4 text-gray-900 dark:text-white">
+                    <td class="py-2 px-4 text-highlighted">
                       {{ log.user?.email || 'System' }}
                     </td>
                     <td class="py-2 px-4">
@@ -1106,24 +1038,22 @@
                         {{ log.operation.replace(/_/g, ' ') }}
                       </UBadge>
                     </td>
-                    <td class="py-2 px-4 text-xs font-mono text-gray-500">
+                    <td class="py-2 px-4 text-xs font-mono text-muted">
                       {{ log.model }}
                     </td>
                     <td class="py-2 px-4 text-right font-mono text-xs">
                       {{ log.totalTokens?.toLocaleString() || '-' }}
                     </td>
-                    <td class="py-2 px-4 text-right font-mono text-xs text-emerald-600">
+                    <td class="py-2 px-4 text-right font-mono text-xs text-highlighted">
                       {{ log.cachedTokens?.toLocaleString() || '-' }}
                     </td>
-                    <td
-                      class="py-2 px-4 text-right font-mono text-xs text-emerald-600 dark:text-emerald-400"
-                    >
+                    <td class="py-2 px-4 text-right font-mono text-xs text-highlighted">
                       ${{ log.estimatedCost?.toFixed(5) || '0.00' }}
                     </td>
                     <td class="py-2 px-4 text-center">
                       <UIcon
                         :name="log.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
-                        :class="log.success ? 'text-green-500' : 'text-red-500'"
+                        :class="log.success ? 'text-success' : 'text-error'"
                         class="w-4 h-4"
                       />
                     </td>

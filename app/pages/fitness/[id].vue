@@ -513,6 +513,7 @@
   import { formatHeight, formatSkinTemperature } from '~/utils/metrics'
   import { isRunForOtherWellness, normalizeStressScore, withSleepHours } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError, errorText } = useServerMessage()
 
@@ -561,19 +562,24 @@
     })
   })
 
-  onTaskFailed('analyze-wellness', async (run) => {
-    if (isRunForOtherWellness(run, wellness.value?.id)) return
-    analyzingWellness.value = false
-    if (wellness.value) {
-      wellness.value.aiAnalysisStatus = 'FAILED'
-    }
-    toast.add({
-      title: t.value('detail_toast_failed_title'),
-      description: run.error?.message || t.value('detail_toast_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-wellness',
+    async (run) => {
+      if (isRunForOtherWellness(run, wellness.value?.id)) return
+      analyzingWellness.value = false
+      if (wellness.value) {
+        wellness.value.aiAnalysisStatus = 'FAILED'
+      }
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('detail_toast_failed_title'),
+        description: run.error?.message || t.value('detail_toast_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   // Computed
   const navTitle = computed(() => {

@@ -55,16 +55,16 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
           <div v-if="!stats?.nearLimits?.length" class="text-center py-12">
-            <UIcon name="i-ph-check-circle-bold" class="w-12 h-12 text-green-500 mx-auto mb-4" />
+            <UIcon name="i-ph-check-circle-bold" class="w-12 h-12 text-success mx-auto mb-4" />
             <h3 class="text-lg font-medium">All clear!</h3>
-            <p class="text-gray-500">No users are currently nearing their LLM quotas.</p>
+            <p class="text-muted">No users are currently nearing their LLM quotas.</p>
           </div>
 
           <div v-else class="space-y-8">
@@ -73,9 +73,7 @@
               :key="`${group.tier}-${group.operation}`"
               class="space-y-4"
             >
-              <div
-                class="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-2"
-              >
+              <div class="flex items-center justify-between border-b border-default pb-2">
                 <div class="flex items-center gap-3">
                   <UBadge
                     :color="
@@ -93,45 +91,39 @@
                     {{ group.operation.replace(/_/g, ' ') }}
                   </h3>
                 </div>
-                <div class="text-sm text-gray-500">
+                <div class="text-sm text-muted">
                   Limit: <span class="font-mono">{{ group.limit }}</span> per
                   <span class="font-mono">{{ group.window }}</span>
                 </div>
               </div>
 
               <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <table class="min-w-full divide-y divide-default">
                   <thead>
-                    <tr class="text-left text-xs uppercase text-gray-500">
+                    <tr class="text-left text-xs text-muted">
                       <th class="py-3 px-4">User</th>
                       <th class="py-3 px-4 text-center">Usage</th>
                       <th class="py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                    <tr
-                      v-for="user in group.users"
-                      :key="user.userId"
-                      class="hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                    >
+                  <tbody class="divide-y divide-default">
+                    <tr v-for="user in group.users" :key="user.userId" class="hover:bg-muted">
                       <td class="py-3 px-4">
-                        <div class="font-medium text-gray-900 dark:text-white">
+                        <div class="font-medium text-highlighted">
                           {{ user.name || 'Unknown' }}
                         </div>
-                        <div class="text-xs text-gray-500">{{ user.email }}</div>
+                        <div class="text-xs text-muted">{{ user.email }}</div>
                       </td>
                       <td class="py-3 px-4">
                         <div class="flex flex-col gap-1 items-center">
-                          <div
-                            class="w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden"
-                          >
+                          <div class="w-32 bg-accented rounded-full h-2 overflow-hidden">
                             <div
                               class="h-full rounded-full"
                               :class="{
-                                'bg-red-500': user.used / group.limit >= 1,
-                                'bg-amber-500':
+                                'bg-data-red': user.used / group.limit >= 1,
+                                'bg-data-amber':
                                   user.used / group.limit >= 0.8 && user.used / group.limit < 1,
-                                'bg-green-500': user.used / group.limit < 0.8
+                                'bg-data-green': user.used / group.limit < 0.8
                               }"
                               :style="{
                                 width: `${Math.min(100, (user.used / group.limit) * 100)}%`
@@ -139,7 +131,7 @@
                             ></div>
                           </div>
                           <span
-                            class="text-xs font-mono font-bold"
+                            class="text-xs font-mono font-semibold"
                             :class="`text-${getUsageColor(user.used, group.limit)}-500`"
                           >
                             {{ user.used }} / {{ group.limit }}

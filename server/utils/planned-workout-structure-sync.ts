@@ -62,7 +62,13 @@ export function durationMatches(expected: number, actual: number | null): boolea
 
 export function computeStructuredWorkoutHash(structuredWorkout: unknown): string | null {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return null
-  const normalized = JSON.stringify(sortJson(structuredWorkout))
+  // The rating belongs to the athlete's thresholds, the mark to its load. The steps have neither.
+  const {
+    loadRating: _rating,
+    isLoadHandSet: _handSet,
+    ...structure
+  } = structuredWorkout as Record<string, unknown>
+  const normalized = JSON.stringify(sortJson(structure))
   return createHash('sha256').update(normalized).digest('hex')
 }
 
@@ -88,10 +94,17 @@ export function buildStructureEditFields(
   }
 }
 
+/** The settings that the steps were generated with, which no longer count for another sport. */
+export const NO_GENERATION_SETTINGS = {
+  lastGenerationSettingsSnapshot: Prisma.DbNull,
+  createdFromSettingsSnapshot: Prisma.DbNull
+}
+
 /** Removes a session's executable structure, as when it becomes a rest day. */
 export function buildStructureClearFields(now = new Date()) {
   return {
     structuredWorkout: Prisma.JsonNull,
+    ...NO_GENERATION_SETTINGS,
     distanceMeters: null,
     workIntensity: null,
     lastStructureEditedAt: now,

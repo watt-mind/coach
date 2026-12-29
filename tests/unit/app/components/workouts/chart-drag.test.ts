@@ -248,3 +248,58 @@ describe('a single step with its own repeats', () => {
     expect(state.totalDuration).toBe(300)
   })
 })
+
+it('takes the top of a descending ramp for the maximum and the scale', async () => {
+  const ramp = { durationSeconds: 600, ramp: true, power: { range: { start: 1.3, end: 0.6 } } }
+  const { state } = await mountChart(WorkoutChart, [ramp])
+
+  expect(state.maxPower).toBe(1.3)
+  expect(state.chartMaxPower).toBeGreaterThanOrEqual(1.3)
+
+  const run = await mountChart(WorkoutRunChart, [ramp])
+  expect(run.state.chartMaxPower).toBeGreaterThanOrEqual(1.3)
+})
+
+it.each([WorkoutChart, WorkoutRunChart])(
+  'fills the bar of a range written from high to low up to its lower end',
+  async (component) => {
+    const step = { durationSeconds: 600, power: { range: { start: 0.9, end: 0.6 } } }
+    const { state } = await mountChart(component, [step])
+    const { height } = state.getStepBarStyle(state.normalizedSteps[0])
+    expect(parseFloat(height)).toBeCloseTo((0.6 / state.chartMaxPower) * 100)
+  }
+)
+
+it.each([WorkoutChart, WorkoutRunChart])('calls an open step open', async (component) => {
+  const { state } = await mountChart(component, [
+    { type: 'Active', durationSeconds: 300, power: { value: 0.7 } },
+    { type: 'Rest' }
+  ])
+
+  expect(state.formatStepDuration(state.normalizedSteps[1])).toBe('chart_step_open')
+  expect(state.formatStepDuration(state.normalizedSteps[0])).not.toBe('chart_step_open')
+})
+
+it('writes a pace just under ten minutes as ten minutes', async () => {
+  const speed = 1000 / 599.8
+  const step = { durationSeconds: 120, pace: { value: speed, units: 'm/s' } }
+  const { state } = await mountChart(WorkoutChart, [step, step], { thresholdPace: 1.6 })
+  expect(state.getAvgValue(state.normalizedSteps[0])).toBe('10:00')
+})
+
+it('names no recovery target where the recoveries differ', async () => {
+  const at = (durationSeconds: number, value: number) => ({
+    durationSeconds,
+    power: { value, units: 'w' }
+  })
+  const chart = (second: number) =>
+    mountChart(WorkoutChart, [
+      at(300, 250),
+      at(120, 100),
+      at(300, 250),
+      at(120, second),
+      at(300, 250)
+    ])
+  expect((await chart(100)).state.mainSet.rest).toBe('chart_main_set_rest')
+  expect((await chart(175)).state.mainSet.rest).toBeNull()
+})

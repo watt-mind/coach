@@ -40,6 +40,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
+  import { hasReadings } from '../../shared/zone-times'
 
   interface Props {
     workoutIds: string[]
@@ -183,14 +184,10 @@
           stream.powerZoneTimes.forEach((duration: number, index: number) => {
             if (index < 8) powerZoneTimes[index] += duration
           })
-        } else if (
-          'watts' in stream &&
-          Array.isArray(stream.watts) &&
-          props.userZones?.powerZones
-        ) {
+        } else if ('watts' in stream && hasReadings(stream.watts) && props.userZones?.powerZones) {
           // Fallback to manual calculation from stream
           hasPowerData = true
-          stream.watts.forEach((watts: number, index: number) => {
+          stream.watts.forEach((watts: number | null, index: number) => {
             if (watts === null || watts === undefined) return
 
             let duration = 1

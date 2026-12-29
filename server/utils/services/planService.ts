@@ -12,16 +12,22 @@ import {
   deriveBaseVolumeMinutesFromWeeks,
   isAddedWeekRecovery,
   rhythmWeeks,
+  retargetWeeks,
   recalculateUpcomingWeeks
 } from '../plans/week-targets'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../planned-workout-service'
+import { clearDaysTakenOver } from '../plans/replaced-plans'
+import { addUtcDays, laterDay } from '../plans/insert-weeks'
+import { MAX_BLOCK_WEEKS } from '../plans/block-durations'
 import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
+import { calendarDaysBetween } from '../../../shared/event-dates'
 import { isRestWeek } from '../../../shared/rest-week'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
@@ -73,7 +79,8 @@ export const planService = {
           today,
           baseVolumeMinutes: weeklyVolumeMinutes,
           recoveryRhythm,
-          rampBaseMinutes
+          rampBaseMinutes,
+          chosenVolumeMinutes: plan.weeklyVolumeMinutes
         })
 
         await tx.trainingPlan.update({
@@ -113,6 +120,7 @@ export const planService = {
     const rampBaseMinutes = await getRampBaseMinutes(userId)
 
     let queuedRemovals = 0
+    const leftOut: string[] = []
     const refreshFueling = await trackPlanFueling(userId, planId, today)
     const movedPublishedIds = await prisma.$transaction(
       async (tx) => {
@@ -161,10 +169,23 @@ export const planService = {
           })
         }
 
-        // The wizard's volumeHours is not stored, so without a later change recover the
-        // athlete's loading volume from the weeks that already exist. (CW-318)
+        // Plans of older releases can have longer blocks, which may stay as they are.
+        for (const { id, durationWeeks } of newBlockConfigs) {
+          const stored = plan.blocks.find((block) => block.id === id)?.durationWeeks ?? 0
+          if (durationWeeks > Math.max(MAX_BLOCK_WEEKS, stored)) {
+            throw createError({
+              statusCode: 400,
+              message: `A block can have at most ${MAX_BLOCK_WEEKS} weeks.`
+            })
+          }
+        }
+
+        // Older plans don't store the wizard's volumeHours, so recover the athlete's loading
+        // volume from the weeks that already exist. (CW-318)
         const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-          plan.blocks.flatMap((b) => (b as any).weeks || []),
+          plan.blocks.flatMap((b) =>
+            ((b as any).weeks || []).map((week: any) => ({ ...week, blockType: b.type }))
+          ),
           { volumeMinutes: plan.weeklyVolumeMinutes, today }
         )
         // New weeks build up from the athlete's recent training, like those of a new plan. (CW-320)
@@ -172,6 +193,27 @@ export const planService = {
 
         const movedIds: string[] = []
         const linkedIds = await findPlanWorkoutIds(tx, planId)
+
+        // The weeks generated for a day whose week goes away or moves no longer count as current.
+        const changedDays: Date[] = []
+        let start = new Date(plan.startDate!)
+        for (const { id, durationWeeks } of newBlockConfigs) {
+          const stored = plan.blocks.find((block) => block.id === id)
+          // The first block of some plans starts at another time of the same day.
+          const movedDays = stored && calendarDaysBetween(stored.startDate, start)
+          if (!stored || movedDays) changedDays.push(start)
+          else if (stored.durationWeeks !== durationWeeks) {
+            changedDays.push(addUtcDays(start, Math.min(stored.durationWeeks, durationWeeks) * 7))
+          }
+          start = addUtcDays(start, durationWeeks * 7)
+        }
+        for (const block of plan.blocks) {
+          if (!newBlockConfigs.some(({ id }) => id === block.id)) changedDays.push(block.startDate)
+        }
+        if (changedDays.length > 0) {
+          const firstDay = new Date(Math.min(...changedDays.map((day) => day.getTime())))
+          await endGeneratedWeeks(tx, userId, planId, laterDay(firstDay, today))
+        }
 
         // 1. Delete blocks that are no longer in the plan
         const newBlockIds = new Set(
@@ -256,6 +298,17 @@ export const planService = {
               isUpcoming(w.weekNumber)
           ).length
 
+          for (const week of retargetWeeks({
+            blocks: plan.blocks as any[],
+            chosenVolumeMinutes: plan.weeklyVolumeMinutes,
+            blockId,
+            change: { type: config.type, durationWeeks: newDuration }
+          })) {
+            if (!isUpcoming(week.weekNumber)) continue
+            const { volumeTargetMinutes, tssTarget } = week
+            await trainingWeekRepository.update(week.id, { volumeTargetMinutes, tssTarget }, tx)
+          }
+
           before.push(...weeksOf(config))
           if (newDuration > oldDuration) {
             const override =
@@ -330,7 +383,7 @@ export const planService = {
             `
 
               // Completed and past workouts keep the date they had.
-              movedIds.push(...(await shiftUpcomingWorkouts(weekIds, interval, today, tx)))
+              movedIds.push(...(await shiftUpcomingWorkouts(weekIds, interval, today, tx, leftOut)))
             }
           }
 
@@ -339,6 +392,7 @@ export const planService = {
         }
 
         await relinkPlanWorkouts(tx, planId, linkedIds)
+        queuedRemovals += await clearDaysTakenOver(tx, userId, planId, today)
 
         // 5. Update Plan End Date. A plan for an event keeps the day of the event.
         if (
@@ -360,6 +414,6 @@ export const planService = {
     await processQueuedRemovals(queuedRemovals)
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
 
-    return { success: true }
+    return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }
   }
 }

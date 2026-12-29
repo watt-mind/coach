@@ -350,6 +350,43 @@ describe('routing by the latest message (CW-1437)', () => {
     )
   })
 
+  describe('a question while an action waits for approval (CW-1543)', () => {
+    const ask = (content: string) => [
+      {
+        role: 'assistant',
+        metadata: {
+          pendingApprovals: [{ toolName: 'reschedule_planned_workout', toolCallId: 'c' }]
+        }
+      },
+      { role: 'user', content, metadata: { replyNote: 'Reply to the morning ride' } }
+    ]
+
+    it('gets its own tools beside those of the action', async () => {
+      route(['nutrition'])
+      const { skillIds, useTools } = await classify(ask('Where is my lunch from yesterday?'))
+
+      expect(skillIds).toEqual(expect.arrayContaining(['nutrition', 'planning_write']))
+      expect(skillIds).not.toContain('support')
+      expect(useTools).toBe(true)
+    })
+
+    it('tells the router about the action and the quoted message', async () => {
+      route(['planning_write'])
+      await classify(ask('Make it shorter'))
+
+      const { prompt } = generateObjectMock.mock.calls[0]![0]
+      expect(prompt).toContain('Prepared, not approved yet: reschedule_planned_workout')
+      expect(prompt).toContain('Reply to the morning ride')
+    })
+
+    it('stays with the action when the athlete names the button', async () => {
+      const selection = await classify(ask('Where is the approve button?'))
+
+      expect(selection.source).toBe('pending_approval')
+      expect(generateObjectMock).not.toHaveBeenCalled()
+    })
+  })
+
   describe('after a prepared action', () => {
     const history = (answer?: any) => [
       {

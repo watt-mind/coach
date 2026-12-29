@@ -1,5 +1,6 @@
 import { publicPlansQuerySchema } from '../../../utils/public-plans'
-import { buildPublicPlanSummary } from '../../../utils/public-plan-response'
+import { buildPublicPlanSummary, getPublicAuthorSummary } from '../../../utils/public-plan-response'
+import { containsText } from '../../../../shared/text-filter'
 
 export default defineEventHandler(async (event) => {
   const query = await getValidatedQuery(event, publicPlansQuerySchema.parse)
@@ -21,10 +22,10 @@ export default defineEventHandler(async (event) => {
     where.AND = [
       {
         OR: [
-          { name: { contains: query.q, mode: 'insensitive' } },
-          { publicHeadline: { contains: query.q, mode: 'insensitive' } },
-          { publicDescription: { contains: query.q, mode: 'insensitive' } },
-          { goalLabel: { contains: query.q, mode: 'insensitive' } }
+          { name: containsText(query.q) },
+          { publicHeadline: containsText(query.q) },
+          { publicDescription: containsText(query.q) },
+          { goalLabel: containsText(query.q) }
         ]
       }
     ]
@@ -34,6 +35,7 @@ export default defineEventHandler(async (event) => {
     where,
     select: {
       id: true,
+      userId: true,
       slug: true,
       name: true,
       publicHeadline: true,
@@ -89,8 +91,16 @@ export default defineEventHandler(async (event) => {
                 : [{ isFeatured: 'desc' }, { createdAt: 'desc' }]
   })
 
+  const authors = new Map<string, ReturnType<typeof getPublicAuthorSummary>>()
   const summaries = plans
-    .map((plan) => buildPublicPlanSummary(plan))
+    .map((plan) => {
+      let author = authors.get(plan.userId)
+      if (!author) {
+        author = getPublicAuthorSummary(plan.user)
+        authors.set(plan.userId, author)
+      }
+      return buildPublicPlanSummary(plan, author)
+    })
     .filter((plan) => (query.lengthWeeks ? plan.lengthWeeks === query.lengthWeeks : true))
     .sort((a, b) => {
       if (query.sort === 'shortest') return a.lengthWeeks - b.lengthWeeks

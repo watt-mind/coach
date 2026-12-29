@@ -40,6 +40,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
     trainingPlan: { findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
+    workout: { findMany: vi.fn(async () => []) },
     syncQueue: { createMany: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
@@ -63,6 +64,7 @@ type PlannedRow = {
   date: Date
   title: string
   isTemplate?: boolean
+  completedWorkouts?: unknown[]
 }
 
 type EventRow = {
@@ -156,6 +158,7 @@ function seed() {
       title: 'Morning Ride'
     }
   ]
+  for (const row of db.planned) row.completedWorkouts = []
   db.events = [
     {
       id: 'ev-int-1',
@@ -667,7 +670,9 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
 
     expect(result.deleted!.total).toBe(12)
     const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
-    expect(queued).not.toContainEqual(expect.objectContaining({ entityType: 'planned_workout' }))
+    expect(queued).not.toContainEqual(
+      expect.objectContaining({ entityType: 'planned_workout', operation: 'DELETE' })
+    )
   })
 
   it('queues the removal of published events and leaves imported ones', async () => {
@@ -752,6 +757,19 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       })
     ])
     expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it('says how many imported workouts stay in Intervals.icu', async () => {
+    db.events = []
+    const handler = await getHandler()
+    const result: any = await handler({ body: rangeBody({ preview: false }) } as any)
+
+    const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    const hidden = queued.filter(
+      (row: any) => row.operation === 'HIDE' && row.entityType === 'planned_workout'
+    )
+    expect(hidden.length).toBeGreaterThan(0)
+    expect(result.stayInIntervals).toBe(hidden.length)
   })
 
   it('refreshes the fueling of a day that only loses its race', async () => {

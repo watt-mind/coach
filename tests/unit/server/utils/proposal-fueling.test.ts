@@ -2,10 +2,17 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { answerPlanProposal } from '../../../../server/utils/plan-proposals'
 import { refreshStoredFuelingPlans } from '../../../../server/utils/nutrition/refresh-stored-fueling'
 const changes = vi.hoisted(() =>
-  [10, 11, 12].map((day) => ({ action: 'SKIP', workoutId: String(day), date: '2099-12-' + day }))
+  [10, 11, 12].map((day) => ({
+    action: 'SKIP',
+    workoutId: String(day),
+    type: 'Ride',
+    date: '2099-12-' + day
+  }))
 )
-vi.mock('../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../server/utils/db', () => {
+  const prisma: any = {
+    $queryRaw: vi.fn(),
+    $transaction: (run: any) => run(prisma),
     event: { findMany: async () => [] },
     integration: { findMany: async () => [] },
     workout: { findMany: async () => [] },
@@ -45,7 +52,8 @@ vi.mock('../../../../server/utils/db', () => ({
       update: vi.fn()
     }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
 }))

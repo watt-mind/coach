@@ -78,6 +78,40 @@ describe('NutritionSettings save', () => {
     expect(fetchMock.mock.calls[1]![1].body).not.toHaveProperty('quickAddVolumes')
   })
 
+  it('sends a setting again after a save whose answer was lost (CW-1525)', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { foodAllergies: ['PEANUTS'] }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vm.localSettings.foodAllergies = []
+    await vm.saveSettings()
+    vm.localSettings.foodAllergies = ['PEANUTS']
+    await vm.saveSettings()
+    expect(fetchMock.mock.calls[1]![1].body.foodAllergies).toEqual(['PEANUTS'])
+
+    await vm.saveSettings()
+    expect(fetchMock.mock.calls[2]![1].body).not.toHaveProperty('foodAllergies')
+  })
+
+  it('keeps a value set back when the server shows the one of the lost save (CW-1525)', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { bmr: 1600 }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vm.localSettings.bmr = 1800
+    await vm.saveSettings()
+    vm.localSettings.bmr = 1600
+    await wrapper.setProps({ settings: { bmr: 1800 } })
+    expect(vm.localSettings.bmr).toBe(1600)
+    await vm.saveSettings()
+    expect(fetchMock.mock.calls[1]![1].body.bmr).toBe(1600)
+  })
+
   it('keeps what the athlete changed while the save was under way', async () => {
     const vm = await mount()
     let answer: (value: unknown) => void = () => {}

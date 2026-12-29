@@ -22,6 +22,7 @@ vi.mock('../../../trigger/init', () => ({}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    trainingPlan: { findFirst: vi.fn().mockResolvedValue(null) },
     user: { findUnique: vi.fn() },
     emailPreference: { findUnique: vi.fn() },
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -215,28 +216,6 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
     expect((await emailAt(timezone, now))?.props.date).toBe(date)
   })
 
-  it.each([
-    [9, 'no'],
-    [7, 'yes'],
-    [93, 'no'],
-    [73, 'yes']
-  ] as const)(
-    'reports Fitbit quality %i consistently in the recovery prompt',
-    async (sleepQuality, flag) => {
-      const { wellnessRepository } =
-        await import('../../../server/utils/repositories/wellnessRepository')
-      vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
-        lastSource: 'fitbit',
-        sleepQuality,
-        sleepHours: 8,
-        date: new Date('2026-11-09')
-      } as any)
-      await emailAt('UTC', '2026-11-09T07:00:00Z')
-      vi.mocked(wellnessRepository.getByDate).mockResolvedValue(null)
-      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${flag}`)
-    }
-  )
-
   it('includes seconds-only sleep in the daily briefing', async () => {
     vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
       date: new Date('2026-11-09'),
@@ -279,14 +258,10 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
       expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.limit).toBeUndefined()
     })
 
-    it("compares with the 14 days before today and describes 30, by the athlete's day", async () => {
+    it("describes the last 30 days by the athlete's day", async () => {
       // Monday 9 November, 07:00 in Auckland
       await emailAt('Pacific/Auckland', '2026-11-08T18:00:00Z')
 
-      expect(vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]).toMatchObject({
-        startDate: new Date('2026-10-26T00:00:00Z'),
-        endDate: new Date('2026-11-09T00:00:00Z')
-      })
       // Tuesday 11 October, 00:00 in Auckland, with today as the 30th day
       expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
         new Date('2026-10-10T11:00:00Z')
@@ -340,7 +315,7 @@ describe('a recommendation that was started for the daily email', () => {
     expect(emails).toHaveLength(1)
     expect(emails[0]![1]).toMatchObject({
       idempotencyKey: 'daily-recommendation:user-1:2026-11-09',
-      subject: "Today's Training: OPTIONAL SESSION"
+      subject: "Today's training: OPTIONAL SESSION"
     })
   })
 

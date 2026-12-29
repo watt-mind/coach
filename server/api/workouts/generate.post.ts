@@ -36,6 +36,11 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
   const { type, durationMinutes, intensity, notes } = body ?? {}
+  const parsedRequestId = z.uuid().nullish().safeParse(body?.requestId)
+  if (!parsedRequestId.success) {
+    throw createError({ statusCode: 400, message: 'requestId must be a UUID' })
+  }
+  const requestId = parsedRequestId.data
 
   // 0. Quota Check
   try {
@@ -66,6 +71,13 @@ export default defineEventHandler(async (event) => {
       }
     },
     {
+      // A repeated request joins the run of the first one
+      ...(requestId
+        ? {
+            idempotencyKey: `generate-ad-hoc-workout:${userId}:${requestId}`,
+            idempotencyKeyTTL: '10m'
+          }
+        : {}),
       tags: [`user:${userId}`]
     }
   )

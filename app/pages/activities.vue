@@ -560,7 +560,7 @@
                 :columns="availableColumns"
                 :loading="status === 'pending'"
                 class="flex-1 w-full"
-                :empty="t('page_empty_month')"
+                :empty="t(tableSearch.trim() ? 'page_empty_search' : 'page_empty_month')"
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
@@ -885,11 +885,11 @@
 
   <CalendarNoteModal v-model:open="showCalendarNoteModal" :note="selectedCalendarNote" />
 
-  <UModal
+  <UiSaveModal
     v-model:open="showMergeModal"
+    :saving="isMerging"
     :title="t('page_merge_title')"
     :description="t('page_merge_description')"
-    :prevent-close="isMerging"
   >
     <template #body>
       <p class="text-default">
@@ -925,13 +925,13 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="showLinkModal"
+    :saving="isLinking"
     :title="t('page_link_title')"
     :description="t('page_link_description')"
-    :prevent-close="isLinking"
   >
     <template #body>
       <p class="text-default">
@@ -966,17 +966,19 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showMatcherModal"
     v-model:open="showMatcherModal"
+    :saving="isMatching"
     :title="t('page_matcher_title')"
     :description="t('page_matcher_description')"
     :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
       <WorkoutMatcher
+        v-model:matching="isMatching"
         :completed-workouts="unlinkedCompletedWorkouts"
         :planned-workouts="unlinkedPlannedWorkouts"
         @matched="onWorkoutsMatched"
@@ -984,7 +986,7 @@
         @cancel="showMatcherModal = false"
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <CalendarSettingsModal v-model:open="showCalendarSettingsModal" />
 
@@ -1065,6 +1067,8 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
+  import { searchKey } from '~/utils/search-key'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
@@ -1195,6 +1199,7 @@
   const mergeTarget = ref<CalendarActivity | null>(null)
   const isMerging = ref(false)
   const showMatcherModal = ref(false)
+  const isMatching = ref(false)
   const showMilestoneModal = ref(false)
   const selectedMilestone = ref<CalendarActivity | null>(null)
 
@@ -2127,8 +2132,13 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/${linkCompleted.value.id}/link`, {
         method: 'POST',
+        timeout: 60_000,
         body: {
-          plannedWorkoutId: linkPlanned.value.id
+          plannedWorkoutId: linkPlanned.value.id,
+          // The link may have changed since the workout was dropped here
+          ...(linkCompleted.value.plannedWorkoutId
+            ? { expectedPlannedWorkoutId: linkCompleted.value.plannedWorkoutId }
+            : { expectUnlinked: true })
         }
       })
 
@@ -2147,6 +2157,11 @@
       })
     } catch (error: any) {
       console.error('Link failed:', error)
+      // The calendar is out of date, so the same drop would be refused again
+      if (error?.statusCode === 409) {
+        showLinkModal.value = false
+        void refresh()
+      }
       const toast = useToast()
       toast.add({
         title: t.value('page_toast_link_failed_title'),
@@ -2165,6 +2180,7 @@
     try {
       await $fetch<any, string & {}>('/api/workouts/merge', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           primaryWorkoutId: mergeTarget.value.id,
           secondaryWorkoutId: mergeSource.value.id
@@ -2254,24 +2270,19 @@
     }
   }
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveActivityToLibrary(activity: CalendarActivity) {
+    if (savingToLibraryId.value) return
     const toast = useToast()
     savingToLibraryId.value = activity.id
 
     try {
-      const response = await ($fetch as any)('/api/library/workouts/save', {
-        method: 'POST',
-        body:
-          activity.source === 'planned'
-            ? {
-                plannedWorkoutId: activity.id,
-                title: activity.title
-              }
-            : {
-                workoutId: activity.id,
-                title: activity.title
-              }
-      })
+      const copy =
+        activity.source === 'planned'
+          ? { plannedWorkoutId: activity.id, title: activity.title }
+          : { workoutId: activity.id, title: activity.title }
+      const response = await saveLibraryCopy(copy)
 
       if (response?.template) {
         const existingTemplates = workoutTemplates.value || []
@@ -2690,12 +2701,12 @@
 
     result = [...result].sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
-    if (tableSearch.value) {
-      const q = tableSearch.value.toLowerCase()
+    const q = searchKey(tableSearch.value.trim())
+    if (q) {
       // The stored values and the labels that the list shows.
       result = result.filter((a) =>
         [a.title, a.type, activityTypeLabel(a.type), a.status, enumLabel(a.status)].some((text) =>
-          (text || '').toLowerCase().includes(q)
+          searchKey(text).includes(q)
         )
       )
     }

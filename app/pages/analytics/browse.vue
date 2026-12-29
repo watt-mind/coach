@@ -7,7 +7,7 @@
     type AnalyticsOverlayOption,
     type AnalyticsPresetCategory
   } from '~/utils/analytics-presets'
-  import { toLibraryWidget } from '~/utils/saved-charts'
+  import { createChartPinner, toLibraryWidget } from '~/utils/saved-charts'
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
@@ -34,9 +34,6 @@
   const previewSettings = ref<any>({})
 
   const { data: customWidgets, refresh: refreshWidgets } = await useFetch('/api/analytics/widgets')
-  const { data: dashboards, refresh: refreshDashboards } = await useFetch(
-    '/api/analytics/dashboards'
-  )
 
   const leftRailTab = ref<'roster' | 'library'>('roster')
   const athleteSearch = ref('')
@@ -138,7 +135,6 @@
     })
   })
 
-  const activeDashboard = computed(() => dashboards.value?.[0] || null)
   const selectedAthletes = computed(() =>
     athletes.value.filter((athlete) => selectedAthleteIds.value.includes(athlete.athleteId))
   )
@@ -285,7 +281,10 @@
       : presetText(widget.description)
   }
 
+  const pinChart = createChartPinner()
+
   async function pinToDashboard() {
+    if (saving.value) return
     if (requiresAthleteSelection.value) {
       toast.add({
         title: t.value('browse_toast_select_athlete'),
@@ -295,46 +294,15 @@
       return
     }
 
+    // Copied now: another chart can be chosen while the dashboards load.
+    const config = JSON.parse(JSON.stringify(previewConfig.value ?? null))
     saving.value = true
     try {
-      await refreshDashboards()
-
-      let dashboard = activeDashboard.value as any
-      if (!dashboard) {
-        dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
-          method: 'POST',
-          body: {
-            name: t.value('default_dashboard_name'),
-            layout: [],
-            scope: previewConfig.value?.scope || { target: 'self' }
-          }
-        })
-        await refreshDashboards()
-      }
-
-      if (!dashboard || !previewConfig.value) {
+      if (!config) {
         toast.add({ title: t.value('browse_toast_no_dashboard'), color: 'error' })
         return
       }
-
-      const layout = [...((dashboard.layout as any[]) || [])]
-      layout.push({
-        ...previewConfig.value,
-        instanceId: crypto.randomUUID(),
-        scopeMode: 'override',
-        timeRangeMode: 'override'
-      })
-
-      await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          id: dashboard.id,
-          name: dashboard.name,
-          layout,
-          scope: dashboard.scope || { target: 'self' }
-        }
-      })
-      await refreshDashboards()
+      await pinChart(t.value('default_dashboard_name'), config, config.scope ?? undefined)
 
       toast.add({ title: t.value('browse_toast_pinned'), color: 'success' })
     } catch {

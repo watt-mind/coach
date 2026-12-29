@@ -228,3 +228,12 @@ describe('buildPublicPlanDetail weekdays and thresholds', () => {
     expect(shown).not.toHaveProperty('chartThresholds')
   })
 })
+
+it('shows a moved workout on the same day in the featured week and plan detail', () => {
+  const plan: any = makePlan('FREE', ['week-1'])
+  plan.isTemplate = false
+  plan.blocks[0].weeks[0].workouts[0].date = '2026-01-11'
+  const sample = buildFeaturedPublicPlanPreview(plan).sampleWeeks[0]!
+  expect(sample.workouts[0].dayIndex).toBe(6)
+  expect(buildPublicPlanDetail(plan).blocks[0].weeks[0].workouts[0].dayIndex).toBe(6)
+})

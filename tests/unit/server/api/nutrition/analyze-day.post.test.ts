@@ -6,7 +6,13 @@ const mocks = vi.hoisted(() => {
   vi.stubGlobal('getRouterParam', (event: any) => event.id)
   vi.stubGlobal('getQuery', () => ({}))
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
-  return { dispatch: vi.fn(), getByDate: vi.fn(), getById: vi.fn(), claim: vi.fn() }
+  return {
+    dispatch: vi.fn(),
+    getByDate: vi.fn(),
+    getById: vi.fn(),
+    claim: vi.fn(),
+    update: vi.fn()
+  }
 })
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'athlete' })
@@ -21,6 +27,7 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
     getByDate: mocks.getByDate,
     getById: mocks.getById,
     claimAnalysis: mocks.claim,
+    updateAnalysis: mocks.update,
     create: vi.fn()
   }
 }))
@@ -62,6 +69,20 @@ describe('analysis of a nutrition day (CW-1460)', () => {
 
     expect(await analyze('2026-07-21')).toMatchObject({ status: 'PENDING' })
     expect(mocks.dispatch).not.toHaveBeenCalled()
+  })
+
+  it('keeps the earlier result when the run cannot be started', async () => {
+    const stored = { ...day('COMPLETED'), aiAnalysisJson: { summary: 'Good' } }
+    mocks.getByDate.mockResolvedValue(stored)
+    mocks.getById.mockResolvedValue(stored)
+    mocks.claim.mockResolvedValue(true)
+    mocks.dispatch.mockRejectedValue(new Error('Redis is down'))
+
+    await expect(analyze('2026-07-21')).rejects.toMatchObject({ statusCode: 500 })
+
+    expect(mocks.update).toHaveBeenCalledWith('n1', ['PENDING'], {
+      aiAnalysisStatus: 'COMPLETED'
+    })
   })
 
   it('takes no date that does not exist', async () => {

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../../../../../server/utils/planned-workout-service'
+import { trainingWeekRepository } from '../../../../../server/utils/repositories/trainingWeekRepository'
 import { planService } from '../../../../../server/utils/services/planService'
 
 // In-memory stand-in for the rows a replan reads and rewrites.
@@ -60,6 +62,9 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: { $transaction: (fn: any) => fn(tx) }
 }))
 
+vi.mock('../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
@@ -97,17 +102,27 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
     create: vi.fn(async (data: any) => {
       db.weeks.push({ id: `week-${++db.nextId}`, ...data })
     }),
+    update: vi.fn(async (id: string, data: any) => {
+      Object.assign(
+        db.weeks.find((w) => w.id === id),
+        data
+      )
+    }),
     deleteMany: vi.fn(async (where: any) => {
       db.weeks = db.weeks.filter((w) => !where.id.in.includes(w.id))
     })
   }
 }))
 
+vi.mock('../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
 
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -210,6 +225,42 @@ describe('planService.replanStructure', () => {
     db.nextId = 0
   })
 
+  it('refuses a block of more than 12 weeks, but keeps a longer one (CW-1516)', async () => {
+    seedPlan({ base: 14, build: 4 })
+    await expect(replan(['base', 14], ['build', 13])).rejects.toMatchObject({ statusCode: 400 })
+    await expect(replan(['base', 15], ['build', 4])).rejects.toMatchObject({ statusCode: 400 })
+    await expect(replan(['base', 14], ['build', 5])).resolves.toEqual({ success: true })
+  })
+
+  it('gives a block that becomes a taper reduced targets, and keeps typed ones (CW-1516)', async () => {
+    seedPlan({ base: 2, build: 3 })
+    for (const block of db.plan.blocks) {
+      block.type = 'BASE'
+      for (const week of block.weeks) week.tssTarget = 250
+    }
+    Object.assign(db.plan.blocks[1].weeks[1], { volumeTargetMinutes: 270, tssTarget: 200 })
+    const block = (id: string, type: string, durationWeeks: number, order: number) => ({
+      id,
+      name: id,
+      type,
+      primaryFocus: 'AEROBIC_ENDURANCE',
+      durationWeeks,
+      order
+    })
+
+    await planService.replanStructure('user-1', 'plan-1', [
+      block('base', 'BASE', 2, 1),
+      block('build', 'PEAK', 3, 2)
+    ])
+
+    expect(
+      vi.mocked(trainingWeekRepository.update).mock.calls.map(([id, data]) => [id, data])
+    ).toEqual([
+      ['build-w1', { volumeTargetMinutes: 250, tssTarget: 208 }],
+      ['build-w3', { volumeTargetMinutes: 150, tssTarget: 125 }]
+    ])
+  })
+
   afterEach(() => {
     vi.useRealTimers()
   })
@@ -257,6 +308,52 @@ describe('planService.replanStructure', () => {
     expect(weekStarts('b')).toEqual(['2026-02-02', '2026-02-09', '2026-02-16'])
     expect(workoutDates('b')).toEqual(['2026-02-03', '2026-02-10'])
     expectContiguousPlan(7)
+  })
+
+  it.each([
+    [
+      'a shorter block',
+      [
+        ['a', 2],
+        ['b', 1]
+      ],
+      '2026-01-26'
+    ],
+    [
+      'a longer block',
+      [
+        ['a', 3],
+        ['b', 2]
+      ],
+      '2026-01-19'
+    ],
+    ['a deleted block', [['a', 2]], '2026-01-19'],
+    [
+      'another order',
+      [
+        ['b', 2],
+        ['a', 2]
+      ],
+      '2026-01-05'
+    ]
+  ] as Array<[string, Array<[string, number]>, string]>)(
+    'ends the generated weeks from the first day that changes: %s',
+    async (_name, blocks, firstDay) => {
+      seedPlan({ a: 2, b: 2 })
+      await replan(...blocks)
+      expect(endGeneratedWeeks).toHaveBeenCalledExactlyOnceWith(
+        tx,
+        'user-1',
+        'plan-1',
+        new Date(firstDay)
+      )
+    }
+  )
+
+  it('keeps the generated weeks when no week changes', async () => {
+    seedPlan({ a: 2, b: 2 })
+    await replan(['a', 2], ['b', 2])
+    expect(endGeneratedWeeks).not.toHaveBeenCalled()
   })
 
   it('removes the generated workouts of deleted blocks and dropped weeks, and starts their removals', async () => {

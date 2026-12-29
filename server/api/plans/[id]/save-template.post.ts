@@ -7,6 +7,7 @@ import { buildTemplateStructureWriteData } from '../../../utils/canonical-planne
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
 import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
+import { hasUnratedSteps } from '../../../utils/structured-workout-persistence'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { weekFocus } from '../../../../app/utils/week-focus'
 
@@ -21,11 +22,22 @@ function copyStructure(workout: any, sportSettings: any) {
     syncStatus: 'LOCAL_ONLY',
     workoutType: workout.type
   })
-  // Steps by time give no distance, so the planned one stays
-  data.distanceMeters ??= workout.distanceMeters
+  if (workout.distanceMeters != null) data.distanceMeters ??= workout.distanceMeters
   const targeting = {
     ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
     workoutType: workout.type
+  }
+  // These steps keep the rating of the author whose thresholds this athlete lacks.
+  if (workout.tss && hasUnratedSteps(workout.structuredWorkout, targeting)) {
+    const { loadRating } = workout.structuredWorkout
+    return {
+      ...data,
+      tss: workout.tss,
+      workIntensity: workout.workIntensity ?? data.workIntensity,
+      ...(loadRating && {
+        structuredWorkout: { ...(data.structuredWorkout as object), loadRating }
+      })
+    }
   }
   const load = findEditedSessionLoad(workout, data.structuredWorkout, targeting, 'keep')
   // Steps without a load of their own do not replace a planned one.
@@ -33,7 +45,7 @@ function copyStructure(workout: any, sportSettings: any) {
   return {
     ...data,
     tss: load,
-    ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+    structuredWorkout: markHandSetLoad(data.structuredWorkout, true)
   }
 }
 
@@ -117,6 +129,9 @@ export default defineEventHandler(async (event) => {
         whoItsFor: plan.whoItsFor,
         faq: plan.faq,
         extraContent: plan.extraContent,
+        coachNotes: plan.coachNotes,
+        athleteNotes: plan.athleteNotes,
+        difficulty: plan.difficulty,
         strategy: plan.strategy,
         recoveryRhythm: plan.recoveryRhythm,
         activityTypes: toPrismaNullableJsonValue(plan.activityTypes),
@@ -167,6 +182,7 @@ export default defineEventHandler(async (event) => {
           const structureFields = workout.structuredWorkout
             ? copyStructure(workout, settings)
             : {
+                syncStatus: 'LOCAL_ONLY',
                 durationSec: workout.durationSec,
                 tss: workout.tss,
                 distanceMeters: workout.distanceMeters,

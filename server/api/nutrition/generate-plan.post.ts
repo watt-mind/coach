@@ -35,6 +35,7 @@ defineRouteMeta({
               properties: {
                 success: { type: 'boolean' },
                 message: { type: 'string' },
+                skipped: { type: 'boolean', description: 'The plan is locked and was kept' },
                 runId: { type: 'string', nullable: true }
               }
             }
@@ -65,6 +66,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     success: true,
+    skipped: result.skipped,
     message: result.skipped
       ? 'Fueling plan is manually locked for this day. Keeping existing values.'
       : 'Fueling plan generated in real time.',

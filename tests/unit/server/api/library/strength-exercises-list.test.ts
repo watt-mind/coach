@@ -27,3 +27,18 @@ describe('GET /api/library/strength-exercises', () => {
     expect(findMany.mock.lastCall?.[0].take).toBe(take)
   })
 })
+
+describe('strength exercise search', () => {
+  it('finds an alias whatever its letter case', async () => {
+    query.value = { q: 'rdl' }
+    findMany.mockResolvedValueOnce([
+      { id: 'deadlift', aliases: ['RDL'] },
+      { id: 'squat', aliases: ['BSS'] }
+    ] as any)
+    const handler = (await import('../../../../../server/api/library/strength-exercises/index.get'))
+      .default as any
+    await handler({})
+
+    expect(findMany.mock.lastCall?.[0].where.OR).toContainEqual({ id: { in: ['deadlift'] } })
+  })
+})

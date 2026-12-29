@@ -241,7 +241,7 @@ export const coachingRepository = {
     ] = await Promise.all([
       loadRowsForUsers(athleteIds, prisma),
       prisma.plannedWorkout.groupBy({
-        by: ['userId', 'completed', 'date'],
+        by: ['userId', 'completed', 'completionStatus', 'date'],
         where: {
           ...PLANNED_SESSION_WHERE,
           OR: days.map(({ userId, today }) => ({ userId, date: adherenceWindow(today) }))
@@ -491,6 +491,7 @@ export const coachingRepository = {
           userId: athleteIdStr,
           date: today,
           AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' },
           ...nonTemplateWhere
         }
       })

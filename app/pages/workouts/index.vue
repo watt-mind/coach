@@ -35,6 +35,7 @@
             <UButton
               :aria-label="t('index_analyze_last_10')"
               :loading="analyzingWorkouts"
+              :disabled="loading"
               color="neutral"
               variant="outline"
               size="sm"
@@ -600,7 +601,6 @@
   const theme = useTheme()
   const userStore = useUserStore()
   const loading = ref(true)
-  const analyzingWorkouts = ref(false)
   const allWorkouts = ref<any[]>([])
   const currentPage = ref(1)
   const itemsPerPage = 20
@@ -651,20 +651,39 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Listeners
-  onTaskCompleted('analyze-workout', async (run) => {
-    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
-    analyzingWorkouts.value = false
-    if (run.resultUnknown) return
-    toast.add({
-      title: t.value('index_analysis_complete'),
-      description: t.value('index_analysis_updated'),
-      color: 'success',
-      icon: 'i-ph-check-circle-bold'
-    })
-  })
+  const { isRunning: analyzingWorkouts, start: startAnalyses } = useAnalysisBatch(
+    'analyze-workout',
+    {
+      refresh: () => Promise.all([fetchWorkouts(), refreshWorkoutTrends()]),
+      announce({ completed, failure, skipped }) {
+        if (skipped) {
+          toast.add({
+            title: t.value('analyze_all_nothing_new'),
+            color: 'info',
+            icon: 'i-ph-info-bold'
+          })
+        }
+        if (completed) {
+          toast.add({
+            title: t.value('index_analysis_complete'),
+            description: t.value('index_analysis_updated'),
+            color: 'success',
+            icon: 'i-ph-check-circle-bold'
+          })
+        }
+        if (failure) {
+          toast.add({
+            title: t.value('analyzing_failed_title'),
+            description: failure.error?.message || t.value('index_analysis_failed_desc'),
+            color: 'error',
+            icon: 'i-ph-warning-circle-bold'
+          })
+        }
+      }
+    }
+  )
 
   useScoreExplanationResults({
     async refresh() {
@@ -689,16 +708,6 @@
     }
   })
 
-  onTaskFailed('analyze-workout', async (run) => {
-    analyzingWorkouts.value = false
-    toast.add({
-      title: t.value('analyzing_failed_title'),
-      description: run.error?.message || t.value('index_analysis_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
   // Filters
   const filterType = ref<string | undefined>(undefined)
   const filterAnalysis = ref<string | undefined>(undefined)
@@ -709,6 +718,9 @@
 
   // Filter options
   const workoutTypeOptions = useWorkoutTypeOptions()
+  const recordedSports = computed(
+    () => new Set(allWorkouts.value.map((w) => getCanonicalActivityType(w.type || '')))
+  )
   const activityTypeOptions = computed(() => [
     { label: t.value('index_all_sports'), value: undefined },
     { label: t.value('index_sport_run'), value: 'Run' },
@@ -718,7 +730,8 @@
     ...workoutTypeOptions.value.filter(
       ({ value }) =>
         !['Ride', 'Run', 'Swim', 'Workout', 'Other'].includes(value) &&
-        allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value)
+        // The chosen one stays, also when no activity with the chosen tags has it
+        (value === filterType.value || recordedSports.value.has(value))
     ),
     { label: t.value('index_other'), value: 'Other' }
   ])
@@ -777,9 +790,13 @@
     loading.value = true
     const tags = joinTagQuery(selectedWorkoutTags.value)
     try {
-      // Page through the whole history so All Time totals are complete
-      const workouts = await fetchAllPages<any>((offset, limit) =>
-        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags, compact: true } })
+      // A 5,000-workout history fits in one compact response, with room to detect the end.
+      const workouts = await fetchAllPages<any>(
+        (offset, limit) =>
+          $fetch<any, string & {}>('/api/workouts', {
+            query: { limit, offset, tags, compact: true }
+          }),
+        6000
       )
       // A tag change while paging starts a newer fetch; drop this stale result
       if (fetchId !== latestFetch) return
@@ -802,19 +819,19 @@
 
   // Computed properties
   // The athlete's calendar day of a workout, as the list shows it
-  function workoutDayKey(workout: any) {
-    return formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd')
-  }
+  const workoutDays = computed(() =>
+    allWorkouts.value.map((workout) => formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd'))
+  )
 
   const summaryPeriodWindow = computed(() => {
     const today = localDay.value
     if (selectedPeriod.value !== ALL_TIME) return getPeriodWindow(today, selectedPeriod.value)
 
     // All time reaches back to the first activity, however old
-    const first = allWorkouts.value.reduce((oldest, workout) => {
-      const key = workoutDayKey(workout)
-      return key < oldest ? key : oldest
-    }, dayKey(today))
+    const first = workoutDays.value.reduce(
+      (oldest, key) => (key < oldest ? key : oldest),
+      dayKey(today)
+    )
     const firstDay = new Date(`${first}T00:00:00Z`)
     const days = Math.round((today.getTime() - firstDay.getTime()) / 86_400_000) + 1
     return getPeriodWindow(today, days)
@@ -823,8 +840,8 @@
   function workoutsBetween(start: Date, end: Date) {
     const from = dayKey(start)
     const to = dayKey(end)
-    return allWorkouts.value.filter((w) => {
-      const key = workoutDayKey(w)
+    return allWorkouts.value.filter((_, i) => {
+      const key = workoutDays.value[i]!
       return key >= from && key <= to
     })
   }
@@ -1049,6 +1066,8 @@
     return workouts
   })
 
+  useClampedPage(currentPage, () => filteredWorkouts.value.length, itemsPerPage)
+
   const paginatedWorkouts = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage
     const end = start + itemsPerPage
@@ -1061,19 +1080,21 @@
   }
 
   async function analyzeAllWorkouts() {
-    analyzingWorkouts.value = true
+    const isFiltered =
+      filterType.value ||
+      filterAnalysis.value ||
+      filterSource.value ||
+      selectedWorkoutTags.value.length > 0
+    const body = isFiltered ? { workoutIds: filteredWorkouts.value.map(({ id }) => id) } : undefined
     try {
-      const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
-        method: 'POST'
-      })
-      // No job means no completion event to end the spinner.
+      const response = await startAnalyses(() =>
+        $fetch<any, string & {}>('/api/workouts/analyze-all', { method: 'POST', body })
+      )
       if (!response.triggered) {
-        analyzingWorkouts.value = false
         const { key, color, icon } = analyzeAllIdleToast(response)
         toast.add({ title: t.value(key), color, icon })
         return
       }
-      refreshRuns()
 
       toast.add({
         title: t.value('analyzing_started_title'),
@@ -1082,7 +1103,6 @@
         icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
-      analyzingWorkouts.value = false
       toast.add({
         title: t.value('analyzing_failed_title'),
         description: errorText(error) || t.value('index_start_failed'),
@@ -1348,8 +1368,8 @@
       indexByKey.set(key, i)
     }
 
-    allWorkouts.value.forEach((workout) => {
-      const key = workoutDayKey(workout)
+    allWorkouts.value.forEach((workout, i) => {
+      const key = workoutDays.value[i]!
       const index = indexByKey.get(key)
       if (index === undefined || values[index] === undefined) return
       values[index] += workloadScore(workout)
@@ -1382,8 +1402,8 @@
 
     const indexByWeek = new Map(buckets.map((bucket, index) => [bucket.key, index]))
 
-    allWorkouts.value.forEach((workout) => {
-      const day = new Date(`${workoutDayKey(workout)}T00:00:00Z`)
+    allWorkouts.value.forEach((workout, i) => {
+      const day = new Date(`${workoutDays.value[i]}T00:00:00Z`)
       const index = indexByWeek.get(dayKey(weekStartMonday(day)))
       if (index === undefined || !buckets[index]) return
 
@@ -1923,6 +1943,7 @@
       {
         label: t.value('index_analyze_last_10'),
         icon: 'i-ph-sparkle-bold',
+        disabled: loading.value || analyzingWorkouts.value,
         onSelect: () => {
           void analyzeAllWorkouts()
         }

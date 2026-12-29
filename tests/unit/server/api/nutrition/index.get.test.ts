@@ -11,7 +11,8 @@ const stored: Record<string, unknown> = {
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => undefined)
-vi.stubGlobal('getQuery', () => ({}))
+const query: Record<string, string> = {}
+vi.stubGlobal('getQuery', () => query)
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
@@ -19,6 +20,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: {
     // Like the database: only the selected columns come back.
+    count: vi.fn(async () => 100),
     getForUser: vi.fn(async (_userId: string, { select }: any) => [
       Object.fromEntries(Object.entries(stored).filter(([key]) => !select || select[key]))
     ])
@@ -56,6 +58,17 @@ describe('GET /api/nutrition', () => {
       carbsGoal: 300
     })
   })
+  it('counts all days only when asked, for paging', async () => {
+    const handler = (await import('../../../../../server/api/nutrition/index.get')).default
+    expect(await handler({} as any)).not.toHaveProperty('total')
+
+    query.includeTotal = 'true'
+    const result: any = await handler({} as any)
+    delete query.includeTotal
+
+    expect(result).toMatchObject({ count: 1, total: 100 })
+  })
+
   it('returns the day notes, which the mobile app edits from this list', async () => {
     const handler = (await import('../../../../../server/api/nutrition/index.get')).default
     const result: any = await handler({} as any)

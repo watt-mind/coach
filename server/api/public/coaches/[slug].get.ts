@@ -88,6 +88,7 @@ export default defineEventHandler(async (event) => {
                       id: true,
                       title: true,
                       type: true,
+                      date: true,
                       dayIndex: true,
                       durationSec: true,
                       tss: true

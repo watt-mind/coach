@@ -10,6 +10,5 @@
   "decision_modify": "Modifier la séance",
   "decision_reduce": "Réduire l'intensité",
   "decision_rest": "Jour de repos",
-  "decision_optional": "Séance facultative",
-  "threshold_pace": "Allure au seuil"
+  "decision_optional": "Séance facultative"
 }

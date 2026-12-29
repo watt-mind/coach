@@ -6,6 +6,7 @@ import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
 import { isIntervalsEventId } from '../../../utils/intervals'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { NOT_TEMPLATE_WHERE } from '../../../utils/planned-sessions'
 import { HIDDEN_RACE } from '../../../utils/hidden-race'
 import { eventLastDay } from '../../../../shared/event-dates'
 import {
@@ -13,9 +14,11 @@ import {
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
 import { calendarNoteRepository } from '../../../utils/repositories/calendarNoteRepository'
+import { resetAnalysesOfNotes } from '../../../utils/services/wellnessEventService'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
+import { containsText } from '../../../../shared/text-filter'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -47,7 +50,7 @@ export function isIntervalsPlannedExternalId(externalId: string): boolean {
 }
 
 function buildTitleFilter(keyword: string | undefined) {
-  return keyword ? { contains: keyword, mode: 'insensitive' as const } : undefined
+  return keyword ? containsText(keyword) : undefined
 }
 
 export function buildPlannedWorkoutBaseWhere(
@@ -62,8 +65,7 @@ export function buildPlannedWorkoutBaseWhere(
       gte: start,
       lte: end
     },
-    // Saved plan templates store their workouts with placeholder dates in January 1970
-    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }]
+    ...NOT_TEMPLATE_WHERE
   }
   const title = buildTitleFilter(keyword)
   if (title) {
@@ -237,7 +239,7 @@ export default defineEventHandler(async (event) => {
           tx,
           userId,
           plannedDeleteWhere,
-          { keptEventIds: pastRaceIds }
+          { keptEventIds: pastRaceIds, hideImported: true }
         )
         // Or the next import would bring them back. A coming race is removed from Intervals.icu, as
         // when it is deleted on its own. Past ones are the athlete's history there and only stay away.
@@ -263,8 +265,9 @@ export default defineEventHandler(async (event) => {
           () => tx.event.deleteMany({ where: eventWhere }),
           tx
         )
-        await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
+        const removedNotes = await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
         const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
+        await resetAnalysesOfNotes(userId, removedNotes, [], tx)
         const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
         return [workouts, events, notes, queued] as const
       },
@@ -287,7 +290,9 @@ export default defineEventHandler(async (event) => {
         events: deletedEvents.count,
         notes: deletedNotes.count,
         total: deletedWorkouts.deleted.count + deletedEvents.count + deletedNotes.count
-      }
+      },
+      // Imported ones, which are only hidden here
+      stayInIntervals: deletedWorkouts.hidden
     }
   } catch (error) {
     console.error('Bulk delete failed:', error)

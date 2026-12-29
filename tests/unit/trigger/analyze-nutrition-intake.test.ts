@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { runAnalyzeNutrition } from '../../../trigger/analyze-nutrition'
 
@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
   workouts: vi.fn(async (_args: any): Promise<object[]> => []),
   generate: vi.fn(),
-  updateAnalysis: vi.fn(async (_id: string, _from: string[], _data: unknown) => true),
+  updateAnalysis: vi.fn(async (_id: string, _from: string[], _data: unknown, _where?: any) => true),
+  markOutdated: vi.fn(),
   checkQuota: vi.fn(),
   releaseUsage: vi.fn()
 }))
@@ -27,7 +28,10 @@ vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: moc
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: mocks.checkQuota }))
 vi.mock('../../../server/utils/quotas/run-usage', () => ({ releaseRunUsage: mocks.releaseUsage }))
 vi.mock('../../../server/utils/ai-user-settings', () => ({
-  getUserAiSettings: vi.fn(async () => ({ nutritionTrackingEnabled: true }))
+  getUserAiSettings: vi.fn(async () => ({
+    nutritionTrackingEnabled: true,
+    aiAutoAnalyzeNutrition: true
+  }))
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
@@ -37,7 +41,8 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: {
     getByIdInternal: vi.fn(async () => ({ ...mocks.row })),
     updateStatus: vi.fn(),
-    updateAnalysis: mocks.updateAnalysis
+    updateAnalysis: mocks.updateAnalysis,
+    markAnalysisOutdated: mocks.markOutdated
   }
 }))
 
@@ -163,7 +168,7 @@ describe('nutrition analysis and the intake it describes', () => {
 
     expect(await promptWith([water])).toContain('No meal data logged')
     expect(await promptWith([water, { ...water, name: 'Sports drink', carbs: 30 }])).toContain(
-      '**Total Meals Logged**: 1 meals with 1 food items'
+      '**Total Logged**: 1 food items in 1 of the 4 meal categories'
     )
   })
 
@@ -194,6 +199,106 @@ describe('nutrition analysis and the intake it describes', () => {
 
     await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.toMatchObject({
       reason: 'SUPERSEDED'
+    })
+  })
+
+  it('saves a result when the food was only written again (CW-1521)', async () => {
+    // Such a write leaves the status, so a dropped result would leave the day in progress
+    mocks.row.lunch = [{ id: 'i1', product_name: 'Rice', calories: 200 }]
+    mocks.generate.mockImplementation(async () => {
+      mocks.row.lunch = [{ calories: 200, name: 'Rice', product_name: 'Rice', id: 'i1' }]
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1' })
+    expect(result).toMatchObject({ success: true })
+    expect(result).not.toHaveProperty('reason')
+  })
+
+  it.each<[string, () => void, boolean]>([
+    ['a new target', () => (mocks.row.caloriesGoal = 2100), true],
+    ['another note', () => (mocks.row.notes = 'Fine again'), true],
+    ['a removed workout', () => mocks.workouts.mockResolvedValue([]), true],
+    ['a note with other spacing', () => (mocks.row.notes = 'Stomach  upset '), false],
+    ['a target that was unknown before', () => (mocks.row.fatGoal = 70), false]
+  ])('compares the day again when it is done: %s', async (_name, change, isDropped) => {
+    Object.assign(mocks.row, { calories: 2000, caloriesGoal: 2500, notes: 'Stomach upset' })
+    mocks.generate.mockImplementation(async () => {
+      change()
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1' })
+
+    expect((result as any).reason).toBe(isDropped ? 'SUPERSEDED' : undefined)
+    // Nothing else resets the status, unlike for a change of the food
+    expect(mocks.markOutdated.mock.calls).toEqual(isDropped ? [['n1', ['PROCESSING']]] : [])
+  })
+
+  it.each([
+    ['an automatic run', { source: 'AUTOMATIC' as const }, 1],
+    ['a request of the athlete', {}, 0]
+  ])('leaves a changed day to the next import only after %s', async (_name, payload, resets) => {
+    Object.assign(mocks.row, { calories: 2000, caloriesGoal: 2500 })
+    mocks.generate.mockImplementation(async () => {
+      mocks.row.caloriesGoal = 2100
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1', ...payload })
+
+    expect((result as any).reason).toBe('SUPERSEDED')
+    const reset = ['n1', ['OUTDATED'], { aiAnalysisStatus: 'NOT_STARTED' }]
+    const calls = mocks.updateAnalysis.mock.calls.filter(([, from]) => from[0] === 'OUTDATED')
+    expect(calls).toEqual(resets ? [reset] : [])
+  })
+
+  describe('an edit right before the save', () => {
+    /** The conditional write, of which the last one finds the day changed. */
+    const editBeforeSave = (edit: () => void) => {
+      let isEdited = false
+      mocks.updateAnalysis.mockImplementation(async (_id, _from, _data, where) => {
+        if (!where) return true
+        if (!isEdited) edit()
+        isEdited = true
+        return Object.entries(where).every(([key, value]) => mocks.row[key] === value)
+      })
+    }
+    const saves = () => mocks.updateAnalysis.mock.calls.filter(([, , , where]) => where)
+
+    beforeEach(() => {
+      Object.assign(mocks.row, {
+        aiAnalysisStatus: 'PROCESSING',
+        calories: 2000,
+        caloriesGoal: 2500,
+        notes: 'Stomach upset'
+      })
+    })
+    afterEach(() => {
+      mocks.updateAnalysis.mockImplementation(async () => true)
+    })
+
+    it.each<[string, () => void]>([
+      ['the note', () => (mocks.row.notes = 'Fine again')],
+      ['a goal', () => (mocks.row.caloriesGoal = 2100)]
+    ])('that replaces %s drops the result', async (_name, edit) => {
+      editBeforeSave(edit)
+      await expect(
+        runAnalyzeNutrition({ nutritionId: 'n1', source: 'AUTOMATIC' })
+      ).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+      expect(saves()).toHaveLength(1)
+      expect(mocks.markOutdated.mock.calls).toEqual([['n1', ['PROCESSING']]])
+      expect(mocks.updateAnalysis.mock.lastCall).toEqual([
+        'n1',
+        ['OUTDATED'],
+        { aiAnalysisStatus: 'NOT_STARTED' }
+      ])
+      expect(mocks.generate).toHaveBeenCalledTimes(1)
+    })
+
+    it('that only changes the spacing keeps it', async () => {
+      editBeforeSave(() => (mocks.row.notes = 'Stomach  upset'))
+      await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.not.toHaveProperty('reason')
+      expect(saves()).toHaveLength(2)
+      expect(mocks.generate).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -287,5 +392,19 @@ describe('nutrition analysis and the intake it describes', () => {
     await runAnalyzeNutrition({ nutritionId: 'n1' })
     expect(mocks.generate.mock.lastCall![0]).toContain('- **Carbohydrates**: 0g\n')
     expect(mocks.generate.mock.lastCall![0]).toContain('- **Fat**: Not tracked\n')
+  })
+
+  it('tells when each item was eaten, and does not call a category a meal', async () => {
+    mocks.row.snacks = [
+      { name: 'Banana', calories: 100, logged_at: '2026-07-20T13:15:00.000Z' },
+      { name: 'Bar', calories: 200, logged_at: '2026-07-20 16:30:00' },
+      { name: 'Nuts', calories: 150 }
+    ]
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+    const prompt = mocks.generate.mock.lastCall![0]
+    expect(prompt).toContain('1. Banana at 09:15\n')
+    expect(prompt).toContain('2. Bar at 16:30\n')
+    expect(prompt).toContain('3. Nuts\n')
+    expect(prompt).toContain('3 food items in 1 of the 4 meal categories')
   })
 })

@@ -58,6 +58,7 @@
   const { t } = useTranslate('settings')
 
   const props = defineProps<{
+    saving?: boolean
     settings: {
       nickname?: string | null
       aiContext?: string | null
@@ -72,18 +73,12 @@
     nickname: props.settings.nickname ?? undefined,
     aiContext: props.settings.aiContext ?? undefined
   }))
-  const saving = ref(false)
 
   function handleChange() {
     // Auto-save logic if needed
   }
 
   async function saveSettings() {
-    saving.value = true
-    try {
-      emit('save', changed())
-    } finally {
-      saving.value = false
-    }
+    emit('save', changed())
   }
 </script>

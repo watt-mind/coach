@@ -11,7 +11,12 @@ import { sportSettingsRepository } from '../../../server/utils/repositories/spor
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async (_userId: string, type: string) => ({
+      types: [type],
+      powerZones: (await import('../../../server/utils/training-metrics')).DEFAULT_POWER_ZONES
+    }))
+  }
 }))
 
 const matches = vi.hoisted(
@@ -111,7 +116,8 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     upsert: vi.fn(async (workoutId, data) => db.streams.set(workoutId, data)),
-    findByWorkoutIdOrThrow: vi.fn(async (workoutId) => db.streams.get(workoutId) ?? null)
+    findByWorkoutIdOrThrow: vi.fn(async (workoutId) => db.streams.get(workoutId) ?? null),
+    findExtrasMetaByWorkoutIds: vi.fn(async () => new Map())
   }
 }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({

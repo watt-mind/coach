@@ -1,17 +1,34 @@
+import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { enqueueWorkoutAnalysis } from '../../utils/workout-analysis-enqueue'
+import {
+  enqueueWorkoutAnalysis,
+  withoutRunningAnalyses
+} from '../../utils/workout-analysis-enqueue'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getUserTimezone, getEndOfDayUTC } from '../../utils/date'
 import { getQuotaStatus } from '../../utils/quotas/engine'
-import { isAnalysisInProgress } from '../../../shared/analysis-status'
 
 const MAX_MANUAL_WORKOUT_ANALYSES = 10
+
+/** Without a body, the whole history counts. */
+const bodySchema = z.object({ workoutIds: z.array(z.string()).optional() }).nullish()
 
 defineRouteMeta({
   openAPI: {
     tags: ['Workouts'],
     summary: 'Analyze all workouts',
-    description: 'Triggers AI analysis for up to 10 pending workouts per request.',
+    description:
+      'Triggers AI analysis for up to 10 pending workouts per request. With `workoutIds`, only those are considered.',
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: { workoutIds: { type: 'array', items: { type: 'string' } } }
+          }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -39,6 +56,8 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
 
   const userId = user.id
+  const body = await readValidatedBody(event, (value) => bodySchema.parse(value))
+  const chosen = body?.workoutIds && new Set(body.workoutIds)
 
   try {
     const timezone = await getUserTimezone(userId)
@@ -46,10 +65,20 @@ export default defineEventHandler(async (event) => {
     const quotaStatus = await getQuotaStatus(userId, 'workout_analysis')
 
     // Find all workouts that need analysis (excluding duplicates)
-    let workoutsToAnalyze = (await workoutRepository.getPendingAnalysis(userId, endOfToday)).filter(
-      (w) => !isAnalysisInProgress(w.aiAnalysisStatus, w.updatedAt)
+    const pending = await workoutRepository.getPendingAnalysis(userId, endOfToday)
+    let workoutsToAnalyze = await withoutRunningAnalyses(
+      userId,
+      chosen ? pending.filter((workout) => chosen.has(workout.id)) : pending
     )
     const totalPending = workoutsToAnalyze.length
+
+    // Workouts whose analysis failed or died go last, the longest untried first, so that the same
+    // ones don't fill every batch. The others stay newest first.
+    const triedAt = (workout: (typeof pending)[number]) =>
+      ['FAILED', 'QUOTA_EXCEEDED', 'PROCESSING'].includes(workout.aiAnalysisStatus ?? '')
+        ? workout.updatedAt.getTime()
+        : 0
+    workoutsToAnalyze.sort((a, b) => triedAt(a) - triedAt(b))
 
     // Manual bulk analysis is intentionally batched for every tier to avoid excessive token usage.
     workoutsToAnalyze = workoutsToAnalyze.slice(0, MAX_MANUAL_WORKOUT_ANALYSES)
@@ -88,13 +117,13 @@ export default defineEventHandler(async (event) => {
           userId,
           currentStatus: workout.aiAnalysisStatus,
           updatedAt: workout.updatedAt,
-          source: 'MANUAL'
+          source: 'MANUAL',
+          allowReanalysis: ['OUTDATED', 'QUOTA_EXCEEDED'].includes(workout.aiAnalysisStatus ?? '')
         })
         // Not queued: another request claimed this workout first.
         return { success: true, queued, workoutId: workout.id, jobId: runId }
       } catch (error) {
         console.error(`Failed to trigger analysis for workout ${workout.id}:`, error)
-        await workoutRepository.updateStatus(workout.id, 'FAILED')
         return {
           success: false,
           queued: false,

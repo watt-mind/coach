@@ -1,4 +1,6 @@
 import { formatAthleteIdentity, type AthleteIdentity } from '../server/utils/athlete-identity'
+import { isDeepStrictEqual } from 'node:util'
+import type { Nutrition } from '@prisma/client'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
@@ -10,6 +12,8 @@ import {
   getUserTimezone,
   formatUserDate,
   formatDateUTC,
+  formatUserTime,
+  parseDateTimeInTimezone,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   getUserLocalDate
@@ -17,9 +21,12 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { releaseRunUsage } from '../server/utils/quotas/run-usage'
+import { hasChangedTargets } from '../server/utils/nutrition/analysis-targets'
+import { isSameDayIntake } from '../server/utils/nutrition/same-intake'
 import { holdsNutrients } from '../server/utils/nutrition/totals'
+import { noteText } from '../shared/analysis-status'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
-import { hasLoggedIntake, INTAKE_FIELDS, knownIntake } from '../shared/nutrition-intake'
+import { hasNutritionData, knownIntake } from '../shared/nutrition-intake'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
@@ -326,8 +333,14 @@ function buildAnalysisSchema(supported: ScoreKey[]) {
 // NOT_STARTED is left out: it means the entry was reset while this run was generating
 const RESULT_STATUSES = ANALYSIS_RESULT_STATUSES.filter((status) => status !== 'NOT_STARTED')
 
-const intakeRevision = (nutrition: any) =>
-  JSON.stringify(INTAKE_FIELDS.map((key) => nutrition[key]))
+/** What the answer is compared with before it is saved, and an edit can change without a new status. */
+const comparedValues = ({ notes, caloriesGoal, proteinGoal, carbsGoal, fatGoal }: Nutrition) => ({
+  notes,
+  caloriesGoal,
+  proteinGoal,
+  carbsGoal,
+  fatGoal
+})
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks']
 
@@ -352,11 +365,12 @@ export async function runAnalyzeNutrition(
     usage = undefined
   }
 
+  let claimed = false
   try {
     // Only a later attempt of the same job may continue what is PROCESSING. Another queued job finds
     // the entry claimed or done, and stops before it costs a call to the model. NOT_STARTED is an
     // automatic run, or an entry whose food changed while the job was waiting.
-    const claimed = await nutritionRepository.updateAnalysis(
+    claimed = await nutritionRepository.updateAnalysis(
       nutritionId,
       isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['NOT_STARTED', 'PENDING'],
       { aiAnalysisStatus: 'PROCESSING' }
@@ -404,29 +418,23 @@ export async function runAnalyzeNutrition(
     }
 
     // 2. Check for data presence (nutrition, water, notes)
-    const hasNutritionData =
-      hasLoggedIntake(nutrition) ||
-      (nutrition.breakfast && (nutrition.breakfast as any[]).length > 0) ||
-      (nutrition.lunch && (nutrition.lunch as any[]).length > 0) ||
-      (nutrition.dinner && (nutrition.dinner as any[]).length > 0) ||
-      (nutrition.snacks && (nutrition.snacks as any[]).length > 0) ||
-      nutrition.notes
-
     const dayKey = formatDateUTC(nutrition.date)
-    const workouts = await prisma.workout.findMany({
-      where: {
-        userId: nutrition.userId,
-        date: {
-          gte: getStartOfLocalDateUTC(timezone, dayKey),
-          lte: getEndOfLocalDateUTC(timezone, dayKey)
+    const readWorkouts = () =>
+      prisma.workout.findMany({
+        where: {
+          userId: nutrition.userId,
+          date: {
+            gte: getStartOfLocalDateUTC(timezone, dayKey),
+            lte: getEndOfLocalDateUTC(timezone, dayKey)
+          },
+          isDuplicate: false
         },
-        isDuplicate: false
-      },
-      orderBy: { date: 'asc' },
-      select: { title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
-    })
+        orderBy: { date: 'asc' },
+        select: { title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
+      })
+    const workouts = await readWorkouts()
 
-    if (!hasNutritionData && workouts.length === 0) {
+    if (!hasNutritionData(nutrition) && workouts.length === 0) {
       logger.log('Skipping nutrition analysis for empty day', {
         nutritionId,
         date: nutrition.date
@@ -552,16 +560,8 @@ export async function runAnalyzeNutrition(
       completeness: structuredAnalysis.data_completeness?.status
     })
 
-    // Food changed during the generation resets the status, so that this result is not saved
-    const current = await nutritionRepository.getByIdInternal(nutritionId)
-    if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
-      logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
-      await releaseUsage()
-      return SUPERSEDED_RUN_RESULT
-    }
-
-    // Save both formats to the database, including scores and explanations
-    const saved = await nutritionRepository.updateAnalysis(nutritionId, RESULT_STATUSES, {
+    const result = {
+      // Both formats, including scores and explanations
       aiAnalysis: markdownAnalysis,
       aiAnalysisJson: structuredAnalysis as any,
       aiAnalysisStatus: 'COMPLETED',
@@ -578,11 +578,51 @@ export async function runAnalyzeNutrition(
       macroDistributionExplanation: explanationOf('macro_balance'),
       hydrationStatusExplanation: explanationOf('hydration'),
       timingOptimizationExplanation: explanationOf('quality')
-    })
-    if (!saved) {
-      logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
-      await releaseUsage()
-      return SUPERSEDED_RUN_RESULT
+    }
+    let current = await nutritionRepository.getByIdInternal(nutritionId)
+    let saved = false
+    while (!saved) {
+      // Food changed during the generation resets the status, so that this result is not saved
+      if (!current || !isSameDayIntake(current, nutrition)) {
+        logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
+        await releaseUsage()
+        return SUPERSEDED_RUN_RESULT
+      }
+
+      // Neither is an answer about other targets, training or notes, which do not reset the status
+      if (
+        hasChangedTargets(nutrition, current) ||
+        noteText(current.notes) !== noteText(nutrition.notes) ||
+        JSON.stringify(await readWorkouts()) !== JSON.stringify(workouts)
+      ) {
+        logger.log('The day changed during the analysis; dropping the result', { nutritionId })
+        await nutritionRepository.markAnalysisOutdated(nutritionId, ['PROCESSING'])
+        if (payload.source === 'AUTOMATIC') {
+          // Only this status lets the next import start the analysis that the day never got
+          await nutritionRepository.updateAnalysis(nutritionId, ['OUTDATED'], {
+            aiAnalysisStatus: 'NOT_STARTED'
+          })
+        }
+        await releaseUsage()
+        return SUPERSEDED_RUN_RESULT
+      }
+
+      // With what was compared above, as a note can still be replaced before this
+      const compared = comparedValues(current)
+      saved = await nutritionRepository.updateAnalysis(
+        nutritionId,
+        RESULT_STATUSES,
+        result,
+        compared
+      )
+      if (saved) break
+
+      current = await nutritionRepository.getByIdInternal(nutritionId)
+      if (current && isDeepStrictEqual(comparedValues(current), compared)) {
+        logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
+        await releaseUsage()
+        return SUPERSEDED_RUN_RESULT
+      }
     }
 
     usage = undefined
@@ -600,7 +640,7 @@ export async function runAnalyzeNutrition(
 
     if (nutritionId) {
       await nutritionRepository
-        .updateAnalysis(nutritionId, getOwnedAnalysisStatuses(context), {
+        .updateAnalysis(nutritionId, getOwnedAnalysisStatuses(context, claimed), {
           aiAnalysisStatus: getFailedAttemptStatus(error, context)
         })
         .catch((statusError) => {
@@ -762,6 +802,12 @@ ${formatAthleteIdentity(athlete)}
         prompt += `  ${index + 1}. ${itemName}`
         if (itemAmount) prompt += ` (${itemAmount})`
         if (item.product_brand) prompt += ` - ${item.product_brand}`
+        const at = parseDateTimeInTimezone(
+          item.logged_at || item.date,
+          timezone,
+          nutritionData.date
+        )
+        if (at) prompt += ` at ${formatUserTime(at, timezone)}`
         prompt += '\n'
 
         // Aggregate macros
@@ -785,7 +831,8 @@ ${formatAthleteIdentity(athlete)}
       ? 'No meal data logged. Only daily totals are available.\n'
       : 'No meal data logged. What the athlete ate is unknown; it does not mean that they ate nothing.\n'
   } else {
-    prompt += `\n**Total Meals Logged**: ${mealCount} meals with ${totalItems} food items\n`
+    // A category, the snacks above all, can hold food from several times of the day
+    prompt += `\n**Total Logged**: ${totalItems} food items in ${mealCount} of the ${MEALS.length} meal categories. These are categories, not a count of how often the athlete ate: tell that from the times of the items, where they have one.\n`
   }
 
   if (nutritionData.workouts?.length) {

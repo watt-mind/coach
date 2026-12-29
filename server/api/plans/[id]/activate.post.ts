@@ -10,12 +10,22 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { getActingCoachId } from '../../../utils/library-access'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { getDefaultWorkoutStartTime } from '../../../utils/default-start-time'
-import { createStartTimePicker, hasTimeSlots } from '../../../utils/start-time-slots'
+import {
+  BOOKED_WORKOUT_FIELDS,
+  createStartTimePicker,
+  hasStartTimes,
+  withNeighbourDays
+} from '../../../utils/start-time-slots'
 import { availabilityRepository } from '../../../utils/repositories/availabilityRepository'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
-import { isZeroLoadHandSet, markHandSetLoad } from '../../../utils/template-load'
+import {
+  buildTemplateStructureWriteData,
+  sourceRating,
+  scheduledStructure
+} from '../../../utils/canonical-planned-workout-write'
+import { isHandSetLoad, markHandSetLoad } from '../../../utils/template-load'
+import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
 import {
@@ -26,7 +36,8 @@ import {
 } from '../../../utils/plans/activation-allowance'
 import { addUtcDays } from '../../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
-import { ENDED_PLAN_STATUSES } from '../../../utils/plans/ended-plan'
+import { findDaysToClear, findEndedPlans, type DayRange } from '../../../utils/plans/replaced-plans'
+import { beingAdjustedWhere } from '../../../utils/structure-generation-run'
 import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
 import { calculateWeekTargets } from '../../../utils/plans/week-targets'
 import { isRestWeek } from '../../../../shared/rest-week'
@@ -45,6 +56,7 @@ import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
+import { findStoredFuelingDays } from '../../../utils/nutrition/stored-fueling-days'
 
 type Activation = {
   success: boolean
@@ -127,6 +139,16 @@ const activate = async (event: H3Event): Promise<Activation> => {
     startDate = storedStartDay ?? getUserLocalDate(timezone)
   }
 
+  const today = getUserLocalDate(timezone)
+  const totalWeeks = plan.blocks.reduce((sum, block) => sum + block.durationWeeks, 0)
+  // Nothing could be trained in it, and it would still replace the current plan.
+  if (!isResumed && totalWeeks > 0 && addUtcDays(startDate, totalWeeks * 7 - 1) < today) {
+    throw createError({
+      statusCode: 400,
+      message: 'This plan would already be over. Choose a later start date.'
+    })
+  }
+
   // The wizard asks for them after the draft was made.
   const instructions = z.string().max(5000).nullish().safeParse(body?.customInstructions)
   if (!instructions.success) {
@@ -144,6 +166,13 @@ const activate = async (event: H3Event): Promise<Activation> => {
   if (body?.anchorWorkoutIds) {
     await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
   }
+
+  // Older clients send only the chosen sessions, so every other one counts as left out.
+  const omitted = z.array(z.string()).optional().safeParse(body?.leftOutWorkoutIds)
+  if (!omitted.success) {
+    throw createError({ statusCode: 400, message: 'Invalid left-out workouts.' })
+  }
+  const omittedWorkoutIds = omitted.data
 
   const weekIds = plan.blocks.flatMap((block) =>
     'weeks' in block ? block.weeks.map((week) => week.id) : []
@@ -168,18 +197,19 @@ const activate = async (event: H3Event): Promise<Activation> => {
   // The blocks that a resumed activation still owes their workouts. Weeks with generated workouts and
   // no explanation were copied from a template, whose activation generates nothing.
   const owedBlocks = new Map<string, BlockAllowance>()
+  let isTemplateCopy = false
   if (isResumed) {
     const blocks = plan.blocks.map((block) => ({
       ...block,
       weeks: 'weeks' in block ? block.weeks : [],
       plan: { status: 'ACTIVE' }
     }))
-    const isCopy = blocks.some(({ weeks }) =>
+    isTemplateCopy = blocks.some(({ weeks }) =>
       weeks.some(
         (week) => !week.explanation && week.workouts.some(({ managedBy }) => managedBy !== 'USER')
       )
     )
-    for (const block of isCopy ? [] : blocks) {
+    for (const block of isTemplateCopy ? [] : blocks) {
       const allowance = await getBlockAllowance(block, userId)
       if (allowance !== 'own') owedBlocks.set(block.id, allowance)
     }
@@ -198,7 +228,6 @@ const activate = async (event: H3Event): Promise<Activation> => {
     }
   }
 
-  const today = getUserLocalDate(timezone)
   // The new plan can start in the past. What the old ones held before today stays.
   const clearFrom = startDate > today ? startDate : today
   // Archive the other active plans. Overlapping activations take turns, so the last one archives
@@ -212,32 +241,21 @@ const activate = async (event: H3Event): Promise<Activation> => {
     if (!activePlans.some((p) => p.id === activePlanId)) return []
 
     await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
-    const endedPlans = await tx.trainingPlan.findMany({
-      where: {
-        userId,
-        isTemplate: false,
-        status: { in: [...ENDED_PLAN_STATUSES] },
-        blocks: {
-          some: {
-            weeks: {
-              some: {
-                OR: [
-                  { endDate: { gte: clearFrom } },
-                  { workouts: { some: { date: { gte: clearFrom } } } }
-                ]
-              }
-            }
-          }
-        }
-      },
-      select: { id: true }
-    })
-    return endedPlans.map((p) => p.id)
+    return findEndedPlans(tx, userId, clearFrom)
   }
-  const cleanupArchivedPlans = async (planIds: string[], tx: Prisma.TransactionClient) => {
+  const cleanupArchivedPlans = async (
+    planIds: string[],
+    tx: Prisma.TransactionClient,
+    ranges: DayRange[] = [{ from: clearFrom }]
+  ) => {
     let queued = 0
     for (const id of planIds) {
-      queued += (await clearFuturePlanWorkouts(tx, userId, id, clearFrom)).queuedRemovals
+      for (const { from, to } of ranges) {
+        const cleared = to
+          ? await clearFuturePlanWorkouts(tx, userId, id, from, to)
+          : await clearFuturePlanWorkouts(tx, userId, id, from)
+        queued += cleared.queuedRemovals
+      }
     }
     return queued
   }
@@ -252,12 +270,26 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
+    const handSetLoads = new Set<object>()
     const settingsByType = new Map<string, any>()
     for (const block of plan.blocks) {
       const blockWeeks = 'weeks' in block && Array.isArray(block.weeks) ? block.weeks : []
       for (const week of blockWeeks) {
         for (const workout of week.workouts) {
           const type = workout.type || 'Ride'
+          if (
+            workout.structuredWorkout &&
+            (await isHandSetLoad(
+              workout.tss,
+              workout.workIntensity,
+              workout.structuredWorkout,
+              type,
+              [plan.userId, userId],
+              workout.durationSec
+            ))
+          ) {
+            handSetLoads.add(workout)
+          }
           if (!settingsByType.has(type)) {
             settingsByType.set(type, await sportSettingsRepository.getForActivityType(userId, type))
           }
@@ -274,35 +306,46 @@ const activate = async (event: H3Event): Promise<Activation> => {
           workIntensity: workout.workIntensity
         }
       }
+      const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
       const { data } = buildTemplateStructureWriteData({
-        structure: workout.structuredWorkout,
-        sportSettings: settingsByType.get(workout.type || 'Ride') || {},
+        sourceRating: sourceRating(workout),
+        structure: scheduledStructure(
+          workout.structuredWorkout,
+          withIndoorFtp(sportSettings, workout.type)
+        ),
+        sportSettings,
         preservePlannedDuration: workout.durationSec,
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })
-      const isHandSetZero = isZeroLoadHandSet(workout.tss, workout.structuredWorkout)
+      const load = handSetLoads.has(workout) ? workout.tss : null
       return {
         ...data,
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
         // A TSS the coach entered stands over the structure's estimate, also a zero.
-        ...((workout.tss ?? 0) > 0 || isHandSetZero ? { tss: workout.tss } : {}),
-        // Only the mark tells that a zero was chosen, when the steps are edited later.
-        ...(isHandSetZero && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+        tss: load ?? data.tss ?? workout.tss,
+        // Only the mark tells that the load was chosen, when the steps are edited later.
+        ...(load !== null && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }
     }
 
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
     const availability = await availabilityRepository.getFullSchedule(userId)
-    // What is on the calendar without the replaced plan stays there.
-    const ownWorkouts = hasTimeSlots(availability)
+    // What is on the calendar without the replaced plan stays there, and so do the sessions of that
+    // plan before the new start: one can run past midnight. One that is being adjusted stays too.
+    const ownWorkouts = hasStartTimes(availability, defaultStartTime)
       ? await prisma.plannedWorkout.findMany({
           where: {
             userId,
-            date: { gte: startDate },
-            OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
+            date: { gte: withNeighbourDays(startDate, startDate).gte },
+            OR: [
+              { managedBy: 'USER' },
+              { trainingWeekId: null },
+              { date: { lt: clearFrom } },
+              beingAdjustedWhere()
+            ]
           },
-          select: { date: true, startTime: true, durationSec: true }
+          select: BOOKED_WORKOUT_FIELDS
         })
       : []
 
@@ -342,6 +385,36 @@ const activate = async (event: H3Event): Promise<Activation> => {
           )
         )
 
+    const blockStartOf = (block: any) => {
+      const weeksBefore = plan.blocks
+        .filter((other) => other.order < block.order)
+        .reduce((total, other) => total + other.durationWeeks, 0)
+      return addUtcDays(startDate, weeksBefore * 7)
+    }
+    const weekStartOf = (block: any, week: any) =>
+      addUtcDays(blockStartOf(block), (week.weekNumber - 1) * 7)
+    // The template's own times are taken; the other workouts go around them. The weeks share one
+    // picker, because the last session of a week can run into the first day of the next.
+    const pickStartTime = createStartTimePicker({
+      availability,
+      defaultStartTime,
+      timezone,
+      booked: [
+        ...ownWorkouts,
+        ...plan.blocks.flatMap((block: any) =>
+          block.weeks.flatMap((week: any) =>
+            week.workouts.map((workout: any) => ({
+              date: templateWorkoutDate(weekStartOf(block, week), templateWeekday(workout)),
+              startTime: workout.startTime,
+              durationSec: workout.durationSec,
+              type: workout.type,
+              category: workout.category
+            }))
+          )
+        )
+      ]
+    })
+
     // Clone the template into a new ACTIVE plan
     const newPlanData: Prisma.TrainingPlanUncheckedCreateInput = {
       ...(activationId.data ? { id: activationId.data } : {}),
@@ -349,6 +422,11 @@ const activate = async (event: H3Event): Promise<Activation> => {
       goalId: plan.goalId,
       name: plan.name ? `${plan.name} (Active)` : 'New Plan from Template',
       description: plan.description,
+      ...(plan.userId === userId && {
+        coachNotes: plan.coachNotes,
+        athleteNotes: plan.athleteNotes
+      }),
+      difficulty: plan.difficulty,
       strategy: plan.strategy,
       recoveryRhythm: plan.recoveryRhythm,
       activityTypes: toPrismaNullableJsonValue(activityTypes),
@@ -357,42 +435,18 @@ const activate = async (event: H3Event): Promise<Activation> => {
       targetDate: plan.targetDate,
       blocks: {
         create: plan.blocks.map((block: any) => {
-          const blockStartDate = new Date(startDate)
-          // Calculate block start based on cumulative weeks of previous blocks
-          let weeksBefore = 0
-          for (const b of plan.blocks) {
-            if (b.order < block.order) weeksBefore += b.durationWeeks
-          }
-          blockStartDate.setUTCDate(blockStartDate.getUTCDate() + weeksBefore * 7)
-
           return {
             order: block.order,
             name: block.name,
             type: block.type,
             primaryFocus: block.primaryFocus,
-            startDate: blockStartDate,
+            startDate: blockStartOf(block),
             durationWeeks: block.durationWeeks,
             recoveryWeekIndex: block.recoveryWeekIndex,
             weeks: {
               create: block.weeks.map((week: any) => {
-                const weekStartDate = new Date(blockStartDate)
-                weekStartDate.setUTCDate(weekStartDate.getUTCDate() + (week.weekNumber - 1) * 7)
-                const weekEndDate = new Date(weekStartDate)
-                weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6)
-
-                // The template's own times are taken; the other workouts go around them.
-                const pickStartTime = createStartTimePicker({
-                  availability,
-                  defaultStartTime,
-                  booked: [
-                    ...ownWorkouts,
-                    ...week.workouts.map((workout: any) => ({
-                      date: templateWorkoutDate(weekStartDate, templateWeekday(workout)),
-                      startTime: workout.startTime,
-                      durationSec: workout.durationSec
-                    }))
-                  ]
-                })
+                const weekStartDate = weekStartOf(block, week)
+                const weekEndDate = addUtcDays(weekStartDate, 6)
 
                 return {
                   weekNumber: week.weekNumber,
@@ -412,7 +466,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
                         date: templateWorkoutDate(weekStartDate, weekday),
                         startTime: pickStartTime(
                           templateWorkoutDate(weekStartDate, weekday),
-                          workout.type,
+                          isPlannedNote(workout) ? 'Note' : workout.type,
                           loadFields.durationSec,
                           workout.startTime
                         ),
@@ -440,7 +494,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
     const clearedDates = await findClearedDates()
     // The clone and the archiving succeed or fail together.
-    const { newPlan, queuedRemovals } = await prisma.$transaction(
+    const { newPlan, queuedRemovals, isRepeated } = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
         const earlier =
@@ -455,11 +509,12 @@ const activate = async (event: H3Event): Promise<Activation> => {
           }
           // It ended meanwhile, so no plan would be running after an answer of success.
           if (earlier.status !== 'ACTIVE') answerForNonDraft(earlier.status)
-          return { newPlan: earlier, queuedRemovals: 0 }
+          return { newPlan: earlier, queuedRemovals: 0, isRepeated: true }
         }
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
         return {
           newPlan: created,
+          isRepeated: false,
           queuedRemovals: await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
         }
       },
@@ -476,7 +531,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
       userId,
       trainingWeek: { block: { plan: { id: newPlan.id } } }
     })
-    await refreshStoredFuelingPlans(userId, [...clearedDates, ...plannedDates], 'PlanActivate')
+    // The first request may have stopped before it refreshed the days it cleared.
+    const replacedDates = isRepeated ? await findStoredFuelingDays(userId, clearFrom) : clearedDates
+    await refreshStoredFuelingPlans(userId, [...replacedDates, ...plannedDates], 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }
@@ -534,6 +591,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
       ? { countsTowardQuota: false }
       : { sharesUnitSince: block.createdAt.toISOString() }
   }
+  // The generation plans around every open session of the athlete, except those they left out here.
+  let leftOutWorkoutIds: string[] = []
   const dispatchBlock = (index: number) =>
     dispatchTask(
       'generate-training-block',
@@ -542,6 +601,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
         blockId: plan.blocks[index]!.id,
         // The open ones are unlinked below; each block links those inside its own weeks.
         anchorWorkoutIds,
+        ...(leftOutWorkoutIds.length > 0 && { leftOutWorkoutIds }),
         // Only generate detailed intervals for the first week that still has days to train.
         triggerStructureForWeekNumber: index === firstOpenBlock ? 1 : undefined,
         ...quotaOptions(index),
@@ -586,6 +646,22 @@ const activate = async (event: H3Event): Promise<Activation> => {
         where: anchorWhere,
         data: { trainingWeekId: null }
       })
+    }
+
+    if (body?.anchorWorkoutIds) {
+      const leftOut = await prisma.plannedWorkout.findMany({
+        where: {
+          userId,
+          managedBy: 'USER',
+          date: { gte: today },
+          id: {
+            notIn: anchorWorkoutIds,
+            ...(omittedWorkoutIds && { in: omittedWorkoutIds })
+          }
+        },
+        select: { id: true }
+      })
+      leftOutWorkoutIds = leftOut.map(({ id }) => id)
     }
 
     if (firstIndex !== undefined) await queueBlock(firstIndex)
@@ -640,7 +716,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
       const queued = await prisma.$transaction(
         async (tx) => {
           await lockUserPlans(tx)
-          return cleanupArchivedPlans(archivedIds, tx)
+          // The other days are cleared when the generation of their block is saved.
+          const ranges = isTemplateCopy ? undefined : await findDaysToClear(tx, planId, clearFrom)
+          return cleanupArchivedPlans(archivedIds, tx, ranges)
         },
         { maxWait: 10_000, timeout: 60_000 }
       )
@@ -651,7 +729,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
       })
       await processQueuedRemovals(queued)
     }
-    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
+    const replacedDates = isResumed ? await findStoredFuelingDays(userId, clearFrom) : []
+    await refreshStoredFuelingPlans(userId, [...clearedDates, ...replacedDates], 'PlanActivate')
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

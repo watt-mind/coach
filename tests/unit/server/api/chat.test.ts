@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  findApprovalAnswerProblem,
   sanitizeChatMessagesForToolApprovals,
   sanitizeCoreMessagesForToolApprovals,
   sanitizeToolApprovalResponsePart
@@ -53,6 +54,52 @@ describe('sanitizeToolApprovalResponsePart', () => {
       approved: false,
       reason: 'No thanks'
     })
+  })
+})
+
+describe('approval decisions (CW-1543)', () => {
+  const answer = (approved: unknown, approvalId = 'call_1') => ({
+    type: 'tool-approval-response',
+    approvalId,
+    approved
+  })
+
+  it.each([
+    [true, true],
+    [' TRUE ', true],
+    [1, true],
+    [false, false],
+    ['False', false],
+    ['false ', false],
+    ['no', false],
+    [0, false]
+  ])('reads %j as %s', (value, approved) => {
+    expect(sanitizeToolApprovalResponsePart(answer(value))).toMatchObject({ approved })
+  })
+
+  it.each(['nem', 'denied', '', 'maybe', 2, {}, [], null, undefined])(
+    'never takes %j for a decision',
+    (value) => {
+      expect(sanitizeToolApprovalResponsePart(answer(value))).toBeNull()
+      expect(findApprovalAnswerProblem([answer(value)])).toContain('could not be read')
+    }
+  )
+
+  it('does not turn an unknown value of an answered request into a yes', () => {
+    const [message] = sanitizeChatMessagesForToolApprovals([
+      {
+        role: 'assistant',
+        parts: [{ type: 'tool-x', toolCallId: 'c', approval: { id: 'c', approved: 'nope' } }]
+      }
+    ])
+    expect(message.parts[0].approval.approved).toBe(false)
+  })
+
+  it('refuses several decisions in one message', () => {
+    expect(findApprovalAnswerProblem([answer(true), answer(false, 'call_2')])).toContain('Only one')
+    expect(findApprovalAnswerProblem([answer(true), answer(false)])).toContain('Only one')
+    expect(findApprovalAnswerProblem([answer(true), answer('true')])).toBeNull()
+    expect(findApprovalAnswerProblem([{ type: 'tool-result', toolCallId: 'c' }])).toBeNull()
   })
 })
 

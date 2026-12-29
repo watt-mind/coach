@@ -69,8 +69,9 @@
       </UModal>
 
       <!-- Delete Confirmation Modal -->
-      <UModal
+      <UiSaveModal
         v-model:open="isDeleteModalOpen"
+        :saving="deleting"
         :title="t('page_delete_title')"
         :description="t('page_delete_desc')"
       >
@@ -105,7 +106,7 @@
             </div>
           </div>
         </template>
-      </UModal>
+      </UiSaveModal>
     </template>
   </UDashboardPanel>
 </template>
@@ -217,14 +218,17 @@
   }
 
   async function deleteEvent() {
-    if (!eventToDelete.value) return
+    if (!eventToDelete.value || deleting.value) return
 
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/events/${eventToDelete.value.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
+      isDeleteModalOpen.value = false
+      eventToDelete.value = null
       toast.add({
         title: t.value('page_toast_success'),
         description: t.value('page_toast_deleted'),
@@ -240,8 +244,6 @@
       })
     } finally {
       deleting.value = false
-      isDeleteModalOpen.value = false
-      eventToDelete.value = null
     }
   }
 

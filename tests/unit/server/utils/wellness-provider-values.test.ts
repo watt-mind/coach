@@ -202,3 +202,92 @@ describe('provider imports', () => {
     expect(row).toMatchObject({ respiration: 14, spO2: 97 })
   })
 })
+
+describe('recovery values of several devices on one day', () => {
+  const day = async (...writes: [source: string, values: Record<string, unknown>][]) => {
+    let row: any = null
+    vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => row) as any)
+    vi.mocked(prisma.wellness.create).mockImplementation((async ({ data }: any) => {
+      row = { ...stored({}), ...data }
+      return row
+    }) as any)
+    vi.mocked(prisma.wellness.update).mockImplementation((async ({ data }: any) => {
+      row = { ...row, ...data }
+      return row
+    }) as any)
+    for (const [source, values] of writes) {
+      const data = { userId, date, ...values }
+      await wellnessRepository.upsert(userId, date, data, data, source, {
+        clearFields: Object.keys(values)
+      })
+    }
+    return row
+  }
+  const whoop = { hrv: 60, restingHr: 48, recoveryScore: 80 }
+  const garmin = { hrv: 45, restingHr: 52, recoveryScore: 30, steps: 9000 }
+
+  it('are those of the recovery device, whichever syncs first', async () => {
+    const expected = { ...whoop, steps: 9000 }
+    expect(await day(['whoop', whoop], ['garmin', garmin])).toMatchObject(expected)
+    expect(await day(['garmin', garmin], ['whoop', whoop])).toMatchObject(expected)
+    expect(
+      await day(['garmin', garmin], ['whoop', whoop], ['garmin', { ...garmin, hrv: 46 }])
+    ).toMatchObject(expected)
+  })
+
+  it('come from another device where the preferred one has none', async () => {
+    const row = await day(['whoop', { hrv: 60, spO2: null }], ['garmin', { ...garmin, spO2: 96 }])
+    expect(row).toMatchObject({ hrv: 60, restingHr: 52, spO2: 96 })
+    // Nor does an empty value of one device clear that of another
+    expect(await day(['garmin', { hrv: 45 }], ['whoop', { hrv: null }])).toMatchObject({ hrv: 45 })
+  })
+
+  it('follow corrections of their own device, and a device rather than an app', async () => {
+    expect(await day(['whoop', { hrv: 60 }], ['whoop', { hrv: 55 }])).toMatchObject({ hrv: 55 })
+    const intervals: [string, object] = ['intervals', { hrv: 44, rawJson: { hrv: 44 } }]
+    expect(await day(intervals as any, ['garmin', garmin], intervals as any)).toMatchObject({
+      hrv: 45
+    })
+  })
+
+  it('belong to the preferred device also when it sends the same value', async () => {
+    const watch = (restingHr: number): [string, object] => ['garmin', { restingHr }]
+    const row = await day(watch(48) as any, ['whoop', { restingHr: 48 }], watch(47) as any)
+    expect(row.restingHr).toBe(48)
+    const again = await day(
+      watch(48) as any,
+      ['whoop', { restingHr: 48 }],
+      ['whoop', { restingHr: 48 }]
+    )
+    expect(again.history).toHaveLength(2)
+  })
+
+  it('are not the pulse of a scale', async () => {
+    const intervals = (restingHr: number) => ['intervals', { restingHr }] as any
+    const scale = ['withings', { restingHr: 71 }] as any
+    expect((await day(intervals(46), scale, intervals(45))).restingHr).toBe(45)
+    expect((await day(scale, intervals(46))).restingHr).toBe(46)
+    expect((await day(scale)).restingHr).toBe(71)
+  })
+
+  it('are open to every device after their own was removed', async () => {
+    const history = [
+      { source: 'garmin', changes: 'created' },
+      { source: 'whoop', changes: { hrv: { old: 45, new: 60 } } },
+      { source: 'whoop', changes: { hrv: { old: 60, new: 45 } }, isRemoval: true }
+    ]
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(stored({ hrv: 45, history }))
+    await wellnessRepository.upsert(userId, date, { hrv: 47 } as any, { hrv: 47 }, 'garmin')
+    expect(written()).toMatchObject({ hrv: 47 })
+
+    // WHOOP had sent the same value as the watch, so removing its own changed nothing
+    const same = [
+      { source: 'garmin', changes: 'created' },
+      { source: 'whoop', changes: {}, recoveryFields: ['hrv'] },
+      { source: 'whoop', changes: {}, isRemoval: true }
+    ]
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(stored({ hrv: 45, history: same }))
+    await wellnessRepository.upsert(userId, date, { hrv: 46 } as any, { hrv: 46 }, 'garmin')
+    expect(written()).toMatchObject({ hrv: 46 })
+  })
+})

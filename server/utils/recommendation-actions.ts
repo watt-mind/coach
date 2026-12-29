@@ -25,6 +25,7 @@ import { plannedSession, type RecommendationAcceptance } from './recommendation-
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
+import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
 import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
@@ -32,6 +33,9 @@ import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 function refuseRecommendation(result: { error: string; code?: 'not_found' | 'conflict' }) {
   return refuseWrite(result)
 }
+
+export const RECOMMENDATION_UPDATED_MESSAGE =
+  'This recommendation was updated after you opened it. Check the new version first.'
 
 class WorkoutChangedError extends Error {}
 class RecommendationChangedError extends Error {}
@@ -365,6 +369,21 @@ export async function dismissRecommendation(
   }
 }
 
+/** Whether the recording behind a waiting threshold recommendation shows a weaker value by now. */
+async function isDisproved(userId: string, recommendationId: string) {
+  const rec = await prisma.recommendation.findUnique({
+    where: { id: recommendationId, userId },
+    select: { sourceType: true, metric: true, status: true, history: true }
+  })
+  if (rec?.sourceType !== 'workout' || rec.status === 'COMPLETED') return false
+  const metric = THRESHOLD_METRICS.find((name) => name === rec.metric)
+  const { workoutId, newValue } = (rec.history ?? {}) as { workoutId?: unknown; newValue?: unknown }
+  if (!metric || typeof workoutId !== 'string') return false
+  const { thresholdDetectionService } = await import('./services/thresholdDetectionService')
+  const read = await thresholdDetectionService.readShownThresholds(userId, workoutId)
+  return Boolean(read) && disprovesThreshold(read!.shown, metric, Number(newValue))
+}
+
 /**
  * Marks a recommendation as done and applies its detected threshold, both or neither.
  * `displayedGeneratedAt` is the `generatedAt` of the version the athlete saw: every rewrite of a
@@ -377,6 +396,8 @@ export async function completeProfileRecommendation(
 ) {
   let ftpApplied = false
   try {
+    // Before the transaction, because recordings are large and other changes wait for its lock.
+    const disproved = await isDisproved(userId, recommendationId)
     const found = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       // The locks keep a detection or a change by the athlete from coming between check and write.
@@ -387,13 +408,16 @@ export async function completeProfileRecommendation(
         displayedGeneratedAt !== undefined &&
         new Date(displayedGeneratedAt).getTime() !== rec.generatedAt.getTime()
       ) {
-        throw new RecommendationChangedError(
-          'This recommendation was updated after you opened it. Check the new version before you complete it.'
-        )
+        throw new RecommendationChangedError(RECOMMENDATION_UPDATED_MESSAGE)
       }
 
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
       const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      if (disproved && rec.status !== 'COMPLETED') {
+        throw new ThresholdConflictError(
+          'The recording behind this recommendation was corrected and no longer shows this value, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
       ftpApplied = applied && rec.metric === 'FTP' && rec.status !== 'COMPLETED'
 
       if (rec.status !== 'COMPLETED') {

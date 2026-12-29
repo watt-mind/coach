@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "KI-Protokoll ansehen",
   "ai_feedback_modal_title": "Hilf uns, besser zu werden",
   "ai_feedback_modal_desc": "Dein Feedback hilft, den KI-Coach zu verbessern.",
+  "ai_feedback_failed": "Dein Feedback konnte nicht gespeichert werden",
   "feedback_form_question": "Was war an dieser Antwort falsch? (optional)",
   "feedback_form_placeholder": "Der Rat war zu allgemein...",
   "feedback_form_skip": "Überspringen",

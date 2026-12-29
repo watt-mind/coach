@@ -44,6 +44,15 @@ export function importedCategory(workout: {
   return isIntervalsEventId(workout.externalId) ? (workout.category ?? undefined) : undefined
 }
 
+/**
+ * 0 when the event still has the distance of the session before, as after a change of sport, which
+ * leaving it out would keep. With steps, Intervals.icu works the distance out itself.
+ */
+function removedDistance(workout: any): 0 | undefined {
+  const isLeft = Number(workout.rawJson?.distance) > 0
+  return isLeft && !hasRenderableStructure(workout.structuredWorkout) ? 0 : undefined
+}
+
 /** Everything Intervals.icu shows of a planned workout. `body` is an edit that comes first. */
 export async function buildIntervalsSyncPayload(userId: string, workout: any, body: any = {}) {
   return {
@@ -56,7 +65,7 @@ export async function buildIntervalsSyncPayload(userId: string, workout: any, bo
     type: workout.type,
     category: importedCategory(workout),
     durationSec: workout.durationSec,
-    distanceMeters: workout.distanceMeters ?? undefined,
+    distanceMeters: workout.distanceMeters || removedDistance(workout),
     tss: workout.tss,
     workout_doc: await buildWorkoutDoc(userId, workout, body),
     managedBy: workout.managedBy

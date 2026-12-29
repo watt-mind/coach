@@ -52,7 +52,12 @@ vi.mock('../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: { resolveEffectiveWeight: async () => ({ value: 70 }) }
 }))
 vi.mock('../../../server/utils/db', () => {
-  const report = { update: h.update, findUnique: h.findReport, findFirst: h.previous }
+  const report = {
+    update: h.update,
+    updateMany: h.update,
+    findUnique: h.findReport,
+    findFirst: h.previous
+  }
   return {
     prisma: {
       user: {
@@ -99,6 +104,7 @@ const runTemplate = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  h.update.mockResolvedValue({ count: 1 })
   h.generate.mockResolvedValue({
     title: 'Week',
     executive_summary: 'Solid',
@@ -155,7 +161,10 @@ const runAutomatic = async (at: string) => {
 }
 
 it('says where the data of an automatic report ends', async () => {
-  h.findReport.mockResolvedValue({ dateRangeEnd: new Date('2026-11-09T03:00:00Z') })
+  h.findReport.mockResolvedValue({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-11-09T03:00:00Z')
+  })
   h.workouts.mockResolvedValue([{ id: 'w', type: 'Run', durationSec: 60, date: new Date() }])
 
   await runAutomatic('2026-11-09T03:15:00Z')
@@ -166,10 +175,29 @@ it('says where the data of an automatic report ends', async () => {
   expect(analysisJson.record_figures).toEqual({ w: ['Run', 60, null, null, 0] })
 })
 
+it('notes when a delayed report read its data, without calling the week unfinished', async () => {
+  h.findReport.mockResolvedValue({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-11-09T03:00:00Z')
+  })
+  h.workouts.mockResolvedValue([{ id: 'w', type: 'Run', durationSec: 60, date: new Date() }])
+
+  await runAutomatic('2026-11-09T08:15:00Z')
+
+  expect(h.generate.mock.calls[0]![0]).not.toContain('DATA CUT-OFF')
+  expect(h.update.mock.calls.at(-1)![0].data.analysisJson.data_cutoff).toBe(
+    '2026-11-09T08:15:00.000Z'
+  )
+})
+
 it("takes up what came in after last week's automatic report", async () => {
-  h.findReport.mockResolvedValue({ dateRangeEnd: new Date('2026-11-16T03:00:00Z') })
+  h.findReport.mockResolvedValue({
+    updatedAt: new Date(),
+    dateRangeEnd: new Date('2026-11-16T03:00:00Z')
+  })
   h.previous.mockResolvedValue({
     analysisJson: { data_cutoff: '2026-11-09T03:15:00Z' },
+    dateRangeStart: new Date('2026-11-02T08:00:00Z'),
     workouts: [{ workoutId: 'seen', workout: { duplicateOf: null } }]
   })
   const week = [{ id: 'w', type: 'Run', durationSec: 60, date: new Date() }]
@@ -186,8 +214,9 @@ it("takes up what came in after last week's automatic report", async () => {
     string_contains: 'T'
   })
   expect(h.workouts.mock.calls[1]![1]).toMatchObject({
-    startDate: new Date('2026-11-08T08:00:00Z'),
-    endDate: new Date('2026-11-09T07:59:59.999Z')
+    startDate: new Date('2026-11-02T08:00:00Z'),
+    endDate: new Date('2026-11-09T07:59:59.999Z'),
+    where: { createdAt: { gte: new Date('2026-11-09T03:15:00Z') } }
   })
   expect(h.generate.mock.calls[0]![0]).toMatch(/AFTER LAST WEEK'S REPORT[^\n]*\nlate-race\n/)
 })

@@ -60,3 +60,20 @@ describe('workout structure diff', () => {
     expect(diff.steps[0]?.changedFields).toContain('missing_remote')
   })
 })
+
+describe('repeated sets in a conflict', () => {
+  const set = (reps: number) => ({
+    steps: [{ reps, steps: [{ name: 'On', duration: 60, power: { value: 1.1, units: '%' } }] }]
+  })
+
+  it('shows both repeat counts', () => {
+    const diff = compareStructuredWorkouts(set(4), set(5))
+
+    expect(diff.steps).toHaveLength(1)
+    expect(diff.steps[0]).toMatchObject({
+      changedFields: ['reps'],
+      localTarget: '4×',
+      remoteTarget: '5×'
+    })
+  })
+})

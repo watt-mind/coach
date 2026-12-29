@@ -1,15 +1,22 @@
 import { z } from 'zod/v3'
+import { createOnce } from '../../../utils/create-once'
 import { requireAuth } from '../../../utils/auth-guard'
 import {
   decodeDashboardLayout,
   encodeDashboardLayout
 } from '../../../utils/analyticsDashboardLayout'
+import { DASHBOARD_CHANGED_CODE } from '../../../../shared/dashboard-revision'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
   layout: z.array(z.any()).optional(),
+  // The `updatedAt` of the dashboard that `layout` was made from. Without it, the layout is saved
+  // over whatever is stored.
+  updatedAt: z.string().datetime().optional(),
+  // Charts to put behind the stored ones
+  addWidgets: z.array(z.record(z.any())).optional(),
   order: z.number().int().min(0).optional(),
   scope: z
     .object({
@@ -42,7 +49,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const { id, name, layout, order, scope, dateRange } = result.data
+  const { id, name, layout, updatedAt, addWidgets = [], order, scope, dateRange } = result.data
 
   try {
     if (id) {
@@ -54,7 +61,7 @@ export default defineEventHandler(async (event) => {
             id,
             ownerId: user.id
           },
-          select: { id: true, layout: true }
+          select: { id: true, layout: true, updatedAt: true }
         })
 
         if (!existingDashboard) {
@@ -64,15 +71,32 @@ export default defineEventHandler(async (event) => {
           })
         }
 
+        if (
+          layout &&
+          updatedAt &&
+          new Date(updatedAt).getTime() !== existingDashboard.updatedAt.getTime()
+        ) {
+          throw createError({
+            statusCode: 409,
+            message: 'The dashboard was changed since it was loaded',
+            data: { code: DASHBOARD_CHANGED_CODE }
+          })
+        }
+
         // A rename sends only the name and a pin only the layout, so keep what they leave out
         const stored = decodeDashboardLayout(existingDashboard.layout)
+        const widgets = layout ?? stored.layout
+        const pinned = new Set(widgets.map((widget) => widget?.instanceId))
+        const additions = addWidgets.filter(
+          (widget) => !widget.instanceId || !pinned.has(widget.instanceId)
+        )
 
         return tx.dashboard.update({
           where: { id },
           data: {
             name,
             layout: encodeDashboardLayout(
-              layout ?? stored.layout,
+              [...widgets, ...additions],
               scope ?? stored.scope,
               dateRange === undefined ? stored.dateRange : dateRange
             ),
@@ -82,14 +106,21 @@ export default defineEventHandler(async (event) => {
       }, USER_LOCK_TRANSACTION)
     }
 
-    return await prisma.dashboard.create({
-      data: {
-        name: name!,
-        layout: encodeDashboardLayout(layout ?? [], scope, dateRange),
-        ownerId: user.id,
-        order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
-      }
-    })
+    return await createOnce(
+      body.creationId,
+      user.id,
+      (id) => prisma.dashboard.findUnique({ where: { id } }),
+      async (id) =>
+        prisma.dashboard.create({
+          data: {
+            ...(id && { id }),
+            name: name!,
+            layout: encodeDashboardLayout([...(layout ?? []), ...addWidgets], scope, dateRange),
+            ownerId: user.id,
+            order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
+          }
+        })
+    )
   } catch (error: any) {
     if (error?.statusCode) {
       throw error

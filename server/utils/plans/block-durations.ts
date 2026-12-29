@@ -7,12 +7,28 @@ export interface BlockConfig {
   durationWeeks: number
 }
 
+/** The longest block that the timeline editor and the block endpoints accept. */
+export const MAX_BLOCK_WEEKS = 12
+
+/** Cuts blocks that are too long into parts of about the same length. */
+function splitLongBlocks(blocks: BlockConfig[]): BlockConfig[] {
+  return blocks.flatMap((block) => {
+    const parts = Math.ceil(block.durationWeeks / MAX_BLOCK_WEEKS)
+    if (parts <= 1) return [block]
+    return Array.from({ length: parts }, (_, i) => ({
+      ...block,
+      name: `${block.name} (${i + 1}/${parts})`,
+      durationWeeks: Math.floor((block.durationWeeks + i) / parts)
+    }))
+  })
+}
+
 const isTraining = (block: BlockConfig) => block.type === 'BASE' || block.type === 'BUILD'
 
 /**
  * Makes the blocks last `totalWeeks` together, at least one week each. Weeks are added to the first
  * base or build block, and taken from the longest one, then from the other blocks. Returns null
- * when there are more blocks than weeks.
+ * when there are more blocks than weeks. Blocks that get too long are split.
  */
 export function fitBlocksToWeeks(blocks: BlockConfig[], totalWeeks: number): BlockConfig[] | null {
   if (blocks.length === 0 || blocks.length > totalWeeks) return null
@@ -32,7 +48,7 @@ export function fitBlocksToWeeks(blocks: BlockConfig[], totalWeeks: number): Blo
     )
     longest!.durationWeeks--
   }
-  return fitted
+  return splitLongBlocks(fitted)
 }
 
 /** Stored as text in the plan, so they are written in the language of the athlete. */
@@ -79,9 +95,9 @@ export function linearBlocks(
   const base = startingPhase === 'BASE' ? Math.floor(training * 0.6) : 0
   const [baseName, buildName, peakName] = BLOCK_NAMES[locale]
   const baseBlock = { name: baseName, type: 'BASE', focus: 'SWEET_SPOT', durationWeeks: base }
-  return [
+  return splitLongBlocks([
     ...(base > 0 ? [baseBlock] : []),
     { name: buildName, type: 'BUILD', focus: 'THRESHOLD', durationWeeks: training - base },
     { name: peakName, type: 'PEAK', focus: 'RACE_SPECIFIC', durationWeeks: taper }
-  ]
+  ])
 }

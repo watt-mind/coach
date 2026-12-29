@@ -143,6 +143,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { ABSORPTION_ADVICE } from '~/utils/absorption-advice'
   import { mealTypeForWindow } from '~/utils/nutrition-timeline'
 
   const { errorText } = useServerMessage()
@@ -268,9 +269,9 @@
       target: nextWindow.targetCarbs,
       grams: portion.carbs
     }
-    return minutes <= 0
-      ? t.value('nutrition_fueling_tip_window_active', values)
-      : t.value('nutrition_fueling_tip_window_upcoming', { ...values, minutes })
+    if (minutes <= 0) return t.value('nutrition_fueling_tip_window_active', values)
+    const kind = ABSORPTION_ADVICE[portion.absorptionType] ?? 'next_kind_balanced'
+    return `${t.value('nutrition_fueling_tip_window_upcoming', { ...values, minutes })} ${tNutrition.value(kind)}`
   })
 
   async function handleGenerate() {
@@ -280,10 +281,15 @@
         method: 'POST'
       })
 
-      if (response.success) {
+      if (response.skipped) {
         toast.add({
-          title: t.value('nutrition_fueling_generation_started'),
-          description: response.message,
+          title: t.value('nutrition_fueling_locked_title'),
+          description: t.value('nutrition_fueling_locked_desc'),
+          color: 'warning'
+        })
+      } else if (response.success) {
+        toast.add({
+          title: t.value('nutrition_fueling_generation_done'),
           color: 'success'
         })
       } else {

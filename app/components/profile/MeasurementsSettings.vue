@@ -819,7 +819,8 @@
 
   function prefillRecordedAt() {
     const instant = new Date()
-    instant.setSeconds(0, 0)
+    // Local setSeconds would move a time of the second repeated hour into the first
+    instant.setUTCSeconds(0, 0)
     prefilled = { text: toDateTimeLocalInput(instant), instant }
     recordedAt.value = prefilled.text
   }
@@ -842,7 +843,16 @@
 
     const slug = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '')
 
-    return slug ? `custom:${slug}` : 'custom'
+    const base = slug ? `custom:${slug}` : 'custom'
+
+    // "Arm-L" and "Arm L" give the same key, which belongs to the name that had it first
+    const belongsToOther = (key: string) => {
+      const owner = latestMetricEntries.value[key]?.displayName
+      return Boolean(owner) && normalize(owner) !== name
+    }
+    let key = base
+    for (let n = 2; belongsToOther(key); n++) key = `${base}_${n}`
+    return key
   }
 
   function getMetricSourceOptions(metricKey: string) {
@@ -922,7 +932,7 @@
           feet < 0 ||
           inches < 0 ||
           feet * 12 + inches <= 0)) ||
-      (!imperialHeight && (!entered || !Number.isFinite(entered)))
+      (!imperialHeight && (entered === null || !Number.isFinite(entered)))
     ) {
       toast.add({
         title: t.value('measurements_toast_missing_value_title'),
@@ -943,6 +953,11 @@
 
     saving.value = true
     try {
+      // The key of a custom name depends on the names that exist
+      if (selectedMetric.value === 'custom' && (loading.value || loadFailed.value)) {
+        await refreshMeasurements()
+        loadFailed.value = false
+      }
       const canonicalValue = imperialHeight
         ? ftInToCm(feet, inches)
         : fromDisplayValue(entered!, buildMetricKey(), selectedUnit.value)

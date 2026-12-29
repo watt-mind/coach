@@ -13,6 +13,10 @@ export const useReportStore = defineStore('report', () => {
   const { t } = useAppTranslate('report')
   const { errorText } = useAppServerMessage()
 
+  // Counts the reloads that started and those that replaced the list.
+  let latestReload = 0
+  let listVersion = 0
+
   // Cache for single reports
   const currentReport = ref<any>(null)
 
@@ -21,8 +25,14 @@ export const useReportStore = defineStore('report', () => {
     if (append) loadingMore.value = true
     else status.value = 'pending'
     const offset = append ? nextOffset.value : 0
+    const reload = append ? latestReload : ++latestReload
+    const version = listVersion
+    // A next page belongs to the list it continues, and only the newest reload replaces it.
+    const outdated = () => (append ? version !== listVersion : reload !== latestReload)
     try {
       const data = await ($fetch as any)('/api/reports', { query: { limit: pageSize + 1, offset } })
+      if (outdated()) return
+      if (!append) listVersion++
       const page = data.slice(0, pageSize)
       nextOffset.value = offset + page.length
       if (append) {
@@ -39,10 +49,11 @@ export const useReportStore = defineStore('report', () => {
       status.value = 'success'
     } catch (error) {
       console.error('Error fetching reports:', error)
+      if (outdated()) return
       if (append) toast.add({ title: t('list_error_title'), color: 'error' })
       else status.value = 'error'
     } finally {
-      loadingMore.value = false
+      if (append) loadingMore.value = false
     }
   }
 
@@ -94,10 +105,20 @@ export const useReportStore = defineStore('report', () => {
     onTaskFailed(taskId, () => finish('failed'), { statuses: GENERATION_FAILURE_STATUSES })
   })
 
-  async function generateReport(type: string, config?: any) {
+  // The profile is a report as well; the user store announces how it ended
+  async function refreshProfileReport() {
+    if (status.value !== 'idle') await fetchReports()
+  }
+  onTaskCompleted('generate-athlete-profile', refreshProfileReport)
+  onTaskFailed('generate-athlete-profile', refreshProfileReport, {
+    statuses: GENERATION_FAILURE_STATUSES
+  })
+
+  /** `requestId` stays the same when a request is repeated, so that one report is made. */
+  async function generateReport(type: string, config?: any, requestId?: string) {
     generating.value = true
     try {
-      const body: any = { type }
+      const body: any = { type, ...(requestId ? { requestId } : {}) }
 
       // Handle templateId and other config
       if (config) {
@@ -113,6 +134,7 @@ export const useReportStore = defineStore('report', () => {
 
       const result = (await ($fetch as any)('/api/reports/generate', {
         method: 'POST',
+        timeout: 60_000,
         body
       })) as { reportId: string }
       refreshRuns()

@@ -68,7 +68,7 @@
                   <template #text>
                     <div class="font-semibold">{{ step.name }}</div>
                     <div class="text-2xs opacity-80 mt-1">
-                      {{ formatDuration(step.durationSeconds || step.duration || 0) }} @
+                      {{ formatStepDuration(step) }} @
                       {{ getStepIntensityLabel(step) }}
                       <span v-if="!step.heartRate && !step.power && !step.pace">
                         {{ t('chart_inferred') }}</span
@@ -169,7 +169,7 @@
                     <span class="text-sm font-medium truncate">{{ step.name }}</span>
                   </div>
                   <div class="text-sm font-semibold text-highlighted flex-shrink-0">
-                    {{ formatDuration(step.durationSeconds || step.duration || 0) }}
+                    {{ formatStepDuration(step) }}
                   </div>
                 </div>
                 <div
@@ -239,7 +239,7 @@
                 </div>
                 <div class="text-center">
                   <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
-                    {{ formatDuration(step.durationSeconds || step.duration || 0) }}
+                    {{ formatStepDuration(step) }}
                   </div>
                   <div
                     v-if="!showDistanceColumn && getStepEstimatedDistanceLabel(step)"
@@ -297,7 +297,7 @@
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
             :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
-            :user-ftp="userFtp"
+            :user-ftp="sportUserFtp"
             :sport-settings="effectiveSportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
@@ -362,10 +362,12 @@
   import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
+  import { isOpenStep } from '~/utils/open-step'
   import { formatCadenceWithUnit, toCanonicalCadence } from '#shared/cadence'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
     getStructuredWorkoutPayload,
+    chartUserFtp,
     resolveWorkoutChartSportSettings,
     getWorkoutChartPreference
   } from '~/utils/workoutChartContext'
@@ -525,7 +527,7 @@
     if (!power) return undefined
     const settings = effectiveSportSettings.value
     const references = {
-      ftp: Number(settings?.ftp || props.userFtp || 0),
+      ftp: Number(settings?.ftp || sportUserFtp.value || 0),
       lthr: 0,
       maxHr: 0,
       thresholdPace: 0
@@ -730,7 +732,7 @@
   const hasRefValue = computed(() => {
     if (chartPreference.value === 'hr') return !!effectiveSportSettings.value?.lthr
     if (chartPreference.value === 'pace') return !!effectiveSportSettings.value?.thresholdPace
-    return !!(effectiveSportSettings.value?.ftp || props.userFtp)
+    return !!(effectiveSportSettings.value?.ftp || sportUserFtp.value)
   })
 
   function getAvgValue(step: any): string | number {
@@ -741,7 +743,7 @@
     if (chartPreference.value === 'hr') refValue = effectiveSportSettings.value?.lthr || 0
     else if (chartPreference.value === 'pace')
       refValue = effectiveSportSettings.value?.thresholdPace || 0
-    else refValue = effectiveSportSettings.value?.ftp || props.userFtp || 0
+    else refValue = effectiveSportSettings.value?.ftp || sportUserFtp.value || 0
 
     if (!refValue) return '-'
 
@@ -816,6 +818,7 @@
     })
   })
 
+  const sportUserFtp = computed(() => chartUserFtp(props.workout, props.userFtp))
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
   )
@@ -920,7 +923,7 @@
     normalizedSteps.value.forEach((step: any) => {
       const range = getStepRange(step)
       if (range) {
-        maxTarget = Math.max(maxTarget, range.end)
+        maxTarget = Math.max(maxTarget, range.start, range.end)
         return
       }
 
@@ -955,7 +958,7 @@
     const distribution = getStepZones(
       chartPreference.value,
       effectiveSportSettings.value,
-      props.userFtp
+      sportUserFtp.value
     ).map((zone, index) => ({
       ...zone,
       longName: zoneLabel(zone.longName) || t.value('chart_zone_number', { number: index + 1 }),
@@ -1672,7 +1675,7 @@
       return { height: '0%' }
     }
 
-    const val = range ? range.start : intensity
+    const val = range ? Math.min(range.start, range.end) : intensity
     const color = getStepColor(intensity)
     const maxScale = chartMaxPower.value
     const height = (val / maxScale) * 100
@@ -1686,6 +1689,12 @@
   function getZoneName(intensity: number): string {
     const zone = zoneDistribution.value[findZoneIndex(intensity, zoneDistribution.value)]
     return zone ? zone.name : '-'
+  }
+
+  function formatStepDuration(step: any): string {
+    return isOpenStep(step, props.workout?.type)
+      ? t.value('chart_step_open')
+      : formatDuration(step.durationSeconds || step.duration || 0)
   }
 
   function formatDuration(seconds: number): string {

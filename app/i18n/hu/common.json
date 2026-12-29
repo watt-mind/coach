@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "AI-napló megtekintése",
   "ai_feedback_modal_title": "Segíts fejlődnünk",
   "ai_feedback_modal_desc": "A visszajelzésed segít fejleszteni az AI-edzőt.",
+  "ai_feedback_failed": "Nem sikerült menteni a visszajelzésedet",
   "feedback_form_question": "Mi volt a baj ezzel a válasszal? (nem kötelező)",
   "feedback_form_placeholder": "A tanács túl általános volt...",
   "feedback_form_skip": "Kihagyás",

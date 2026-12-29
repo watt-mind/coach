@@ -101,4 +101,18 @@ describe('GroceryListModal', () => {
     expect(wrapper.find('[data-testid="grocery-failed"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('No planned meal ingredients')
   })
+
+  it('lets the amounts written as words of a whole week wrap', async () => {
+    const written = Array.from({ length: 14 }, () => 'to taste')
+    const { wrapper, answers } = await mountWithAnswers()
+    answers[0]!.resolve({
+      items: [{ ingredient: 'Salt', unit: '', quantity: 0, writtenQuantities: written }],
+      totals: { ingredients: 1, meals: 14 }
+    })
+    await flushPromises()
+
+    const amount = wrapper.findAll('li span').at(-1)!
+    expect(amount.text()).toBe(written.join(' + '))
+    expect(amount.classes()).not.toContain('whitespace-nowrap')
+  })
 })

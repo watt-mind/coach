@@ -213,8 +213,8 @@
         <UiEmptyState
           v-else-if="filteredExercises.length === 0"
           icon="i-ph-barbell-bold"
-          :title="searchQuery ? t('exercises_empty_search') : t('exercises_empty')"
-          :description="searchQuery ? t('exercises_empty_search_desc') : t('exercises_empty_desc')"
+          :title="isFiltered ? t('exercises_empty_search') : t('exercises_empty')"
+          :description="isFiltered ? t('exercises_empty_search_desc') : t('exercises_empty_desc')"
         >
           <UButton
             @click="
@@ -703,8 +703,9 @@
     </template>
   </USlideover>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isEditorOpen"
+    :saving="saving"
     :title="editorMode === 'create' ? t('exercises_create') : t('exercises_edit')"
     :description="t('exercises_editor_desc')"
     :ui="{ content: 'w-[calc(100vw-1rem)] max-w-5xl max-h-[100dvh]' }"
@@ -1041,7 +1042,7 @@
         {{ editorMode === 'create' ? t('exercises_create') : t('exercises_save_changes') }}
       </UButton>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
@@ -1320,6 +1321,7 @@
 
   const form = reactive<EditableLibraryExercise>(createEmptyForm())
 
+  const isFiltered = computed(() => Boolean(searchQuery.value) || activeFilterCount.value > 0)
   const exerciseItems = computed(() => (Array.isArray(exercises.value) ? exercises.value : []))
 
   const filteredExercises = computed(() => {
@@ -1716,22 +1718,32 @@
     isPreviewOpen.value = true
   }
 
+  const createExercise = createRepeatable()
+  watch(exercises, (items) => createExercise.forgetShown(items))
+
   async function saveExercise() {
+    if (saving.value) return
     saving.value = true
     try {
       const body = buildPayload()
-      await $fetch<any, string & {}>(
-        editorMode.value === 'edit' && editingExerciseId.value
-          ? `/api/library/strength-exercises/${editingExerciseId.value}`
-          : '/api/library/strength-exercises',
-        {
-          method: editorMode.value === 'edit' ? 'PATCH' : 'POST',
+      if (editorMode.value === 'edit') {
+        await $fetch<any, string>(`/api/library/strength-exercises/${editingExerciseId.value}`, {
+          method: 'PATCH',
+          timeout: 60_000,
           body
-        }
-      )
+        })
+      } else {
+        await createExercise(JSON.stringify(body), (creationId) =>
+          $fetch<any, string>('/api/library/strength-exercises', {
+            method: 'POST',
+            timeout: 60_000,
+            body: { ...body, creationId }
+          })
+        )
+      }
 
-      await refresh()
       isEditorOpen.value = false
+      void refresh()
       toast.add({
         title:
           editorMode.value === 'edit'

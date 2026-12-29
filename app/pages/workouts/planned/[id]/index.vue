@@ -326,7 +326,8 @@
             </div>
           </section>
 
-          <div v-if="!isNote">
+          <!-- An edit made while the structure saves would be lost with the reload -->
+          <div v-if="!isNote" :inert="isSavingStructure">
             <component
               :is="workoutViewComponent"
               v-if="workout.structuredWorkout || isBuildingByHand"
@@ -397,7 +398,13 @@
             :title="t('detail_coaching_cues')"
             :summary="String(workout.structuredWorkout.messages.length)"
           >
-            <WorkoutMessagesTimeline :workout="workout.structuredWorkout" class="ring-0" />
+            <WorkoutMessagesTimeline
+              :workout="workout.structuredWorkout"
+              :planned-workout="workout"
+              :sport-settings="sportSettings"
+              :user-ftp="userFtp"
+              class="ring-0"
+            />
           </UiFold>
 
           <UiFold
@@ -701,9 +708,10 @@
     </template>
   </UModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showMessageModal"
     v-model:open="showMessageModal"
+    :saving="submittingMessages"
     :title="t('detail_messages_title')"
     :description="t('detail_messages_desc')"
   >
@@ -758,7 +766,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-if="showDownloadModal"
@@ -1057,9 +1065,10 @@
     </template>
   </UModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
+    :saving="updatingTime"
     :title="t('detail_set_schedule')"
     :description="t('detail_schedule_desc')"
   >
@@ -1103,6 +1112,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()
@@ -1113,11 +1123,12 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-if="showTssModal"
     v-model:open="showTssModal"
+    :saving="updatingTss"
     :title="t('detail_tss_title')"
     :description="t('detail_tss_desc')"
   >
@@ -1164,11 +1175,13 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-if="showStructureModal"
     v-model:open="showStructureModal"
+    :dismissible="!isSavingStructure"
+    :close="!isSavingStructure"
     :title="t('detail_structure_title')"
     :description="t('detail_structure_desc')"
     :ui="{ content: 'sm:max-w-2xl' }"
@@ -1189,7 +1202,7 @@
           v-model="structureText"
           :aria-label="t('detail_structure_title')"
           :placeholder="STRUCTURE_TEXT_EXAMPLE"
-          :disabled="isLoadingStructureText"
+          :disabled="isLoadingStructureText || isSavingStructure"
           :rows="12"
           autofocus
           class="font-mono text-sm"
@@ -1199,6 +1212,7 @@
           <UButton
             color="neutral"
             variant="outline"
+            :disabled="isSavingStructure"
             @click="
               () => {
                 showStructureModal = false
@@ -1319,18 +1333,21 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { weekFocus } from '~/utils/week-focus'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import WorkoutStepsEditor from '~/components/workouts/planned/WorkoutStepsEditor.vue'
-  import { useResizeObserver } from '@vueuse/core'
+  import { useDebounceFn, useResizeObserver } from '@vueuse/core'
   import RideView from '~/components/workouts/planned/RideView.vue'
   import RunView from '~/components/workouts/planned/RunView.vue'
   import SwimView from '~/components/workouts/planned/SwimView.vue'
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
   import { compareStructuredWorkouts } from '#shared/workout-structure-diff'
+  import { getStructuredWorkoutStepDurationSec } from '#shared/planned-step-scaling'
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
@@ -1366,6 +1383,8 @@
   const generating = ref(false)
   const adjusting = ref(false)
   const generatingMessages = ref(false)
+  /** Only while the request runs: the job behind it must not lock a dialog that is opened again. */
+  const submittingMessages = ref(false)
   const showDeleteModal = ref(false)
   const deleting = ref(false)
   const showViewModal = ref(false)
@@ -1472,6 +1491,7 @@
       type: 'detail_field_type',
       duration: 'detail_field_duration',
       target: 'detail_field_target',
+      reps: 'detail_field_reps',
       missing_local: 'detail_field_missing_local',
       missing_remote: 'detail_field_missing_remote'
     }
@@ -1589,16 +1609,7 @@
   const pageSetupTime = Date.now()
   const STRUCTURE_POLL_INTERVAL_MS = 3000
   const STRUCTURE_POLL_TIMEOUT_MS = 180_000
-  let structurePollTimer: ReturnType<typeof setInterval> | null = null
-  let structurePollStartedAt = 0
-  let isUnmounted = false
-
-  function stopStructurePolling() {
-    if (structurePollTimer) {
-      clearInterval(structurePollTimer)
-      structurePollTimer = null
-    }
-  }
+  const structurePolling = useVisiblePolling()
 
   function isWaitingForStructure() {
     return Boolean(
@@ -1612,7 +1623,7 @@
 
   /** Shows what a structure job left behind, once it has ended. */
   async function refreshWorkoutAfterStructureJob() {
-    stopStructurePolling()
+    structurePolling.stop()
     generating.value = false
     adjusting.value = false
     structureGenerationInFlight.value = false
@@ -1623,26 +1634,31 @@
   }
 
   function startStructurePolling() {
-    if (structurePollTimer || isUnmounted || !workout.value?.id) return
+    if (structurePolling.isActive() || !workout.value?.id) return
 
-    structurePollStartedAt = Date.now()
-    structurePollTimer = setInterval(async () => {
+    let structurePollStartedAt = Date.now()
+    structurePolling.start(async (resumed) => {
       if (!workout.value?.id) {
-        stopStructurePolling()
+        structurePolling.stop()
         return
       }
 
+      if (resumed) structurePollStartedAt = Date.now()
       if (Date.now() - structurePollStartedAt > STRUCTURE_POLL_TIMEOUT_MS) {
         generating.value = false
         adjusting.value = false
-        stopStructurePolling()
+        structurePolling.stop()
         return
       }
 
       await fetchWorkout({ silent: true })
 
       // The old steps stay until the job has saved new ones, so they say nothing about its end.
-      if (structurePollTimer && !structureGenerationInFlight.value && !activeStructureRun.value) {
+      if (
+        structurePolling.isActive() &&
+        !structureGenerationInFlight.value &&
+        !activeStructureRun.value
+      ) {
         await refreshWorkoutAfterStructureJob()
       }
     }, STRUCTURE_POLL_INTERVAL_MS)
@@ -1863,6 +1879,7 @@
         items.push({
           label: t.value('detail_save_library'),
           icon: 'i-ph-bookmark-simple-bold',
+          disabled: savingToLibrary.value,
           onSelect: () => {
             saveToLibrary()
           }
@@ -2190,13 +2207,7 @@
   const displayDuration = computed(() => {
     if (workout.value?.durationSec) return workout.value.durationSec
     // Fallback to structured workout total duration if available
-    if (workout.value?.structuredWorkout?.steps) {
-      return workout.value.structuredWorkout.steps.reduce(
-        (sum: number, step: any) => sum + (step.durationSeconds || step.duration || 0),
-        0
-      )
-    }
-    return 0
+    return getStructuredWorkoutStepDurationSec(workout.value?.structuredWorkout) || 0
   })
 
   const displayTss = computed(() => {
@@ -2317,7 +2328,9 @@
 
   const generationExplanation = computed(() => {
     const plannedWorkout = workout.value
-    const context = workout.value?.lastGenerationContext
+    const { wasSkippedBeforeDone: _mark, ...generation } =
+      workout.value?.lastGenerationContext ?? {}
+    const context: any = Object.keys(generation).length > 0 ? generation : null
     const snapshot =
       workout.value?.lastGenerationSettingsSnapshot || workout.value?.createdFromSettingsSnapshot
 
@@ -2666,6 +2679,8 @@
         `/api/workouts/planned/${workout.value.id}/structure`,
         {
           method: 'PATCH',
+          // The dialog cannot be closed while it saves
+          timeout: 60_000,
           body: {
             text: structureText.value,
             openedText: openedStructureText,
@@ -2705,6 +2720,8 @@
         `/api/workouts/planned/${workout.value.id}/structure`,
         {
           method: 'PATCH',
+          // The editor is locked while it saves
+          timeout: 60_000,
           body: {
             ...(isStrengthWorkout.value ? payload : { steps: payload }),
             structureRevision: (editedWorkout.value || workout.value).structureRevision
@@ -2776,7 +2793,8 @@
       if (sData) {
         nutritionSettings.value = sData.settings
       }
-      workoutFuelingPlan.value = wFueling?.fuelingPlan || null
+      // A failed request keeps what is shown
+      if (wFueling) workoutFuelingPlan.value = wFueling.fuelingPlan || null
     } catch (e) {
       console.error('Failed to fetch nutrition or settings for workout date', e)
     }
@@ -2875,6 +2893,14 @@
     }
   }
 
+  // An import or a new plan saves many sessions one after the other, and each load is expensive
+  const refreshWorkoutNutrition = useDebounceFn(
+    // A page that is loading gets its fueling by itself
+    () => (loading.value ? undefined : fetchWorkoutNutrition()),
+    2000,
+    { maxWait: 15000 }
+  )
+
   /** Follows a change made elsewhere, such as a move on another device. */
   async function refreshChangedWorkout() {
     const before = workout.value
@@ -2882,7 +2908,11 @@
     await fetchWorkout({ silent: true })
     const after = workout.value
     if (!after || after.id !== before.id) return
-    if (after.date === before.date && after.startTime === before.startTime) return
+    if (after.date === before.date && after.startTime === before.startTime) {
+      // Duration, load or the other sessions of the day can have changed
+      void refreshWorkoutNutrition()
+      return
+    }
     reloadWorkoutNutrition()
   }
 
@@ -2890,6 +2920,13 @@
     if (event.entityType === 'planned_workout') return event.entityId === route.params.id
     return event.entityType !== 'calendar_note'
   })
+  // Other planned sessions of the day share its fueling; bulk changes reload it above
+  useActivityRealtime(
+    async () => {
+      await refreshWorkoutNutrition()
+    },
+    (event) => event.entityType === 'planned_workout' && event.entityId !== route.params.id
+  )
   // A change of any other session can change which ones come before and after this one
   useActivityRealtime(
     refreshNeighbors,
@@ -3031,6 +3068,7 @@
     try {
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
+        timeout: 60_000,
         body: {
           date: timeForm.date,
           startTime: timeForm.startTime,
@@ -3079,6 +3117,7 @@
     try {
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
+        timeout: 60_000,
         body: { tss: nextTss }
       })) as { workout?: any; syncStatus?: string }
 
@@ -3107,9 +3146,11 @@
 
   async function submitMessages() {
     generatingMessages.value = true
+    submittingMessages.value = true
     try {
       await ($fetch as any)(`/api/workouts/planned/${route.params.id}/messages`, {
         method: 'POST',
+        timeout: 60_000,
         body: messageForm
       })
       refreshRuns()
@@ -3128,6 +3169,8 @@
         return
       }
       showMessagesFailure(serverError(error))
+    } finally {
+      submittingMessages.value = false
     }
   }
 
@@ -3305,17 +3348,16 @@
     await runGenerateStructure()
   }
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveToLibrary() {
-    if (!workout.value) return
+    if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {
-      await ($fetch as any)('/api/library/workouts/save', {
-        method: 'POST',
-        body: {
-          plannedWorkoutId: workout.value.id,
-          title: workout.value.title
-        }
+      await saveLibraryCopy({
+        plannedWorkoutId: workout.value.id,
+        title: workout.value.title
       })
 
       toast.add({
@@ -3469,11 +3511,6 @@
     fetchIntegrationStatus()
   })
 
-  onUnmounted(() => {
-    isUnmounted = true
-    stopStructurePolling()
-  })
-
   watch(
     () => route.params.id,
     (newId, oldId) => {
@@ -3481,7 +3518,7 @@
       activeStepsTab.value = 'view'
       showStructureModal.value = false
       activityToUnlink.value = null
-      stopStructurePolling()
+      structurePolling.stop()
       generating.value = false
       adjusting.value = false
       generatingMessages.value = false

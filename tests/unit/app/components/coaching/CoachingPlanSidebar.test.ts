@@ -73,6 +73,34 @@ describe('CoachingPlanSidebar plan loading and error state', () => {
     vi.stubGlobal('$fetch', fetchMock)
   })
 
+  it('shows the changed focus, translates keys and keeps free text and the empty fallback', async () => {
+    fetchMock.mockResolvedValueOnce({
+      blocks: [
+        {
+          id: 'b1',
+          weeks: [
+            { id: 'w1', focus: 'Old focus', focusLabel: 'New focus', focusKey: 'TEMPO' },
+            { id: 'w2', focusKey: 'RECOVERY' },
+            { id: 'w3', focus: 'Hill repeats' },
+            { id: 'w4' }
+          ]
+        }
+      ]
+    })
+    const wrapper = await mountSidebar()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Own Plan'))!
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('New focus')
+    expect(wrapper.text()).not.toContain('Old focus')
+    expect(wrapper.text()).toContain('dashboard_focus_option_recovery')
+    expect(wrapper.text()).toContain('Hill repeats')
+    expect(wrapper.text().match(/sidebar_focus_general/g)).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('fetches template details from /api/library/plans/:id/architect and does not keep stale plan on error', async () => {
     fetchMock
       .mockResolvedValueOnce({

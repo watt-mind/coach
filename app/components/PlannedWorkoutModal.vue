@@ -124,7 +124,7 @@
               </div>
 
               <div
-                v-if="plannedWorkout.tss"
+                v-if="plannedWorkout.tss != null"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
                 <span class="text-xs font-medium text-muted">{{ t('modal_intensity_tss') }}</span>
@@ -324,7 +324,12 @@
           v-if="plannedWorkout.structuredWorkout?.messages?.length"
           class="mt-4 pt-4 border-t border-default"
         >
-          <WorkoutMessagesTimeline :workout="plannedWorkout.structuredWorkout" />
+          <WorkoutMessagesTimeline
+            :workout="plannedWorkout.structuredWorkout"
+            :planned-workout="plannedWorkout"
+            :sport-settings="effectiveSportSettings"
+            :user-ftp="userFtp"
+          />
         </div>
 
         <!-- Status Badge -->
@@ -344,6 +349,10 @@
           />
         </div>
 
+        <UBadge v-else-if="isSkippedWorkout(plannedWorkout)" color="neutral" variant="subtle">
+          {{ t('detail_skipped') }}
+        </UBadge>
+
         <!-- Mark Complete Section -->
         <div
           v-if="
@@ -359,7 +368,7 @@
             :loading="loading"
             @click="
               () => {
-                void confirmMarkCompleteWithoutActivity()
+                void confirmStatusChange()
               }
             "
           >
@@ -381,6 +390,18 @@
           >
             <UIcon name="i-ph-link-bold" class="w-4 h-4 mr-2" />
             {{ t('modal_link_activity') }}
+          </UButton>
+
+          <UButton
+            v-if="plannedWorkout.type !== 'Rest' && !isSkippedWorkout(plannedWorkout)"
+            color="neutral"
+            variant="outline"
+            block
+            class="py-2.5"
+            :loading="loading"
+            @click="confirmStatusChange('skip')"
+          >
+            {{ t('modal_skip') }}
           </UButton>
         </div>
 
@@ -692,11 +713,11 @@
     </template>
   </UModal>
 
-  <!-- Confirm Mark Complete Modal -->
-  <UModal
-    v-model:open="showMarkCompleteConfirm"
-    :title="t('modal_mark_done_title')"
-    :description="t('modal_mark_done_desc')"
+  <UiSaveModal
+    v-model:open="showStatusConfirm"
+    :saving="loading"
+    :title="statusAction === 'skip' ? t('modal_skip') : t('modal_mark_done_title')"
+    :description="statusAction === 'skip' ? t('modal_skip_desc') : t('modal_mark_done_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -705,7 +726,7 @@
           variant="outline"
           @click="
             () => {
-              showMarkCompleteConfirm = false
+              showStatusConfirm = false
             }
           "
         >
@@ -716,7 +737,7 @@
           :loading="loading"
           @click="
             () => {
-              void executeMarkCompleteWithoutActivity()
+              void saveStatusChange()
             }
           "
         >
@@ -724,11 +745,12 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Delete Confirmation Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="showDeleteConfirm"
+    :saving="loading"
     :title="isNote ? t('modal_note_delete') : t('detail_delete_title')"
     :description="isNote ? t('modal_note_delete_desc') : t('modal_delete_desc')"
   >
@@ -758,7 +780,7 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Schedule Modal -->
   <UModal
@@ -777,6 +799,7 @@
             v-model="timeForm.date"
             :aria-label="t('detail_scheduled_date')"
             type="date"
+            :disabled="updatingTime"
             class="w-full"
           />
         </div>
@@ -789,6 +812,7 @@
             v-model="timeForm.startTime"
             :aria-label="t('detail_start_time')"
             type="time"
+            :disabled="updatingTime"
             class="w-full"
           />
         </div>
@@ -807,6 +831,7 @@
           <UButton
             color="primary"
             :loading="updatingTime"
+            :disabled="!timeForm.date"
             @click="
               () => {
                 void submitTime()
@@ -828,10 +853,16 @@
     <template #body>
       <div class="flex flex-col gap-5">
         <UFormField :label="t('modal_field_title')" required>
-          <UInput v-model="noteForm.title" class="w-full" />
+          <UInput v-model="noteForm.title" :disabled="savingNote" class="w-full" />
         </UFormField>
         <UFormField :label="t('modal_note_text')">
-          <UTextarea v-model="noteForm.description" :rows="6" autoresize class="w-full" />
+          <UTextarea
+            v-model="noteForm.description"
+            :disabled="savingNote"
+            :rows="6"
+            autoresize
+            class="w-full"
+          />
         </UFormField>
       </div>
     </template>
@@ -873,7 +904,9 @@
     type StrengthSetRow
   } from '~/utils/strengthWorkout'
   import { formatCompactDuration } from '~/utils/duration'
+  import { localTimeInstant } from '~/utils/local-time'
   import { plannedWorkoutView } from '~/utils/planned-workout-view'
+  import { isSkippedWorkout } from '~/utils/today-answer'
   import { createLatestRequest } from '~/utils/latest-request'
   import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -886,12 +919,13 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('planned-workout')
+  const { t: tWorkout } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
   const { timezone, localDay } = useAthleteDay()
-  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat(timezone)
+  const { formatDate, formatDateUTC } = useFormat(timezone)
   const toast = useToast()
 
   const props = withDefaults(
@@ -1010,7 +1044,8 @@
   })
 
   const showDeleteConfirm = ref(false)
-  const showMarkCompleteConfirm = ref(false)
+  const statusAction = ref<'complete' | 'skip'>('complete')
+  const showStatusConfirm = ref(false)
 
   const workoutView = computed(() =>
     plannedWorkoutView(props.plannedWorkout?.type, props.plannedWorkout?.structuredWorkout)
@@ -1100,7 +1135,7 @@
     workoutsFailed.value = false
     showManualEntry.value = false
     showDeleteConfirm.value = false
-    showMarkCompleteConfirm.value = false
+    showStatusConfirm.value = false
     showTimeModal.value = false
     showNoteModal.value = false
     resetManualWorkout()
@@ -1157,11 +1192,16 @@
 
     loading.value = true
     const id = props.plannedWorkout.id
+    const selected = availableWorkouts.value.find((w) => w.id === selectedWorkoutId.value)
     try {
       await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
         method: 'POST',
         body: {
-          workoutId: selectedWorkoutId.value
+          workoutId: selectedWorkoutId.value,
+          // The link the list showed: one made elsewhere since must not be replaced unseen
+          ...(selected?.plannedWorkoutId
+            ? { expectedPlannedWorkoutId: selected.plannedWorkoutId }
+            : { expectUnlinked: true })
         }
       })
 
@@ -1174,6 +1214,11 @@
         description: serverError(error) || t.value('modal_complete_failed'),
         color: 'error'
       })
+      // The list is out of date: show the links as they are now before another try
+      if (error?.statusCode === 409 && props.plannedWorkout?.id === id) {
+        selectedWorkoutId.value = null
+        await fetchAvailableWorkouts()
+      }
     } finally {
       loading.value = false
     }
@@ -1205,51 +1250,65 @@
     }
   }
 
-  function confirmMarkCompleteWithoutActivity() {
+  function confirmStatusChange(action: 'complete' | 'skip' = 'complete') {
     if (!props.plannedWorkout) return
-    showMarkCompleteConfirm.value = true
+    statusAction.value = action
+    showStatusConfirm.value = true
   }
 
-  async function executeMarkCompleteWithoutActivity() {
+  async function saveStatusChange() {
     if (!props.plannedWorkout) return
 
+    const action = statusAction.value
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/complete`, {
+      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/${action}`, {
         method: 'POST',
-        body: {} // No workoutId
+        timeout: 60_000,
+        body: action === 'complete' ? {} : undefined
       })
 
+      if (props.plannedWorkout?.id === id) showStatusConfirm.value = false
       emit('completed', id)
       closeModalFor(id)
     } catch (error: any) {
-      console.error('Error marking complete:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: serverError(error) || t.value('modal_complete_failed'),
+        description:
+          serverError(error) ||
+          t.value(action === 'skip' ? 'modal_skip_failed' : 'modal_complete_failed'),
         color: 'error'
       })
     } finally {
       loading.value = false
-      if (props.plannedWorkout?.id === id) showMarkCompleteConfirm.value = false
     }
   }
 
   async function createManualWorkout() {
     if (!isManualWorkoutValid.value || !props.plannedWorkout) return
 
+    // Planned dates are calendar days. With a planned start time, send that moment; without one,
+    // send the day so the server applies the user's timezone.
+    const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
+    const startTime = props.plannedWorkout.startTime
+    let date = day
+    if (/^\d{2}:\d{2}$/.test(startTime || '')) {
+      const instant = localTimeInstant(day, `${startTime}:00`, timezone.value)
+      if (!instant) {
+        toast.add({
+          title: t.value('modal_error'),
+          description: tWorkout.value('log_skipped_time'),
+          color: 'error'
+        })
+        return
+      }
+      date = instant.toISOString()
+    }
+
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      // Planned dates are calendar days. With a planned start time, send that moment; without one,
-      // send the day so the server applies the user's timezone.
-      const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
-      const startTime = props.plannedWorkout.startTime
-      const date = /^\d{2}:\d{2}$/.test(startTime || '')
-        ? getUserDateFromLocal(day, `${startTime}:00`).toISOString()
-        : day
-
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
         body: withEntryId({
@@ -1286,7 +1345,8 @@
     const id = props.plannedWorkout.id
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
       if (response?.syncStatus === 'pending') {
@@ -1296,6 +1356,7 @@
           color: 'warning'
         })
       }
+      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
       emit('deleted', id)
       closeModalFor(id)
     } catch (error: any) {
@@ -1309,7 +1370,6 @@
       })
     } finally {
       loading.value = false
-      if (props.plannedWorkout?.id === id) showDeleteConfirm.value = false
     }
   }
 
@@ -1331,6 +1391,8 @@
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
+        // The form is locked while it saves
+        timeout: 60_000,
         body: { title, description: noteForm.description.trim() }
       })
       const pendingKey = pendingSyncTextKey(response)
@@ -1369,6 +1431,8 @@
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
+        // The form is locked while it saves
+        timeout: 60_000,
         body: {
           date: timeForm.date,
           startTime: timeForm.startTime,

@@ -1,3 +1,4 @@
+import type { AthleteJourneyEvent, Prisma } from '@prisma/client'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { calendarNotesBetween, getCalendarNoteDisplayEndDate, isNoteSince } from '../calendar-notes'
 import { prisma } from '../db'
@@ -6,9 +7,11 @@ import {
   formatDateUTC,
   getEndOfLocalDateUTC,
   getStartOfLocalDateUTC,
-  getTimestampDateKey
+  getTimestampDateKey,
+  getUserTimezone
 } from '../date'
 import { isInjured } from '../proactive-alerts'
+import { resetAnalysesOfEvents } from '../wellness-analysis-reset'
 
 export interface WellnessEventOverlay {
   id: string
@@ -259,23 +262,88 @@ async function getLoggedEvents(
     orderBy: { timestamp: 'asc' }
   })
 
-  return events.map((event) => {
-    const kind = journeyEventKind(event)
-    // The recovery log stores an injury as muscle pain.
-    const name = kind === 'MUSCLE_PAIN' ? 'Injury or muscle pain' : titleCaseTag(kind)
-    const label = `${name}, severity ${event.severity}/10`
-    const day = new Date(getTimestampDateKey(event.timestamp, timezone))
-    return {
-      id: `journey:${event.id}`,
-      label,
-      kind: normalizeEventKind(name),
-      source: 'journey_event',
-      startDate: day,
-      endDate: day,
-      color: eventColorForLabel(name),
-      description: event.description
-    }
-  })
+  return events.map((event) => loggedEventOverlay(event, timezone))
+}
+
+function loggedEventOverlay(event: AthleteJourneyEvent, timezone: string): WellnessEventOverlay {
+  const kind = journeyEventKind(event)
+  // The recovery log stores an injury as muscle pain.
+  const name = kind === 'MUSCLE_PAIN' ? 'Injury or muscle pain' : titleCaseTag(kind)
+  const label = `${name}, severity ${event.severity}/10`
+  const day = new Date(getTimestampDateKey(event.timestamp, timezone))
+  return {
+    id: `journey:${event.id}`,
+    label,
+    kind: normalizeEventKind(name),
+    source: 'journey_event',
+    startDate: day,
+    endDate: day,
+    color: eventColorForLabel(name),
+    description: event.description
+  }
+}
+
+/** Every event that is gone or reads differently, as it was and as it is now. */
+function changedOverlays(before: WellnessEventOverlay[], after: WellnessEventOverlay[]) {
+  const outdated = before.filter(
+    (event) => !after.some((other) => JSON.stringify(other) === JSON.stringify(event))
+  )
+  const ids = new Set(outdated.map(({ id }) => id))
+  return [...outdated, ...after.filter(({ id }) => ids.has(id))]
+}
+
+/**
+ * After calendar notes were changed or deleted: drops the wellness analyses that name them. Pass
+ * the notes as they were and, for a change, as they are now.
+ */
+export async function resetAnalysesOfNotes(
+  userId: string,
+  before: CalendarNoteInput[],
+  after: CalendarNoteInput[] = [],
+  db?: Prisma.TransactionClient
+) {
+  // One by one, as two equal events are listed once
+  const overlays = (notes: CalendarNoteInput[]) =>
+    notes.flatMap((note) => buildWellnessEventOverlays({ calendarNotes: [note] }))
+  await resetAnalysesOfEvents(userId, changedOverlays(overlays(before), overlays(after)), db)
+}
+
+/** The same for an event of the recovery log. The change is saved, so a failure is only logged. */
+export async function resetAnalysesOfLoggedEvent(
+  before: AthleteJourneyEvent,
+  after?: AthleteJourneyEvent
+) {
+  const { userId } = before
+  try {
+    const timezone = await getUserTimezone(userId)
+    await resetAnalysesOfEvents(
+      userId,
+      changedOverlays(
+        [loggedEventOverlay(before, timezone)],
+        after ? [loggedEventOverlay(after, timezone)] : []
+      )
+    )
+  } catch (error) {
+    console.error('[WellnessEvents] Failed to drop the analyses of a changed event:', error)
+  }
+}
+
+/** Whether a note or logged event that was read before is gone or reads differently now. */
+export function hasOutdatedEvent(read: WellnessEventOverlay[], current: WellnessEventOverlay[]) {
+  // The tags of a day are compared with its record
+  const others = read.filter(
+    (event) =>
+      event.source !== 'wellness_tag' &&
+      // An equal tag that was imported since takes the place of a note in the list
+      !current.some(
+        (other) =>
+          other.source === 'wellness_tag' &&
+          other.label === event.label &&
+          other.startDate.getTime() === event.startDate.getTime() &&
+          other.endDate.getTime() === event.endDate.getTime()
+      )
+  )
+  return changedOverlays(others, current).length > 0
 }
 
 export async function getWellnessEventOverlaysForUser(

@@ -6,7 +6,8 @@ import { isIntervalsEventId } from './intervals'
 import { syncEventToIntervals } from './intervals-sync'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { NOT_COMPLETED } from './plan-logic'
-import { updateWorkoutOfRace } from './planned-workout-service'
+import { processQueuedRemovals, updateWorkoutOfRace } from './planned-workout-service'
+import { clearNewRaceDays } from './race-day-sessions'
 import { eventRepository } from './repositories/eventRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
@@ -44,13 +45,12 @@ async function lockWorkoutOfRace(
 
 /** `raceDays` are those of the event itself, which are fueled for it also without a workout. */
 async function calendarChanged(userId: string, workoutDays: Date[], raceDays: Date[]) {
-  if (workoutDays.length > 0) {
-    await publishActivityEvent(userId, {
-      scope: 'calendar',
-      entityType: 'planned_workout',
-      reason: 'updated'
-    })
-  }
+  // Also without a workout on the calendar: countdowns and open sessions show the race
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
   await refreshStoredFuelingPlans(userId, [...workoutDays, ...raceDays], 'EventChange')
 }
 
@@ -90,22 +90,10 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
     return repeatCreation(userId, id, input)
   }
 
-  const data = {
-    ...input,
-    ...(id && { id }),
-    syncStatus: (await hasIntervals(userId)) ? 'PENDING' : 'LOCAL_ONLY'
-  }
-  let created: Event
+  let creation: Awaited<ReturnType<typeof createEventInTransaction>>
   try {
-    created = await prisma.$transaction(
-      (tx) =>
-        keepGoalDeadlines(
-          userId,
-          null,
-          () => eventRepository.create(userId, data, tx),
-          tx,
-          input.goalIds
-        ),
+    creation = await prisma.$transaction(
+      (tx) => createEventInTransaction(tx, userId, input, id),
       USER_LOCK_TRANSACTION
     )
   } catch (error: any) {
@@ -113,8 +101,37 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
     if (!id || error?.code !== 'P2002') throw error
     return repeatCreation(userId, id, input)
   }
-  await calendarChanged(userId, [], [created.date])
-  return publishEvent(userId, created, 'CREATE')
+  return creation.finish()
+}
+
+/** Creates an event in the caller's transaction, which has to call `finish` once it is committed. */
+export async function createEventInTransaction(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  input: EventInput,
+  id?: string
+) {
+  const data = {
+    ...input,
+    ...(id && { id }),
+    syncStatus: (await hasIntervals(userId, tx)) ? 'PENDING' : 'LOCAL_ONLY'
+  }
+  const created: Event = await keepGoalDeadlines(
+    userId,
+    null,
+    () => eventRepository.create(userId, data, tx),
+    tx,
+    input.goalIds
+  )
+  const cleared = await clearNewRaceDays(tx, userId, null, created)
+  return {
+    created,
+    finish: async () => {
+      await calendarChanged(userId, cleared.dates, [created.date])
+      await processQueuedRemovals(cleared.queuedRemovals)
+      return publishEvent(userId, created, 'CREATE')
+    }
+  }
 }
 
 type UpdateOptions = { publish?: boolean }
@@ -170,13 +187,15 @@ export async function updateEventInTransaction(
     input.goalIds
   )
   const changedDays = before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
+  const cleared = await clearNewRaceDays(tx, userId, before, updated)
 
   return async () => {
     await calendarChanged(
       userId,
-      changedDays,
+      [...changedDays, ...cleared.dates],
       [before, updated].flatMap((event) => event?.date ?? [])
     )
+    await processQueuedRemovals(cleared.queuedRemovals)
     if (!publish) return updated
     return publishEvent(
       userId,

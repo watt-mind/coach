@@ -154,6 +154,13 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
     }),
     execute: async ({ memoryId, content, scope, category, sensitive, pinned }) => {
       if (scope === 'ROOM' && !chatRoomId) return refuseWrite(NO_ROOM_RESULT)
+      if (!content && !scope && !category && sensitive === undefined && pinned === undefined) {
+        return refuseWrite({
+          success: false,
+          error:
+            'No change given. Nothing was saved. Pass content, scope, category, sensitive or pinned.'
+        })
+      }
 
       const memory = await userMemoryService.updateMemory(userId, memoryId, {
         ...(content ? { content } : {}),

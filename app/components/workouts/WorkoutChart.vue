@@ -75,7 +75,7 @@
                   <template #text>
                     <div class="font-semibold">{{ getStepName(step) }}</div>
                     <div class="text-2xs opacity-80 mt-1">
-                      {{ formatDuration(step.durationSeconds || step.duration || 0) }} @
+                      {{ formatStepDuration(step) }} @
                       <span>{{ formatPowerTarget(step) }}</span>
                     </div>
                     <div v-if="hasRefValue" class="text-2xs opacity-80">
@@ -194,7 +194,7 @@
                   }}</span>
                 </div>
                 <div class="text-xs tabular-nums text-muted flex-shrink-0">
-                  {{ formatDuration(step.durationSeconds || step.duration || 0) }}
+                  {{ formatStepDuration(step) }}
                 </div>
               </div>
 
@@ -247,7 +247,7 @@
                 </div>
               </div>
               <div class="text-right text-sm tabular-nums whitespace-nowrap">
-                {{ formatDuration(step.durationSeconds || step.duration || 0) }}
+                {{ formatStepDuration(step) }}
               </div>
               <div class="text-center text-sm font-semibold text-muted">
                 {{ getStepZone(step)?.name || '-' }}
@@ -279,7 +279,7 @@
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
             :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
-            :user-ftp="userFtp"
+            :user-ftp="sportUserFtp"
             :sport-settings="effectiveSportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
@@ -329,7 +329,9 @@
       <!-- Summary Stats -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-default">
         <div class="text-center">
-          <div class="text-xs text-muted">{{ t('chart_total_time') }}</div>
+          <div class="text-xs text-muted">
+            {{ t(hasOpenSteps ? 'chart_timed_duration' : 'chart_total_time') }}
+          </div>
           <div class="text-lg font-semibold">{{ formatDuration(totalDuration) }}</div>
         </div>
         <div v-if="!isAbsoluteScale" class="text-center">
@@ -360,7 +362,7 @@
                 pace: { value: avgPower }
               })
             }}
-            {{ absUnit }}
+            {{ chartPreference === 'pace' ? paceUnit : absUnit }}
           </div>
         </div>
       </div>
@@ -381,16 +383,20 @@
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { findMainSet } from '~/utils/main-set'
+  import { stepPaceTime, stepPaceUnit } from '~/utils/step-pace'
+  import { isOpenStep } from '~/utils/open-step'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
     getStructuredWorkoutPayload,
+    chartUserFtp,
     resolveWorkoutChartSportSettings,
     getWorkoutChartPreference
   } from '~/utils/workoutChartContext'
   import {
     isZoneTarget,
     targetMidpoint,
+    targetPeak,
     toThresholdShare,
     type TargetMetric
   } from '~/utils/workout-target-share'
@@ -405,6 +411,7 @@
   const zoneLabel = useZoneLabel()
 
   const { t } = useTranslate('workout')
+  const { units: distanceUnits } = useDistanceUnits()
 
   const props = defineProps<{
     workout: any // structuredWorkout JSON
@@ -565,11 +572,12 @@
     return description || null
   })
 
+  const sportUserFtp = computed(() => chartUserFtp(props.workout, props.userFtp))
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
   )
   const chartTargetRefs = computed(() => ({
-    ftp: Number(effectiveSportSettings.value?.ftp || props.userFtp || 0),
+    ftp: Number(effectiveSportSettings.value?.ftp || sportUserFtp.value || 0),
     lthr: Number(effectiveSportSettings.value?.lthr || 0),
     maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
     thresholdPace: Number(effectiveSportSettings.value?.thresholdPace || 0)
@@ -629,6 +637,15 @@
     )
   })
 
+  const isOpen = (step: any) => isOpenStep(step, props.workout?.type)
+  const hasOpenSteps = computed(() => normalizedSteps.value.some(isOpen))
+
+  function formatStepDuration(step: any) {
+    return isOpen(step)
+      ? t.value('chart_step_open')
+      : formatDuration(step.durationSeconds || step.duration || 0)
+  }
+
   /** Distance between two lines of the axis: a round number, for shares and for watts or bpm. */
   function axisStep(max: number) {
     if (max <= 1.5) return 0.25
@@ -639,8 +656,7 @@
   const highestTarget = computed(() => {
     let max = 0
     normalizedSteps.value.forEach((step: any) => {
-      const target = getStepTarget(step)
-      const val = target?.range ? target.range.end : target?.value || 0
+      const val = targetPeak(getStepTarget(step))
       if (val > max) max = val
     })
     return max
@@ -685,11 +701,10 @@
 
   const maxPower = computed(() => {
     if (!normalizedSteps.value.length) return 0
-    return normalizedSteps.value.reduce((acc: number, step: any) => {
-      const target = getStepTarget(step)
-      const val = target?.range ? target.range.end : target?.value || 0
-      return Math.max(acc, val)
-    }, 0)
+    return normalizedSteps.value.reduce(
+      (acc: number, step: any) => Math.max(acc, targetPeak(getStepTarget(step))),
+      0
+    )
   })
 
   const cadenceAxisLabels = computed(() => {
@@ -718,9 +733,17 @@
   /** "4 × 8 min at 257 W": what the workout asks for, before any chart. */
   const mainSet = computed(() => {
     const seconds = (step: any) => Number(step.durationSeconds || step.duration || 0)
+    const target = (step: any) => {
+      const value = getAvgValue(step)
+      if (value === '-') return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
+      const unit = chartPreference.value === 'pace' ? paceUnit.value : absUnit.value
+      return `${value} ${unit}`
+    }
     const set = findMainSet<any>(normalizedSteps.value, (step) => ({
       seconds: seconds(step),
-      intensity: getStepIntensity(step)
+      intensity: getStepIntensity(step),
+      // The same words for another metric are another target.
+      target: `${getStepMetric(step)} ${target(step)}`
     }))
     if (!set || !seconds(set.work)) return null
     // "8 min" next to a wattage, where "8m" reads as a distance.
@@ -728,12 +751,7 @@
       seconds(step) % 60 === 0 && seconds(step) < 3600
         ? `${seconds(step) / 60} min`
         : formatDuration(seconds(step))
-    const target = (step: any) => {
-      const value = getAvgValue(step)
-      if (value === '-') return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
-      return chartPreference.value === 'pace' ? `${value} /km` : `${value} ${absUnit.value}`
-    }
-    const workTarget = target(set.work)
+    const workTarget = set.isSameWork && target(set.work)
     const restTarget = set.rest && target(set.rest)
     return {
       work: workTarget
@@ -756,7 +774,7 @@
     const distribution = getStepZones(
       chartPreference.value,
       effectiveSportSettings.value,
-      props.userFtp
+      sportUserFtp.value
     ).map((zone, index) => ({
       ...zone,
       longName: zoneLabel(zone.longName) || t.value('chart_zone_number', { number: index + 1 }),
@@ -1052,7 +1070,7 @@
 
     if (target?.range) {
       // Solid bar to min (base requirement)
-      const val = target.range.start
+      const val = Math.min(target.range.start, target.range.end)
       const height = Math.min(val / maxScale, 1) * 100
 
       return {
@@ -1094,10 +1112,16 @@
     return 'W'
   })
 
+  const paceContext = computed(() => ({
+    workoutType: props.workout?.type,
+    distanceUnits: distanceUnits.value
+  }))
+  const paceUnit = computed(() => stepPaceUnit(paceContext.value).label)
+
   const hasRefValue = computed(() => {
     if (chartPreference.value === 'hr') return !!effectiveSportSettings.value?.lthr
     if (chartPreference.value === 'pace') return !!effectiveSportSettings.value?.thresholdPace
-    return !!(effectiveSportSettings.value?.ftp || props.userFtp)
+    return !!(effectiveSportSettings.value?.ftp || sportUserFtp.value)
   })
 
   function getAvgLabel(step: any): string {
@@ -1118,7 +1142,7 @@
     if (chartPreference.value === 'hr') refValue = effectiveSportSettings.value?.lthr || 0
     else if (chartPreference.value === 'pace')
       refValue = effectiveSportSettings.value?.thresholdPace || 0
-    else refValue = effectiveSportSettings.value?.ftp || props.userFtp || 0
+    else refValue = effectiveSportSettings.value?.ftp || sportUserFtp.value || 0
 
     if (!refValue) return '-'
 
@@ -1127,10 +1151,7 @@
     if (chartPreference.value === 'pace') {
       const speedMps = intensity * refValue
       if (!speedMps) return '-'
-      const secondsPerKm = 1000 / speedMps
-      const mins = Math.floor(secondsPerKm / 60)
-      const secs = Math.round(secondsPerKm % 60)
-      return `${mins}:${secs.toString().padStart(2, '0')}`
+      return stepPaceTime(speedMps, paceContext.value)!
     }
 
     return Math.round(intensity * refValue)

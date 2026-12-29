@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
-import { updateEventForUser } from '../../../../../server/utils/event-service'
+import { createEventForUser, updateEventForUser } from '../../../../../server/utils/event-service'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -40,7 +40,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/event-service', () => ({ updateEventForUser: vi.fn() }))
+vi.mock('../../../../../server/utils/event-service', () => ({
+  createEventForUser: vi.fn(),
+  updateEventForUser: vi.fn()
+}))
 
 const getHandler = async () => (await import('../../../../../server/api/goals/index.post')).default
 
@@ -278,7 +281,7 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
       vi.mocked(prisma.event.findMany).mockResolvedValue([
         { date: new Date('2026-09-01T00:00:00.000Z'), endDate: null }
       ] as any)
-      vi.mocked(prisma.event.create).mockResolvedValue({ id } as any)
+      vi.mocked(createEventForUser).mockResolvedValue({ id } as any)
     })
 
     it('leaves a race alone that an earlier try had linked', async () => {
@@ -289,7 +292,12 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
       } as any)
       await postRace()
       expect(updateEventForUser).not.toHaveBeenCalled()
-      expect(vi.mocked(prisma.event.create).mock.calls[0]![0].data).toMatchObject({ id })
+      // This one also publishes the race.
+      expect(createEventForUser).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ title: 'New race', date: new Date('2026-09-01T00:00:00.000Z') }),
+        id
+      )
       expect(vi.mocked(prisma.goal.update).mock.calls[0]![0].data).toMatchObject({
         events: { set: [{ id }] }
       })
@@ -300,7 +308,7 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
       vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, createdAt } as any)
       vi.mocked(updateEventForUser).mockResolvedValue({} as any)
       await postRace()
-      expect(prisma.event.create).not.toHaveBeenCalled()
+      expect(createEventForUser).not.toHaveBeenCalled()
       expect(updateEventForUser).toHaveBeenCalledWith(
         'user-1',
         id,
@@ -313,12 +321,12 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
       })
     })
 
-    it('creates one race when the request arrives twice at once', async () => {
+    it('keeps a race that was edited while the same request arrived twice', async () => {
       vi.mocked(prisma.event.findFirst)
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id } as any)
-      vi.mocked(prisma.event.create).mockRejectedValue(
-        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+      vi.mocked(createEventForUser).mockRejectedValue(
+        Object.assign(new Error('The event was changed'), { statusCode: 409 })
       )
       await expect(postRace()).resolves.toMatchObject({ goal: { id } })
     })

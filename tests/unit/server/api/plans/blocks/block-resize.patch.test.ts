@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
@@ -22,6 +23,7 @@ const { state, tx } = vi.hoisted(() => {
     event: { findMany: async () => [] },
     $executeRaw: async (sql: TemplateStringsArray) =>
       write(sql.join().match(/UPDATE "(\w+)"/)![1]!),
+    trainingPlan: { findFirst: vi.fn(async (): Promise<any> => null), update: vi.fn() },
     trainingBlock: { findMany: async () => [{ id: 'block-b' }], update: async () => write('meta') },
     trainingWeek: {
       findMany: async () => [{ id: 'week-3' }],
@@ -39,6 +41,9 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
@@ -47,10 +52,14 @@ vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
 }))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -82,7 +91,8 @@ describe('PATCH block resize', () => {
     vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
       id: 'block-a',
       trainingPlanId: 'plan-a',
-      plan: { userId: 'user-a' },
+      plan: { userId: 'user-a', status: 'ACTIVE' },
+      startDate: new Date('2027-01-04'),
       durationWeeks: 2,
       order: 1,
       type: 'BASE',
@@ -104,6 +114,55 @@ describe('PATCH block resize', () => {
       'PlannedWorkout',
       'meta'
     ])
+  })
+
+  it('ends the generated weeks from the first dropped week on, before anything changes', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-04T12:00:00Z'), toFake: ['Date'] })
+    vi.mocked(endGeneratedWeeks).mockImplementationOnce(async () => {
+      expect(state.writes).toEqual([])
+    })
+    await resize()
+    vi.useRealTimers()
+    expect(endGeneratedWeeks).toHaveBeenLastCalledWith(
+      tx,
+      'user-a',
+      'plan-a',
+      new Date('2027-01-11')
+    )
+  })
+
+  it.each(['ARCHIVED', 'ABANDONED'])('changes nothing in a plan that is %s', async (status) => {
+    const block: any = await trainingBlockRepository.getById('block-a')
+    vi.mocked(trainingBlockRepository.getById).mockResolvedValue({
+      ...block,
+      plan: { ...block.plan, status }
+    })
+    await expect(resize()).rejects.toMatchObject({ statusCode: 409 })
+    expect(state.committed).toEqual([])
+  })
+
+  it('moves the end of a plan without a race along, but not the day of a race', async () => {
+    const race = new Date('2027-01-17')
+    const plan = {
+      startDate: new Date('2027-01-04'),
+      targetDate: race,
+      blocks: [{ durationWeeks: 1 }, { durationWeeks: 2 }],
+      goal: { targetDate: null, eventDate: null, events: [] as any[] }
+    }
+    tx.trainingPlan.findFirst.mockResolvedValueOnce(plan)
+    await resize()
+    expect(tx.trainingPlan.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'plan-a' },
+      data: { targetDate: new Date('2027-01-25') }
+    })
+
+    tx.trainingPlan.update.mockClear()
+    tx.trainingPlan.findFirst.mockResolvedValueOnce({
+      ...plan,
+      goal: { ...plan.goal, events: [{ date: race, endDate: null }] }
+    })
+    await resize()
+    expect(tx.trainingPlan.update).not.toHaveBeenCalled()
   })
 
   it('marks the shifted workouts in the transaction and queues them after the commit', async () => {
@@ -146,7 +205,8 @@ describe('PATCH block resize', () => {
     vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
       id: 'block-a',
       trainingPlanId: 'plan-a',
-      plan: { userId: 'user-a', recoveryRhythm: 4, blocks: [] },
+      plan: { userId: 'user-a', status: 'ACTIVE', recoveryRhythm: 4, blocks: [] },
+      startDate: new Date('2999-01-01'),
       durationWeeks: 1,
       recoveryWeekIndex: 2,
       order: 1,

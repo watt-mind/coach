@@ -67,3 +67,33 @@ describe('the decision of the extraction (CW-1437)', () => {
     expect(result.candidates).toHaveLength(1)
   })
 })
+
+it('notes which user messages a memory comes from (CW-1543)', async () => {
+  const fact = { scope: 'GLOBAL', category: 'PROFILE', confidence: 0.9 }
+  generateObject.mockResolvedValue({
+    object: {
+      candidates: [
+        { ...fact, content: 'Owns a bike', sources: [1], contradictsId: 'm1' },
+        { ...fact, content: 'Rides at dawn', sources: [2, 9], contradictsId: 'unknown' }
+      ]
+    },
+    usage: {}
+  })
+
+  const { candidates } = await extractMemoryCandidatesFromConversation({
+    userId: 'user-1',
+    messages: [
+      { role: 'user', content: 'I got a bike', id: 'q1', createdAt: '2026-03-01T10:00:00.000Z' },
+      { role: 'assistant', content: 'Nice', id: 'a1' }
+    ],
+    existingMemories: [{ id: 'm1', scope: 'GLOBAL', content: 'Owns no bike' }]
+  })
+
+  expect(candidates[0]).toMatchObject({
+    contradictsMemoryId: 'm1',
+    metadata: { sourceMessageIds: ['q1'], statedAt: '2026-03-01T10:00:00.000Z' }
+  })
+  // An answer is no source, so the only question counts.
+  expect(candidates[1]!.metadata).toMatchObject({ sourceMessageIds: ['q1'] })
+  expect(candidates[1]).not.toHaveProperty('contradictsMemoryId')
+})

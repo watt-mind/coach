@@ -85,13 +85,14 @@
                   {
                     label: t('detail_save_to_library'),
                     icon: 'i-ph-bookmark-simple-bold',
-                    class: '2xl:hidden',
+                    inToolbar: showLibraryButton,
+                    disabled: savingToLibrary,
                     onSelect: () => saveToLibrary()
                   },
                   {
                     label: t('controls_customize'),
                     icon: 'i-ph-sliders-horizontal-bold',
-                    class: 'sm:hidden',
+                    inToolbar: showToolbarActions,
                     onSelect: () => (isWorkoutSectionsModalOpen = true)
                   },
                   {
@@ -118,10 +119,10 @@
                   {
                     label: t('controls_share'),
                     icon: 'i-ph-share-network-bold',
-                    class: 'sm:hidden',
+                    inToolbar: showToolbarActions,
                     onSelect: () => (isShareModalOpen = true)
                   }
-                ],
+                ].filter((item) => !item.inToolbar),
                 [
                   {
                     label: t('controls_delete'),
@@ -454,6 +455,16 @@
               :workout-id="workout.id"
               :recording-version="workout.streams?.updatedAt"
             />
+            <UButton
+              icon="i-ph-chart-bar-bold"
+              size="sm"
+              variant="outline"
+              color="neutral"
+              class="mt-4"
+              :to="`/workouts/${workout.id}/map?tab=peaks`"
+            >
+              {{ t('section_analysis_peaks') }}
+            </UButton>
           </UiFold>
 
           <UiFold
@@ -793,8 +804,9 @@
   />
 
   <!-- Delete Confirmation Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteModalOpen"
+    :saving="deleting"
     :title="t('modal_delete_title')"
     :description="t('modal_delete_desc')"
   >
@@ -827,7 +839,7 @@
         />
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isDuplicateUnlinkModalOpen"
@@ -870,6 +882,8 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
+  import { tagChanges } from '~/utils/tag-changes'
   import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
@@ -877,7 +891,7 @@
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
-  import { useIntervalFn, useNow } from '@vueuse/core'
+  import { breakpointsTailwind, useBreakpoints, useIntervalFn, useNow } from '@vueuse/core'
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -926,6 +940,10 @@
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError, errorText } = useServerMessage()
+
+  const breakpoints = useBreakpoints(breakpointsTailwind)
+  const showToolbarActions = breakpoints.greaterOrEqual('sm')
+  const showLibraryButton = breakpoints.greaterOrEqual('2xl')
 
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
@@ -1070,13 +1088,14 @@
   function toggleWorkoutComparison() {
     if (!workout.value?.id) return
 
-    comparisonStore.toggleWorkout({
+    const changed = comparisonStore.toggleWorkout({
       id: workout.value.id,
       title: workout.value.title || 'Workout',
       type: workout.value.type || null,
       date: workout.value.date || null,
       athleteName: userStore.profile?.name || userStore.user?.email || 'Athlete'
     })
+    if (!changed) return
 
     toast.add({
       title: comparisonStore.isSelected(workout.value.id)
@@ -1145,7 +1164,11 @@
     return normalizedLocalTagDraft.value.some((tag, index) => tag !== localWorkoutTags.value[index])
   })
 
+  // The tags that the draft was filled from
+  let openedLocalTags: string[] = []
+
   const syncLocalTagDraft = () => {
+    openedLocalTags = [...localWorkoutTags.value]
     localTagDraft.value = [...localWorkoutTags.value]
   }
 
@@ -1928,7 +1951,7 @@
    * Loads the workout. A workout that is already shown stays on the page meanwhile, with the note
    * the athlete may be writing; `reload` starts over, for when its recording was replaced.
    */
-  async function fetchWorkout({ reload = false } = {}) {
+  async function fetchWorkout({ reload = false, background = false } = {}) {
     if (!isPageActive.value) return
     const request = ++latestRequest
     const isCurrent = () => isPageActive.value && request === latestRequest
@@ -1952,12 +1975,30 @@
       if (!isCurrent()) return
       console.error('Error fetching workout:', e)
       const message = errorText(e) || t.value('error_failed_to_load')
-      if (isRefresh) toast.add({ title: message, color: 'error' })
-      else error.value = message
+      // Deleted elsewhere: what is shown no longer exists
+      const isGone = isRefresh && e?.statusCode === 404
+      if (isGone) {
+        workout.value = null
+        loadedRouteId = null
+      }
+      if (!isRefresh || isGone) error.value = message
+      else if (!background) toast.add({ title: message, color: 'error' })
     } finally {
       if (isCurrent()) loading.value = false
     }
   }
+
+  // Follows edits and deletions made elsewhere
+  useActivityRealtime(
+    () => (deleting.value ? undefined : fetchWorkout({ background: true })),
+    (event) => {
+      if (event.entityType === 'bulk') return true
+      if (event.entityType === 'planned_workout') {
+        return Boolean(event.entityId) && event.entityId === workout.value?.plannedWorkoutId
+      }
+      return event.entityType === 'workout' && event.entityId === route.params.id
+    }
+  )
 
   function onNotesSaved(updatedAt: Date | string | null) {
     workout.value.notesUpdatedAt = updatedAt
@@ -1973,14 +2014,13 @@
     try {
       const response = (await ($fetch as any)(`/api/workouts/${workout.value.id}`, {
         method: 'PATCH',
-        body: {
-          setLocalTags: submittedTags
-        }
+        body: tagChanges(openedLocalTags, submittedTags)
       })) as { success: boolean; workout: any }
 
       // The answer holds no streams or other relations: take over only what was saved
       workout.value.tags = response.workout.tags
       if (isSameTagList(normalizedLocalTagDraft.value, submittedTags)) syncLocalTagDraft()
+      else openedLocalTags = submittedTags
 
       toast.add({
         title: t.value('detail_tags_updated'),
@@ -2384,9 +2424,11 @@
     deleting.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
 
+      isDeleteModalOpen.value = false
       toast.add({
         title: t.value('delete_success_title'),
         description: t.value('delete_success_desc'),
@@ -2394,7 +2436,8 @@
       })
 
       // Navigate back to activities/history
-      router.push('/activities')
+      // Awaited, so that the event about the deletion does not load the workout again
+      await router.push('/activities')
     } catch (e: any) {
       console.error('Failed to delete workout:', e)
       toast.add({
@@ -2404,7 +2447,6 @@
       })
     } finally {
       deleting.value = false
-      isDeleteModalOpen.value = false
     }
   }
 
@@ -2636,9 +2678,9 @@
         plan?.distanceMeters &&
         planned(`${distanceValue(plan.distanceMeters)} ${distanceUnit.value}`),
       load:
-        plan?.tss &&
-        getStressScoreUnit(workout.value) === 'TSS' &&
-        planned(formatNumber(Math.round(plan.tss)))
+        plan?.tss != null && getStressScoreUnit(workout.value) === 'TSS'
+          ? planned(formatNumber(Math.round(plan.tss)))
+          : undefined
     }
     const set = intervalSet.value
     const metric = executionMetric.value
@@ -2710,7 +2752,7 @@
       {
         key: isTrimp ? 'TRIMP' : 'TSS (Load)',
         label: isTrimp ? 'TRIMP' : t.value('detail_load_tss'),
-        help: tt.value('tss_load'),
+        help: tt.value(isTrimp ? 'trimp' : 'tss_load'),
         metric: load,
         value: formatNumber(load)
       }
@@ -2798,17 +2840,16 @@
     return Math.round(workout.ctl - workout.atl)
   }
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveToLibrary() {
-    if (!workout.value) return
+    if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {
-      await $fetch<any, string & {}>('/api/library/workouts/save', {
-        method: 'POST',
-        body: {
-          workoutId: workout.value.id,
-          title: workout.value.title
-        }
+      await saveLibraryCopy({
+        workoutId: workout.value.id,
+        title: workout.value.title
       })
 
       toast.add({

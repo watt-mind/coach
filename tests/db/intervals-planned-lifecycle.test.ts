@@ -61,7 +61,8 @@ const published = (data: any) => ({
   name: data.title,
   description: data.workout_doc || data.description,
   start_date_local: `${data.date.toISOString().slice(0, 10)}T06:00:00`,
-  moving_time: data.durationSec
+  // A duration of 0 is not sent, so the event keeps the one it has.
+  ...(data.durationSec && { moving_time: data.durationSec })
 })
 const online = () => {
   vi.mocked(updateIntervalsPlannedWorkout).mockImplementation(async (_integration, id, data) => {
@@ -641,8 +642,7 @@ it.each(imports)(
   async (_n, run) => {
     await edit({ type: 'Rest', title: 'Rest Day' })
     // Publishing a rest day does not clear the duration there.
-    await save({ durationSec: 0, tss: 0 })
-    calendar.get(EVENT_ID).moving_time = 3600
+    expect(calendar.get(EVENT_ID).moving_time).toBe(3600)
     await bulk()
     expect(await plan()).toMatchObject({ type: 'Rest', durationSec: 0 })
 
@@ -1057,6 +1057,33 @@ describe('a deletion in Intervals.icu', () => {
     expect([...calendar.values()].map((event) => event.name)).toEqual(['Mine'])
     expect(await plan()).toMatchObject({ externalId: '900', syncStatus: 'SYNCED' })
   })
+})
+
+it('sends an edited workout to its adopted event also when the first attempt fails', async () => {
+  const { id } = await plan()
+  const externalId = String(EVENT_ID)
+  await save({
+    externalId: 'ai_gen_1',
+    title: 'Edited',
+    managedBy: 'COACH_WATTS',
+    syncStatus: 'PENDING',
+    modifiedLocally: true,
+    structureRevision: 2
+  })
+  await prisma.plannedWorkoutPublishTarget.create({
+    data: { plannedWorkoutId: id, provider: 'intervals', externalId, createdByCoachWatts: true }
+  })
+  const item = { userId, entityType: 'planned_workout', entityId: id, operation: 'CREATE' }
+  await prisma.syncQueue.create({ data: { ...item, structureRevision: 1, payload: { id } } })
+
+  offline()
+  await processQueue()
+  online()
+  await processQueue()
+
+  expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+  expect(calendar.get(EVENT_ID).name).toBe('Edited')
+  expect(await plan()).toMatchObject({ externalId, syncStatus: 'SYNCED' })
 })
 
 it.each(imports)('drops the exercises when a gym session became a run (%s)', async (_name, run) => {

@@ -126,6 +126,9 @@ export function formatPromptPace(
   if (distanceUnits === 'Miles') {
     effectiveSeconds = secondsPerKm * 1.609344
     unitLabel = '/mi'
+  } else if (distanceUnits === '500m') {
+    effectiveSeconds = secondsPerKm / 2
+    unitLabel = '/500m'
   }
 
   const total = Math.round(effectiveSeconds)

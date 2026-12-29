@@ -3,6 +3,8 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { findRaceIds, isAthleteRace } from './planned-sessions'
+import { ENDED_PLAN_STATUSES } from './plans/ended-plan'
+import { findOtherDays } from './plans/moved-sessions'
 
 /** Matches planned workouts that count as not done, neither by status nor by a visible activity. */
 export const NOT_COMPLETED = {
@@ -13,16 +15,20 @@ export const NOT_COMPLETED = {
 
 /**
  * Moves the upcoming workouts of these weeks, which belong to one plan. Completed and past ones
- * keep the date they had, and so do the races of the athlete.
+ * keep the date they had, and so do the races of the athlete. Call it once the weeks have their new
+ * dates. A session that would land on a race, on an illness or injury, or on a day without training
+ * time goes to the nearest free day of its week instead. Without one, it keeps its date.
  *
  * @param today The athlete's local day
+ * @param leftOut Gets the ids of the sessions that kept their date for want of a free day
  * @returns The ids of the moved workouts
  */
 export async function shiftUpcomingWorkouts(
   weekIds: string[],
   daysDelta: number,
   today: Date,
-  tx: Prisma.TransactionClient
+  tx: Prisma.TransactionClient,
+  leftOut: string[] = []
 ): Promise<string[]> {
   if (weekIds.length === 0) return []
 
@@ -43,7 +49,9 @@ export async function shiftUpcomingWorkouts(
       userId: true,
       externalId: true,
       category: true,
-      managedBy: true
+      managedBy: true,
+      type: true,
+      trainingWeekId: true
     }
   })
   if (upcoming.length === 0) return []
@@ -65,12 +73,23 @@ export async function shiftUpcomingWorkouts(
     })
   }
 
-  const ids = workouts.map((w) => w.id)
-  await tx.$executeRaw`
+  const otherDays = await findOtherDays(tx, workouts, daysDelta, today)
+  const ids = workouts.filter((w) => !otherDays.has(w.id)).map((w) => w.id)
+  if (ids.length > 0) {
+    await tx.$executeRaw`
     UPDATE "PlannedWorkout"
     SET "date" = "date" + ${daysDelta}::int * interval '1 day', "updatedAt" = ${new Date()}
     WHERE "id" = ANY(${ids})
   `
+  }
+  for (const [id, date] of otherDays) {
+    if (date) {
+      await tx.plannedWorkout.update({ where: { id }, data: { date } })
+      ids.push(id)
+    } else {
+      leftOut.push(id)
+    }
+  }
   return ids
 }
 
@@ -126,6 +145,7 @@ export async function relinkPlanWorkouts(
  * @param today The athlete's local day; earlier workouts are not moved
  * @param tx Transaction to run in. Pass it when the shift belongs to a larger write;
  *   without it the shift runs in a transaction of its own.
+ * @param leftOut Gets the ids of the sessions that kept their date, see `shiftUpcomingWorkouts`
  * @returns The ids of the moved workouts, to pass to `markMovedPlannedWorkouts`.
  */
 export async function shiftPlanDates(
@@ -133,12 +153,13 @@ export async function shiftPlanDates(
   fromOrder: number,
   daysDelta: number,
   today: Date,
-  tx?: Prisma.TransactionClient
+  tx?: Prisma.TransactionClient,
+  leftOut: string[] = []
 ): Promise<string[]> {
   if (daysDelta === 0) return []
   if (!tx) {
     return prisma.$transaction((ownTx) =>
-      shiftPlanDates(planId, fromOrder, daysDelta, today, ownTx)
+      shiftPlanDates(planId, fromOrder, daysDelta, today, ownTx, leftOut)
     )
   }
 
@@ -179,7 +200,8 @@ export async function shiftPlanDates(
       shiftedWeeks.map((w) => w.id),
       daysDelta,
       today,
-      tx
+      tx,
+      leftOut
     )
   }
   return []
@@ -211,7 +233,15 @@ export async function trackPlanFueling(userId: string, planId: string, today: Da
 
   const before = await readDates({
     date: { gte: today },
-    trainingWeek: { block: { trainingPlanId: planId } }
+    trainingWeek: {
+      block: {
+        OR: [
+          { trainingPlanId: planId },
+          // Their last sessions can go with the change, see `clearDaysTakenOver`.
+          { plan: { isTemplate: false, status: { in: [...ENDED_PLAN_STATUSES] } } }
+        ]
+      }
+    }
   })
 
   return async () => {

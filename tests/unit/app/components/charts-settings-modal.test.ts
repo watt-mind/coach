@@ -63,4 +63,22 @@ describe('ChartSettingsModal', () => {
     })
     store.user.dashboardSettings = {}
   })
+
+  it('offers no chart type where the chart has only one', async () => {
+    const wrapper = await mountSuspended(Modal, {
+      props: {
+        open: true,
+        metricKey: 'pmc',
+        groupKey: 'performanceCharts',
+        title: 'PMC',
+        showTypeOption: false,
+        defaults: { type: 'bar' }
+      },
+      global: { stubs: { UModal: { template: '<div><slot name="body" /></div>' } } }
+    })
+
+    expect(wrapper.text()).not.toContain('chart_settings_type')
+    // The chart stays a line chart, whatever is stored, so its smoothing is offered
+    expect(wrapper.text()).toContain('chart_settings_smoothing')
+  })
 })

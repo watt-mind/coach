@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createFetch } from 'ofetch'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ref, computed, watch, nextTick } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,6 +16,8 @@ vi.mock('@tolgee/vue', async () => {
     useTolgee: () => ({ value: { getLanguage: () => 'en' } })
   }
 })
+
+vi.mock('@nuxt/ui/runtime/composables/useToast.js', () => ({ useToast: () => ({ add: vi.fn() }) }))
 
 const mocks = vi.hoisted(() => ({ runs: null as any }))
 vi.mock('../../../../../app/composables/useFormat', () => ({
@@ -106,6 +109,7 @@ it.each([
   await click('Scan again')
   expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
     method: 'POST',
+    timeout: 60_000,
     body: { dryRun: true }
   })
   expect(wrapper.text()).not.toContain('old')
@@ -133,6 +137,7 @@ it('confirms the members of each group that were on the screen (CW-1441)', async
 
   expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
     method: 'POST',
+    timeout: 60_000,
     body: {
       dryRun: false,
       targetBestWorkoutIds: ['kept'],
@@ -162,4 +167,66 @@ it('shows a scan that ended before the request that started it answered', async 
   await flushPromises()
 
   expect(wrapper.text()).toContain('Merge 1 groups')
+})
+
+it('keeps the reviewed groups and selection when the merge request fails', async () => {
+  fetchMock
+    .mockReset()
+    .mockResolvedValueOnce({ success: true, taskId: 'scan' })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ success: true, taskId: 'retry' })
+  await click('Scan for duplicates')
+  await complete('scan', { duplicateGroups: [group('ride'), group('run')] })
+  const vm = wrapper.vm as any
+  vm.toggleSelection('ride')
+  await nextTick()
+  await click('Merge 1 groups')
+  expect(wrapper.text()).toContain('ride')
+  expect(wrapper.text()).toContain('run')
+  await click('Merge 1 groups')
+  expect(fetchMock.mock.lastCall![1].body.targetBestWorkoutIds).toEqual(['run'])
+})
+
+it('names only the skipped groups with their numbers from the review', async () => {
+  await click('Scan for duplicates')
+  await complete('scan', { duplicateGroups: [group('Race'), group('Sunday ride')] })
+  await click('Merge 2 groups')
+  await complete('merge', {
+    groupsSkipped: 1,
+    workoutsKept: 1,
+    workoutsDeleted: 1,
+    skippedBestWorkoutIds: ['Sunday ride']
+  })
+  expect(wrapper.text()).toContain('Group 2')
+  expect(wrapper.text()).toContain('Sunday ride')
+  expect(wrapper.text()).not.toContain('Race')
+})
+
+it.each(['scan', 'merge'])('releases the dialog if the %s request never answers', async (step) => {
+  if (step === 'merge') {
+    await click('Scan for duplicates')
+    await complete('scan', { duplicateGroups: [group('ride')] })
+  }
+  vi.useFakeTimers()
+  try {
+    vi.stubGlobal(
+      '$fetch',
+      createFetch({
+        fetch: (_url, init) =>
+          new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+          })
+      })
+    )
+    const vm = wrapper.vm as any
+    if (step === 'merge') void vm.confirmDeduplication()
+    else void vm.startScan()
+    expect(vm.submitting).toBe(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(vm.submitting).toBe(false)
+    expect(vm.state).toBe(step === 'merge' ? 'review' : 'idle')
+    if (step === 'merge') expect(vm.selectedGroups.has('ride')).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })

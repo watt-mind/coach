@@ -120,6 +120,94 @@ it('gives custom names in other scripts their own keys and keeps older ones', as
   wrapper.unmount()
 })
 
+it('gives two names that lead to the same key separate histories', async () => {
+  const entry = (metricKey: string, displayName: string | null) => ({ metricKey, displayName })
+  const fetch = vi.fn().mockResolvedValue({
+    items: [],
+    latestByMetric: {
+      'custom:arm_l': entry('custom:arm_l', 'Arm-L'),
+      'custom:calf_r': entry('custom:calf_r', 'Calf R'),
+      'custom:calf_r_2': entry('custom:calf_r_2', 'Calf-R'),
+      'custom:neck': entry('custom:neck', null)
+    }
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  const keyFor = (name: string) => {
+    vm.customName = name
+    return vm.buildMetricKey()
+  }
+
+  await vi.waitFor(() => expect(keyFor('Arm L')).toBe('custom:arm_l_2'))
+  expect(keyFor(' arm-l')).toBe('custom:arm_l')
+  expect(keyFor('Calf-R')).toBe('custom:calf_r_2')
+  expect(keyFor('Calf/R')).toBe('custom:calf_r_3')
+  expect(keyFor('Neck')).toBe('custom:neck')
+  wrapper.unmount()
+})
+
+it('keeps emoji names apart', async () => {
+  const fetch = vi.fn().mockResolvedValue({
+    items: [],
+    latestByMetric: {
+      'custom:arm': { metricKey: 'custom:arm', displayName: 'Arm 💪' },
+      custom: { metricKey: 'custom', displayName: '💪' }
+    }
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  const keyFor = (name: string) => {
+    vm.customName = name
+    return vm.buildMetricKey()
+  }
+
+  await vi.waitFor(() => expect(keyFor('Arm 📏')).toBe('custom:arm_2'))
+  expect(keyFor('📏')).toBe('custom_2')
+  wrapper.unmount()
+})
+
+it('saves a custom measurement of zero', async () => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  Object.assign(fetch, { raw: vi.fn().mockResolvedValue({ _data: null }) })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  vm.customName = 'Soreness'
+  vm.value = '0'
+  await vm.saveMeasurement()
+
+  const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(post?.[1].body.value).toBe(0)
+  wrapper.unmount()
+})
+
+it('reads the names in use before it saves a custom one after a failed load', async () => {
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({
+      items: [],
+      latestByMetric: { 'custom:arm_l': { metricKey: 'custom:arm_l', displayName: 'Arm-L' } }
+    })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  await vi.waitFor(() => expect(vm.loadFailed).toBe(true))
+  vm.selectedMetric = 'custom'
+  vm.customName = 'Arm L'
+  vm.value = 30
+  await vm.saveMeasurement()
+
+  const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(post?.[1].body.metricKey).toBe('custom:arm_l_2')
+  wrapper.unmount()
+})
+
 it('sends an entry again with its id and locks the form while saving', async () => {
   let fail: (error: Error) => void = () => {}
   const fetch = vi.fn((_url: string, options?: any) =>
@@ -380,4 +468,25 @@ it('keeps decimal inches and refuses a cleared measurement', async () => {
     82.55
   )
   wrapper.unmount()
+})
+
+it('keeps the prefilled moment where the browser repeats the hour too', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-04-04T14:30:20Z') })
+  // The threads of the test run can't change the zone of the browser. In the second of two
+  // repeated hours, setting local seconds lands in the first one.
+  const local = vi.spyOn(Date.prototype, 'setSeconds').mockImplementation(function (this: Date) {
+    return this.setTime(this.getTime() - 60 * 60 * 1000)
+  })
+  try {
+    const { wrapper, vm, fetch } = await mountWith(async () => ({ items: [] }))
+    vm.selectedMetric = 'weight'
+    vm.value = 70
+    await vm.saveMeasurement()
+    const post = fetch.mock.calls.find(([, options]) => options?.method === 'POST')
+    expect(post![1].body.recordedAt).toBe('2026-04-04T14:30:00.000Z')
+    wrapper.unmount()
+  } finally {
+    local.mockRestore()
+    vi.useRealTimers()
+  }
 })

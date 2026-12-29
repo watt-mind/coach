@@ -206,7 +206,7 @@
       event.distance
         ? `${formatNumber(eventDistanceValue(event.distance), 1, { trimZeros: true })} ${distanceUnit.value}`
         : null,
-      event.elevation
+      event.elevation != null
         ? t.value('table_elevation', {
             value: formatNumber(elevationValue(event.elevation)),
             unit: elevationUnit.value

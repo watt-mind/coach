@@ -16,6 +16,17 @@ vi.mock('@tolgee/vue', async () => {
 })
 
 describe('strength exercise library', () => {
+  it('counts a filter as a search when nothing matches', async () => {
+    const page = await mountSuspended(ExercisesPage, {
+      shallow: true,
+      global: { mocks: { $t: (key: string) => key } }
+    })
+    const vm = page.vm as any
+    expect(vm.isFiltered).toBe(false)
+    vm.selectedPattern = 'hinge'
+    expect(vm.isFiltered).toBe(true)
+  })
+
   it('edits an exercise from before set rows with its prescription', async () => {
     const page = await mountSuspended(ExercisesPage, {
       shallow: true,
@@ -29,4 +40,61 @@ describe('strength exercise library', () => {
     expect(form.setRows).toHaveLength(3)
     expect(form.setRows[0]).toMatchObject({ value: '8', loadValue: '40 kg' })
   })
+})
+
+it('retries a new exercise with the same id after a lost response', async () => {
+  const page = await mountSuspended(ExercisesPage, { shallow: true })
+  const vm = page.vm as any
+  const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  vi.stubGlobal('$fetch', send)
+  try {
+    vm.openCreateModal()
+    vm.form.title = 'Squat'
+    await vm.saveExercise()
+    expect(vm.isEditorOpen).toBe(true)
+    await vm.saveExercise()
+    expect(vm.isEditorOpen).toBe(false)
+    const ids = send.mock.calls
+      .filter(([, options]) => options?.method === 'POST')
+      .map(([, options]) => options.body.creationId)
+    expect(ids).toEqual([expect.any(String), ids[0]])
+  } finally {
+    vi.unstubAllGlobals()
+    page.unmount()
+  }
+})
+
+it('releases the exercise editor when the save finishes before its list reload', async () => {
+  const list = Promise.withResolvers<unknown>()
+  let saved = false
+  let reloading = false
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (_url: string, options?: any) => {
+      if (options?.method === 'POST') {
+        saved = true
+        return {}
+      }
+      if (saved) {
+        reloading = true
+        return list.promise
+      }
+      return []
+    })
+  )
+  const page = await mountSuspended(ExercisesPage, { shallow: true })
+  const vm = page.vm as any
+  vm.openCreateModal()
+  vm.form.title = 'Squat'
+  const save = vm.saveExercise()
+  try {
+    await vi.waitFor(() => expect(reloading).toBe(true))
+    expect(vm.isEditorOpen).toBe(false)
+    expect(vm.saving).toBe(false)
+  } finally {
+    list.resolve([])
+    await save
+    vi.unstubAllGlobals()
+    page.unmount()
+  }
 })

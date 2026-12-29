@@ -15,7 +15,10 @@ import {
   resolveApprovalOriginLineageId,
   buildCanonicalApprovalResponse
 } from '../../utils/chat/approval-continuation'
-import { sanitizeChatMessagesForToolApprovals } from './sanitize-tool-approval'
+import {
+  findApprovalAnswerProblem,
+  sanitizeChatMessagesForToolApprovals
+} from './sanitize-tool-approval'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['chat:write'])
@@ -24,6 +27,12 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
   const { roomId, messages, files, replyMessage } = body
+  const sentMessage = Array.isArray(messages) ? messages.at(-1) : null
+  if (sentMessage?.role === 'tool') {
+    const sentParts = [sentMessage.parts, sentMessage.content].find(Array.isArray) || []
+    const problem = findApprovalAnswerProblem(sentParts)
+    if (problem) throw createError({ statusCode: 400, message: problem })
+  }
   const clientMessages = sanitizeChatMessagesForToolApprovals(
     Array.isArray(messages) ? messages : []
   )
@@ -163,7 +172,7 @@ export default defineEventHandler(async (event) => {
     return buildCanonicalApprovalResponse({
       roomId,
       approvalId,
-      approved: approvalPart?.approved !== false,
+      approved: approvalPart?.approved === true,
       reason: typeof approvalPart?.reason === 'string' ? approvalPart.reason : null
     })
   }

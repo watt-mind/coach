@@ -292,7 +292,7 @@
     const number = Number(value)
     return Number.isInteger(number) && number > 0 && number <= max ? number : undefined
   }
-  const filters = reactive<{
+  const routeFilters = computed<{
     q: string
     sport?: PlanSport
     subtype?: string
@@ -303,7 +303,7 @@
     weeklyVolumeBand?: PlanVolumeBand
     accessState?: Exclude<PlanAccessState, 'PRIVATE'>
     sort: string
-  }>({
+  }>(() => ({
     q: (route.query.q as string) || '',
     sport: (activeSportMeta.value?.value as PlanSport) || undefined,
     subtype: activeSubtypeLabel.value || undefined,
@@ -314,16 +314,8 @@
     weeklyVolumeBand: (route.query.weeklyVolumeBand as PlanVolumeBand) || undefined,
     accessState: (route.query.accessState as Exclude<PlanAccessState, 'PRIVATE'>) || undefined,
     sort: (route.query.sort as string) || DEFAULT_SORT
-  })
-
-  watch(
-    [activeSportMeta, activeSubtypeLabel],
-    ([sport, subtype]) => {
-      filters.sport = (sport?.value as PlanSport) || undefined
-      filters.subtype = subtype || undefined
-    },
-    { immediate: true }
-  )
+  }))
+  const filters = reactive({ ...routeFilters.value })
 
   const subtypeOptions = computed(() => {
     if (!filters.sport) return []
@@ -334,26 +326,52 @@
     subtypeOptions.value.map((value) => ({ label: label('subtype', value), value }))
   )
 
+  const otherFilters = computed(() => ({
+    sport: filters.sport,
+    subtype: filters.subtype,
+    skillLevel: filters.skillLevel,
+    language: filters.language,
+    daysPerWeek: positiveInteger(filters.daysPerWeek, 14),
+    lengthWeeks: positiveInteger(filters.lengthWeeks, 52),
+    weeklyVolumeBand: filters.weeklyVolumeBand,
+    accessState: filters.accessState,
+    sort: filters.sort
+  }))
   const apiQuery = computed(() =>
     Object.fromEntries(
-      Object.entries({
-        q: filters.q,
-        sport: filters.sport,
-        subtype: filters.subtype,
-        skillLevel: filters.skillLevel,
-        language: filters.language,
-        daysPerWeek: positiveInteger(filters.daysPerWeek, 14),
-        lengthWeeks: positiveInteger(filters.lengthWeeks, 52),
-        weeklyVolumeBand: filters.weeklyVolumeBand,
-        accessState: filters.accessState,
-        sort: filters.sort
-      }).filter(([, value]) => value !== '' && value !== undefined && value !== null)
+      Object.entries({ q: filters.q, ...otherFilters.value }).filter(
+        ([, value]) => value !== '' && value !== undefined && value !== null
+      )
     )
   )
 
-  const { data, pending, error, refresh } = await useFetch('/api/public/plans', {
-    query: apiQuery
+  // Publish one complete query per change, even when Clear resets several fields.
+  const requestQuery = shallowRef(apiQuery.value)
+  watch(routeFilters, (values) => {
+    Object.assign(filters, values)
+    requestQuery.value = apiQuery.value
   })
+  watch([apiQuery, otherFilters], ([query, options], [, previousOptions], onCleanup) => {
+    if (options === previousOptions && query.q === requestQuery.value.q) return
+    if (options !== previousOptions || !query.q) {
+      requestQuery.value = query
+      return
+    }
+    const timer = setTimeout(() => {
+      requestQuery.value = query
+    }, 250)
+    onCleanup(() => clearTimeout(timer))
+  })
+
+  const {
+    data,
+    pending: fetchPending,
+    error,
+    refresh
+  } = await useFetch('/api/public/plans', {
+    query: requestQuery
+  })
+  const pending = computed(() => fetchPending.value || apiQuery.value.q !== requestQuery.value.q)
 
   const plans = computed(() => (data.value as any)?.plans || [])
   const crumbs = computed(() => {
@@ -432,6 +450,7 @@
   })
 
   function applyFilters() {
+    requestQuery.value = apiQuery.value
     router.push({
       path: browsePath.value,
       query: queryWithoutPathFilters.value

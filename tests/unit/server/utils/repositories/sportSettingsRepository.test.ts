@@ -27,7 +27,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: {
       findUnique: vi.fn(),
       update: vi.fn()
-    }
+    },
+    $transaction: vi.fn((steps: Promise<unknown>[]) => Promise.all(steps))
   }
 }))
 
@@ -91,6 +92,11 @@ describe('sportSettingsRepository', () => {
 
       expect(prisma.sportSettings.deleteMany).toHaveBeenCalledWith({
         where: { id: { in: ['s-2', 's-3'] }, userId, isDefault: false }
+      })
+      // The sync of sent Garmin workouts notices the deletion by this date.
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: userId },
+        data: { updatedAt: expect.any(Date) }
       })
     })
   })
@@ -695,6 +701,28 @@ describe('sportSettingsRepository', () => {
     })
   })
 
+  describe('a new profile without zones', () => {
+    const thresholds = { types: ['Ride'], ftp: 250, lthr: 170 }
+    const created = async (setting: any) => {
+      vi.mocked(prisma.sportSettings.create).mockResolvedValue({ id: 's-9' } as any)
+      await sportSettingsRepository.upsertSettings(userId, [{ ...thresholds, ...setting }])
+      return (vi.mocked(prisma.sportSettings.create).mock.calls.at(-1)![0] as any).data
+    }
+
+    it('gets them from its thresholds', async () => {
+      const data = await created({})
+
+      expect(data.powerZones).toEqual(calculatePowerZones(250))
+      expect(data.hrZones.length).toBeGreaterThan(0)
+    })
+
+    it('keeps the zones that were sent, also empty ones', async () => {
+      const data = await created({ powerZones: [], hrZones: [] })
+
+      expect(data).toMatchObject({ powerZones: [], hrZones: [] })
+    })
+  })
+
   describe('upsert by external ID', () => {
     const stored = {
       id: 's-1',
@@ -727,5 +755,28 @@ describe('sportSettingsRepository', () => {
         calculatePowerZones(250).map((zone, i) => ({ ...zone, name: `Mine ${i}` }))
       )
     })
+  })
+})
+
+it('keeps strict trail targets and local zones while reading the family pace', async () => {
+  const targetPolicy = { primaryMetric: 'heartRate', strictPrimary: true }
+  const hrZones = [{ name: 'Z2', min: 125, max: 140 }]
+  vi.mocked(prisma.sportSettings.findMany).mockResolvedValueOnce([
+    { id: 'trail', types: ['TrailRun'], maxHr: 195, hrZones, targetPolicy },
+    { id: 'road', types: ['Run'], thresholdPace: 3.5, maxHr: 180, lthr: 160 }
+  ] as any)
+  const selected = await sportSettingsRepository.getForActivityType(
+    'athlete',
+    'TrailRun',
+    undefined,
+    { createDefault: false }
+  )
+  expect(selected).toMatchObject({
+    id: 'trail',
+    maxHr: 195,
+    hrZones,
+    targetPolicy,
+    thresholdPace: 3.5,
+    lthr: 160
   })
 })

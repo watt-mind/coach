@@ -466,13 +466,16 @@
   const importing = ref(false)
   const toast = useToast()
   const { serverError } = useServerMessage()
+  const importPlanOnce = createRepeatable()
   async function importPlan() {
     if (!canImport.value || importing.value) return
     importing.value = true
     try {
-      const result = await $fetch<{ planId: string }, string & {}>(
-        `/api/library/plans/${plan.value.id}/import`,
-        { method: 'POST', body: { folderId: null } }
+      const result = await importPlanOnce(`import:${plan.value.id}`, (creationId) =>
+        $fetch<{ planId: string }, string & {}>(`/api/library/plans/${plan.value.id}/import`, {
+          method: 'POST',
+          body: { folderId: null, creationId }
+        })
       )
       toast.add({ title: t.value('plans_toast_added'), color: 'success' })
       await navigateTo(`/library/plans/${result.planId}/overview`)

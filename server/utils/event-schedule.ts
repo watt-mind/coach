@@ -1,18 +1,33 @@
 import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { eventDayCount, eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
-import { getTimestampDateKey } from './date'
+import { TAPER_DAYS } from '../../shared/race-plan'
+import {
+  getTimestampDateKey,
+  getUserLocalDate,
+  getUserTimezone,
+  startsWithImpossibleDay
+} from './date'
 
 const MAX_EVENT_DAYS = 366
 
 /** The longest stage races take three weeks. */
-const MAX_UNRANKED_RACE_DAYS = 21
+export const MAX_STAGE_RACE_DAYS = 21
 
 type RankedEvent = EventDates & { priority?: string | null }
 
 /** A longer event without a priority is rather a holiday or a camp, and training goes on. */
-function isRacing(event: RankedEvent): boolean {
-  return Boolean(event.priority) || eventDayCount(event) <= MAX_UNRANKED_RACE_DAYS
+export function isRacing(event: RankedEvent): boolean {
+  return Boolean(event.priority) || eventDayCount(event) <= MAX_STAGE_RACE_DAYS
+}
+
+/** Whether a race that has not ended is close enough to `today`, a stored day, to change its training. */
+export function isRaceNear(event: RankedEvent, today: Date): boolean {
+  const days = event.priority === 'C' ? 1 : TAPER_DAYS
+  // Some events are stored at noon of their day.
+  return (
+    isRacing(event) && event.date < new Date(today.getTime() + (days + 1) * 24 * 60 * 60 * 1000)
+  )
 }
 
 /** A typed start time as HH:MM, from "7:30" or "7:30 PM" too. Null when it is no time of day. */
@@ -39,16 +54,37 @@ export function invalidStartTime() {
   })
 }
 
+/**
+ * The calendar day that a client sent for a race, at UTC midnight as it is stored. A date alone, a
+ * time without a zone and a time with an offset name the day as written, and so do midnight, noon and
+ * the last second of a day in UTC, which stand for a day in our clients and in stored events. Any
+ * other moment in UTC is usually midnight on the athlete's device and means their local day.
+ */
+export async function readEventDay(userId: string, value: string | Date): Promise<Date> {
+  const text = typeof value === 'string' ? value.trim() : value.toISOString()
+  const moment = new Date(text)
+  if (Number.isNaN(moment.getTime()) || startsWithImpossibleDay(text)) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  const written = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(text)?.[1]
+  const isUtc = /(?:Z|[+-]00:?00)$/i.test(text)
+  if (written && !isUtc) return new Date(written)
+  const isDayMarker =
+    moment.getTime() % (12 * 60 * 60 * 1000) === 0 ||
+    moment.toISOString().slice(11, 19) === '23:59:59'
+  if (isDayMarker) return new Date(moment.toISOString().slice(0, 10))
+  return getUserLocalDate(await getUserTimezone(userId), moment)
+}
+
 /** The last day to store. Null for an event on one day, undefined when none was sent. */
 export function parseEventEndDate(
   date: Date,
-  endDate: string | null | undefined
+  endDate: Date | '' | null | undefined
 ): Date | null | undefined {
   if (endDate === undefined) return undefined
   if (!endDate) return null
 
-  const end = new Date(endDate)
-  const lastDay = Number.isNaN(end.getTime()) ? '' : end.toISOString().slice(0, 10)
+  const lastDay = endDate.toISOString().slice(0, 10)
   const firstDay = date.toISOString().slice(0, 10)
   if (lastDay < firstDay) {
     throw createError({ statusCode: 400, message: 'The event cannot end before it starts' })

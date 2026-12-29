@@ -2,6 +2,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 export const addUtcDays = (day: Date, days: number) => new Date(day.getTime() + days * DAY_MS)
 
+/** The later of two days at UTC midnight. The blocks of some plans start at a time of day. */
+export const laterDay = (a: Date, b: Date) =>
+  new Date(Math.floor(Math.max(a.getTime(), b.getTime()) / DAY_MS) * DAY_MS)
+
 type PlannedWeek = {
   id?: string
   weekNumber: number

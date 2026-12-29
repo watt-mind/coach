@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
-import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
+import { findSportProfile, SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
 import {
   CHART_GROUPS,
@@ -9,6 +9,7 @@ import {
   mergeDashboardSettings
 } from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 import {
   isTrialActive as isUserTrialActive,
   keepsAccessAfterTrial,
@@ -301,15 +302,23 @@ export const useUserStore = defineStore('user', () => {
   function getSportFtp(groupKey: keyof typeof sportTypeGroups): number {
     if (!profile.value?.sportSettings) return 0
 
-    const matchedSetting = profile.value.sportSettings.find(
-      (setting: any) =>
-        !setting.isDefault &&
-        Array.isArray(setting.types) &&
-        setting.types.some((type: string) => sportTypeGroups[groupKey]!.includes(type)) &&
-        setting.ftp
+    const profiles = profile.value.sportSettings.filter(
+      (setting: any) => !setting.isDefault && setting.ftp
     )
-
-    return matchedSetting?.ftp || 0
+    if (groupKey === 'ride') {
+      return (
+        profiles.find(
+          (setting: any) =>
+            Array.isArray(setting.types) &&
+            setting.types.some((type: string) => SPORT_TYPE_GROUPS.Ride.includes(type))
+        )?.ftp || 0
+      )
+    }
+    for (const type of sportTypeGroups[groupKey]!) {
+      const match = findSportProfile<any>(profiles, type)
+      if (match?.ftp) return match.ftp
+    }
+    return 0
   }
 
   const defaultProfileFtp = computed(() => {
@@ -492,21 +501,18 @@ export const useUserStore = defineStore('user', () => {
 
   onTaskFailed(
     'generate-athlete-profile',
-    () => {
+    async (run) => {
       generating.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t('daily_checkin_generation_failed'),
+        description: run.error?.message || t('store_profile_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
     },
-    { statuses: ['CANCELED'] }
+    { statuses: GENERATION_FAILURE_STATUSES }
   )
-
-  onTaskFailed('generate-athlete-profile', async (run) => {
-    generating.value = false
-    toast.add({
-      title: t('daily_checkin_generation_failed'),
-      description: run.error?.message || t('store_profile_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
 
   return {
     user,

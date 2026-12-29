@@ -1,4 +1,4 @@
-import { paceToMps } from '../../shared/structured-workout-contract'
+import { isLegacyPaceSpeed, paceToMps } from '../../shared/pace-units'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
@@ -15,6 +15,7 @@ import {
   isRunningCadenceFamily,
   toCanonicalCadence
 } from '../../shared/cadence'
+import { valueRange } from '../../shared/value-range'
 import { currentZoneTimes } from '../../shared/zone-times'
 import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
@@ -39,6 +40,7 @@ import {
   type MetricUsability,
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
+import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
 import { formatPromptPace } from './ai-prompt-format'
 import {
   estimateDistanceStepSeconds,
@@ -957,8 +959,9 @@ function detectErg(workout: any, plannedWorkout: any) {
       const variance =
         ratios.reduce((sum, ratio) => sum + (ratio - meanRatio) ** 2, 0) / ratios.length
       const cov = Math.sqrt(variance) / meanRatio
+      const cadenceRange = valueRange(cadence)
       const cadenceSpread =
-        cadence.length === watts.length ? Math.max(...cadence) - Math.min(...cadence) : 0
+        cadenceRange && cadence.length === watts.length ? cadenceRange.max - cadenceRange.min : 0
 
       if (meanAbsPctError <= 0.06 && cov <= 0.08) {
         reasons.push('Target power stream and actual power stay tightly locked.')
@@ -1454,6 +1457,8 @@ type ActualInterval = {
 
 export type AnalysisRefs = {
   ftp: number
+  /** The FTP that the plan's relative power targets were sent with, where it is another one. */
+  plannedFtp?: number
   lthr: number
   maxHr: number
   thresholdPace: number
@@ -1487,6 +1492,7 @@ export function resolveIntervalRefs(
         athlete?.ftp ||
         0
     ),
+    plannedFtp: Number(sportSettings?.plannedFtp) || undefined,
     lthr: Number(sportSettings?.lthr ?? athlete?.lthr ?? 0),
     maxHr: Number(sportSettings?.maxHr ?? athlete?.maxHr ?? 0),
     // In m/s
@@ -2070,9 +2076,7 @@ function resolveComparableTargetBounds(
   return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
 }
 
-export function isLegacyPaceSpeed(value: number, units: string | null): boolean {
-  return (!units || units.toLowerCase() === 'pace') && value > 1.5 && value < 8
-}
+export { isLegacyPaceSpeed }
 
 function resolveComparableTargetValue(
   planned: FlattenedPlannedStep,
@@ -2086,7 +2090,8 @@ function resolveComparableTargetValue(
   const share = value > 2 ? value / 100 : value
   if (metric === 'power') {
     if ((units && /^(w|watts?|power)$/.test(units)) || (!units && value > 2)) return value
-    return refs.ftp > 0 ? share * refs.ftp : null
+    const ftp = refs.plannedFtp || refs.ftp
+    return ftp > 0 ? share * ftp : null
   }
   if (metric === 'heartRate') {
     if (units === 'bpm' || (!units && value > 2)) return value
@@ -2666,7 +2671,9 @@ function scoreHardRepeatDurationAccuracy(
       refs.ftp > 0
     ) {
       const targetPower =
-        planned.targetValue <= 2 ? planned.targetValue * refs.ftp : planned.targetValue
+        planned.targetValue <= 2
+          ? planned.targetValue * (refs.plannedFtp || refs.ftp)
+          : planned.targetValue
       const delta = Math.abs(actual.avgPower - targetPower) / Math.max(1, targetPower)
       score += Math.max(0, 1 - delta * 2)
     }
@@ -2821,7 +2828,9 @@ export function formatActualIntervalsForPrompt(
       const avgPace = paceCapable
         ? ` | ${
             interval.avgSpeed != null && Number.isFinite(interval.avgSpeed) && interval.avgSpeed > 0
-              ? formatPromptPace(1000 / interval.avgSpeed)
+              ? isSwimActivity(workoutType)
+                ? swimPaceText(1000 / interval.avgSpeed)
+                : formatPromptPace(1000 / interval.avgSpeed)
               : 'N/A'
           }`
         : ''
@@ -5184,7 +5193,11 @@ export function buildWorkoutAnalysisFactsV2({
     sportSpecific,
     gates: { ...durabilityGates, ...sportSpecificGates }
   })
-  const zoneTimes = currentZoneTimes(workout?.streams ?? {}, refs)
+  const zoneTimes = currentZoneTimes(
+    workout?.streams ?? {},
+    { ...sportSettings, hrZones: refs.hrZones, powerZones: refs.powerZones },
+    workout?.type
+  )
   const currentHrZoneTimes = hrStats.usable ? zoneTimes.hrZoneTimes : null
 
   const performanceSignals: WorkoutAnalysisFactsV2['performanceSignals'] = {

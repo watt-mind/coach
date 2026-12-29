@@ -319,3 +319,24 @@ describe('a coach acting as an athlete who coaches others', () => {
     await expect(resolveAccessibleWorkoutIds(viewer, ['own', 'foreign'])).resolves.toEqual(['own'])
   })
 })
+
+it('checks the athletes of a group at the same time, and refuses when one is not readable', async () => {
+  vi.resetAllMocks()
+  vi.stubGlobal('createError', (options: object) => Object.assign(new Error(), options))
+  vi.mocked(teamRepository.getTeamsForUser).mockResolvedValue([])
+  const targetIds = ['a', 'b', 'c']
+  const answers: ((isCoaching: boolean) => void)[] = []
+  vi.mocked(coachingRepository.checkRelationship).mockImplementation(
+    () => new Promise((resolve) => answers.push(resolve))
+  )
+
+  const allowed = assertAnalyticsScopeAccess('coach', { target: 'athletes', targetIds })
+  expect(answers).toHaveLength(3)
+  answers.splice(0).forEach((answer) => answer(true))
+  await expect(allowed).resolves.toBeUndefined()
+
+  const refused = assertAnalyticsScopeAccess('coach', { target: 'athletes', targetIds })
+  answers.splice(0).forEach((answer, index) => answer(index !== 1))
+  await expect(refused).rejects.toMatchObject({ statusCode: 403 })
+  vi.unstubAllGlobals()
+})

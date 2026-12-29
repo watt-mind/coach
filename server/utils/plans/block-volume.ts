@@ -1,4 +1,9 @@
+import { isRestWeek } from '../../../shared/rest-week'
+import { sportFamily } from '../../../shared/sport-family'
+import { estimateTssFromWorkoutType } from '../planned-tss'
+import { agreeingTss } from './session-intensity'
 import { titleWithoutAmounts, withoutAmounts } from './session-text'
+import { TSS_PER_HOUR } from './week-targets'
 
 /**
  * Validation and deterministic clamping for AI-generated training block weeks.
@@ -42,13 +47,22 @@ export interface WeekVolumeTarget {
   /** What sessions that stay on the calendar already take of the targets. */
   lockedMinutes?: number
   lockedTss?: number
+  /** What training beside the plan takes of them, see `countExtraLoad`. */
+  extraMinutes?: number
+  extraTss?: number
   /** Rest days alone are a valid answer, because the athlete can have asked for them or few days are left. */
   allowsRest?: boolean
+  /** Limits that no answer may exceed, see `generatedWeekLimits`. Unlike targets, they may stay unused. */
+  maxMinutes?: number
+  maxTss?: number
+  maxRunMinutes?: number
+  /** Days whose session the athlete asked for: next to `maxMinutes` and `maxTss`, the others give way. */
+  requestedDaysOfWeek?: number[]
 }
 
 export interface BlockVolumeViolation {
   weekNumber: number
-  kind: 'over_volume' | 'over_tss' | 'invalid_duration'
+  kind: 'over_volume' | 'over_tss' | 'invalid_duration' | 'long_run'
   message: string
 }
 
@@ -63,6 +77,15 @@ export const CLAMP_RATIO = 1.1
 export const TSS_TOLERANCE = 1.5
 export const MIN_WORKOUT_MINUTES = 15
 export const MAX_WORKOUT_MINUTES = 420
+/** Training beside the plan leaves at least this share of what the plan has for the open days. */
+export const MIN_REMAINING_SHARE = 0.4
+/** With no more free days than this, a week can be as light as it wants. */
+export const FEW_FREE_DAYS = 2
+/** Below this share of the load that its free days can take, an answer is no complete week. */
+const MIN_COMPLETE_SHARE = 0.25
+
+/** 15 minutes at 100 TSS an hour, the most that an athlete can hold for that long. */
+export const SHORTEST_HARD_SESSION_TSS = 25
 
 const REST_TYPES = new Set(['Rest'])
 
@@ -78,21 +101,88 @@ function countsForWeek(workout: GeneratedBlockWorkout, target: WeekVolumeTarget)
   return true
 }
 
+/** The longest that this session may be. */
+const maxMinutesOf = (workout: GeneratedBlockWorkout, { maxRunMinutes }: WeekVolumeTarget) =>
+  maxRunMinutes && sportFamily(workout.type) === 'Run'
+    ? Math.min(maxRunMinutes, MAX_WORKOUT_MINUTES)
+    : MAX_WORKOUT_MINUTES
+
+/** More than anyone can hold, even for a quarter of an hour: such a load is a mistake. */
+const MAX_TSS_PER_HOUR = 150
+
+/** A session that the limits of the week leave as it is. Targets know no such sessions. */
+const isRequested = (workout: GeneratedBlockWorkout, target: WeekVolumeTarget) =>
+  !target.volumeTargetMinutes &&
+  !target.tssTarget &&
+  Boolean(target.requestedDaysOfWeek?.includes(workout.dayOfWeek)) &&
+  scheduledLoad(workout) <= ((workout.durationMinutes || 0) / 60) * MAX_TSS_PER_HOUR
+
+/** What the week is shortened to when it exceeds `limit`, from its target or else its limit. */
+function minutesBudget({ volumeTargetMinutes, maxMinutes }: WeekVolumeTarget) {
+  if (volumeTargetMinutes && volumeTargetMinutes > 0) {
+    return { aim: volumeTargetMinutes * CLAMP_RATIO, limit: volumeTargetMinutes * VOLUME_TOLERANCE }
+  }
+  return maxMinutes ? { aim: maxMinutes, limit: maxMinutes } : null
+}
+const tssLimit = ({ tssTarget, maxTss }: WeekVolumeTarget) =>
+  tssTarget ? tssTarget * TSS_TOLERANCE : maxTss || null
+
+const takenMinutes = (target: WeekVolumeTarget) =>
+  (target.lockedMinutes || 0) + (target.extraMinutes || 0)
+const takenTss = (target: WeekVolumeTarget) => (target.lockedTss || 0) + (target.extraTss || 0)
+
 export function weekScheduledMinutes(week: GeneratedBlockWeek, target: WeekVolumeTarget): number {
   return (week.workouts || [])
     .filter((w) => countsForWeek(w, target))
-    .reduce((sum, w) => sum + (w.durationMinutes || 0), target.lockedMinutes || 0)
+    .reduce((sum, w) => sum + (w.durationMinutes || 0), takenMinutes(target))
 }
+
+const scheduledLoad = (workout: GeneratedBlockWorkout) =>
+  workout.tssEstimate ?? estimateTssFromWorkoutType(workout.durationMinutes ?? 0, workout.type)
 
 export function weekScheduledTss(week: GeneratedBlockWeek, target: WeekVolumeTarget): number {
   return (week.workouts || [])
     .filter((w) => countsForWeek(w, target))
-    .reduce((sum, w) => sum + (w.tssEstimate || 0), target.lockedTss || 0)
+    .reduce((sum, w) => sum + scheduledLoad(w), takenTss(target))
 }
 
-/** Whether the locked sessions alone come to the week's target. */
+/** The part of the training beside the plan that counts, so that the open days keep key sessions. */
+export function countExtraLoad(planned: number | null, locked: number, extra: number): number {
+  const remaining = Math.max(0, (planned || 0) - locked)
+  return Math.round(Math.min(extra, remaining * (1 - MIN_REMAINING_SHARE)))
+}
+
+/**
+ * The same next to a limit, which counts the training in full. Only a short easy session (`reserve`)
+ * stays possible, so that one long day doesn't end the week.
+ */
+export function countExtraToLimit(limit: number, locked: number, extra: number, reserve: number) {
+  return Math.round(Math.min(extra, Math.max(0, limit - locked - reserve)))
+}
+export const LIMIT_RESERVE = { minutes: 60, tss: 50 }
+
+/**
+ * Whether the locked sessions alone come to the week's target, or leave no room for the shortest
+ * session, which the clamp would then take out.
+ */
 export function isCoveredByLocked(target: WeekVolumeTarget): boolean {
   const { volumeTargetMinutes, tssTarget, lockedMinutes, lockedTss } = target
+  if (!volumeTargetMinutes && !tssTarget) {
+    const { maxMinutes = Infinity, maxTss = Infinity } = target
+    return (
+      takenMinutes(target) + MIN_WORKOUT_MINUTES > maxMinutes ||
+      takenTss(target) + (MIN_WORKOUT_MINUTES / 60) * TSS_PER_HOUR > maxTss
+    )
+  }
+  const shortestTss = (MIN_WORKOUT_MINUTES / 60) * TSS_PER_HOUR
+  if (tssTarget && lockedTss && lockedTss + shortestTss > tssTarget * TSS_TOLERANCE) return true
+  if (
+    volumeTargetMinutes &&
+    lockedMinutes &&
+    lockedMinutes + MIN_WORKOUT_MINUTES > volumeTargetMinutes * VOLUME_TOLERANCE
+  ) {
+    return true
+  }
   if (volumeTargetMinutes) return (lockedMinutes || 0) * VOLUME_TOLERANCE >= volumeTargetMinutes
   return Boolean(tssTarget) && (lockedTss || 0) * VOLUME_TOLERANCE >= tssTarget!
 }
@@ -100,13 +190,54 @@ export function isCoveredByLocked(target: WeekVolumeTarget): boolean {
 /** Whether a week that should have training got none, so that it can't replace what is planned. */
 export function lacksSessions(week: GeneratedBlockWeek, target: WeekVolumeTarget): boolean {
   const { volumeTargetMinutes, tssTarget, allowedDaysOfWeek, allowsRest } = target
+  if (isRestWeek({ volumeTargetMinutes, tssTarget: tssTarget ?? null })) return false
+  if (isCoveredByLocked(target) || allowedDaysOfWeek?.length === 0) return false
+  // Without a target, nothing asks for sessions where rest is a valid answer.
   const hasTarget = Boolean(volumeTargetMinutes || tssTarget)
-  if (!hasTarget || isCoveredByLocked(target) || allowedDaysOfWeek?.length === 0) return false
+  const hasFewDays = (allowedDaysOfWeek?.length ?? 7) <= FEW_FREE_DAYS
+  if (!hasTarget && (allowsRest || hasFewDays)) return false
   return !(week.workouts || []).some(
     (w) =>
       countsForWeek(w, target) ||
       (allowsRest && isRest(w) && (allowedDaysOfWeek?.includes(w.dayOfWeek) ?? true))
   )
+}
+
+/**
+ * Whether the locked sessions of a week with targets leave too little load for a short hard session,
+ * so that the clamp can have taken out all new ones.
+ */
+export function leavesNoRoomForLoad(target: WeekVolumeTarget): boolean {
+  const limit = tssLimit(target)
+  return Boolean(limit) && limit! - takenTss(target) < SHORTEST_HARD_SESSION_TSS
+}
+
+/**
+ * Whether the new sessions stay far below what is left of the week's target. Days that are over or
+ * closed take their share with them, and so does a day with little time (`availableMinutes`).
+ */
+export function isFarBelowTarget(
+  week: GeneratedBlockWeek,
+  target: WeekVolumeTarget,
+  availableMinutes = Infinity
+): boolean {
+  if (isCoveredByLocked(target)) return false
+  const freeShare = Math.min(1, (target.allowedDaysOfWeek?.length ?? 7) / 7)
+  const isLow = (planned: number, taken: number, scheduled: number, available: number) =>
+    scheduled - taken <
+    Math.min(planned - taken, planned * freeShare, available) * MIN_COMPLETE_SHARE
+  if (target.volumeTargetMinutes) {
+    const scheduled = weekScheduledMinutes(week, target)
+    // Hard sessions that are locked, or a low TSS target, leave less time than the volume says.
+    const minutesForTss = target.tssTarget
+      ? (Math.max(0, target.tssTarget * TSS_TOLERANCE - takenTss(target)) / TSS_PER_HOUR) * 60
+      : Infinity
+    const available = Math.min(availableMinutes, minutesForTss)
+    return isLow(target.volumeTargetMinutes, takenMinutes(target), scheduled, available)
+  }
+  // The TSS of a session is optional in an answer.
+  if (!target.tssTarget || !week.workouts?.some((w) => w.tssEstimate)) return false
+  return isLow(target.tssTarget, takenTss(target), weekScheduledTss(week, target), Infinity)
 }
 
 export function validateGeneratedBlockWeeks(
@@ -131,31 +262,56 @@ export function validateGeneratedBlockWeeks(
           kind: 'invalid_duration',
           message: `Week ${week.weekNumber}: "${workout.title || workout.type}" has an implausible duration of ${minutes} minutes (must be ${MIN_WORKOUT_MINUTES}-${MAX_WORKOUT_MINUTES} for a non-Rest session).`
         })
+      } else if (minutes > maxMinutesOf(workout, target)) {
+        violations.push({
+          weekNumber: week.weekNumber,
+          kind: 'long_run',
+          message: `Week ${week.weekNumber}: the run "${workout.title || workout.type}" lasts ${minutes} minutes, but no run may last longer than ${target.maxRunMinutes} minutes in this week, because of how far the athlete has run lately. Shorten it, and use other sessions for the rest of the volume.`
+        })
       }
     }
 
+    // Nothing is left that could give way to what the athlete asked for.
+    if (week.workouts.every((w) => !countsForWeek(w, target) || isRequested(w, target))) continue
+
     const scheduledTss = weekScheduledTss(week, target)
-    if (target.tssTarget && scheduledTss > target.tssTarget * TSS_TOLERANCE) {
+    const maxLoad = tssLimit(target)
+    if (maxLoad && scheduledTss > maxLoad) {
+      const goal = target.tssTarget
+        ? `the target is ${target.tssTarget} TSS. Lower the intensity or duration to come close to the target.`
+        : `the limit is ${target.maxTss} TSS. Lower the intensity or duration to stay below it.`
       violations.push({
         weekNumber: week.weekNumber,
         kind: 'over_tss',
-        message: `Week ${week.weekNumber}: the workouts add up to ${Math.round(scheduledTss)} TSS but the target is ${target.tssTarget} TSS. Lower the intensity or duration to come close to the target.`
+        message: `Week ${week.weekNumber}: the workouts add up to ${Math.round(scheduledTss)} TSS but ${goal}`
       })
     }
 
-    if (!target.volumeTargetMinutes || target.volumeTargetMinutes <= 0) continue
+    const budget = minutesBudget(target)
+    if (!budget) continue
 
     const scheduled = weekScheduledMinutes(week, target)
-    if (scheduled > target.volumeTargetMinutes * VOLUME_TOLERANCE) {
+    if (scheduled > budget.limit) {
+      const goal = target.volumeTargetMinutes
+        ? `the volume target is ${target.volumeTargetMinutes} minutes. Reduce total scheduled time to within ±10% of the target — do not fill every availability slot.`
+        : `the limit is ${target.maxMinutes} minutes, because of how much the athlete has trained lately. Reduce the total scheduled time to stay below it.`
       violations.push({
         weekNumber: week.weekNumber,
         kind: 'over_volume',
-        message: `Week ${week.weekNumber}${target.isRecovery ? ' (RECOVERY week)' : ''}: scheduled ${scheduled} minutes${target.lockedMinutes ? ` (${target.lockedMinutes} of them locked)` : ''} but the volume target is ${target.volumeTargetMinutes} minutes. Reduce total scheduled time to within ±10% of the target — do not fill every availability slot.`
+        message: `Week ${week.weekNumber}${target.isRecovery ? ' (RECOVERY week)' : ''}: scheduled ${scheduled} minutes${takenMinutes(target) ? ` (${takenMinutes(target)} of them locked or already done)` : ''} but ${goal}`
       })
     }
   }
 
   return violations
+}
+
+/**
+ * Whether weeks that were shortened still hold too much load, as with a single session whose TSS has
+ * to be a mistake. Their minutes can only exceed a target below the shortest session.
+ */
+export function staysOverLoaded(weeks: GeneratedBlockWeek[], targets: WeekVolumeTarget[]): boolean {
+  return validateGeneratedBlockWeeks(weeks, targets).some(({ kind }) => kind === 'over_tss')
 }
 
 /**
@@ -214,7 +370,9 @@ export function formatMissingWeeksFeedback(missing: number[], weekCount: number)
 }
 
 export function formatViolationsFeedback(violations: BlockVolumeViolation[]): string {
-  const budgetRule = violations.some((v) => v.kind === 'over_volume')
+  const budgetRule = violations.some(
+    ({ kind, message }) => kind === 'over_volume' && /target/.test(message)
+  )
     ? " The weekly volume targets are hard budgets: the sum of workout durations in each week MUST stay within ±10% of that week's target. Availability slots are windows when the athlete CAN train — schedule only as many sessions as the volume budget allows, never one per slot per day."
     : ''
   return [
@@ -239,8 +397,13 @@ function withDuration(workout: GeneratedBlockWorkout, minutes: number): Generate
     changed.distanceMeters =
       (factor && Math.round((workout.distanceMeters * factor) / 100) * 100) || null
   }
-  if (factor && typeof workout.tssEstimate === 'number') {
-    changed.tssEstimate = Math.round(workout.tssEstimate * factor)
+  if (typeof workout.tssEstimate === 'number') {
+    const load = workout.tssEstimate * (factor ?? 1)
+    // The generators raise a load that is too low for the session. That has to happen before the
+    // week is compared with its limits. Rounding down alone must not make it too low.
+    const agreeing = agreeingTss({ ...changed, tss: Math.round(load) })
+    if (agreeing <= Math.round(load)) changed.tssEstimate = Math.round(load)
+    else changed.tssEstimate = factor ? Math.ceil(load) : agreeing
   }
   return changed
 }
@@ -260,14 +423,15 @@ function fitWeek(
     round: (value: number) => number
   }
 ): GeneratedBlockWorkout[] {
-  const { locked, aim, limit, round } = options
+  const { aim, limit, round } = options
   const totalOf = (workouts: GeneratedBlockWorkout[]) =>
     options.totalOf({ weekNumber: target.weekNumber, workouts }, target)
-  const load = (w: GeneratedBlockWorkout) => w.tssEstimate ?? w.durationMinutes ?? 0
+  const requested = sessions.filter((w) => isRequested(w, target))
+  const locked = requested.length ? totalOf(requested) : options.locked
 
   let kept = sessions
   for (;;) {
-    const counted = kept.filter((w) => countsForWeek(w, target))
+    const counted = kept.filter((w) => countsForWeek(w, target) && !requested.includes(w))
     if (counted.length === 0) return kept
     if (locked >= limit) return kept.filter((w) => !counted.includes(w))
 
@@ -280,7 +444,7 @@ function fitWeek(
     })
     if (totalOf(scaled) <= limit || (counted.length === 1 && !locked)) return scaled
 
-    const lightest = counted.reduce((a, b) => (load(b) <= load(a) ? b : a))
+    const lightest = counted.reduce((a, b) => (scheduledLoad(b) <= scheduledLoad(a) ? b : a))
     kept = kept.filter((w) => w !== lightest)
   }
 }
@@ -305,8 +469,9 @@ export function clampGeneratedBlockWeeks(
     let workouts = (week.workouts || []).map((w) => {
       if (!countsForWeek(w, target)) return w
       const minutes = w.durationMinutes || 0
-      if (minutes < MIN_WORKOUT_MINUTES || minutes > MAX_WORKOUT_MINUTES) {
-        const fixed = Math.min(Math.max(minutes, MIN_WORKOUT_MINUTES), MAX_WORKOUT_MINUTES)
+      const longest = maxMinutesOf(w, target)
+      if (minutes < MIN_WORKOUT_MINUTES || minutes > longest) {
+        const fixed = Math.min(Math.max(minutes, MIN_WORKOUT_MINUTES), longest)
         adjustments.push(
           `Week ${week.weekNumber}: "${w.title || w.type}" duration ${minutes}min -> ${fixed}min`
         )
@@ -315,35 +480,36 @@ export function clampGeneratedBlockWeeks(
       return w
     })
 
-    if (target.volumeTargetMinutes && target.volumeTargetMinutes > 0) {
+    const budget = minutesBudget(target)
+    if (budget) {
       const scheduled = weekScheduledMinutes({ ...week, workouts }, target)
 
-      if (scheduled > target.volumeTargetMinutes * VOLUME_TOLERANCE) {
+      if (scheduled > budget.limit) {
         workouts = fitWeek(workouts, target, {
           totalOf: weekScheduledMinutes,
-          locked: target.lockedMinutes || 0,
-          aim: target.volumeTargetMinutes * CLAMP_RATIO,
-          limit: target.volumeTargetMinutes * VOLUME_TOLERANCE,
-          round: Math.round
+          locked: takenMinutes(target),
+          ...budget,
+          // Nothing may exceed a limit, so that rounding up would cost a session.
+          round: budget.aim === budget.limit ? Math.floor : Math.round
         })
         adjustments.push(
-          `Week ${week.weekNumber}: scaled ${scheduled}min down to ~${Math.round(target.volumeTargetMinutes * CLAMP_RATIO)}min (target ${target.volumeTargetMinutes}min)`
+          `Week ${week.weekNumber}: scaled ${scheduled}min down to ~${Math.round(budget.aim)}min (target ${target.volumeTargetMinutes || 'none'}min)`
         )
       }
     }
 
     const scheduledTss = weekScheduledTss({ ...week, workouts }, target)
-    if (target.tssTarget && scheduledTss > target.tssTarget * TSS_TOLERANCE) {
-      const limit = target.tssTarget * TSS_TOLERANCE
+    const limit = tssLimit(target)
+    if (limit && scheduledTss > limit) {
       workouts = fitWeek(workouts, target, {
         totalOf: weekScheduledTss,
-        locked: target.lockedTss || 0,
+        locked: takenTss(target),
         aim: limit,
         limit,
         round: Math.floor
       })
       adjustments.push(
-        `Week ${week.weekNumber}: scaled ${Math.round(scheduledTss)} TSS down to ~${Math.round(target.tssTarget * TSS_TOLERANCE)} TSS (target ${target.tssTarget} TSS)`
+        `Week ${week.weekNumber}: scaled ${Math.round(scheduledTss)} TSS down to ~${Math.round(limit)} TSS (target ${target.tssTarget || 'none'} TSS)`
       )
     }
 

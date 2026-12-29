@@ -3,6 +3,7 @@
  */
 import { formatStepTargetLabel, type ChartMetric } from './workout-render-model'
 import { adaptStructuredWorkout, type ZoneProfileSnapshot } from './structured-workout-contract'
+import { plannedStepReps } from './planned-step-traversal'
 
 export type StructureStepDiff = {
   path: string
@@ -47,12 +48,13 @@ function detectPrimaryMetric(step: any): ChartMetric {
 function summarizeStep(
   step: any,
   snapshot?: ZoneProfileSnapshot
-): { name: string; type: string; durationSec: number; target: string } {
+): { name: string; type: string; durationSec: number; reps: number; target: string } {
   const metric = detectPrimaryMetric(step)
   return {
     name: String(step?.name || step?.text || 'Step'),
     type: String(step?.type || 'Active'),
     durationSec: stepDurationSec(step),
+    reps: plannedStepReps(step),
     target: formatStepTargetLabel(step, metric, snapshot)
   }
 }
@@ -66,7 +68,13 @@ function diffFields(
   if (local.type !== remote.type) changed.push('type')
   if (local.durationSec !== remote.durationSec) changed.push('duration')
   if (local.target !== remote.target) changed.push('target')
+  if (local.reps !== remote.reps) changed.push('reps')
   return changed
+}
+
+/** "4× 200 W" where the counts differ. A repeat group has no target of its own, only its count. */
+function targetWithReps(step: any, summary: { reps: number; target: string }) {
+  return step.steps?.length ? `${summary.reps}×` : `${summary.reps}× ${summary.target}`
 }
 
 export function compareStructuredWorkouts(
@@ -94,12 +102,12 @@ export function compareStructuredWorkouts(
     const remoteStep = remoteFlat[i]?.step
     const localSummary = localStep
       ? summarizeStep(localStep, localEnvelope?.zoneProfileSnapshot)
-      : { name: '—', type: '—', durationSec: 0, target: '—' }
+      : { name: '—', type: '—', durationSec: 0, reps: 1, target: '—' }
     const remoteSummary = remoteStep
       ? summarizeStep(remoteStep, remoteEnvelope?.zoneProfileSnapshot)
-      : { name: '—', type: '—', durationSec: 0, target: '—' }
+      : { name: '—', type: '—', durationSec: 0, reps: 1, target: '—' }
 
-    const changedFields = diffFields(localSummary, remoteSummary)
+    const changedFields = localStep && remoteStep ? diffFields(localSummary, remoteSummary) : []
     if (!localStep || !remoteStep || changedFields.length > 0) {
       steps.push({
         path: localFlat[i]?.path || remoteFlat[i]?.path || `steps[${i}]`,
@@ -107,8 +115,12 @@ export function compareStructuredWorkouts(
         name: localSummary.name !== '—' ? localSummary.name : remoteSummary.name,
         type: localSummary.type !== '—' ? localSummary.type : remoteSummary.type,
         durationSec: localSummary.durationSec || remoteSummary.durationSec,
-        localTarget: localSummary.target,
-        remoteTarget: remoteSummary.target,
+        localTarget: changedFields.includes('reps')
+          ? targetWithReps(localStep, localSummary)
+          : localSummary.target,
+        remoteTarget: changedFields.includes('reps')
+          ? targetWithReps(remoteStep, remoteSummary)
+          : remoteSummary.target,
         changedFields: !localStep
           ? ['missing_local']
           : !remoteStep

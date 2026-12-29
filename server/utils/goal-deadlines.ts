@@ -1,7 +1,10 @@
 import type { Prisma } from '@prisma/client'
-import { eventLastDay, type EventDates } from '../../shared/event-dates'
+import { eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
 import { formatStoredDay, getUserTimezone } from './date'
+import { addUtcDays } from './plans/insert-weeks'
 import { lockUser } from './user-lock'
+
+const eventFirstDay = (event: EventDates) => eventDays(event)[0]!
 
 function latestEventDay(events: EventDates[]) {
   return events.map(eventLastDay).sort().at(-1)!
@@ -16,10 +19,49 @@ const GOAL_SELECT = {
 } satisfies Prisma.GoalSelect
 
 /**
+ * Takes the days of its deleted races from an event goal and from its plans, which would still
+ * prepare for them: without a linked race, the dates of such a goal count as a race that the athlete
+ * typed. A date on another day is the athlete's own and stays.
+ */
+async function forgetRaceDays(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  goal: Prisma.GoalGetPayload<{ select: typeof GOAL_SELECT }>,
+  timezone: string
+) {
+  const raceDays = new Set(goal.events.flatMap(eventDays))
+  const isRaceDay = (date: Date | null) =>
+    date !== null && raceDays.has(formatStoredDay(date, timezone))
+
+  const data = {
+    ...(isRaceDay(goal.targetDate) && { targetDate: null }),
+    ...(isRaceDay(goal.eventDate) && { eventDate: null })
+  }
+  if (Object.keys(data).length) await tx.goal.update({ where: { id: goal.id }, data })
+
+  const plans = await tx.trainingPlan.findMany({
+    where: { userId, goalId: goal.id, status: { in: ['ACTIVE', 'DRAFT'] }, isTemplate: false },
+    select: {
+      id: true,
+      startDate: true,
+      targetDate: true,
+      blocks: { select: { durationWeeks: true } }
+    }
+  })
+  for (const plan of plans) {
+    if (!isRaceDay(plan.targetDate)) continue
+    const weeks = plan.blocks.reduce((sum, block) => sum + block.durationWeeks, 0)
+    // The end of a plan made by its length, which is the date of no goal
+    const targetDate = plan.startDate && addUtcDays(plan.startDate, weeks * 7)
+    await tx.trainingPlan.update({ where: { id: plan.id }, data: { targetDate } })
+  }
+}
+
+/**
  * Runs a change that can move, delete, link or unlink an event, and moves the goal deadlines that
- * were derived from the goal's events along with it. A deadline the athlete set to another day
- * stays, and so does the deadline of a goal left without events, unless the goal also stores the day
- * of its event. A plan that ends on the old deadline or on the day of a moved event follows too,
+ * were derived from the first or last day of the goal's events along with it. A deadline the athlete set to another day
+ * stays. An event goal left without events loses their days, see `forgetRaceDays`; other goals keep
+ * their deadline. A plan that ends on the old deadline or on the day of a moved event follows too,
  * unless it has ended. `where` finds the changed event, if it exists already, and `linkedGoalIds`
  * names the goals the change links it to.
  */
@@ -51,35 +93,55 @@ export async function keepGoalDeadlines<T>(
 
   const timezone = await getUserTimezone(userId)
   for (const goal of before) {
-    const events = after.find(({ id }) => id === goal.id)?.events
-    if (!events?.length) continue
+    const current = after.find(({ id }) => id === goal.id)
+    const events = current?.events
+    if (!events?.length) {
+      if (current?.type === 'EVENT' && goal.events.length > 0) {
+        await forgetRaceDays(tx, userId, goal, timezone)
+      }
+      continue
+    }
     // Without events, only the event date tells their last day. A deadline alone can be one that the
     // athlete entered, so it stays.
     const keptDate = goal.type === 'EVENT' ? goal.eventDate : null
+    // It lost its date with its earlier race.
+    if (goal.type === 'EVENT' && !goal.events.length && !goal.targetDate && !goal.eventDate) {
+      const targetDate = new Date(latestEventDay(events))
+      await tx.goal.update({ where: { id: goal.id }, data: { targetDate } })
+      continue
+    }
     const oldDay = goal.events.length
       ? latestEventDay(goal.events)
       : keptDate && formatStoredDay(keptDate, timezone)
     if (!oldDay) continue
     const newDay = latestEventDay(events)
 
+    // A date can also be on an earlier race of the goal. The mobile app stores the first day of a race.
+    const movedDays = new Map<string, string>()
+    for (const dayOf of [eventFirstDay, eventLastDay]) {
+      for (const event of goal.events) {
+        const day = dayOf(event)
+        const moved = events.find(({ id }) => id === event.id)
+        // Its own other end can come to lie on this day; another race there keeps the date.
+        const hasOtherEvent = events.some(
+          (other) =>
+            other.id !== event.id && [eventFirstDay, eventLastDay].some((d) => d(other) === day)
+        )
+        // The days of a removed race give way to the deadline that the other races leave.
+        if (!hasOtherEvent) movedDays.set(day, moved ? dayOf(moved) : newDay)
+      }
+    }
+    if (oldDay !== newDay) movedDays.set(oldDay, newDay)
+    for (const [from, to] of movedDays) if (from === to) movedDays.delete(from)
+
     const data: Prisma.GoalUpdateInput = {}
     for (const field of ['targetDate', 'eventDate'] as const) {
       const stored = goal[field]
-      if (oldDay !== newDay && stored && formatStoredDay(stored, timezone) === oldDay) {
-        data[field] = new Date(newDay)
-      }
+      const day = stored && movedDays.get(formatStoredDay(stored, timezone))
+      if (day) data[field] = new Date(day)
     }
     if (Object.keys(data).length) await tx.goal.update({ where: { id: goal.id }, data })
 
-    // A plan can also end on an earlier race of the goal.
-    const daysWithEvents = new Set(events.map(eventLastDay))
-    const movedDays = new Map<string, string>()
-    for (const event of goal.events) {
-      const day = eventLastDay(event)
-      const moved = events.find(({ id }) => id === event.id)
-      if (moved && !daysWithEvents.has(day)) movedDays.set(day, eventLastDay(moved))
-    }
-    if (oldDay !== newDay) movedDays.set(oldDay, newDay)
     if (movedDays.size === 0) continue
 
     const plans = await tx.trainingPlan.findMany({

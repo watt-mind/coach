@@ -1,6 +1,8 @@
 export interface MainSet<T> {
   count: number
   work: T
+  /** False when the efforts ask for different targets, so no single one can be named. */
+  isSameWork: boolean
   rest: T | null
 }
 
@@ -10,7 +12,7 @@ export interface MainSet<T> {
  */
 export function findMainSet<T>(
   steps: T[],
-  read: (step: T) => { seconds: number; intensity: number }
+  read: (step: T) => { seconds: number; intensity: number; target?: string | null }
 ): MainSet<T> | null {
   const values = steps.map(read)
   const hardest = Math.max(0, ...values.map(({ intensity }) => intensity))
@@ -30,11 +32,15 @@ export function findMainSet<T>(
   })
   const rest = between[0]
   const isSameRest = between.every(
-    (index) => index != null && values[index]!.seconds === values[rest!]?.seconds
+    (index) =>
+      index != null &&
+      values[index]!.seconds === values[rest!]?.seconds &&
+      values[index]!.target === values[rest!]?.target
   )
   return {
     count: positions.length,
     work: steps[first]!,
+    isSameWork: positions.every((index) => values[index]!.target === values[first]!.target),
     rest: rest != null && isSameRest ? steps[rest]! : null
   }
 }

@@ -3,8 +3,9 @@
   import { ANALYTICS_SYSTEM_PRESETS, RANGE_LABEL_KEYS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
   import { announce } from '~/utils/announce'
+  import { createRepeatable } from '~/utils/repeatable-create'
   import { moveItem } from '~/utils/reorder'
-  import { useDebounceFn } from '@vueuse/core'
+  import { useDebounceFn, useEventListener } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import { toLibraryWidget, withSavedDefinition } from '~/utils/saved-charts'
 
@@ -30,7 +31,6 @@
 
   const router = useRouter()
   const route = useRoute()
-  const activeTab = ref(0)
   const isWidgetLibraryOpen = ref(false)
   const isFieldManagerOpen = ref(false)
   const widgetSearch = ref('')
@@ -52,7 +52,7 @@
     data: dashboards,
     refresh: refreshDashboards,
     pending: loadingDashboards
-  } = await useFetch('/api/analytics/dashboards')
+  } = await useFetch('/api/analytics/dashboards', { timeout: 60_000 })
   const { data: customWidgets, refresh: refreshWidgets } = await useFetch('/api/analytics/widgets')
   const { data: coachedAthletes } = await useFetch<any[]>('/api/coaching/athletes', {
     key: 'analytics-browse-roster'
@@ -184,53 +184,23 @@
 
   async function onTabReorder() {
     try {
-      // Find the currently active tab ID before reordering
-      const currentActiveId = activeDashboardId.value
-
       await $fetch<any, string & {}>('/api/analytics/dashboards/reorder', {
         method: 'POST',
         body: { ids: localTabs.value.map((t) => t.id) }
       })
 
       await refreshDashboards()
-
-      // Restore activeTab index based on the new order of the ID
-      if (currentActiveId) {
-        const newIndex = localTabs.value.findIndex((t) => t.id === currentActiveId)
-        if (newIndex !== -1) {
-          activeTab.value = newIndex
-        }
-      }
     } catch (e) {
+      localTabs.value = [...tabs.value]
       toast.add({ title: t.value('hub_toast_tab_order_failed'), color: 'error' })
     }
   }
 
-  // Keep activeTab in sync with activeDashboardId
-  watch(activeTab, (newIndex) => {
-    const tab = localTabs.value[newIndex]
-    if (tab && tab.id) {
-      activeDashboardId.value = tab.id
-    }
-  })
-
-  // Keep activeTab index in sync if activeDashboardId changes externally
-  watch(
-    activeDashboardId,
-    (newId) => {
-      if (newId) {
-        const index = tabs.value.findIndex((t) => t.id === newId)
-        if (index !== -1 && index !== activeTab.value) {
-          activeTab.value = index
-        }
-      }
-    },
-    { immediate: true }
-  )
-
+  const createDashboardOnce = createRepeatable()
   watch(
     dashboards,
     (nextDashboards) => {
+      createDashboardOnce.forgetShown(nextDashboards)
       if (!activeDashboardId.value && nextDashboards?.length) {
         activeDashboardId.value = nextDashboards[0]?.id || null
       }
@@ -238,16 +208,38 @@
     { immediate: true }
   )
 
+  /** Browsers refuse a request that outlives its page above 64 KB. */
+  const fitsKeepalive = (body: unknown) => new Blob([JSON.stringify(body)]).size < 60_000
+
   const saving = ref(false)
   const saveQueue = createDashboardSaveQueue({
-    save: (draft) =>
-      $fetch<any, string & {}>('/api/analytics/dashboards', { method: 'POST', body: draft }),
+    save: ({ base, ...draft }) => {
+      const body = { ...draft, updatedAt: draft.layout ? base?.updatedAt : undefined }
+      return $fetch<any, string & {}>('/api/analytics/dashboards', {
+        method: 'POST',
+        timeout: 60_000,
+        body,
+        // Lets the request finish when the page is closed
+        keepalive: fitsKeepalive(body)
+      })
+    },
     refresh: refreshDashboards,
+    getStored: (id) => (dashboards.value as any[] | undefined)?.find((entry) => entry.id === id),
+    onChangedElsewhere: (id, refused) => {
+      if (id === activeDashboard.value?.id) showLayout()
+      if (!refused) return
+      toast.add({
+        title: t.value('hub_toast_changed_elsewhere'),
+        description: t.value('hub_toast_changed_elsewhere_description'),
+        color: 'warning'
+      })
+    },
     onError: (error) => {
       console.error('Failed to save dashboard:', error)
       toast.add({
         title: t.value('hub_toast_save_failed'),
         description: serverError(error as any) || t.value('hub_toast_save_failed_description'),
+        actions: [{ label: tc.value('retry'), onClick: saveDashboard }],
         color: 'error'
       })
     }
@@ -306,27 +298,25 @@
     return entry && entry._meta?.type !== 'dashboard-scope'
   }
 
-  watch(
-    () => activeDashboard.value?.layout,
-    (savedLayout) => {
-      const layout = saveQueue.get(activeDashboard.value?.id)?.layout ?? savedLayout
-      beginHydration('layout')
-      analyticsLog('activeDashboard.layout changed', {
-        dashboardId: activeDashboard.value?.id,
-        items: Array.isArray(layout) ? layout.length : 0
-      })
-      if (activeDashboard.value?.id && Array.isArray(layout)) {
-        dashboardWidgets.value = layout.filter(isRenderableWidget).map((widget) => ({
-          ...widget,
-          instanceId: widget.instanceId || crypto.randomUUID()
-        }))
-      } else if (activeDashboard.value?.id) {
-        dashboardWidgets.value = []
-      }
-      endHydration()
-    },
-    { immediate: true, deep: true }
-  )
+  function showLayout() {
+    const dashboard = activeDashboard.value
+    const layout = saveQueue.get(dashboard?.id)?.layout ?? dashboard?.layout
+    beginHydration('layout')
+    analyticsLog('activeDashboard.layout changed', {
+      dashboardId: dashboard?.id,
+      items: Array.isArray(layout) ? layout.length : 0
+    })
+    if (dashboard?.id && Array.isArray(layout)) {
+      dashboardWidgets.value = layout.filter(isRenderableWidget).map((widget) => ({
+        ...widget,
+        instanceId: widget.instanceId || crypto.randomUUID()
+      }))
+    } else if (dashboard?.id) {
+      dashboardWidgets.value = []
+    }
+    endHydration()
+  }
+  watch(() => activeDashboard.value?.layout, showLayout, { immediate: true, deep: true })
 
   async function saveDashboard() {
     saving.value = true
@@ -347,33 +337,48 @@
       scope: () => normalizeScope(activeScope.value),
       dateRange: () => normalizeDateRange(activeDateRange.value)
     }
+    const draft = saveQueue.get(dashboard.id)
     saveQueue.add({
-      ...saveQueue.get(dashboard.id),
+      ...draft,
       id: dashboard.id,
-      [part]: parts[part]()
+      [part]: parts[part](),
+      ...(part === 'layout' && !draft?.layout
+        ? { base: { updatedAt: dashboard.updatedAt, layout: dashboard.layout } }
+        : {})
     })
     debouncedSave()
   }
 
   const creatingDashboard = ref(false)
   async function createDashboard() {
-    if (!newDashboardName.value || creatingDashboard.value) return
+    const name = newDashboardName.value.trim()
+    if (!name || creatingDashboard.value) return
     creatingDashboard.value = true
     try {
-      const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          name: newDashboardName.value,
-          layout: [],
-          scope: { target: 'self' },
-          dateRange: { type: 'rolling', value: '90d' }
-        }
-      })
-      await refreshDashboards()
-      activeDashboardId.value = (dashboard as any).id
+      const dashboard = await createDashboardOnce(name, (creationId) =>
+        $fetch<{ id: string }, string>('/api/analytics/dashboards', {
+          method: 'POST',
+          timeout: 60_000,
+          body: {
+            creationId,
+            name,
+            layout: [],
+            scope: { target: 'self' },
+            dateRange: { type: 'rolling', value: '90d' }
+          }
+        })
+      )
       isNewDashboardModalOpen.value = false
       newDashboardName.value = ''
       toast.add({ title: t.value('hub_toast_created'), color: 'success' })
+      const previous = activeDashboardId.value
+      void refreshDashboards().then(() => {
+        if (
+          previous === activeDashboardId.value &&
+          dashboards.value?.some((item) => item.id === dashboard.id)
+        )
+          activeDashboardId.value = dashboard.id
+      })
     } catch (e) {
       toast.add({ title: t.value('hub_toast_create_failed'), color: 'error' })
     } finally {
@@ -382,6 +387,24 @@
   }
 
   const debouncedSave = useDebounceFn(saveDashboard, 1000)
+
+  /** For an edit that is complete with one click: the watcher queues it, and it is sent at once. */
+  function saveSoon() {
+    void nextTick(() => debouncedSave.flush())
+  }
+
+  // Closing or reloading the page must not lose what still waits for the delay.
+  if (import.meta.client) {
+    useEventListener(window, 'pagehide', () => void saveDashboard())
+    useEventListener(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void saveDashboard()
+    })
+    useEventListener(window, 'beforeunload', (event) => {
+      void saveDashboard()
+      // An edit behind a running save, or one too large to outlive the page, needs a moment more
+      if (saveQueue.needsOpenPage(fitsKeepalive)) event.preventDefault()
+    })
+  }
 
   // Auto-save layout changes
   watch(
@@ -451,12 +474,12 @@
     }
     dashboardWidgets.value.push(newWidget)
     isWidgetLibraryOpen.value = false
-    toast.add({ title: t.value('hub_toast_widget_added'), color: 'success' })
+    saveSoon()
   }
 
   function removeWidget(instanceId: string) {
     dashboardWidgets.value = dashboardWidgets.value.filter((w) => w.instanceId !== instanceId)
-    toast.add({ title: t.value('hub_toast_widget_removed'), color: 'neutral' })
+    saveSoon()
   }
 
   function openRenameWidget(widget: any) {
@@ -478,7 +501,6 @@
     )
 
     isRenameWidgetModalOpen.value = false
-    toast.add({ title: t.value('hub_toast_widget_renamed'), color: 'success' })
   }
 
   function openRenameDashboard(dashboardId: string) {
@@ -489,7 +511,10 @@
     isRenameDashboardModalOpen.value = true
   }
 
+  const renamingDashboard = ref(false)
+
   async function saveDashboardRename() {
+    if (renamingDashboard.value) return
     if (!renameDashboardId.value || !renameDashboardName.value.trim()) return
 
     const dashboard = (dashboards.value || []).find(
@@ -497,6 +522,7 @@
     )
     if (!dashboard) return
 
+    renamingDashboard.value = true
     try {
       await saveQueue.rename(dashboard.id, renameDashboardName.value.trim())
       isRenameDashboardModalOpen.value = false
@@ -504,6 +530,8 @@
     } catch (error) {
       console.error(error)
       toast.add({ title: t.value('hub_toast_rename_failed'), color: 'error' })
+    } finally {
+      renamingDashboard.value = false
     }
   }
 
@@ -659,7 +687,6 @@
           }
         : widget
     )
-    toast.add({ title: t.value('hub_toast_own_scope'), color: 'success' })
   }
 
   function resetWidgetScope(instanceId: string) {
@@ -671,7 +698,6 @@
           }
         : widget
     )
-    toast.add({ title: t.value('hub_toast_tab_scope'), color: 'neutral' })
   }
 
   function moveMenuItems(
@@ -843,6 +869,7 @@
 
   onBeforeRouteLeave(() => {
     closeOverlaysForNavigation()
+    void saveDashboard()
   })
 
   onBeforeUnmount(() => {
@@ -981,18 +1008,22 @@
               class="flex items-center gap-1"
               @change="onTabReorder"
             >
-              <template #item="{ element, index }">
+              <template #item="{ element }">
                 <div class="group flex items-center gap-1">
                   <UButton
-                    :color="activeTab === index ? 'primary' : 'neutral'"
-                    :variant="activeTab === index ? 'soft' : 'ghost'"
-                    :aria-pressed="activeTab === index"
+                    :color="activeDashboardId === element.id ? 'primary' : 'neutral'"
+                    :variant="activeDashboardId === element.id ? 'soft' : 'ghost'"
+                    :aria-pressed="activeDashboardId === element.id"
                     size="sm"
                     class="shrink-0 transition-all duration-200"
-                    :class="activeTab === index ? 'px-4' : 'px-3 text-muted hover:text-default'"
+                    :class="
+                      activeDashboardId === element.id
+                        ? 'px-4'
+                        : 'px-3 text-muted hover:text-default'
+                    "
                     @click="
                       () => {
-                        activeTab = index
+                        activeDashboardId = element.id
                       }
                     "
                   >
@@ -1038,7 +1069,6 @@
               icon="i-ph-gear-six-bold"
               :label="t('hub_manage_metrics')"
               size="sm"
-              class="hidden sm:flex"
               @click="
                 () => {
                   isFieldManagerOpen = true
@@ -1073,7 +1103,7 @@
           </div>
         </div>
 
-        <div v-if="tabs[activeTab]?.slot === 'dashboard'">
+        <div v-if="activeDashboard">
           <!-- Dashboard Grid -->
           <div v-if="loadingDashboards" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-6">
             <USkeleton v-for="i in 2" :key="i" class="h-[400px] rounded-xl" />
@@ -1198,8 +1228,9 @@
   </UDashboardPanel>
 
   <!-- Create Dashboard Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isNewDashboardModalOpen"
+    :saving="creatingDashboard"
     :title="t('hub_new_dashboard')"
     :description="t('hub_new_dashboard_description')"
   >
@@ -1237,10 +1268,11 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isRenameDashboardModalOpen"
+    :saving="renamingDashboard"
     :title="t('hub_rename_tab')"
     :description="t('hub_rename_tab_description')"
   >
@@ -1268,6 +1300,7 @@
       />
       <UButton
         :label="t('save')"
+        :loading="renamingDashboard"
         color="primary"
         variant="solid"
         @click="
@@ -1277,7 +1310,7 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isRenameWidgetModalOpen"
