@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 
@@ -30,6 +31,14 @@ describe('POST /api/planned-workouts/:id/skip', () => {
     await expect(handler({ context: { params: { id: 'w1' } } })).rejects.toMatchObject({
       statusCode: 409
     })
+    expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
+  it('does not restore a skip after a second reschedule', async () => {
+    const handler: any = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default
+    await expect(
+      handler({ context: { params: { id: 'w1' } }, body: { sourceDate: '2026-07-21' } })
+    ).rejects.toMatchObject({ statusCode: 409 })
     expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
   })
   it('refreshes the day of the skipped workout', async () => {

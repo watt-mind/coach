@@ -63,13 +63,14 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    assertSessionAction(plannedWorkout)
+    const sourceDate = (await readBody(event))?.sourceDate
+    assertSessionAction(plannedWorkout, sourceDate, true)
     const updatedPlannedWorkout = await plannedWorkoutRepository.update(
       plannedWorkoutId,
       user.id,
       { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
       async (current, tx) => {
-        assertSessionAction(current)
+        assertSessionAction(current, sourceDate, true)
         const recorded = await tx.workout.count({ where: { plannedWorkoutId, isDuplicate: false } })
         if (recorded === 0) return
         throw createError({

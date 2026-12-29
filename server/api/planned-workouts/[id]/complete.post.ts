@@ -118,7 +118,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    assertSessionAction(plannedWorkout)
+    assertSessionAction(plannedWorkout, body.sourceDate)
     let updatedWorkout = null
     let updatedPlannedWorkout
     let reopenedPlanId: string | null = null
@@ -138,7 +138,7 @@ export default defineEventHandler(async (event) => {
           })
         }
         const workout = await findVisibleWorkout(tx, selected)
-        assertSessionAction(currentPlan)
+        assertSessionAction(currentPlan, body.sourceDate)
         assertSameDayAsPlan(workout, currentPlan, timezone)
         assertExpectedLink(workout.plannedWorkoutId, plannedWorkoutId, body)
         return {
@@ -176,7 +176,7 @@ export default defineEventHandler(async (event) => {
         userId,
         changes,
         (current) => {
-          assertSessionAction(current)
+          assertSessionAction(current, body.sourceDate)
           if (current.completed && current.completedWorkouts.length > 0) {
             throw new CompletedByActivity()
           }
