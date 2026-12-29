@@ -1060,6 +1060,7 @@
         "
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
+        @stop="stopSharing"
         @copy="copyToClipboard"
       />
     </template>
@@ -1766,7 +1767,7 @@
   const isShareModalOpen = ref(false)
   const shareExpiryValue = ref('2592000')
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'PLANNED_WORKOUT',
     computed(() => workout.value?.id)
   )

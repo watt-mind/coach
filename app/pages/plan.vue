@@ -154,6 +154,7 @@
               "
               @update:expiry-value="shareExpiryValue = $event"
               @generate="generateShareLink"
+              @stop="stopSharing"
               @copy="copyToClipboard"
             />
           </template>
@@ -237,7 +238,7 @@
   )
   const activePlan = computed(() => loaded.value?.plan)
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'TRAINING_PLAN',
     computed(() => activePlan.value?.id)
   )

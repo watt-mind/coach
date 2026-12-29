@@ -12,6 +12,19 @@ export function rejectWhileActingAsAthlete(session: CustomSession | null | undef
   }
 }
 
+/**
+ * A key, code or link opened for another account outlives the session it was made in, and no longer
+ * shows who made it. So neither a coach nor an admin can make one while they act as somebody else.
+ */
+export function rejectCredentialsForOthers(session: CustomSession | null | undefined) {
+  if (session?.user?.isCoaching || session?.user?.isImpersonating) {
+    throw createError({
+      statusCode: 403,
+      message: 'Exit the athlete view first. This works only for your own account.'
+    })
+  }
+}
+
 export type AnalyticsViewer = string | { id: string; ownDataOnly: true }
 
 /** While a coach acts as an athlete, the people this athlete coaches stay out of reach. */

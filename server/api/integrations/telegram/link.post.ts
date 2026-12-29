@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectCredentialsForOthers } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import crypto from 'crypto'
 
@@ -7,12 +8,7 @@ export default defineEventHandler(async (event) => {
   if (!session?.user) {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
-  if (session.user.isCoaching) {
-    throw createError({
-      statusCode: 403,
-      message: 'Telegram cannot be linked while acting as an athlete'
-    })
-  }
+  rejectCredentialsForOthers(session)
 
   const userId = (session.user as any).id
 

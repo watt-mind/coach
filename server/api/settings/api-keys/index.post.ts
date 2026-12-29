@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
+import { rejectCredentialsForOthers } from '../../../utils/acting-as-athlete'
 import { generateApiKey, hashApiKey } from '../../../utils/api-keys'
 import { prisma } from '../../../utils/db'
 import { logAction } from '../../../utils/audit'
@@ -54,12 +55,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
-  if (session.user.isCoaching) {
-    throw createError({
-      statusCode: 403,
-      message: 'API keys cannot be created while acting as an athlete'
-    })
-  }
+  rejectCredentialsForOthers(session)
 
   const body = await readBody(event)
   if (!body.name) {

@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../../../utils/acting-as-athlete'
 import { oauthRepository } from '../../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../../utils/coaching'
 import { logAction } from '../../../../utils/audit'
@@ -38,6 +39,7 @@ export default defineEventHandler(async (event) => {
       message: 'App secrets cannot be regenerated while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   const userId = await getEffectiveUserId(event)
   const id = getRouterParam(event, 'id')
 

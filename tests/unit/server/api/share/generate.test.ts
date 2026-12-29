@@ -58,7 +58,8 @@ const scopes = [
   ['REPORT', 'profile:read'],
   ['TRAINING_PLAN', 'plan:read']
 ] as const
-const allScopes = [...new Set(scopes.map(([, scope]) => scope))]
+const writeScope = (scope: string) => scope.replace(':read', ':write')
+const allScopes = [...new Set(scopes.flatMap(([, scope]) => [scope, writeScope(scope)]))]
 
 async function share(resourceType: unknown) {
   const { default: handler } = await import('../../../../../server/api/share/generate.post')
@@ -91,10 +92,37 @@ describe('POST /api/share/generate scopes', () => {
     shareToken.create.mockResolvedValue({ token: 'share-1' })
   })
 
-  it.each(scopes)('shares %s with only %s', async (resourceType, scope) => {
-    grantScopes([scope])
+  it.each(scopes)('shares %s with %s and its write scope', async (resourceType, scope) => {
+    grantScopes([scope, writeScope(scope)])
     await expect(share(resourceType)).resolves.toMatchObject({ token: 'share-1' })
   })
+
+  it.each(scopes)('refuses %s with only %s', async (resourceType, scope) => {
+    grantScopes([scope])
+    await expect(share(resourceType)).rejects.toMatchObject({ statusCode: 403 })
+    expect(shareToken.create).not.toHaveBeenCalled()
+  })
+
+  it.each(['isCoaching', 'isImpersonating'])(
+    'leaves the data of an athlete to the athlete: %s',
+    async (flag) => {
+      vi.stubGlobal('prisma', {
+        ...db.prisma,
+        trainingPlan: {
+          findFirst: async ({ where }: any) =>
+            where.userId === 'user-1' ? { id: 'resource-1' } : null
+        }
+      })
+      getServerSession.mockResolvedValue({
+        user: { id: 'user-1', originalUserId: 'coach', [flag]: true }
+      })
+      for (const [resourceType] of scopes) {
+        await expect(share(resourceType)).rejects.toMatchObject({ statusCode: 403 })
+      }
+      expect(shareToken.create).not.toHaveBeenCalled()
+      vi.stubGlobal('prisma', db.prisma)
+    }
+  )
 
   it.each(scopes)('refuses %s with every scope except %s', async (resourceType, scope) => {
     grantScopes(allScopes.filter((other) => other !== scope))

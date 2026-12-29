@@ -15,6 +15,7 @@
     amount: number | null
     currency: string | null
     interval: 'monthly' | 'annual' | null
+    status?: string | null
     oldStripeAccount?: boolean
   }
 
@@ -69,6 +70,11 @@
 
   /** A plan from the old Stripe account has nothing to manage or to look up in the portal. */
   const isOldStripePlan = computed(() => Boolean(currentSubscription.value?.oldStripeAccount))
+
+  /** Also true after a refund that ended the access: Stripe still renews the plan until it is canceled. */
+  const hasRunningStripePlan = computed(() =>
+    ['active', 'trialing', 'past_due'].includes(currentSubscription.value?.status ?? '')
+  )
 
   function formatSubscriptionAmount(subscription: CurrentSubscription | null): string {
     if (!subscription || subscription.amount == null) return ''
@@ -891,13 +897,13 @@
 
               <dl
                 v-if="
-                  currentSubscription?.amount != null ||
+                  (hasRunningStripePlan && currentSubscription?.amount != null) ||
                   userStore.user?.subscriptionPeriodEnd ||
                   userStore.user?.stripeCustomerId
                 "
                 class="grid grid-cols-1 gap-6 border-t border-default pt-4 sm:grid-cols-2"
               >
-                <div v-if="currentSubscription?.amount != null">
+                <div v-if="hasRunningStripePlan && currentSubscription?.amount != null">
                   <dt class="text-xs font-medium text-muted">
                     {{ t('billing_amount') }}
                   </dt>
@@ -935,7 +941,7 @@
                   <UButton
                     v-if="
                       userStore.user?.stripeCustomerId &&
-                      userStore.user?.subscriptionTier !== 'FREE' &&
+                      (userStore.user?.subscriptionTier !== 'FREE' || hasRunningStripePlan) &&
                       !isOldStripePlan &&
                       !activeStoreSubscription
                     "
