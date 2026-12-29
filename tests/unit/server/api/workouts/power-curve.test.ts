@@ -23,7 +23,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     findWattsByWorkoutIds: vi.fn(),
-    findPowerVersionsByWorkoutIds: vi.fn(
+    findSeriesVersionsByWorkoutIds: vi.fn(
       async (ids: string[]) => new Map(ids.map((id) => [id, '1']))
     )
   }

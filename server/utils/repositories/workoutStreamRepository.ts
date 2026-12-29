@@ -659,8 +659,59 @@ async function readV2Chunk(
   return rows.filter((row) => row != null)
 }
 
-function powerVersion(table: 'v1' | 'v2', updatedAt: Date) {
+function streamVersion(table: 'v1' | 'v2', updatedAt: Date) {
   return `${table}:${updatedAt.getTime()}`
+}
+
+type TimedSeries = { values: number[]; time: number[] | null; version?: string }
+
+/** One series and its time axis; workouts without the series are left out. */
+async function findTimedSeries(
+  operation: string,
+  workoutIds: string[],
+  series: 'watts' | 'distance',
+  options: { numericJson?: boolean }
+): Promise<Map<string, TimedSeries>> {
+  const result = new Map<string, TimedSeries>()
+  const collect = (table: 'v1' | 'v2', records: any[]) => {
+    for (const record of records) {
+      const values = record[series]
+      if (Array.isArray(values) && values.length > 0) {
+        result.set(record.workoutId, {
+          values,
+          time: Array.isArray(record.time) ? record.time : null,
+          version: record.updatedAt ? streamVersion(table, record.updatedAt) : undefined
+        })
+      }
+    }
+  }
+  if (workoutIds.length === 0) return result
+
+  const select: Record<string, true> = {
+    workoutId: true,
+    [series]: true,
+    time: true,
+    updatedAt: true
+  }
+  const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+    readV2Chunk(chunk, select, operation, options.numericJson)
+  )
+  collect('v2', v2Chunks.flat())
+
+  const missingIds = workoutIds.filter((id) => !result.has(id))
+  if (missingIds.length === 0) return result
+
+  const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+    prisma.workoutStream
+      .findMany({ where: { workoutId: { in: chunk } }, select: select as any })
+      .catch((error) => {
+        logStreamReadFailure(operation, 'WorkoutStream', chunk, error)
+        return []
+      })
+  )
+  collect('v1', v1Chunks.flat())
+
+  return result
 }
 
 /**
@@ -1099,20 +1150,24 @@ export const workoutStreamRepository = {
   },
 
   /**
-   * The workouts that have a power series, each with a mark that changes when its streams are
-   * written, so that values worked out from the series can be kept. Reads no series.
+   * The workouts that have a power or distance series, each with a mark that changes when its streams
+   * are written, so that values worked out from the series can be kept. Reads no series.
    */
-  async findPowerVersionsByWorkoutIds(workoutIds: string[]): Promise<Map<string, string>> {
+  async findSeriesVersionsByWorkoutIds(
+    workoutIds: string[],
+    series: 'watts' | 'distance'
+  ): Promise<Map<string, string>> {
+    const column = Prisma.raw(`"${series}"`)
     const result = new Map<string, string>()
     const collect = (table: 'v1' | 'v2', rows: Array<{ workoutId: string; updatedAt: Date }>) => {
-      for (const row of rows) result.set(row.workoutId, powerVersion(table, row.updatedAt))
+      for (const row of rows) result.set(row.workoutId, streamVersion(table, row.updatedAt))
     }
     if (workoutIds.length === 0) return result
 
     const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
       prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
           SELECT "workoutId", "updatedAt" FROM "WorkoutStreamV2"
-          WHERE "workoutId" IN (${Prisma.join(chunk)}) AND cardinality("watts") > 0
+          WHERE "workoutId" IN (${Prisma.join(chunk)}) AND cardinality(${column}) > 0
         `)
     )
     collect('v2', v2Chunks.flat())
@@ -1124,7 +1179,7 @@ export const workoutStreamRepository = {
       prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
           SELECT "workoutId", "updatedAt" FROM "WorkoutStream"
           WHERE "workoutId" IN (${Prisma.join(chunk)})
-            AND jsonb_typeof("watts") = 'array' AND "watts" <> '[]'::jsonb
+            AND jsonb_typeof(${column}) = 'array' AND ${column} <> '[]'::jsonb
         `)
     )
     collect('v1', v1Chunks.flat())
@@ -1143,58 +1198,28 @@ export const workoutStreamRepository = {
    * presence of a non-empty watts series, which is the only signal that matters.
    *
    * Workouts with no power data are simply absent from the returned map.
-   * `version` names the row the series came from, as findPowerVersionsByWorkoutIds does.
+   * `version` names the row the series came from, as findSeriesVersionsByWorkoutIds does.
    */
   async findWattsByWorkoutIds(
     workoutIds: string[],
     options: { numericJson?: boolean } = {}
   ): Promise<Map<string, { watts: number[]; time: number[] | null; version?: string }>> {
-    const result = new Map<string, { watts: number[]; time: number[] | null; version?: string }>()
-    type PowerRow = { workoutId: string; watts: unknown; time: unknown; updatedAt?: Date }
-    const collect = (table: 'v1' | 'v2', records: PowerRow[]) => {
-      for (const record of records) {
-        if (Array.isArray(record.watts) && record.watts.length > 0) {
-          result.set(record.workoutId, {
-            watts: record.watts as number[],
-            time: Array.isArray(record.time) ? (record.time as number[]) : null,
-            version: record.updatedAt ? powerVersion(table, record.updatedAt) : undefined
-          })
-        }
-      }
-    }
-    if (workoutIds.length === 0) return result
-
-    const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
-
-    const v2Chunks = await readInPairs(chunks, (chunk) =>
-      readV2Chunk(
-        chunk,
-        { workoutId: true, watts: true, time: true, updatedAt: true },
-        'findWattsByWorkoutIds',
-        options.numericJson
-      )
+    const found = await findTimedSeries('findWattsByWorkoutIds', workoutIds, 'watts', options)
+    return new Map(
+      [...found].map(([id, { values, time, version }]) => [id, { watts: values, time, version }])
     )
+  },
 
-    collect('v2', v2Chunks.flat() as PowerRow[])
-
-    const missingIds = workoutIds.filter((id) => !result.has(id))
-    if (missingIds.length === 0) return result
-
-    const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
-      prisma.workoutStream
-        .findMany({
-          where: { workoutId: { in: chunk } },
-          select: { workoutId: true, watts: true, time: true, updatedAt: true }
-        })
-        .catch((error) => {
-          logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
-          return []
-        })
+  /** The same read for the distance of runs, as pace curves need it. */
+  async findDistancesByWorkoutIds(
+    workoutIds: string[]
+  ): Promise<Map<string, { distance: number[]; time: number[] | null; version?: string }>> {
+    const found = await findTimedSeries('findDistancesByWorkoutIds', workoutIds, 'distance', {
+      numericJson: true
+    })
+    return new Map(
+      [...found].map(([id, { values, time, version }]) => [id, { distance: values, time, version }])
     )
-
-    collect('v1', v1Chunks.flat() as PowerRow[])
-
-    return result
   },
 
   /**
