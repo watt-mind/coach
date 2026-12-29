@@ -43,6 +43,7 @@ interface MovedEntry {
   value: string
   /** The values that were replaced, and whether the athlete had entered them. */
   before: Record<string, string | number | null>
+  sessionDurationSec?: number
   wasEdited: boolean
 }
 type MovedEntries = Partial<Record<EntryField, MovedEntry>>
@@ -208,8 +209,9 @@ function movedEntry(receiver: Row, field: EntryField, donor: Row): MovedEntry | 
   // What a merge had moved here is not this workout's own
   const own =
     replaced && holdsEntry(receiver, field, replaced)
-      ? { before: replaced.before, wasEdited: replaced.wasEdited }
+      ? replaced
       : {
+          ...(field === 'rpe' && { sessionDurationSec: receiver.durationSec }),
           before: {
             [field]: receiver[field] ?? null,
             ...(field === 'rpe' && { sessionRpe: receiver.sessionRpe ?? null }),
@@ -223,7 +225,7 @@ function movedEntry(receiver: Row, field: EntryField, donor: Row): MovedEntry | 
         }
   const path = [...(passedOn ? [...passedOn.via, passedOn.from] : []), donor.id]
   const via = [...new Set(path)].filter((id) => id !== receiver.id)
-  return { from, via, value: digest(entryValue(donor, field)), ...own }
+  return { ...own, from, via, value: digest(entryValue(donor, field)) }
 }
 
 /**
@@ -391,9 +393,9 @@ async function isFreePlan(
 ) {
   const plan = await tx.plannedWorkout.findFirst({
     where: { id: planId, userId },
-    select: { type: true, title: true }
+    select: { type: true, title: true, completionStatus: true }
   })
-  if (!plan) return false
+  if (!plan || plan.completionStatus === 'SKIPPED') return false
   const others = await tx.workout.findMany({
     where: {
       userId,
@@ -512,6 +514,14 @@ export async function returnMovedValues(
       if (!holdsEntry(row, field, entry)) continue
       if (!entry.wasEdited) fields = fields.filter((mark) => mark !== field)
       Object.assign(data, entry.before, { manuallyEditedFields: fields })
+      if (
+        field === 'rpe' &&
+        data.rpe &&
+        entry.sessionDurationSec != null &&
+        entry.sessionDurationSec !== row.durationSec
+      ) {
+        data.sessionRpe = getSessionRpe(data.rpe, row.durationSec ?? 0)
+      }
       if (field !== 'title' && field !== 'description') isAnalyzedReturned = true
     }
 

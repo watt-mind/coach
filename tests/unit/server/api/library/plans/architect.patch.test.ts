@@ -1533,6 +1533,15 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
     vi.mocked(buildTemplateStructureWriteData).mockReset()
   })
 
+  it.each([0, 3])(
+    'reopens a skipped session only if its day changes (weekday %i)',
+    async (dayIndex) => {
+      const data = await save({ dayIndex }, { completionStatus: 'SKIPPED' })
+
+      expect(data.completionStatus).toBe(dayIndex === 0 ? undefined : 'PENDING')
+    }
+  )
+
   it('leaves the steps, their pending update and the comparison alone when only the plan changed', async () => {
     const data = await save({})
 

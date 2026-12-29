@@ -170,10 +170,12 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
 
     logger.log('Analysis generated successfully, saving to database')
 
-    const recordsOf = (entity: string, defaultKey: string): any[] =>
+    const recordsOf = (entity: string): any[] =>
       (template.inputConfig as any).sources
         .filter((source: any) => source.entity === entity)
-        .flatMap((source: any) => context[source.key || defaultKey] ?? [])
+        .flatMap((source: any) => context[source.key || 'data'] ?? [])
+    const workouts = recordsOf('workout')
+    const nutrition = recordsOf('nutrition')
 
     // 6. Save results to database in a transaction
     await prisma.$transaction(async (tx) => {
@@ -184,8 +186,8 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
           status: 'COMPLETED',
           markdown: markdownAnalysis,
           analysisJson: withRecordFigures(structuredAnalysis, {
-            workouts: recordsOf('workout', 'workouts'),
-            nutrition: recordsOf('nutrition', 'data'),
+            workouts,
+            nutrition,
             timezone: context.timezone
           }) as any,
           modelVersion: modelPreference,
@@ -211,28 +213,17 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
       })
 
       // Link related entities (Workouts/Nutrition) to the report
-      const sources = (template.inputConfig as any).sources
-      for (const source of sources.filter((s: any) => s.entity === 'nutrition')) {
-        const days = context[source.key || 'data']
-        if (Array.isArray(days) && days.length) {
-          await tx.reportNutrition.createMany({
-            data: days.map(({ id }) => ({ reportId, nutritionId: id })),
-            skipDuplicates: true
-          })
-        }
+      if (nutrition.length) {
+        await tx.reportNutrition.createMany({
+          data: nutrition.map(({ id }) => ({ reportId, nutritionId: id })),
+          skipDuplicates: true
+        })
       }
-      const workoutSources = sources.filter((s: any) => s.entity === 'workout')
-      for (const source of workoutSources) {
-        const workouts = context[source.key || 'workouts']
-        if (workouts && Array.isArray(workouts)) {
-          await tx.reportWorkout.createMany({
-            data: workouts.map((w: any) => ({
-              reportId,
-              workoutId: w.id
-            })),
-            skipDuplicates: true
-          })
-        }
+      if (workouts.length) {
+        await tx.reportWorkout.createMany({
+          data: workouts.map(({ id }) => ({ reportId, workoutId: id })),
+          skipDuplicates: true
+        })
       }
     })
 

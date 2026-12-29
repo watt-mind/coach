@@ -77,6 +77,7 @@ function fillSendoff(children: any[], sendoff: number, options: WallRestOptions)
       return {
         ...step,
         durationSeconds: seconds,
+        ...(step.durationSec === undefined ? {} : { durationSec: seconds }),
         ...(step.duration === undefined ? {} : { duration: seconds })
       }
     })
@@ -145,6 +146,7 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
     const work = withoutRestFields(step)
     if (swimSeconds) {
       work.durationSeconds = swimSeconds
+      if (work.durationSec !== undefined) work.durationSec = swimSeconds
       if (work.duration !== undefined) work.duration = swimSeconds
     }
     const reps = plannedStepReps(step)
