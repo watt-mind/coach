@@ -429,6 +429,29 @@ export async function createGoalForUser(userId: string, data: zodV3.infer<typeof
   }
 }
 
+/** Refuses a goal that is gone or belongs to another athlete. */
+export async function requireOwnGoal(userId: string, id: string) {
+  const goal = await prisma.goal.findUnique({
+    where: { id },
+    include: { events: { where: { userId } } }
+  })
+
+  if (!goal) {
+    throw createError({
+      statusCode: 404,
+      message: 'Goal not found'
+    })
+  }
+
+  if (goal.userId !== userId) {
+    throw createError({
+      statusCode: 403,
+      message: 'Not authorized to edit this goal'
+    })
+  }
+  return goal
+}
+
 const goalChanged = () =>
   createError({
     statusCode: 409,
@@ -445,25 +468,7 @@ export async function updateGoalForUser(
   body: z.infer<typeof goalPatchSchema>,
   seenAt?: Date
 ) {
-  // Verify the goal belongs to this user
-  const existingGoal = await prisma.goal.findUnique({
-    where: { id },
-    include: { events: { where: { userId } } }
-  })
-
-  if (!existingGoal) {
-    throw createError({
-      statusCode: 404,
-      message: 'Goal not found'
-    })
-  }
-
-  if (existingGoal.userId !== userId) {
-    throw createError({
-      statusCode: 403,
-      message: 'Not authorized to edit this goal'
-    })
-  }
+  const existingGoal = await requireOwnGoal(userId, id)
 
   const timezone =
     body.targetDate || body.eventDate || existingGoal.targetDate

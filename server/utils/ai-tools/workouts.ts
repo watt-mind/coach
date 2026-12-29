@@ -35,7 +35,7 @@ import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags, normalizeTagList } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
-import { deduplicationService } from '../services/deduplicationService'
+import { deduplicationService, findStoredPrimary } from '../services/deduplicationService'
 import { getCanonicalActivityType } from '../../../app/utils/activity-types'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { isFutureWorkoutDay, workoutValueError } from '../workout-values'
@@ -57,7 +57,6 @@ import {
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { analyzePacingStrategy } from '../pacing'
-import { findStoredPrimary } from '../services/deduplicationService'
 import { resolveDecoupling } from '../workout-interval-analysis'
 import { withStreamAverages } from '../workout-intervals'
 import { hasReadings, sampleCoverageSeconds, type Interval } from '../interval-detection'
@@ -1465,10 +1464,32 @@ const workoutToolsForZone = (
         if (link.plannedWorkout) assertSameTitle(link.plannedWorkout.title, planned_workout_title)
       }
       try {
-        if (planned_workout_id) {
+        if (planned_workout_id !== null) {
+          // An empty ID is a session that was not found, not the wish to unlink
+          if (!planned_workout_id.trim()) {
+            return refuseWrite({
+              success: false,
+              error:
+                'planned_workout_id is empty. Nothing was changed. Look up the ID of the planned session, or pass null to unlink the workout.'
+            })
+          }
           await linkWorkoutForUser(userId, workout_id, planned_workout_id, {}, assertCurrent)
         } else {
-          await unlinkWorkoutForUser(userId, workout_id, undefined, assertCurrent)
+          const workout = await workoutRepository.getById(workout_id, userId)
+          if (!workout) return refuseWrite({ success: false, error: 'Workout not found' })
+          assertCurrent({ workout, plannedWorkout: null })
+          const planId = workout.plannedWorkoutId
+          if (!planId) {
+            return refuseWrite({
+              success: false,
+              error: 'This workout is not linked to a planned session. Nothing was changed.'
+            })
+          }
+          const plan = await plannedWorkoutRepository.getById(planId, userId, {
+            select: { title: true }
+          })
+          if (plan) assertSameTitle(plan.title, planned_workout_title)
+          await unlinkWorkoutForUser(userId, workout_id, planId, assertCurrent)
         }
         return {
           success: true,

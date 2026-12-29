@@ -127,10 +127,10 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           undefined,
           loadOptions
         )
-        const before = periodOpeningLoads(initial, days[0])
+        const before = periodOpeningLoads(initial, days)
         // The end of the day before, unless the first stored values are the start.
         opening = {
-          date: before === initial ? addUtcDays(firstDay, -1) : firstDay,
+          date: 'date' in before ? before.date : addUtcDays(firstDay, -1),
           ctl: before.ctl,
           atl: before.atl,
           tsb: before.ctl - before.atl

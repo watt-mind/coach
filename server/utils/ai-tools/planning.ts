@@ -2961,14 +2961,7 @@ export const planningTools = (
   delete_workout: tool({
     description: 'Delete a workout (planned or completed).',
     inputSchema: deletedSessionSchema(mcpContext),
-    // Like every change of a finished activity, its deletion always waits for the athlete. Without
-    // arguments, only the setting is asked for.
-    needsApproval: async (args?: { workout_id: string }) =>
-      aiSettings.aiRequireToolApproval ||
-      (Boolean(args) &&
-        !(await plannedWorkoutRepository.getById(args!.workout_id, userId, {
-          select: { id: true }
-        }))),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
       const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
       // Try deleting PlannedWorkout first when permitted

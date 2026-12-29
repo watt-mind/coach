@@ -105,6 +105,8 @@ describe('sport selector', () => {
   it('offers rowing once and finds it under its former name too', () => {
     expect(selectableSports(['Rowing', 'Run', 'Row'])).toEqual(['Rowing', 'Run'])
     expect(selectableSports(['Row'])).toEqual(['Rowing'])
+    // Else the runs of this athlete could only be chosen one spelling at a time
+    expect(selectableSports(['Treadmill', 'Running'])).toEqual(['Run', 'Treadmill', 'Running'])
     expect(sportTypeFilter('Rowing')).toEqual({
       type: { in: ['Rowing', 'Row', 'Indoorrowing'] }
     })

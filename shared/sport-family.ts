@@ -290,11 +290,11 @@ export function expandSportTypes(types: string[]): string[] {
 
 /** Recorded types for the sport selector, each after the plain sport that includes it. */
 export function selectableSports(types: string[]): string[] {
-  const groups = Object.entries(SPORT_TYPE_GROUPS)
+  const plainSports = Object.keys(SPORT_TYPE_GROUPS)
   return [
     ...new Set(
       types.flatMap((type) => {
-        const plain = groups.find(([, members]) => members.includes(type))?.[0]
+        const plain = plainSports.find((sport) => performanceSportTypes(sport).includes(type))
         return type === 'Row' ? ['Rowing'] : plain ? [plain, type] : [type]
       })
     )

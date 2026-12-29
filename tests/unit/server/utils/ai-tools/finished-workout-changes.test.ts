@@ -217,9 +217,11 @@ describe('an approved deletion of a finished workout', () => {
     expect(db.workout).not.toBeNull()
   })
 
-  it('waits for the athlete whatever the setting says, unlike that of a planned one', async () => {
-    await expect(tools.delete_workout.needsApproval(args)).resolves.toBe(true)
-    await expect(tools.delete_workout.needsApproval({ workout_id: 'plan-1' })).resolves.toBe(false)
+  it.each([true, false])('follows the approval setting like other deletions (%s)', async (on) => {
+    const own: any = planningTools('user-1', TIMEZONE, { aiRequireToolApproval: on } as any)
+    for (const name of ['delete_workout', 'delete_planned_workout']) {
+      await expect(own[name].needsApproval(args)).resolves.toBe(on)
+    }
   })
 })
 
@@ -315,6 +317,19 @@ describe('the link of a finished workout to a planned session', () => {
       expect.objectContaining({ id: 'w-1' }),
       'plan-1'
     )
+  })
+
+  it.each([
+    ['an empty ID instead of null', 'plan-1', { planned_workout_id: '' }],
+    ['a workout without a link', null, {}],
+    ['another session than the one it is linked to', 'plan-1', { planned_workout_title: 'Tempo' }]
+  ])('is not removed for %s', async (_name, plannedWorkoutId, args) => {
+    db.workout.plannedWorkoutId = plannedWorkoutId
+    const unlink = { ...link, planned_workout_id: null, ...args }
+    const result = await run('update_workout_plan_link', unlink)
+    expect(result).toMatchObject({ success: false })
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(h.unlinked).not.toHaveBeenCalled()
   })
 
   it.each([

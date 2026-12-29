@@ -671,6 +671,7 @@ export async function generateTrainingContext(
     const opening = await getPeriodOpeningLoads(
       userId,
       getUserLocalDate(timezone, startDate),
+      getUserLocalDate(timezone),
       { timezone, exactProviderLoads },
       prismaClient
     )

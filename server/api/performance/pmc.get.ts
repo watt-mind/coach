@@ -188,7 +188,7 @@ export default defineEventHandler(async (event) => {
   // Before the summary changes a day of `metrics` below.
   const before = periodOpeningLoads(
     allDays.findLast((m) => m.date < startDate) ?? initialValues,
-    metrics[0]
+    metrics
   )
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.

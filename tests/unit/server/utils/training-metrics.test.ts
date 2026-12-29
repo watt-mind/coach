@@ -506,6 +506,29 @@ describe('Training Metrics Utils', () => {
       expect(context.loadTrend.trend).toBe('decreasing')
     })
 
+    it('sees no gain when the first import lies within the period', async () => {
+      vi.useFakeTimers({ now: new Date('2023-01-14T20:00:00Z') })
+      const imported = ['2023-01-10', '2023-01-14'].map((day) => ({
+        date: new Date(`${day}T00:00:00Z`),
+        ctl: 60,
+        atl: 60
+      }))
+      vi.mocked(prisma.wellness.findFirst).mockImplementation(storedOn(imported[1]!))
+      vi.mocked(prisma.wellness.findMany).mockImplementation((async ({ where }: any) =>
+        where.AND
+          ? []
+          : imported.filter(({ date }) => date >= where.date.gte && date <= where.date.lte)) as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+
+      const context = await generateTrainingContext(
+        'user1',
+        new Date('2023-01-01T00:00:00Z'),
+        new Date('2023-01-14T23:59:59Z')
+      )
+
+      expect(context.loadTrend).toMatchObject({ currentCTL: 60, trend: 'stable' })
+    })
+
     it('should derive current load from previous source plus completed workouts in readiness mode', async () => {
       const today = new Date()
       today.setUTCHours(0, 0, 0, 0)

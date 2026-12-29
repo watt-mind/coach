@@ -1,6 +1,6 @@
 import { getRouterParam } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
-import { goalPatchSchema, updateGoalForUser } from '../../utils/goal-service'
+import { goalPatchSchema, requireOwnGoal, updateGoalForUser } from '../../utils/goal-service'
 
 defineRouteMeta({
   openAPI: {
@@ -88,6 +88,8 @@ export default defineEventHandler(async (event) => {
   const rawBody = await readBody(event)
   const parsed = goalPatchSchema.safeParse(rawBody)
   if (!parsed.success) {
+    // A goal that is gone or not theirs is refused as such, whatever was sent.
+    await requireOwnGoal(user.id, id)
     throw createError({
       statusCode: 400,
       message: 'Invalid goal update payload'

@@ -46,7 +46,11 @@ const raceDetails = {
     .describe('Kind of race. Leave it out for a camp, a holiday or another event.'),
   distance_km: z.number().positive().optional(),
   elevation_m: z.number().int().min(0).optional().describe('Climbing in meters'),
-  expected_hours: z.number().positive().optional().describe('Expected finish time in hours'),
+  expected_hours: z
+    .number()
+    .positive()
+    .optional()
+    .describe('Expected finish time in decimal hours: 2:45 h is 2.75'),
   terrain: z.string().optional()
 }
 const priority = z.enum(['A', 'B', 'C']).describe('A is the main race of the season')
@@ -113,6 +117,12 @@ const invalidDay = (args: Record<string, unknown>, ...fields: string[]) => {
   const field = fields.find((name) => args[name] && !parseCalendarDate(String(args[name])))
   return field && refuseWrite(buildInvalidCalendarDateResult(field, String(args[field]), args))
 }
+
+/** Models fill fields that they do not mean to change with an empty text, which must clear nothing. */
+const withoutBlanks = <T extends object>(change: T) =>
+  Object.fromEntries(
+    Object.entries(change).filter(([, value]) => typeof value !== 'string' || value.trim())
+  ) as T
 
 const INVALID_START_TIME = 'Enter the start time as HH:MM, for example 07:30. Nothing was saved.'
 
@@ -209,7 +219,10 @@ export const goalTools = (userId: string, timezone: string) => {
             .describe(
               'What target_value counts. Needed for PERFORMANCE, and for CONSISTENCY, which counts Hours, Workouts or TSS of a week.'
             ),
-          target_value: z.number().optional().describe('Weights always in kg'),
+          target_value: z
+            .number()
+            .optional()
+            .describe('Weights always in kg, paces in decimal minutes: 4:30 min/km is 4.5'),
           current_value: z
             .number()
             .optional()
@@ -282,7 +295,9 @@ export const goalTools = (userId: string, timezone: string) => {
           target_value: z
             .number()
             .optional()
-            .describe('New target, in the metric of the goal. Weights in kg.'),
+            .describe(
+              'New target, in the metric of the goal. Weights in kg, paces in decimal minutes: 4:30 min/km is 4.5'
+            ),
           target_date: day()
             .nullable()
             .optional()
@@ -292,7 +307,8 @@ export const goalTools = (userId: string, timezone: string) => {
         })
         .strict(),
       needsApproval: async () => true,
-      execute: async ({ goal_id, goal_title, ...change }, options) => {
+      execute: async ({ goal_id, goal_title, ...given }, options) => {
+        const change = withoutBlanks(given)
         const invalid = invalidDay(change, 'target_date')
         if (invalid) return invalid
         if (Object.values(change).every((value) => value === undefined)) {
@@ -416,7 +432,8 @@ export const goalTools = (userId: string, timezone: string) => {
         })
         .strict(),
       needsApproval: async () => true,
-      execute: async ({ event_id, event_title, ...change }, options) => {
+      execute: async ({ event_id, event_title, ...given }, options) => {
+        const change = withoutBlanks(given)
         const invalid = invalidDay(change, 'date', 'end_date')
         if (invalid) return invalid
         if (Object.values(change).every((value) => value === undefined)) {

@@ -122,6 +122,12 @@ describe('moving a race', () => {
     )
   })
 
+  it('clears nothing for the empty texts of a model', async () => {
+    const blank = { start_time: '', end_date: '', location: '', description: ' ', terrain: '' }
+    await run('update_event', { ...move, ...blank })
+    expect(h.updateEvent.mock.lastCall![2]).toEqual({ date: new Date('2026-10-04') })
+  })
+
   it.each([
     ['moved', { date: new Date('2026-09-28') }],
     ['renamed', { title: 'Marathon Berlin 2026' }]
@@ -225,6 +231,15 @@ describe('goals', () => {
     })
     expect(change.targetDate).toBeUndefined()
     expect(seenAt).toBe(updatedAt)
+  })
+
+  it('keeps deadline and description for the empty texts of a model', async () => {
+    const goal = { goal_id: 'goal-1', goal_title: 'Stronger' }
+    await run('update_goal', { ...goal, target_value: 300, target_date: '', description: '' })
+    const change = h.updateGoal.mock.lastCall![2]
+    expect(change).toMatchObject({ targetValue: 300 })
+    expect(change.targetDate).toBeUndefined()
+    expect(change.description).toBeUndefined()
   })
 
   it('leaves the deadline of a race goal to its race', async () => {
