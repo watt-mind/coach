@@ -94,7 +94,7 @@ Users can manage their experience in **Settings > Profile > Communication**:
 | `dailyCoach`       | Daily Training Recommendation | `DailyRecommendation`                                                              | ENGAGEMENT (Opt-in)       |
 | `workoutAnalysis`  | Workout Analysis              | `WorkoutAnalysisReady`, `WorkoutReceived`                                          | ENGAGEMENT (Opt-in)       |
 | `thresholdUpdates` | Threshold Updates             | `ThresholdUpdateDetected`                                                          | ENGAGEMENT (Opt-in)       |
-| `retentionNudges`  | Retention & Trial Nudges      | `TrialEndingSoon`                                                                  | ENGAGEMENT (Opt-in)       |
+| `retentionNudges`  | Trial reminder                | `TrialEndingSoon`                                                                  | ENGAGEMENT (Opt-in)       |
 | `onboarding`       | Onboarding Sequence           | `Welcome`, `OnboardingDripDay2`, `OnboardingDripDay7`                              | ENGAGEMENT (Opt-in)       |
 | `billing`          | Subscription & Billing        | `PaymentFailed`, `PaymentSucceeded`, `SubscriptionCanceled`, `SubscriptionStarted` | TRANSACTIONAL (Required)  |
 | `planUpdates`      | Plan Updates                  | _(Sender in development)_                                                          | ENGAGEMENT (Opt-in)       |

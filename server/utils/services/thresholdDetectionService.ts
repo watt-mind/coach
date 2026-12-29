@@ -18,10 +18,13 @@ import {
   type ShownThresholds,
   THRESHOLD_METRICS,
   type ThresholdMetric,
+  thresholdNoticeEvent,
   withdrawDetectedThresholds
 } from '../detected-thresholds'
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
-import { createUserNotification } from '../notifications'
+import { THRESHOLD_LABELS, thresholdName } from '../email-body-i18n'
+import { thresholdNotice, thresholdsNotice } from '../notice-texts'
+import { createUserNotification, notificationEventId } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
 import { isRecentForNotices } from '../workout-notice-age'
 import { logger } from '@trigger.dev/sdk/v3'
@@ -360,12 +363,6 @@ export function corroborateThresholdEffortWithWorkRate(args: {
   return rejection ?? { corroborated: false, reason: 'no_corroborating_axis' }
 }
 
-function describeMaxHr(newValue: number, oldValue: number) {
-  return hasPreviousValue(oldValue)
-    ? `We detected a new max heart rate of ${newValue} bpm (previous: ${oldValue} bpm).`
-    : `We detected your max heart rate: ${newValue} bpm.`
-}
-
 /**
  * What the workouts behind higher waiting maximum heart rates show now, by workout. Read before the
  * transaction, because recordings are large and the athlete's other changes wait for its lock.
@@ -449,61 +446,30 @@ async function isSourceRetagged(
   return isRetagged(client, userId, metric, recorded, source?.type)
 }
 
-/** The title and text of a threshold recommendation. */
+/** The title and text of a threshold recommendation, and the threshold with its new value. */
 function thresholdCopy(
-  metric: 'LTHR' | 'FTP' | 'MAX_HR' | 'THRESHOLD_PACE',
+  metric: ThresholdMetric,
   oldValue: number,
   newValue: number,
   sportName: string | null,
-  distanceUnits?: string | null
+  distanceUnits?: string | null,
+  language?: string | null
 ) {
-  let title = `New ${metric} Threshold Detected`
-  let description = ''
-
-  // See `hasPreviousValue`: the copy branches on whether there is a real
-  // previous value to compare against, never on the raw number.
-  const hasPrevious = hasPreviousValue(oldValue)
-
-  if (metric === 'LTHR') {
-    title = sportName ? `New ${sportName} LTHR Detected` : 'New LTHR Detected'
-    if (hasPrevious) {
-      description = sportName
-        ? `Your ${sportName} LTHR has increased from ${oldValue} to ${newValue} bpm.`
-        : `Your LTHR has increased from ${oldValue} to ${newValue} bpm.`
-    } else {
-      description = sportName
-        ? `We detected your ${sportName} LTHR: ${newValue} bpm.`
-        : `We detected your LTHR: ${newValue} bpm.`
-    }
-  } else if (metric === 'FTP') {
-    title = sportName ? `New ${sportName} FTP Detected` : 'New FTP Detected'
-    if (hasPrevious) {
-      description = sportName
-        ? `Your ${sportName} FTP has increased from ${oldValue}W to ${newValue}W.`
-        : `Your FTP has increased from ${oldValue}W to ${newValue}W.`
-    } else {
-      description = sportName
-        ? `We detected your ${sportName} FTP: ${newValue}W.`
-        : `We detected your FTP: ${newValue}W.`
-    }
-  } else if (metric === 'MAX_HR') {
-    title = sportName ? `New Max Heart Rate Detected (${sportName})` : 'New Max Heart Rate Detected'
-    description = describeMaxHr(newValue, oldValue)
-  } else if (metric === 'THRESHOLD_PACE') {
-    title = sportName ? `New Threshold Pace Detected (${sportName})` : 'New Threshold Pace Detected'
-    const formattedPace = formatPromptPace(newValue, distanceUnits)
-    if (hasPrevious) {
-      description = sportName
-        ? `Your ${sportName} threshold pace has improved to ${formattedPace}.`
-        : `Your threshold pace has improved to ${formattedPace}.`
-    } else {
-      description = sportName
-        ? `We detected your ${sportName} threshold pace: ${formattedPace}.`
-        : `We detected your threshold pace: ${formattedPace}.`
-    }
-  }
-
-  return { title, description }
+  const show = (value: number) =>
+    metric === 'THRESHOLD_PACE'
+      ? formatPromptPace(value, distanceUnits)
+      : `${value} ${metric === 'FTP' ? 'W' : 'bpm'}`
+  const name = thresholdName(
+    { metricLabel: THRESHOLD_LABELS[metric], sportProfileName: sportName },
+    language ?? 'en'
+  )
+  // Never decided on the raw number: a missing threshold is stored as 0
+  const { title, message } = thresholdNotice(language, {
+    name,
+    old: hasPreviousValue(oldValue) ? show(oldValue) : null,
+    new: show(newValue)
+  })
+  return { title, description: message, summary: `${name}: ${show(newValue)}` }
 }
 
 /**
@@ -663,6 +629,50 @@ const findWorkoutToCheck = (userId: string, workoutId: string) =>
     }
   })
 
+/** A recommendation that was just made, as the athlete reads it. */
+type ThresholdOffer = {
+  recommendationId: string
+  title: string
+  description: string
+  summary: string
+}
+
+/** One notification per workout, however many thresholds it suggests. Never throws. */
+async function announceThresholds(
+  { id, userId }: { id: string; userId: string },
+  offers: ThresholdOffer[]
+) {
+  try {
+    const [first] = offers
+    const event = thresholdNoticeEvent(id)
+    // Of an earlier analysis of the same workout, with other values
+    await globalPrisma.userNotification.deleteMany({
+      where: { userId, id: notificationEventId(userId, event) }
+    })
+    const user = await globalPrisma.user.findUnique({
+      where: { id: userId },
+      select: { uiLanguage: true }
+    })
+    await createUserNotification(
+      userId,
+      {
+        ...(offers.length === 1
+          ? { title: first!.title, message: first!.description }
+          : thresholdsNotice(
+              user?.uiLanguage,
+              offers.map(({ summary }) => summary)
+            )),
+        icon: 'i-ph-gauge-bold',
+        link:
+          offers.length === 1 ? `/recommendations/${first!.recommendationId}` : '/recommendations'
+      },
+      event
+    )
+  } catch (error) {
+    logger.warn('Failed to announce new thresholds', { workoutId: id, error })
+  }
+}
+
 export const thresholdDetectionService = {
   /**
    * Detect potential new thresholds (LTHR, FTP) from workout data
@@ -731,6 +741,8 @@ export const thresholdDetectionService = {
     const castWorkout = workout as any
     // The recommendation still waits in the app for what an import of older days brings
     const announces = !dryRun && !noNotify && isRecentForNotices(workout)
+
+    const offers: ThresholdOffer[] = []
 
     const results = {
       lthr: null as FirstEffort | null,
@@ -848,7 +860,7 @@ export const thresholdDetectionService = {
         if (!dryRun && !noNotify && !skip?.has('MAX_HR')) {
           const owner = thresholdProfile(sportSettings, 'maxHr')
           const sportName = owner?.name?.trim() || null
-          const isRecommended = await this.createThresholdRecommendation(
+          const offer = await this.createThresholdRecommendation(
             workout.userId,
             workout.id,
             'MAX_HR',
@@ -863,23 +875,7 @@ export const thresholdDetectionService = {
             owner?.id,
             workout.type
           )
-          if (announces && isRecommended) {
-            const workoutLabel = workout.title || workout.type || 'workout'
-            await createUserNotification(workout.userId, {
-              title: sportName
-                ? `New Max Heart Rate Detected (${sportName})`
-                : 'New Max Heart Rate Detected',
-              message: hasPreviousValue(currentMaxHr)
-                ? sportName
-                  ? `We detected a new peak heart rate of ${nominatedMaxHr} bpm for your ${sportName} profile during "${workoutLabel}".`
-                  : `We detected a new peak heart rate of ${nominatedMaxHr} bpm during "${workoutLabel}".`
-                : sportName
-                  ? `We detected your ${sportName} profile max heart rate: ${nominatedMaxHr} bpm, based on "${workoutLabel}".`
-                  : `We detected your max heart rate: ${nominatedMaxHr} bpm, based on "${workoutLabel}".`,
-              icon: 'i-ph-heart-bold',
-              link: `/activities/${workout.id}`
-            })
-          }
+          if (offer) offers.push(offer)
         }
       }
 
@@ -964,7 +960,7 @@ export const thresholdDetectionService = {
           if (!dryRun && !skip?.has('LTHR')) {
             const owner = thresholdProfile(sportSettings, 'lthr')
             const sportName = owner?.name?.trim() || null
-            const isRecommended = await this.createThresholdRecommendation(
+            const offer = await this.createThresholdRecommendation(
               workout.userId,
               workout.id,
               'LTHR',
@@ -980,22 +976,7 @@ export const thresholdDetectionService = {
               workout.type
             )
 
-            if (announces && isRecommended) {
-              await createUserNotification(workout.userId, {
-                title: sportName
-                  ? `New Heart Rate Threshold Detected (${sportName})`
-                  : 'New Heart Rate Threshold Detected',
-                message: hasPreviousValue(currentLthr)
-                  ? sportName
-                    ? `Congratulations! Your ${sportName} profile threshold heart rate increased to ${estimatedLthr} bpm (previous: ${currentLthr} bpm) based on "${workout.title}".`
-                    : `Congratulations! Your threshold heart rate increased to ${estimatedLthr} bpm (previous: ${currentLthr} bpm) based on "${workout.title}".`
-                  : sportName
-                    ? `We detected your ${sportName} profile threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`
-                    : `We detected your threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`,
-                icon: 'i-ph-heartbeat-bold',
-                link: `/activities/${workout.id}`
-              })
-            }
+            if (offer) offers.push(offer)
           }
         } else {
           results.lthr = { old: currentLthr || 0, new: estimatedLthr, detected: false, isBelowBand }
@@ -1065,7 +1046,7 @@ export const thresholdDetectionService = {
           if (!dryRun && !skip?.has('FTP')) {
             const owner = ftpProfile
             const sportName = owner?.name?.trim() || null
-            const isRecommended = await this.createThresholdRecommendation(
+            const offer = await this.createThresholdRecommendation(
               workout.userId,
               workout.id,
               'FTP',
@@ -1081,20 +1062,7 @@ export const thresholdDetectionService = {
               workout.type
             )
 
-            if (announces && isRecommended) {
-              await createUserNotification(workout.userId, {
-                title: sportName ? `New ${sportName} FTP Detected` : 'New FTP Detected',
-                message: hasPreviousValue(currentFtp)
-                  ? sportName
-                    ? `Great job! Your ${sportName} profile FTP increased to ${estimatedFtp}W (previous: ${currentFtp}W) based on "${workout.title || 'your workout'}".`
-                    : `Great job! Your FTP increased to ${estimatedFtp}W (previous: ${currentFtp}W) based on "${workout.title || 'your workout'}".`
-                  : sportName
-                    ? `We detected your ${sportName} profile FTP: ${estimatedFtp}W, based on "${workout.title || 'your workout'}".`
-                    : `We detected your FTP: ${estimatedFtp}W, based on "${workout.title || 'your workout'}".`,
-                icon: 'i-ph-fire-bold',
-                link: `/activities/${workout.id}`
-              })
-            }
+            if (offer) offers.push(offer)
           }
         } else {
           results.ftp = { old: currentFtp || 0, new: estimatedFtp, detected: false, isBelowBand }
@@ -1224,7 +1192,7 @@ export const thresholdDetectionService = {
           if (!dryRun && !skip?.has('THRESHOLD_PACE')) {
             const owner = thresholdProfile(sportSettings, 'thresholdPace')
             const sportName = owner?.name?.trim() || null
-            await this.createThresholdRecommendation(
+            const offer = await this.createThresholdRecommendation(
               workout.userId,
               workout.id,
               'THRESHOLD_PACE',
@@ -1239,6 +1207,7 @@ export const thresholdDetectionService = {
               owner?.id,
               workout.type
             )
+            if (offer) offers.push(offer)
           }
         } else {
           results.thresholdPace = {
@@ -1250,6 +1219,8 @@ export const thresholdDetectionService = {
         }
       }
     }
+
+    if (announces && offers.length > 0) await announceThresholds(workout, offers)
 
     return results
   },
@@ -1519,7 +1490,7 @@ export const thresholdDetectionService = {
   },
 
   /**
-   * Create a recommendation record for a threshold update. Returns false when the same or a stronger
+   * Create a recommendation record for a threshold update and return it. Returns null when the same or a stronger
    * value is already waiting for the athlete, which then stays, and when the workout was merged behind
    * another one, deleted or given another sport since it was read. `detectedType` is the sport that
    * the detection went by: it decided which threshold and rules applied.
@@ -1538,7 +1509,7 @@ export const thresholdDetectionService = {
     distanceUnits?: string | null,
     sportProfileId: string | null = null,
     detectedType?: string | null
-  ) {
+  ): Promise<ThresholdOffer | null> {
     const prisma = prismaOverride || globalPrisma
     let comparedValue = oldValue
     const unit = metric === 'FTP' ? 'W' : metric === 'THRESHOLD_PACE' ? 's/km' : ' bpm'
@@ -1549,37 +1520,32 @@ export const thresholdDetectionService = {
         : new Map<string, number>()
 
     const target = { workoutId, sportName, sportProfileId }
-    /** Of the recommendation that applies the value, for the button of the email. */
-    let recommendationId: string | undefined
-    const isRecommended: boolean = await prisma.$transaction(
+    const offer: ThresholdOffer | null = await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
         const source = await lockDetectedWorkout(tx, userId, workoutId)
-        if (!source) return false
-        if (detectedType !== undefined && source.type && source.type !== detectedType) return false
-        if (await isRetagged(tx, userId, metric, target, source.type)) return false
+        if (!source) return null
+        if (detectedType !== undefined && source.type && source.type !== detectedType) return null
+        if (await isRetagged(tx, userId, metric, target, source.type)) return null
 
         // The athlete's value can have changed since the detection read it, so compare again.
+        const athlete = await tx.user.findUnique({
+          where: { id: userId },
+          select: { ftp: true, lthr: true, maxHr: true, uiLanguage: true }
+        })
         const current = readStoredThreshold(
           metric,
           await findThresholdTarget(userId, metric, target, tx),
-          await tx.user.findUnique({
-            where: { id: userId },
-            select: { ftp: true, lthr: true, maxHr: true }
-          })
+          athlete
         )
         if (current !== null) {
           const isImprovement =
             metric === 'THRESHOLD_PACE' ? newValue < current - 2 : newValue > current
-          if (!isImprovement) return false
+          if (!isImprovement) return null
           comparedValue = current
         }
-        const { title, description } = thresholdCopy(
-          metric,
-          comparedValue,
-          newValue,
-          sportName,
-          distanceUnits
-        )
+        const describe = (value: number) =>
+          thresholdCopy(metric, comparedValue, value, sportName, distanceUnits, athlete?.uiLanguage)
+        const { title, description, summary } = describe(newValue)
         const history = {
           oldValue: comparedValue,
           newValue,
@@ -1660,13 +1626,13 @@ export const thresholdDetectionService = {
               await tx.recommendation.updateMany({
                 where: { id: pending.id },
                 data: {
-                  description: describeMaxHr(recorded.newValue, comparedValue),
+                  description: describe(recorded.newValue).description,
                   generatedAt: new Date(),
                   history: { ...recorded, oldValue: comparedValue }
                 }
               })
             }
-            return false
+            return null
           }
         }
 
@@ -1681,19 +1647,13 @@ export const thresholdDetectionService = {
               await tx.recommendation.updateMany({
                 where: { id: pending.id },
                 data: {
-                  description: thresholdCopy(
-                    metric,
-                    comparedValue,
-                    recorded.newValue,
-                    sportName,
-                    distanceUnits
-                  ).description,
+                  description: describe(recorded.newValue).description,
                   generatedAt: new Date(),
                   history: { ...recorded, oldValue: comparedValue }
                 }
               })
             }
-            return false
+            return null
           }
         }
 
@@ -1711,53 +1671,49 @@ export const thresholdDetectionService = {
           },
           select: { id: true }
         })
-        if (dismissed) return false
+        if (dismissed) return null
 
         const existing = sameTarget[0]
-        recommendationId = existing?.id
         if (existing) {
           // A rewrite would make the version that the athlete may have open outdated.
           const recorded = existing.history as Record<string, unknown> | null
-          const isSame =
-            existing.title === title &&
-            existing.description === description &&
-            Object.entries(JSON.parse(JSON.stringify(history))).every(
-              ([key, value]) => recorded?.[key] === value
-            )
-          if (isSame) return false
+          // The texts follow from it; written in another language, they are still the same news.
+          const isSame = Object.entries(JSON.parse(JSON.stringify(history))).every(
+            ([key, value]) => recorded?.[key] === value
+          )
+          if (isSame) return null
           await tx.recommendation.updateMany({
             where: { id: existing.id },
             data: { title, description, generatedAt: new Date(), history }
           })
-        } else {
-          const created = await tx.recommendation.create({
-            data: {
-              userId,
-              sourceType: 'workout',
-              metric,
-              period: 0, // Current/Immediate
-              title,
-              description,
-              priority: 'HIGH',
-              category: 'Metrics',
-              status: 'ACTIVE',
-              history
-            }
-          })
-          recommendationId = created.id
+          return { recommendationId: existing.id, title, description, summary }
         }
-        return true
+        const created = await tx.recommendation.create({
+          data: {
+            userId,
+            sourceType: 'workout',
+            metric,
+            period: 0, // Current/Immediate
+            title,
+            description,
+            priority: 'HIGH',
+            category: 'Metrics',
+            status: 'ACTIVE',
+            history
+          }
+        })
+        return { recommendationId: created.id, title, description, summary }
       },
       USER_LOCK_TRANSACTION
     )
 
     // Queue email notification
-    if (!noNotify && isRecommended) {
+    if (!noNotify && offer) {
       try {
         await queueThresholdUpdateEmail({
           userId,
           workoutId,
-          recommendationId,
+          recommendationId: offer.recommendationId,
           metric,
           oldValue: comparedValue,
           newValue,
@@ -1771,6 +1727,6 @@ export const thresholdDetectionService = {
       }
     }
 
-    return isRecommended
+    return offer
   }
 }

@@ -250,6 +250,8 @@
   "navigation_settings_title": "設定",
   "navigation_tab_coach": "コーチ",
   "navigation_tab_activities": "活動",
+  "timezone_set_title": "タイムゾーンを設定しました",
+  "timezone_set_desc": "ブラウザから{timezone}を設定しました。プロフィール設定で変更できます。",
   "navigation_todays_wellness": "今日のウェルネス",
   "navigation_training_plan": "トレーニングプラン",
   "navigation_workouts": "ワークアウト",

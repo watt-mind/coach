@@ -89,9 +89,9 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
   })
 
   it.each([
-    ['minutes', 90, 'PRO', 'about 2 minutes', true],
-    ['hours', 3 * 3600 + 60, 'SUPPORTER', 'about 4 hours', true],
-    ['one hour', 3600, null, 'about 1 hour.', false]
+    ['minutes', 90, 'PRO', 'about 2 min.', true],
+    ['hours', 3 * 3600 + 60, 'SUPPORTER', 'about 4 h.', true],
+    ['one hour', 3600, null, 'about 1 h.', false]
   ])(
     'replies with the wait in %s instead of answering',
     async (_name, retryAfterSeconds, requiredTier, wait, offersUpgrade) => {
@@ -108,6 +108,19 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
       expect(chatService.saveUserMessage).not.toHaveBeenCalled()
     }
   )
+
+  it('writes its own texts in the language of the athlete', async () => {
+    const link = { userId: 'user-1', user: { uiLanguage: 'de', language: 'English' } }
+    vi.mocked(prisma.integration.findFirst).mockResolvedValueOnce(link as any)
+    generateText.mockRejectedValue(new Error('No model'))
+
+    await send('hi')
+
+    expect(sendTelegramMessage).toHaveBeenCalledExactlyOnceWith(
+      '12345',
+      expect.stringContaining('Etwas ist schiefgelaufen')
+    )
+  })
 
   it('keeps commands available at the limit', async () => {
     vi.mocked(checkQuota).mockRejectedValue(quotaError({}))

@@ -63,7 +63,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     requiredProps: ['workoutTitle', 'metricLabel', 'oldValue', 'newValue', 'unit', 'peakValue'],
     utmCampaign: 'threshold_update_detected',
     utmMedium: 'engagement',
-    throttleGroup: 'WORKOUT_INSIGHTS',
+    throttleGroup: 'THRESHOLD_UPDATES',
     cooldownHours: 12
   },
   DailyRecommendation: {

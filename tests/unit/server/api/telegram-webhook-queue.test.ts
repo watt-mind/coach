@@ -90,7 +90,8 @@ it('closes abandoned replies before the next message and does not close a renewe
   expect(mocks.send.mock.invocationCallOrder[0]).toBeLessThan(
     mocks.findFirst.mock.invocationCallOrder[0]!
   )
-  expect(mocks.lookup).not.toHaveBeenCalled()
+  // Only for the language of the notice
+  expect(mocks.lookup).toHaveBeenCalledTimes(1)
 })
 
 it('sweeps a bounded set of abandoned chats without another job', async () => {
@@ -177,13 +178,16 @@ it('wakes stranded chats with fresh job IDs, closes expired rows only once and s
         data: expect.objectContaining({ status: 'FAILED' })
       })
     )
-    expect(mocks.send).toHaveBeenCalledExactlyOnceWith('43', expect.stringContaining('interrupted'))
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith(
+      '43',
+      expect.stringContaining('Nothing was changed')
+    )
     mocks.findFirst.mockResolvedValueOnce(null)
     await answerNextTelegramMessage('42')
     expect(mocks.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: expiry } }) })
     )
-    expect(mocks.lookup).not.toHaveBeenCalled()
+    expect(mocks.lookup).toHaveBeenCalledTimes(1)
     expect(mocks.dispatch).toHaveBeenCalledTimes(2)
   } finally {
     vi.useRealTimers()

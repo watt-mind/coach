@@ -3,18 +3,42 @@ import { dispatchTask } from './task-dispatcher'
 import { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { sendTelegramMessage } from './telegram'
+import { answerText, chatAnswerLocale } from './chat/answer-texts'
+import type { UiLocale } from '../../shared/ui-locale'
 
 export const ANSWER_LIMIT_MS = 5 * 60 * 1000
-export const UNFINISHED_REPLY =
-  "I was interrupted and couldn't finish your last request. Part of it may already be saved, so please check and ask me again."
 
 export function telegramQueueCutoff() {
   return new Date(Date.now() - 60 * 60 * 1000)
 }
 
-async function notifyInterrupted(chatId: string) {
+/** The language of the account that a chat belongs to. Never fails. */
+export async function telegramChatLocale(chatId: string | number): Promise<UiLocale> {
   try {
-    await sendTelegramMessage(chatId, UNFINISHED_REPLY)
+    const link = await prisma.integration.findFirst({
+      where: { provider: 'telegram', externalUserId: String(chatId) },
+      select: { user: { select: { uiLanguage: true, language: true } } }
+    })
+    return chatAnswerLocale(link?.user)
+  } catch {
+    return 'en'
+  }
+}
+
+export async function sendInterruptedReply(chatId: string) {
+  const locale = await telegramChatLocale(chatId)
+  return sendTelegramMessage(chatId, answerText(locale, 'telegram_interrupted'))
+}
+
+async function notify(chatId: string, kind: 'interrupted' | 'expired') {
+  try {
+    if (kind === 'interrupted') await sendInterruptedReply(chatId)
+    // It never left the queue, so nothing can have been saved
+    else
+      await sendTelegramMessage(
+        chatId,
+        answerText(await telegramChatLocale(chatId), 'telegram_waited_too_long')
+      )
   } catch {
     console.error('[Telegram] Could not deliver interruption notice')
   }
@@ -49,7 +73,7 @@ async function recoverQueuedChats() {
             processedAt: new Date()
           }
         })
-        if (count) await notifyInterrupted(chatId)
+        if (count) await notify(chatId, 'expired')
       }
       if (waiting)
         await dispatchTask(
@@ -91,7 +115,7 @@ export async function recoverInterruptedTelegramReplies(chatId?: string) {
         processedAt: new Date()
       }
     })
-    if (count) await notifyInterrupted(target)
+    if (count) await notify(target, 'interrupted')
   }
   if (chatId === undefined) await recoverQueuedChats()
 }

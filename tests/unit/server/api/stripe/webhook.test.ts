@@ -43,6 +43,7 @@ vi.mock('../../../../../server/utils/stripe', () => ({
     webhooks: {
       constructEvent: vi.fn()
     },
+    invoices: { retrieve: vi.fn(async () => ({ status: 'open' })) },
     subscriptions: {
       retrieve: vi.fn(),
       list: vi.fn()
@@ -915,6 +916,14 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         await deliver('invoice.payment_succeeded', invoice({ id: 'in_2' }))
 
         expect(new Set(emails().map((email) => email.idempotencyKey)).size).toBe(5)
+      })
+
+      it('are not sent for a payment that went through or cost nothing', async () => {
+        vi.mocked(stripe.invoices.retrieve).mockResolvedValueOnce({ status: 'paid' } as any)
+        await deliver('invoice.payment_failed', invoice())
+        await deliver('invoice.payment_succeeded', invoice({ amount_paid: 0 }))
+
+        expect(emails()).toEqual([])
       })
 
       it('do not change that a failed dispatch is ignored', async () => {

@@ -472,7 +472,7 @@ describe('sendEmailTask', () => {
     const otherDelivery = (idempotencyKey: string | null) => ({
       id: 'delivery-other',
       userId: 'user-123',
-      templateKey: 'ThresholdUpdateDetected',
+      templateKey: 'WorkoutAnalysisReady',
       status: 'SENT',
       createdAt: new Date(),
       idempotencyKey

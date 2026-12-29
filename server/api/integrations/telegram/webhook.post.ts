@@ -1,8 +1,7 @@
 import { prisma } from '../../../utils/db'
-import { sendTelegramMessage } from '../../../utils/telegram'
 import { secretsMatch } from '../../../utils/secret-compare'
 import { dispatchTask, getTaskDriver } from '../../../utils/task-dispatcher'
-import { ANSWER_LIMIT_MS, UNFINISHED_REPLY } from '../../../utils/telegram-recovery'
+import { ANSWER_LIMIT_MS, sendInterruptedReply } from '../../../utils/telegram-recovery'
 import { runTelegramUpdate } from '../../../utils/telegram-coach'
 
 /** PENDING is reserved for the generic webhook poller. */
@@ -17,7 +16,7 @@ async function closeUnfinishedUpdate(updateId: number, chatId: string) {
   })
   if (count > 0) {
     try {
-      await sendTelegramMessage(chatId, UNFINISHED_REPLY)
+      await sendInterruptedReply(chatId)
     } catch (error) {
       // Open again, so the next delivery tells the athlete.
       await prisma.webhookLog.update({
