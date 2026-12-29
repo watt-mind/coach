@@ -296,7 +296,16 @@
         <!-- Goal Type Specific Targets -->
         <div class="p-4 bg-muted rounded-xl space-y-6">
           <div v-if="selectedType === 'EVENT'" class="space-y-6">
-            <UFormField>
+            <UFormField v-if="form.eventIds.length > 1" :label="t('wizard_select_event')">
+              <USelect
+                :model-value="form.eventId"
+                :items="raceTypeEvents"
+                size="xl"
+                class="w-full"
+                @update:model-value="selectRaceForType"
+              />
+            </UFormField>
+            <UFormField v-if="form.eventIds.length <= 1 || form.eventId">
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
                   <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-muted" />
@@ -398,6 +407,7 @@
                   :aria-label="t('wizard_current_value')"
                   size="xl"
                   placeholder="250"
+                  :step-snapping="false"
                   class="w-full"
                 />
                 <template v-if="liveCurrentValue" #help>
@@ -424,6 +434,7 @@
                   :aria-label="t('wizard_target_value')"
                   size="xl"
                   placeholder="275"
+                  :step-snapping="false"
                   class="w-full"
                 />
               </UFormField>
@@ -444,6 +455,9 @@
                   :aria-label="t('wizard_weekly_commitment')"
                   size="xl"
                   placeholder="10"
+                  :step-snapping="
+                    getWeeklyMetric({ type: selectedType, metric: form.metric }) === 'workouts'
+                  "
                   class="w-full"
                 />
               </UFormField>
@@ -599,10 +613,11 @@
   import { eventTypeLabel } from '~/utils/event-labels'
   import {
     getGoalLiveMetric,
+    getWeeklyMetric,
     isActiveGoal,
     measuresSomethingElse
   } from '../../../shared/goal-current-value'
-  import { sportForRaceType } from '../../../shared/race-types'
+  import { RACE_TYPES, sportForRaceType } from '../../../shared/race-types'
 
   import { LBS_TO_KG } from '~/utils/metrics'
 
@@ -857,31 +872,9 @@
     }
   ])
 
-  const eventSubTypes = [
-    'Road Race',
-    'Criterium',
-    'Time Trial',
-    'Gran Fondo',
-    'MTB (XC)',
-    'MTB (Marathon)',
-    'Gravel',
-    'Cyclocross',
-    'Social Ride',
-    'Cyclotour',
-    'Running (5k)',
-    'Running (10k)',
-    'Half Marathon',
-    'Marathon',
-    'Ultra',
-    'Triathlon (Sprint)',
-    'Triathlon (Olympic)',
-    'Triathlon (70.3)',
-    'Triathlon (Full)'
-  ]
-
   const eventSubTypeItems = computed(() =>
     // An event can carry a race type that is not offered here.
-    [...new Set([...eventSubTypes, form.eventType].filter(Boolean))].map((value) => ({
+    [...new Set([...RACE_TYPES, form.eventType].filter(Boolean))].map((value) => ({
       label:
         value === 'Cyclotour'
           ? tEvents.value('type_cyclotour_toertocht')
@@ -950,6 +943,19 @@
     const known = userEvents.value.length ? userEvents.value : (props.goal?.events ?? [])
     return known.filter((e: any) => e.date && form.eventIds.includes(e.id))
   })
+
+  const raceTypeEvents = computed(() =>
+    selectedEvents.value.map((event: any) => ({
+      value: event.id,
+      label: `${event.title} · ${formatEventDays(event)}`
+    }))
+  )
+
+  function selectRaceForType(id: string) {
+    form.eventId = id
+    form.eventType = selectedEvents.value.find((event: any) => event.id === id)?.subType || ''
+    raceTypeChosen.value = false
+  }
 
   /** Events to come or under way, then those that are over, the latest first. */
   const eventSections = computed(() => {
@@ -1140,7 +1146,8 @@
       if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
       if (form.distance) aiContext += ` Distance: ${form.distance}km.`
       if (form.elevation) aiContext += ` Elevation: ${form.elevation}m.`
-      if (form.expectedDuration) aiContext += ` Expected Duration: ${form.expectedDuration}h.`
+      if (form.expectedDuration)
+        aiContext += ` Expected Duration: ${Number(form.expectedDuration.toFixed(2))}h.`
     }
 
     if (selectedType.value === 'EVENT' && props.prefill?.rationale) {

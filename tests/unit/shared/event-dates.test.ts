@@ -78,6 +78,13 @@ describe('races in AI contexts', () => {
     )
   })
 
+  it('rounds an expected time that is kept to the second', () => {
+    const race = { title: 'Fondo', date: '2026-05-01T00:00:00Z', priority: 'A' }
+    expect(describeRace({ ...race, expectedDuration: 12000 / 3600 })).toContain(
+      'expected time 3.33 h'
+    )
+  })
+
   it('leaves copied race facts out of the context of a goal with races', () => {
     const aiContext =
       'Type: EVENT. Goal: Race. Phase Preference: BUILD. Race Type: Gravel. Distance: 42.2km. Terrain: Rolling. Why not.'

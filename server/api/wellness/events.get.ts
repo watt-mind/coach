@@ -1,10 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
-import {
-  parseIsoDateOrTimestamp,
-  getStartOfYearUTC,
-  getUserLocalDate,
-  getUserTimezone
-} from '../../utils/date'
+import { parseIsoDateOrTimestamp, getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { getWellnessEventOverlaysForUser } from '../../utils/services/wellnessEventService'
 
 defineRouteMeta({
@@ -56,7 +51,7 @@ export default defineEventHandler(async (event) => {
     earliest.setUTCDate(earliest.getUTCDate() - maxDays)
     startDate = from < earliest ? earliest : from
   } else if (query.days === 'YTD') {
-    startDate = getStartOfYearUTC(timezone)
+    startDate.setUTCMonth(0, 1)
   } else {
     const requested = parseInt(query.days as string, 10)
     const days = Number.isNaN(requested) ? 30 : Math.min(Math.max(requested, 1), maxDays)
