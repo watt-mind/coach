@@ -16,6 +16,21 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 }))
 
 describe('buildWellnessEventOverlays', () => {
+  it('distinguishes illness from hills, treadmills and Achilles injuries', () => {
+    const date = new Date('2026-02-20')
+    const events = buildWellnessEventOverlays({
+      calendarNotes: [
+        { id: 'hills', title: 'Hill repeats', description: 'On the treadmill', startDate: date },
+        { id: 'ill', title: 'Feeling ill', startDate: date },
+        { id: 'fever', title: 'Illness', startDate: date }
+      ],
+      wellnessEntries: [{ id: 'w', date, tags: 'Achilles injury' }]
+    })
+    expect(events.map((event) => event.id)).not.toContain('calendar:hills')
+    expect(events.filter((event) => event.kind === 'sick')).toHaveLength(2)
+    expect(events.find((event) => event.label === 'Achilles Injury')?.kind).toBe('injured')
+  })
+
   it('merges adjacent daily wellness tags into a single overlay band', () => {
     const events = buildWellnessEventOverlays({
       wellnessEntries: [

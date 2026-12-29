@@ -50,10 +50,9 @@ const WELLNESS_CATEGORY_LABELS: Record<string, string> = {
   NOTE: 'Note'
 }
 
+const ILLNESS = /\b(?:ill|sick)(?:ness(?:es)?)?\b/i
+
 const WELLNESS_EVENT_KEYWORDS = [
-  'sick',
-  'ill',
-  'illness',
   'injur',
   'travel',
   'holiday',
@@ -95,7 +94,7 @@ function titleCaseTag(tag: string) {
 function normalizeEventKind(label: string) {
   const value = label.trim().toLowerCase()
 
-  if (value.includes('sick') || value.includes('ill')) return 'sick'
+  if (ILLNESS.test(value)) return 'sick'
   if (value.includes('injur')) return 'injured'
   if (value.includes('travel')) return 'travel'
   if (value.includes('holiday') || value.includes('vacation')) return 'holiday'
@@ -139,10 +138,10 @@ function wellnessEntryEvents(entry: WellnessEntryInput) {
 
 function isWellnessCalendarNote(note: CalendarNoteInput) {
   const category = `${note.category || ''}`.toUpperCase()
-  const text = `${note.title} ${note.description || ''}`.toLowerCase()
+  const text = `${note.title} ${note.description || ''}`.toLowerCase().replaceAll('_', ' ')
 
   if (['SICK', 'INJURED', 'HOLIDAY'].includes(category)) return true
-  return WELLNESS_EVENT_KEYWORDS.some((keyword) => text.includes(keyword))
+  return ILLNESS.test(text) || WELLNESS_EVENT_KEYWORDS.some((keyword) => text.includes(keyword))
 }
 
 function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
