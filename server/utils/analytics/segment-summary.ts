@@ -6,7 +6,11 @@ import { getZoneIndex, resolveWorkoutZones } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { averageByTime, sampleClock, sampleCoverageSeconds } from '../interval-detection'
 import { calculateNormalizedPower } from '../power-metrics'
-import { powerForBestEfforts, replaceImplausiblePower } from '../stream-plausibility'
+import {
+  isPlausibleHeartRate,
+  powerForBestEfforts,
+  replaceImplausiblePower
+} from '../stream-plausibility'
 import { measuredPower } from '../../../shared/power-gaps'
 import { measuredAltitude } from '../../../shared/altitude-gaps'
 
@@ -202,7 +206,7 @@ export function calculateSegmentMetricsFromStreams(
     while (secondWatts.length < Math.round(measuredSeconds)) secondWatts.push(value)
   })
   // 0 means the sensor sent no reading
-  const segmentHr = readingsOf(heartrate, indices, (hr) => hr > 0)
+  const segmentHr = readingsOf(heartrate, indices, isPlausibleHeartRate)
   const segmentCadence = readingsOf(cadence, indices)
 
   const startTime = window
@@ -393,11 +397,7 @@ export async function calculateSegmentSummary(
       const zoneIndex = getZoneIndex(value, zones)
       if (zoneIndex >= 0) seconds[zoneIndex]! += weight
     }
-    if (time?.length === stream.length) {
-      coverage.indices.forEach((index, i) => count(index, coverage.seconds[i]!))
-    } else {
-      for (let i = startIdx; i <= endIdx; i++) count(i, 1)
-    }
+    coverage.indices.forEach((index, i) => count(index, coverage.seconds[i]!))
     const totalTime = seconds.reduce((sum, value) => sum + value, 0)
     if (totalTime <= 0) return
     zoneResult[type] = {
@@ -412,7 +412,7 @@ export async function calculateSegmentSummary(
   }
 
   const zoneResult: any = {}
-  distribute('hr', heartrate, hrZones, (hr) => hr > 0)
+  distribute('hr', heartrate, hrZones, isPlausibleHeartRate)
   // Like the zones of the whole workout, without the time when the power meter was off
   distribute('power', measuredPower(s), powerZones)
 

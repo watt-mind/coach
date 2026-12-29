@@ -42,6 +42,15 @@ describe('getLapMetricValues', () => {
     ])
   })
 
+  it('ignores a strap spike and a missing provider average when calculating lap pulse', () => {
+    const streams = {
+      lapSplits: [{ time: 10, averageHeartRate: 0 }, { time: 10 }],
+      time: [0, 5, 10, 15, 20],
+      heartrate: [140, 255, 140, 150, 255]
+    }
+    expect(getLapMetricValues(streams, 'avgHr')).toEqual([140, 150])
+  })
+
   it('prefers an average stored with the lap', () => {
     const splits = [
       { lap: 1, time: 100, avgPower: 210 },

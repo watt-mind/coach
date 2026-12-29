@@ -20,6 +20,14 @@ describe('static workout map rendering', () => {
     expect(segments[1]).toHaveLength(2)
   })
 
+  it('draws a position every other second without connecting across a tunnel', () => {
+    const points = Array.from({ length: 31 }, (_, i): [number, number] | null =>
+      i % 2 || (i > 10 && i < 20) ? null : [47.5 + i * 0.00005, 19.04]
+    )
+    expect(normalizeLatLngSegments(points).map((segment) => segment.length)).toEqual([6, 6])
+    expect(buildStaticMapSvg(points, { width: 700, height: 700 })).toContain('<path d="M')
+  })
+
   it('projects points into the padded viewport while preserving route proportions', () => {
     const segments = normalizeLatLngSegments([
       [47.5, 19.04],

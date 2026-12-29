@@ -62,13 +62,16 @@
           <LTileLayer :url="tileUrl" :attribution="attribution" layer-type="base" name="Base" />
 
           <!-- Normal Route -->
-          <LPolyline
-            v-if="selectedMode === 'route' || coloredSegments.length === 0"
-            :lat-lngs="baseRoutePoints"
-            :color="primaryColor"
-            :weight="4"
-            :opacity="0.8"
-          />
+          <template v-if="selectedMode === 'route' || coloredSegments.length === 0">
+            <LPolyline
+              v-for="(segment, index) in routeSegments"
+              :key="`route-${index}`"
+              :lat-lngs="segment"
+              :color="primaryColor"
+              :weight="4"
+              :opacity="0.8"
+            />
+          </template>
 
           <!-- Colored Route Segments -->
           <template v-else>
@@ -209,6 +212,8 @@
     LTooltip
   } from '~/utils/leaflet-components'
   import { mergeColoredSegments } from '~/utils/map-segments'
+  import { gpsSampleSpacing } from '#shared/gps-sample-spacing'
+  import { estimatePauseGapSeconds } from '#shared/sample-clock'
   import { lapEndTimes } from '#shared/lap-times'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
@@ -330,9 +335,12 @@
 
     // A later lap cannot end at an earlier sample on a sorted clock. Keep the
     // original search for recordings where the clock resets.
-    const ordered = timeStream.every(
-      (time: number, i: number) => Number.isFinite(time) && (!i || time >= timeStream[i - 1])
-    )
+    let previousTime = -Infinity
+    const ordered = timeStream.every((time: number) => {
+      if (!Number.isFinite(time) || time < previousTime) return false
+      previousTime = time
+      return true
+    })
     let previousIndex = 0
     lapsToProcess.forEach((split, index) => {
       const cumulativeTime = endTimes[index]!
@@ -446,7 +454,25 @@
     })
   })
 
-  // Leaflet-ready polyline data (removing nulls for the actual draw)
+  const routeBreaks = computed(() => {
+    const indices: number[] = []
+    latLngs.value.forEach((point, index) => {
+      if (point) indices.push(index)
+    })
+    const spacing = gpsSampleSpacing(indices)
+    const time = props.streams?.time
+    const times = Array.isArray(time) ? indices.map((i) => time[i]) : []
+    const pauseAfter = estimatePauseGapSeconds(times)
+    const breaks = new Set<number>()
+    for (let i = 1; i < indices.length; i++) {
+      if (indices[i]! - indices[i - 1]! > spacing || times[i] - times[i - 1] > pauseAfter) {
+        breaks.add(indices[i]!)
+      }
+    }
+    return breaks
+  })
+  const routeSegments = computed(() => toPolylineSegments(0, latLngs.value.length - 1))
+
   const baseRoutePoints = computed(() => latLngs.value.filter(Boolean) as [number, number][])
 
   const coloredSegments = computed(() => {
@@ -495,12 +521,18 @@
       // Get average value for this segment
       let avgValue = 0
       let count = 0
+      let crossesGap = false
       for (let j = i; j < Math.min(i + step, length); j++) {
+        if (routeBreaks.value.has(j + 1)) {
+          crossesGap = true
+          break
+        }
         if (typeof stream[j] === 'number' && !isNaN(stream[j])) {
           avgValue += stream[j]
           count++
         }
       }
+      if (crossesGap) continue
       avgValue = count > 0 ? avgValue / count : min
 
       // Normalize 0 to 1
@@ -547,15 +579,12 @@
 
     for (let i = start; i <= end && i < latLngs.value.length; i++) {
       const point = latLngs.value[i]
-      if (point) {
-        currentSegment.push(point)
-        continue
+      if (!point) continue
+      if (routeBreaks.value.has(i)) {
+        if (currentSegment.length > 1) segments.push(currentSegment)
+        currentSegment = []
       }
-
-      if (currentSegment.length > 1) {
-        segments.push(currentSegment)
-      }
-      currentSegment = []
+      currentSegment.push(point)
     }
 
     if (currentSegment.length > 1) {
