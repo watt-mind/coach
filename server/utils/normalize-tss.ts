@@ -495,16 +495,21 @@ async function deriveTSS(
 
   // 6. Estimate from duration and average HR
   if (workout.durationSec > 0) {
+    const averageHr =
+      workout.averageHr ||
+      (hrData?.length
+        ? averageOverTime(hrData, parseStreamData(workout.streams?.time), isPlausibleHeartRate)
+        : null)
     const estimatedTSS = estimateTSSFromDuration(
       workout.durationSec,
-      workout.averageHr,
+      averageHr,
       maxHr,
       workout.type
     )
 
     // Only save if it's a reasonable value (don't save obviously bad estimates). More than 500 takes
     // a very long day: without a heart rate it is rather a device that was left running.
-    const isLongDay = Boolean(workout.averageHr) && workout.durationSec <= MAX_LOAD_HOURS * 3600
+    const isLongDay = Boolean(averageHr) && workout.durationSec <= MAX_LOAD_HOURS * 3600
     if (
       estimatedTSS > 0 &&
       (estimatedTSS < estimateLimit || isLongDay) &&
