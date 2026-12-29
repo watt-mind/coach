@@ -1021,10 +1021,11 @@
         athletes.value.some((rel) => rel.athleteId === requestedAthleteId)
       ) {
         setPrimaryAthlete(requestedAthleteId)
-        // From the athlete's page, which lists the next sessions
-        const { workout } = route.query
+        const { workout, completed } = route.query
         if (typeof workout === 'string') {
           void onActivityClick(requestedAthleteId, { source: 'planned', id: workout })
+        } else if (typeof completed === 'string') {
+          void onActivityClick(requestedAthleteId, { source: 'completed', id: completed })
         }
       }
       if (!primaryAthleteId.value && athletes.value[0]?.athleteId) {

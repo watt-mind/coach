@@ -117,7 +117,7 @@
 
           <!-- Recent Activity (1/3) -->
           <div class="h-full">
-            <CoachingActivityFeed :feed="overviewData.feed" />
+            <CoachingActivityFeed :feed="feed" />
           </div>
         </div>
       </div>
@@ -127,6 +127,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { dashboardDay } from '~/utils/dashboard-render'
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
@@ -157,6 +158,20 @@
     athletes: [],
     feed: [],
     weekDays: []
+  })
+
+  const feed = computed(() => {
+    const zones = new Map<string, string>(
+      overviewData.value.athletes.map((athlete: any) => [athlete.id, athlete.fullData?.timezone])
+    )
+    return overviewData.value.feed.map((item: any) => {
+      if (item.type !== 'workout') return item
+      const day = dashboardDay(zones.get(item.athlete.id), Date.parse(item.date))
+      return {
+        ...item,
+        link: `${item.link}&completed=${encodeURIComponent(item.id)}${day ? `&date=${day}` : ''}`
+      }
+    })
   })
 
   async function fetchData() {
