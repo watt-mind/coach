@@ -124,6 +124,40 @@ it.each([
   }
 })
 
+it('keeps the form of a hard target, and all cues of the recovery (CW-1633)', () => {
+  const read = (rest: string) => parse('Ride', `- 4x 8m with 2m recovery ${rest}`)[0].steps
+  const power = (start: number, end: number, ramp: boolean) => ({
+    range: { start, end },
+    ramp,
+    units: '%'
+  })
+  for (const [words, expected] of [
+    ['ramp 85-95%', power(0.85, 0.95, true)],
+    ['95%-105%', power(0.95, 1.05, false)]
+  ] as const) {
+    for (const rest of [`easy ${words}`, `${words} easy`]) {
+      const [work, recovery] = read(rest)
+      expect(work, rest).toMatchObject({ type: 'Active', power: expected })
+      expect(work.name, rest).toBeFalsy()
+      expect(recovery, rest).toMatchObject({ type: 'Rest', name: 'easy' })
+      expect(recovery.power, rest).toBeUndefined()
+    }
+  }
+  expect(short(read('95% off'))).toBe('480s 0.95 | R 120s "off"')
+  expect(short(read('off 95%'))).toBe('480s 0.95 | R 120s "off"')
+  expect(short(read('walk/jog 95%'))).toBe('480s 0.95 | R 120s "Recovery walk/jog"')
+})
+
+it('leaves a range that starts easy with the recovery (CW-1633)', () => {
+  for (const range of ['50-85%', 'Z1-Z3', '60-90% HR']) {
+    for (const words of [`easy ${range}`, `${range} easy`]) {
+      const [work, recovery] = parse('Ride', `- 4x 8m hard with 2m recovery ${words}`)[0].steps
+      expect(work.power ?? work.heartRate, words).toBeUndefined()
+      expect((recovery.power ?? recovery.heartRate).range, words).toBeDefined()
+    }
+  }
+})
+
 it('leaves a hard target in brackets with the recovery', () => {
   const read = (line: string) => short(parse('Ride', `- 4x ${line}`))
   expect(read('8m hard (2m recovery easy 95%)')).toBe('4(480s "hard" | R 120s 0.95 "easy")')
