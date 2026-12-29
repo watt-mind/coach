@@ -10,6 +10,5 @@
   "decision_modify": "Modificar entrenamiento",
   "decision_reduce": "Reducir la intensidad",
   "decision_rest": "Día de descanso",
-  "decision_optional": "Sesión opcional",
-  "threshold_pace": "Ritmo de umbral"
+  "decision_optional": "Sesión opcional"
 }
