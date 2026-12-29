@@ -1903,7 +1903,7 @@ describe('thresholdDetectionService', () => {
       expect(vi.mocked(createUserNotification).mock.calls[0]![1]).toMatchObject({
         title: 'New estimates from your activity',
         message: expect.stringMatching(/HRmax: 180 bpm, .*LTHR: 171 bpm, .*FTP: 238 W\./),
-        link: '/recommendations'
+        link: '/recommendations/rec-1'
       })
     })
 

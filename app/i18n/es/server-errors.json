@@ -42,7 +42,7 @@
   "telegram_retry_hours": "Inténtalo de nuevo en unas {count} h.",
   "telegram_upgrade": "Para un límite mayor, mejora tu plan en la aplicación web, en Ajustes > Facturación.",
   "telegram_failed": "Algo ha fallado y no he podido responder. Inténtalo de nuevo en unos minutos.",
-  "telegram_interrupted": "Me he interrumpido y no he podido terminar tu última petición. Puede que una parte ya esté guardada, así que compruébalo y vuelve a pedírmelo.",
+  "telegram_interrupted": "Se ha interrumpido el proceso y no he podido terminar tu última petición. Puede que una parte ya esté guardada, así que compruébalo y vuelve a pedírmelo.",
   "telegram_waited_too_long": "Tu mensaje ha esperado demasiado y no lo he procesado. No se ha cambiado nada. Envíalo de nuevo.",
   "chat_processing_failed": "No se pudo procesar el mensaje. Inténtalo de nuevo.",
   "chat_turn_unfinished": "El entrenador no pudo terminar esta respuesta. Inténtalo de nuevo.",

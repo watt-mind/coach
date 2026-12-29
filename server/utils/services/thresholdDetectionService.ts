@@ -663,8 +663,8 @@ async function announceThresholds(
               offers.map(({ summary }) => summary)
             )),
         icon: 'i-ph-gauge-bold',
-        link:
-          offers.length === 1 ? `/recommendations/${first!.recommendationId}` : '/recommendations'
+        // The mobile app has no list of recommendations to open
+        link: `/recommendations/${first!.recommendationId}`
       },
       event
     )

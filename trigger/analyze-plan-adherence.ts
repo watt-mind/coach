@@ -8,7 +8,6 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { userReportsQueue } from './queues'
-import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
 import {
   formatCompletedExercisesForPrompt,
   formatStructuredPlanForPrompt,
