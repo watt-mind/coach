@@ -79,6 +79,8 @@ import {
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 import {
+  enteredLoadMark,
+  enteredLoadOf,
   hasHandSetMark,
   isHandSetLoad,
   isZeroLoadHandSet,
@@ -1378,6 +1380,9 @@ async function updateStoredPlannedWorkout(
     const structure = changes.structuredWorkout ?? existing.structuredWorkout
     const marked = structureWithEnteredLoad(structure, body.tss)
     if (marked) changes.structuredWorkout = marked
+    if (typeof body.tss === 'number' && enteredLoadOf(existing.rawJson) !== undefined) {
+      changes.rawJson = { ...(existing.rawJson as object), ...enteredLoadMark(body.tss) }
+    }
   }
   // Also when there were no steps to change: a generation can have saved some meanwhile.
   const dependsOnSteps =

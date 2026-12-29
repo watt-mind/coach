@@ -2667,7 +2667,7 @@ describe('steps given in the chat', () => {
       steps: [{ type: 'Active', distanceMeters: 8000, rpe: 3 }]
     }
     await tools.create_planned_workout.execute(
-      { ...args, tss: 40, distance_meters: 8047, structured_workout },
+      { ...args, tss: 40, is_tss_from_user: true, distance_meters: 8047, structured_workout },
       call
     )
 
@@ -2680,15 +2680,50 @@ describe('steps given in the chat', () => {
 
   it('marks a given load of a session without steps, and keeps route and intensity', async () => {
     await tools.create_planned_workout.execute(
-      { ...args, tss: 0, description: 'Park loop', intensity: 'Easy' },
+      {
+        ...args,
+        tss: 0,
+        is_tss_from_user: true,
+        description: 'Park loop',
+        intensity: 'Easy'
+      },
       call
     )
 
     expect(created()).toMatchObject({
       tss: 0,
       description: 'Park loop\n\nEasy',
-      rawJson: { isLoadHandSet: true }
+      rawJson: { coachWattsEnteredLoad: 0 }
     })
+  })
+
+  it('takes a load that the model estimated only until the steps give one', async () => {
+    const steps = [{ type: 'Active', durationSeconds: 3600, rpe: 3 }]
+    await tools.create_planned_workout.execute(
+      { ...args, tss: 180, structured_workout: { steps } },
+      call
+    )
+    expect(created().tss).toBeLessThan(100)
+    expect(created().structuredWorkout.isLoadHandSet).toBeUndefined()
+
+    await tools.create_planned_workout.execute({ ...args, tss: 180 }, call)
+    expect(created().tss).toBe(180)
+    expect(created().rawJson).toBeUndefined()
+  })
+
+  it('answers an outside client that sends null as the start time it read', async () => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'pw-1',
+      date: new Date('2027-01-04T00:00:00Z'),
+      startTime: '08:00'
+    } as any)
+
+    const result = await tools.reschedule_planned_workout.execute(
+      { workout_id: 'pw-1', new_date: '2027-01-06', current_time_of_day: null },
+      call
+    )
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining('08:00') })
   })
 
   const edit = async (type: string, structuredWorkout: any, operations: any[]) => {

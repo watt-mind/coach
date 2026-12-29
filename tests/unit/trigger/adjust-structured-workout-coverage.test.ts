@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-workout'
+import { sportSettingsRepository } from '../../../server/utils/repositories/sportSettingsRepository'
 
 const mocks = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn(),
@@ -218,6 +219,37 @@ describe('adjust structured workout asked duration', () => {
     await askFor(60)
 
     expect(mocks.templateUpdate.mock.calls.at(-1)![0].data.durationSec).toBe(3600)
+  })
+
+  it('saves the load of targets for an athlete who trains by zones', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      lthr: 170,
+      hrZones: [
+        { min: 0, max: 120 },
+        { min: 121, max: 145 },
+        { min: 146, max: 160 }
+      ],
+      targetFormatPolicy: { heartRate: { mode: 'zone' } }
+    } as any)
+    template({ type: 'Run', title: 'Easy run' })
+    const zoneRun = (mainSec: number) => {
+      const structure = ride(mainSec)
+      for (const part of structure.steps as any[]) {
+        delete part.power
+        part.heartRate = { value: 2, units: 'hr_zone' }
+      }
+      Object.assign(structure.steps[1]!, { intent: 'endurance' })
+      return structure
+    }
+    const load = async (mainSec: number) => {
+      returns(zoneRun(mainSec))
+      await askFor(60)
+      return mocks.templateUpdate.mock.calls.at(-1)![0].data.tss
+    }
+
+    const exact = await load(2700)
+    expect(await load(2640)).toBe(exact)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 300 } as any)
   })
 
   it('accepts a single continuous tempo effort', async () => {

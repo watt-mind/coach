@@ -66,7 +66,7 @@ import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride
 } from '../../../trigger/utils/workout-targeting'
-import { markHandSetLoad } from '../template-load'
+import { enteredLoadMark, markHandSetLoad } from '../template-load'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
   normalizeStructuredWorkoutForPersistence,
@@ -225,7 +225,7 @@ function matchesStartTime(stored: string | null, observed: string) {
 export async function findWorkoutsToReschedule(
   userId: string,
   date: Date,
-  args: { title_contains?: string; current_time_of_day?: string }
+  args: { title_contains?: string; current_time_of_day?: string | null }
 ) {
   const candidates = await plannedWorkoutRepository.list(userId, {
     startDate: date,
@@ -239,7 +239,7 @@ export async function findWorkoutsToReschedule(
     // "" names the session without a start time.
     return (
       args.current_time_of_day === undefined ||
-      matchesStartTime(candidate.startTime, args.current_time_of_day)
+      matchesStartTime(candidate.startTime, args.current_time_of_day ?? '')
     )
   })
 }
@@ -263,8 +263,10 @@ function assertAsApproved(options: { context?: unknown } | undefined) {
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
 function getMovedMeanwhileResult(
   workout: { date: Date; startTime: string | null },
-  args: { current_date?: string; current_time_of_day?: string }
+  args: { current_date?: string; current_time_of_day?: string | null }
 ) {
+  // MCP clients can send null for no start time: only the chat applies the transform of the schema.
+  const seenTime = args.current_time_of_day === null ? '' : args.current_time_of_day
   const refuse = (now: string, seen: string) =>
     refuseWrite({
       success: false,
@@ -277,12 +279,9 @@ function getMovedMeanwhileResult(
       return refuse(`on ${formatDateUTC(workout.date)}`, `on ${formatDateUTC(observed.date)}`)
     }
   }
-  if (
-    args.current_time_of_day !== undefined &&
-    !matchesStartTime(workout.startTime, args.current_time_of_day)
-  ) {
+  if (seenTime !== undefined && !matchesStartTime(workout.startTime, seenTime)) {
     const now = chatStartTime(workout.startTime ?? '')
-    const seen = chatStartTime(args.current_time_of_day)
+    const seen = chatStartTime(seenTime)
     if (seen === null || now === null)
       return refuseWrite({
         success: false,
@@ -1886,7 +1885,20 @@ export const planningTools = (
         .positive()
         .max(1440)
         .describe('Planned duration in minutes'),
-      tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional().describe('Planned TSS'),
+      tss: z
+        .number()
+        .min(0)
+        .max(WORKOUT_LIMITS.tss.max)
+        .optional()
+        .describe(
+          'Planned TSS. Without is_tss_from_user it is an estimate that the steps replace.'
+        ),
+      is_tss_from_user: z
+        .boolean()
+        .optional()
+        .describe(
+          'Set to true when the user named the TSS themselves, so that it is kept. Never for your own estimate.'
+        ),
       distance_meters: z
         .number()
         .positive()
@@ -2028,6 +2040,7 @@ export const planningTools = (
         : null
       if (structure?.refused) return refuseWrite(structure.refused)
       const durationSec = Number(structure?.fields.durationSec || plannedDurationSec)
+      const givenLoad = args.is_tss_from_user ? args.tss : undefined
 
       // Create a PlannedWorkout, not a Workout
       const workout = await plannedWorkoutRepository.create({
@@ -2052,15 +2065,15 @@ export const planningTools = (
         type: args.type,
         ...(structure && { ...structure.fields }),
         durationSec,
-        tss: args.tss ?? (structure?.fields.tss as number | null | undefined),
+        tss: givenLoad ?? (structure?.fields.tss as number | null | undefined) ?? args.tss,
         ...(args.distance_meters && { distanceMeters: Math.round(args.distance_meters) }),
         // Marked, so that generated or calculated steps do not replace the load the user gave.
-        ...(args.tss !== undefined &&
+        ...(givenLoad !== undefined &&
           (structure
             ? {
                 structuredWorkout: markHandSetLoad(structure.fields.structuredWorkout, true)
               }
-            : { rawJson: { isLoadHandSet: true } })),
+            : { rawJson: enteredLoadMark(givenLoad) })),
         externalId: deterministicExternalId,
         syncStatus: 'LOCAL_ONLY',
         completionStatus: 'PENDING'
@@ -2185,7 +2198,12 @@ export const planningTools = (
           description: z.string().optional(),
           type: z.string().optional(),
           duration_minutes: z.number().int().positive().max(1440).optional(),
-          tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
+          tss: z
+            .number()
+            .min(0)
+            .max(WORKOUT_LIMITS.tss.max)
+            .optional()
+            .describe('Only a TSS that the user named themselves, never your own estimate'),
           generate_structure: z
             .boolean()
             .optional()

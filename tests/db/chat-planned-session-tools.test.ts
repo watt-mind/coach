@@ -5,6 +5,7 @@ import {
   refuseChangedRecord,
   refuseChangedTarget
 } from '../../server/utils/chat/approval-pins'
+import { writeCanonicalPlannedWorkoutStructure } from '../../server/utils/canonical-planned-workout-write'
 import { prisma } from '../../server/utils/db'
 import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
 
@@ -96,6 +97,33 @@ describe('an approved removal from the plan', () => {
 
     expect(result.success).toBe(false)
     expect(await read(ride)).not.toBeNull()
+  })
+})
+
+it('keeps a load the athlete gave, and then changed, when the first steps are generated', async () => {
+  const { workout_id } = await call('create_planned_workout', {
+    date: '2027-03-09',
+    title: 'Easy ride',
+    type: 'Ride',
+    duration_minutes: 60,
+    tss: 40,
+    is_tss_from_user: true,
+    generate_structure: false
+  })
+  await call('update_planned_workout', { workout_id, tss: 45 })
+
+  await writeCanonicalPlannedWorkoutStructure({
+    plannedWorkoutId: workout_id,
+    source: 'AI_GENERATION',
+    structure: {
+      steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.8, units: '%' } }]
+    },
+    refs: { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  } as any)
+
+  expect(await read(workout_id)).toMatchObject({
+    tss: 45,
+    structuredWorkout: { isLoadHandSet: true }
   })
 })
 

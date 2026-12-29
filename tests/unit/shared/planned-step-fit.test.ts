@@ -51,6 +51,30 @@ describe('fitStepsToDuration', () => {
     expect([fitted.steps[0].durationSeconds, fitted.steps[2].durationSeconds]).toEqual([840, 600])
   })
 
+  it('does not stretch a recovery between two intervals', () => {
+    const work = step('Active', 4, { intent: 'vo2' })
+    const jog = step('Active', 3, { intent: 'recovery' })
+    const steps = [step('Warmup', 10), work, jog, work, jog, work, step('Cooldown', 10)]
+
+    expect(minutesOf(fit(steps, 42))).toEqual([10, 4, 3, 4, 3, 4, 14])
+    // A long easy part between two efforts can still take it.
+    const long = [step('Warmup', 10), work, easy(40), work, step('Cooldown', 10)]
+    expect(minutesOf(fit(long, 72))).toEqual([10, 4, 44, 4, 10])
+  })
+
+  it('names the new length where the text of the step names the old one', () => {
+    const texts = {
+      name: '50 min easy',
+      description: 'Hold it for 50 minutes, drink every 15 min.'
+    }
+    const fitted: any = fit([step('Warmup', 10), easy(50, texts)], 65)
+
+    expect(fitted.steps[1]).toMatchObject({
+      name: '55 min easy',
+      description: 'Hold it for 55 minutes, drink every 15 min.'
+    })
+  })
+
   it('keeps the steps when nothing can take the difference', () => {
     expect(fit([step('Active', 40, { intent: 'tempo' })], 45)).toBeNull()
     expect(fit([step('Warmup', 5), step('Active', 40, { intent: 'tempo' })], 60)).toBeNull()

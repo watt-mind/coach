@@ -1361,7 +1361,8 @@ OUTPUT JSON matching the schema.`
         if (fitted) {
           structure = fitted
           const metrics = computeStructuredWorkoutMetrics(structure, {
-            refs: { ftp, lthr, maxHr, thresholdPace },
+            // With the zones: without them, a target given as a zone counts as a guess.
+            refs: metricRefs(),
             fallbackOrder: targetPolicy.fallbackOrder as Array<
               'power' | 'heartRate' | 'pace' | 'rpe'
             >,
@@ -1370,7 +1371,7 @@ OUTPUT JSON matching the schema.`
           totals = {
             distance: metrics.distanceMeters,
             duration: metrics.durationSec,
-            tss: metrics.tss
+            tss: metrics.tss || totals.tss
           }
         }
         break
@@ -1405,10 +1406,8 @@ OUTPUT JSON matching the schema.`
       })
     }
 
-    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
-    function calculateTotals(steps: any[]) {
-      const { distance, tss } = normalizeAndCalculate(steps)
-      const refs = {
+    function metricRefs() {
+      return {
         ftp,
         lthr,
         maxHr,
@@ -1417,6 +1416,12 @@ OUTPUT JSON matching the schema.`
         powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
         paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
       }
+    }
+
+    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
+    function calculateTotals(steps: any[]) {
+      const { distance, tss } = normalizeAndCalculate(steps)
+      const refs = metricRefs()
       const metrics = computeStructuredWorkoutMetrics(
         { steps },
         {

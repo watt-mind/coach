@@ -168,11 +168,24 @@ export function scaleStructureToDuration(
 
 const EASY_INTENTS = ['easy', 'endurance', 'recovery']
 
+/** The longest easy step between two efforts that is their recovery, not a part of its own. */
+const MAX_RECOVERY_SEC = 600
+
+const MINUTES = /(?<![\d.,:–-])(\d+)([\s-]*)(min[a-z]*|perc|мин[а-я]*|分)(?![a-zа-я])/gi
+
+/** The text of a step with its new length, where the text names the old one: "20 min easy". */
+function renameLength(text: unknown, from: number, to: number) {
+  if (typeof text !== 'string') return text
+  return text.replace(MINUTES, (written, minutes, space, unit) =>
+    Number(minutes) * 60 === from ? `${Math.round(to / 60)}${space}${unit}` : written
+  )
+}
+
 /**
  * Generated steps only come close to the length that was asked for. This makes them add up to it
  * with the steady, timed and easy ones: the longest easy step first, then the cool-down and the
- * warm-up, which at most double or halve. Intervals, repeats and distances stay, as do sessions
- * whose length comes from distances. Null when the steps stay as they are.
+ * warm-up, which at most double or halve. Intervals with their recoveries, repeats and distances
+ * stay, as do sessions whose length comes from distances. Null when the steps stay as they are.
  */
 export function fitStepsToDuration<T extends object>(
   structuredWorkout: T,
@@ -195,10 +208,15 @@ export function fitStepsToDuration<T extends object>(
     .filter(({ step }) => !step.steps?.length && plannedStepReps(step) === 1)
   const isRamp = (step: any) =>
     Boolean(step.ramp || step.power?.ramp || step.heartRate?.ramp || step.pace?.ramp)
+  const isEasy = (step: any) => step.type === 'Active' && EASY_INTENTS.includes(step.intent)
+  const isEffort = (step: any) =>
+    Boolean(step) && (step.steps?.length > 0 || (step.type === 'Active' && !isEasy(step)))
+  const isRecovery = (index: number) =>
+    lengthOf(steps[index]) <= MAX_RECOVERY_SEC &&
+    isEffort(steps[index - 1]) &&
+    isEffort(steps[index + 1])
   const easy = single
-    .filter(
-      ({ step }) => step.type === 'Active' && EASY_INTENTS.includes(step.intent) && !isRamp(step)
-    )
+    .filter(({ step, index }) => isEasy(step) && !isRamp(step) && !isRecovery(index))
     .sort((a, b) => lengthOf(b.step) - lengthOf(a.step))
   const edges = ['Cooldown', 'Warmup'].flatMap((type) =>
     single.filter(({ step }) => step.type === type)
@@ -212,6 +230,9 @@ export function fitStepsToDuration<T extends object>(
     const change = Math.max(-shorter, Math.min(longer, missing))
     if (!change) continue
     const next = { ...step, durationSeconds: length + change }
+    for (const key of ['name', 'description']) {
+      if (step[key]) next[key] = renameLength(step[key], length, length + change)
+    }
     for (const key of ['duration', 'durationSec']) {
       if (Number(step[key]) > 0) next[key] = length + change
     }

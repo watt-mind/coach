@@ -26,7 +26,13 @@ import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
-import { findEditedSessionLoad, hasHandSetMark, markHandSetLoad } from './template-load'
+import {
+  enteredLoadMark,
+  enteredLoadOf,
+  findEditedSessionLoad,
+  hasHandSetMark,
+  markHandSetLoad
+} from './template-load'
 import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { markSkippedBeforeDone, wasSkippedBeforeDone } from './planned-workout-completion'
 import { PUBLISHED_EVENT_TARGETS } from './published-event'
@@ -530,6 +536,8 @@ const STEPS_MISSING = 'coachWattsStepsMissing'
 /** The event to compare the next one with. An answer may leave out what has not changed. */
 function eventToSave(existing: any, event: RemoteEvent) {
   const previous: RemoteEvent = existing.rawJson
+  const enteredLoad = enteredLoadOf(previous)
+  if (event && enteredLoad !== undefined) event = { ...event, ...enteredLoadMark(enteredLoad) }
   if (!event || !previous?.id || String(previous.id) !== String(event.id)) return event
   const saved: Record<string, any> = { ...event }
   for (const key of [
@@ -1312,7 +1320,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
     const enteredLoad =
       previous &&
       !hasRenderableStructure(previous.structuredWorkout) &&
-      (previous.rawJson as any)?.isLoadHandSet
+      previous.tss !== null &&
+      enteredLoadOf(previous.rawJson) === previous.tss
         ? previous.tss
         : null
     const load = keepsRating
