@@ -124,6 +124,22 @@ describe('events of more than three weeks', () => {
   })
 })
 
+it('keeps training during an event of the type Other, unless it has a priority', async () => {
+  const date = new Date('2026-05-04')
+  const camp = { date, endDate: new Date('2026-05-08'), type: 'Other', subType: 'Other' }
+  const daysOf = async (event: object) => {
+    const findMany = vi.fn().mockResolvedValue([event])
+    const days = await loadEventDays({ event: { findMany } } as any, 'user', date, date)
+    expect(findMany.mock.calls[0]![0].select.subType).toBe(true)
+    return days.size
+  }
+  await expect(daysOf({ ...camp, priority: null })).resolves.toBe(0)
+  await expect(daysOf({ ...camp, priority: 'B' })).resolves.toBe(5)
+  await expect(daysOf({ ...camp, priority: null, subType: 'Road Race' })).resolves.toBe(5)
+  // An imported race without a sport
+  await expect(daysOf({ ...camp, priority: null, subType: null })).resolves.toBe(5)
+})
+
 describe('calendar days between', () => {
   it('counts calendar days whatever the time of day or a clock change', () => {
     expect(calendarDaysBetween('2026-09-26', '2026-09-27T12:00:00Z')).toBe(1)

@@ -4,7 +4,7 @@ import { athleteMetricsService } from '../athleteMetricsService'
 import { impossibleWellnessError } from '../body-range-errors'
 import { scheduleStressRecalculation } from '../calculate-workout-stress'
 import { prisma } from '../db'
-import { wellnessRepository } from '../repositories/wellnessRepository'
+import { wellnessRepository, type WellnessUpsertOptions } from '../repositories/wellnessRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 
 const FUELING_UPLOAD_DAYS = 7
@@ -23,7 +23,8 @@ export async function saveWellnessDay(
     source,
     isAthlete,
     athleteEntry = false,
-    rawJson
+    rawJson,
+    assertCurrent
   }: {
     source: string
     /** The athlete entered the values, so impossible ones are refused instead of left out. */
@@ -31,6 +32,8 @@ export async function saveWellnessDay(
     /** The athlete entered them through a client that writes under another source. */
     athleteEntry?: boolean
     rawJson?: any
+    /** See `WellnessUpsertOptions`. */
+    assertCurrent?: WellnessUpsertOptions['assertCurrent']
   }
 ) {
   const data = { ...values }
@@ -71,7 +74,7 @@ export async function saveWellnessDay(
       { ...data, userId, date: day, rawJson: rawJson || null },
       { ...data, rawJson: rawJson || null },
       source,
-      { ...(athleteEntry ? { athleteEntry } : {}), rejectImpossible: isAthlete }
+      { ...(athleteEntry ? { athleteEntry } : {}), rejectImpossible: isAthlete, assertCurrent }
     )
 
     // Only measurements sent in this request belong to this source; the merged record

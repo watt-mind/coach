@@ -466,8 +466,12 @@ export async function runGenerateWeeklyPlan(payload: {
   userInstructions?: string
   trainingWeekId?: string
   anchorWorkoutIds?: string[]
+  /** Asked for in the chat, which promises to keep every recommendation that the athlete accepted. */
+  keepsAccepted?: boolean
   /** The plan that the week belonged to when it was requested. */
   planId?: string
+  /** The days (YYYY-MM-DD) that the week had when it was requested. */
+  weekDays?: { start: string; end: string }
   /** Whether a preview of a draft was requested. Only such a run saves one, and nothing else. */
   preview?: boolean
   /** First YYYY-MM-DD that may receive a new workout. */
@@ -572,6 +576,18 @@ export async function runGenerateWeeklyPlan(payload: {
     }
     calendarStart = new Date(formatDateUTC(plannedWeek.startDate))
     calendarEnd = new Date(formatDateUTC(plannedWeek.endDate))
+    const { weekDays } = payload
+    if (
+      weekDays &&
+      (weekDays.start !== formatDateUTC(calendarStart) ||
+        weekDays.end !== formatDateUTC(calendarEnd))
+    ) {
+      logger.warn('The week has moved to other days since it was requested, skipping generation', {
+        trainingWeekId,
+        weekDays
+      })
+      return PLAN_CHANGED_RESULT
+    }
     effectiveDaysToPlan =
       Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
@@ -774,6 +790,26 @@ export async function runGenerateWeeklyPlan(payload: {
       w.managedBy === 'USER' && w.externalId ? [w.externalId] : []
     )
   )
+  /** Sessions of accepted recommendations. The pages only keep those accepted after the request. */
+  const findAcceptedIds = async (client: Prisma.TransactionClient) => {
+    if (!payload.keepsAccepted && !payload.requestedAt) return []
+    const sessions = await client.plannedWorkout.findMany({
+      where: {
+        userId,
+        date: { gte: calendarStart, lte: calendarEnd },
+        recommendations: {
+          some: {
+            userId,
+            userAccepted: true,
+            ...(!payload.keepsAccepted && { updatedAt: { gte: new Date(payload.requestedAt!) } })
+          }
+        }
+      },
+      select: { id: true }
+    })
+    return sessions.map(({ id }) => id)
+  }
+  const keptIds = new Set([...(anchorWorkoutIds ?? []), ...(await findAcceptedIds(prisma))])
   const isAnchored = (w: ExistingWorkout) => {
     const date = formatDateUTC(w.date)
     return (
@@ -782,14 +818,14 @@ export async function runGenerateWeeklyPlan(payload: {
       isSettled(w) ||
       isOwnSession(w, ownRaceIds) ||
       isBeingAdjusted(w) ||
-      !!anchorWorkoutIds?.includes(w.id)
+      keptIds.has(w.id)
     )
   }
   // The athlete can ask for another session on the day of an own one, which stays all the same.
   const isDayShared = (w: ExistingWorkout) =>
     w.managedBy === 'USER' &&
     !isSettled(w) &&
-    !anchorWorkoutIds?.includes(w.id) &&
+    !keptIds.has(w.id) &&
     namesDay(athleteInstructions, formatDateUTC(w.date))
   const isNotDone = (w: ExistingWorkout) =>
     !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < missedBefore())
@@ -2090,6 +2126,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           ? seen.date.getTime() !== w.date.getTime() || seen.trainingWeekId !== w.trainingWeekId
           : !isGeneratedFor(w, formatDateUTC(w.date))
       }
+      // A recommendation can have been accepted while the model answered.
+      const acceptedIds = await findAcceptedIds(tx)
       const raceIds = await findRaceIds(
         tx,
         userId,
@@ -2101,6 +2139,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
             (w) =>
               isOnSettledDay(w) ||
               isSettled(w) ||
+              acceptedIds.includes(w.id) ||
               isChangedMeanwhile(w) ||
               isOwnSession(w, raceIds) ||
               isBeingAdjusted(w)
@@ -2348,7 +2387,9 @@ export const generateWeeklyPlanTask = task({
       userInstructions?: string
       trainingWeekId?: string
       anchorWorkoutIds?: string[]
+      keepsAccepted?: boolean
       planId?: string
+      weekDays?: { start: string; end: string }
       preview?: boolean
       planFromDate?: string
       requestedAt?: string

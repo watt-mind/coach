@@ -2873,6 +2873,20 @@ describe('generateWeeklyPlan task', () => {
       expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
     })
 
+    it('generates nothing when the week was moved before the run started', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const request = { userId: 'user-1', trainingWeekId: 'week-1' }
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+
+      await expect(
+        runGenerateWeeklyPlan({ ...request, weekDays: { start: '2026-03-09', end: '2026-03-15' } })
+      ).resolves.toMatchObject({ skipped: true, reason: 'PLAN_CHANGED' })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      await expect(
+        runGenerateWeeklyPlan({ ...request, weekDays: { start: '2026-03-16', end: '2026-03-22' } })
+      ).resolves.toMatchObject({ success: true })
+    })
+
     describe('the week of a draft', () => {
       const draftWeek = {
         ...trainingWeek,

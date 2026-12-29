@@ -12,7 +12,7 @@ import {
 import { deletePlannedWorkoutsAndQueueRemovals } from './published-event-removal'
 import { beingAdjustedWhere } from './structure-generation-run'
 
-type RaceDates = EventDates & { priority?: string | null }
+type RaceDates = EventDates & { priority?: string | null; subType?: string | null }
 
 /** Deleted sessions don't come back, so a camp or a mistyped end must not clear whole months. */
 const raceDaysOf = (event: RaceDates | null) =>
@@ -47,7 +47,7 @@ export async function clearNewRaceDays(
       // Some events are stored at noon of their day.
       date: { lt: new Date(new Date(upcoming.at(-1)!).getTime() + 24 * 60 * 60 * 1000) }
     },
-    select: { date: true, endDate: true, priority: true }
+    select: { date: true, endDate: true, priority: true, subType: true }
   })
   const covered = new Set(otherRaces.flatMap(raceDaysOf))
   const days = upcoming.filter((day) => !covered.has(day)).map((day) => new Date(day))

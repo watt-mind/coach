@@ -18,6 +18,51 @@ const GOAL_SELECT = {
   events: { select: { id: true, date: true, endDate: true } }
 } satisfies Prisma.GoalSelect
 
+/** Tells whether a stored deadline is on the first or last day of one of these events. */
+export function eventDeadlineTest(events: EventDates[], timezone: string) {
+  const days = new Set(events.flatMap((event) => [eventFirstDay(event), eventLastDay(event)]))
+  return (date: Date | null) => date !== null && days.has(formatStoredDay(date, timezone))
+}
+
+/** An event with the deadlines of its goals and their plans that a move of it can move along. */
+export async function loadEventWithDeadlines(
+  db: Pick<Prisma.TransactionClient, 'event'>,
+  userId: string,
+  id: string
+) {
+  const stored = await db.event.findFirst({
+    where: { id, userId },
+    include: {
+      goals: {
+        where: { userId },
+        select: {
+          ...GOAL_SELECT,
+          trainingPlans: {
+            where: { userId, status: { in: ['ACTIVE', 'DRAFT'] }, isTemplate: false },
+            select: { id: true, targetDate: true }
+          }
+        }
+      }
+    }
+  })
+  if (!stored) return null
+  const { goals = [], ...event } = stored
+  if (goals.length === 0) return { ...event, deadlines: [] }
+
+  const timezone = await getUserTimezone(userId)
+  const deadlines = goals.flatMap((goal) => {
+    const isMovable = eventDeadlineTest(goal.events, timezone)
+    return [
+      { id: goal.id, date: goal.targetDate },
+      { id: goal.id, date: goal.eventDate },
+      ...goal.trainingPlans.map((plan) => ({ id: plan.id, date: plan.targetDate }))
+    ]
+      .filter(({ date }) => isMovable(date))
+      .map(({ id, date }) => `${id} ${formatStoredDay(date!, timezone)}`)
+  })
+  return { ...event, deadlines: [...new Set(deadlines)].sort() }
+}
+
 /**
  * Takes the days of its deleted races from an event goal and from its plans, which would still
  * prepare for them: without a linked race, the dates of such a goal count as a race that the athlete

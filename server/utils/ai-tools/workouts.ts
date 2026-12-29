@@ -2,7 +2,7 @@ import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import { readAverageSpeed } from '../../../shared/units'
 import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
-import { assertSameTitle } from './shown-title'
+import { assertSameTitle, SHOWN_TITLE } from './shown-title'
 import { randomUUID } from 'node:crypto'
 import { createError } from 'h3'
 import type { Workout } from '@prisma/client'
@@ -1429,7 +1429,7 @@ const workoutToolsForZone = (
     inputSchema: z
       .object({
         workout_id: z.string().describe('The ID of the completed workout'),
-        workout_title: z.string().describe('Its title as you read it, shown to the athlete'),
+        workout_title: z.string().describe(`Its title, shown to the athlete: ${SHOWN_TITLE}`),
         planned_workout_id: z
           .string()
           .nullable()
@@ -1437,7 +1437,7 @@ const workoutToolsForZone = (
         planned_workout_title: z
           .string()
           .describe(
-            'Title of the planned session as you read it, shown to the athlete. To unlink, the one it is linked to now.'
+            `Title of the planned session, shown to the athlete: ${SHOWN_TITLE}. To unlink, the one it is linked to now.`
           )
       })
       .strict(),

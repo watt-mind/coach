@@ -58,6 +58,7 @@
   "form_distance": "Distancia ({unit})",
   "form_duration": "Duración (h)",
   "form_priority": "Prioridad de carrera",
+  "form_priority_other_help": "Deja un campamento de entrenamiento o unas vacaciones sin prioridad: así no cuenta como carrera y el entrenamiento planificado se mantiene esos días.",
   "form_priority_none": "Ninguna",
   "form_priority_a": "Carrera A (objetivo principal)",
   "form_priority_b": "Carrera B (preparación)",

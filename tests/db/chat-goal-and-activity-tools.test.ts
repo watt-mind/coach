@@ -120,3 +120,114 @@ it('logs a workout once, links it to its session, unlinks it and deletes it', as
   await expect(approve('delete_workout', removal)).resolves.toMatchObject({ success: true })
   await expect(prisma.workout.count({ where: { userId } })).resolves.toBe(0)
 })
+
+/** Runs an approved action whose target changes right after the check of the approval. */
+async function approveBefore(toolName: string, args: any, change: () => Promise<unknown>) {
+  const [approval] = await pinApprovalTargets(userId, [{ toolCallId: 'c', toolName, args }])
+  await change()
+  return tools[toolName].execute(args, {
+    toolCallId: 'c',
+    messages: [],
+    context: { refuseIfChanged: (record: unknown) => refuseChangedRecord(approval!, record) }
+  })
+}
+
+it.each([approve, approveBefore])(
+  'moves no race whose move got further consequences since (CW-1596)',
+  async (run) => {
+    const race = { title: 'City Marathon', date: '2097-06-01', race_type: 'Marathon' }
+    const { event } = await approve('create_event', race)
+    const move = { event_id: event.event_id, event_title: race.title, date: '2097-06-08' }
+    const link = (title: string, targetDate: string) =>
+      prisma.goal.create({
+        data: {
+          userId,
+          title,
+          type: 'PERFORMANCE',
+          targetDate: new Date(targetDate),
+          events: { connect: { id: event.event_id } },
+          trainingPlans: {
+            create: {
+              userId,
+              status: 'ACTIVE',
+              startDate: new Date('2097-04-01'),
+              targetDate: new Date(targetDate)
+            }
+          }
+        }
+      })
+
+    const goal = await link('Finish', '2097-06-01')
+    await prisma.goal.delete({ where: { id: goal.id } })
+    await expect(
+      run('update_event', move, () => link('Race', '2097-06-01'))
+    ).resolves.toMatchObject({ success: false })
+    await expect(prisma.goal.findFirst({ where: { userId } })).resolves.toMatchObject({
+      targetDate: new Date('2097-06-01')
+    })
+    // Its own deadline does not follow the race.
+    await expect(run('update_event', move, () => link('FTP', '2097-05-01'))).resolves.toMatchObject(
+      {
+        success: true
+      }
+    )
+    await expect(
+      prisma.trainingPlan.findMany({ where: { userId }, orderBy: { targetDate: 'asc' } })
+    ).resolves.toMatchObject([
+      { targetDate: new Date('2097-05-01') },
+      { targetDate: new Date('2097-06-08') }
+    ])
+  }
+)
+
+it.each([approve, approveBefore])(
+  'deletes no workout that was linked to a session since (CW-1596)',
+  async (run) => {
+    const plan = await prisma.plannedWorkout.create({
+      data: {
+        userId,
+        externalId: 'chat-goal-late-link',
+        title: 'Easy run',
+        type: 'Run',
+        date: new Date('2026-03-04')
+      }
+    })
+    const { workout } = await approve('create_manual_workout', {
+      title: 'Lunch Run',
+      date: '2026-03-04',
+      duration_seconds: 1800,
+      type: 'running'
+    })
+    const removal = { workout_id: workout.id, current_date: '2026-03-04' }
+    const link = () =>
+      prisma.workout.update({ where: { id: workout.id }, data: { plannedWorkoutId: plan.id } })
+    await expect(run('delete_workout', removal, link)).resolves.toMatchObject({ success: false })
+    await expect(prisma.workout.count({ where: { userId } })).resolves.toBe(1)
+  }
+)
+
+it('keeps the sessions of a camp and clears those of a stage race (CW-1596)', async () => {
+  const day = (date: string) =>
+    prisma.plannedWorkout.create({
+      data: {
+        userId,
+        externalId: `ai_gen_${date}`,
+        title: 'Ride',
+        type: 'Ride',
+        managedBy: 'COACH_WATTS',
+        date: new Date(date)
+      }
+    })
+  await day('2097-03-05')
+  await day('2097-03-13')
+  await approve('create_event', { title: 'Camp', date: '2097-03-04', end_date: '2097-03-08' })
+  await approve('create_event', {
+    title: 'Tour',
+    date: '2097-03-12',
+    end_date: '2097-03-14',
+    race_type: 'Road Race'
+  })
+  await expect(
+    prisma.plannedWorkout.findMany({ where: { userId }, select: { date: true } })
+  ).resolves.toEqual([{ date: new Date('2097-03-05') }])
+})
