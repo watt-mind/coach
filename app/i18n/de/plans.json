@@ -223,6 +223,7 @@
   "dashboard_block_failed_description": "Trainingsblock konnte nicht erstellt werden",
   "dashboard_nothing_generated": "Keine Workouts erstellt",
   "dashboard_nothing_generated_description": "Der Plan ist beendet oder dieser Teil davon existiert nicht mehr.",
+  "dashboard_plan_changed_description": "Der Plan wurde nach dem Start geändert. Dein Kalender bleibt, wie er war. Erstelle die Workouts noch einmal.",
   "dashboard_bullet_weekly_plans": "5 KI-Wochenpläne pro Woche mit Pro",
   "dashboard_bullet_blocks": "Erweiterte Erstellung von Trainingsblöcken",
   "dashboard_bullet_analysis": "Ausführliche Leistungsanalyse",

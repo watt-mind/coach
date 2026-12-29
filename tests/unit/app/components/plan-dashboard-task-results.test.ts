@@ -125,6 +125,15 @@ describe('PlanDashboard generation results', () => {
     expect(toastAdd).not.toHaveBeenCalled()
   })
 
+  it('does not call a plan ended that was only changed (CW-1596)', async () => {
+    await completed.get('generate-weekly-plan')!({
+      output: { success: false, skipped: true, reason: 'PLAN_CHANGED' }
+    })
+    expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ description: expect.stringContaining('The plan was changed') })
+    )
+  })
+
   it('reports a generated block', async () => {
     await completed.get('generate-training-block')!({ output: { success: true } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
