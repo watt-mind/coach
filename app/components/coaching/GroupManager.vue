@@ -269,7 +269,9 @@
               >
                 <div class="flex items-center gap-2">
                   <UAvatar :src="member.athlete.image" :alt="member.athlete.name" size="xs" />
-                  <span class="text-sm font-medium">{{ member.athlete.name }}</span>
+                  <span class="text-sm font-medium">{{
+                    labels.get(member.athleteId) || member.athlete.name || member.athlete.email
+                  }}</span>
                 </div>
                 <UButton
                   color="error"
@@ -293,6 +295,7 @@
 </template>
 
 <script setup lang="ts">
+  import { athleteLabels } from '~/utils/athlete-labels'
   import { useTranslate } from '@tolgee/vue'
   import CoachingEditNameModal from './EditNameModal.vue'
 
@@ -381,11 +384,12 @@
     ]
   })
 
+  const roster = computed(() => props.athletes.map((entry) => entry.athlete || entry))
+  const labels = computed(() => athleteLabels(roster.value, t.value('team_role_athlete')))
   const availableAthleteOptions = computed(() => {
-    return props.athletes
-      .map((entry) => entry.athlete || entry)
+    return roster.value
       .filter((athlete) => !currentMembers.value.some((m) => m.athleteId === athlete.id))
-      .map((athlete) => ({ label: athlete.name || athlete.email, value: athlete.id, athlete }))
+      .map((athlete) => ({ label: labels.value.get(athlete.id)!, value: athlete.id, athlete }))
   })
 
   async function createGroup() {
