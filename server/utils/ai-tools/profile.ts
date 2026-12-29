@@ -91,8 +91,8 @@ function earlierWeighInDay(input: Record<string, unknown> | undefined, timezone:
 /** When the athlete had this weight: on the day they named, else when they told it. */
 const weighInTime = (day: string | null, preparedAt: Date | undefined, timezone: string) =>
   day && day !== formatUserDate(preparedAt ?? new Date(), timezone)
-    ? parseDateTimeInTimezone(`${day}T12:00`, timezone)!
-    : preparedAt
+    ? { weighedAt: parseDateTimeInTimezone(`${day}T12:00`, timezone)!, isDayNamed: true }
+    : { weighedAt: preparedAt }
 
 export const profileTools = (
   userId: string,
@@ -311,7 +311,7 @@ export const profileTools = (
           mcpContext && Object.keys(payload).some((key) => !['weight', 'weightUnits'].includes(key))
         const earlierWeighIn = await profileUpdateService.updateProfile(userId, payload, {
           isWeighIn: payload.weight !== undefined && !isWholeProfile,
-          weighedAt: weighInTime(weighInDay, chatContext(options)?.preparedAt, timezone)
+          ...weighInTime(weighInDay, chatContext(options)?.preparedAt, timezone)
         })
         const after = before
           ? await sportSettingsRepository.getDefault(userId).catch(() => null)

@@ -180,6 +180,19 @@ it.each([approve, approveBefore])(
   }
 )
 
+it('changes an event that came back from Intervals.icu meanwhile (CW-1596)', async () => {
+  const { event } = await approve('create_event', { title: 'Camp', date: '2097-07-01' })
+  const change = { event_id: event.event_id, event_title: 'Camp', location: 'Girona' }
+  const publish = () =>
+    prisma.event.update({
+      where: { id: event.event_id },
+      data: { description: '', startTime: '00:00', syncStatus: 'SYNCED' }
+    })
+  await expect(approveBefore('update_event', change, publish)).resolves.toMatchObject({
+    success: true
+  })
+})
+
 it.each([approve, approveBefore])(
   'deletes no workout that was linked to a session since (CW-1596)',
   async (run) => {

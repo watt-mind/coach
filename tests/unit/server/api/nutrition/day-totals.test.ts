@@ -124,6 +124,15 @@ const total =
   () =>
     upload(app, { calories })
 
+const replaceSoup: Step = () => {
+  const meal = mealOf('Soup')
+  change({
+    [meal]: day[meal].map((item: any) =>
+      applyItemEdit(item, { name: 'Stew', calories: 500 }, { replaced: true })
+    )
+  })
+}
+
 const later = { logged_at: `${DAY}T13:00:00Z` }
 
 function orders<T>(steps: T[]): T[][] {
@@ -184,6 +193,26 @@ describe('the total of a day follows from its foods and what apps stated (CW-159
         any: [log('apple', 100), edit('oats', later)],
         total: 500
       }
+    ],
+    [
+      'counts food logged between two totals of the same app on top of both',
+      { first: [total(500), log('oats', 300)], any: [total(900)], total: 1200 }
+    ],
+    [
+      'keeps that food when the total of the app goes down',
+      { first: [total(500), log('oats', 300), total(900)], any: [total(400)], total: 700 }
+    ],
+    [
+      'still counts food from before the first total within it',
+      { first: [log('oats', 300), total(500), total(900)], any: [log('apple', 100)], total: 1000 }
+    ],
+    [
+      'does not take food that was deleted since away from the next total',
+      { first: [log('oats', 300), total(500), remove('oats')], any: [total(900)], total: 900 }
+    ],
+    [
+      'counts food put in the place of a synced one within a total without foods',
+      { first: [total(1000), sync({ Soup: 600 })], any: [replaceSoup], total: 1000 }
     ],
     [
       'keeps the statements of two apps apart',

@@ -336,11 +336,11 @@ function parseStatedTotals(rawJson: any): StatedTotals {
   }
 }
 
-/** `own` is the part of the day that no provider imported. */
+/** `own` is the part of the day without imported food and what the athlete put in its place. */
 function partsOfDay(day: Record<string, any>, stated: StatedTotals) {
   const all = recalculateNutritionTotals(day)
   const own = recalculateNutritionTotals(
-    mealsWith(day, (item) => !isProviderSource(sourceOf(item)))
+    mealsWith(day, (item) => !isProviderSource(item?.source ?? null))
   )
   const syncedMl = lastSyncedWaterMl(day.rawJson)
   if (syncedMl > 0) all.waterMl = mergeSyncedWaterMl(syncedMl, day)
@@ -453,7 +453,10 @@ export function withUploadedTotals(
       const { [key]: _former, ...others } = apps[source] ?? {}
       apps[source] = others
       const { own } = partsOfDay({ ...meals, rawJson: stored?.rawJson }, { apps, day })
-      day[key] = { total, food: own[key], source }
+      const former = before[key]
+      // The app sends its growing total again, and still does not know what was logged since the first
+      const food = former?.source === source ? Math.min(former.food, own[key]) : own[key]
+      day[key] = { total, food, source }
     }
   }
   return { apps, day }

@@ -94,6 +94,9 @@ type ProfileUpdate = {
   [field: string]: unknown
 }
 
+/** Weigh-ins with a time that the athlete entered, in the profile, the chat or Measurements. */
+const OWN_WEIGH_IN_SOURCES = ['profile_manual', 'manual_measurement']
+
 export const profileUpdateService = {
   /**
    * Saves profile values the athlete entered, in Settings or through a chat tool, with everything
@@ -104,12 +107,15 @@ export const profileUpdateService = {
     update: ProfileUpdate,
     {
       isWeighIn = false,
-      weighedAt
+      weighedAt,
+      isDayNamed = false
     }: {
       /** The athlete names the weight they had, so it counts also when it is the stored one. */
       isWeighIn?: boolean
       /** When a weigh-in was, if not now. A newer weight stays that of its day, and the current one. */
       weighedAt?: Date
+      /** `weighedAt` only stands for a day that the athlete named, whose weight this now is. */
+      isDayNamed?: boolean
     } = {}
   ) {
     const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
@@ -207,12 +213,27 @@ export const profileUpdateService = {
 
     const measurementWrites: Promise<unknown>[] = []
     const timezone = currentUser?.timezone || DEFAULT_TIMEZONE
-    const weighInAt = weighedAt ?? new Date()
+    let weighInAt = weighedAt ?? new Date()
     const weighInDay = getUserLocalDate(timezone, weighInAt)
     const isPastWeighIn = isWeighIn && weight != null && weighedAt !== undefined
     const onDay = {
       gte: getStartOfDayUTC(timezone, weighInAt),
       ...(weighedAt ? { lte: getEndOfDayUTC(timezone, weighedAt) } : {})
+    }
+    // A device brings its later reading of the day without the athlete, whose own weight stands
+    const ownOnDay = {
+      userId,
+      metricKey: 'weight',
+      isDeleted: false,
+      source: { in: OWN_WEIGH_IN_SOURCES }
+    }
+    if (isPastWeighIn && isDayNamed) {
+      const corrected = await prisma.bodyMeasurementEntry.findFirst({
+        where: { ...ownOnDay, recordedAt: { ...onDay, gte: weighInAt } },
+        orderBy: { recordedAt: 'desc' },
+        select: { recordedAt: true }
+      })
+      if (corrected) weighInAt = new Date(corrected.recordedAt.getTime() + 1)
     }
     const isEarlierDay = isPastWeighIn && weighInDay < getUserLocalDate(timezone, new Date())
     // Saying the same weight twice on one day is one weigh-in, unless another came in between
@@ -224,7 +245,7 @@ export const profileUpdateService = {
           userId,
           metricKey: 'weight',
           isDeleted: false,
-          recordedAt: { ...onDay, ...(weighedAt ? { lte: weighedAt } : {}) }
+          recordedAt: { ...onDay, ...(weighedAt ? { lte: weighInAt } : {}) }
         },
         orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }],
         select: { value: true }
@@ -233,7 +254,7 @@ export const profileUpdateService = {
     if (weightChanged && !isRecorded) {
       measurementWrites.push(
         isPastWeighIn
-          ? bodyMeasurementService.recordProfileMetrics(userId, { weight }, weighedAt)
+          ? bodyMeasurementService.recordProfileMetrics(userId, { weight }, weighInAt)
           : bodyMeasurementService.recordProfileMetrics(userId, { weight })
       )
     }
@@ -252,14 +273,7 @@ export const profileUpdateService = {
     }
     if (!isCurrentWeight) {
       const laterOnDay = await prisma.bodyMeasurementEntry.findFirst({
-        where: {
-          userId,
-          metricKey: 'weight',
-          isDeleted: false,
-          recordedAt: { ...onDay, gt: weighInAt },
-          // A wellness record names a day, and has no time that could be later
-          OR: [{ sourceRefType: null }, { sourceRefType: { not: 'wellness' } }]
-        },
+        where: { ...ownOnDay, recordedAt: { ...onDay, gt: weighInAt } },
         select: { id: true }
       })
       isDayWeight = !laterOnDay

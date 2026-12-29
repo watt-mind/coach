@@ -257,7 +257,13 @@ const describeFields = (fields: object) => (_args: any, record: any) =>
 
 /** A new date also moves the deadlines that follow the event. */
 const describeChangedEvent = (args: any, event: any) => {
-  const fields = describeFields(EVENT_FIELDS)(args, event)
+  // A published event comes back from Intervals.icu with an empty text and midnight for no time
+  const shown = event && {
+    ...event,
+    description: event.description || null,
+    startTime: event.startTime === '00:00' ? null : event.startTime || null
+  }
+  const fields = describeFields(EVENT_FIELDS)(args, shown)
   const isMoved = args.date || args.end_date || args.end_date === null
   return isMoved && event?.deadlines?.length ? [...fields, event.deadlines] : fields
 }
