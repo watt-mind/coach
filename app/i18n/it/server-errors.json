@@ -303,5 +303,7 @@
   "low_fuel_title": "Poche riserve prima di un allenamento duro",
   "low_fuel_session": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date}. Mangia carboidrati prima di iniziare.",
   "low_fuel_session_at": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date} alle {time}. Mangia carboidrati prima di iniziare.",
+  "fit_import_failed": "File di allenamento non importato",
+  "fit_import_unreadable": "«{filename}» non contiene dati di attività leggibili.",
   "sweat_rate_zero": "Il tasso di sudorazione deve essere superiore a 0 l/h."
 }

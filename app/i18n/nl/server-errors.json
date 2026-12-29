@@ -303,5 +303,7 @@
   "low_fuel_title": "Weinig brandstof voor een zware training",
   "low_fuel_session": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date}. Eet koolhydraten voordat je begint.",
   "low_fuel_session_at": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date} om {time}. Eet koolhydraten voordat je begint.",
+  "fit_import_failed": "Trainingsbestand niet geïmporteerd",
+  "fit_import_unreadable": "‘{filename}’ bevat geen leesbare activiteitsgegevens.",
   "sweat_rate_zero": "De zweetsnelheid moet hoger zijn dan 0 l/u."
 }
