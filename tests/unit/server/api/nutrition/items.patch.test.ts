@@ -776,6 +776,34 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(left)
     })
 
+    it('keeps the other serving when a delete without an id is sent again', async () => {
+      gels([gel('b', '16:00')])
+
+      await expect(
+        removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21T09:00:00.000Z' })
+      ).rejects.toMatchObject({ statusCode: 404 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['another zone', '2026-07-21T10:15:00+02:00'],
+      ['whole seconds', '2026-07-21T08:15:00Z'],
+      ['minutes only', '2026-07-21T08:15'],
+      ['a clock time', '08:15']
+    ])('finds the serving of a time written in %s', async (_name, logged_at) => {
+      gels([{ ...gel('a', '08:15'), logged_at: '2026-07-21T08:15:00.420Z' }, gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['b'])
+    })
+
+    it('takes the day of the entry alone as no time', async () => {
+      gels([gel('a', '08:15'), gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21' })).toEqual([
+        'a'
+      ])
+    })
+
     it('fails instead of reporting success when nothing matches', async () => {
       await expect(remove({ mealType: 'lunch', itemId: 'item-1' })).rejects.toMatchObject({
         statusCode: 404
