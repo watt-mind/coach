@@ -301,7 +301,13 @@ const CUT_SHORT_MAX_SPEED_FACTOR = 1.25
  */
 export function findCorrectedLoad(winner: any, copies: any[]) {
   if (hasEditedTss(winner)) return null
-  const corrected = copies.find((w) => !w.isDuplicate && hasEditedTss(w) && !isCutShort(w, winner))
+  // An earlier merge can have filled a logged workout with the load of a copy, without a mark
+  const isFilled = (w: any) =>
+    !w.manuallyEditedFields?.includes('tss') &&
+    [winner, ...copies].some((copy) => copy !== w && copy.tss === w.tss && !hasEditedTss(copy))
+  const corrected = copies.find(
+    (w) => !w.isDuplicate && hasEditedTss(w) && !isFilled(w) && !isCutShort(w, winner)
+  )
   if (!corrected) return null
   return {
     tss: corrected.tss as number,

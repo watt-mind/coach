@@ -804,6 +804,22 @@ describe('PATCH /api/nutrition/:id/items', () => {
       ])
     })
 
+    it.each(['8:15 in the morning', 'morning', '2026-07-20'])(
+      'takes the last logged one when the client sends "%s" as its time',
+      async (logged_at) => {
+        gels([gel('a', '08:15'), gel('b', '09:00')])
+
+        expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['a'])
+      }
+    )
+
+    it('finds a food that only has its time as its date', async () => {
+      const { logged_at: date, ...food } = gel('a', '08:15')
+      gels([{ ...food, date }, gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at: date })).toEqual(['b'])
+    })
+
     it('fails instead of reporting success when nothing matches', async () => {
       await expect(remove({ mealType: 'lunch', itemId: 'item-1' })).rejects.toMatchObject({
         statusCode: 404

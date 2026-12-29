@@ -33,6 +33,7 @@ import {
   isIllOrInjured,
   isInterrupted,
   loadInterruptions,
+  asksForRestWeek,
   mentionsRest,
   namesDay,
   plain
@@ -323,7 +324,7 @@ async function checkAthleteInstructions(params: {
     asksForLongRun: false,
     wantsLess: Boolean(params.userInstructions?.trim()),
     // Without an answer only clear words count, because a week of rest removes what is planned.
-    asksForRest: mentionsRest(params.userInstructions),
+    asksForRest: asksForRestWeek(params.userInstructions),
     requestedSports: namedPlanSports(params.userInstructions)
   }
   if (!params.userInstructions?.trim() || params.days.length === 0) return passed
@@ -374,6 +375,10 @@ ${days}`,
     const violations = Array.isArray(result?.violations)
       ? result.violations.filter((v): v is string => typeof v === 'string' && !!v.trim())
       : []
+    const asksForRest =
+      typeof result?.asksForRest === 'boolean'
+        ? result.asksForRest
+        : mentionsRest(params.userInstructions)
     return {
       violations,
       hasClearViolation: violations.length > 0 && result?.hasClearViolation === true,
@@ -381,9 +386,8 @@ ${days}`,
       asksForBigWeek: result?.asksForBigWeek === true,
       requestedDates: Array.isArray(result?.requestedDates) ? result.requestedDates : [],
       asksForLongRun: result?.asksForLongRun === true,
-      wantsLess: result?.wantsLess !== false,
-      asksForRest:
-        typeof result?.asksForRest === 'boolean' ? result.asksForRest : passed.asksForRest,
+      wantsLess: asksForRest || result?.wantsLess !== false,
+      asksForRest,
       requestedSports: Array.isArray(result?.requestedSports) ? result.requestedSports : []
     }
   } catch (error) {

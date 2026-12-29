@@ -1794,6 +1794,7 @@ describe('generateWeeklyPlan task', () => {
         let call = 0
         generate.mockImplementation((async (...args: any[]) => {
           if (args[3].operation === 'weekly_plan_instruction_check') {
+            if (check instanceof Error) throw check
             return { violations: [], setsLoad: false, requestedSports: [], ...check }
           }
           const days = answers[Math.min(call++, answers.length - 1)]
@@ -1897,6 +1898,37 @@ describe('generateWeeklyPlan task', () => {
         })
         expect(notRest.result).toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
         expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        ['fails', [[restDay]]],
+        ['is skipped for an empty first answer', [[], [restDay]]]
+      ])('takes no rest on some days for a week of rest when the check %s', async (_n, answers) => {
+        const noTargets = { volumeTargetMinutes: null, tssTarget: null }
+        const failing = new Error('timeout')
+        const some = { userInstructions: 'No running, and rest on Monday' }
+        expect((await run(answers, some, noTargets, failing)).result).toEqual({
+          success: false,
+          reason: 'NO_WORKOUTS_GENERATED'
+        })
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      })
+
+      it('takes clear words for a week of rest when the check fails', async () => {
+        const all = { userInstructions: 'No training at all this week' }
+        const noTargets = { volumeTargetMinutes: null, tssTarget: null }
+        const { result } = await run([[restDay]], all, noTargets, new Error('timeout'))
+        expect(result.success).toBe(true)
+      })
+
+      it('saves a week of rest that was asked for next to a weekly target', async () => {
+        const { result } = await run(
+          [[restDay]],
+          { userInstructions: 'Estoy enfermo' },
+          {},
+          { asksForRest: true, wantsLess: false }
+        )
+        expect(result.success).toBe(true)
       })
 
       it('saves a week of rest for a reason in any language', async () => {

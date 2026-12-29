@@ -104,7 +104,7 @@ const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
 /** Whether two times name the same moment, as exactly as the sent one is written. */
 function isSameTime(stored: unknown, sent: string, day: Date, timezone: string) {
   if (stored === sent) return true
-  if (typeof stored !== 'string') return false
+  if (typeof stored !== 'string' || DAY_ONLY.test(sent)) return false
   const storedAt = parseDateTimeInTimezone(stored, timezone, day)
   const sentAt = parseDateTimeInTimezone(sent, timezone, day)
   if (!storedAt || !sentAt) return false
@@ -130,17 +130,17 @@ function findUnidentified(
       ({ food }) =>
         food.name === wanted.name && Math.abs((food.calories || 0) - (wanted.calories || 0)) < 1
     )
-  // The day of the entry alone names no serving
-  const sent =
-    wanted.logged_at === day.toISOString().slice(0, 10) ? undefined : wanted.logged_at?.trim()
-  const ofSentTime = sent
-    ? equal.find(
-        ({ food }) => !DAY_ONLY.test(sent) && isSameTime(food.logged_at, sent, day, timezone)
-      )
-    : undefined
+  const sent = wanted.logged_at?.trim()
+  // Foods of older imports have their time in `date`
+  const ofSentTime = equal.find(
+    ({ food }) => sent && isSameTime(food.logged_at ?? food.date, sent, day, timezone)
+  )
   if (ofSentTime) return ofSentTime.index
+  // A day alone, or what is no time at all, names no serving
+  const namesTime =
+    sent && !DAY_ONLY.test(sent) && Boolean(parseDateTimeInTimezone(sent, timezone, day))
   // A repeated request must not take another serving once the one it named is gone
-  if (sent && timeMustMatch) return -1
+  if (namesTime && timeMustMatch) return -1
   const timeOf = (food: any) => Date.parse(food.logged_at) || 0
   const lastLogged = equal.sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
   return lastLogged.at(-1)?.index ?? -1

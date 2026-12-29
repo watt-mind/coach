@@ -588,6 +588,20 @@ async function deleteDetectedMetrics(
 type Improvement = { old: number; new: number }
 
 /**
+ * Whether the recording showed as much before it was saved again: then it was offered, or it was no
+ * improvement, and a new reading that differs by a watt or a beat is no news either.
+ */
+function wasShownBefore(
+  metric: ThresholdMetric,
+  earlier: (Improvement & { detected?: boolean }) | null | undefined,
+  now: Improvement
+) {
+  if (!earlier || isClearlyStronger(metric, now.new, earlier.new)) return false
+  if (earlier.detected) return true
+  return earlier.old > 0 && !isClearlyStronger(metric, earlier.new, earlier.old)
+}
+
+/**
  * Whether what a corrected recording shows only improves on the athlete's threshold because they
  * lowered it since the activity. They did so on purpose, so a mere correction does not offer the
  * value again.
@@ -1281,9 +1295,7 @@ export const thresholdDetectionService = {
       if (!result?.detected) continue
       const earlier = then?.[key]
       const wasShown =
-        !channels.includes(METRIC_CHANNELS[metric]) &&
-        earlier?.detected &&
-        !isClearlyStronger(metric, result.new, earlier.new)
+        !channels.includes(METRIC_CHANNELS[metric]) && wasShownBefore(metric, earlier, result)
       if (wasShown || (await isLoweredSince(workout, metric, result))) known.add(metric)
     }
     return known
@@ -1383,8 +1395,7 @@ export const thresholdDetectionService = {
       await this.recommendQuietly(read.workout, metrics, async (metric, result) => {
         // The analysis did not offer it then, so the athlete's threshold changed, not the recording.
         // One that only now counts, such as with a corrected heart rate, was never there to offer.
-        const known = unseen.includes(metric) && earlier[metric]?.detected && earlier[metric]
-        if (known && !isClearlyStronger(metric, result.new, known.new)) return false
+        if (unseen.includes(metric) && wasShownBefore(metric, earlier[metric], result)) return false
         return !(await isLoweredSince(read.workout, metric, result))
       })
     } catch (error) {

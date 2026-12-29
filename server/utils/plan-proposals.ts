@@ -438,17 +438,16 @@ function undoableChanges(
 function isSameOffer(
   offered: PlanChange[],
   current: PlanChange[],
-  { ignoreTimes = false }: { ignoreTimes?: boolean } = {}
+  { sameSessionsOnly = false }: { sameSessionsOnly?: boolean } = {}
 ) {
   const key = (change: PlanChange) =>
     [
       change.workoutId,
-      change.title,
-      change.type,
+      ...(sameSessionsOnly ? [] : [change.title, change.type]),
       change.action,
       change.date,
       ...(change.action === 'MOVE' ? [change.to] : []),
-      ...(change.action === 'MOVE' && !ignoreTimes ? [change.fromTime, change.startTime] : []),
+      ...(change.action === 'MOVE' && !sameSessionsOnly ? [change.fromTime, change.startTime] : []),
       ...(change.action === 'SHORTEN' ? [change.fromSec, change.toSec] : [])
     ].join()
   const keys = new Set(current.map(key))
@@ -476,7 +475,10 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
   if (isUnwell(inputs)) return null
   const current = proposalFor(inputs)
   if (current?.kind !== proposal.kind) return null
-  if (proposal.kind === 'MISSED' && !isSameOffer(changes, current.changes, { ignoreTimes: true })) {
+  if (
+    proposal.kind === 'MISSED' &&
+    !isSameOffer(changes, current.changes, { sameSessionsOnly: true })
+  ) {
     return null
   }
   return current.changes

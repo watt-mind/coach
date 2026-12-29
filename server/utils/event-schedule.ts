@@ -56,9 +56,9 @@ export function invalidStartTime() {
 
 /**
  * The calendar day that a client sent for a race, at UTC midnight as it is stored. A date alone, a
- * time without a zone and a time with an offset name the day as written, and so do midnight and noon
- * UTC, which stand for a day in our clients and in stored events. Any other moment in UTC is usually
- * midnight on the athlete's device and means their local day.
+ * time without a zone and a time with an offset name the day as written, and so do midnight, noon and
+ * the last second of a day in UTC, which stand for a day in our clients and in stored events. Any
+ * other moment in UTC is usually midnight on the athlete's device and means their local day.
  */
 export async function readEventDay(userId: string, value: string | Date): Promise<Date> {
   const text = typeof value === 'string' ? value.trim() : value.toISOString()
@@ -69,7 +69,9 @@ export async function readEventDay(userId: string, value: string | Date): Promis
   const written = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(text)?.[1]
   const isUtc = /(?:Z|[+-]00:?00)$/i.test(text)
   if (written && !isUtc) return new Date(written)
-  const isDayMarker = moment.getTime() % (12 * 60 * 60 * 1000) === 0
+  const isDayMarker =
+    moment.getTime() % (12 * 60 * 60 * 1000) === 0 ||
+    moment.toISOString().slice(11, 19) === '23:59:59'
   if (isDayMarker) return new Date(moment.toISOString().slice(0, 10))
   return getUserLocalDate(await getUserTimezone(userId), moment)
 }

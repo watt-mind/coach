@@ -1321,11 +1321,14 @@ async function updateStoredPlannedWorkout(
     hasNoDuration(existing) &&
     !hasNoDuration({ type: body.type || existing.type, category: existing.category })
 
-  // Also when it is one already: a repeated request still sends the values of the session.
+  // Also when it is an empty one already: a repeated request still sends the values of the session.
   const becomesRest =
     body.type === 'Rest' &&
     !body.structuredWorkout &&
-    (existing.type !== 'Rest' || !hasRenderableStructure(existing.structuredWorkout))
+    (existing.type !== 'Rest' ||
+      (!existing.durationSec &&
+        !existing.tss &&
+        !hasRenderableStructure(existing.structuredWorkout)))
   // Steps that stay or change bring their own values.
   const losesSportValues =
     Boolean(body.type) &&

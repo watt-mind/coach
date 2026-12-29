@@ -118,8 +118,13 @@ export function findOwnEntries(
 
   for (const field of ENTRY_FIELDS) {
     const isOwn = Boolean(marks?.includes(field)) || isLogged(receiver, field)
+    // Merges of before did not record what they moved: an edit came after a hidden, only logged value
+    const isOnlyLogged = !!receiver.isDuplicate && !marks?.includes(field)
     const canGive = (copy: Row) =>
-      copy[field] !== undefined && (!isOwn || isNewerEntry(copy, receiver, field))
+      copy[field] !== undefined &&
+      (!isOwn ||
+        isNewerEntry(copy, receiver, field) ||
+        (isOnlyLogged && !!copy.manuallyEditedFields?.includes(field)))
     // An edit comes before what was only logged
     const donor =
       visible.find((copy) => copy.manuallyEditedFields?.includes(field) && canGive(copy)) ??

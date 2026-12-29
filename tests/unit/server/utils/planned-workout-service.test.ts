@@ -759,6 +759,13 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       expect(await edit(body, rest)).toMatchObject(cleared)
     })
 
+    it('keeps the values of a rest day that has some of its own', async () => {
+      const rest = { ...ride, type: 'Rest', durationSec: 1200, tss: 5, distanceMeters: null }
+      const data = await edit({ type: 'Rest', title: 'Stretching', durationSec: 1200 }, rest)
+      expect(data.durationSec).toBe(1200)
+      expect(data.tss).not.toBe(0)
+    })
+
     it('does not know the load of a session that replaces a rest day', async () => {
       const rest = { ...ride, type: 'Rest', durationSec: 0, tss: 0 }
       expect((await edit({ type: 'Ride' }, rest)).tss).toBeNull()

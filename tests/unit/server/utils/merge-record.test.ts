@@ -41,6 +41,15 @@ describe('a logged workout without edit marks', () => {
     expect(findOwnEntries(logged, [edited]).data).toEqual({})
   })
 
+  it('takes the edits of the recording that hid it before merges were recorded', () => {
+    const edited = { ...recording, title: 'Renamed', manuallyEditedFields: ['title'] }
+    const hidden = { ...logged, isDuplicate: true }
+
+    expect(findOwnEntries(hidden, [edited]).data).toMatchObject({ title: 'Renamed' })
+    const corrected = { ...hidden, manuallyEditedFields: ['title'] }
+    expect(findOwnEntries(corrected, [edited]).data).toEqual({})
+  })
+
   it('gives way to an edit of another copy', () => {
     const edited = { ...recording, id: 'other', rpe: 5, manuallyEditedFields: ['rpe'] }
 
@@ -50,5 +59,15 @@ describe('a logged workout without edit marks', () => {
   it('keeps the load that was entered, but not one that we estimated', () => {
     expect(findCorrectedLoad(recording, [logged])).toMatchObject({ tss: 90 })
     expect(findCorrectedLoad(recording, [{ ...logged, tssEstimate: 90 }])).toBeNull()
+  })
+
+  it('does not pass on a load as entered that an earlier merge took from a recording', () => {
+    const filled = { ...logged, tss: 60 }
+    const better = { ...recording, id: 'better', tss: 64 }
+
+    expect(findCorrectedLoad(recording, [filled])).toBeNull()
+    expect(findCorrectedLoad(better, [filled, { ...recording, isDuplicate: true }])).toBeNull()
+    const marked = { ...filled, manuallyEditedFields: ['tss'] }
+    expect(findCorrectedLoad(recording, [marked])).toMatchObject({ tss: 60 })
   })
 })

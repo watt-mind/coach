@@ -177,6 +177,12 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
       expect(await cards()).toEqual([['ACTIVE', 285]])
     })
 
+    it('offers nothing for a watt more after another sync', async () => {
+      await analyzedAt(250, 263)
+      await record('ride', 264)
+      expect(await cards()).toEqual([])
+    })
+
     it('offers nothing when a change that was not logged is the only reason', async () => {
       await analyzedAt(250, 250)
       await ftpIs(220)
@@ -271,6 +277,17 @@ describe('a sensor channel that arrives after the analysis', () => {
     expect(vi.mocked(queueThresholdUpdateEmail).mock.calls.map(([email]) => email.metric)).toEqual([
       'LTHR'
     ])
+  })
+
+  it('announces no FTP for a watt more next to a late heart rate', async () => {
+    await analyzed({ ftp: 250, lthr: 160 }, { time, watts: time.map(() => 263) })
+
+    await workoutStreamRepository.upsert('ride', both(264, 162))
+
+    expect(await ftpCards()).toBe(0)
+    expect(
+      vi.mocked(queueThresholdUpdateEmail).mock.calls.filter(([email]) => email.metric === 'FTP')
+    ).toEqual([])
   })
 
   it('supports a first FTP with a corrected heart rate', async () => {

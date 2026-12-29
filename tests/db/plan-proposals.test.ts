@@ -533,6 +533,21 @@ describe('plan proposals (CW-1384)', () => {
     expect(await workouts(userId)).toMatchObject([{ completionStatus: 'SKIPPED' }])
   })
 
+  it('offers a missed session anew under its new name', async () => {
+    const userId = await athlete('renamed-missed')
+    const session = await planned(userId, '2026-06-09')
+    await tick()
+    await prisma.plannedWorkout.update({ where: { id: session.id }, data: { title: 'Easy spin' } })
+
+    expect(await current(userId)).toMatchObject({
+      kind: 'MISSED',
+      status: 'OPEN',
+      changes: [{ action: 'MOVE', title: 'Easy spin' }]
+    })
+    await answer(userId, 'accept')
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-10'))
+  })
+
   it('does not undo steps edited while the other changes were made', async () => {
     const userId = await athlete('edited-while-accepting')
     const first = await planned(userId, '2026-06-13')
