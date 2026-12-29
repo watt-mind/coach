@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Ob dieses Workout mit einer geplanten Einheit verknüpft ist.",
   "detail_fact_tip_targetOvershootPct": "Durchschnittliche Zielüberschreitung, wenn zu hart trainiert wurde.",
   "detail_fact_tip_targetUndershootPct": "Durchschnittliche Zielunterschreitung, wenn zu locker trainiert wurde.",
-  "detail_fact_tip_timeAboveThresholdPct": "Anteil der Einheit oberhalb schwellennaher Intensität.",
+  "detail_fact_tip_timeAboveThresholdPct": "Zeitanteil der Einheit über deiner Schwelle (FTP, sonst Schwellenherzfrequenz).",
   "detail_fact_tip_torqueProfile": "Einfache Einordnung des Tretstils beim Radfahren anhand der Trittfrequenz.",
   "detail_fact_tip_warmupExcludedMinutes": "Aus der Entkopplung ausgeschlossene Minuten, damit das Aufwärmen keine Fehlalarme erzeugt.",
   "detail_fact_tip_workIntervalHitRate": "Anteil geplanter Belastungsintervalle nahe am Zielwert.",
