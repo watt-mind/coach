@@ -4455,10 +4455,8 @@ function deriveAdherence(params: {
     actual !== null &&
     !result.comparable &&
     (planned.metric === 'rpe' ||
-      // A distance without a target is done when it was covered
-      (planned.metric === null && planned.distanceMeters !== undefined) ||
-      (planned.metric !== null &&
-        resolveComparableTargetValue(planned, refs) === null &&
+      planned.metric === null ||
+      (resolveComparableTargetValue(planned, refs) === null &&
         !resolveComparableTargetBounds(planned, refs)))
 
   /**

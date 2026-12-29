@@ -862,6 +862,7 @@ it.each([{ restSeconds: 20 }, { sendoffSeconds: 120 }])(
     })
     expect(adherence).toMatchObject({
       workIntervalHitRate: 100,
+      recoveryHitRate: null,
       executionClassification: 'as_prescribed'
     })
   }
