@@ -91,6 +91,10 @@
   const selectedTargetUserId = ref<string>('self')
   const replaceFutureWorkouts = ref(false)
 
+  watch(selectedTargetUserId, () => {
+    replaceFutureWorkouts.value = false
+  })
+
   const athleteTargetOptions = computed(() => {
     const base = [{ label: t.value('overview_my_calendar'), value: 'self' }]
     const athletes = (coachedAthletes.value || []).map((entry: any) => ({

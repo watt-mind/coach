@@ -116,6 +116,21 @@ describe('PlanUseModal athlete picker availability', () => {
     wrapper.unmount()
   })
 
+  it('requires a new replacement choice after switching athletes', async () => {
+    isCoachingModeState.value = false
+    const wrapper = await mountModal()
+    const state = (wrapper.vm as any).$.setupState
+    state.selectedTargetUserId = 'a'
+    await flushPromises()
+    state.replaceFutureWorkouts = true
+    state.selectedTargetUserId = 'b'
+    await flushPromises()
+    await state.confirmUsePlan()
+    const [, options] = fetchMock.mock.calls.find(([url]) => url.endsWith('/apply'))!
+    expect(options.body).toMatchObject({ athleteId: 'b', replaceFutureWorkouts: false })
+    wrapper.unmount()
+  })
+
   it('takes a new id once the plan of the old one has ended', async () => {
     isCoachingModeState.value = true
     const wrapper = await mountModal()
