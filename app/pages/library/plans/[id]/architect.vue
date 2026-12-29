@@ -351,7 +351,7 @@
                 :copying-workout-ids="copyingWorkoutIds"
                 @toggle-collapsed="toggleBlockCollapsed"
                 @edit-block="openBlockEditor"
-                @remove-block="removeBlock"
+                @remove-block="requestBlockRemoval"
                 @select-week="(id) => (activeWeekId = id)"
                 @duplicate-week="duplicateWeek"
                 @edit-week="openWeekEditor"
@@ -502,6 +502,41 @@
             }
           "
           >{{ t('architect_apply') }}</UButton
+        >
+      </div>
+    </template>
+  </UModal>
+
+  <UModal
+    :open="Boolean(blockToRemove)"
+    :title="`${tPlans('architect_remove')}: ${blockToRemove?.name ?? ''}`"
+    :description="tPlans('architect_remove_block_description')"
+    @update:open="
+      (open) => {
+        if (!open) blockToRemove = null
+      }
+    "
+  >
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              blockToRemove = null
+            }
+          "
+          >{{ t('architect_cancel') }}</UButton
+        >
+        <UButton
+          color="error"
+          @click="
+            () => {
+              void confirmBlockRemoval()
+            }
+          "
+          >{{ tPlans('architect_remove') }}</UButton
         >
       </div>
     </template>
@@ -812,7 +847,9 @@
     hasUnsavedChanges,
     refreshWorkoutTemplates,
     addBlock,
-    removeBlock,
+    blockToRemove,
+    requestBlockRemoval,
+    confirmBlockRemoval,
     openBlockEditor,
     applyBlockEditor,
     openWeekEditor,

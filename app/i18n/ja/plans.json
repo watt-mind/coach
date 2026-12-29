@@ -499,6 +499,7 @@
   "architect_resize_drawer": "ワークアウトパネルのサイズ変更",
   "architect_reset_filters": "フィルターをリセット",
   "architect_remove": "削除",
+  "architect_remove_block_description": "プランを保存すると、このブロックのために作成された未完了のワークアウトは削除されます。完了済みのワークアウト、レース、自分で追加または編集したワークアウトは残ります。",
   "architect_span": "期間",
   "architect_scheduled_min": "予定分",
   "architect_scheduled_tss": "予定TSS",

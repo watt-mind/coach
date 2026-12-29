@@ -16,6 +16,7 @@ type SentWeek = {
   weekNumber: number
   volumeTargetMinutes: number
   tssTarget: number
+  isRecovery?: boolean
   focus?: string | null
   workouts: SentWorkout[]
 }
@@ -102,6 +103,29 @@ export function removesStoredItems(plan: any, blocks: StableBlock[]) {
   return ids(plan.blocks).some((id) => !sent.has(id))
 }
 
+/** By week id, what the recovery rhythm made of the weeks that a save sent. */
+export type AdjustedWeeks = Record<
+  string,
+  { isRecovery: boolean; volumeTargetMinutes: number; tssTarget: number }
+>
+
+/** The editor cannot change the recovery status, so another stored one comes from the save itself. */
+export function weeksAdjustedOnSave(plan: any, blocks: StableBlock[]): AdjustedWeeks {
+  const stored = new Map<string, any>(
+    plan.blocks.flatMap((block: any) => block.weeks.map((week: any) => [week.id, week]))
+  )
+  return Object.fromEntries(
+    blocks.flatMap((block) =>
+      block.weeks.flatMap(({ id, isRecovery }) => {
+        const week = stored.get(id ?? '')
+        if (!week || Boolean(week.isRecovery) === Boolean(isRecovery)) return []
+        const { volumeTargetMinutes, tssTarget } = week
+        return [[week.id, { isRecovery: Boolean(week.isRecovery), volumeTargetMinutes, tssTarget }]]
+      })
+    )
+  )
+}
+
 const PLAN_FIELDS = [
   'name',
   'description',
@@ -142,12 +166,14 @@ export async function isPlanAlreadySaved(
     }
   }
 
+  const adjusted = weeksAdjustedOnSave(plan, request.blocks)
   const weeks = new Map<string, any>()
   const blocks = request.blocks.map((block) => ({
     ...block,
     weeks: block.weeks.map((week) => {
       const requested = {
         ...week,
+        ...adjusted[week.id ?? ''],
         focus: week.focus === undefined ? storedWeeks.get(week.id ?? '')?.focus : week.focus,
         workouts: [] as any[]
       }

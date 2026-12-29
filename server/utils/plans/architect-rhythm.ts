@@ -63,6 +63,13 @@ export function applyArchitectRhythm<W extends SentWeek>(options: {
   const sent = new Map<string, W>()
   const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000)
 
+  const inOrder = blocks.flatMap((block) => block.weeks)
+  /** Whether a stored recovery week comes right after this one, so that no two follow each other. */
+  const isBeforeRecovery = (week: W) => {
+    const id = inOrder[inOrder.indexOf(week) + 1]?.id
+    return Boolean(id && (!changed || chosen.has(id)) && stored.get(id)?.isRecovery)
+  }
+
   const targets = recalculateUpcomingWeeks({
     today,
     recoveryRhythm: rhythm,
@@ -89,7 +96,9 @@ export function applyArchitectRhythm<W extends SentWeek>(options: {
       const week = sent.get(id)!
       // A copied week brings its status along.
       const keeps = week.id ? !changed || chosen.has(id) : week.isRecovery !== undefined
-      return keeps ? isRecovery : isAddedWeekRecovery({ before, recoveryRhythm: rhythm, blockType })
+      if (keeps) return isRecovery
+      if (!week.id && isBeforeRecovery(week)) return false
+      return isAddedWeekRecovery({ before, recoveryRhythm: rhythm, blockType })
     }
   })
 

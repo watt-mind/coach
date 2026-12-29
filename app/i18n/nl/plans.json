@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Grootte van trainingspaneel wijzigen",
   "architect_reset_filters": "Filters wissen",
   "architect_remove": "Verwijderen",
+  "architect_remove_block_description": "Als je het plan opslaat, worden de openstaande trainingen verwijderd die voor dit blok zijn gemaakt. Voltooide trainingen, wedstrijden en trainingen die je zelf hebt toegevoegd of bewerkt, blijven staan.",
   "architect_span": "Periode",
   "architect_scheduled_min": "Gepl. min",
   "architect_scheduled_tss": "Gepl. TSS",

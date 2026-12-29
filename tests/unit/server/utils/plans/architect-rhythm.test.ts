@@ -50,6 +50,13 @@ describe('the recovery rhythm in the plan editor (CW-1627)', () => {
     ])
   })
 
+  it('puts no recovery week right before another one', () => {
+    const added = { ...week(undefined), volumeTargetMinutes: 240, tssTarget: 150 }
+    delete (added as any).isRecovery
+    const sent = [...plan().slice(0, 3), added, ...plan().slice(3)]
+    expect(apply(plan(), sent, 4)).toEqual(sent.map(() => undefined))
+  })
+
   it('gives an added week its place in the rhythm', () => {
     const added = { ...week(undefined), volumeTargetMinutes: 240, tssTarget: 150 }
     delete (added as any).isRecovery

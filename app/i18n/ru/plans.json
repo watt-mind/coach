@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Изменить размер панели тренировок",
   "architect_reset_filters": "Сбросить фильтры",
   "architect_remove": "Убрать",
+  "architect_remove_block_description": "При сохранении плана невыполненные тренировки, созданные для этого блока, будут удалены. Выполненные тренировки, гонки, а также добавленные или изменённые вами тренировки останутся.",
   "architect_span": "Период",
   "architect_scheduled_min": "План мин",
   "architect_scheduled_tss": "План TSS",

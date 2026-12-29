@@ -7,11 +7,13 @@ import {
 } from '../../../../utils/library-access'
 import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
 import {
+  type AdjustedWeeks,
   assignStoredIds,
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
   removesStoredItems,
+  weeksAdjustedOnSave,
   withStableIds
 } from '../../../../utils/plans/architect-save'
 import {
@@ -259,7 +261,17 @@ export default defineEventHandler(async (event) => {
         if (!(await isPlanAlreadySaved(client, plan, planOwnerId, request, profiles))) {
           throw planChangedError()
         }
-        return { blocks, idMap, savedAnswer: { success: true, idMap, revision: storedRevision } }
+        const adjustedWeeks = weeksAdjustedOnSave(plan, blocks)
+        return {
+          blocks,
+          idMap,
+          savedAnswer: {
+            success: true,
+            idMap,
+            revision: storedRevision,
+            ...(Object.keys(adjustedWeeks).length > 0 && { adjustedWeeks })
+          }
+        }
       }
     }
     assertOwnIds(plan, blocks)
@@ -490,6 +502,7 @@ export default defineEventHandler(async (event) => {
         datesOf: (blockIndex, weekIndex) =>
           isActivePlan ? slotOf(blockIndex, weekIndex) : undefined
       })
+      const adjustedWeeks: AdjustedWeeks = {}
       reopenedIds = []
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
@@ -638,6 +651,11 @@ export default defineEventHandler(async (event) => {
             })
             weekId = newWeek.id
             if (wData.tempId) idMap[wData.tempId] = newWeek.id
+          }
+
+          if (adjusted) {
+            const { isRecovery } = adjusted
+            adjustedWeeks[weekId!] = { isRecovery, volumeTargetMinutes, tssTarget }
           }
 
           // 4. Iterate Workouts
@@ -810,7 +828,9 @@ export default defineEventHandler(async (event) => {
           tx,
           planOwnerId,
           weeksToDelete,
-          today
+          today,
+          // Added by hand in this editor before such sessions were stored as the athlete's
+          { NOT: { externalId: { startsWith: `tmpl_${id}_` } } }
         )
         fuelingDates.push(
           ...weeksToDelete.flatMap((weekId) =>
@@ -865,6 +885,7 @@ export default defineEventHandler(async (event) => {
         success: true,
         idMap,
         revision: await readPlanRevision(tx, id!),
+        ...(Object.keys(adjustedWeeks).length > 0 && { adjustedWeeks }),
         ...(raceBeforeLastWeek ? { raceBeforeLastWeek } : {})
       }
     },

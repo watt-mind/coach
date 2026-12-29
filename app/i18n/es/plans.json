@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Cambiar tamaño del panel de entrenamientos",
   "architect_reset_filters": "Restablecer filtros",
   "architect_remove": "Quitar",
+  "architect_remove_block_description": "Al guardar el plan, se eliminarán los entrenamientos pendientes generados para este bloque. Se conservan los completados, las carreras y los que añadiste o editaste tú.",
   "architect_span": "Periodo",
   "architect_scheduled_min": "Min plan.",
   "architect_scheduled_tss": "TSS plan.",

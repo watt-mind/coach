@@ -379,7 +379,6 @@ export function usePlanArchitect(planId: string) {
           weekNumber: weekIndex + 1,
           volumeTargetMinutes: Number(week.volumeTargetMinutes) || 0,
           tssTarget: Number(week.tssTarget) || 0,
-          isRecovery: week.isRecovery,
           focus: week.focus || null,
           workouts: orderedWorkouts(week).map((workout: any) => ({
             id: workout.id,
@@ -397,7 +396,9 @@ export function usePlanArchitect(planId: string) {
             startTime: workout.startTime || null,
             fuelingStrategy: workout.fuelingStrategy || null,
             libraryTemplateId: workout.libraryTemplateId
-          }))
+          })),
+          // Last, where `applyAdjustedWeeks` adds it to a new week: snapshots are compared as text
+          isRecovery: week.isRecovery
         }))
       }))
   }
@@ -458,6 +459,38 @@ export function usePlanArchitect(planId: string) {
     })
     renumberPlan()
     toast.add({ title: t.value('architect_draft_block_added'), color: 'success' })
+  }
+
+  /** The block that waits for a confirmation, as its open sessions leave the calendar on save. */
+  const blockToRemove = ref<any | null>(null)
+
+  /** Whether saving without this block deletes sessions, see `removeGeneratedPlannedWorkouts`. */
+  function hasOpenGeneratedWorkouts(block: any) {
+    if (draftPlan.value?.isTemplate !== false) return false
+    const today = getUserLocalDate().toISOString().slice(0, 10)
+    return block.weeks.some((week: any) =>
+      week.workouts?.some(
+        (workout: any) =>
+          !workout.id.startsWith('temp-') &&
+          workout.managedBy !== 'USER' &&
+          !String(workout.externalId).startsWith(`tmpl_${planId}_`) &&
+          !workout.completed &&
+          workout.completionStatus !== 'COMPLETED' &&
+          String(workout.date).slice(0, 10) >= today
+      )
+    )
+  }
+
+  function requestBlockRemoval(blockId: string) {
+    const block = findBlock(blockId)
+    if (!block) return
+    if (hasOpenGeneratedWorkouts(block)) blockToRemove.value = block
+    else removeBlock(blockId)
+  }
+
+  function confirmBlockRemoval() {
+    if (blockToRemove.value) removeBlock(blockToRemove.value.id)
+    blockToRemove.value = null
   }
 
   function removeBlock(blockId: string) {
@@ -973,6 +1006,7 @@ export function usePlanArchitect(planId: string) {
       if (plan?.sampleWeekIds) plan.sampleWeekIds = plan.sampleWeekIds.map(persisted)
     }
 
+    remap(blockToRemove.value, 'id')
     remap(activeWeekId, 'value')
     remap(selectedChartWeekId, 'value')
     collapsedBlockIds.value = collapsedBlockIds.value.map(persisted)
@@ -983,6 +1017,22 @@ export function usePlanArchitect(planId: string) {
     remap(editingWorkout.value, 'id')
     remap(editingWorkoutTarget.value, 'weekId', 'workoutId')
     remap(workoutEditorSnapshot.value, 'id')
+  }
+
+  /** Takes over what the save made of its weeks, or the next one would write the old targets back. */
+  function applyAdjustedWeeks(adjustedWeeks: Record<string, any>, sent: any) {
+    const weeksOf = (plan: any): any[] => (plan?.blocks || []).flatMap((block: any) => block.weeks)
+    for (const sentWeek of weeksOf(sent.architect)) {
+      const adjusted = adjustedWeeks[sentWeek.id]
+      if (!adjusted) continue
+      const { isRecovery, ...targets } = adjusted
+      const week = findWeek(sentWeek.id)
+      const isUntouched =
+        week?.volumeTargetMinutes === sentWeek.volumeTargetMinutes &&
+        week?.tssTarget === sentWeek.tssTarget
+      if (week) Object.assign(week, { isRecovery }, isUntouched && targets)
+      Object.assign(sentWeek, adjusted)
+    }
   }
 
   const showPublicationErrors = ref(false)
@@ -1041,6 +1091,7 @@ export function usePlanArchitect(planId: string) {
     unansweredSave = null
     baseRevision = result?.revision
     applyPersistedIds(result?.idMap || {}, sent)
+    applyAdjustedWeeks(result?.adjustedWeeks || {}, sent)
     // The architecture is committed from here on, even if publication fails
     const { revision: _revision, ...architect } = sent.architect
     lastSavedSnapshot.value = JSON.stringify({
@@ -1141,6 +1192,9 @@ export function usePlanArchitect(planId: string) {
     refreshWorkoutTemplates,
     addBlock,
     removeBlock,
+    blockToRemove,
+    requestBlockRemoval,
+    confirmBlockRemoval,
     openBlockEditor,
     applyBlockEditor,
     openWeekEditor,

@@ -368,10 +368,7 @@ export const planService = {
           // 4. Reflow Existing Weeks and Workouts Dates
           if (!isNew) {
             const originalBlock = plan.blocks.find((b) => b.id === blockId)!
-            const interval = Math.round(
-              (blockStartDate.getTime() - new Date(originalBlock.startDate).getTime()) /
-                (1000 * 60 * 60 * 24)
-            )
+            const interval = calendarDaysBetween(originalBlock.startDate, blockStartDate)
             // Only weeks that predate this replan; extension weeks are already on their new dates.
             const weekIds = (originalBlock as any).weeks.map((w: any) => w.id)
 

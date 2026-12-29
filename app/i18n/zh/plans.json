@@ -499,6 +499,7 @@
   "architect_resize_drawer": "调整训练抽屉大小",
   "architect_reset_filters": "重置筛选",
   "architect_remove": "移除",
+  "architect_remove_block_description": "保存计划时，为此周期生成的未完成训练将被删除。已完成的训练、比赛以及你自己添加或编辑过的训练会保留。",
   "architect_span": "范围",
   "architect_scheduled_min": "已排分钟",
   "architect_scheduled_tss": "已排 TSS",

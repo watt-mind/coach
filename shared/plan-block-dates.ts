@@ -26,12 +26,15 @@ export function planBlockStarts(
     dated.slice(1).map((block, index) => {
       const previous = dated[index]!
       const end = addDays(new Date(previous.startDate!), previous.durationWeeks * 7)
-      return [block.id, calendarDaysBetween(end, block.startDate!)]
+      return [block.id, { days: calendarDaysBetween(end, block.startDate!), after: previous.id }]
     })
   )
   let cursor = addDays(new Date(planStart), offset)
-  return blocks.map((block) => {
-    const start = addDays(cursor, freeDays.get(block.id!) ?? 0)
+  return blocks.map((block, index) => {
+    const { days = 0, after } = freeDays.get(block.id!) ?? {}
+    // Stored blocks that overlap stay so, but must not take the days of another block.
+    const isOverlapKept = after === blocks[index - 1]?.id
+    const start = addDays(cursor, days > 0 || isOverlapKept ? days : 0)
     cursor = addDays(start, block.durationWeeks * 7)
     return start
   })

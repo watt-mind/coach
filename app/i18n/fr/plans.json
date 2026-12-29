@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Redimensionner le tiroir des séances",
   "architect_reset_filters": "Réinitialiser les filtres",
   "architect_remove": "Retirer",
+  "architect_remove_block_description": "Lorsque vous enregistrerez le plan, les séances à venir générées pour ce bloc seront supprimées. Les séances terminées, les courses et celles que vous avez ajoutées ou modifiées sont conservées.",
   "architect_span": "Période",
   "architect_scheduled_min": "Min prév.",
   "architect_scheduled_tss": "TSS prév.",

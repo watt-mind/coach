@@ -113,6 +113,52 @@ describe('usePlanArchitect Composable', () => {
     updateWeekTarget(week.id, 'tssTarget', 120)
     expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 120])
   })
+  describe('the removal of a block', () => {
+    const removal = (workout: object, isTemplate = false) => {
+      const architect = usePlanArchitect('plan-123')
+      const open = {
+        id: 'w',
+        dayIndex: 0,
+        date: '2999-01-04T00:00:00.000Z',
+        managedBy: 'COACH_WATTS'
+      }
+      architect.draftPlan.value.isTemplate = isTemplate
+      architect.draftPlan.value.blocks[0].weeks[0].workouts = [{ ...open, ...workout }]
+      architect.requestBlockRemoval('block-1')
+      return architect
+    }
+
+    it('asks first when it takes open sessions off the calendar', () => {
+      const { draftPlan, blockToRemove, confirmBlockRemoval } = removal({})
+      expect([blockToRemove.value?.id, draftPlan.value.blocks.length]).toEqual(['block-1', 1])
+      confirmBlockRemoval()
+      expect([blockToRemove.value, draftPlan.value.blocks.length]).toEqual([null, 0])
+    })
+
+    it.each<[string, object, boolean?]>([
+      ['of a library plan', {}, true],
+      ['with sessions of the athlete', { managedBy: 'USER' }],
+      ['with sessions added in this editor before', { externalId: 'tmpl_plan-123_x' }],
+      ['with finished sessions', { completed: true }],
+      ['with past sessions', { date: '2020-01-04T00:00:00.000Z' }]
+    ])('needs no question %s', (_, workout, isTemplate) => {
+      const { draftPlan, blockToRemove } = removal(workout, isTemplate)
+      expect([blockToRemove.value, draftPlan.value.blocks.length]).toEqual([null, 0])
+    })
+  })
+  it('keeps what the save made of the weeks when publishing fails after it', async () => {
+    const { draftPlan, savePlan, hasUnsavedChanges } = usePlanArchitect('plan-123')
+    const { visibility, accessState } = draftPlan.value
+    const adjusted = { isRecovery: true, volumeTargetMinutes: 180, tssTarget: 150 }
+    vi.mocked(globalThis.$fetch).mockResolvedValue({ adjustedWeeks: { 'week-1': adjusted } } as any)
+    Object.assign(draftPlan.value.blocks[0].weeks[0], { volumeTargetMinutes: 300, tssTarget: 250 })
+    Object.assign(draftPlan.value, { visibility: 'PUBLIC', accessState: 'FREE' })
+    await savePlan()
+    expect(draftPlan.value.blocks[0].weeks[0]).toMatchObject(adjusted)
+    // Nothing else is left to save
+    Object.assign(draftPlan.value, { visibility, accessState })
+    expect(hasUnsavedChanges.value).toBe(false)
+  })
   it('initializes plan architect state and normalizes plan response', () => {
     const { draftPlan, loading, viewMode } = usePlanArchitect('plan-123')
 

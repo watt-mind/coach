@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Edzéspanel átméretezése",
   "architect_reset_filters": "Szűrők törlése",
   "architect_remove": "Eltávolítás",
+  "architect_remove_block_description": "A terv mentésekor az ehhez a blokkhoz készített, még nyitott edzések törlődnek. A teljesített edzések, a versenyek és a saját magad által hozzáadott vagy módosított edzések megmaradnak.",
   "architect_span": "Időszak",
   "architect_scheduled_min": "Terv. perc",
   "architect_scheduled_tss": "Terv. TSS",
