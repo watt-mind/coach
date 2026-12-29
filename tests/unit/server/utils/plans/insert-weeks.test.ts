@@ -53,3 +53,29 @@ describe('the dates of a plan with new weeks (CW-1425)', () => {
     ).toEqual(['2027-03-15', '2027-04-05'])
   })
 })
+
+describe('the dates of a plan with removed weeks (CW-1627)', () => {
+  const place = (today: string, removed: string[]) => {
+    const weeks = [stored(1, '2027-03-29')]
+    const block = { order: 2, durationWeeks: 1, startDate: day('2027-03-29'), weeks }
+    const { weekSlots, blockStarts } = placePlanWeeks(
+      day('2027-03-15'),
+      [block],
+      day(today),
+      removed.map((start) => ({ start: day(start), end: addUtcDays(day(start), 6) }))
+    )
+    return [weekSlots.get(weeks[0]!)!.start, blockStarts.get(block)!]
+  }
+
+  it('moves later weeks up, but never to before today', () => {
+    const removed = ['2027-03-15', '2027-03-22']
+    expect(place('2027-03-01', removed)).toEqual([day('2027-03-15'), day('2027-03-15')])
+    expect(place('2027-03-17', removed)).toEqual([day('2027-03-22'), day('2027-03-22')])
+    // Weeks that are over free no days.
+    expect(place('2027-03-29', removed)).toEqual([day('2027-03-29'), day('2027-03-29')])
+  })
+
+  it('keeps a gap that the plan already has', () => {
+    expect(place('2027-03-01', [])).toEqual([day('2027-03-29'), day('2027-03-29')])
+  })
+})

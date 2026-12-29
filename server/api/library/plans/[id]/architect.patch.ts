@@ -7,15 +7,18 @@ import {
 } from '../../../../utils/library-access'
 import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
 import {
+  type AdjustedWeeks,
   assignStoredIds,
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
   removesStoredItems,
+  weeksAdjustedOnSave,
   withStableIds
 } from '../../../../utils/plans/architect-save'
 import {
   architectWorkoutWrite,
+  athletesLibrarySession,
   changedSessionFields,
   changesPublishedEvent
 } from '../../../../utils/plans/architect-workout'
@@ -47,10 +50,18 @@ import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/lib
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
   endGeneratedWeeks,
+  isOtherSport,
   markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts,
-  processQueuedRemovals
+  processQueuedRemovals,
+  removeGeneratedPlannedWorkouts,
+  resumeHeldPublications
 } from '../../../../utils/planned-workout-service'
+import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
+import { isHeldBySkip, PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
+import { NO_GENERATION_SETTINGS } from '../../../../utils/planned-workout-structure-sync'
+import { applyArchitectRhythm } from '../../../../utils/plans/architect-rhythm'
+import { isMovedToOtherSport } from '../../../../../shared/workout-support-matrix'
 import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import {
   COMPLETION_FIELDS,
@@ -184,7 +195,8 @@ export default defineEventHandler(async (event) => {
               include: {
                 workouts: {
                   include: {
-                    completedWorkouts: COMPLETION_FIELDS.completedWorkouts
+                    completedWorkouts: COMPLETION_FIELDS.completedWorkouts,
+                    publishTargets: PUBLISHED_EVENT_TARGETS
                   }
                 }
               }
@@ -249,7 +261,17 @@ export default defineEventHandler(async (event) => {
         if (!(await isPlanAlreadySaved(client, plan, planOwnerId, request, profiles))) {
           throw planChangedError()
         }
-        return { blocks, idMap, savedAnswer: { success: true, idMap, revision: storedRevision } }
+        const adjustedWeeks = weeksAdjustedOnSave(plan, blocks)
+        return {
+          blocks,
+          idMap,
+          savedAnswer: {
+            success: true,
+            idMap,
+            revision: storedRevision,
+            ...(Object.keys(adjustedWeeks).length > 0 && { adjustedWeeks })
+          }
+        }
       }
     }
     assertOwnIds(plan, blocks)
@@ -264,16 +286,14 @@ export default defineEventHandler(async (event) => {
     return savedAnswer
   }
 
-  const mayAddWeeks =
-    currentPlan.isTemplate === false &&
-    sentBlocks.some((block) => block.weeks.some((week) => !isPersistedId(week.id)))
-  const timezone = mayAddWeeks ? await getUserTimezone(planOwnerId) : 'UTC'
+  const timezone = currentPlan.isTemplate === false ? await getUserTimezone(planOwnerId) : 'UTC'
   const today = getUserLocalDate(timezone)
 
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
   let fuelingDates: Date[] = []
   let skippedAdherenceIds: string[] = []
+  let reopenedIds: string[] = []
   let replannedIds: string[] = []
   let savedBefore: any = null
   const restarts: Array<
@@ -341,6 +361,8 @@ export default defineEventHandler(async (event) => {
       )
 
       const isActivePlan = plan.isTemplate === false
+      // What a coach writes into the plan of an athlete stays part of the plan.
+      const isOwnActivePlan = isActivePlan && context.actorUserId === planOwnerId
       const DAY_MS = 24 * 60 * 60 * 1000
       const toUtcMidnight = (value: Date | string) => {
         const parsed = new Date(value)
@@ -424,7 +446,14 @@ export default defineEventHandler(async (event) => {
           }
         })
       }))
-      const { weekSlots, blockStarts } = placePlanWeeks(activePlanBaseStart, plannedBlocks, today)
+      const { weekSlots, blockStarts } = placePlanWeeks(
+        activePlanBaseStart,
+        plannedBlocks,
+        today,
+        isActivePlan
+          ? weeksToDelete.flatMap((weekId) => weekDates(existingWeeksById.get(weekId)) ?? [])
+          : []
+      )
       const slotOf = (blockIndex: number, weekIndex: number) =>
         weekSlots.get(plannedBlocks[blockIndex]!.weeks[weekIndex]!)!
       const shiftedWeekIds = new Set(
@@ -435,7 +464,7 @@ export default defineEventHandler(async (event) => {
         )
       )
 
-      if (hasNewWeeks) assertPlanEditable(plan)
+      if (hasNewWeeks || (isActivePlan && shiftedWeekIds.size)) assertPlanEditable(plan)
       // The weeks generated for days whose week goes away or moves no longer count as current.
       for (const weekId of isActivePlan ? [...weeksToDelete, ...shiftedWeekIds] : []) {
         const dates = weekDates(existingWeeksById.get(weekId))
@@ -465,6 +494,16 @@ export default defineEventHandler(async (event) => {
         goalDay && previousLastWeek!.end >= goalDay && newLastWeek!.start > goalDay
           ? goalDay.toISOString().slice(0, 10)
           : null
+      const rhythm = applyArchitectRhythm({
+        plan,
+        blocks: incomingBlocks,
+        recoveryRhythm,
+        today,
+        datesOf: (blockIndex, weekIndex) =>
+          isActivePlan ? slotOf(blockIndex, weekIndex) : undefined
+      })
+      const adjustedWeeks: AdjustedWeeks = {}
+      reopenedIds = []
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
       const changedWorkouts: Array<{ stored: any; changed: Record<string, any> }> = []
@@ -534,6 +573,7 @@ export default defineEventHandler(async (event) => {
               primaryFocus: bData.primaryFocus,
               durationWeeks: bData.durationWeeks,
               order: bData.order,
+              ...(rhythm.changed && { recoveryWeekIndex: recoveryRhythm }),
               ...(isBlockShifted ? { startDate: blockStartDate } : {})
             }
           })
@@ -563,22 +603,27 @@ export default defineEventHandler(async (event) => {
           const weekStartDate = isActivePlan ? slot.start : new Date(0)
           const weekEndDate = isActivePlan ? slot.end : new Date(0)
           const shiftDays = isActivePlan ? slot.shiftDays : 0
+          const adjusted = rhythm.weeks.get(wData)
+          const volumeTargetMinutes = adjusted?.volumeTargetMinutes ?? wData.volumeTargetMinutes
+          const tssTarget = adjusted?.tssTarget ?? wData.tssTarget
 
           if (weekId) {
             // id already verified against this plan's weeks
-            const clearFocus = wData.focus !== undefined && wData.focus !== existingWeek?.focus
+            const clearFocus =
+              wData.focus !== undefined && (wData.focus || null) !== (existingWeek?.focus || null)
             // Every save writes all weeks. One that keeps its targets keeps their age too, by which
             // `ownTssTarget` knows a target that an older change of the volume left behind.
             const keepsTargets =
-              wData.volumeTargetMinutes === existingWeek?.volumeTargetMinutes &&
-              wData.tssTarget === existingWeek?.tssTarget
+              volumeTargetMinutes === existingWeek?.volumeTargetMinutes &&
+              tssTarget === existingWeek?.tssTarget
             await tx.trainingWeek.update({
               where: { id: weekId },
               data: {
                 blockId,
                 weekNumber: wData.weekNumber,
-                volumeTargetMinutes: wData.volumeTargetMinutes,
-                tssTarget: wData.tssTarget,
+                volumeTargetMinutes,
+                tssTarget,
+                ...(adjusted && { isRecovery: adjusted.isRecovery }),
                 ...(keepsTargets && { updatedAt: existingWeek?.updatedAt }),
                 ...(shiftDays ? { startDate: weekStartDate, endDate: weekEndDate } : {}),
                 focus: wData.focus,
@@ -594,9 +639,9 @@ export default defineEventHandler(async (event) => {
                 id: wData.newId,
                 blockId: blockId!,
                 weekNumber: wData.weekNumber,
-                volumeTargetMinutes: wData.volumeTargetMinutes,
-                tssTarget: wData.tssTarget,
-                isRecovery: wData.isRecovery,
+                volumeTargetMinutes,
+                tssTarget,
+                isRecovery: adjusted?.isRecovery ?? wData.isRecovery,
                 focus: wData.focus,
                 focusKey: wData.focusKey,
                 focusLabel: wData.focusLabel,
@@ -608,11 +653,18 @@ export default defineEventHandler(async (event) => {
             if (wData.tempId) idMap[wData.tempId] = newWeek.id
           }
 
+          if (adjusted) {
+            const { isRecovery } = adjusted
+            adjustedWeeks[weekId!] = { isRecovery, volumeTargetMinutes, tssTarget }
+          }
+
           // 4. Iterate Workouts
           for (const woData of wData.workouts) {
             const stored = storedWorkouts.get(woData.id ?? '')
             const { fields, structureChanged } = architectWorkoutWrite(
-              woData,
+              !stored && isActivePlan && woData.libraryTemplateId
+                ? athletesLibrarySession(woData, profiles)
+                : woData,
               stored,
               profiles,
               validation.data.sendsNullLoads
@@ -643,6 +695,7 @@ export default defineEventHandler(async (event) => {
               if (newDate) {
                 movedIds.push(woData.id)
                 fuelingDates.push(new Date(previous!.date), newDate)
+                if (isHeldBySkip(stored)) reopenedIds.push(woData.id)
               }
               const changed = changedSessionFields(stored, fields)
               if (Object.keys(changed).length > 0) {
@@ -677,20 +730,51 @@ export default defineEventHandler(async (event) => {
                 }
                 await supersedeActiveStructureGenerationRuns(woData.id, tx)
               }
-              await tx.plannedWorkout.update({
-                where: { id: woData.id },
-                data: {
-                  trainingWeekId:
-                    keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId,
-                  ...(newDate ? { date: newDate, ...reopenIfSkipped(stored) } : {}),
-                  ...(keepsSlot ? {} : { dayIndex: woData.dayIndex, weekIndex: woData.weekIndex }),
+              const targetWeekId =
+                keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId
+              // A session of an active plan that the editor left as it was gets no write that
+              // marks it as changed; a template is written whole.
+              const isContentEdit = structureChanged || Object.keys(changed).length > 0
+              const writesAll = !isActivePlan
+              const changesSport =
+                Boolean(woData.type) &&
+                (isOtherSport(stored.type, woData.type!) ||
+                  (!hasRenderableStructure(stored.structuredWorkout) &&
+                    !woData.structuredWorkout &&
+                    isMovedToOtherSport(stored.type, woData.type!)))
+              const data: Prisma.PlannedWorkoutUncheckedUpdateInput = {
+                ...((writesAll || targetWeekId !== previous!.weekId) && {
+                  trainingWeekId: targetWeekId
+                }),
+                ...(newDate ? { date: newDate, ...reopenIfSkipped(stored) } : {}),
+                ...(!keepsSlot &&
+                  (writesAll || woData.dayIndex !== stored.dayIndex) && {
+                    dayIndex: woData.dayIndex
+                  }),
+                ...(!keepsSlot &&
+                  (writesAll || woData.weekIndex !== stored.weekIndex) && {
+                    weekIndex: woData.weekIndex
+                  }),
+                ...((writesAll || isContentEdit) && {
                   ...fields,
+                  ...(changesSport && NO_GENERATION_SETTINGS),
                   // An editor opened before this save must not overwrite the new structure.
                   ...(structureChanged ? { structureRevision: { increment: 1 } } : {}),
                   ...(replacesGeneration ? { generationRevision: { increment: 1 } } : {}),
-                  modifiedLocally: true // Explicitly set if updating
-                }
-              })
+                  modifiedLocally: true
+                })
+              }
+              if (Object.keys(data).length > 0) {
+                await tx.plannedWorkout.update({
+                  where: { id: woData.id },
+                  data: {
+                    ...data,
+                    ...(isOwnActivePlan && isContentEdit
+                      ? athleteTakeoverFields({ ...stored, id: woData.id })
+                      : {})
+                  }
+                })
+              }
               if (structureChanged && stored.syncStatus === 'PENDING') {
                 // The queue drops a publication of an older revision, also the first one.
                 await tx.syncQueue.updateMany({
@@ -724,7 +808,8 @@ export default defineEventHandler(async (event) => {
                   // Steps by heart rate or effort give none, so the planned ones stay
                   distanceMeters: fields.distanceMeters ?? woData.distanceMeters,
                   workIntensity: fields.workIntensity ?? woData.workIntensity,
-                  managedBy: 'COACH_WATTS',
+                  // The athlete's own stay when the week is recalculated or the plan cleared.
+                  managedBy: isOwnActivePlan ? 'USER' : 'COACH_WATTS',
                   modifiedLocally: true
                 }
               })
@@ -737,6 +822,22 @@ export default defineEventHandler(async (event) => {
 
       // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
       // Workouts go first: deleting a week only detaches the workouts still in it.
+      if (isActivePlan && weeksToDelete.length > 0) {
+        // Later weeks take these days, so the generated sessions go, as in the timeline editor.
+        queuedRemovals += await removeGeneratedPlannedWorkouts(
+          tx,
+          planOwnerId,
+          weeksToDelete,
+          today,
+          // Added by hand in this editor before such sessions were stored as the athlete's
+          { NOT: { externalId: { startsWith: `tmpl_${id}_` } } }
+        )
+        fuelingDates.push(
+          ...weeksToDelete.flatMap((weekId) =>
+            existingWeeksById.get(weekId)!.workouts.map((workout: any) => new Date(workout.date))
+          )
+        )
+      }
       if (workoutsToDelete.length > 0) {
         const removal = await deletePlannedWorkoutsAndQueueRemovals(
           tx,
@@ -745,7 +846,7 @@ export default defineEventHandler(async (event) => {
           // Or the next import would bring the imported ones back.
           { hideImported: true }
         )
-        queuedRemovals = removal.queued
+        queuedRemovals += removal.queued
         if (isActivePlan) {
           fuelingDates.push(
             ...workoutsToDelete.map((oid) => new Date(storedWorkouts.get(oid)!.date))
@@ -784,6 +885,7 @@ export default defineEventHandler(async (event) => {
         success: true,
         idMap,
         revision: await readPlanRevision(tx, id!),
+        ...(Object.keys(adjustedWeeks).length > 0 && { adjustedWeeks }),
         ...(raceBeforeLastWeek ? { raceBeforeLastWeek } : {})
       }
     },
@@ -794,6 +896,7 @@ export default defineEventHandler(async (event) => {
     return result
   }
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
+  await resumeHeldPublications(planOwnerId, reopenedIds)
   await processQueuedRemovals(queuedRemovals)
   await discardAdherenceRecords(skippedAdherenceIds)
   await markAnalysesOfReplanned(replannedIds)

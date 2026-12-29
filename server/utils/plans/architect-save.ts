@@ -1,7 +1,11 @@
 import type { Prisma } from '@prisma/client'
 import { v5 as uuidv5 } from 'uuid'
 import { findRaceIds, isAthleteRace } from '../planned-sessions'
-import { architectWorkoutWrite, changedSessionFields } from './architect-workout'
+import {
+  architectWorkoutWrite,
+  athletesLibrarySession,
+  changedSessionFields
+} from './architect-workout'
 import type { ArchitectWorkout } from './architect-workout'
 import { planRevision } from './plan-revision'
 import { planWeekday, templateWorkoutDate } from './template-dates'
@@ -12,6 +16,7 @@ type SentWeek = {
   weekNumber: number
   volumeTargetMinutes: number
   tssTarget: number
+  isRecovery?: boolean
   focus?: string | null
   workouts: SentWorkout[]
 }
@@ -98,6 +103,29 @@ export function removesStoredItems(plan: any, blocks: StableBlock[]) {
   return ids(plan.blocks).some((id) => !sent.has(id))
 }
 
+/** By week id, what the recovery rhythm made of the weeks that a save sent. */
+export type AdjustedWeeks = Record<
+  string,
+  { isRecovery: boolean; volumeTargetMinutes: number; tssTarget: number }
+>
+
+/** The editor cannot change the recovery status, so another stored one comes from the save itself. */
+export function weeksAdjustedOnSave(plan: any, blocks: StableBlock[]): AdjustedWeeks {
+  const stored = new Map<string, any>(
+    plan.blocks.flatMap((block: any) => block.weeks.map((week: any) => [week.id, week]))
+  )
+  return Object.fromEntries(
+    blocks.flatMap((block) =>
+      block.weeks.flatMap(({ id, isRecovery }) => {
+        const week = stored.get(id ?? '')
+        if (!week || Boolean(week.isRecovery) === Boolean(isRecovery)) return []
+        const { volumeTargetMinutes, tssTarget } = week
+        return [[week.id, { isRecovery: Boolean(week.isRecovery), volumeTargetMinutes, tssTarget }]]
+      })
+    )
+  )
+}
+
 const PLAN_FIELDS = [
   'name',
   'description',
@@ -138,12 +166,14 @@ export async function isPlanAlreadySaved(
     }
   }
 
+  const adjusted = weeksAdjustedOnSave(plan, request.blocks)
   const weeks = new Map<string, any>()
   const blocks = request.blocks.map((block) => ({
     ...block,
     weeks: block.weeks.map((week) => {
       const requested = {
         ...week,
+        ...adjusted[week.id ?? ''],
         focus: week.focus === undefined ? storedWeeks.get(week.id ?? '')?.focus : week.focus,
         workouts: [] as any[]
       }
@@ -168,7 +198,15 @@ export async function isPlanAlreadySaved(
   for (const { workout, weekId } of sent) {
     const stored = storedWorkouts.get(workout.id ?? '')
     if (!stored) return false
-    const { fields } = architectWorkoutWrite(workout, stored, profiles, request.sendsNullLoads)
+    // Added by the save that is repeated, which gave it the athlete's paces
+    const added = workout as typeof workout & { newId?: string; libraryTemplateId?: string }
+    const isAddedFromLibrary = plan.isTemplate === false && added.newId && added.libraryTemplateId
+    const { fields } = architectWorkoutWrite(
+      isAddedFromLibrary ? athletesLibrarySession(workout, profiles) : workout,
+      stored,
+      profiles,
+      request.sendsNullLoads
+    )
     // These keep their day when the weeks move, and so end up in the week that has it then.
     const isDone = plan.isTemplate === false && isCompletedInPlan(stored)
     const isRace = mayShiftWeeks && plan.isTemplate === false && isAthleteRace(stored, raceIds)

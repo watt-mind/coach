@@ -22,6 +22,7 @@ import {
   isUnnamedUpload,
   recalculateTotalsAfterItemChange,
   reportedBeyondFoods,
+  withDerivedCalories,
   withUploadedTotals
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
@@ -149,7 +150,11 @@ defineRouteMeta({
                 type: 'string',
                 description: 'Optional item name. Defaults to "Unknown item".'
               },
-              calories: { type: 'number' },
+              calories: {
+                type: 'number',
+                description:
+                  'Worked out from the carbs, protein and fat if left out. 0 means that the item holds none.'
+              },
               carbs: { type: 'number' },
               protein: { type: 'number' },
               fat: { type: 'number' },
@@ -373,7 +378,7 @@ export default defineEventHandler(async (event) => {
       bestBucket = diffs.sort((a, b) => a.diff - b.diff)[0]!.key
     }
 
-    mealGroups[bestBucket].push(enrichedItem)
+    mealGroups[bestBucket].push(withDerivedCalories(enrichedItem))
   }
 
   // Safe to repeat: a retry does it again, in case the first request stopped after saving

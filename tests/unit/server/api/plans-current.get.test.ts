@@ -1,6 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const findMany = vi.hoisted(() => vi.fn(async (): Promise<any[]> => []))
+const findTrainingPlan = vi.hoisted(() => vi.fn(async (): Promise<any> => null))
 const findFirst = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
@@ -11,7 +12,11 @@ vi.mock('../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'u1' })
 }))
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { weeklyTrainingPlan: { findFirst }, plannedWorkout: { findMany } }
+  prisma: {
+    weeklyTrainingPlan: { findFirst },
+    plannedWorkout: { findMany },
+    trainingPlan: { findFirst: findTrainingPlan }
+  }
 }))
 vi.mock('../../../../server/utils/date', async (original) => ({
   ...(await original<object>()),
@@ -42,6 +47,7 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
     title: 'Endurance',
     durationMinutes: 90,
     targetTSS: 70,
+    distanceMeters: 40000,
     intensity: 'easy',
     reasoningText: 'Base'
   }
@@ -67,6 +73,7 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
       title: 'Kept',
       type: 'Ride',
       durationSec: 5400,
+      distanceMeters: 45000,
       tss: 70
     },
     {
@@ -91,7 +98,7 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
     planJson: { weekSummary: 'Easy week', totalTSS: 105 }
   })
   expect(plan.planJson.days).toMatchObject([
-    { workout_id: 'kept', intensity: 'hard' },
+    { workout_id: 'kept', intensity: 'hard', distanceMeters: 45000 },
     {
       date: '2026-12-25',
       dayOfWeek: 5,
@@ -102,4 +109,63 @@ it('answers with the sessions and totals of the calendar (CW-1565)', async () =>
     }
   ])
   expect(plan.planJson.days[1]).not.toHaveProperty('intensity')
+})
+
+describe('without a generated week for today', () => {
+  const today = new Date('2026-12-24T12:00:00Z')
+  const ended = {
+    id: 'ended',
+    weekStartDate: new Date('2026-12-14T00:00:00Z'),
+    weekEndDate: new Date('2026-12-20T00:00:00Z')
+  }
+  const read = async (weeks: object[]) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: today })
+    findFirst.mockImplementation(async ({ where }: any) => (where.weekEndDate.lt ? ended : null))
+    findTrainingPlan.mockResolvedValue({
+      id: 'plan',
+      blocks: [{ startDate: new Date('2026-12-21T08:30:00Z'), durationWeeks: 4, weeks }]
+    })
+    findMany.mockResolvedValue([
+      {
+        id: 'ride',
+        date: new Date('2026-12-24T00:00:00Z'),
+        title: 'Endurance',
+        type: 'Ride',
+        durationSec: 3600,
+        distanceMeters: null,
+        tss: 50
+      }
+    ])
+    const { default: handler } = await import('../../../../server/api/plans/current.get')
+    const { plan } = await (handler as any)({})
+    vi.useRealTimers()
+    return plan
+  }
+
+  it('answers with the week of the multi-week plan in the same shape', async () => {
+    const week = {
+      id: 'training-week',
+      startDate: new Date('2026-12-21T08:30:00Z'),
+      endDate: new Date('2026-12-27T08:30:00Z'),
+      volumeTargetMinutes: 300,
+      tssTarget: 250
+    }
+    expect(await read([week])).toMatchObject({
+      id: 'training-week',
+      userId: 'u1',
+      status: 'ACTIVE',
+      weekStartDate: new Date('2026-12-21T00:00:00Z'),
+      weekEndDate: new Date('2026-12-27T00:00:00Z'),
+      totalTSS: 50,
+      totalDuration: 3600,
+      workoutCount: 1,
+      targetTSS: 250,
+      targetDuration: 18000,
+      planJson: { totalTSS: 50, days: [{ workout_id: 'ride', distanceMeters: null }] }
+    })
+  })
+
+  it('still answers with the last ended week when no plan covers today', async () => {
+    expect(await read([])).toMatchObject({ id: 'ended' })
+  })
 })

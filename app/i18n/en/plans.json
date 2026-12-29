@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Resize workout drawer",
   "architect_reset_filters": "Reset filters",
   "architect_remove": "Remove",
+  "architect_remove_block_description": "When you save the plan, the open workouts that were generated for this block will be removed. Completed workouts, races and workouts you added or edited yourself stay.",
   "architect_span": "Span",
   "architect_scheduled_min": "Sch min",
   "architect_scheduled_tss": "Sch TSS",

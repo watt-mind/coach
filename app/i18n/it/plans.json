@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Ridimensiona il pannello allenamenti",
   "architect_reset_filters": "Reimposta filtri",
   "architect_remove": "Rimuovi",
+  "architect_remove_block_description": "Quando salvi il piano, gli allenamenti ancora aperti generati per questo blocco saranno rimossi. Quelli completati, le gare e quelli aggiunti o modificati da te restano.",
   "architect_span": "Periodo",
   "architect_scheduled_min": "Min pian.",
   "architect_scheduled_tss": "TSS pian.",

@@ -14,6 +14,7 @@ import {
   missingPublicationFields
 } from '#shared/public-plans'
 import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
+import { NEW_WEEK_TARGETS } from '#shared/new-week-targets'
 import { missingPublicationText } from '~/utils/plan-publication'
 import { getSportSettingsForActivity } from '~/utils/sportSettings'
 import { convertStepsToType, structureKeysDroppedBySport } from '~/utils/template-steps'
@@ -112,6 +113,9 @@ export function usePlanArchitect(planId: string) {
 
   // Editors UI state
   const isPlanEditorOpen = ref(false)
+  /** The details as edited in the open panel; they reach the draft only when applied. */
+  const planDetails = ref<any | null>(null)
+  let openedDetails: any = null
   const isUtilityPanelOpen = ref(false)
   const isBlockEditorOpen = ref(false)
   const isWeekEditorOpen = ref(false)
@@ -165,6 +169,19 @@ export function usePlanArchitect(planId: string) {
       }
     },
     { immediate: true }
+  )
+
+  watch(
+    [isPlanEditorOpen, draftPlan],
+    () => {
+      if (!isPlanEditorOpen.value) {
+        planDetails.value = null
+      } else if (!planDetails.value && draftPlan.value) {
+        openedDetails = detailsOf(draftPlan.value)
+        planDetails.value = clonePlain(openedDetails)
+      }
+    },
+    { flush: 'sync', immediate: true }
   )
 
   // Computed
@@ -226,6 +243,12 @@ export function usePlanArchitect(planId: string) {
   // structuredClone rejects reactive proxies, which can sit at any depth of the draft
   function clonePlain(value: any) {
     return JSON.parse(JSON.stringify(value))
+  }
+
+  /** The plan without its blocks, which the panel does not edit. */
+  function detailsOf(plan: any) {
+    const { blocks: _blocks, ...details } = plan
+    return clonePlain(details)
   }
 
   function normalizePlan(plan: any) {
@@ -356,7 +379,6 @@ export function usePlanArchitect(planId: string) {
           weekNumber: weekIndex + 1,
           volumeTargetMinutes: Number(week.volumeTargetMinutes) || 0,
           tssTarget: Number(week.tssTarget) || 0,
-          isRecovery: week.isRecovery,
           focus: week.focus || null,
           workouts: orderedWorkouts(week).map((workout: any) => ({
             id: workout.id,
@@ -374,7 +396,9 @@ export function usePlanArchitect(planId: string) {
             startTime: workout.startTime || null,
             fuelingStrategy: workout.fuelingStrategy || null,
             libraryTemplateId: workout.libraryTemplateId
-          }))
+          })),
+          // Last, where `applyAdjustedWeeks` adds it to a new week: snapshots are compared as text
+          isRecovery: week.isRecovery
         }))
       }))
   }
@@ -396,14 +420,13 @@ export function usePlanArchitect(planId: string) {
         block.order = blockIndex + 1
         block.weeks
           .sort((a: any, b: any) => a.weekNumber - b.weekNumber)
-          .forEach((week: any, weekIndex: number) => {
+          .forEach((week: any) => {
             week.weekNumber = globalWeek
             week.workouts = (week.workouts || []).map((workout: any) => ({
               ...workout,
               weekIndex: globalWeek
             }))
             globalWeek += 1
-            if (!week.focus) week.focus = `Week ${weekIndex + 1} focus`
           })
         block.durationWeeks = block.weeks.length
       })
@@ -429,14 +452,45 @@ export function usePlanArchitect(planId: string) {
       weeks: Array.from({ length: 4 }, (_, index) => ({
         id: tempId('week'),
         weekNumber: totalWeeks.value + index + 1,
-        volumeTargetMinutes: 240,
-        tssTarget: 150,
+        ...NEW_WEEK_TARGETS,
         focus: `Week ${index + 1} focus`,
         workouts: []
       }))
     })
     renumberPlan()
     toast.add({ title: t.value('architect_draft_block_added'), color: 'success' })
+  }
+
+  /** The block that waits for a confirmation, as its open sessions leave the calendar on save. */
+  const blockToRemove = ref<any | null>(null)
+
+  /** Whether saving without this block deletes sessions, see `removeGeneratedPlannedWorkouts`. */
+  function hasOpenGeneratedWorkouts(block: any) {
+    if (draftPlan.value?.isTemplate !== false) return false
+    const today = getUserLocalDate().toISOString().slice(0, 10)
+    return block.weeks.some((week: any) =>
+      week.workouts?.some(
+        (workout: any) =>
+          !workout.id.startsWith('temp-') &&
+          workout.managedBy !== 'USER' &&
+          !String(workout.externalId).startsWith(`tmpl_${planId}_`) &&
+          !workout.completed &&
+          workout.completionStatus !== 'COMPLETED' &&
+          String(workout.date).slice(0, 10) >= today
+      )
+    )
+  }
+
+  function requestBlockRemoval(blockId: string) {
+    const block = findBlock(blockId)
+    if (!block) return
+    if (hasOpenGeneratedWorkouts(block)) blockToRemove.value = block
+    else removeBlock(blockId)
+  }
+
+  function confirmBlockRemoval() {
+    if (blockToRemove.value) removeBlock(blockToRemove.value.id)
+    blockToRemove.value = null
   }
 
   function removeBlock(blockId: string) {
@@ -475,18 +529,31 @@ export function usePlanArchitect(planId: string) {
     const week = block?.weeks.find((entry: any) => entry.id === editingWeekTarget.value?.weekId)
     if (!week) return
     week.focus = editingWeek.value.focus || null
-    const volumeTargetMinutes = Number(editingWeek.value.volumeTargetMinutes) || 0
-    const tssTarget = Number(editingWeek.value.tssTarget) || 0
+    setWeekTargets(week, editingWeek.value)
+    isWeekEditorOpen.value = false
+    editingWeek.value = null
+    editingWeekTarget.value = null
+    toast.add({ title: t.value('architect_draft_week_updated'), color: 'success' })
+  }
+
+  function setWeekTargets(
+    week: any,
+    targets: { volumeTargetMinutes?: unknown; tssTarget?: unknown }
+  ) {
+    const volumeTargetMinutes = Number(targets.volumeTargetMinutes) || 0
+    const tssTarget = Number(targets.tssTarget) || 0
     // Hours lowered to 0 make a week off, which carries no load either. A week can also be planned
     // by its load alone, so a TSS target entered along with 0 hours stays.
     const isTurnedOff =
       !volumeTargetMinutes && week.volumeTargetMinutes > 0 && tssTarget === week.tssTarget
     week.volumeTargetMinutes = volumeTargetMinutes
     week.tssTarget = isTurnedOff ? 0 : tssTarget
-    isWeekEditorOpen.value = false
-    editingWeek.value = null
-    editingWeekTarget.value = null
-    toast.add({ title: t.value('architect_draft_week_updated'), color: 'success' })
+  }
+
+  /** One target of a week, as typed into the table. */
+  function updateWeekTarget(weekId: string, field: string, value: unknown) {
+    const week = findWeek(weekId)
+    if (week) setWeekTargets(week, { ...week, [field]: value })
   }
 
   function addWeekToBlock(blockId: string) {
@@ -499,8 +566,7 @@ export function usePlanArchitect(planId: string) {
     block.weeks.push({
       id: tempId('week'),
       weekNumber: sortKey,
-      volumeTargetMinutes: 240,
-      tssTarget: 150,
+      ...NEW_WEEK_TARGETS,
       focus: `Week ${nextWeekNum} focus`,
       workouts: []
     })
@@ -936,10 +1002,11 @@ export function usePlanArchitect(planId: string) {
         }
       }
     }
-    for (const plan of [draftPlan.value, sent.publication]) {
+    for (const plan of [draftPlan.value, planDetails.value, sent.publication]) {
       if (plan?.sampleWeekIds) plan.sampleWeekIds = plan.sampleWeekIds.map(persisted)
     }
 
+    remap(blockToRemove.value, 'id')
     remap(activeWeekId, 'value')
     remap(selectedChartWeekId, 'value')
     collapsedBlockIds.value = collapsedBlockIds.value.map(persisted)
@@ -950,6 +1017,22 @@ export function usePlanArchitect(planId: string) {
     remap(editingWorkout.value, 'id')
     remap(editingWorkoutTarget.value, 'weekId', 'workoutId')
     remap(workoutEditorSnapshot.value, 'id')
+  }
+
+  /** Takes over what the save made of its weeks, or the next one would write the old targets back. */
+  function applyAdjustedWeeks(adjustedWeeks: Record<string, any>, sent: any) {
+    const weeksOf = (plan: any): any[] => (plan?.blocks || []).flatMap((block: any) => block.weeks)
+    for (const sentWeek of weeksOf(sent.architect)) {
+      const adjusted = adjustedWeeks[sentWeek.id]
+      if (!adjusted) continue
+      const { isRecovery, ...targets } = adjusted
+      const week = findWeek(sentWeek.id)
+      const isUntouched =
+        week?.volumeTargetMinutes === sentWeek.volumeTargetMinutes &&
+        week?.tssTarget === sentWeek.tssTarget
+      if (week) Object.assign(week, { isRecovery }, isUntouched && targets)
+      Object.assign(sentWeek, adjusted)
+    }
   }
 
   const showPublicationErrors = ref(false)
@@ -971,11 +1054,18 @@ export function usePlanArchitect(planId: string) {
     return problem
   }
 
-  /** Closes the details of the plan, unless something is missing in them. */
+  /** Takes over the edited details and closes them, unless something is missing in them. */
   function applyPlanDetails() {
-    const problem = publicationProblem()
-    if (problem) toast.add({ title: problem, color: 'error' })
-    else isPlanEditorOpen.value = false
+    if (!planDetails.value) return
+    const problem = publicationProblem(buildPublicationPayload(planDetails.value))
+    if (problem) {
+      toast.add({ title: problem, color: 'error' })
+      return
+    }
+    for (const [key, value] of Object.entries(planDetails.value)) {
+      if (JSON.stringify(value) !== JSON.stringify(openedDetails[key])) draftPlan.value[key] = value
+    }
+    isPlanEditorOpen.value = false
   }
 
   /**
@@ -1001,6 +1091,7 @@ export function usePlanArchitect(planId: string) {
     unansweredSave = null
     baseRevision = result?.revision
     applyPersistedIds(result?.idMap || {}, sent)
+    applyAdjustedWeeks(result?.adjustedWeeks || {}, sent)
     // The architecture is committed from here on, even if publication fails
     const { revision: _revision, ...architect } = sent.architect
     lastSavedSnapshot.value = JSON.stringify({
@@ -1079,6 +1170,7 @@ export function usePlanArchitect(planId: string) {
     collapsedBlockIds,
     expandedAnalyticsBlockIds,
     isPlanEditorOpen,
+    planDetails,
     isUtilityPanelOpen,
     isBlockEditorOpen,
     isWeekEditorOpen,
@@ -1100,10 +1192,14 @@ export function usePlanArchitect(planId: string) {
     refreshWorkoutTemplates,
     addBlock,
     removeBlock,
+    blockToRemove,
+    requestBlockRemoval,
+    confirmBlockRemoval,
     openBlockEditor,
     applyBlockEditor,
     openWeekEditor,
     applyWeekEditor,
+    updateWeekTarget,
     addWeekToBlock,
     duplicateWeek,
     addWorkout,

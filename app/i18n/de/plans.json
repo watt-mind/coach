@@ -499,6 +499,7 @@
   "architect_resize_drawer": "Größe der Workout-Leiste ändern",
   "architect_reset_filters": "Filter zurücksetzen",
   "architect_remove": "Entfernen",
+  "architect_remove_block_description": "Wenn du den Plan speicherst, werden die offenen Workouts entfernt, die für diesen Block erstellt wurden. Abgeschlossene Workouts, Rennen sowie selbst hinzugefügte oder bearbeitete Workouts bleiben.",
   "architect_span": "Zeitraum",
   "architect_scheduled_min": "Plan Min.",
   "architect_scheduled_tss": "Plan-TSS",

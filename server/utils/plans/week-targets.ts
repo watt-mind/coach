@@ -417,6 +417,12 @@ export interface UpcomingWeeksOptions {
   rampBaseMinutes?: number | null
   /** The volume that the athlete chose earlier, which a change of the rhythm alone must not exceed. */
   chosenVolumeMinutes?: number | null
+  /** Decides instead of the rhythm, for the weeks still to come. */
+  chooseRecovery?: (
+    week: { id: string; isRecovery: boolean },
+    before: RhythmWeek[],
+    blockType: string
+  ) => boolean
 }
 
 /** New targets for the current and coming weeks after a change of the plan's settings. */
@@ -437,7 +443,9 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
   return weeks.flatMap(({ block, week }, index) => {
     let isRecovery = week.isRecovery
     if (recoveryRhythm && week.startDate > today) {
-      isRecovery = isAddedWeekRecovery({ before, recoveryRhythm, blockType: block.type })
+      isRecovery = options.chooseRecovery
+        ? options.chooseRecovery(week, before, block.type)
+        : isAddedWeekRecovery({ before, recoveryRhythm, blockType: block.type })
     }
     before.push({ isRecovery, blockType: block.type })
     if (week.endDate < today) return []
