@@ -136,7 +136,7 @@ export function parseQuantity(
     .match(
       new RegExp(
         String.raw`^(?:(\d+)\s*[x×*]\s*)?(${PORTION_AMOUNT})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
-        'u'
+        'iu'
       )
     )
   if (!match) return null

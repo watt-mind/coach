@@ -26,6 +26,11 @@ describe('amounts as people write them', () => {
     expect(parseAmount(text, unit)).toBe(expected)
   })
 
+  it.each(['2 X 40 g', '40 g X 2'])('scales calories when editing %s', (quantity) => {
+    const item = { name: 'Oats', quantity, calories: 300 }
+    expect(applyItemEdit(item, { amount: 40, unit: 'g' }).calories).toBe(150)
+  })
+
   it('reads the portion of a quantity', () => {
     expect(parseQuantity('0,5 l')).toEqual({ amount: 0.5, unit: 'l' })
     expect(parseQuantity('1,000 ml')).toEqual({ amount: 1000, unit: 'ml' })
