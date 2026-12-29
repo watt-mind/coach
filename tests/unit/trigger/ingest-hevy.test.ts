@@ -145,6 +145,16 @@ describe('ingest-hevy', () => {
     )
   })
 
+  it('follows the reported next page even when the first page is short', async () => {
+    mocks.fetchHevyWorkouts
+      .mockResolvedValueOnce({ page_count: 2, workouts: [makeWorkout(1)] })
+      .mockResolvedValueOnce({ page_count: 2, workouts: [makeWorkout(2)] })
+
+    const result = await (ingestHevyTask as any).run({ userId: 'user-1', partOfSyncAll: true })
+    expect(result.counts.workouts).toBe(2)
+    expect(mocks.fetchHevyWorkouts).toHaveBeenLastCalledWith('hevy-key', 2, 10)
+  })
+
   it('stops at page_count when total workouts is an exact multiple of pageSize (10)', async () => {
     mocks.fetchHevyWorkouts.mockResolvedValueOnce({
       page_count: 1,

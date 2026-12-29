@@ -288,16 +288,9 @@ export const ingestHevyTask = task({
 
         totalSynced += workouts.length
 
-        if (
-          workouts.length < pageSize ||
-          (typeof response.page_count === 'number' &&
-            response.page_count > 0 &&
-            page >= response.page_count)
-        ) {
-          keepFetching = false
-        } else {
-          page++
-        }
+        const hasPageCount = typeof response.page_count === 'number' && response.page_count > 0
+        if (hasPageCount ? page >= response.page_count : workouts.length < pageSize) break
+        page++
       }
 
       // Success
