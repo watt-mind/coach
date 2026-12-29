@@ -130,6 +130,30 @@ describe('workout browser date filters', () => {
 })
 
 describe('compared streams', () => {
+  it('omits missing elevations while preserving readings below sea level', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        ['a', { time: [0, 1, 2, 3], altitude: [-12, 0, 0, -11] }],
+        ['b', { time: [0, 1], altitude: [0, 0] }]
+      ])
+    )
+    body = {
+      comparison: { type: 'workouts', mode: 'stream', workoutIds: ['a', 'b'], field: 'altitude' }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets.map((set: any) => set.data)).toEqual([
+      [
+        { x: 0, y: -12 },
+        { x: 3, y: -11 }
+      ]
+    ])
+  })
+
   it('returns speed in km/h', async () => {
     const { default: handler } =
       await import('../../../../../../server/api/analytics/workout-comparison/streams.post')

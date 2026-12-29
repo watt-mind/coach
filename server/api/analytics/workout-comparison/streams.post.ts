@@ -12,6 +12,7 @@ import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
+import { measuredAltitude } from '../../../../shared/altitude-gaps'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 import { MAX_COMPARED_WORKOUTS } from '../../../../shared/workout-comparison'
@@ -55,7 +56,11 @@ function resolveAlignedSeries(
   workoutType?: string | null
 ) {
   const rawValues = toStreamReadings(
-    field === 'watts' ? measuredPower(workoutStream ?? {}) : workoutStream?.[field],
+    field === 'watts'
+      ? measuredPower(workoutStream ?? {})
+      : field === 'altitude'
+        ? measuredAltitude(workoutStream?.altitude)
+        : workoutStream?.[field],
     field
   )
   const valueStream =
