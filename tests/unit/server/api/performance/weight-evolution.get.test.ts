@@ -95,6 +95,24 @@ describe('GET /api/performance/weight-evolution', () => {
     }
   })
 
+  it.each(['ALL', '3650'])(
+    'includes measurements more than ten years old for %s',
+    async (months) => {
+      const old = entry('2011-06-15', 90)
+      await run([entry('2026-03-09', 76), old])
+      const { default: handler } =
+        await import('../../../../../server/api/performance/weight-evolution.get')
+      const result = await (handler as any)({ query: { months } })
+
+      expect(result.data.map((point: any) => point.weight)).toEqual([90, 76])
+      expect(result.summary).toMatchObject({ starting: 90, change: -14 })
+      const wellness = vi.mocked(prisma.wellness.findMany).mock.lastCall?.[0]
+      expect((wellness?.where?.date as any).gte?.getTime() ?? 0).toBeLessThan(
+        old.recordedAt.getTime()
+      )
+    }
+  )
+
   it('moves a point to its corrected date', async () => {
     const data = await run(
       [entry('2026-03-02', 80, fromWellness('w-1'))],

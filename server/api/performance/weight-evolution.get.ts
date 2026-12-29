@@ -71,12 +71,12 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['performance:read'])
 
   const query = getQuery(event)
-  const months = parseInt(query.months as string) || 12
+  const months = query.months === '730' ? 120 : parseInt(query.months as string) || 12
 
   const timezone = (user as any).timezone || (await getUserTimezone(user.id))
   const endDate = getUserLocalDate(timezone)
-  const fullHistory = query.months === '3650' || query.months === '730' || query.months === 'ALL'
-  const startDate = shiftCalendarMonth(endDate, fullHistory ? -120 : -months)
+  const fullHistory = query.months === '3650' || query.months === 'ALL'
+  const startDate = fullHistory ? new Date(0) : shiftCalendarMonth(endDate, -months)
 
   // Wellness entries hold a calendar day at UTC midnight; the others were measured at a time.
   const entryDay = (entry: { recordedAt: Date; sourceRefType: string | null }) =>
