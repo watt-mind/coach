@@ -143,6 +143,8 @@ describe('POST /api/events', () => {
     const moved = await move({})
     expect(moved.priority).toBeUndefined()
     expect(moved.isVirtual).toBeUndefined()
+    expect(moved.isPublic).toBeUndefined()
+    expect(await move({ isPublic: false })).toMatchObject({ isPublic: false })
     for (const priority of [null, '']) {
       expect(await move({ priority, isVirtual: false })).toMatchObject({
         priority: null,

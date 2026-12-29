@@ -19,7 +19,7 @@ const eventSchema = z.object({
   subType: z.string().optional(),
   priority: z.enum(['A', 'B', 'C']).or(z.literal('')).nullable().optional(),
   isVirtual: z.boolean().optional(),
-  isPublic: z.boolean().default(false),
+  isPublic: z.boolean().optional(),
   country: z.string().optional(),
   city: z.string().optional(),
   location: z.string().optional(),

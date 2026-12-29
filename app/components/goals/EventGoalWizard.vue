@@ -1146,7 +1146,8 @@
       if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
       if (form.distance) aiContext += ` Distance: ${form.distance}km.`
       if (form.elevation) aiContext += ` Elevation: ${form.elevation}m.`
-      if (form.expectedDuration) aiContext += ` Expected Duration: ${form.expectedDuration}h.`
+      if (form.expectedDuration)
+        aiContext += ` Expected Duration: ${Number(form.expectedDuration.toFixed(2))}h.`
     }
 
     if (selectedType.value === 'EVENT' && props.prefill?.rationale) {
