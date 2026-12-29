@@ -5,6 +5,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AthletesPage from '../../../../../app/pages/coaching/athletes/index.vue'
+import MyTeamPage from '../../../../../app/pages/coaching/team/index.vue'
 import TeamPage from '../../../../../app/pages/coaching/teams/[id].vue'
 
 vi.mock('@tolgee/vue', () => ({
@@ -25,6 +26,7 @@ const slots = (names: string[]) =>
   defineComponent({ template: names.map((name) => `<slot name="${name}" />`).join('') })
 
 const stubs = {
+  CoachingInviteLink: defineComponent({ props: ['code'], template: '<span>{{ code }}</span>' }),
   UDashboardPanel: slots(['header', 'body']),
   UTabs: slots(['roster', 'groups', 'staff', 'settings']),
   UCard: slots(['header', 'default']),
@@ -32,7 +34,7 @@ const stubs = {
     props: ['title'],
     template: '<div role="alert">{{ title }}<slot name="actions" /></div>'
   }),
-  UiEmptyState: defineComponent({ props: ['title'], template: '<div>{{ title }}</div>' }),
+  UiEmptyState: defineComponent({ props: ['title'], template: '<div>{{ title }}<slot /></div>' }),
   UButton: defineComponent({
     props: ['label', 'loading'],
     template: '<button :disabled="loading">{{ label }}<slot /></button>'
@@ -76,6 +78,43 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+it.each([
+  ['athlete list', AthletesPage, '/api/coaching/athletes/invites'],
+  ['team', TeamPage, '/api/coaching/teams/team-1/invites'],
+  ['personal code', MyTeamPage, '/api/coaching/invite']
+] as const)('removes expired links from the open %s page', async (_, page, url) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-12-31T23:59:30Z'))
+  try {
+    const invite = {
+      id: 'one',
+      role: 'ATHLETE',
+      code: 'OLDLINK',
+      expiresAt: '2027-01-01T00:00:00Z'
+    }
+    const next = { ...invite, id: 'two', code: 'NEWLINK', expiresAt: '2027-01-02T00:00:00Z' }
+    const fetch = globalThis.$fetch
+    vi.stubGlobal('$fetch', async (path: string) => {
+      if (path === url) return page === MyTeamPage ? invite : [invite, next]
+      return fetch(path)
+    })
+    const wrapper =
+      page === MyTeamPage
+        ? await mountSuspended(MyTeamPage, {
+            global: { stubs: { ...stubs, UModal: true, UDashboardNavbar: true } }
+          })
+        : await mountPage(page)
+    await flushPromises()
+    expect(wrapper.text()).toContain('OLDLINK')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wrapper.text()).not.toContain('OLDLINK')
+    expect(wrapper.text()).toContain(page === MyTeamPage ? 'team_generate_code' : 'NEWLINK')
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 describe.each([

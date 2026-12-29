@@ -227,6 +227,32 @@ describe('useUserStore Pinia Store', () => {
     }
   )
 
+  it('updates the dashboard countdown and retires the trial banner in an open tab', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-31T23:59:00Z'))
+    const store = useUserStore()
+    try {
+      store.user = {
+        subscriptionTier: 'FREE',
+        subscriptionStatus: 'NONE',
+        subscriptionPeriodEnd: null,
+        trialEndsAt: new Date('2027-01-02T00:00:00Z')
+      } as any
+      expect(store.losesAccessAfterTrial).toBe(true)
+      expect(store.trialDaysRemaining).toBe(2)
+
+      vi.advanceTimersByTime(60_000)
+      expect(store.trialDaysRemaining).toBe(1)
+
+      vi.advanceTimersByTime(86_400_000)
+      expect(store.trialDaysRemaining).toBe(0)
+      expect(store.losesAccessAfterTrial).toBe(false)
+    } finally {
+      store.$dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     { grant: null, loses: true },
     { grant: { tier: 'SUPPORTER', days: 30 }, loses: false },
