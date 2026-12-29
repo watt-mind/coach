@@ -842,6 +842,86 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
     expect(h.drafts.at(-1)!.content).toBe('Rest today.')
   })
 
+  describe('when the model calls a tool after the last allowed step (CW-1604)', () => {
+    beforeEach(() => {
+      h.maxSteps = 1
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      onTestFinished(() => void (h.maxSteps = 5))
+    })
+    const read = callTool('get_planned_workouts')
+
+    it('asks once more for the answer only and keeps the text before it', async () => {
+      h.model = scriptedModel(
+        [...say('Let me check.'), { type: 'text-end', id: '1' }, ...read],
+        read,
+        answer('Rest today.')
+      )
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+      const calls = h.model.doStreamCalls
+      expect(calls.map(({ toolChoice }: any) => toolChoice.type)).toEqual(['auto', 'none', 'none'])
+      expect(calls[2].prompt).toEqual(calls[1].prompt)
+      expect(JSON.stringify(calls[2].prompt)).toContain('get_planned_workouts done.')
+      expect(h.executions).toHaveLength(1)
+      expect(h.statuses.at(-1)!.status).toBe('COMPLETED')
+      expect(h.drafts.at(-1)!.content).toBe('Let me check.\n\nRest today.')
+    })
+
+    it('answers with what the tools returned when it happens again', async () => {
+      h.model = scriptedModel(read, read, read)
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+      expect(h.executions).toHaveLength(1)
+      expect(h.drafts.at(-1)!.content).toBe('get_planned_workouts done.')
+    })
+
+    it('takes a whole answer in front of the call as the answer', async () => {
+      const text = 'Rest today, because your fatigue is high. '.repeat(6).trim()
+      h.model = scriptedModel(read, [...say(text), { type: 'text-end', id: '1' }, ...read])
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+      expect(h.model.doStreamCalls).toHaveLength(2)
+      expect(h.drafts.at(-1)!.content).toBe(text)
+    })
+
+    it('says that the answer stopped early after a saved change', async () => {
+      addTool('update_planned_workout')
+      const change = callTool('update_planned_workout')
+      h.model = scriptedModel([...say('I will move both.'), ...change], change)
+
+      await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+      expect(h.model.doStreamCalls).toHaveLength(2)
+      expect(h.executions).toHaveLength(1)
+      expect(h.statuses.at(-1)!.status).toBe('COMPLETED')
+      expect(h.drafts.at(-1)!.content).toBe(
+        'update_planned_workout done.\n\nThe answer stopped early, so check that everything you asked for was saved.'
+      )
+    })
+
+    it('does not answer with what it read when a change failed', async () => {
+      h.maxSteps = 2
+      addTool('update_planned_workout', { execute: async () => ({ error: 'Not found' }) })
+      const change = callTool('update_planned_workout')
+      h.model = scriptedModel(read, change, change, change)
+
+      await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('tool choice was none')
+      expect(h.statuses.at(-1)!.status).toBe('FAILED')
+    })
+
+    it('fails when the tools returned nothing to answer with', async () => {
+      addTool('get_planned_workouts', { execute: async () => ({ error: 'Not found' }) })
+      h.model = scriptedModel(read, read, read)
+
+      await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('tool choice was none')
+      expect(h.statuses.at(-1)!.status).toBe('FAILED')
+    })
+  })
+
   it('may take longer than the limit while the answer keeps coming', async () => {
     const pause = { execute: () => new Promise((done) => setTimeout(() => done({ ok: true }), 90)) }
     addTool('get_planned_workouts', pause)
