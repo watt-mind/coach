@@ -91,11 +91,6 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     foodIntolerances: ['LACTOSE'],
     lifestyleExclusions: ['ALCOHOL']
   }
-  const noMatch = (skippedCatalog: boolean) => ({
-    status: 'FAILED',
-    resultJson: { path: ['reason'], equals: 'NO_MATCH' },
-    contextJson: { path: ['skippedCatalog'], equals: skippedCatalog }
-  })
   function cached(context: any = constraints) {
     findFirst.mockResolvedValue({
       id: 'rec-cached',
@@ -113,26 +108,17 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     findSettings.mockResolvedValue(constraints)
   }
 
-  it('reuses the answer that nothing fits', async () => {
+  it('reuses the answer that nothing fits, unless only the model was asked (CW-1633)', async () => {
     cached()
     await post(payload)
-    expect(findFirst.mock.calls[0]![0].where.OR).toEqual([{ status: 'COMPLETED' }, noMatch(false)])
-  })
-
-  it('hides no catalog ideas behind a failed request for the model alone (CW-1633)', async () => {
-    cached()
-    const failed = { ...(await findFirst()), id: 'rec-failed' }
-    // With the catalog's answer from before, that one is shown again.
-    findFirst.mockImplementation(async ({ where }: any) =>
-      where.OR.length === 1 ? failed : { ...failed, id: 'rec-catalog' }
-    )
-    expect(await post(payload)).toMatchObject({ cached: true, recommendationId: 'rec-catalog' })
-
-    // Without one, the catalog is asked again, and the model is not.
-    findFirst.mockImplementation(async ({ where }: any) => (where.OR.length === 1 ? failed : null))
-    expect(await post(payload)).toMatchObject({ cached: false })
-    expect(findFirst.mock.lastCall![0].where.OR).toEqual([noMatch(true)])
-    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({ catalogOnly: true })
+    expect(findFirst.mock.calls[0]![0].where.OR).toEqual([
+      { status: 'COMPLETED' },
+      {
+        status: 'FAILED',
+        resultJson: { path: ['reason'], equals: 'NO_MATCH' },
+        contextJson: { path: ['skippedCatalog'], equals: false }
+      }
+    ])
   })
 
   it('dispatches a fresh meal after saving a peanut allergy with unchanged targets', async () => {

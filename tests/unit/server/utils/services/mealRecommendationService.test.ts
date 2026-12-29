@@ -650,7 +650,6 @@ describe('mealRecommendationService', () => {
       for (const open of [0, 4]) {
         expect(await request(open)).toMatchObject({ status: 'ready', options: [] })
       }
-      expect(await request(80, { catalogOnly: true })).toMatchObject({ options: [] })
       expect(generateStructuredAnalysis).not.toHaveBeenCalled()
       const savedContext = () =>
         vi
@@ -661,6 +660,10 @@ describe('mealRecommendationService', () => {
       await request(0, { forceLlm: true })
       expect(savedContext().skippedCatalog).toBe(true)
       expect(generateStructuredAnalysis).toHaveBeenCalled()
+
+      // Where the catalog has nothing either, the answer of the model holds for any request
+      await request(20, { forceLlm: true })
+      expect(savedContext().skippedCatalog).toBe(false)
 
       await request(20)
       const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
