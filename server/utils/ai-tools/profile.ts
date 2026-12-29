@@ -9,7 +9,10 @@ import {
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   getUserLocalDate,
-  formatDateUTC
+  formatDateUTC,
+  formatUserDate,
+  parseCalendarDate,
+  parseDateTimeInTimezone
 } from '../../utils/date'
 import { LBS_TO_KG } from '../number'
 import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
@@ -70,9 +73,26 @@ function refuseOtherDay(effectiveDate: string | undefined, timezone: string) {
   })
 }
 
+const chatContext = (options: unknown) =>
+  (options as { context?: Partial<ChatToolExecutionContext> } | undefined)?.context
+
 /** An action that waited for approval was for the day it was prepared on, which can be over by now. */
-const isApproved = (options: unknown) =>
-  !!(options as { context?: Partial<ChatToolExecutionContext> } | undefined)?.context?.isApproved
+const isApproved = (options: unknown) => !!chatContext(options)?.isApproved
+
+/** The earlier day that a weight on its own is for. Weigh-ins have a history, unlike the other values. */
+function earlierWeighInDay(input: Record<string, unknown> | undefined, timezone: string) {
+  const { effective_date, weight, weight_unit: _unit, ...others } = input ?? {}
+  if (typeof weight !== 'number' || typeof effective_date !== 'string') return null
+  if (Object.values(others).some((value) => value !== undefined)) return null
+  const day = effective_date.trim().slice(0, 10)
+  return parseCalendarDate(day) && day < formatUserDate(new Date(), timezone) ? day : null
+}
+
+/** When the athlete had this weight: on the day they named, else when they told it. */
+const weighInTime = (day: string | null, preparedAt: Date | undefined, timezone: string) =>
+  day && day !== formatUserDate(preparedAt ?? new Date(), timezone)
+    ? parseDateTimeInTimezone(`${day}T12:00`, timezone)!
+    : preparedAt
 
 export const profileTools = (
   userId: string,
@@ -233,13 +253,21 @@ export const profileTools = (
         distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
         weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
         temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional(),
-        effective_date: effectiveDateInput
+        effective_date: z
+          .string()
+          .optional()
+          .describe(
+            'YYYY-MM-DD. Pass it only when the athlete says the new value is from a day other than today; leave it out otherwise. A weight on its own is saved on that earlier day ("I weighed 70 kg yesterday"). All other values can only be changed as of today, so such a call saves nothing.'
+          )
       })
     ),
     needsApproval: async (input) =>
-      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
+      (!!earlierWeighInDay(input, timezone) || !refuseOtherDay(input?.effective_date, timezone)) &&
+      aiSettings.aiRequireToolApproval,
     execute: async (data, options) => {
-      const refusal = isApproved(options) ? null : refuseOtherDay(data.effective_date, timezone)
+      const weighInDay = earlierWeighInDay(data, timezone)
+      const refusal =
+        weighInDay || isApproved(options) ? null : refuseOtherDay(data.effective_date, timezone)
       if (refusal) return refusal
 
       try {
@@ -281,16 +309,23 @@ export const profileTools = (
         // Other MCP clients can send a whole profile back, with the weight they read in it.
         const isWholeProfile =
           mcpContext && Object.keys(payload).some((key) => !['weight', 'weightUnits'].includes(key))
-        await profileUpdateService.updateProfile(userId, payload, {
-          isWeighIn: payload.weight !== undefined && !isWholeProfile
+        const earlierWeighIn = await profileUpdateService.updateProfile(userId, payload, {
+          isWeighIn: payload.weight !== undefined && !isWholeProfile,
+          weighedAt: weighInTime(weighInDay, chatContext(options)?.preparedAt, timezone)
         })
         const after = before
           ? await sportSettingsRepository.getDefault(userId).catch(() => null)
           : null
         return {
           success: true,
-          message: 'Profile updated successfully.',
+          message: !earlierWeighIn
+            ? 'Profile updated successfully.'
+            : `Weight saved on ${earlierWeighIn.day}.${earlierWeighIn.isCurrentWeight ? '' : ' A newer weight exists, so the current weight stays as it is.'}`,
           updated_fields: Object.keys(payload),
+          ...(earlierWeighIn && {
+            weight_date: earlierWeighIn.day,
+            is_current_weight: earlierWeighIn.isCurrentWeight
+          }),
           ...(before && !after
             ? { warning: 'Profile saved. The updated training zones could not be verified.' }
             : unmovedZonesNote(before, after))

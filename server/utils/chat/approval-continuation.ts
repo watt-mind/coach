@@ -199,6 +199,7 @@ export async function findPendingApproval(roomId: string, approvalId: string) {
     approval: findPendingApprovalInMetadata(metadata, approvalId),
     message: {
       id: draft.id,
+      createdAt: draft.createdAt,
       approvals: Array.isArray(metadata.pendingApprovals) ? metadata.pendingApprovals : []
     }
   }

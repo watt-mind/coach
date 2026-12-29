@@ -1680,6 +1680,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 userId: turn.userId,
                 actorUserId,
                 isApproved: true,
+                preparedAt: prepared?.message.createdAt,
                 plannedWorkoutIds,
                 refuseBeforeRun: () =>
                   refuseChangedTarget(turn.userId, {

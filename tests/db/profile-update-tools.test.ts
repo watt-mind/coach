@@ -250,3 +250,69 @@ it('copies an account without making a second Default profile (CW-1346)', async 
   const where = { userId: targetUserId, isDefault: true }
   expect(await prisma.sportSettings.count({ where })).toBe(1)
 })
+
+it('saves a weight on the day it was for, and keeps a newer one as the current weight (CW-1588)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const DAY = 86_400_000
+  const day = (daysAgo: number) =>
+    new Date(new Date(Date.now() - daysAgo * DAY).toISOString().slice(0, 10))
+  const { id: wellnessId } = await prisma.wellness.create({
+    data: {
+      userId,
+      date: day(0),
+      weight: 71,
+      lastSource: 'withings',
+      history: [{ source: 'withings', changes: 'created' }]
+    }
+  })
+  await prisma.bodyMeasurementEntry.create({
+    data: {
+      userId,
+      recordedAt: day(0),
+      metricKey: 'weight',
+      value: 71,
+      unit: 'kg',
+      source: 'withings',
+      sourceRefType: 'wellness',
+      sourceRefId: wellnessId
+    }
+  })
+  await prisma.user.update({ where: { id: userId }, data: { weight: 71 } })
+  const weights = async () =>
+    (await prisma.wellness.findMany({ where: { userId }, orderBy: { date: 'asc' } })).map(
+      ({ date, weight }) => [date.toISOString(), weight]
+    )
+  const context = { isApproved: true, preparedAt: new Date(day(0).getTime() - 600_000) }
+  const input = { weight: 70, weight_unit: 'kg' as const }
+
+  // Approved the day after the athlete told it
+  const approved = (await tools.update_user_profile.execute!(input, {
+    toolCallId: '1',
+    messages: [],
+    context
+  } as any)) as any
+  expect(approved).toMatchObject({ success: true, is_current_weight: false })
+  expect(await weights()).toEqual([
+    [day(1).toISOString(), 70],
+    [day(0).toISOString(), 71]
+  ])
+  expect((await savedState(userId)).user.weight).toBe(71)
+  const entries = await prisma.bodyMeasurementEntry.findMany({
+    where: { userId, source: 'profile_manual' }
+  })
+  expect(entries).toMatchObject([{ value: 70, recordedAt: context.preparedAt }])
+
+  // The newest one is the current weight, also when it is from an earlier day
+  await prisma.wellness.deleteMany({ where: { userId } })
+  await prisma.bodyMeasurementEntry.deleteMany({ where: { userId } })
+  const effective_date = day(2).toISOString().slice(0, 10)
+  const named = await tools.update_user_profile.execute!({ ...input, effective_date }, {
+    toolCallId: '2',
+    messages: [],
+    context: {}
+  } as any)
+  expect(named).toMatchObject({ weight_date: effective_date, is_current_weight: true })
+  expect(await weights()).toEqual([[day(2).toISOString(), 70]])
+  expect((await savedState(userId)).user.weight).toBe(70)
+})
