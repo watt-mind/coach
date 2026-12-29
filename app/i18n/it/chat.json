@@ -11,7 +11,7 @@
   "approval_replaced": "Sostituita da una richiesta più recente.",
   "approval_ticket_placeholder": "Indica all'IA cosa modificare in questa bozza di ticket...",
   "approval_title": "Richiesta di autorizzazione",
-  "approval_week_note": "{start} – {end}: gli allenamenti generati che non hai modificato vengono sostituiti. I tuoi allenamenti, quelli modificati e quelli completati restano.",
+  "approval_week_note": "{start} – {end}: gli allenamenti generati che non hai modificato vengono sostituiti. I tuoi allenamenti, quelli modificati, quelli completati e i consigli che hai accettato restano. In una settimana del tuo piano di allenamento restano anche gli allenamenti generati che non fanno parte del piano.",
   "input_error_too_many_files": "Troppi file",
   "input_error_too_many_files_desc": "Puoi allegare al massimo {max} file a un messaggio.",
   "prefill_completed_workout": "Analizza il mio allenamento completato (ID: {id}). Com’è andato?",

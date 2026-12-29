@@ -11,7 +11,7 @@
   "approval_replaced": "已被较新的请求取代。",
   "approval_ticket_placeholder": "告诉 AI 这份工单草稿需要修改什么...",
   "approval_title": "权限请求",
-  "approval_week_note": "{start} – {end}：你未编辑过的已生成训练将被替换。你自己添加的、编辑过的和已完成的训练会保留。",
+  "approval_week_note": "{start} – {end}：你未编辑过的已生成训练将被替换。你自己添加的、编辑过的和已完成的训练以及你接受的推荐会保留。在属于训练计划的周内，不属于该计划的已生成训练也会保留。",
   "input_error_too_many_files": "文件过多",
   "input_error_too_many_files_desc": "每条消息最多可添加 {max} 个文件。",
   "prefill_completed_workout": "请分析我完成的训练（ID：{id}）。我表现如何？",

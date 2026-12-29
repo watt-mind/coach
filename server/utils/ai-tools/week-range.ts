@@ -47,7 +47,9 @@ export function resolveWeekReference(reference: string, today: string): WeekDays
   const weekend = /^(?:(this|coming|upcoming|next|last|past|previous) )?weekend$/.exec(phrase)
   if (weekend) {
     const which = weekend[1] ?? 'this'
-    const { start } = weeksFrom(which === 'next' ? 1 : /last|past|previous/.test(which) ? -1 : 0)
+    // On a Sunday the weekend to come is not the one that ends today.
+    const isNext = which === 'next' || (/coming/.test(which) && today === thisWeek.end)
+    const { start } = weeksFrom(isNext ? 1 : /last|past|previous/.test(which) ? -1 : 0)
     return { start: shiftDay(start, 5), end: shiftDay(start, 6) }
   }
   return null

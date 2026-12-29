@@ -49,7 +49,9 @@ describe('weeks and weekends', () => {
     ['the next two weeks', '2027-01-11', '2027-01-24'],
     ['in 3 weeks', '2027-01-25', '2027-01-31'],
     ['this weekend', '2027-01-09', '2027-01-10'],
-    ['next weekend', '2027-01-16', '2027-01-17']
+    ['next weekend', '2027-01-16', '2027-01-17'],
+    ['the coming weekend', '2027-01-16', '2027-01-17'],
+    ['last weekend', '2027-01-02', '2027-01-03']
   ])('resolves %s from the local Sunday of the message', async (reference, start, end) => {
     // Monday in UTC, still Sunday evening in Los Angeles
     const sent = new Date('2027-01-11T05:00:00Z')

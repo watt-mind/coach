@@ -96,6 +96,75 @@ it('generates the plan week of the dates, also one that starts at a time of day'
   expect(dispatchTask.mock.calls[0]![1]).toMatchObject({ trainingWeekId: weekId })
 })
 
+const addSessions = async (day: string) => {
+  const session = (id: string, data: object = {}) =>
+    prisma.plannedWorkout.create({
+      data: {
+        id: `${userId}-${id}`,
+        externalId: id,
+        userId,
+        date: new Date(day),
+        title: id,
+        managedBy: 'COACH_WATTS',
+        ...data
+      }
+    })
+  await session('generated')
+  await session('own', { managedBy: 'USER' })
+  await session('of-plan', { trainingWeekId: weekId })
+  // Publishing replaced its external ID, so only the recommendation tells what it is.
+  await session('12345')
+  await session('declined')
+  for (const [id, userAccepted] of [
+    ['12345', true],
+    ['declined', false]
+  ] as const) {
+    await prisma.activityRecommendation.create({
+      data: {
+        userId,
+        date: new Date(day),
+        recommendation: 'modify',
+        confidence: 1,
+        reasoning: '',
+        userAccepted,
+        plannedWorkoutId: `${userId}-${id}`
+      }
+    })
+  }
+}
+const keptBy = async (start_date: string) => {
+  const { generate_training_week } = weekGenerationTools(userId, 'UTC') as any
+  await generate_training_week.execute({ start_date, end_date: shiftDay(start_date, 6) }, call)
+  const { anchorWorkoutIds } = dispatchTask.mock.calls[0]![1]
+  return anchorWorkoutIds.map((id: string) => id.slice(userId.length + 1)).sort()
+}
+
+it('keeps the sessions outside the plan in a plan week, also on its first day', async () => {
+  await addSessions(start)
+  expect(await keptBy(start)).toEqual(['12345', 'declined', 'generated'])
+})
+
+it('keeps only accepted recommendations where there is no plan', async () => {
+  const later = shiftDay(start, 7)
+  await addSessions(later)
+  expect(await keptBy(later)).toEqual(['12345'])
+})
+
+it('decides by day when a plan covers only a part of the calendar week', async () => {
+  await prisma.trainingWeek.update({
+    where: { id: weekId },
+    data: { startDate: new Date(shiftDay(start, 2)), endDate: new Date(shiftDay(start, 8)) }
+  })
+  await addSessions(shiftDay(start, 7))
+  expect(await keptBy(shiftDay(start, 7))).toEqual(['12345', 'declined', 'generated'])
+  dispatchTask.mockClear()
+  await prisma.plannedWorkout.updateMany({
+    where: { userId },
+    data: { date: new Date(shiftDay(start, 10)) }
+  })
+  expect(await keptBy(shiftDay(start, 7))).toEqual(['12345'])
+})
+
 it('takes no week off that was moved to other days after the athlete saw it', async () => {
   const args = { week_id: weekId, volume_target_minutes: 0 }
   const [approval] = await pinApprovalTargets(userId, [

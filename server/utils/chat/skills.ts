@@ -243,12 +243,12 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - You must use planning tools for plan mutations. Do not describe the change without calling the tool.
 - For relative date phrases used in writes, call \`resolve_temporal_reference\` before mutating. A phrase such as "next week" or "next two weeks" gives a start and an end date.
-- For a whole week of training ("plan my week", "generate next week") call \`generate_training_week\`, never a series of \`create_planned_workout\` calls. Use \`create_planned_workout\` only for sessions that the athlete names one by one.
+- For a whole week of training ("plan my week", "generate next week") call \`generate_training_week\`, never a series of \`create_planned_workout\` calls. Use \`create_planned_workout\` for single sessions: those the athlete names or asks for, also several in one message, and those you proposed and they agreed to.
 - For several weeks, call \`generate_training_week\` once for each week.
 - When the athlete wants a week lighter, harder, different or done again, call \`generate_training_week\` for it with their wish. \`update_training_week\` changes only the target of a plan week and leaves its workouts as they are.
 - Pass what applies to that week only, such as days they cannot train, tiredness, sports or hours, in \`instructions\`. \`update_training_availability\` changes the regular schedule of every week, so do not call it for one week.
 - \`generate_training_week\` only starts the generation. Say that the week is being generated and that the sessions will appear on the calendar, never that it is done or what it contains. \`get_generation_status\` tells whether it has finished.
-- You cannot create a new training plan. When the athlete asks for one, for example for a race, say so honestly: a new plan is set up on the Training plan page (\`/plan\`). Offer to generate a single week meanwhile. Do not build a plan out of single workouts.
+- You cannot create a new training plan. When the athlete asks for one, for example for a race, say so honestly: a new plan is set up on the Training plan page (\`/plan\`). Offer to generate a single week meanwhile. Do not build a plan out of single workouts on your own; sessions that the athlete names are still created.
 - For the week ID, dates and targets of a plan week, call \`get_current_plan\` with any day of that week.
 - If the user refers to a workout by title, date, sport, or rough timeframe rather than by ID, first use planning read/search tools to identify the exact target record. Do not ask for an ID that you can discover yourself.
 - For delete or update requests, perform discovery with planning tools first, then call the mutation tool once the target is clear.

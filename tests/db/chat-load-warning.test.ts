@@ -168,8 +168,9 @@ it('warns for a target of a plan week far above the usual', async () => {
 })
 
 it('warns when two small additions of one step cross the limit together', async () => {
-  // The limit of that week is 264 or 290 minutes, by the weekday of today.
-  for (const offset of [0, 1, 2, 3]) await plan(offset, 65, { type: 'Ride' })
+  // The limit of that week is 264 or 290 minutes, by the weekday of today: one addition stays
+  // below both, whichever is read first.
+  for (const offset of [0, 1, 2, 3]) await plan(offset, 55, { type: 'Ride' })
   const turn = planningTools(userId, 'UTC', { aiRequireToolApproval: false } as any) as any
   const results = await Promise.all(
     [4, 5].map((offset) =>
@@ -188,10 +189,10 @@ it('warns when two small additions of one step cross the limit together', async 
   )
   const warnings = results.map((result) => result.training_load_warning).filter(Boolean)
   expect(warnings.length).toBeGreaterThan(0)
-  expect(warnings[0]).toContain('now has 340 minutes')
+  expect(warnings[0]).toContain('now has 300 minutes')
   // The wording of the tool is the one that answers without a model can translate.
   expect(describeToolWarning('de', { training_load_warning: warnings[0] })).toContain(
-    'hat jetzt 340 Minuten'
+    'hat jetzt 300 Minuten'
   )
 })
 

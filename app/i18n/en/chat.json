@@ -11,7 +11,7 @@
   "approval_replaced": "Replaced by a newer request.",
   "approval_ticket_placeholder": "Tell the AI what to change in this ticket draft...",
   "approval_title": "Permission request",
-  "approval_week_note": "{start} – {end}: generated sessions that you have not edited are replaced. Your own, edited and completed sessions stay.",
+  "approval_week_note": "{start} – {end}: generated sessions that you have not edited are replaced. Your own, edited and completed sessions and recommendations you accepted stay. In a week of your training plan, generated sessions outside the plan stay too.",
   "input_error_too_many_files": "Too many files",
   "input_error_too_many_files_desc": "You can attach up to {max} files to one message.",
   "prefill_completed_workout": "Please analyze my completed workout (ID: {id}). How did I do?",

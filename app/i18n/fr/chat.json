@@ -11,7 +11,7 @@
   "approval_replaced": "Remplacée par une demande plus récente.",
   "approval_ticket_placeholder": "Indiquez à l'IA ce qu'il faut modifier dans ce brouillon...",
   "approval_title": "Demande d'autorisation",
-  "approval_week_note": "{start} – {end} : les séances générées que vous n’avez pas modifiées sont remplacées. Vos propres séances, celles que vous avez modifiées et celles déjà effectuées restent.",
+  "approval_week_note": "{start} – {end} : les séances générées que vous n’avez pas modifiées sont remplacées. Vos propres séances, celles que vous avez modifiées, celles déjà effectuées et les recommandations que vous avez acceptées restent. Dans une semaine de votre plan d’entraînement, les séances générées hors du plan restent aussi.",
   "input_error_too_many_files": "Trop de fichiers",
   "input_error_too_many_files_desc": "Vous pouvez joindre jusqu’à {max} fichiers à un message.",
   "prefill_completed_workout": "Analysez ma séance terminée (ID : {id}). Qu’en pensez-vous ?",

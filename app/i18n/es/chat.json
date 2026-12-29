@@ -11,7 +11,7 @@
   "approval_replaced": "Sustituida por una solicitud más reciente.",
   "approval_ticket_placeholder": "Indica a la IA qué cambiar en este borrador de ticket...",
   "approval_title": "Solicitud de permiso",
-  "approval_week_note": "{start} – {end}: se sustituyen las sesiones generadas que no hayas editado. Tus sesiones propias, editadas y completadas se conservan.",
+  "approval_week_note": "{start} – {end}: se sustituyen las sesiones generadas que no hayas editado. Se conservan tus sesiones propias, editadas y completadas, y las recomendaciones que hayas aceptado. En una semana de tu plan de entrenamiento también se conservan las sesiones generadas que no forman parte del plan.",
   "input_error_too_many_files": "Demasiados archivos",
   "input_error_too_many_files_desc": "Puedes adjuntar hasta {max} archivos a un mensaje.",
   "prefill_completed_workout": "Analiza mi entrenamiento completado (ID: {id}). ¿Qué tal lo hice?",

@@ -120,6 +120,29 @@ export async function findPlanWeeks(userId: string, { start, end }: WeekDays) {
 }
 
 /**
+ * The generated sessions that a week asked for in the chat keeps: accepted recommendations, and in
+ * the weeks of a plan also those that belong to no plan, as on the plan page.
+ */
+export async function findKeptSessions(userId: string, days: WeekDays, planWeeks: WeekDays[]) {
+  const sessions = await prisma.plannedWorkout.findMany({
+    where: {
+      userId,
+      managedBy: { not: 'USER' },
+      date: { gte: new Date(days.start), lte: new Date(days.end) },
+      OR: [
+        { recommendations: { some: { userId, userAccepted: true } } },
+        ...planWeeks.map(({ start, end }) => ({
+          trainingWeekId: null,
+          date: { gte: new Date(start), lte: new Date(end) }
+        }))
+      ]
+    },
+    select: { id: true }
+  })
+  return sessions.map(({ id }) => id)
+}
+
+/**
  * Whether a job that writes sessions on these days waits or runs: a week, the rest of the current
  * week, or the block of one of the plan weeks. Throws when that can't be read.
  */

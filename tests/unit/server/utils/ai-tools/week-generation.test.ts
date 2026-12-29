@@ -17,6 +17,7 @@ const { dispatchTask, checkQuota, listActiveTaskRuns } = vi.hoisted(() => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     trainingWeek: { findMany: async () => state.weeks },
+    plannedWorkout: { findMany: async () => [{ id: 'kept-1' }] },
     llmUsage: { count: async () => state.logged },
     workoutStructureGenerationRun: { findMany: async () => state.stepRuns }
   }
@@ -90,7 +91,7 @@ describe('generate_training_week', () => {
       trainingWeekId: 'week-3',
       planId: 'plan-1',
       preview: false,
-      anchorWorkoutIds: [],
+      anchorWorkoutIds: ['kept-1'],
       userInstructions: 'only free on Tuesday evening',
       requestedAt: '2026-01-07T10:00:00.000Z'
     })
@@ -101,6 +102,7 @@ describe('generate_training_week', () => {
     await (await generate(next)).run()
     const [, payload] = dispatchTask.mock.calls[0]!
     expect(payload).toMatchObject({ startDate: new Date('2026-01-12'), daysToPlan: 7 })
+    expect(payload.anchorWorkoutIds).toEqual(['kept-1'])
     expect(payload).not.toHaveProperty('trainingWeekId')
   })
 
@@ -174,11 +176,30 @@ describe('generate_training_week', () => {
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 
-  it('passes on a used up allowance before anything starts', async () => {
-    checkQuota.mockRejectedValue(Object.assign(new Error('Quota'), { quotaExceeded: true }))
+  it('tells that the allowance is used up, also when that happens before the approval', async () => {
+    const usedUp = Object.assign(new Error('Quota'), {
+      quotaExceeded: true,
+      data: {
+        limit: 2,
+        window: '7 days',
+        resetsAt: '2026-01-10T08:00:00.000Z',
+        requiredTier: 'PRO'
+      }
+    })
+    const refusal = {
+      success: false,
+      quota_exceeded: true,
+      error:
+        "The athlete's allowance for generated training weeks is used up (2 in 7 days). It refills on 2026-01-10. The PRO plan allows more. Nothing was changed."
+    }
+    const approved = await generate(next)
+    expect(approved.asks).toBe(true)
+    checkQuota.mockRejectedValue(usedUp)
+    expect(await approved.run()).toEqual(refusal)
+
     const call = await generate(next)
     expect(call.asks).toBe(false)
-    await expect(call.run()).rejects.toMatchObject({ quotaExceeded: true })
+    expect(await call.run()).toEqual(refusal)
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 

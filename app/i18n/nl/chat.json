@@ -11,7 +11,7 @@
   "approval_replaced": "Vervangen door een nieuwer verzoek.",
   "approval_ticket_placeholder": "Vertel de AI wat er aan dit ticketconcept moet veranderen...",
   "approval_title": "Toestemmingsverzoek",
-  "approval_week_note": "{start} – {end}: gegenereerde trainingen die je niet hebt bewerkt, worden vervangen. Je eigen, bewerkte en voltooide trainingen blijven staan.",
+  "approval_week_note": "{start} – {end}: gegenereerde trainingen die je niet hebt bewerkt, worden vervangen. Je eigen, bewerkte en voltooide trainingen en aanbevelingen die je hebt geaccepteerd, blijven staan. In een week van je trainingsplan blijven ook gegenereerde trainingen staan die niet bij het plan horen.",
   "input_error_too_many_files": "Te veel bestanden",
   "input_error_too_many_files_desc": "Je kunt maximaal {max} bestanden aan een bericht toevoegen.",
   "prefill_completed_workout": "Analyseer mijn voltooide training (ID: {id}). Hoe ging het?",

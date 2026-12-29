@@ -3,6 +3,7 @@ import { z } from 'zod/v3'
 import {
   buildInvalidCalendarDateResult,
   formatDateUTC,
+  formatUserDate,
   getUserLocalDate,
   parseCalendarDate
 } from '../date'
@@ -10,6 +11,7 @@ import { prisma } from '../db'
 import {
   calendarWeekOf,
   countUnloggedGenerations,
+  findKeptSessions,
   findPlanWeeks,
   isGenerationRunning,
   startWeekGeneration
@@ -80,10 +82,25 @@ async function prepareWeek(userId: string, timezone: string, args: GenerateWeekA
       { already_running: true }
     )
   }
-  await checkQuota(userId, 'weekly_plan_generation', {
-    reserved: await countUnloggedGenerations(userId)
-  })
-  return { days, week }
+  const reserved = await countUnloggedGenerations(userId)
+  try {
+    await checkQuota(userId, 'weekly_plan_generation', { reserved })
+  } catch (error: any) {
+    if (!isQuotaExceededError(error)) throw error
+    // Thrown after an approval, it would end the turn as if the allowance of the chat were used up.
+    const { limit, window, resetsAt, requiredTier } = error.data ?? {}
+    return refuse(
+      [
+        `The athlete's allowance for generated training weeks is used up${limit ? ` (${limit} in ${window})` : ''}.`,
+        resetsAt && `It refills on ${formatUserDate(new Date(resetsAt), timezone)}.`,
+        requiredTier && `The ${requiredTier} plan allows more.`
+      ]
+        .filter(Boolean)
+        .join(' '),
+      { quota_exceeded: true }
+    )
+  }
+  return { days, week, planWeeks: overlapping }
 }
 
 /** Why a job that ended saved no sessions, by the reason it returned. */
@@ -203,7 +220,7 @@ export const weekGenerationTools = (userId: string, timezone: string) => {
   return {
     generate_training_week: tool({
       description:
-        'Generate the training of one whole week, or generate it again: "plan my week", "make this week lighter", "redo next week". It follows the training plan, recent load, availability, races and rest rules. Coach-generated sessions of that week that the athlete has not edited are replaced; their own, edited, completed and past sessions stay. Runs in the background. For several weeks, call it once per week.',
+        'Generate the training of one whole week, or generate it again: "plan my week", "make this week lighter", "redo next week". It follows the training plan, recent load, availability, races and rest rules. Coach-generated sessions of that week that the athlete has not edited are replaced; their own, edited, completed and past sessions and accepted recommendations stay, and in a week of the training plan also generated sessions outside the plan. Runs in the background. For several weeks, call it once per week.',
       inputSchema: generateWeekSchema,
       // A week that can't be generated is refused at once, without asking the athlete first.
       needsApproval: async (args?: GenerateWeekArgs, options?: { toolCallId: string }) => {
@@ -225,17 +242,17 @@ export const weekGenerationTools = (userId: string, timezone: string) => {
 
         const prepared = await prepareWeek(userId, timezone, args)
         if ('refusal' in prepared) return prepared.refusal
-        const { days, week } = prepared
-        const request = {
-          userId,
-          requestedAt: new Date().toISOString(),
-          userInstructions: args.instructions?.trim() || undefined
-        }
+        const { days, week, planWeeks } = prepared
         try {
+          const request = {
+            userId,
+            requestedAt: new Date().toISOString(),
+            userInstructions: args.instructions?.trim() || undefined,
+            anchorWorkoutIds: await findKeptSessions(userId, days, planWeeks)
+          }
           const run = await startWeekGeneration(
             week
-              ? // The athlete agreed to replace all generated sessions, also those of no plan.
-                { ...request, week: { ...week, preview: false }, anchorWorkoutIds: [] }
+              ? { ...request, week: { ...week, preview: false } }
               : { ...request, startDate: new Date(days.start), daysToPlan: 7, timezone },
             // Two requests at once don't see each other's job yet.
             { concurrencyKey: userId, activeKey: `chat:${userId}:${days.start}` }
@@ -246,10 +263,9 @@ export const weekGenerationTools = (userId: string, timezone: string) => {
             start_date: days.start,
             end_date: days.end,
             run_id: run.id,
-            message: `The training from ${days.start} to ${days.end} is being generated. It is not finished yet: the sessions appear on the calendar in a few minutes. Generated sessions of these days are replaced; your own, edited and completed ones stay.`
+            message: `The training from ${days.start} to ${days.end} is being generated. It is not finished yet: the sessions appear on the calendar in a few minutes. Generated sessions of these days are replaced; your own, edited and completed ones and recommendations you accepted stay. In a week of your training plan, generated sessions outside the plan stay too.`
           }
         } catch (error) {
-          if (isQuotaExceededError(error)) throw error
           console.error('[WeekGeneration] Starting the job failed:', error)
           return {
             success: false,

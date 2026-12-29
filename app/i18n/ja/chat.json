@@ -11,7 +11,7 @@
   "approval_replaced": "新しいリクエストに置き換えられました。",
   "approval_ticket_placeholder": "このチケットの下書きで変更したい点を AI に伝えてください...",
   "approval_title": "許可のリクエスト",
-  "approval_week_note": "{start}～{end}：編集していない生成済みセッションは置き換えられます。自分で追加したセッション、編集したセッション、完了したセッションはそのまま残ります。",
+  "approval_week_note": "{start}～{end}：編集していない生成済みセッションは置き換えられます。自分で追加したセッション、編集したセッション、完了したセッション、承認したおすすめはそのまま残ります。トレーニングプランに含まれる週では、プランに属さない生成済みセッションも残ります。",
   "input_error_too_many_files": "ファイルが多すぎます",
   "input_error_too_many_files_desc": "1件のメッセージに添付できるファイルは{max}個までです。",
   "prefill_completed_workout": "完了したワークアウト（ID: {id}）を分析してください。出来はどうでしたか？",
