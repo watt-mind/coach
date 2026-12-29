@@ -531,6 +531,21 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     const steps = [step(900, 50), repeat(5, step(180, 116), step(180, 50)), step(600, 100)]
     const intervals = times(5, [180, 348], [180, 150])
 
+    it.each(['durationSec', 'elapsed_time'])(
+      'finds the last effort stored with %s before the ride home',
+      (key) => {
+        const workout = ride([[900, 150], ...intervals, [600, 294], [600, 145]])
+        const { durationSeconds, ...last } = step(600, 100)
+        const plan = {
+          structuredWorkout: { steps: [...steps.slice(0, -1), { ...last, [key]: durationSeconds }] }
+        }
+        const result = buildDetectedIntervalCandidate(workout, plan, REFS)
+        const effort = result.intervals.findLast(({ type }) => type === 'WORK')
+        expect(effort?.planned_step_id).toBe('step-11')
+        expect(effort?.avg_power).toBeCloseTo(294, -1)
+      }
+    )
+
     it.each([
       [600, 5, 145],
       [600, 5, 200],
@@ -822,6 +837,36 @@ describe('pauses, short efforts and skipped intervals (CW-1329)', () => {
     expect(intervals.map((interval) => interval.type)).toEqual(['WARMUP', 'WORK', 'COOLDOWN'])
   })
 })
+
+it.each([{ restSeconds: 20 }, { sendoffSeconds: 120 }])(
+  'keeps wall rests out of swimming pace for six repeats with %o',
+  (rest) => {
+    const time = Array.from({ length: 720 }, (_, index) => index)
+    const workout = {
+      type: 'Swim',
+      durationSec: 720,
+      streams: { time, velocity: time.map((second) => (second % 120 < 100 ? 1 : 0)) }
+    }
+    const swim = {
+      type: 'Active',
+      durationSeconds: 100,
+      pace: { value: 1, units: 'm/s' },
+      reps: 6,
+      ...rest
+    }
+    const plannedWorkout = { type: 'Swim', durationSec: 720, structuredWorkout: { steps: [swim] } }
+    const { adherence } = buildWorkoutAnalysisFactsV2({
+      workout,
+      plannedWorkout,
+      sportSettings: { thresholdPace: 1 } as any
+    })
+    expect(adherence).toMatchObject({
+      workIntervalHitRate: 100,
+      recoveryHitRate: null,
+      executionClassification: 'as_prescribed'
+    })
+  }
+)
 
 describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)', () => {
   const watts = (durationSeconds: number, value: number, type = 'Active') => ({
