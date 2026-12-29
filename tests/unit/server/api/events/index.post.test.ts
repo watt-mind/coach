@@ -11,6 +11,7 @@ vi.stubGlobal('createError', (err: any) => {
 
 const readBody = vi.fn()
 vi.stubGlobal('readBody', readBody)
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event.context.params[name])
 
 const requireAuth = vi.fn()
 const create = vi.fn()
@@ -42,7 +43,14 @@ vi.mock('../../../../../server/utils/db', () => ({
       findFirst
     },
     event: { findUnique: vi.fn(async () => null) },
-    $transaction: (run: any) => run({ $queryRaw: async () => [], integration: { findFirst } })
+    user: { findUnique: vi.fn(async () => ({ timezone: 'Asia/Tokyo' })) },
+    $transaction: (run: any) =>
+      run({
+        $queryRaw: async () => [],
+        integration: { findFirst },
+        event: { findUnique: async () => null },
+        goal: { findMany: async () => [] }
+      })
   }
 }))
 
@@ -100,6 +108,34 @@ describe('POST /api/events', () => {
     await expect(post('9999-05-01')).rejects.toMatchObject({ statusCode: 400 })
     await expect(post('soon')).rejects.toMatchObject({ statusCode: 400 })
     expect(create).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['2027-05-09', '2027-05-09'],
+    ['2027-05-09T00:00:00.000Z', '2027-05-09'],
+    ['2027-05-09T12:00:00.000Z', '2027-05-09'],
+    ['2027-05-09T00:00:00', '2027-05-09'],
+    ['2027-05-09T00:00:00+09:00', '2027-05-09'],
+    ['2027-05-08T15:00:00.000Z', '2027-05-09']
+  ])('stores the day that %s means for an athlete in Tokyo', async (sent, day) => {
+    const { default: handler } = await import('../../../../../server/api/events/index.post')
+    readBody.mockResolvedValue({ title: 'Race', date: sent, endDate: sent })
+    await handler({} as any)
+    expect(create.mock.calls[0]![1]).toMatchObject({ date: new Date(day), endDate: null })
+
+    const { default: change } = await import('../../../../../server/api/events/[id].put')
+    update.mockResolvedValue({ id: 'ev-1', date: new Date(day) })
+    await change({ context: { params: { id: 'ev-1' } } } as any)
+    expect(update.mock.calls[0]![2]).toMatchObject({ date: new Date(day), endDate: null })
+  })
+
+  it('refuses a day that does not exist', async () => {
+    const { default: handler } = await import('../../../../../server/api/events/index.post')
+    for (const date of ['2027-02-30', 'soon']) {
+      readBody.mockResolvedValue({ title: 'Race', date })
+      await expect(handler({} as any)).rejects.toMatchObject({ statusCode: 400 })
+    }
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('rejects invalid input', async () => {

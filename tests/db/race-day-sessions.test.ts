@@ -88,6 +88,22 @@ it('takes only untouched generated sessions off the day of a new race', async ()
   ])
 })
 
+it('keeps what was put on a day that already had another race', async () => {
+  await createEventForUser(userId, {
+    title: 'First',
+    date: inDays(9),
+    endDate: inDays(10)
+  } as any)
+  await session('warm-up', inDays(10))
+  await session('gained', inDays(11))
+  await createEventForUser(userId, {
+    title: 'Second',
+    date: inDays(10),
+    endDate: inDays(11)
+  } as any)
+  expect(await left()).toEqual(['warm-up'])
+})
+
 it('leaves a day alone on which a session is completed or skipped', async () => {
   await session('done', today, { completed: true, completionStatus: 'COMPLETED' })
   await session('open', today)

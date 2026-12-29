@@ -2,7 +2,12 @@ import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { eventDayCount, eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
 import { TAPER_DAYS } from '../../shared/race-plan'
-import { getTimestampDateKey } from './date'
+import {
+  getTimestampDateKey,
+  getUserLocalDate,
+  getUserTimezone,
+  startsWithImpossibleDay
+} from './date'
 
 const MAX_EVENT_DAYS = 366
 
@@ -49,16 +54,35 @@ export function invalidStartTime() {
   })
 }
 
+/**
+ * The calendar day that a client sent for a race, at UTC midnight as it is stored. A date alone, a
+ * time without a zone and a time with an offset name the day as written, and so do midnight and noon
+ * UTC, which stand for a day in our clients and in stored events. Any other moment in UTC is usually
+ * midnight on the athlete's device and means their local day.
+ */
+export async function readEventDay(userId: string, value: string | Date): Promise<Date> {
+  const text = typeof value === 'string' ? value.trim() : value.toISOString()
+  const moment = new Date(text)
+  if (Number.isNaN(moment.getTime()) || startsWithImpossibleDay(text)) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  const written = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(text)?.[1]
+  const isUtc = /(?:Z|[+-]00:?00)$/i.test(text)
+  if (written && !isUtc) return new Date(written)
+  const isDayMarker = moment.getTime() % (12 * 60 * 60 * 1000) === 0
+  if (isDayMarker) return new Date(moment.toISOString().slice(0, 10))
+  return getUserLocalDate(await getUserTimezone(userId), moment)
+}
+
 /** The last day to store. Null for an event on one day, undefined when none was sent. */
 export function parseEventEndDate(
   date: Date,
-  endDate: string | null | undefined
+  endDate: Date | '' | null | undefined
 ): Date | null | undefined {
   if (endDate === undefined) return undefined
   if (!endDate) return null
 
-  const end = new Date(endDate)
-  const lastDay = Number.isNaN(end.getTime()) ? '' : end.toISOString().slice(0, 10)
+  const lastDay = endDate.toISOString().slice(0, 10)
   const firstDay = date.toISOString().slice(0, 10)
   if (lastDay < firstDay) {
     throw createError({ statusCode: 400, message: 'The event cannot end before it starts' })

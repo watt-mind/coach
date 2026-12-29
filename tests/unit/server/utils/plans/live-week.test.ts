@@ -4,6 +4,7 @@ import { describePlanOfDay } from '../../../../../server/utils/plans/plan-of-day
 
 const db = vi.hoisted(() => ({
   plannedWorkout: { findMany: vi.fn() },
+  trainingWeek: { findMany: vi.fn() },
   trainingPlan: { findFirst: vi.fn() },
   weeklyTrainingPlan: { findFirst: vi.fn() }
 }))
@@ -90,6 +91,23 @@ describe('readCurrentPlan', () => {
         'The training plan "Old" covers today. It was replaced and runs until the next one starts.',
         'The next training plan "Next" starts on 2027-01-04.'
       ])
+    })
+
+    it('counts the days from the start of the next plan with its targets', async () => {
+      const week = (start: string, end: string, minutes: number, tssTarget: number) => ({
+        id: start,
+        startDate: day(start),
+        endDate: day(end),
+        volumeTargetMinutes: minutes,
+        tssTarget
+      })
+      const kept = week('2026-12-28', '2027-01-03', 420, 350)
+      findPlans(plan('Next', day('2026-12-31')), plan('Old', day('2026-12-21'), [kept]))
+      db.trainingWeek.findMany.mockResolvedValue([week('2026-12-31', '2027-01-06', 140, 70)])
+
+      const current = await readCurrentPlan('user-1', today)
+      // Three days of an hour and 50 TSS, four of 20 minutes and 10 TSS
+      expect(current.week).toMatchObject({ targetMinutes: 260, targetTss: 190 })
     })
 
     it('says that a plan has ended, and does not look for a replaced one', async () => {

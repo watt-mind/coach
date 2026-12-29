@@ -265,6 +265,11 @@ const instructionCheckSchema = {
       description:
         'True when the instructions ask for little training or give a reason for it, such as illness, tiredness, travel or little time.'
     },
+    asksForRest: {
+      type: 'boolean',
+      description:
+        'True only when the instructions ask for no training on any of the dates that can get a session, or give a reason why none of them should have one, such as illness, injury or no time to train at all. False for rest on some of the days, for less training and for anything else.'
+    },
     requestedSports: {
       type: 'array',
       items: { type: 'string', enum: PLAN_SPORTS },
@@ -279,6 +284,7 @@ const instructionCheckSchema = {
     'requestedDates',
     'asksForLongRun',
     'wantsLess',
+    'asksForRest',
     'requestedSports'
   ]
 }
@@ -304,6 +310,8 @@ async function checkAthleteInstructions(params: {
   asksForLongRun: boolean
   /** Also true when nobody knows. */
   wantsLess: boolean
+  /** Whether the athlete wants none of the open days to get a session. */
+  asksForRest: boolean
   requestedSports: string[]
 }> {
   const passed = {
@@ -314,6 +322,8 @@ async function checkAthleteInstructions(params: {
     requestedDates: [],
     asksForLongRun: false,
     wantsLess: Boolean(params.userInstructions?.trim()),
+    // Without an answer only clear words count, because a week of rest removes what is planned.
+    asksForRest: mentionsRest(params.userInstructions),
     requestedSports: namedPlanSports(params.userInstructions)
   }
   if (!params.userInstructions?.trim() || params.days.length === 0) return passed
@@ -335,6 +345,7 @@ async function checkAthleteInstructions(params: {
       requestedDates?: unknown
       asksForLongRun?: unknown
       wantsLess?: unknown
+      asksForRest?: unknown
       requestedSports?: unknown
     }>(
       `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.
@@ -371,6 +382,8 @@ ${days}`,
       requestedDates: Array.isArray(result?.requestedDates) ? result.requestedDates : [],
       asksForLongRun: result?.asksForLongRun === true,
       wantsLess: result?.wantsLess !== false,
+      asksForRest:
+        typeof result?.asksForRest === 'boolean' ? result.asksForRest : passed.asksForRest,
       requestedSports: Array.isArray(result?.requestedSports) ? result.requestedSports : []
     }
   } catch (error) {
@@ -559,6 +572,9 @@ export async function runGenerateWeeklyPlan(payload: {
       Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
 
+  // Weeks of older plans can start at a time of day, also on the last day.
+  const startsBy = (day: Date) => ({ startDate: { lt: new Date(day.getTime() + 86400000) } })
+
   // Without a requested week, the sessions go to the weeks of the active plan on their days: the one
   // that covers them all, or several, as the weeks of a plan need not start on a Monday.
   const findActiveWeeks = async () => {
@@ -569,7 +585,7 @@ export async function runGenerateWeeklyPlan(payload: {
     })
     if (covering) return [covering]
     return prisma.trainingWeek.findMany({
-      where: { ...ofActivePlan, startDate: { lte: calendarEnd }, endDate: { gte: calendarStart } },
+      where: { ...ofActivePlan, ...startsBy(calendarEnd), endDate: { gte: calendarStart } },
       orderBy: { startDate: 'asc' },
       include: weekWithPlan
     })
@@ -1030,7 +1046,7 @@ ${planWeeks.map(describePlanWeek).join('')}`
           : { block: { plan: { userId, status: 'ACTIVE' } } }),
         volumeTargetMinutes: 0,
         tssTarget: 0,
-        startDate: { lte: calendarEnd },
+        ...startsBy(calendarEnd),
         endDate: { gte: calendarStart }
       },
       select: { startDate: true, endDate: true }
@@ -1463,7 +1479,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     hasPastDays ||
     raceDays.length > 0 ||
     plannedDays.some((date) => isInterrupted(date, interruptions)) ||
-    Boolean(athleteInstructions) ||
     mentionsRest(planInstructions) ||
     freeDaysOfWeek.every((day) =>
       isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day))
@@ -1577,6 +1592,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   if (instructionCheck.asksForBigWeek) {
     Object.assign(wishes, { maxMinutes: undefined, maxTss: undefined })
   }
+  if (instructionCheck.asksForRest) wishes.allowsRest = true
   if (instructionCheck.asksForLongRun) wishes.maxRunMinutes = undefined
   wishes.requestedDaysOfWeek = freeDays
     .filter((date) => instructionCheck.requestedDates.includes(date))
@@ -1686,6 +1702,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         plan = retryPlan
         setNewDays(retryDays)
         breaksInstructions = retryCheck.hasClearViolation
+        // An empty first answer was not checked.
+        if (retryCheck.asksForRest) {
+          wishes.allowsRest = true
+          weekTargets[0]!.allowsRest = true
+        }
       }
     }
     const onPlanDays = newDays.filter((d) => !isOffPlan(d))

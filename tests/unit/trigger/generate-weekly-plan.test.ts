@@ -602,6 +602,34 @@ describe('generateWeeklyPlan task', () => {
         expect(prompt).not.toContain('210 - 220')
       })
 
+      it('adds nothing on the first day of a week off that starts at noon', async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const off = weekOf('week-off', '2026-03-22T12:00:00Z', '2026-03-28T12:00:00Z', {
+          volumeTargetMinutes: 0,
+          tssTarget: 0
+        })
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(off as any)
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
+        vi.mocked(prisma.trainingWeek.findMany).mockImplementation((async ({ where }: any) => {
+          const { lt, lte } = where.startDate
+          return (lt ? off.startDate < lt : off.startDate <= lte) ? [off] : []
+        }) as any)
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+          days: [day('2026-03-18', 60), day('2026-03-22', 60)],
+          weekSummary: 's',
+          totalTSS: 100
+        } as any)
+
+        await runGenerateWeeklyPlan({
+          userId: user.id,
+          startDate: '2026-03-16',
+          daysToPlan: 7
+        }).finally(() => vi.mocked(prisma.trainingWeek.findMany).mockResolvedValue([]))
+
+        const [args] = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]! as any
+        expect(args.data.map((w: any) => w.date)).toEqual([new Date('2026-03-18')])
+      })
+
       it('takes the share of each of two plan weeks', async () => {
         const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
         vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
@@ -1759,14 +1787,14 @@ describe('generateWeeklyPlan task', () => {
     })
 
     describe('what of the answer reaches the calendar', () => {
-      const run = async (answers: any[], payload = {}, plan = {}) => {
+      const run = async (answers: any[], payload = {}, plan = {}, check = {}) => {
         const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
         const generate = vi.mocked(generateStructuredAnalysis)
         generate.mockReset()
         let call = 0
         generate.mockImplementation((async (...args: any[]) => {
           if (args[3].operation === 'weekly_plan_instruction_check') {
-            return { violations: [], setsLoad: false, requestedSports: [] }
+            return { violations: [], setsLoad: false, requestedSports: [], ...check }
           }
           const days = answers[Math.min(call++, answers.length - 1)]
           return { days: structuredClone(days), weekSummary: 's', totalTSS: 999 }
@@ -1854,6 +1882,33 @@ describe('generateWeeklyPlan task', () => {
       it('saves a week of rest when the athlete gave instructions', async () => {
         const { result } = await run([[restDay]], { userInstructions: 'I am ill, only rest' })
         expect(result.success).toBe(true)
+      })
+
+      it.each([
+        ['no days', []],
+        ['only rest days', [restDay]]
+      ])('takes %s only for instructions that ask for rest', async (_name, days) => {
+        const noTargets = { volumeTargetMinutes: null, tssTarget: null }
+        const other = await run([days], { userInstructions: 'Use short workout titles' }, noTargets)
+        expect(other.result).toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+        // The check knows better than single words.
+        const notRest = await run([days], { userInstructions: 'No long titles' }, noTargets, {
+          asksForRest: false
+        })
+        expect(notRest.result).toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      })
+
+      it('saves a week of rest for a reason in any language', async () => {
+        for (const answers of [[[restDay]], [[], [restDay]]]) {
+          const { result } = await run(
+            answers,
+            { userInstructions: 'Estoy enfermo' },
+            { volumeTargetMinutes: null, tssTarget: null },
+            { asksForRest: true }
+          )
+          expect(result.success).toBe(true)
+        }
       })
 
       it('counts only the days of the week', async () => {

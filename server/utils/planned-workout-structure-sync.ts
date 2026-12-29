@@ -94,10 +94,17 @@ export function buildStructureEditFields(
   }
 }
 
+/** The settings that the steps were generated with, which no longer count for another sport. */
+export const NO_GENERATION_SETTINGS = {
+  lastGenerationSettingsSnapshot: Prisma.DbNull,
+  createdFromSettingsSnapshot: Prisma.DbNull
+}
+
 /** Removes a session's executable structure, as when it becomes a rest day. */
 export function buildStructureClearFields(now = new Date()) {
   return {
     structuredWorkout: Prisma.JsonNull,
+    ...NO_GENERATION_SETTINGS,
     distanceMeters: null,
     workIntensity: null,
     lastStructureEditedAt: now,

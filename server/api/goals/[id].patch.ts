@@ -7,6 +7,7 @@ import {
   updateEventForUser,
   updateEventInTransaction
 } from '../../utils/event-service'
+import { readEventDay } from '../../utils/event-schedule'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { loadGoalProfile, loadGoalWeek } from '../../utils/goal-live-values'
 import {
@@ -313,7 +314,8 @@ export default defineEventHandler(async (event) => {
   // Created together with the change of the goal
   let newRace: Parameters<typeof createEventInTransaction>[2] | undefined
   if (eventData) {
-    const { externalId, source, title, date, ...details } = eventData
+    const { externalId, source, title, date: sentDate, ...details } = eventData
+    const date = sentDate && (await readEventDay(userId, sentDate))
     if (externalId && source && date) {
       const where = { userId_source_externalId: { userId, source, externalId } }
       const existing = await prisma.event.findUnique({ where, select: { id: true } })
@@ -322,8 +324,8 @@ export default defineEventHandler(async (event) => {
           where,
           update: {
             title: title ?? undefined,
-            date: new Date(date),
-            endDate: await eventRepository.endAfterMove(where, new Date(date), tx),
+            date,
+            endDate: await eventRepository.endAfterMove(where, date, tx),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -336,7 +338,7 @@ export default defineEventHandler(async (event) => {
             externalId,
             source,
             title: title || externalId,
-            date: new Date(date),
+            date,
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -350,7 +352,7 @@ export default defineEventHandler(async (event) => {
         ? await updateEventForUser(userId, existing.id, {
             ...details,
             title,
-            date: new Date(date)
+            date
           })
         : await prisma.$transaction(async (tx) => {
             const race = await keepGoalDeadlines(
@@ -390,11 +392,11 @@ export default defineEventHandler(async (event) => {
         })
       }
       if (targetId) {
-        const change = { ...details, title, date: new Date(date) }
+        const change = { ...details, title, date }
         if (requestedEventIds) await updateEventForUser(userId, targetId, change)
         else linkedRaceChange = { eventId: targetId, change }
       } else {
-        newRace = { ...details, title, date: new Date(date) }
+        newRace = { ...details, title, date }
       }
     }
   }

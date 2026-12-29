@@ -488,6 +488,51 @@ describe('plan proposals (CW-1384)', () => {
     expect(await workouts(userId)).toMatchObject([{ tss: 80, managedBy: 'USER' }])
   })
 
+  it('does not undo over a load entered for a session without steps', async () => {
+    const userId = await athlete('entered-load-no-steps')
+    const session = await planned(userId, '2026-06-13', { type: 'Run' })
+    const edit = (body: object) =>
+      updatePlannedWorkoutForUser(userId, session.id, body, { publishLocal: false })
+    // The steps of the run go, which counts as an edit by the AI
+    await edit({ type: 'Ride' })
+    expect(
+      await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: session.id } })
+    ).toMatchObject({ structuredWorkout: null, lastStructureEditSource: 'AI' })
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    expect(await current(userId)).toMatchObject({ status: 'ACCEPTED' })
+    await edit({ tss: 20 })
+
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+    expect(await workouts(userId)).toMatchObject([{ tss: 20, durationSec: 3300 }])
+  })
+
+  it('offers a session anew once it is another one than was shown', async () => {
+    const userId = await athlete('other-session')
+    const session = await planned(userId, '2026-06-11')
+    await sick(userId)
+    await tick()
+    const { id } = await prisma.planProposal.findFirstOrThrow({ where: { userId } })
+    await prisma.plannedWorkout.update({
+      where: { id: session.id },
+      data: { type: 'Run', title: 'Long run' }
+    })
+    later()
+    await expect(answerPlanProposal(userId, 'Europe/Budapest', id, 'accept')).rejects.toMatchObject(
+      { statusCode: 409 }
+    )
+    expect(await workouts(userId)).toMatchObject([{ completionStatus: 'PENDING' }])
+
+    expect(await current(userId)).toMatchObject({
+      status: 'OPEN',
+      changes: [{ action: 'SKIP', title: 'Long run', type: 'Run' }]
+    })
+    await answer(userId, 'accept')
+    expect(await workouts(userId)).toMatchObject([{ completionStatus: 'SKIPPED' }])
+  })
+
   it('does not undo steps edited while the other changes were made', async () => {
     const userId = await athlete('edited-while-accepting')
     const first = await planned(userId, '2026-06-13')

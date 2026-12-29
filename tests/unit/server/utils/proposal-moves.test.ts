@@ -44,7 +44,16 @@ it('honors future holidays when proposing and accepting a move', async () => {
   db.planProposal.findFirst.mockResolvedValue({
     status: 'OPEN',
     kind: 'MISSED',
-    changes: [{ action: 'MOVE', date: '2026-12-21', to: '2026-12-24', workoutId: 'p' }]
+    changes: [
+      {
+        action: 'MOVE',
+        date: '2026-12-21',
+        to: '2026-12-24',
+        workoutId: 'p',
+        title: 'Ride',
+        type: 'Ride'
+      }
+    ]
   })
   const startDate = new Date('2026-12-24')
   db.calendarNote.findMany.mockResolvedValue([])
