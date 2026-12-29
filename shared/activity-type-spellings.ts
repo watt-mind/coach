@@ -40,6 +40,7 @@ const ALIAS_NAMES: Record<string, string> = {
   weights: 'WeightTraining',
   row: 'Rowing',
   'indoor rowing': 'Rowing',
+  'virtual row': 'Rowing',
   'american football': 'Football',
   'hand cycling': 'Handcycle',
   'hand bike': 'Handcycle',

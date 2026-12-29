@@ -355,6 +355,7 @@ describe('spellings of a sport in database filters (CW-1596)', () => {
 
 it.each([
   ['Walk', 'Nordic Walking'],
+  ['Rowing', 'VirtualRow'],
   ['Hike', 'Hiking'],
   ['WeightTraining', 'Gym'],
   ['Wheelchair', 'WheelchairPushRun'],
