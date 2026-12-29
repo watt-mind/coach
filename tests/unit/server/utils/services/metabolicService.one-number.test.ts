@@ -3,6 +3,7 @@ import { metabolicService } from '../../../../../server/utils/services/metabolic
 import { getUserTimezone } from '../../../../../server/utils/date'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+import { loggedAtOnDay } from '../../../../../server/utils/nutrition/eating-day'
 import { withUploadedTotals } from '../../../../../server/utils/nutrition/totals'
 
 const { findDay } = vi.hoisted(() => ({ findDay: vi.fn() }))
@@ -214,6 +215,34 @@ describe('the food of a simulated day (CW-1602)', () => {
         own
       )
     }
+  })
+})
+
+describe('food from after midnight that is stored in the day before (CW-1602)', () => {
+  const dinner = { id: 'd', name: 'Pasta', carbs: 100, calories: 500 }
+  const ending = async (key: string, logged_at: string) => {
+    rows.clear()
+    store('2026-07-18', { carbs: 100, calories: 500, dinner: [{ ...dinner, logged_at }] })
+    const { points } = await metabolicService.getDailyTimeline(userId, day(key), 60, 0)
+    return points
+  }
+
+  it('is the end of that day and feeds the next one', async () => {
+    const late = '2026-07-19T00:20:00.000Z'
+    const own = await ending('2026-07-18', late)
+    expect(own.find((point) => point.eventType === 'meal' && point.eventCarbs === 100)).toBe(
+      own.at(-1)
+    )
+    const next = (await ending('2026-07-19', late)).at(-1)!.carbBalance
+    const atNoon = (await ending('2026-07-19', '2026-07-18T06:00:00.000Z')).at(-1)!.carbBalance
+    expect(next - atNoon).toBeGreaterThan(90)
+  })
+
+  it('still counts for a session that goes on past midnight', () => {
+    const at = (logged_at: string) =>
+      loggedAtOnDay({ logged_at }, 'Europe/Budapest', day('2026-07-18'))!.toISOString()
+    expect(at('2026-07-18T22:20:00.000Z')).toBe('2026-07-18T22:20:00.000Z')
+    expect(at('2026-07-20T10:00:00.000Z')).toBe('2026-07-18T10:00:00.000Z')
   })
 })
 

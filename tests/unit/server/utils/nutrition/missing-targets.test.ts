@@ -46,7 +46,8 @@ describe('targets of a day without them', () => {
   })
 
   it('leaves locked and planned days, and estimates at most a month', async () => {
-    const locked = day('2026-12-25', { carbsGoal: 180, isManualLock: true })
+    const goals = { caloriesGoal: 2000, proteinGoal: 120, carbsGoal: 180, fatGoal: 80 }
+    const locked = day('2026-12-25', { ...goals, isManualLock: true })
     const planned = day('2026-12-24', { carbsGoal: 180, fuelingPlan: { windows: [{}] } })
     const old = day('2025-01-01')
     const result = await withEstimatedTargets('user-1', [day('2026-12-26'), locked, planned, old])
@@ -59,6 +60,12 @@ describe('targets of a day without them', () => {
   it('does not trust the goals of an import without a plan, like the page of the day (CW-1602)', async () => {
     const [result] = await withEstimatedTargets('user-1', [day('2026-12-26', { carbsGoal: 200 })])
     expect(result).toMatchObject({ carbsGoal: 300, fuelingPlan: plan })
+  })
+
+  it('keeps the goals of a locked day and adds the ones it lacks (CW-1602)', async () => {
+    const locked = day('2026-12-26', { carbsGoal: 180, isManualLock: true })
+    const [result] = await withEstimatedTargets('user-1', [locked])
+    expect(result).toMatchObject({ carbsGoal: 180, caloriesGoal: 2500, proteinGoal: 140 })
   })
 
   it('estimates nothing without nutrition tracking', async () => {

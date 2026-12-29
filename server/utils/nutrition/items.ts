@@ -424,12 +424,18 @@ export function isUnnamedUpload(item: any): boolean {
 export function withUploadsOf<T extends Record<string, any>>(day: T, source: string): T {
   const adopt = (item: any) => (isUnnamedUpload(item) ? { ...item, source } : item)
   const meals = MEALS.filter((meal) => Array.isArray(day[meal]) && day[meal].some(isUnnamedUpload))
-  const { apps, day: floors } = day.rawJson?.statedTotals ?? {}
+  // A sync since then has brought the first form of the notes, in `day`, to the one with `floors`
+  const { apps, floors, day: firstFloors } = day.rawJson?.statedTotals ?? {}
   const isStated =
-    apps?.manual || Object.values(floors ?? {}).some((note: any) => note?.source === 'manual')
+    apps?.manual ||
+    floors?.manual ||
+    Object.values(firstFloors ?? {}).some((note: any) => note?.source === 'manual')
   if (!meals.length && !isStated) return day
 
-  const { manual, ...others } = apps ?? {}
+  const adoptNotes = (notes: Record<string, any> | null | undefined) => {
+    const { manual, ...others } = notes ?? {}
+    return { ...others, ...(manual ? { [source]: { ...manual, ...others[source] } } : {}) }
+  }
   return {
     ...day,
     ...Object.fromEntries(meals.map((meal) => [meal, day[meal].map(adopt)])),
@@ -439,12 +445,10 @@ export function withUploadsOf<T extends Record<string, any>>(day: T, source: str
             ...day.rawJson,
             statedTotals: {
               ...day.rawJson.statedTotals,
-              apps: {
-                ...others,
-                ...(manual ? { [source]: { ...manual, ...others[source] } } : {})
-              },
+              apps: adoptNotes(apps),
+              floors: adoptNotes(floors),
               day: Object.fromEntries(
-                Object.entries(floors ?? {}).map(([key, note]: [string, any]) => [
+                Object.entries(firstFloors ?? {}).map(([key, note]: [string, any]) => [
                   key,
                   note?.source === 'manual' ? { ...note, source } : note
                 ])

@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
 import { withDeletions } from '../../../../../server/utils/nutrition/synced-day'
-import { recalculateTotalsAfterItemChange } from '../../../../../server/utils/nutrition/totals'
+import {
+  assumedMealWater,
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange,
+  withStatedAmounts
+} from '../../../../../server/utils/nutrition/totals'
 import {
   mergeYazioNutritionWithExisting,
   normalizeYazioData
@@ -33,6 +38,7 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('defineEventHandler', (handler: any) => handler)
 vi.stubGlobal('readBody', async (event: any) => event.body)
 
+const NOTE = { total: 400, food: 500 }
 const DAY = '2026-07-21'
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks']
 
@@ -309,6 +315,9 @@ describe('the total of a day follows from its foods and what apps stated (CW-159
       day = null
       for (const step of [...first, ...order]) await step()
       expect(day.calories).toBe(expected)
+      // The foods of a simulated day add up to no more than its total
+      const simulated = recalculateNutritionTotals(withStatedAmounts(day)).calories
+      expect(simulated).toBeLessThanOrEqual(expected + 0.01)
       // Saving any food again, or syncing again, changes nothing
       change({})
       expect(day.calories).toBe(expected)
@@ -467,6 +476,51 @@ describe('the total of a day follows from its foods and what apps stated (CW-159
   })
 })
 
+describe('the foods of a simulated day (CW-1602)', () => {
+  const caloriesIn = (meal: string) =>
+    (withStatedAmounts(day) as any)[meal].map((item: any) => Math.round(item.calories))
+
+  it('gives way where the app of the food states less, also after an edit', async () => {
+    log('oats', 400)()
+    await rice(450)()
+    expect([caloriesIn('breakfast'), caloriesIn('lunch')]).toEqual([[400], [450]])
+    edit('Rice', { calories: 650 })()
+    expect(day.calories).toBe(1000)
+    expect([caloriesIn('breakfast'), caloriesIn('lunch')]).toEqual([[400], [600]])
+  })
+
+  it('keeps what came after the lower total whole', async () => {
+    await rice(400)()
+    await snack(300)()
+    expect([caloriesIn('lunch'), caloriesIn('snacks')]).toEqual([[400], [300]])
+  })
+
+  it.each([
+    ['the first form of the notes', { statedTotals: { apps: { a: { calories: NOTE } }, day: {} } }],
+    ['the form before', { belowItems: { calories: 100 } }],
+    ['no notes', undefined]
+  ])('adds up to the total with %s', (_, rawJson) => {
+    const item = { id: 'r', name: 'Rice', calories: 500, source: 'a' }
+    day = { calories: 400, lunch: [item], rawJson }
+    expect(caloriesIn('lunch')).toEqual([400])
+  })
+
+  it('leaves food alone where no total is stored', () => {
+    for (const calories of [0, null]) {
+      day = { calories, lunch: [{ id: 'r', name: 'Rice', calories: 500 }] }
+      expect(caloriesIn('lunch')).toEqual([500])
+    }
+  })
+
+  it('assumes no water for a meal where the app of the food states it', async () => {
+    await rice()()
+    await upload('diary', { waterMl: 0 })
+    log('oats', 100)()
+    expect(day.waterMl).toBe(400)
+    expect(assumedMealWater(withStatedAmounts(day))).toEqual({ breakfast: 400 })
+  })
+})
+
 describe('uploads with an API key (CW-1602)', () => {
   const key = (body: object, apiKeyId = 'k1') => post({ authType: 'api_key', apiKeyId }, body)
   const food = { name: 'Rice', calories: 500, meal: 'LUNCH', logged_at: `${DAY}T12:00:00Z` }
@@ -500,6 +554,15 @@ describe('uploads with an API key (CW-1602)', () => {
     expect(names()).toEqual(['Lunch', 'Rice'])
     expect(day.calories).toBe(800)
     expect(day.lunch[1].source).toBe('api_key:k1')
+  })
+
+  it('lower a total of before that a sync has noted in the new form', async () => {
+    const note = { total: 1000, food: 0, source: 'manual' }
+    day = { calories: 1000, rawJson: { statedTotals: { apps: {}, day: { calories: note } } } }
+    sync({ Soup: 200 })()
+    expect(day.rawJson.statedTotals.floors).toHaveProperty('manual')
+    await key({ calories: 600 })
+    expect(day.calories).toBe(600)
   })
 
   it('correct a food that they uploaded before under its ID', async () => {

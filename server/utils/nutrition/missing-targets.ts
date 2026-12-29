@@ -17,8 +17,9 @@ type DayRecord = {
 
 const lacksTargets = (day: DayRecord) =>
   needsCalculatedPlan(day) ||
+  // A locked day keeps the goals that the athlete set, and gets the others
   (!day.fuelingPlan &&
-    [day.caloriesGoal, day.proteinGoal, day.carbsGoal, day.fatGoal].every((goal) => goal == null))
+    [day.caloriesGoal, day.proteinGoal, day.carbsGoal, day.fatGoal].some((goal) => goal == null))
 
 /**
  * A day can exist without a plan, for example when water was its first entry or an import brought

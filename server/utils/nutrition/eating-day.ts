@@ -1,11 +1,12 @@
-import { anchorToLocalDay } from '../../../shared/local-day'
+import { anchorToLocalDay, midnightBefore } from '../../../shared/local-day'
 import { getTimestampDateKey, parseDateTimeInTimezone } from '../date'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * When a logged item was eaten, on the day it is stored in (UTC midnight). Yazio stores local times
- * without an offset.
+ * without an offset. Food from soon after that day keeps its real time: a session can go on past
+ * midnight.
  */
 export function loggedAtOnDay(
   item: { logged_at?: any; date?: any } | null | undefined,
@@ -13,7 +14,9 @@ export function loggedAtOnDay(
   day: Date
 ): Date | null {
   const at = parseDateTimeInTimezone(item?.logged_at || item?.date, timezone, day)
-  return at && anchorToLocalDay(at, day.toISOString().slice(0, 10), timezone)
+  const dateKey = day.toISOString().slice(0, 10)
+  if (!at || midnightBefore(at, dateKey, timezone)) return at
+  return anchorToLocalDay(at, dateKey, timezone)
 }
 
 /**

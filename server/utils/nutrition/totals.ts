@@ -159,6 +159,9 @@ function coveredBySetTotal(nutrition: Record<string, any>) {
   return (item: any) => hasSetTotal && item?.coveredByHydrationTotal === true
 }
 
+/** The mark that `withStatedAmounts` gives food for a simulation. It is never stored. */
+const isMarkedAsStatedWater = (item: any): boolean => item?.hasStatedWater === true
+
 /**
  * Some water is assumed with every meal that has food logged here. The drinks of that meal take its place as
  * far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
@@ -166,7 +169,7 @@ function coveredBySetTotal(nutrition: Record<string, any>) {
  */
 export function assumedMealWater(
   nutrition: Record<string, any>,
-  hasStatedWater: (item: any) => boolean = () => false
+  hasStatedWater = isMarkedAsStatedWater
 ): Partial<Record<MealKey, number>> {
   const isCoveredBySetTotal = coveredBySetTotal(nutrition)
   const assumed: Partial<Record<MealKey, number>> = {}
@@ -193,7 +196,7 @@ export function assumedMealWater(
 
 export function recalculateNutritionTotals(
   nutrition: Record<string, any>,
-  hasStatedWater: (item: any) => boolean = () => false
+  hasStatedWater = isMarkedAsStatedWater
 ): {
   calories: number
   protein: number
@@ -480,31 +483,20 @@ export function holdsMoreThanStated(day: Record<string, any>): boolean {
   )
 }
 
-/**
- * The day with each food holding what `dayTotals` counts of it: where an app states less than its
- * own food adds up to, all of that food gives way alike. A higher total stays beside the food.
- */
-export function withStatedAmounts<T extends Record<string, any>>(day: T): T {
-  const { apps } = statedTotalsOf(day)
-  const countedShare = (source: string, key: TotalKey, note: StatedTotal) => {
-    const foods = mealsWith(day, (item) => sourceOf(item) === source)
-    const held = recalculateNutritionTotals(foods)[key]
-    const counted = dayTotals(foods, { apps: { [source]: { [key]: note } }, day: {} })[key]
-    return held > 0 ? Math.min(1, Math.max(0, counted / held)) : 1
-  }
-  const shares = new Map(
-    Object.entries(apps).map(([source, notes]) => [
-      source,
-      (Object.entries(notes) as Array<[TotalKey, StatedTotal]>)
-        .filter(([, note]) => note.total < note.food)
-        .map(([key, note]) => [key, countedShare(source, key, note)] as const)
-    ])
-  )
+interface CountedShare {
+  key: TotalKey
+  share: number
+  isCovered: (item: any) => boolean
+}
+
+/** The day with a part of what these foods hold. */
+function withShares<T extends Record<string, any>>(day: T, shares: CountedShare[]): T {
   const asCounted = (item: any) => {
     const changes: Record<string, unknown> = {}
-    for (const [key, share] of shares.get(sourceOf(item) ?? '') ?? []) {
+    for (const { key, share, isCovered } of shares) {
+      if (!isCovered(item)) continue
       if (key !== 'waterMl') {
-        if (toNumber(item[key]) > 0) changes[key] = item[key] * share
+        if (toNumber(item[key]) > 0) changes[key] = toNumber(item[key]) * share
         continue
       }
       const { fluidMl } = normalizeFluidFields(item)
@@ -521,6 +513,40 @@ export function withStatedAmounts<T extends Record<string, any>>(day: T): T {
       ])
     )
   }
+}
+
+/**
+ * The day with each food holding what the day total counts of it, so that the foods add up to no
+ * more than that total. Where an app states less than its own food holds, that food gives way
+ * alike. A lower total that no note explains lowers all food. A higher total stays beside the food.
+ */
+export function withStatedAmounts<T extends Record<string, any>>(day: T): T {
+  const corrections = correctionsOf(day, statedTotalsOf(day).apps)
+  const isWaterSet = itemsOf(day).some((item) => item?.setsHydrationTotal)
+  const ofApps = corrections
+    .filter(({ key, amount }) => amount < 0 && !(key === 'waterMl' && isWaterSet))
+    .map(({ key, amount, isCovered }) => {
+      const held = explicitTotals(mealsWith(day, isCovered))[key]
+      return { key, isCovered, share: held > 0 ? Math.max(0, held + amount) / held : 1 }
+    })
+  const isStatedWater = withStatedWater(corrections)
+  const lowered = withShares(day, ofApps)
+  const marked = {
+    ...lowered,
+    ...Object.fromEntries(
+      Object.entries(mealsWith(lowered, () => true)).map(([meal, items]) => [
+        meal,
+        items.map((item) => (isStatedWater(item) ? { ...item, hasStatedWater: true } : item))
+      ])
+    )
+  }
+
+  const held = explicitTotals(marked)
+  const unexplained = (Object.keys(held) as TotalKey[])
+    // As in `recalculateTotalsAfterItemChange`, nothing stored says nothing about the food
+    .filter((key) => toNumber(day[key]) > 0 && held[key] - toNumber(day[key]) > 1)
+    .map((key) => ({ key, isCovered: () => true, share: toNumber(day[key]) / held[key] }))
+  return withShares(marked, unexplained)
 }
 
 /**

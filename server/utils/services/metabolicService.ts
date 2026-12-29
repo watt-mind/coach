@@ -777,7 +777,7 @@ export const metabolicService = {
             where: { id: dayNutrition.id },
             select: { rawJson: true }
           })) ?? {})
-    return rawJson ? withStatedAmounts({ ...dayNutrition, rawJson }) : dayNutrition
+    return withStatedAmounts({ ...dayNutrition, rawJson })
   },
 
   /**
