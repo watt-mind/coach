@@ -2072,6 +2072,7 @@ model LlmUsage {
   promptTokens     Int?
   completionTokens Int?
   cachedTokens     Int?     @default(0)
+  cacheWriteTokens Int?     @default(0)
   reasoningTokens  Int?     @default(0)
   totalTokens      Int?
   estimatedCost    Float?

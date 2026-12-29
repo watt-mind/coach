@@ -1,3 +1,4 @@
+import { addLlmUsage, type LlmTokenUsage } from './ai-config'
 import { willRetryTask, type TaskAttemptContext } from './task-retry'
 import {
   recoverInterruptedTelegramReplies,
@@ -484,6 +485,8 @@ async function answerMessage(
       throw llmError // Re-throw to be caught by outer block
     }
 
+    let usage: LlmTokenUsage = result.usage
+
     // Telegram has no approve button, so a tool that waits for approval doesn't run here.
     const awaitingApproval = new Set<string>()
     for (const part of result.content ?? []) {
@@ -512,6 +515,7 @@ async function answerMessage(
         messages: [...(normalizedMessages as any[]), ...(result.responseMessages as any[])]
       })
       responseText = continuation.text.trim()
+      usage = addLlmUsage(usage, continuation.usage)
     }
 
     if (!responseText) {
@@ -538,7 +542,7 @@ async function answerMessage(
       modelType: 'flash', // Assuming flash for now or from prepareAI if exposed
       content: text,
       response: responseText,
-      usage: result.usage,
+      usage,
       messageId: aiMsg.id,
       durationMs: Date.now() - startTime
     } as any)

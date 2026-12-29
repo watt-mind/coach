@@ -5,7 +5,7 @@ import { generateObject, type LanguageModelUsage } from 'ai'
 import { createGeminiProvider } from '../../utils/gemini-provider'
 import { requireAuth } from '../../utils/auth-guard'
 
-import { calculateLlmCost, MODEL_NAMES } from '../../utils/ai-config'
+import { describeLlmUsage, MODEL_NAMES } from '../../utils/ai-config'
 import { prisma } from '../../utils/db'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 
@@ -68,20 +68,13 @@ const nutritionEstimateSchema = z.object({
 })
 
 async function logEstimateUsage(userId: string, model: string, usage?: LanguageModelUsage) {
-  const promptTokens = usage?.inputTokens || 0
-  const completionTokens = usage?.outputTokens || 0
   try {
     await prisma.llmUsage.create({
       data: {
         userId,
-        provider: 'gemini',
-        model,
+        ...describeLlmUsage(model, usage),
         modelType: 'flash',
         operation: 'nutrition_photo_estimate',
-        promptTokens,
-        completionTokens,
-        totalTokens: promptTokens + completionTokens,
-        estimatedCost: calculateLlmCost(model, promptTokens, completionTokens),
         success: true
       }
     })

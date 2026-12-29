@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { calculateLlmCost } from '../../utils/ai-config'
+import { describeLlmUsage } from '../../utils/ai-config'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 
 const MODEL_NAME = 'gemini-2.5-flash-preview-tts'
@@ -260,25 +260,18 @@ export default defineEventHandler(async (event) => {
 
     try {
       const usage = payload?.usageMetadata
-      const promptTokens = usage?.promptTokenCount || 0
-      const completionTokens = usage?.candidatesTokenCount || 0
-      const cachedTokens = usage?.cachedContentTokenCount || 0
-
       await prisma.llmUsage.create({
         data: {
           userId,
-          provider: 'gemini',
-          model: MODEL_NAME,
+          ...describeLlmUsage(MODEL_NAME, {
+            inputTokens: usage?.promptTokenCount,
+            outputTokens: usage?.candidatesTokenCount,
+            inputTokenDetails: { cacheReadTokens: usage?.cachedContentTokenCount }
+          }),
           modelType: 'flash',
           operation,
           entityType: body?.messageId ? 'chat_message' : undefined,
           entityId: body?.messageId || undefined,
-          promptTokens,
-          completionTokens,
-          cachedTokens,
-          reasoningTokens: 0,
-          totalTokens: promptTokens + completionTokens,
-          estimatedCost: calculateLlmCost(MODEL_NAME, promptTokens, completionTokens, cachedTokens),
           durationMs: Date.now() - startedAt,
           retryCount: 0,
           success: true,
