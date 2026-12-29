@@ -45,6 +45,7 @@ const RUN_MAX_MS = 35 * 60 * 1000
 const MEASURED_WELLNESS = {
   OR: [
     { hrv: { not: null } },
+    { hrvSdnn: { not: null } },
     { sleepSecs: { not: null } },
     { sleepHours: { not: null } },
     { sleepScore: { not: null } },
