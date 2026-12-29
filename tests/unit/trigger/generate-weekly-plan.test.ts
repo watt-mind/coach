@@ -2209,7 +2209,7 @@ describe('generateWeeklyPlan task', () => {
             [['16', '17', '19', '21'].map((d) => day(`2026-03-${d}`, 150, 120))],
             { userInstructions: 'A big week, please' },
             { volumeTargetMinutes: 600, tssTarget: 500 },
-            { asksForBigWeek: true }
+            { asksForBigWeek: true, setsLoad: true }
           )
           expect(minutes(created).reduce((sum, m) => sum + m, 0)).toBeLessThan(400)
         })

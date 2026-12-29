@@ -913,6 +913,7 @@ Return valid JSON matching the schema provided.`
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
       ...limitsOf(schedule),
       ...lockedLoad(lockedSessions, schedule, userLocalToday),
+      isRestFine: recoveryNeedOf(schedule) !== null,
       allowsRest:
         // Rest is a good answer then, and the lowered target the most that is fine.
         recoveryNeedOf(schedule) !== null ||

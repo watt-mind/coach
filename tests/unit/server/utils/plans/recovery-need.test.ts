@@ -76,6 +76,11 @@ describe('findRecoveryNeed (CW-1635)', () => {
   it('does not ease again and again for an injury noted on every day', () => {
     const daily = event('injured', '2026-03-16', { startDate: new Date('2026-03-03') })
     expect(find({ events: [daily] })).toBeNull()
+    const fresh = event('injured', '2026-03-15', {
+      source: 'journey_event',
+      label: 'Injury, severity 6/10'
+    })
+    expect(find({ events: [daily, fresh] })?.share).toBe(0.7)
   })
 
   it('takes the lowest share of several reasons and names them all', () => {

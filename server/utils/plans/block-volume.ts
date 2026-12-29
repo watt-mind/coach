@@ -52,6 +52,8 @@ export interface WeekVolumeTarget {
   extraTss?: number
   /** Rest days alone are a valid answer, because the athlete can have asked for them or few days are left. */
   allowsRest?: boolean
+  /** An ill or worn-out athlete: a week without any session is a full answer. */
+  isRestFine?: boolean
   /** Limits that no answer may exceed, see `generatedWeekLimits`. Unlike targets, they may stay unused. */
   maxMinutes?: number
   maxTss?: number
@@ -191,6 +193,7 @@ export function isCoveredByLocked(target: WeekVolumeTarget): boolean {
 export function lacksSessions(week: GeneratedBlockWeek, target: WeekVolumeTarget): boolean {
   const { volumeTargetMinutes, tssTarget, allowedDaysOfWeek, allowsRest } = target
   if (isRestWeek({ volumeTargetMinutes, tssTarget: tssTarget ?? null })) return false
+  if (target.isRestFine && Array.isArray(week.workouts)) return false
   if (isCoveredByLocked(target) || allowedDaysOfWeek?.length === 0) return false
   // Without a target, nothing asks for sessions where rest is a valid answer.
   const hasTarget = Boolean(volumeTargetMinutes || tssTarget)
@@ -365,7 +368,7 @@ export function formatMissingWeeksFeedback(missing: number[], weekCount: number)
   return [
     `YOUR PREVIOUS RESPONSE WAS REJECTED: week ${missing.join(', ')} was missing, appeared more than once or had no training session on its available days.`,
     '',
-    `Regenerate the FULL response with exactly one entry for each week from 1 to ${weekCount}, numbered within this block, and with training sessions in every week that has a volume target.`
+    `Regenerate the FULL response with exactly one entry for each week from 1 to ${weekCount}, numbered within this block, and with training sessions in every week that has a volume target, unless the athlete has to recover in it.`
   ].join('\n')
 }
 

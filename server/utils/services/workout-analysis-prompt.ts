@@ -1920,10 +1920,11 @@ ${getAnalysisSectionsGuidance(workoutType, isCardio, isStrength)}
 ${
   recentContext?.currentState
     ? `\n## The Athlete Today\n${recentContext.currentState}
-Do not name illness, injury or other health details in the summary, as the athlete can share it. The scores judge the workout. The summary and the recommendations are read today, so they must fit this state. When the athlete is very tired, ill or hurt, the first recommendation is to recover, and nothing in the answer asks for more volume or intensity, to keep the intensity up or to repeat the session soon.\n`
+The scores judge the workout. The summary and the recommendations are read today, so they must fit this state. When the athlete is very tired, ill or hurt, the first recommendation is to recover, and nothing in the answer asks for more volume or intensity, to keep the intensity up or to repeat the session soon.\n`
     : ''
 }${HEALTH_SAFETY_RULES}
 IMPORTANT:
+- The athlete can share this analysis with others. Advise by the health rules, but name no illness, injury, symptom, menstruation or eating problem anywhere in it, also where a rule above says to name it. Write "your current state" instead.
 - Each analysis_point must be a separate, concise item in the array
 - Maintain your **${persona}** persona throughout
 - Be specific with numbers

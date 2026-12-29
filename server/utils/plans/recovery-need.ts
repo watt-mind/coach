@@ -58,7 +58,10 @@ export function findRecoveryNeed(input: {
   const { events, fitness, today, firstDay } = input
   const isRecent = ({ endDate }: WellnessEventOverlay) =>
     daysBetween(endDate, firstDay) <= RETURN_DAYS
-  const isSerious = ({ source, label }: WellnessEventOverlay) => {
+  const isSerious = ({ kind, source, label, startDate }: WellnessEventOverlay) => {
+    // An injury noted on every day for two weeks is known, and the training is around it by now.
+    if (kind === 'injured' && source === 'wellness_tag')
+      return daysBetween(startDate, today) < EVENT_DAYS - 1
     // The titles of other notes can say anything, such as "Recovered from injury".
     if (source === 'calendar_note') return label === 'Sick' || label === 'Injured'
     const pain = /^Injury or muscle pain, severity (\d+)/.exec(label)
@@ -66,17 +69,9 @@ export function findRecoveryNeed(input: {
   }
   const has = (kind: string) =>
     events.some((event) => event.kind === kind && isRecent(event) && isSerious(event))
-  // An injury noted on every day for two weeks is known, and the training is around it by now.
-  const isOldInjury = events.some(
-    (event) =>
-      event.kind === 'injured' &&
-      event.source === 'wellness_tag' &&
-      daysBetween(event.startDate, today) >= EVENT_DAYS - 1
-  )
-
   const needs: RecoveryNeed[] = []
   if (has('sick')) needs.push({ reason: 'a recent illness', share: 0.6 })
-  if (has('injured') && !isOldInjury) needs.push({ reason: 'a recent injury or pain', share: 0.7 })
+  if (has('injured')) needs.push({ reason: 'a recent injury or pain', share: 0.7 })
   if (input.hasKnownFitness && daysBetween(today, firstDay) <= FATIGUE_DAYS) {
     // One hard day is gone after a night or two, so what counts is the form after rest until then.
     const days = Math.max(1, daysBetween(today, firstDay))

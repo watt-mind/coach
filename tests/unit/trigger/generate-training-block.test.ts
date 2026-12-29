@@ -1258,6 +1258,27 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       expect(totals('durationSec')[0]).toBeLessThanOrEqual(400 * 60)
     })
 
+    it('takes an empty week for an answer while the athlete is ill (CW-1635)', async () => {
+      vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+        events: [],
+        need: { reason: 'a recent illness', share: 0.6 }
+      } as any)
+      storedWeeks()
+      mocks.generate.mockResolvedValue({
+        weeks: [
+          { weekNumber: 1, workouts: [] },
+          { weekNumber: 2, workouts: [2, 3, 5].map(ride(150, 120)) }
+        ]
+      })
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      const prompts = mocks.generate.mock.calls.map(([text]) => text)
+      expect(prompts.some((text) => text.includes('no training session'))).toBe(false)
+      const saved = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+      expect(saved.length).toBeGreaterThan(0)
+      expect(saved.every((row: any) => row.date >= new Date('2026-10-19'))).toBe(true)
+    })
+
     it('starts below the plan and builds up again', async () => {
       storedWeeks()
       answer(ride(150, 120))

@@ -310,6 +310,8 @@ async function checkAthleteInstructions(params: {
   calendar: string
   /** The dates that can get a new session. */
   openDates: string[]
+  /** Why the athlete has to recover first, if so. */
+  recoveryReason?: string
   days: any[]
 }): Promise<{
   violations: string[]
@@ -360,7 +362,7 @@ async function checkAthleteInstructions(params: {
       asksForRest?: unknown
       requestedSports?: unknown
     }>(
-      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.
+      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.${params.recoveryReason ? ` The athlete has to recover first because of ${params.recoveryReason}, which goes before their instructions: rest, or a session that is easier, shorter or left out, is no violation.` : ''}
 
 ATHLETE INSTRUCTIONS:
 "${params.userInstructions}"
@@ -1686,6 +1688,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       isRestWeekByWords,
       calendar,
       openDates: freeDays,
+      recoveryReason: recoveryNeed?.reason,
       days: [
         ...lockedDays.map((d) => ({ ...d, isLocked: true })),
         ...days.map((d) => ({ ...d, isLocked: false }))
@@ -1694,7 +1697,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const instructionCheck = await checkInstructions(newDays)
   let breaksInstructions = instructionCheck.hasClearViolation
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
-  if (instructionCheck.setsLoad) {
+  const setsLoad = instructionCheck.setsLoad && !recoveryNeed
+  if (setsLoad) {
     weekTargets[0]!.volumeTargetMinutes = null
     weekTargets[0]!.tssTarget = null
   }
@@ -1703,7 +1707,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const wantsBigWeek = instructionCheck.asksForBigWeek && !recoveryNeed
   if (wantsBigWeek) {
     Object.assign(wishes, { maxMinutes: undefined, maxTss: undefined })
-    if (planTargets && !instructionCheck.setsLoad) {
+    if (planTargets && !setsLoad) {
       Object.assign(
         weekTargets[0]!,
         toWeekTargets(planTargets.volumeTargetMinutes, planTargets.ownTssTarget)[0]
@@ -2134,7 +2138,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
             : null
         const isRetargeted =
           current &&
-          !instructionCheck.setsLoad &&
+          !setsLoad &&
           (current.volumeTargetMinutes !== planTargets!.volumeTargetMinutes ||
             current.tssTarget !== planTargets!.tssTarget)
         if (isRetargeted) {
