@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
@@ -49,6 +50,9 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getById: vi.fn(), update: vi.fn(), markAnalysisOutdated: vi.fn() }
@@ -368,6 +372,29 @@ describe('a load of our own after an edit (CW-1392)', () => {
     expect(result.workout.tss).toBe(72)
     expect(recalculateStressAfterDate).toHaveBeenCalledExactlyOnceWith('user-1', date)
     expect(vi.mocked(workoutRepository.update).mock.calls[0]![1]).not.toHaveProperty('ftp')
+  })
+
+  it('uses the new profile when an old outdoor ride is corrected to an indoor ride', async () => {
+    const ride = { ...strength, type: 'Ride', intensity: 0.6 }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(ride as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...ride, ...data }) as any
+    )
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([
+      { id: 'outdoor', types: ['Ride'], ftp: 200 },
+      { id: 'indoor', types: ['VirtualRide'], ftp: 240 }
+    ])
+
+    await patch({ type: 'VirtualRide' })
+    expect(vi.mocked(workoutRepository.update).mock.calls[0]![1]).toMatchObject({
+      type: 'VirtualRide',
+      ftp: null,
+      intensity: null
+    })
+    expect(recalculateDerivedTSS).toHaveBeenCalledExactlyOnceWith('w', 'user-1')
+
+    await patch({ type: 'GravelRide' })
+    expect(vi.mocked(workoutRepository.update).mock.calls[1]![1]).not.toHaveProperty('ftp')
   })
 
   it('follows a corrected sport, without the FTP of the old one', async () => {
