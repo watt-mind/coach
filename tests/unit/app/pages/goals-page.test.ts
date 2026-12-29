@@ -13,6 +13,7 @@ vi.mock('@tolgee/vue', () => ({ useTranslate: () => ({ t: ref((key: string) => k
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({ onTaskFailed: failed, onTaskCompleted: vi.fn() }))
 mockNuxtImport('useToast', () => () => ({ add: toast }))
+mockNuxtImport('useFormat', () => () => ({ timezone: ref('Asia/Tokyo') }))
 const goalsAnswer = vi.hoisted(() => ({ data: null as any, error: null as any }))
 mockNuxtImport('useFetch', () => () => ({
   data: goalsAnswer.data,
@@ -126,4 +127,27 @@ it('hands the numbers of a suggested event goal to the form', async () => {
   expect(vm.suggestedEventGoal).toMatchObject(numbers)
   // The form opens through the address. A navigation that ends after the test finds no window.
   await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ new: 'true' }))
+})
+
+it('refreshes weekly progress when week 53 ends in the athlete’s timezone', async () => {
+  vi.useFakeTimers({
+    toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+    shouldAdvanceTime: true
+  })
+  vi.setSystemTime(new Date('2027-01-03T14:59:30Z'))
+  try {
+    const goal = { status: 'ACTIVE', type: 'CONSISTENCY', metric: 'Workouts', currentValue: 4 }
+    goalsAnswer.data.value = { goals: [goal] }
+    const wrapper = await page()
+    const vm = wrapper.vm as any
+    vm.refresh.mockImplementation(() => {
+      goalsAnswer.data.value = { goals: [{ ...goal, currentValue: 0 }] }
+    })
+    expect(vm.goals[0].currentValue).toBe(4)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(vm.goals[0].currentValue).toBe(0)
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
 })
