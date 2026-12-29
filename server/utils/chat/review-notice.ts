@@ -8,7 +8,7 @@ const NOTICE: Record<UiLocale, { title: string; message: string }> = {
   en: {
     title: 'Some chats are reviewed with Claude, an AI service',
     message:
-      'We look for wrong or unsafe answers of the coach. To opt out, write to support@coachwatts.com. We first remove your name and email address as far as we can recognize them. Claude is made by Anthropic. Besides Google’s AI, the coach can also use Microsoft’s, which runs in the EU. More in our privacy policy.'
+      'We look for wrong or unsafe answers of the AI coach. To opt out, write to support@coachwatts.com. We first remove your name and email address as far as we can recognize them. Claude is made by Anthropic. Besides Google’s AI, the AI coach can also use Microsoft’s, which runs in the EU. More in our privacy policy.'
   },
   de: {
     title: 'Einige Chats werden mit dem KI-Dienst Claude geprüft',
@@ -28,7 +28,7 @@ const NOTICE: Record<UiLocale, { title: string; message: string }> = {
   hu: {
     title: 'Egyes beszélgetéseket a Claude AI-szolgáltatással ellenőrzünk',
     message:
-      'Az edző hibás vagy kockázatos válaszait keressük. Ha nem szeretnéd, írj a support@coachwatts.com címre. A nevedet és az e-mail-címedet előtte eltávolítjuk, amennyire felismerjük őket. A Claude az Anthropic szolgáltatása. Az edző a Google AI-ja mellett a Microsoftét is használhatja, amely az EU-ban fut. Bővebben az adatvédelmi tájékoztatóban.'
+      'Az AI-edző hibás vagy kockázatos válaszait keressük. Ha nem szeretnéd, írj a support@coachwatts.com címre. A nevedet és az e-mail-címedet előtte eltávolítjuk, amennyire felismerjük őket. A Claude az Anthropic szolgáltatása. Az AI-edző a Google AI-ja mellett a Microsoftét is használhatja, amely az EU-ban fut. Bővebben az adatvédelmi tájékoztatóban.'
   },
   it: {
     title: 'Alcune chat vengono controllate con Claude, un servizio di IA',

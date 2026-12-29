@@ -21,7 +21,19 @@ const MASKS: Array<[RegExp, string]> = [
 ]
 
 /** Letters that stay whole when accents are removed. */
-const PLAIN: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i' }
+const PLAIN: Record<string, string> = {
+  ł: 'l',
+  ø: 'o',
+  đ: 'd',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  ı: 'i',
+  '’': "'",
+  '‘': "'",
+  ʼ: "'"
+}
+const EAST_ASIAN = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+$/u
 /** Hungarian words that start with the surname Nagy ("big"). */
 const NOT_NAMES = /^nagy(?:on|obb)/
 
@@ -34,7 +46,8 @@ function fold(text: string) {
   let index = 0
   for (const char of text) {
     const lower = char.toLowerCase()
-    const plain = PLAIN[lower] ?? lower.normalize('NFD').replace(/\p{M}/gu, '')
+    const plain =
+      PLAIN[lower] ?? (EAST_ASIAN.test(char) ? char : lower.normalize('NFD').replace(/\p{M}/gu, ''))
     folded += plain
     for (let i = 0; i < plain.length; i++) origin.push(index)
     index += char.length
@@ -53,6 +66,16 @@ export function personalTerms(values: Array<string | null | undefined>) {
     const parts = local.split(/[\s._+-]+/).filter(Boolean)
     const candidates = [whole, local, ...parts]
     if (parts.length > 1) candidates.push(parts.join(''), [...parts].reverse().join(''))
+    for (const part of [...candidates]) {
+      const letters = [...part]
+      // 山田太郎 is also 山田 and 太郎, 김민수 is also 민수
+      if (letters.length > 2 && letters.length < 7 && EAST_ASIAN.test(part)) {
+        for (const piece of [letters.slice(0, 2), letters.slice(-2), letters.slice(1)]) {
+          candidates.push(piece.join(''))
+        }
+      }
+      if (/['’‘ʼ]/.test(part)) candidates.push(part.replace(/['’‘ʼ]/g, ''))
+    }
     for (const part of candidates) {
       if (part.length < 2 || /^[\d\p{P}]+$/u.test(part)) continue
       terms.add(part)
@@ -74,6 +97,9 @@ function maskTerm(text: string, term: string) {
       '[name]'
     )
   }
+  if (EAST_ASIAN.test(term)) {
+    return text.replace(new RegExp([...term].map(escapeRegExp).join('\\s*'), 'gu'), '[name]')
+  }
   const name = fold(term).folded
   const isSpaced = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}]/u.test(name)
   // Endings such as "Annas", "Annaval" and "Анной" belong to the name.
@@ -88,6 +114,9 @@ function maskTerm(text: string, term: string) {
   let end = 0
   for (const match of folded.matchAll(new RegExp(pattern, 'gu'))) {
     if (NOT_NAMES.test(match[0])) continue
+    // Tim, but not "times"
+    const hasEnding = isLatin && match[0].length > name.length
+    if (hasEnding && name.length < 5 && !/\p{Lu}/u.test(text[origin[match.index]!]!)) continue
     result += `${text.slice(end, origin[match.index])}[name]`
     end = origin[match.index + match[0].length]!
   }

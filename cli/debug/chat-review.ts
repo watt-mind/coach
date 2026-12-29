@@ -79,6 +79,12 @@ export function buildReview(turns: ReviewTurn[], limit: number, sample: number) 
 const writtenByAthlete = (turn: string) =>
   `coalesce(${turn}.metadata #>> '{request,coachingContext,actorUserId}', ${turn}."userId") = ${turn}."userId"`
 
+/** A retry copies an old message and keeps its first time. A later edit doesn't say who made it. */
+const writtenAt = (message: string) =>
+  `least(${message}."createdAt", (${message}.metadata->>'sentAt')::timestamptz AT TIME ZONE 'UTC')`
+const isUnedited = (message: string, turn: string) =>
+  `coalesce((${message}.metadata->>'editedAt')::timestamptz AT TIME ZONE 'UTC' <= ${turn}."createdAt", true)`
+
 /**
  * Only athletes who have read the notice, and only what they wrote themselves afterwards. Left out
  * are coaches, whose chats can be about their athletes, rooms with more than one person, and
@@ -90,6 +96,7 @@ export const REVIEW_QUERY = `
     (SELECT count(*)::int FROM "ChatTurnToolExecution" x WHERE x."turnId" = t.id AND x.status = 'FAILED') AS "failedTools",
     (SELECT m.content FROM "ChatMessage" m JOIN "ChatTurn" rt ON rt."userMessageId" = m.id
       WHERE m."roomId" = t."roomId" AND m."senderId" = t."userId" AND ${writtenByAthlete('rt')}
+      AND ${isUnedited('m', 'rt')} AND ${writtenAt('m')} > notice."updatedAt"
       AND m."createdAt" > coalesce(a."createdAt", q."createdAt") ORDER BY m."createdAt" LIMIT 1) AS reply,
     ARRAY[u.name, u.email, u.nickname, u."publicDisplayName", u."publicCoachingBrand", u."publicAuthorSlug",
       u."athleteProfileSlug", u."coachProfileSlug", u.city, u."publicLocation"]
@@ -99,18 +106,18 @@ export const REVIEW_QUERY = `
   JOIN "User" u ON u.id = t."userId"
   JOIN "ChatRoom" room ON room.id = t."roomId" AND room."deletedAt" IS NULL
   JOIN "ChatMessage" q ON q.id = t."userMessageId" AND q."senderId" = t."userId"
+  JOIN "UserNotification" notice ON notice."userId" = u.id AND notice.link = $2 AND notice.read
+    AND notice."updatedAt" < ${writtenAt('q')}
   LEFT JOIN "ChatMessage" a ON a.id = t."assistantMessageId"
   WHERE t."createdAt" > now() - $1 * interval '1 hour'
     AND t.status IN ('COMPLETED', 'FAILED', 'INTERRUPTED')
-    AND ${writtenByAthlete('t')}
+    AND ${writtenByAthlete('t')} AND ${isUnedited('q', 't')}
     AND u."aiConsentGranted" IS DISTINCT FROM false
     AND u."aiConsentVersion" IS DISTINCT FROM '1'
     AND NOT EXISTS (SELECT 1 FROM "CoachingRelationship" k WHERE k."coachId" = u.id)
     AND NOT EXISTS (SELECT 1 FROM "AuditLog" o WHERE o."userId" = u.id AND o.action = $3)
     AND NOT EXISTS (SELECT 1 FROM "ChatParticipant" p WHERE p."roomId" = t."roomId"
       AND p."userId" <> t."userId" AND EXISTS (SELECT 1 FROM "User" other WHERE other.id = p."userId"))
-    AND EXISTS (SELECT 1 FROM "UserNotification" n WHERE n."userId" = u.id AND n.link = $2
-      AND n.read AND n."updatedAt" < q."createdAt")
   ORDER BY t."createdAt"`
 
 const chatReviewCommand = new Command('chat-review')
