@@ -50,7 +50,7 @@ export const availabilityTools = (userId: string, aiSettings: AiSettings) => ({
 
   update_training_availability: tool({
     description:
-      "Update the user's training slots for a specific day. Use this when the user wants to change their schedule, add a gym session, or modify their available time.",
+      "Update the user's recurring weekly training slots for one weekday. The change applies to that weekday in every week from now on. Use it only when the user wants their regular schedule changed, never for one particular week or date.",
     inputSchema: z.object({
       day_of_week: z
         .number()

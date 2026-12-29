@@ -1,5 +1,6 @@
 import { workoutTools } from './ai-tools/workouts'
 import { planningTools } from './ai-tools/planning'
+import { weekGenerationTools } from './ai-tools/week-generation'
 import { libraryTools } from './ai-tools/library'
 import { recommendationTools } from './ai-tools/recommendations'
 import { analysisTools } from './ai-tools/analysis'
@@ -56,6 +57,7 @@ export const getToolsWithContext = (
   const tools = {
     ...workoutTools(userId, timezone, settings, mcpContext),
     ...planningTools(userId, timezone, settings, mcpContext),
+    ...weekGenerationTools(userId, timezone),
     ...libraryTools(userId, settings, executionContext?.actorUserId || userId),
     ...recommendationTools(userId, timezone, mcpContext),
     ...analysisTools(userId, timezone, settings),
@@ -69,7 +71,7 @@ export const getToolsWithContext = (
     ...availabilityTools(userId, settings),
     ...memoryTools(userId, chatRoomId),
     ...timeTools(userId, timezone),
-    ...temporalTools(userId, timezone),
+    ...temporalTools(userId, timezone, executionContext?.messageSentAt),
     ...summaryTools(userId, timezone, mcpContext),
     ...integrationTools(userId)
   }

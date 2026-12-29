@@ -113,16 +113,6 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     modifiedLocally: true,
     syncError: null
   }
-  const startTime = targetWorkout
-    ? null
-    : await pickStartTimeForDay({
-        userId,
-        date: recommendation.date,
-        type: workoutFields.type,
-        durationSec: workoutFields.durationSec,
-        defaultStartTime: await getDefaultWorkoutStartTime(userId)
-      })
-
   // Only the request that claims the recommendation changes the workout and starts the work after it.
   let updatedWorkout: PlannedWorkout | null
   try {
@@ -198,6 +188,15 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         if (!updated) throw new WorkoutChangedError()
         workout = updated
       } else {
+        // Under the lock, so that another new workout cannot take the same time.
+        const startTime = await pickStartTimeForDay({
+          userId,
+          date: recommendation.date,
+          type: workoutFields.type,
+          durationSec: workoutFields.durationSec,
+          defaultStartTime: await getDefaultWorkoutStartTime(userId, tx),
+          client: tx
+        })
         workout = await tx.plannedWorkout.create({
           data: {
             ...changes,

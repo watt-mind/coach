@@ -24,6 +24,22 @@ const givenKeys =
   (args: any) =>
     keys.filter((key) => args[key] !== undefined)
 
+/** What an edit or a move changes of a planned workout, so that one can stand in for the other. */
+const plannedWorkoutParts = (args: any) =>
+  givenKeys(
+    'date',
+    'time_of_day',
+    'title',
+    'description',
+    'type',
+    'duration_minutes',
+    'tss'
+  )({
+    ...args,
+    date: args.date ?? args.new_date,
+    time_of_day: args.time_of_day ?? args.new_time_of_day
+  })
+
 const listOf = (value: unknown, key: string) =>
   (Array.isArray(value) ? value : [])
     .map((entry) => entry?.[key])
@@ -44,6 +60,7 @@ const TARGET_RULES: Record<string, TargetRule> = {
       'is_recovery'
     )
   },
+  generate_training_week: { range: ['start_date', 'end_date'] },
   modify_training_plan_structure: {
     ids: ['plan_id'],
     parts: ({ operations }) => listOf(operations, 'block_id')
@@ -51,22 +68,16 @@ const TARGET_RULES: Record<string, TargetRule> = {
   reschedule_planned_workout: {
     ids: ['workout_id'],
     days: ['current_date'],
-    names: ['title_contains']
+    names: ['title_contains'],
+    parts: plannedWorkoutParts
   },
+  swap_planned_workouts: { ids: ['workout_id', 'other_workout_id'] },
   create_planned_workout: NEW_WORKOUT,
   create_manual_workout: NEW_WORKOUT,
   save_to_workout_library: { details: ['type', 'title'] },
   update_planned_workout: {
     ids: ['workout_id'],
-    parts: givenKeys(
-      'date',
-      'time_of_day',
-      'title',
-      'description',
-      'type',
-      'duration_minutes',
-      'tss'
-    )
+    parts: plannedWorkoutParts
   },
   update_workout: {
     ids: ['workout_id'],
@@ -263,16 +274,19 @@ const readArgs = (args: unknown): any =>
 export type FailedChange = { toolName: string; args: unknown; openParts?: string[] }
 
 const WORKOUT_STRUCTURE_TOOL = /^adjust_planned_workout$|planned_workout_structure$/
+const WORKOUT_EDIT_TOOL = /^(update|reschedule)_planned_workout$/
 
 /** What is still not done of a failed change after a later one was saved, or null when all is. */
 export function leftAfterRepair(
   failure: FailedChange,
   saved: { toolName: string; args: unknown }
 ): FailedChange | null {
-  // A structure can also be repaired by another tool that writes it
+  // A structure or a move can also be repaired by another tool that writes it
   const isSameKind =
     failure.toolName === saved.toolName ||
-    (WORKOUT_STRUCTURE_TOOL.test(failure.toolName) && WORKOUT_STRUCTURE_TOOL.test(saved.toolName))
+    [WORKOUT_STRUCTURE_TOOL, WORKOUT_EDIT_TOOL].some(
+      (kind) => kind.test(failure.toolName) && kind.test(saved.toolName)
+    )
   const rule = TARGET_RULES[failure.toolName] ?? DEFAULT_RULE
   const [failedArgs, savedArgs] = [readArgs(failure.args), readArgs(saved.args)]
   if (!isSameKind || !isSameTarget(rule, failedArgs, savedArgs)) return failure

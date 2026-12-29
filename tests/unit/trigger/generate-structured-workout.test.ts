@@ -519,7 +519,7 @@ describe('publishing a generated structure to Intervals.icu', () => {
     user: { ftp: null }
   }
 
-  it('saves the duration of the steps, with the recovery after the last interval', async () => {
+  it('fills the asked duration, counting the recovery after the last interval', async () => {
     mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
     mocks.generateStructuredAnalysis.mockReset().mockImplementation(async () => {
       const power = { value: 0.5, units: '%' }
@@ -552,15 +552,21 @@ describe('publishing a generated structure to Intervals.icu', () => {
     })
 
     const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
-    // Without a preserved duration, the write takes the 50 minutes of the steps.
+    // The steps came to 50 minutes of the 47 asked for, so the cool-down is shorter. Without a
+    // preserved duration, the write takes the length of the steps.
     expect(written.preservePlannedDuration).toBeNull()
+    expect((written.structure as any).steps.map((step: any) => step.durationSeconds)).toEqual([
+      600,
+      undefined,
+      420
+    ])
     expect(
       computeStructuredWorkoutMetrics(written.structure, {
         refs: written.refs!,
         fallbackOrder: written.fallbackOrder!,
         workoutType: 'Ride'
       }).durationSec
-    ).toBe(50 * 60)
+    ).toBe(47 * 60)
   })
 
   it('gives back the unit of a run that an edit superseded meanwhile', async () => {
@@ -585,6 +591,19 @@ describe('publishing a generated structure to Intervals.icu', () => {
     expect(result).toMatchObject({ success: false, stale: true })
     expect(mocks.releaseUsage).toHaveBeenCalledOnce()
     expect(mocks.sync).not.toHaveBeenCalled()
+  })
+
+  it('writes no steps for a session that became a rest day', async () => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.findPlanned.mockResolvedValue({ ...planned, type: 'Rest', durationSec: 0 })
+
+    const result = await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      quotaCheckedAtEnqueue: true
+    })
+
+    expect(result).toMatchObject({ success: false, skipped: true })
+    expect(mocks.generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
   it.each([

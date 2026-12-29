@@ -12,7 +12,11 @@ import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-wor
 import { hasEditedTss } from '../../utils/workout-edits'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { editWorkout } from '../../utils/services/workoutEditService'
-import { readSettledEntry, relinkCorrectedWorkout } from '../../utils/workout-relink'
+import {
+  followCorrectionOnShownActivity,
+  readSettledEntry,
+  relinkCorrectedWorkout
+} from '../../utils/workout-relink'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -202,6 +206,7 @@ export default defineEventHandler(async (event) => {
       undefined,
       { isLoadEntered: tss !== null }
     )
+    if (corrected.isDuplicate) await followCorrectionOnShownActivity(userId, corrected)
     const planId = body.plannedWorkoutId === undefined ? undefined : body.plannedWorkoutId || null
     // A merged entry is hidden: its own link says nothing about the activity that shows it
     if (

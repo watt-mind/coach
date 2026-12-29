@@ -300,6 +300,20 @@ describe('a sensor channel that arrives after the analysis', () => {
     expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['is withdrawn when the corrected heart rate shows an easy ride', 110, 0],
+    ['stays when the corrected heart rate still shows the effort', 164, 1]
+  ])('a first FTP %s', async (_name, heartrate, cardsLeft) => {
+    await analyzed({ lthr: 160 }, both(300, 100))
+    await workoutStreamRepository.upsert('ride', both(300, 162))
+    expect(await ftpCards()).toBe(1)
+
+    await workoutStreamRepository.upsert('ride', both(300, heartrate))
+
+    expect(await ftpCards()).toBe(cardsLeft)
+    expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+  })
+
   it('supports a first FTP with a late heart rate', async () => {
     await analyzed({ lthr: 160 }, { time, watts: time.map(() => 300) })
 

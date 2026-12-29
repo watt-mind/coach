@@ -5,7 +5,8 @@ import { recommendationRepository } from '../repositories/recommendationReposito
 import { nutritionPlanService, windowOfSessions } from '../services/nutritionPlanService'
 import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
-import { parseCalendarDate } from '../date'
+import { formatDateUTC, parseCalendarDate } from '../date'
+import { describeTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { formatErrorForLog } from '../errorFormatter'
 import {
   fluidsInFood,
@@ -19,6 +20,7 @@ import {
   windowWorkoutIds
 } from '../../../shared/window-keys'
 import { prisma } from '../db'
+import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { getToolResultError } from './tool-execution'
 import { hashToolArgs, type ChatToolRefusal } from './turns'
 
@@ -113,14 +115,6 @@ const TARGET_READERS: Record<string, ReadTarget> = {
     const current = !args.workout_id && parseCalendarDate(String(args.current_date))
     if (!current) return undefined
     return (await findWorkoutsToReschedule(userId, current, args)).map(({ id }) => id).sort()
-  },
-
-  update_training_week: async (userId, { week_id, workout_id }) => {
-    if (week_id || !workout_id) return undefined
-    const workout: any = await plannedWorkoutRepository.getById(workout_id, userId, {
-      select: { trainingWeekId: true }
-    })
-    return workout?.trainingWeekId ?? null
   }
 }
 
@@ -128,6 +122,50 @@ const sessionsOfMeal = (args: any, sessionIds: SessionIds) =>
   windowWorkoutIds({
     plannedWorkoutIds: args.planned_workout_ids?.length ? args.planned_workout_ids : sessionIds
   })
+
+const readTrainingWeek: ReadTarget = async (userId, { week_id, workout_id }) => {
+  const workout: any =
+    !week_id &&
+    (await plannedWorkoutRepository.getById(workout_id, userId, {
+      select: { trainingWeekId: true }
+    }))
+  const id = week_id || workout?.trainingWeekId
+  if (!id) return null
+  return prisma.trainingWeek.findFirst({
+    where: { id, block: { plan: { userId } } },
+    select: TRAINING_WEEK_IDENTITY
+  })
+}
+
+const readPlannedWorkout: ReadTarget = (userId, { workout_id }) =>
+  plannedWorkoutRepository.getById(workout_id, userId, {
+    select: { date: true, startTime: true, title: true, type: true, ...COMPLETION_FIELDS }
+  })
+
+/**
+ * What the athlete knows a session by. Steps, duration and load are left out: a generation can still
+ * be writing them while the approval waits. Null for a workout that is gone or not planned.
+ */
+const describePlannedWorkout = (_args: any, workout: any) =>
+  workout && [...describeUncompletedWorkout(workout), Boolean(isCompletedPlannedWorkout(workout))]
+
+const describeUncompletedWorkout = (workout: any) => [
+  formatDateUTC(workout.date),
+  workout.startTime || null,
+  workout.title,
+  workout.type ?? null
+]
+
+/** Older approvals do not tell whether the workout was done, so they only fit one that is not. */
+const describeEarlierWorkout = (_args: any, workout: any) =>
+  workout && !isCompletedPlannedWorkout(workout) ? describeUncompletedWorkout(workout) : undefined
+
+/** Tools that take a session off the plan, and that tell themselves when it is gone already. */
+const DROPS_PLANNED_WORKOUT = new Set([
+  'delete_planned_workout',
+  'delete_workout',
+  'skip_planned_workout'
+])
 
 /** The record that holds the target of an action, for tools that can check it as they write. */
 const RECORD_READERS: Record<
@@ -148,6 +186,10 @@ const RECORD_READERS: Record<
     ])
     return { meals: plan?.meals ?? [], windows }
   },
+  update_training_week: readTrainingWeek,
+  delete_planned_workout: readPlannedWorkout,
+  delete_workout: readPlannedWorkout,
+  skip_planned_workout: readPlannedWorkout,
   delete_nutrition_item: (userId, { date }) => readDay(userId, date),
   patch_nutrition_items: (userId, { date }) => readDay(userId, date),
   delete_hydration: (userId, { date }) => readDay(userId, date),
@@ -214,6 +256,12 @@ const TARGETS_IN_RECORD: Record<
     return describeMeals(meal ? [meal] : [])
   },
 
+  update_training_week: (_args, week) => week && describeTrainingWeek(week),
+
+  delete_planned_workout: describePlannedWorkout,
+  delete_workout: describePlannedWorkout,
+  skip_planned_workout: describePlannedWorkout,
+
   delete_nutrition_item: ({ meal_type, item_id, item_name }, day) => {
     const items = (day?.[meal_type] as any[]) || []
     if (item_id) return describeItemsWithIds([item_id], items)
@@ -261,6 +309,10 @@ const TARGETS_IN_RECORD: Record<
 
 /** The same targets as earlier versions stored them, for the approvals that still wait. */
 const EARLIER_TARGETS_IN_RECORD: typeof TARGETS_IN_RECORD = {
+  update_training_week: ({ week_id }, week) => (week_id ? undefined : (week?.id ?? null)),
+  delete_planned_workout: describeEarlierWorkout,
+  delete_workout: describeEarlierWorkout,
+  skip_planned_workout: describeEarlierWorkout,
   lock_meal_to_plan: describeMealsOfType,
   patch_nutrition_items: patchedItems,
   delete_hydration: (args, day) => {
@@ -365,10 +417,12 @@ export async function refuseChangedTarget(userId: string, approval: Approval) {
   if (isTargetUnknown) return refuseUnchecked()
   if (!targetHash) return null
   const readRecord = RECORD_READERS[toolName]
-  const isSame = readRecord
-    ? isSameTarget(approval, await readRecord(userId, args, plannedWorkoutIds))
-    : targetHash === (await readTargetHash(userId, approval))
-  return isSame ? null : refuseChanged()
+  if (!readRecord) {
+    return targetHash === (await readTargetHash(userId, approval)) ? null : refuseChanged()
+  }
+  const record = await readRecord(userId, args, plannedWorkoutIds)
+  if (!record && DROPS_PLANNED_WORKOUT.has(toolName)) return null
+  return isSameTarget(approval, record) ? null : refuseChanged()
 }
 
 /** `refuseChangedTarget` for the record as a tool has read it for its write. */

@@ -81,6 +81,20 @@ export const SERVER_MESSAGES = {
   chat_date_offset: 'Applied {offset} day(s) to {day} and got {result}.',
   chat_intervals_failed:
     'The workout was saved, but interval generation failed to start. Retry only the intervals.',
+  chat_intervals_quota:
+    "Workout saved without steps: your plan's allowance for generating intervals is used up. Add them once it refills.",
+  chat_load_warning:
+    'Saved, but this is far more than you are used to: {reasons}. Such jumps raise the risk of injury and overload. Ask me for a lighter version if you like.',
+  chat_load_run:
+    'this run lasts {minutes} minutes, the longest of the last six weeks {longest} minutes, and up to {max} minutes would be a safe step',
+  chat_load_week_minutes:
+    'the week from {week} now has {minutes} minutes of training, against {usual} minutes a week lately',
+  chat_load_week_tss:
+    'the week from {week} now has a load of {tss} TSS, against {usual} a week lately',
+  chat_load_target_minutes:
+    "the week's target is now {minutes} minutes, against {usual} minutes a week lately, and up to {max} minutes would be a safe step",
+  chat_load_target_tss:
+    "the week's target is now {tss} TSS, against {usual} a week lately, and up to {max} would be a safe step",
   chat_tool_failed: "I couldn't complete {tool}: {reason}",
   chat_sync_pending:
     'Saved here, but Intervals.icu does not have this change yet. The sync is still pending.',
@@ -391,6 +405,9 @@ export const SERVER_MESSAGES = {
     'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}). Eat carbohydrates before you start.',
   low_fuel_session_at:
     'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.',
+  fit_import_failed: 'Workout file not imported',
+  fit_import_unreadable:
+    '"{filename}" could not be imported because it contains no readable activity data.',
   sweat_rate_zero: 'Sweat rate must be above 0 L/h.'
 } as const
 

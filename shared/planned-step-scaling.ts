@@ -1,6 +1,37 @@
-import { targetDistanceStepSeconds } from './planned-step-distance'
-import { plannedStepReps } from './planned-step-traversal'
+import { prescribedStepLength, targetDistanceStepSeconds } from './planned-step-distance'
+import { listRepeatedLeafSteps, plannedStepReps } from './planned-step-traversal'
 import { expandWallRests } from './planned-wall-rests'
+import { normalizeWorkoutSport } from './workout-support-matrix'
+
+/**
+ * Older steps and the chat spell a length in other ways. `durationSec` goes first, as readers take
+ * it first. The given structure stays as it is.
+ */
+export function withOneSpelling<T>(structure: T): T {
+  const rename = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    const next = { ...step }
+    if (Number(next.durationSec) > 0) {
+      next.durationSeconds = Number(next.durationSec)
+      if (next.duration !== undefined) next.duration = next.durationSeconds
+    }
+    delete next.durationSec
+    const older = Number(next.duration_s || next.elapsed_time)
+    if (older > 0 && !(Number(next.durationSeconds) > 0 || Number(next.duration) > 0)) {
+      next.durationSeconds = older
+    }
+    delete next.duration_s
+    delete next.elapsed_time
+    if (Number(next.distanceMeters) > 0 && !(Number(next.distance) > 0)) {
+      next.distance = Number(next.distanceMeters)
+    }
+    delete next.distanceMeters
+    if (Array.isArray(next.steps)) next.steps = next.steps.map(rename)
+    return next
+  }
+  const steps = (structure as any)?.steps
+  return Array.isArray(steps) ? { ...structure, steps: steps.map(rename) } : structure
+}
 
 /** Seconds that the steps take, with the rests that a step carries (`restSeconds`) unless left out. */
 export function getStructuredWorkoutStepDurationSec(
@@ -110,7 +141,7 @@ export function scaleStructureToDuration(
   durationSec: number
 ): Record<string, any> | null {
   if (!hasOnlySteps(structuredWorkout)) return null
-  const structure = structuredWorkout as Record<string, any>
+  const structure = withOneSpelling(structuredWorkout as Record<string, any>)
 
   const stepsTotal = hasKnownStepDurations(structure, {
     refs: { thresholdPace: 0 },
@@ -139,6 +170,86 @@ export function scaleStructureToDuration(
     ...(Number(structure.duration) > 0 && { duration: durationSec }),
     steps
   })
+}
+
+const EASY_INTENTS = ['easy', 'endurance', 'recovery']
+
+/** The longest easy step between two efforts that is their recovery, not a part of its own. */
+const MAX_RECOVERY_SEC = 600
+
+const MINUTES = /(?<![\d.,:–-])(\d+)([\s-]*)(min[a-z]*|perc|мин[а-я]*|分)(?![a-zа-я])/gi
+
+/** The text of a step with its new length, where the text names the old one: "20 min easy". */
+function renameLength(text: unknown, from: number, to: number) {
+  if (typeof text !== 'string') return text
+  return text.replace(MINUTES, (written, minutes, space, unit) =>
+    Number(minutes) * 60 === from ? `${Math.round(to / 60)}${space}${unit}` : written
+  )
+}
+
+/**
+ * Generated steps only come close to the length that was asked for. This makes them add up to it
+ * with the steady, timed and easy ones: the longest easy step first, then the cool-down and the
+ * warm-up, which at most double or halve. Intervals with their recoveries, repeats and distances
+ * stay, as do sessions whose length comes from distances. Null when the steps stay as they are.
+ */
+export function fitStepsToDuration<T extends object>(
+  structuredWorkout: T,
+  currentSec: number,
+  durationSec: number,
+  workoutType?: string | null
+): T | null {
+  const structure = structuredWorkout as Record<string, any>
+  let missing = Math.round(durationSec - currentSec)
+  if (!(durationSec > 0) || !missing || !hasOnlySteps(structure)) return null
+  const isTimed = listRepeatedLeafSteps(structure as { steps: any[] }).every(
+    ({ step }) => prescribedStepLength(step, workoutType).type === 'time'
+  )
+  if (!isTimed || normalizeWorkoutSport(workoutType) === 'swim') return null
+
+  const steps: any[] = [...structure.steps]
+  const lengthOf = (step: any) => Number(step.durationSeconds || step.duration)
+  const single = steps
+    .map((step, index) => ({ step, index }))
+    .filter(({ step }) => !step.steps?.length && plannedStepReps(step) === 1)
+  const isRamp = (step: any) =>
+    Boolean(step.ramp || step.power?.ramp || step.heartRate?.ramp || step.pace?.ramp)
+  const isEasy = (step: any) => step.type === 'Active' && EASY_INTENTS.includes(step.intent)
+  const isEffort = (step: any) =>
+    Boolean(step) && (step.steps?.length > 0 || (step.type === 'Active' && !isEasy(step)))
+  const isRecovery = (index: number) =>
+    lengthOf(steps[index]) <= MAX_RECOVERY_SEC &&
+    isEffort(steps[index - 1]) &&
+    isEffort(steps[index + 1])
+  const easy = single
+    .filter(({ step, index }) => isEasy(step) && !isRamp(step) && !isRecovery(index))
+    .sort((a, b) => lengthOf(b.step) - lengthOf(a.step))
+  const edges = ['Cooldown', 'Warmup'].flatMap((type) =>
+    single.filter(({ step }) => step.type === type)
+  )
+
+  for (const { step, index } of [...easy, ...edges]) {
+    const length = lengthOf(step)
+    // Whole minutes, so that no step is left with odd seconds.
+    const shorter = Math.floor(length / 120) * 60
+    const longer = step.type === 'Active' ? Infinity : length
+    const change = Math.max(-shorter, Math.min(longer, missing))
+    if (!change) continue
+    const next = { ...step, durationSeconds: length + change }
+    for (const key of ['name', 'description']) {
+      if (step[key]) next[key] = renameLength(step[key], length, length + change)
+    }
+    for (const key of ['duration', 'durationSec']) {
+      if (Number(step[key]) > 0) next[key] = length + change
+    }
+    if (Number(step.distance) > 0) {
+      next.distance = Math.round((Number(step.distance) * (length + change)) / length)
+    }
+    steps[index] = next
+    missing -= change
+  }
+  if (missing) return null
+  return moveMessagesWithSteps(structuredWorkout, { ...structuredWorkout, steps })
 }
 
 /** Seconds of every step in the order in which they are done, or null when one is unknown. */

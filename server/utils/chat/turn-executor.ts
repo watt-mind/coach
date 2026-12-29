@@ -47,19 +47,23 @@ import {
 } from './approval-pins'
 import { leftAfterRepair, type FailedChange } from './changed-target'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
-import { addDraftNotes, addMessageDates } from './history-notes'
+import { addDraftNotes, addMessageDates, readSentAt } from './history-notes'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import { getToolResultError } from './tool-execution'
+import { addMissingStartTime, describeInvalidInput } from './tool-input-repair'
 import type { UiLocale } from '../../../shared/ui-locale'
 import {
   answerText,
+  describeLoadWarning,
   chatAnswerLocale,
   describeToolOutcome,
   describeToolWarning,
   toolLabel
 } from './answer-texts'
+import { findServerMessage } from '../../../shared/server-messages'
+import { loadWarningReasons } from '../plans/load-warning'
 import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE } from './uncertain-changes'
 import {
   classifyChatSkills,
@@ -540,11 +544,23 @@ export function buildReadRepairSystemInstruction(systemInstruction: string) {
 
 /** Results of one step. A call that failed is a `tool-error`, which the SDK leaves out of `toolResults`. */
 function collectStepToolResults(content: readonly any[] = []) {
+  // The SDK gives the model the same reasons in the next step, but keeps the error with the call.
+  const errors = new Map(
+    content.flatMap((part) => (part.type === 'tool-call' ? [[part.toolCallId, part.error]] : []))
+  )
   return content.flatMap((part) => {
     if (part.type !== 'tool-result' && part.type !== 'tool-error') return []
     const { toolCallId, toolName, input } = part
+    const invalidInput =
+      part.type === 'tool-error' && describeInvalidInput(errors.get(part.toolCallId))
     const result =
-      part.type === 'tool-result' ? part.output : { success: false, error: TOOL_FAILED_MESSAGE }
+      part.type === 'tool-result'
+        ? part.output
+        : {
+            success: false,
+            error: TOOL_FAILED_MESSAGE,
+            ...(invalidInput && { invalid_input: invalidInput })
+          }
     return [{ toolCallId, toolName, args: input, result }]
   })
 }
@@ -733,8 +749,102 @@ function buildWellnessMetricsFallback(payload: any, locale: UiLocale): string | 
   return lines.join('\n')
 }
 
+/** Changes of one planned session each, so that several of them are all worth a line. */
+const SESSION_TOOLS = new Set([
+  'create_planned_workout',
+  'update_planned_workout',
+  'reschedule_planned_workout',
+  'skip_planned_workout',
+  'delete_planned_workout',
+  'delete_workout'
+])
+const STEP_TOOLS = new Set([
+  'generate_planned_workout_structure',
+  'set_planned_workout_structure',
+  'patch_planned_workout_structure',
+  'adjust_planned_workout'
+])
+
+interface SavedChange {
+  toolName: string
+  args: any
+  result: any
+}
+
+const sessionDate = ({ args, result }: SavedChange) =>
+  result?.date || args?.new_date || args?.date || args?.current_date
+
+const sessionLabel = (change: SavedChange) =>
+  [sessionDate(change), change.result?.title || change.args?.title].filter(Boolean).join(' ')
+
+const sessionKey = (change: SavedChange) =>
+  change.result?.workout_id || change.args?.workout_id || sessionLabel(change)
+
+const lacksSteps = ({ result }: SavedChange) =>
+  Boolean(
+    result?.structure_error ||
+    result?.structure_generation === 'failed' ||
+    result?.structure_generation_skipped_reason
+  )
+
+/** A later change of the same session can have added the steps that were missing. */
+function withRepairedSteps(change: SavedChange, index: number, all: SavedChange[]): SavedChange {
+  const isRepaired =
+    lacksSteps(change) &&
+    all
+      .slice(index + 1)
+      .some(
+        (later) =>
+          STEP_TOOLS.has(later.toolName) && later.args?.workout_id === change.result.workout_id
+      )
+  if (!isRepaired) return change
+  const {
+    structure_error: _error,
+    structure_generation: _generation,
+    structure_generation_skipped_reason: _reason,
+    workout_saved: _saved,
+    message: _message,
+    ...result
+  } = change.result
+  return { ...change, result }
+}
+
+/** One reason for each week or run: a later one has the newer numbers. */
+function loadReasonsOf(changes: SavedChange[]) {
+  const reasons = new Map<string, string>()
+  for (const { result } of changes) {
+    for (const reason of loadWarningReasons(result?.training_load_warning)) {
+      const match = findServerMessage(reason)
+      reasons.set(`${match?.code}:${match?.params?.week ?? match?.params?.minutes}`, reason)
+    }
+  }
+  return [...reasons.values()]
+}
+
+/** Every saved session and every part that is missing, when no model says what was done. */
+function describeSavedChanges(saved: SavedChange[], locale: UiLocale) {
+  const changes = saved.map(withRepairedSteps)
+  const sessions = changes.filter(({ toolName }) => SESSION_TOOLS.has(toolName))
+  const hasSeveral = new Set(sessions.map(sessionKey)).size > 1
+  const shown = changes.filter(
+    (change, index) =>
+      index === changes.length - 1 ||
+      lacksSteps(change) ||
+      (hasSeveral && SESSION_TOOLS.has(change.toolName))
+  )
+  const outcomes = shown.map((change) => {
+    const { training_load_warning: _warning, ...result } = change.result
+    const text = buildApprovedContinuationConfirmation(change.toolName, result, locale, change.args)
+    if (shown.length === 1) return text
+    const label = SESSION_TOOLS.has(change.toolName) ? sessionLabel(change) : ''
+    return `- ${label ? `${label}: ` : ''}${text.replace(/\n+/g, ' ')}`
+  })
+  const warning = describeLoadWarning(locale, loadReasonsOf(changes))
+  return [outcomes.join('\n'), warning].filter(Boolean).join('\n\n')
+}
+
 function buildMutationConfirmation(toolResults: any[], locale: UiLocale): string | null {
-  let confirmation: string | null = null
+  const saved: SavedChange[] = []
   let failed: FailedChange[] = []
   for (const toolResult of toolResults) {
     const toolName = toolResult?.toolName || toolResult?.name || ''
@@ -745,16 +855,18 @@ function buildMutationConfirmation(toolResults: any[], locale: UiLocale): string
       continue
     }
     failed = failed.flatMap((failure) => leftAfterRepair(failure, change) ?? [])
-    confirmation = buildApprovedContinuationConfirmation(
-      toolName,
-      getToolResultPayload(toolResult),
-      locale,
-      toolResult?.args
-    )
+    saved.push({ ...change, result: getToolResultPayload(toolResult) })
   }
-  if (!confirmation || failed.length === 0) return confirmation
+  if (saved.length === 0) return null
 
-  const steps = [...new Set(failed.map(({ toolName }) => toolLabel(locale, toolName)))].join(', ')
+  const confirmation = describeSavedChanges(saved, locale)
+  if (failed.length === 0) return confirmation
+
+  const describeStep = ({ toolName, args }: FailedChange) => {
+    const label = SESSION_TOOLS.has(toolName) ? sessionLabel({ toolName, args, result: null }) : ''
+    return `${toolLabel(locale, toolName)}${label ? ` (${label})` : ''}`
+  }
+  const steps = [...new Set(failed.map(describeStep))].join(', ')
   return `${confirmation}\n\n${answerText(locale, 'chat_part_failed', { steps })}`
 }
 
@@ -1338,6 +1450,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
       let finalSystemInstruction = instructionWithMemory
 
+      // When the athlete said it: a retry runs later than its message was written
+      const messageSentAt =
+        readSentAt(submittedMessages.findLast((message) => message?.role === 'user')) ??
+        turn.createdAt
+
       const google = createGeminiProvider()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
@@ -1345,7 +1462,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         lineageId: turn.lineageId,
         roomId: turn.roomId,
         userId: turn.userId,
-        actorUserId
+        actorUserId,
+        // After an approval, the message that asked for the change
+        messageSentAt
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
@@ -2141,7 +2260,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           },
           repairToolCall: async ({ toolCall, error }) => {
             if (!NoSuchToolError.isInstance(error)) {
-              return null
+              const input = await addMissingStartTime(turn.userId, toolCall)
+              if (!input) return null
+              await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TOOL_CALL_REPAIRED, {
+                toolCallId: toolCall.toolCallId,
+                originalToolName: toolCall.toolName,
+                repairedToolName: toolCall.toolName,
+                strategy: 'no-start-time'
+              } as any)
+              return { ...toolCall, input }
             }
 
             const repair = findToolNameRepair(toolCall.toolName, availableToolNames)
@@ -2465,7 +2592,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                   roomId: turn.roomId,
                   turnId: activeTurn.id,
                   messages: [
-                    { role: 'user', content, id: turn.userMessageId, createdAt: turn.createdAt },
+                    { role: 'user', content, id: turn.userMessageId, createdAt: messageSentAt },
                     ...(assistantText.trim()
                       ? [{ role: 'assistant' as const, content: assistantText.trim() }]
                       : [])

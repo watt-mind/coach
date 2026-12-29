@@ -61,6 +61,13 @@
   "chat_scaled_load": "按比例计算的每周负荷超过 10,000。请同时提供训练量和 tss_target。",
   "chat_date_offset": "将 {day} 偏移 {offset} 天，结果为 {result}。",
   "chat_intervals_failed": "训练已保存，但未能开始生成间歇训练。请仅重试生成间歇训练。",
+  "chat_intervals_quota": "训练已保存，但没有步骤：您的套餐生成间歇的额度已用完。额度恢复后再添加。",
+  "chat_load_warning": "已保存，但这远超您平时的训练量：{reasons}。这样的突增会提高受伤和过度负荷的风险。如有需要，可以让我给您一个更轻松的版本。",
+  "chat_load_run": "本次跑步时长 {minutes} 分钟，近六周最长为 {longest} 分钟，安全的提升上限是 {max} 分钟",
+  "chat_load_week_minutes": "{week} 起的这一周现在有 {minutes} 分钟训练，而近期每周为 {usual} 分钟",
+  "chat_load_week_tss": "{week} 起的这一周负荷现在为 {tss} TSS，而近期每周为 {usual}",
+  "chat_load_target_minutes": "本周目标现在是 {minutes} 分钟，而近期每周为 {usual} 分钟，安全的提升上限是 {max} 分钟",
+  "chat_load_target_tss": "本周目标现在是 {tss} TSS，而近期每周为 {usual}，安全的提升上限是 {max}",
   "chat_tool_failed": "未能完成：{tool}。{reason}",
   "chat_sync_pending": "已在此保存，但 Intervals.icu 尚未收到此更改。同步仍在等待中。",
   "chat_intervals_queued": "间歇训练内容仍在生成中。",
@@ -303,5 +310,7 @@
   "low_fuel_title": "高强度训练前能量不足",
   "low_fuel_session": "“{title}”（{date}{weekday}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
   "low_fuel_session_at": "“{title}”（{date}{weekday} {time}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
+  "fit_import_failed": "未能导入训练文件",
+  "fit_import_unreadable": "“{filename}”中没有可读取的活动数据。",
   "sweat_rate_zero": "出汗率必须大于 0 升/小时。"
 }

@@ -659,6 +659,7 @@
   import { ref, computed, watch, toRaw, nextTick, markRaw } from 'vue'
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { downloadFile } from '~/utils/download-file'
   import { moveItem } from '~/utils/reorder'
   import { toStreamReadings } from '#shared/stream-readings'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
@@ -1572,23 +1573,7 @@
     const toast = useToast()
     try {
       isExporting.value = true
-      const response = await fetch(`/api/workouts/${workoutId.value}/export/gpx`, {
-        credentials: 'include'
-      })
-      if (!response.ok) {
-        throw new Error(`Export failed (${response.status})`)
-      }
-
-      const blob = await response.blob()
-      const disposition = response.headers.get('content-disposition')
-      const filenameMatch = disposition?.match(/filename="([^"]+)"/)
-      const filename = filenameMatch?.[1] || `workout-${workoutId.value}.gpx`
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      link.click()
-      URL.revokeObjectURL(url)
+      await downloadFile(`/api/workouts/${workoutId.value}/export/gpx`)
     } catch (e) {
       console.error('Failed to download GPX:', e)
       toast.add({

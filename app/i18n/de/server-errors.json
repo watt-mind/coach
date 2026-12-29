@@ -61,6 +61,13 @@
   "chat_scaled_load": "Die berechnete Wochenbelastung übersteigt 10.000. Gib tss_target zusammen mit dem Umfang an.",
   "chat_date_offset": "{day} um {offset} Tage verschoben ergibt {result}.",
   "chat_intervals_failed": "Das Training wurde gespeichert, aber die Intervallerstellung konnte nicht gestartet werden. Versuche nur die Intervalle erneut zu erstellen.",
+  "chat_intervals_quota": "Training ohne Schritte gespeichert: Das Kontingent deines Tarifs zum Erstellen von Intervallen ist aufgebraucht. Ergänze sie, sobald es wieder aufgefüllt ist.",
+  "chat_load_warning": "Gespeichert, aber das ist weit mehr, als du gewohnt bist: {reasons}. Solche Sprünge erhöhen das Risiko für Verletzungen und Überlastung. Wenn du möchtest, frag mich nach einer leichteren Variante.",
+  "chat_load_run": "dieser Lauf dauert {minutes} Minuten, der längste der letzten sechs Wochen {longest} Minuten, und bis zu {max} Minuten wären ein sicherer Schritt",
+  "chat_load_week_minutes": "die Woche ab {week} hat jetzt {minutes} Minuten Training, zuletzt waren es {usual} Minuten pro Woche",
+  "chat_load_week_tss": "die Woche ab {week} hat jetzt eine Belastung von {tss} TSS, zuletzt waren es {usual} pro Woche",
+  "chat_load_target_minutes": "das Wochenziel liegt jetzt bei {minutes} Minuten, zuletzt waren es {usual} Minuten pro Woche, und bis zu {max} Minuten wären ein sicherer Schritt",
+  "chat_load_target_tss": "das Wochenziel liegt jetzt bei {tss} TSS, zuletzt waren es {usual} pro Woche, und bis zu {max} wären ein sicherer Schritt",
   "chat_tool_failed": "Das hat nicht geklappt: {tool}. {reason}",
   "chat_sync_pending": "Hier gespeichert, aber Intervals.icu hat diese Änderung noch nicht. Die Synchronisierung steht noch aus.",
   "chat_intervals_queued": "Die Intervalle werden noch erstellt.",
@@ -303,5 +310,7 @@
   "low_fuel_title": "Wenig Energiereserven vor einer harten Einheit",
   "low_fuel_session": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date}. Iss vor dem Start Kohlenhydrate.",
   "low_fuel_session_at": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date} um {time} Uhr. Iss vor dem Start Kohlenhydrate.",
+  "fit_import_failed": "Workout-Datei nicht importiert",
+  "fit_import_unreadable": "„{filename}“ enthält keine lesbaren Aktivitätsdaten.",
   "sweat_rate_zero": "Die Schweißrate muss über 0 l/h liegen."
 }

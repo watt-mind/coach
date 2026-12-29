@@ -17,6 +17,7 @@ import {
 import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus,
+  hasRenderableStructure,
   hasUnratedSteps
 } from './structured-workout-persistence'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
@@ -25,7 +26,13 @@ import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
-import { findEditedSessionLoad, hasHandSetMark, markHandSetLoad } from './template-load'
+import {
+  enteredLoadMark,
+  enteredLoadOf,
+  findEditedSessionLoad,
+  hasHandSetMark,
+  markHandSetLoad
+} from './template-load'
 import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { markSkippedBeforeDone, wasSkippedBeforeDone } from './planned-workout-completion'
 import { PUBLISHED_EVENT_TARGETS } from './published-event'
@@ -529,6 +536,8 @@ const STEPS_MISSING = 'coachWattsStepsMissing'
 /** The event to compare the next one with. An answer may leave out what has not changed. */
 function eventToSave(existing: any, event: RemoteEvent) {
   const previous: RemoteEvent = existing.rawJson
+  const enteredLoad = enteredLoadOf(previous)
+  if (event && enteredLoad !== undefined) event = { ...event, ...enteredLoadMark(enteredLoad) }
   if (!event || !previous?.id || String(previous.id) !== String(event.id)) return event
   const saved: Record<string, any> = { ...event }
   for (const key of [
@@ -572,8 +581,7 @@ function eventToSave(existing: any, event: RemoteEvent) {
  * none.
  */
 export async function savePublishedEvent(workoutId: string, event: any, publishedAt: Date) {
-  const fields = buildPublishedEventFields(event, publishedAt)
-  if (!('rawJson' in fields)) return false
+  if (!('rawJson' in buildPublishedEventFields(event, publishedAt, null))) return false
   const workout = await prisma.plannedWorkout.findUnique({
     where: { id: workoutId },
     select: { syncConflict: true, rawJson: true }
@@ -587,7 +595,7 @@ export async function savePublishedEvent(workoutId: string, event: any, publishe
   await prisma.plannedWorkout.updateMany({
     where: { id: workoutId },
     data: {
-      ...fields,
+      ...buildPublishedEventFields(event, publishedAt, saved),
       ...(isImported && { syncConflict: false, pendingRemoteStructuredWorkout: Prisma.DbNull })
     }
   })
@@ -1227,6 +1235,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   options: CanonicalWriteOptions & {
     plannedWorkoutId: string
     expectedGenerationRevision?: number
+    /** With `expectedGenerationRevision`: a new load does not move that one, but it was read. */
+    expectedTss?: number | null
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
     /** Writes only while the description is still this one: editing it alone moves no revision. */
@@ -1307,9 +1317,17 @@ export async function writeCanonicalPlannedWorkoutStructure(
       hasUnratedSteps(previous.structuredWorkout, context) &&
       hasSameThresholds(previous.structuredWorkout, context.refs) &&
       hasSameRatedSteps(previous.structuredWorkout, canonical, context)
+    // A load entered for a session that had no steps yet, which its first steps do not replace.
+    const enteredLoad =
+      previous &&
+      !hasRenderableStructure(previous.structuredWorkout) &&
+      previous.tss !== null &&
+      enteredLoadOf(previous.rawJson) === previous.tss
+        ? previous.tss
+        : null
     const load = keepsRating
       ? previous.tss
-      : findEditedSessionLoad(previous, canonical, context, loadMode)
+      : (enteredLoad ?? findEditedSessionLoad(previous, canonical, context, loadMode))
     if (load !== null) data.tss = load
     isHandSet = keepsRating ? hasHandSetMark(previous.structuredWorkout) : load !== null
     if (keepsRating) {
@@ -1358,7 +1376,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
     const result = await client.plannedWorkout.updateMany({
       where: {
         id: options.plannedWorkoutId,
-        generationRevision: options.expectedGenerationRevision
+        generationRevision: options.expectedGenerationRevision,
+        ...(options.expectedTss !== undefined && { tss: options.expectedTss })
       },
       data
     })

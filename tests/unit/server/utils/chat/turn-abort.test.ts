@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MockLanguageModelV4 } from 'ai/test'
 import { z } from 'zod'
 
@@ -15,12 +15,16 @@ const h = vi.hoisted(() => {
     usage: [] as any[],
     earlyUsage: [] as any[],
     tools: {} as Record<string, any>,
+    toolContext: undefined as any,
+    plannedWorkout: null as any,
     toolResponses: [] as any[],
     sent: [] as any[],
     persistOps: [] as string[],
     maxSteps: 5,
     messages: undefined as any[] | undefined,
-    summary: vi.fn()
+    summary: vi.fn(),
+    memory: false,
+    extract: vi.fn(async () => ({ candidates: [] }))
   }
 })
 
@@ -36,6 +40,10 @@ vi.mock('../../../../../server/utils/db', () => ({
         room: { metadata: {}, deletedAt: null, name: 'Chat', _count: { messages: 1 } }
       }),
       updateMany: async () => ({ count: 0 })
+    },
+    plannedWorkout: {
+      findFirst: async () => h.plannedWorkout,
+      findUnique: async () => h.plannedWorkout
     },
     chatTurnToolExecution: { findMany: async () => h.executions },
     llmUsage: {
@@ -97,11 +105,14 @@ vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
   })
 }))
 vi.mock('../../../../../server/utils/ai-user-settings', () => ({
-  getUserAiSettings: async () => ({ aiModelPreference: 'flash', aiMemoryEnabled: false })
+  getUserAiSettings: async () => ({ aiModelPreference: 'flash', aiMemoryEnabled: h.memory })
 }))
 vi.mock('../../../../../server/utils/ai-tools', async (importOriginal) => ({
   ...(await importOriginal<any>()),
-  getToolsWithContext: () => h.tools
+  getToolsWithContext: (...args: any[]) => {
+    h.toolContext = args.at(-1)
+    return h.tools
+  }
 }))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -112,8 +123,13 @@ vi.mock('../../../../../server/utils/services/chatContextService', () => ({
 }))
 vi.mock('../../../../../server/utils/services/userMemoryService', () => ({
   userMemoryService: {
-    composePromptMemoryBlock: async () => ({ globalBlock: '', roomBlock: '' })
+    composePromptMemoryBlock: async () => ({ globalBlock: '', roomBlock: '' }),
+    listMemories: async () => [],
+    saveMemoryCandidates: async () => []
   }
+}))
+vi.mock('../../../../../server/utils/chat/memory-extraction', () => ({
+  extractMemoryCandidatesFromConversation: h.extract
 }))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: async () => ({}) }))
 vi.mock('../../../../../server/utils/ws-state', () => ({
@@ -129,10 +145,12 @@ vi.mock('../../../../../server/utils/chat/skills', async (importOriginal) => ({
   classifyChatSkills: async () => ({
     skillIds: Object.keys(h.tools).length ? ['planning_write'] : ['general_chat'],
     confidence: 1,
+    extractMemories: h.memory,
     useTools: Object.keys(h.tools).length > 0
   })
 }))
 
+const { planningTools } = await import('../../../../../server/utils/ai-tools/planning')
 const { executeChatTurn } = await import('../../../../../server/utils/chat/turn-executor')
 
 const usage = {
@@ -246,8 +264,13 @@ const finish = (reason: string) => ({
   finishReason: { unified: reason, raw: reason },
   usage
 })
-const callTool = (toolName: string) => [
-  { type: 'tool-call', toolCallId: `call-${toolName}`, toolName, input: '{}' },
+const callTool = (toolName: string, args = {}) => [
+  {
+    type: 'tool-call',
+    toolCallId: `call-${toolName}`,
+    toolName,
+    input: JSON.stringify(args)
+  },
   finish('tool-calls')
 ]
 const say = (text: string) => [
@@ -692,9 +715,13 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
   })
 
   it.each([
-    ['throws', { execute: async () => Promise.reject(new Error('column "x" does not exist')) }],
-    ['gets input it cannot use', { inputSchema: z.object({ id: z.string() }) }]
-  ])('asks for no approval when a tool %s', async (_name, options) => {
+    ['throws', { execute: async () => Promise.reject(new Error('column "x" does not exist')) }, {}],
+    [
+      'gets input it cannot use',
+      { inputSchema: z.object({ id: z.string() }) },
+      { invalid_input: expect.stringMatching(/^id: .*expected string/) }
+    ]
+  ])('asks for no approval when a tool %s', async (_name, options, reason) => {
     addTool('get_planned_workouts', options)
     h.model = scriptedModel(callTool('get_planned_workouts'), answer('I could not check.'))
 
@@ -704,8 +731,90 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
     expect(metadata.pendingApprovals).toBeUndefined()
     expect(metadata.toolCalls[0].response).toEqual({
       success: false,
-      error: 'This step could not be completed.'
+      error: 'This step could not be completed.',
+      ...reason
     })
+  })
+
+  describe('a move that leaves out the current start time', () => {
+    const args = { workout_id: 'w1', date: '2027-01-08', current_date: '2027-01-06' }
+    const execute = vi.fn(async () => ({ success: true, message: 'Moved.' }))
+    beforeEach(() => {
+      execute.mockClear()
+      const { inputSchema } = planningTools('user-1', 'UTC', {} as any).update_planned_workout
+      addTool('update_planned_workout', { inputSchema, execute })
+      h.model = scriptedModel(callTool('update_planned_workout', args), answer('Done.'))
+    })
+
+    it('runs when the workout has none', async () => {
+      h.plannedWorkout = { userId: 'user-1', date: new Date('2027-01-06'), startTime: null }
+
+      await executeChatTurn('turn-1', 'run-1')
+
+      expect(execute).toHaveBeenCalledWith({ ...args, current_time_of_day: '' }, expect.anything())
+    })
+
+    it.each([
+      ['it has one', { date: new Date('2027-01-06'), startTime: '08:00' }],
+      ['it is on another day', { date: new Date('2027-01-07'), startTime: null }]
+    ])('tells the model what is missing when %s', async (_case, workout) => {
+      h.plannedWorkout = { userId: 'user-1', ...workout }
+
+      await executeChatTurn('turn-1', 'run-1')
+
+      expect(execute).not.toHaveBeenCalled()
+      expect(JSON.stringify(h.model.doStreamCalls[1].prompt)).toContain('needs current_date')
+      const { response } = h.drafts.at(-1)!.metadata.toolCalls[0]
+      expect(response.error).toBe('This step could not be completed.')
+      expect(response.invalid_input).toContain('needs current_date and current_time_of_day')
+      expect(response.invalid_input).not.toContain('2027-01-08')
+    })
+  })
+
+  it('tells the tools when the answered message was sent', async () => {
+    const message = (id: string, role: string, extra: object) => ({
+      id,
+      role,
+      parts: [{ type: 'text', text: id }],
+      ...extra
+    })
+    h.messages = [
+      message('m1', 'user', { createdAt: '2026-12-20T10:00:00Z' }),
+      message('m2', 'assistant', { createdAt: '2026-12-20T10:01:00Z' }),
+      message('m3', 'user', {
+        createdAt: '2026-12-29T07:00:00Z',
+        metadata: { sentAt: '2026-12-28T22:50:00Z' }
+      })
+    ]
+    h.model = scriptedModel(answer('Done.'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(h.toolContext.messageSentAt).toEqual(new Date('2026-12-28T22:50:00Z'))
+  })
+
+  it('dates what it remembers by the message, not by a later retry', async () => {
+    h.memory = true
+    onTestFinished(() => void (h.memory = false))
+    h.messages = [
+      {
+        id: 'm1',
+        role: 'user',
+        parts: [{ type: 'text', text: 'I prefer mornings' }],
+        metadata: { sentAt: '2026-12-21T07:00:00Z' }
+      }
+    ]
+    h.model = scriptedModel(answer('Noted.'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(h.extract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({ createdAt: new Date('2026-12-21T07:00:00Z') })
+        ])
+      })
+    )
   })
 
   it('asks for approval of a call that waits for it', async () => {
