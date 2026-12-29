@@ -29,7 +29,7 @@
     <EmailPanel :label="metric">
       <EmailStats
         :stats="[
-          { label: copy?.before ?? '', value: oldText ?? '', unit: '' },
+          ...(oldText ? [{ label: copy?.before ?? '', value: oldText, unit: '' }] : []),
           {
             label: copy?.now ?? '',
             value: newText ?? '',

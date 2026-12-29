@@ -149,6 +149,7 @@ export default defineEventHandler(async (event) => {
 
   await sendEmail({
     to: user.email,
+    replyTo: senderEmail,
     subject: `[Coach Watts] ${subject}`,
     html,
     text: `New public profile inquiry\n\nProfile: ${profileName}\nRole: ${body.role}\nFrom: ${senderName} (${senderEmail})\nSubject: ${subject}\n\n${message}`

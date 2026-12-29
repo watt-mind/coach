@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as dbModule from '../../../../../server/utils/db'
 import { stripe } from '../../../../../server/utils/stripe'
 import { getServerSession } from '../../../../../server/utils/session'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { trackStripeInRevenueCat } from '../../../../../server/utils/revenuecat'
 import { resolveSubscriptionTier } from '../../../../../server/utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../../../../server/utils/stripe-customer'
@@ -34,6 +35,7 @@ vi.mock('../../../../../server/utils/stripe', () => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 vi.mock('../../../../../server/utils/revenuecat', () => ({ trackStripeInRevenueCat: vi.fn() }))
 
 vi.mock('../../../../../server/utils/subscription-tier', () => ({
@@ -407,10 +409,20 @@ describe('POST /api/stripe/sync', () => {
     stripeReports(subscription('incomplete'))
     await sync()
     expect(db.users[0]!.subscriptionStartedAt).toBeNull()
+    expect(dispatchTask).not.toHaveBeenCalled()
 
     stripeReports(subscription('active'))
     await sync()
+    await sync()
     expect(db.users[0]!.subscriptionStartedAt).toEqual(at(1780000000))
+    // The webhook that comes later finds the start set and says nothing, so this one has to
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'send-email',
+      expect.objectContaining({
+        templateKey: 'SubscriptionStarted',
+        idempotencyKey: 'stripe-subscription-started:sub_coach'
+      })
+    )
   })
 
   it('tells RevenueCat about a subscription the webhook has not stored yet', async () => {

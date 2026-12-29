@@ -3668,7 +3668,7 @@ export const metabolicService = {
           title: 'Low fuel before a hard session',
           message: describe(current),
           icon: 'i-ph-fork-knife-bold',
-          link: '/nutrition'
+          link: `/nutrition/${dateKey}`
         },
         tx
       )

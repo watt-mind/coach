@@ -31,7 +31,7 @@
     "preview": "Tu prueba termina el {date}. Conserva el acceso a la IA del plan Supporter.",
     "heading": "Tu prueba de Supporter termina pronto",
     "intro": "Tu prueba de Supporter termina el {date}. Si no mejoras tu plan, después volverán a aplicarse los límites de IA del plan Free.",
-    "usage": "Tu uso esta semana",
+    "usage": "Tu uso en los últimos 7 días",
     "benefits": "Lo que conservas con Supporter",
     "action": "Ver planes y precios",
     "feature": "Función de IA"
@@ -55,9 +55,9 @@
     "action": "Conectar aplicaciones"
   },
   "OnboardingDripDay7": {
-    "preview": "¿Cómo ha ido tu primera semana con Coach Watts?",
+    "preview": "Lo que puedes consultar tras tu primera semana.",
     "heading": "Tu primera semana con Coach Watts",
-    "intro": "¡Ya llevas una semana con Coach Watts! En tu panel encontrarás tu perfil deportivo actualizado, las tendencias de tu forma física y recomendaciones personalizadas.",
+    "intro": "Llevas una semana en Coach Watts. En tu panel tienes la recomendación de hoy y, cuando tus entrenamientos estén sincronizados, la evolución de tu forma. Si aún está vacío, conecta la aplicación con la que entrenas.",
     "action": "Ver panel y tendencias"
   },
   "PaymentFailed": {
@@ -90,7 +90,7 @@
     "action": "Volver a suscribirme"
   },
   "WorkoutReceived": {
-    "preview": "{title} está sincronizado. Consulta tu carga y cómo ha ido.",
+    "preview": "{title} se ha sincronizado. Mira los detalles.",
     "heading": "Tu entrenamiento está sincronizado",
     "intro": "{title} ya forma parte de tu historial de entrenamiento.",
     "synthesis": "Resumen de tu entrenador",
@@ -158,7 +158,7 @@
     "top_ride": "En la bici te acercaste a tu techo. Prioriza la recuperación esta noche.",
     "top_other": "Hoy llegaste a tu zona más alta. Prioriza la recuperación esta noche.",
     "consistency": "Ya son {count} sesiones en los últimos 7 días. Gran constancia.",
-    "load_none": "Sigue acumulando sesiones con regularidad para fijar tu referencia personal de carga.",
+    "load_none": "Necesitamos algunas semanas más de entrenamiento para comparar esta semana con tu carga habitual.",
     "load_aggressive": "Tu carga reciente está muy por encima de tu referencia de 4 semanas. Buena para la adaptación si te recuperas bien.",
     "load_progressive": "Estás entrenando por encima de tu referencia reciente, en un rango productivo que favorece la progresión.",
     "load_balanced": "Tu carga reciente está cerca de tu referencia, ideal para mantener el ritmo y la constancia.",
@@ -184,14 +184,16 @@
     "drift_stable": "señal aeróbica estable",
     "pacing": "Ritmo: en la segunda mitad, potencia {power} % y frecuencia cardíaca {hr} %.",
     "pacing_drift": "Ritmo: en la segunda mitad, potencia {power} % mientras la frecuencia cardíaca subió {hr} %, de forma desproporcionada.",
-    "intensity_aerobic": "Perfil de intensidad: {surges} cambios de ritmo, {seconds} s en ellos, gasto de W' {depletion} % ({high} s de alta intensidad). Exigencia sobre todo aeróbica.",
-    "intensity": "Perfil de intensidad: {surges} cambios de ritmo, {seconds} s en ellos, gasto de W' {depletion}.",
-    "intensity_high": "Perfil de intensidad: {surges} cambios de ritmo, {seconds} s en ellos, gasto de W' {depletion}, {high} s de alta intensidad.",
+    "intensity_aerobic": "Perfil de intensidad: {surges} × cambio de ritmo, {seconds} s en ellos, gasto de W' {depletion} % ({high} s de alta intensidad). Exigencia sobre todo aeróbica.",
+    "intensity": "Perfil de intensidad: {surges} × cambio de ritmo, {seconds} s en ellos, gasto de W' {depletion}.",
+    "intensity_high": "Perfil de intensidad: {surges} × cambio de ritmo, {seconds} s en ellos, gasto de W' {depletion}, {high} s de alta intensidad.",
     "na": "n/d",
-    "means_drift": "Qué significa: la resistencia aeróbica bajó a lo largo de la sesión, así que probablemente fatigó más de lo que indica la potencia.",
+    "means_drift": "Qué significa: tu frecuencia cardíaca subió respecto al esfuerzo a lo largo de la sesión, así que probablemente te cansó más de lo que indican las cifras.",
     "means_gaps": "Qué significa: los datos de la sesión tienen pequeños huecos, así que interpreta las tendencias con algo de cautela.",
     "means_controlled": "Qué significa: fue una sesión aeróbica bastante controlada, con información útil sobre ritmo y resistencia.",
+    "means_hard": "Qué significa: esta sesión incluyó varios esfuerzos intensos.",
     "next_drift": "Para el próximo entrenamiento: empieza el primer tercio un 3-5 % más suave y empieza antes a tomar energía durante la sesión para reducir la deriva final.",
-    "next_steady": "Para el próximo entrenamiento: mantén estable la primera mitad y termina con una progresión corta y controlada."
+    "next_steady": "Para el próximo entrenamiento: mantén estable la primera mitad y termina con una progresión corta y controlada.",
+    "next_hard": "Para tu próximo entrenamiento: comprueba cómo te sientes antes de volver a entrenar fuerte."
   }
 }

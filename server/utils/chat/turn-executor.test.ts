@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { dispatchTaskMock, prismaMock, streamTextMock, executeToolMock } = vi.hoisted(() => ({
   dispatchTaskMock: vi.fn(),
   prismaMock: {
-    chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
+    chatTurn: { count: async () => 0, findUnique: vi.fn(), updateMany: vi.fn() },
     chatMessage: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn() },
     llmUsage: { create: vi.fn(), update: vi.fn() },
     $queryRaw: vi.fn(async () => [])

@@ -250,6 +250,8 @@
   "navigation_settings_title": "Instellingen",
   "navigation_tab_coach": "Coach",
   "navigation_tab_activities": "Activiteit",
+  "timezone_set_title": "Tijdzone ingesteld",
+  "timezone_set_desc": "We hebben {timezone} uit je browser overgenomen. Je kunt dit wijzigen in je profielinstellingen.",
   "navigation_todays_wellness": "Welzijn van vandaag",
   "navigation_training_plan": "Trainingsplan",
   "navigation_workouts": "Trainingen",

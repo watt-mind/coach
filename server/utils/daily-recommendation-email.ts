@@ -109,7 +109,12 @@ export async function emailNewRecommendation(
   const todayDayName = formatDateUTC(today, 'EEEE').toUpperCase()
   const isTimeToSend =
     emailForDay === formatDateUTC(today, 'yyyy-MM-dd') ||
-    isWithinPreferredEmailTime({ timezone, preferredTime: preferences.dailyCoachTime })
+    isWithinPreferredEmailTime({
+      timezone,
+      preferredTime: preferences.dailyCoachTime,
+      // As early as the scheduled job would send it
+      leadMinutes: 15
+    })
 
   if (!preferences.dailyCoachDays.includes(todayDayName) || !isTimeToSend) {
     logger.log('Skipping email: not in scheduled day/time window.', {

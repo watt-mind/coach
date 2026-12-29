@@ -1,4 +1,11 @@
-import { APICallError, NoSuchToolError, isStepCount, streamText } from 'ai'
+import {
+  APICallError,
+  NoSuchToolError,
+  ToolChoiceViolationError,
+  isStepCount,
+  streamText,
+  type ModelMessage
+} from 'ai'
 import { cutAtCharacters } from '../../../shared/truncate-text'
 import { createGeminiProvider } from '../gemini-provider'
 import { calculateLlmCost } from '../ai-config'
@@ -30,6 +37,7 @@ import { buildAthleteContext } from '../services/chatContextService'
 import { chatTurnService } from '../services/chatTurnService'
 import { userMemoryService } from '../services/userMemoryService'
 import { checkQuota } from '../quotas/engine'
+import { countOpenChatTurns } from './open-turns'
 import { composeChatSystemInstruction } from './system-instruction'
 import { sendToUser } from '../ws-state'
 import { transformHistoryToCoreMessages } from '../ai-history'
@@ -541,6 +549,23 @@ export function buildReadRepairSystemInstruction(systemInstruction: string) {
 - Write a prose coaching reply the athlete can read without tables or UI cards. Lead with the answer, then 3-6 short bullets with numbers.
 - If get_workout_analysis shows aiAnalysisStatus NOT_STARTED, PENDING, PROCESSING, or FAILED, say that clearly and summarize available metrics from get_workout_details.
 - If tools already answered the question, summarize the key guidance now.`
+}
+
+/** Whether a text before a tool call in the last step is an answer and doesn't only announce it. */
+function isWholeAnswer(text: string) {
+  // Chinese and Japanese need far fewer characters
+  return text.trim().length >= (/[\u3040-\u30ff\u4e00-\u9fff]/.test(text) ? 70 : 200)
+}
+
+/** For the step after the last allowed one, in which the model can't call tools any more. */
+export function buildLastStepSystemInstruction(systemInstruction: string) {
+  return `${systemInstruction}
+
+## Last Step Rules
+
+- No tool can be called any more in this turn. Do not emit a tool call.
+- Write the reply for the athlete now, from what the tools already returned.
+- If something is missing or was not done, say so in one sentence.`
 }
 
 /** Results of one step. A call that failed is a `tool-error`, which the SDK leaves out of `toolResults`. */
@@ -1287,7 +1312,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   let quotaError: unknown
   try {
     try {
-      await checkQuota(turn.userId, 'chat')
+      await checkQuota(turn.userId, 'chat', {
+        reserved: await countOpenChatTurns(turn.userId, { before: turn })
+      })
     } catch (error: any) {
       if (error?.statusCode !== 429) throw error
       const history = await readHistoryMessages()
@@ -2211,13 +2238,17 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
       const providerOptions = getHardcodedChatProviderOptions(opSettings.model, modelName)
 
+      /** What the model gets when only the answer after the last allowed step is asked for again. */
+      let lastStepMessages: ModelMessage[] | null = null
       const executeStreamAttempt = async (attemptIndex: number) => {
         let shouldRetryEmptyResponse = false
         let responseEnded = false
         let turnCompleted = false
         let providerError: unknown
         let endError: unknown
-        let startsNewStep = false
+        // Text that is kept from an earlier attempt
+        const textBefore = assistantText.length
+        let startsNewStep = textBefore > 0
         // The AI SDK swallows errors from its callbacks, so `onEnd` keeps its own.
         const keepEndError = async (finish: () => Promise<void>) => {
           try {
@@ -2231,14 +2262,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }
         }
         const attemptProviderOptions = providerOptions
-        const writeRepairPromptUsed = attemptIndex > 0 && shouldUseWriteRepairPrompt(skillSelection)
-        const readRepairPromptUsed = attemptIndex > 0 && shouldUseReadRepairPrompt(skillSelection)
+        const repairsAnswer = attemptIndex > 0 && !lastStepMessages
+        const writeRepairPromptUsed = repairsAnswer && shouldUseWriteRepairPrompt(skillSelection)
+        const readRepairPromptUsed = repairsAnswer && shouldUseReadRepairPrompt(skillSelection)
         const repairPromptUsed = writeRepairPromptUsed || readRepairPromptUsed
         const attemptSystemInstruction = writeRepairPromptUsed
           ? buildWriteRepairSystemInstruction(finalSystemInstruction)
           : readRepairPromptUsed
             ? buildReadRepairSystemInstruction(finalSystemInstruction)
             : finalSystemInstruction
+        const lastStep = {
+          toolChoice: 'none' as const,
+          instructions: buildLastStepSystemInstruction(finalSystemInstruction)
+        }
+        const answersOnly = lastStepMessages !== null
+        let messagesOfLastStep: ModelMessage[] | null = null
+        let textBeforeLastStep = 0
 
         if (repairPromptUsed) {
           await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.SLOW_RESPONSE, {
@@ -2253,7 +2292,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         const result = streamText({
           model: google(modelName),
           instructions: attemptSystemInstruction,
-          messages: normalizedMessages,
+          messages: lastStepMessages ?? normalizedMessages,
           tools,
           abortSignal: executionAbortController.signal,
           onError: ({ error }) => {
@@ -2296,9 +2335,13 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           },
           // One more step than the setting allows, without tools, so that a turn that used all its
           // steps on tools still ends with an answer.
-          stopWhen: isStepCount(opSettings.maxSteps + 1),
-          prepareStep: ({ stepNumber }) =>
-            stepNumber >= opSettings.maxSteps ? { toolChoice: 'none' } : undefined,
+          stopWhen: isStepCount(answersOnly ? 1 : opSettings.maxSteps + 1),
+          prepareStep: ({ stepNumber, messages }) => {
+            if (!answersOnly && stepNumber < opSettings.maxSteps) return undefined
+            messagesOfLastStep = messages
+            textBeforeLastStep = assistantText.length
+            return lastStep
+          },
           providerOptions: attemptProviderOptions,
           onChunk: async ({ chunk }) => {
             markProgress()
@@ -2369,8 +2412,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               latestUsage = usage
               if (!assistantText.trim()) assistantText = event.text || ''
               currentPhase = 'completed'
+              // The model called a tool where none is allowed. A few words before that, such as
+              // "Let me check", are no answer. A longer text is, and only the call is dropped.
+              let calledToolInLastStep = ToolChoiceViolationError.isInstance(providerError)
+              if (calledToolInLastStep && isWholeAnswer(assistantText.slice(textBeforeLastStep))) {
+                calledToolInLastStep = false
+                providerError = undefined
+              }
               const hasMeaningfulText =
-                typeof assistantText === 'string' && assistantText.trim().length > 0
+                !calledToolInLastStep && assistantText.slice(textBefore).trim().length > 0
               const pendingApprovals = await pinApprovalTargets(
                 turn.userId,
                 collectPendingApprovals(event.content)
@@ -2383,13 +2433,18 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 shouldRetryEmptyToolResponse(attemptIndex, allToolResults)
               ) {
                 shouldRetryEmptyResponse = true
+                if (calledToolInLastStep) lastStepMessages = messagesOfLastStep
                 currentPhase = 'retrying_empty_response'
                 await logAttemptUsage({
                   attemptIndex,
                   usage,
                   success: false,
-                  errorType: 'EMPTY_RESPONSE_RETRY',
-                  errorMessage: 'LLM response finished empty on initial attempt; retrying.',
+                  errorType: calledToolInLastStep
+                    ? 'TOOL_CALL_IN_LAST_STEP_RETRY'
+                    : 'EMPTY_RESPONSE_RETRY',
+                  errorMessage: calledToolInLastStep
+                    ? 'The model called a tool after the last allowed step; asking for the answer again.'
+                    : 'LLM response finished empty on initial attempt; retrying.',
                   responsePreview: '',
                   durationMs: Math.max(0, Date.now() - startedAt.getTime()),
                   repairPromptUsed
@@ -2420,6 +2475,17 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 providerError = new Error(`The answer was cut off (${finishReason}).`)
               }
 
+              const fallbackText = shouldFallbackForEmptyResponse
+                ? (hasSuccessfulMutatingToolResult(allToolResults) ? null : refusedApprovalText) ||
+                  buildEmptyResponseFallbackFromToolResults(allToolResults, answerLocale)
+                : null
+              // The call can have been the next change, so after any change the turn ends below with
+              // the note about what was saved.
+              const triedToChange = allToolResults.some((toolResult) =>
+                isMutatingChatTool(toolResult?.toolName || toolResult?.name || '')
+              )
+              if (calledToolInLastStep && fallbackText && !triedToChange) providerError = undefined
+
               // The SDK also ends the response when the provider fails after a tool step. The attempt
               // is thrown as failed below; text that already reached the athlete stays.
               if (providerError !== undefined) {
@@ -2446,14 +2512,12 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
               const emptyAnswerText = answerText(answerLocale, 'chat_empty_answer')
               if (shouldFallbackForEmptyResponse) {
-                assistantText =
-                  (hasSuccessfulMutatingToolResult(allToolResults) ? null : refusedApprovalText) ||
-                  buildEmptyResponseFallbackFromToolResults(allToolResults, answerLocale) ||
-                  emptyAnswerText
+                assistantText = [assistantText.trim(), fallbackText || emptyAnswerText]
+                  .filter(Boolean)
+                  .join('\n\n')
               }
 
-              const recoveredEmptyResponse =
-                shouldFallbackForEmptyResponse && assistantText !== emptyAnswerText
+              const recoveredEmptyResponse = shouldFallbackForEmptyResponse && !!fallbackText
 
               if (
                 !firstVisibleOutputAt &&
@@ -2681,11 +2745,14 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           const shouldRetry = await executeStreamAttempt(attemptIndex)
           if (!shouldRetry) break
 
-          assistantText = ''
-          persistedText = draft.content || ' '
+          // Text that the athlete already sees stays when only the answer after it is missing.
+          if (!lastStepMessages) {
+            assistantText = ''
+            persistedText = draft.content || ' '
+            pendingTextDelta = ''
+            firstDeltaSent = false
+          }
           lastPersistAt = 0
-          pendingTextDelta = ''
-          firstDeltaSent = false
           latestUsage = null
           currentPhase = 'awaiting_first_output'
         }

@@ -540,7 +540,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     it('keeps it', async () => {
       await detect('MAX_HR', 'ride', 180, 191)
 
-      await expect(detectLower()).resolves.toBe(false)
+      await expect(detectLower()).resolves.toBeNull()
       expect(await cards()).toMatchObject([{ status: 'ACTIVE', newValue: 191 }])
     })
 
@@ -556,7 +556,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
       await detectLower(183)
 
       const [card] = await prisma.recommendation.findMany({ where: { userId } })
-      expect(card!.description).toContain('191 bpm (previous: 183 bpm)')
+      expect(card!.description).toContain('191 bpm instead of 183 bpm')
       await expect(completeProfileRecommendation(userId, card!.id)).resolves.toMatchObject({
         success: true
       })
@@ -567,7 +567,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
       await detect('MAX_HR', 'ride', 180, 191)
       await prisma.workout.delete({ where: { id: 'locks-ride-workout' } })
 
-      await expect(detectLower()).resolves.toBe(true)
+      await expect(detectLower()).resolves.toMatchObject({ recommendationId: expect.any(String) })
       expect(await cards()).toMatchObject([{ status: 'ACTIVE', newValue: 185 }])
     })
 
@@ -607,7 +607,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
       }
     )
 
-    await expect(detected).resolves.toBe(false)
+    await expect(detected).resolves.toBeNull()
     expect(await cards()).toEqual([])
     expect(await prisma.metricHistory.count({ where: { userId } })).toBe(0)
   })
@@ -630,7 +630,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
       }
     )
 
-    await expect(detected).resolves.toBe(true)
+    await expect(detected).resolves.toMatchObject({ recommendationId: expect.any(String) })
     await expect(completed).resolves.toMatchObject({ success: true })
   })
 
@@ -638,7 +638,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     await detect('FTP', 'ride', 250, 262.4)
     const [seen] = await prisma.recommendation.findMany({ where: { userId } })
 
-    await expect(detect('FTP', 'ride', 250, 262.4)).resolves.toBe(false)
+    await expect(detect('FTP', 'ride', 250, 262.4)).resolves.toBeNull()
 
     await expect(
       completeProfileRecommendation(userId, seen!.id, seen!.generatedAt.toISOString())
@@ -649,9 +649,11 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     await detect('FTP', 'ride', 250, 262)
     await prisma.recommendation.updateMany({ where: { userId }, data: { status: 'DISMISSED' } })
 
-    await expect(detect('FTP', 'ride', 250, 262)).resolves.toBe(false)
+    await expect(detect('FTP', 'ride', 250, 262)).resolves.toBeNull()
     expect(await cards()).toMatchObject([{ status: 'DISMISSED' }])
-    await expect(detect('FTP', 'ride', 250, 265)).resolves.toBe(true)
+    await expect(detect('FTP', 'ride', 250, 265)).resolves.toMatchObject({
+      recommendationId: expect.any(String)
+    })
   })
 
   it('keeps a dismissed value away while another workout has a card (CW-1514)', async () => {
@@ -668,7 +670,7 @@ describe('completing a threshold recommendation (CW-1327)', () => {
       } as any
     })
 
-    await expect(detect('FTP', 'ride', 250, 270)).resolves.toBe(false)
+    await expect(detect('FTP', 'ride', 250, 270)).resolves.toBeNull()
     await expect(
       prisma.recommendation.findUniqueOrThrow({ where: { id: pending.id } })
     ).resolves.toMatchObject({ status: 'ACTIVE', title: 'Other workout' })

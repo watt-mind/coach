@@ -18,6 +18,9 @@ const h = vi.hoisted(() => ({
   enqueueTurn: vi.fn()
 }))
 
+vi.mock('../../../../server/utils/chat/open-turns', () => ({
+  countOpenChatTurns: async () => 0
+}))
 vi.mock('h3', () => ({ defineWebSocketHandler: (hooks: unknown) => hooks }))
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
