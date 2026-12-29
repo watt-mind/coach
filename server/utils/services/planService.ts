@@ -197,7 +197,7 @@ export const planService = {
 
         // The weeks generated for a day whose week goes away or moves no longer count as current.
         const changedDays: Date[] = []
-        const blockStarts = planBlockStarts(plan.startDate!, plan.blocks, newBlockConfigs)
+        const blockStarts = planBlockStarts(plan.startDate!, plan.blocks, newBlockConfigs, today)
         for (const [index, { id, durationWeeks }] of newBlockConfigs.entries()) {
           const start = blockStarts[index]!
           const stored = plan.blocks.find((block) => block.id === id)

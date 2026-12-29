@@ -17,7 +17,7 @@ import {
 } from '../../../../utils/planned-workout-service'
 import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
 import { updatePlanEnd } from '../../../../utils/plans/goal-days'
-import { laterDay } from '../../../../utils/plans/insert-weeks'
+import { laterDay, onWeekdayFrom } from '../../../../utils/plans/insert-weeks'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
 import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import {
@@ -141,6 +141,9 @@ export default defineEventHandler(async (event) => {
       startDate = new Date(prevBlock.startDate)
       startDate.setUTCDate(startDate.getUTCDate() + prevBlock.durationWeeks * 7)
     }
+
+    // Behind weeks that are all over, the block would lie in the past.
+    if (targetOrder > plan.blocks.length) startDate = onWeekdayFrom(startDate, today)
 
     // 3. Create the block
     const newBlock = await trainingBlockRepository.create(

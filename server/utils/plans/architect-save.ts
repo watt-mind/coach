@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { v5 as uuidv5 } from 'uuid'
 import { findRaceIds, isAthleteRace } from '../planned-sessions'
@@ -103,14 +104,98 @@ export function removesStoredItems(plan: any, blocks: StableBlock[]) {
   return ids(plan.blocks).some((id) => !sent.has(id))
 }
 
+/**
+ * The blocks of a request for a plan on the calendar, together with the stored workouts it leaves
+ * out of weeks that stay. Only what the athlete removed (`removedIds`) goes: another workout can be
+ * missing because its new week was removed before the save.
+ */
+export function withLeftOutWorkouts<B extends StableBlock>(
+  plan: any,
+  blocks: B[],
+  removedIds: Set<string>
+): B[] {
+  const sentIds = new Set(
+    blocks.flatMap((block) => block.weeks.flatMap((week) => week.workouts.map(({ id }) => id)))
+  )
+  const leftOut = new Map<string, any[]>(
+    plan.blocks.flatMap((block: any) =>
+      block.weeks.map((week: any) => [
+        week.id,
+        week.workouts.filter(({ id }: any) => !sentIds.has(id) && !removedIds.has(id))
+      ])
+    )
+  )
+  return blocks.map((block) => ({
+    ...block,
+    weeks: block.weeks.map((week) => {
+      const workouts = (leftOut.get(week.id ?? '') ?? []).map(
+        ({ id, weekIndex, title, description, type, durationSec, tss, category, ...stored }) => ({
+          id,
+          weekIndex,
+          title,
+          description,
+          type,
+          durationSec,
+          tss,
+          category,
+          dayIndex: planWeekday(plan, stored as any)
+        })
+      )
+      return workouts.length ? { ...week, workouts: [...week.workouts, ...workouts] } : week
+    })
+  })) as B[]
+}
+
+const SAVE_ACTION = 'PLAN_EDITOR_SAVE'
+
+/** Tells the same request, sent again because its answer got lost, from any other one. */
+export const requestFingerprint = (body: unknown) =>
+  createHash('sha256').update(JSON.stringify(body)).digest('hex')
+
+/** Keeps the answer to the last save of a plan, in the transaction of the save. */
+export async function rememberSave(
+  tx: Prisma.TransactionClient,
+  planId: string,
+  userId: string,
+  request: string,
+  answer: Prisma.InputJsonObject
+) {
+  await tx.auditLog.deleteMany({ where: { userId, action: SAVE_ACTION, resourceId: planId } })
+  await tx.auditLog.create({
+    data: {
+      userId,
+      action: SAVE_ACTION,
+      resourceType: 'TrainingPlan',
+      resourceId: planId,
+      metadata: { request, answer }
+    }
+  })
+}
+
+/** The answer to this very request, when it was the last save and nothing changed since. */
+export async function findSaveAnswer(
+  client: Prisma.TransactionClient,
+  planId: string,
+  userId: string,
+  request: string,
+  storedRevision: string
+): Promise<any | null> {
+  const saved = await client.auditLog.findFirst({
+    where: { userId, action: SAVE_ACTION, resourceId: planId },
+    orderBy: { createdAt: 'desc' }
+  })
+  const { request: savedRequest, answer } = (saved?.metadata ?? {}) as Record<string, any>
+  return savedRequest === request && answer?.revision === storedRevision ? answer : null
+}
+
 /** By week id, what the recovery rhythm made of the weeks that a save sent. */
 export type AdjustedWeeks = Record<
   string,
   { isRecovery: boolean; volumeTargetMinutes: number; tssTarget: number }
 >
 
-/** The editor cannot change the recovery status, so another stored one comes from the save itself. */
-export function weeksAdjustedOnSave(plan: any, blocks: StableBlock[]): AdjustedWeeks {
+/** The weeks with another recovery status than the editor knows. It cannot change the status. */
+export function weeksWithOtherStatus(plan: any, blocks: StableBlock[]): AdjustedWeeks {
   const stored = new Map<string, any>(
     plan.blocks.flatMap((block: any) => block.weeks.map((week: any) => [week.id, week]))
   )
@@ -149,7 +234,7 @@ export const isCompletedInPlan = (workout: any) =>
     workout.completedWorkouts?.length
   )
 
-/** Whether the plan has everything the request asks for, as after a save whose answer got lost. */
+/** Whether the plan has everything the request asks for, so that no edit gets lost without a save. */
 export async function isPlanAlreadySaved(
   client: Prisma.TransactionClient,
   plan: any,
@@ -166,14 +251,12 @@ export async function isPlanAlreadySaved(
     }
   }
 
-  const adjusted = weeksAdjustedOnSave(plan, request.blocks)
   const weeks = new Map<string, any>()
   const blocks = request.blocks.map((block) => ({
     ...block,
     weeks: block.weeks.map((week) => {
       const requested = {
         ...week,
-        ...adjusted[week.id ?? ''],
         focus: week.focus === undefined ? storedWeeks.get(week.id ?? '')?.focus : week.focus,
         workouts: [] as any[]
       }

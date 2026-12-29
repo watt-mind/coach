@@ -61,6 +61,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn(), findMany: vi.fn(async (): Promise<any> => []) },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     event: { findMany: vi.fn(async (): Promise<any> => []) },
+    auditLog: { findFirst: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     syncQueue: {
       createMany: vi.fn(),
       updateMany: vi.fn(),
@@ -610,10 +611,10 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     }))
   })
   const block = (id: string, weeks: any[]) => ({ ...baseBlockPayload, id, weeks })
-  const save = async (blocks: any[], stored: any = plan) =>
+  const save = async (blocks: any[], stored: any = plan, removed: object = {}) =>
     (await getHandler())({
       params: { id: 'plan-1' },
-      body: { revision: planRevision(stored), blocks }
+      body: { revision: planRevision(stored), blocks, removedWorkoutIds: [], ...removed }
     } as any)
 
   const deletedIds = (model: any) =>
@@ -738,18 +739,20 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     active.blocks[1].weeks[0].workouts[0].date = new Date('2099-01-19')
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(active)
 
-    await save([block('block-2', [week('week-3', ['workout-3'])])], active)
+    await save([block('block-2', [week('week-3', ['workout-3'])])], active, {
+      removedGeneratedIds: ['workout-1']
+    })
 
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'workout-3' },
       data: expect.objectContaining({ date: new Date('2099-01-05') })
     })
-    // The generated sessions of the removed weeks make room, the athlete's own stay.
+    // Of the removed weeks, only what the athlete was asked about goes.
     expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          trainingWeekId: { in: ['week-1', 'week-2'] },
-          managedBy: { not: 'USER' }
+          managedBy: { not: 'USER' },
+          AND: expect.arrayContaining([expect.objectContaining({ id: { in: ['workout-1'] } })])
         })
       })
     )
@@ -796,7 +799,9 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
       isTemplate: false
     } as any)
 
-    await save([block('block-1', [week('week-1', [])])])
+    await save([block('block-1', [week('week-1', [])])], plan, {
+      removedWorkoutIds: ['workout-1']
+    })
 
     expect(deletedIds(prisma.plannedWorkout)).toEqual(['workout-1'])
     expect(deletedIds(prisma.trainingWeek)).toEqual(['week-2', 'week-3'])
@@ -989,7 +994,11 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
 })
 
 describe('PATCH /api/library/plans/:id/architect dates for active plans vs templates', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T12:00:00Z'), toFake: ['Date'] })
     vi.clearAllMocks()
     markMoved.mockResolvedValue([])
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
@@ -1140,7 +1149,10 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
       { id: 'temp-workout', startTime: '18:00', fuelingStrategy: 'HIGH_CARB' }
     ])
   const save = async (blocks: any[], revision?: string) =>
-    (await getHandler())({ params: { id: 'plan-1' }, body: { revision, blocks } } as any)
+    (await getHandler())({
+      params: { id: 'plan-1' },
+      body: { revision, blocks, ...(revision && { removedWorkoutIds: [] }) }
+    } as any)
   const written = (model: any, id: string) =>
     model.update.mock.calls.map(([arg]: any) => arg).find((arg: any) => arg.where.id === id)?.data
   let plan: any
@@ -1700,6 +1712,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
     await (handler as any)({
       params: { id: 'plan-1' },
       body: {
+        removedWorkoutIds: ['workout-1'],
         revision: planRevision(plan as any),
         blocks: [
           {

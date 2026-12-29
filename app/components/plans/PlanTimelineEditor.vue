@@ -103,7 +103,7 @@
             size="xs"
             @click="
               () => {
-                void removeBlock(index)
+                void requestBlockRemoval(index)
               }
             "
           >
@@ -137,6 +137,15 @@
         >{{ t('editor_save_structure') }}</UButton
       >
     </div>
+
+    <PlanRemovalModal
+      :open="Boolean(blockToRemove)"
+      :title="`${t('architect_remove')}: ${blockToRemove?.name ?? ''}`"
+      :description="t('architect_remove_block_description')"
+      :confirm-label="t('architect_remove')"
+      @cancel="blockToRemove = null"
+      @confirm="confirmBlockRemoval"
+    />
   </div>
 </template>
 
@@ -144,6 +153,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
   import { planBlockStarts } from '#shared/plan-block-dates'
+  import PlanRemovalModal from '~/components/plans/PlanRemovalModal.vue'
+  import { openGeneratedWorkouts } from '~/utils/open-generated-workouts'
 
   const { serverError } = useServerMessage()
 
@@ -157,6 +168,7 @@
 
   const emit = defineEmits(['save', 'cancel'])
   const { formatLocalizedDate } = useLocalizedDate()
+  const { getUserLocalDate } = useFormat()
   const toast = useToast()
 
   const localBlocks = ref<any[]>(
@@ -207,7 +219,9 @@
   }
 
   function calculateBlockStartDate(index: number) {
-    return planBlockStarts(props.startDate, props.blocks, localBlocks.value)[index]!
+    return planBlockStarts(props.startDate, props.blocks, localBlocks.value, getUserLocalDate())[
+      index
+    ]!
   }
 
   function addBlockAtEnd() {
@@ -222,12 +236,26 @@
     })
   }
 
-  function removeBlock(index: number) {
+  /** The block that waits for a confirmation, as its open sessions leave the calendar on save. */
+  const blockToRemove = ref<any | null>(null)
+
+  function requestBlockRemoval(index: number) {
     if (localBlocks.value.length <= 1) {
       toast.add({ title: t.value('editor_min_one_block'), color: 'error' })
       return
     }
-    localBlocks.value.splice(index, 1)
+    const block = localBlocks.value[index]
+    if (openGeneratedWorkouts(block.weeks, getUserLocalDate()).length) blockToRemove.value = block
+    else removeBlock(block)
+  }
+
+  function confirmBlockRemoval() {
+    removeBlock(blockToRemove.value)
+    blockToRemove.value = null
+  }
+
+  function removeBlock(block: any) {
+    localBlocks.value = localBlocks.value.filter((entry) => entry !== block)
   }
 
   function moveBlock(index: number, delta: number) {

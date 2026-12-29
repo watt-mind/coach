@@ -507,40 +507,23 @@
     </template>
   </UModal>
 
-  <UModal
+  <PlanRemovalModal
     :open="Boolean(blockToRemove)"
     :title="`${tPlans('architect_remove')}: ${blockToRemove?.name ?? ''}`"
     :description="tPlans('architect_remove_block_description')"
-    @update:open="
-      (open) => {
-        if (!open) blockToRemove = null
-      }
-    "
-  >
-    <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              blockToRemove = null
-            }
-          "
-          >{{ t('architect_cancel') }}</UButton
-        >
-        <UButton
-          color="error"
-          @click="
-            () => {
-              void confirmBlockRemoval()
-            }
-          "
-          >{{ tPlans('architect_remove') }}</UButton
-        >
-      </div>
-    </template>
-  </UModal>
+    :confirm-label="tPlans('architect_remove')"
+    @cancel="blockToRemove = null"
+    @confirm="confirmBlockRemoval"
+  />
+
+  <PlanRemovalModal
+    :open="Boolean(weekToTurnOff)"
+    :title="tPlans('dashboard_week_off_title')"
+    :description="tPlans('dashboard_week_off_description')"
+    :confirm-label="tPlans('dashboard_week_off_confirm')"
+    @cancel="cancelWeekOff"
+    @confirm="confirmWeekOff"
+  />
 
   <UModal v-model:open="isWeekEditorOpen" :title="t('architect_edit_week')">
     <template #body>
@@ -785,6 +768,7 @@
     type PlanPlacement
   } from '~/components/plans/PlanArchitectPlacementModal.vue'
   import PlanPublicationSettings from '~/components/plans/PlanPublicationSettings.vue'
+  import PlanRemovalModal from '~/components/plans/PlanRemovalModal.vue'
   import PlanArchitectUtilityPanel from '~/components/plans/PlanArchitectUtilityPanel.vue'
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
   import { useLibrarySource } from '~/composables/useLibrarySource'
@@ -850,6 +834,9 @@
     blockToRemove,
     requestBlockRemoval,
     confirmBlockRemoval,
+    weekToTurnOff,
+    cancelWeekOff,
+    confirmWeekOff,
     openBlockEditor,
     applyBlockEditor,
     openWeekEditor,

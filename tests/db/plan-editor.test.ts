@@ -107,7 +107,13 @@ const save = async (body: any) =>
 const load = async () => {
   const handler = (await import('../../server/api/library/plans/[id]/architect.get')).default as any
   const { revision, blocks, recoveryRhythm } = structuredClone(await handler({ id }))
-  return { revision, blocks, recoveryRhythm, sendsNullLoads: true }
+  return {
+    revision,
+    blocks,
+    recoveryRhythm,
+    sendsNullLoads: true,
+    removedWorkoutIds: [] as string[]
+  }
 }
 const calendar = async () =>
   Object.fromEntries(
@@ -137,7 +143,10 @@ it('moves nothing when only a name changes', async () => {
 
 it('removes only the generated open sessions of a removed block', async () => {
   const plan = await load()
-  plan.blocks.splice(1, 1)
+  const [{ weeks }] = plan.blocks.splice(1, 1)
+  // Whatever a page names here, only open generated sessions go.
+  const removedGeneratedIds = weeks.flatMap((week: any) => week.workouts.map(({ id }: any) => id))
+  Object.assign(plan, { removedGeneratedIds })
   const { revision } = await save(plan)
   const after = {
     'this week': 2,
@@ -183,4 +192,94 @@ it('recognizes a repeated save whose weeks the recovery rhythm adjusted', async 
   const answer = await save(changed)
   expect(Object.keys(answer.adjustedWeeks).length).toBeGreaterThan(0)
   expect(await save(changed)).toEqual(answer)
+})
+
+it('keeps every session that a save leaves out without naming it (CW-1630)', async () => {
+  const before = await calendar()
+  const week = (plan: any, blockIndex: number) => plan.blocks[blockIndex].weeks[0]
+  // The athlete moved the sessions of a week to a new block and removed that block.
+  const moved = await load()
+  week(moved, 1).workouts = []
+  await save(moved)
+  expect(await calendar()).toEqual(before)
+  expect(await prisma.plannedWorkout.count({ where: { userId, trainingWeekId: null } })).toBe(0)
+
+  // They follow their week when a new one comes in front of it.
+  const shifted = await load()
+  week(shifted, 2).workouts = []
+  shifted.blocks[1].weeks.push({
+    ...week(shifted, 1),
+    id: 'temp-week',
+    weekNumber: 3,
+    workouts: []
+  })
+  shifted.blocks[1].durationWeeks = 3
+  await save(shifted)
+  expect(await calendar()).toEqual(before)
+
+  // A removed block whose sessions no question was about
+  const removed = await load()
+  removed.blocks.splice(1, 1)
+  await save(removed)
+  expect(Object.keys(await calendar()).sort()).toEqual(Object.keys(before).sort())
+
+  // One that the athlete removed goes, whatever it is.
+  const named = await load()
+  week(named, 1).workouts = []
+  await save({ ...named, removedWorkoutIds: ['later'] })
+  expect(Object.keys(await calendar())).not.toContain('later')
+})
+
+it('lets a page that names no removals remove nothing (CW-1630)', async () => {
+  const { removedWorkoutIds: _none, ...older } = await load()
+  older.blocks[2].weeks[0].workouts = []
+  await expect(save(older)).rejects.toMatchObject({ statusCode: 409 })
+  expect(Object.keys(await calendar())).toContain('later')
+})
+
+it('ends the generated week of a week off, with the sessions that were confirmed (CW-1630)', async () => {
+  const days = { weekStartDate: inDays(4), weekEndDate: inDays(10) }
+  await prisma.weeklyTrainingPlan.create({
+    data: {
+      userId,
+      ...days,
+      daysPlanned: 7,
+      status: 'ACTIVE',
+      planJson: { trainingPlanId: id }
+    }
+  })
+  const plan = await load()
+  const [week] = plan.blocks[1].weeks
+  Object.assign(week, { volumeTargetMinutes: 0, tssTarget: 0 })
+  const leaving = ['generated', 'published']
+  week.workouts = week.workouts.filter((workout: any) => !leaving.includes(workout.id))
+  const { generated: _generated, published: _published, ...left } = await calendar()
+  await save({ ...plan, removedGeneratedIds: leaving })
+  expect(await calendar()).toEqual(left)
+  expect(await weekStarts()).toEqual([-10, -3, 4, 11, 25, 32])
+  expect(await prisma.weeklyTrainingPlan.count({ where: { userId, status: 'ACTIVE' } })).toBe(0)
+})
+
+it('takes a changed recovery status for no sign of a repeated save (CW-1630)', async () => {
+  const older = await load()
+  Object.assign(older.blocks[2].weeks[0], { volumeTargetMinutes: 420, tssTarget: 350 })
+  const change = { isRecovery: true, volumeTargetMinutes: 180, tssTarget: 150 }
+  await prisma.trainingWeek.update({ where: { id: 'last-1' }, data: change })
+  await expect(save(older)).rejects.toMatchObject({ statusCode: 409 })
+
+  // Nor is an earlier request a repeat once the plan was changed again
+  const plan = { ...(await load()), recoveryRhythm: 3 }
+  const answer = await save(plan)
+  expect(await save(plan)).toEqual(answer)
+  await prisma.trainingWeek.update({ where: { id: 'last-2' }, data: { volumeTargetMinutes: 77 } })
+  await expect(save(plan)).rejects.toMatchObject({ statusCode: 409 })
+})
+
+it('puts a block that replaces all others in the weeks to come (CW-1630)', async () => {
+  const plan = await load()
+  const block = { ...plan.blocks[0], id: 'temp-block', durationWeeks: 1 }
+  block.weeks = [{ ...block.weeks[0], id: 'temp-week', workouts: [] }]
+  await save({ ...plan, blocks: [block] })
+  // The plan began 10 days ago.
+  expect(await weekStarts()).toEqual([4])
 })

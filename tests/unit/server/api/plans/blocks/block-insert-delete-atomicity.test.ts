@@ -91,7 +91,7 @@ vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   })
 }))
 
-const insert = async (id?: string) => {
+const insert = async (id?: string, order = 1) => {
   const { default: handler } =
     await import('../../../../../../server/api/plans/[id]/blocks/index.post')
   return (handler as any)({
@@ -102,7 +102,7 @@ const insert = async (id?: string) => {
       type: 'BASE',
       primaryFocus: 'AEROBIC',
       durationWeeks: 1,
-      order: 1
+      order
     }
   })
 }
@@ -206,4 +206,12 @@ it('removes the generated workouts of a deleted block and starts their removals 
     expect.any(Date)
   )
   expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
+})
+
+it('adds no block in the past behind weeks that are all over (CW-1630)', async () => {
+  vi.useFakeTimers({ now: new Date('2027-02-03T12:00:00Z'), toFake: ['Date'] })
+  const create = vi.spyOn(trainingBlockRepository, 'create')
+  await insert(undefined, 2)
+  expect(create.mock.lastCall![0]).toMatchObject({ startDate: new Date('2027-02-08') })
+  vi.useRealTimers()
 })

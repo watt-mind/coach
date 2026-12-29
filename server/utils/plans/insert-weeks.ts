@@ -6,6 +6,12 @@ export const addUtcDays = (day: Date, days: number) => new Date(day.getTime() + 
 export const laterDay = (a: Date, b: Date) =>
   new Date(Math.floor(Math.max(a.getTime(), b.getTime()) / DAY_MS) * DAY_MS)
 
+/** `day`, or the first one after it that is not before `floor`, on the same weekday. */
+export function onWeekdayFrom(day: Date, floor: Date) {
+  const weeks = Math.ceil((floor.getTime() - day.getTime()) / (7 * DAY_MS))
+  return addUtcDays(day, Math.max(0, weeks) * 7)
+}
+
 type PlannedWeek = {
   id?: string
   weekNumber: number
@@ -32,7 +38,8 @@ export type WeekSlot = {
 /**
  * The dates of the weeks of an active plan. Existing weeks keep theirs, except that those after a
  * new week make room for it, and those after a removed week move up into its place. A week that has
- * begun never moves, so new weeks come after it, and no week moves up to before today.
+ * begun never moves, so new weeks come after it. No week moves up to before today, nor does a new
+ * one start there.
  */
 export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>(
   planStart: Date,
@@ -79,17 +86,12 @@ export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>
       let start = week.dates?.start ?? ownStart
       let shiftDays = 0
       if (week.isNew) {
-        start = later(ownStart, cursor, firstFreeDay)
+        start = onWeekdayFrom(later(ownStart, cursor, firstFreeDay), today)
         hasNewWeek = true
       } else if (week.dates && !hasBegun(week)) {
         start = closeUp(start)
         // Whole weeks, so that every workout stays on its weekday.
-        if (hasNewWeek && start < cursor) {
-          start = addUtcDays(
-            start,
-            Math.ceil((cursor.getTime() - start.getTime()) / (7 * DAY_MS)) * 7
-          )
-        }
+        if (hasNewWeek) start = onWeekdayFrom(start, cursor)
         shiftDays = Math.round((start.getTime() - week.dates.start.getTime()) / DAY_MS)
         if (index === 0 && shiftDays) {
           blockStart = addUtcDays(block.startDate ?? blockStart, shiftDays)
