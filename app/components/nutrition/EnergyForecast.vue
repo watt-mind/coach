@@ -1,7 +1,7 @@
 <script setup lang="ts">
   /** The estimated fuel level around now, or over every day the server projected. */
   import { useTranslate } from '@tolgee/vue'
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
 
   const props = defineProps<{
     points: any[]
@@ -20,7 +20,7 @@
 
   const HOUR = 60 * 60 * 1000
 
-  const now = useNow({ interval: 60_000 })
+  const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 60_000) })
 
   const range = ref<'day' | 'all'>('day')
   const dayCount = computed(() => new Set(props.points.map((point) => point.dateKey)).size)
