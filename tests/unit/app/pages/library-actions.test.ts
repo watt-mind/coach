@@ -439,3 +439,34 @@ it.each([
     wrapper.unmount()
   }
 )
+
+it.each([
+  ['workouts', WorkoutsPage, 'showFolderSlideover'],
+  ['plans', PlansPage, 'showFolderModal']
+] as const)('opens the %s folder editor above the mobile folder list', async (kind, page, show) => {
+  const wrapper = await mountSuspended(page as any, {
+    global: {
+      stubs: {
+        UDashboardPanel: true,
+        PlanUseModal: true,
+        PlanShareModal: true,
+        WorkoutTemplatePreviewModal: true,
+        WorkoutFolderSelector: true,
+        TrainingPlanFolderSelector: true
+      }
+    }
+  })
+  try {
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    vm[show] = true
+    await flushPromises()
+    vm.openCreateFolder(null)
+    await flushPromises()
+    const dialogs = document.querySelectorAll('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
+    expect(dialogs[1].textContent).toContain(kind + '_new_folder')
+  } finally {
+    wrapper.unmount()
+  }
+})
