@@ -22,6 +22,22 @@ it('labels a tick on the same local day as its workout', async () => {
   wrapper.unmount()
 })
 
+it('checks the full timestamps when both UTC dates are the same', async () => {
+  const dates = ['2026-12-31T10:30Z', '2026-12-31T11:30Z']
+  const trends = dates.map((timestamp) => ({
+    date: '2026-12-31',
+    timestamp,
+    efficiencyFactor: 1.1
+  }))
+  const wrapper = await mountSuspended(EfficiencyTrendChart, {
+    props: { loading: false, trends },
+    shallow: true
+  })
+  const { callback } = (wrapper.vm as any).chartOptions.scales.x.ticks
+  expect(dates.map((date) => callback(Date.parse(date)))).toEqual(['Dec 31, 2026', 'Jan 1, 2027'])
+  wrapper.unmount()
+})
+
 it('uses the year of the local workout on a cross-year axis', async () => {
   const dates = ['2026-12-31T10:30Z', '2026-12-31T11:30Z']
   const trends = dates.map((date) => ({ date, efficiencyFactor: 1.1 }))

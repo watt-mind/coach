@@ -96,10 +96,10 @@
   })
 
   const spansYears = computed(() => {
-    const { trends } = props
+    const points = chartData.value.datasets[0]!.data
     return (
-      trends.length > 1 &&
-      formatDateTime(trends[0].date, 'yyyy') !== formatDateTime(trends.at(-1).date, 'yyyy')
+      points.length > 1 &&
+      formatDateTime(points[0]!.x, 'yyyy') !== formatDateTime(points.at(-1)!.x, 'yyyy')
     )
   })
 
