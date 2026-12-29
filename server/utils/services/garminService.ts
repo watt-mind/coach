@@ -117,6 +117,18 @@ function toFiniteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+/** An activity entered by hand can come without a duration, but with a distance and a speed. */
+function garminDurationSec(record: any): number | undefined {
+  const reported = toFiniteNumber(record.durationInSeconds)
+  if (reported !== null) return reported
+  const distance = toFiniteNumber(record.distanceInMeters)
+  const speed = toFiniteNumber(record.averageSpeedInMetersPerSecond)
+  return distance && speed && distance > 0 && speed > 0 ? Math.round(distance / speed) : undefined
+}
+
+/** The readings of a day by the part of it that they came in. */
+type DaySampleParts = Record<string, { sum: number; count: number }>
+
 function clampPercentage(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)))
 }
@@ -933,6 +945,9 @@ export const GarminService = {
       hasSummaryValue: (raw: Record<string, unknown> | null) => boolean
     }
   ) {
+    // One delivery holds many parts of a day. Written one by one, they would keep every other
+    // import of that day from saving.
+    const days = new Map<number, { utcDate: Date; parts: DaySampleParts }>()
     for (const record of data) {
       // A spot check is not the day's average.
       if (record.onDemand === true) continue
@@ -950,15 +965,18 @@ export const GarminService = {
       if (values.length === 0) values = [record[metric.averageKey]].filter(isReading)
       if (values.length === 0) continue
 
+      const day = days.get(utcDate.getTime()) ?? { utcDate, parts: {} }
+      day.parts[String(record.startTimeInSeconds ?? record.summaryId)] = {
+        sum: values.reduce((sum, value) => sum + value, 0),
+        count: values.length
+      }
+      days.set(utcDate.getTime(), day)
+    }
+
+    for (const { utcDate, parts: received } of days.values()) {
       const build = (existing: Wellness | null) => {
         const raw = existing?.rawJson as Record<string, any> | null | undefined
-        const parts: Record<string, { sum: number; count: number }> = {
-          ...raw?.[metric.rawKey],
-          [String(record.startTimeInSeconds ?? record.summaryId)]: {
-            sum: values.reduce((sum, value) => sum + value, 0),
-            count: values.length
-          }
-        }
+        const parts: DaySampleParts = { ...raw?.[metric.rawKey], ...received }
         const totals = Object.values(parts).reduce((a, b) => ({
           sum: a.sum + b.sum,
           count: a.count + b.count
@@ -1112,6 +1130,23 @@ export const GarminService = {
         continue
       }
 
+      const durationSec =
+        garminDurationSec(record) ??
+        (
+          await prisma.workout.findUnique({
+            where: { userId_source_externalId: { userId, source: 'garmin', externalId } },
+            select: { durationSec: true }
+          })
+        )?.durationSec
+      if (durationSec === undefined) {
+        // Garmin sends it again once the athlete fills in more.
+        console.warn('[GarminService] Skipping activity without a duration', {
+          externalId,
+          manual: record.manual === true
+        })
+        continue
+      }
+
       const activityType = normalizeGarminActivityType(record.activityType)
       const cadence = extractGarminActivityCadence(record, activityType)
 
@@ -1122,8 +1157,8 @@ export const GarminService = {
         date: startDate,
         title: record.activityName || `Garmin ${record.activityType}`,
         type: activityType,
-        durationSec: record.durationInSeconds,
-        elapsedTimeSec: record.durationInSeconds || null,
+        durationSec,
+        elapsedTimeSec: durationSec || null,
         distanceMeters: record.distanceInMeters || null,
         elevationGain: record.totalElevationGainInMeters
           ? Math.round(record.totalElevationGainInMeters)

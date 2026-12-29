@@ -61,9 +61,12 @@ It has multiple lines.
   })
 
   describe('normalizeIntervalsSportType', () => {
-    it('maps Brick workouts to Other for Intervals compatibility', () => {
-      expect(normalizeIntervalsSportType('Brick')).toBe('Other')
-    })
+    it.each(['Brick', 'Triathlon', 'Duathlon', 'Aquathlon'])(
+      'maps %s to Other, because Intervals.icu refuses it',
+      (type) => {
+        expect(normalizeIntervalsSportType(type)).toBe('Other')
+      }
+    )
   })
 
   describe('normalizeIntervalsPlannedWorkout (Planned / Type B)', () => {

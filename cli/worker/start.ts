@@ -38,7 +38,10 @@ import {
 } from './task-handler-loader'
 import { getRedisRetryDelay, isRedisConnectionError } from '../../server/utils/redis-connection'
 import { formatErrorMessage } from '../../server/utils/log-format'
-import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
+import {
+  isIntegrationAuthError,
+  shouldReportIntegrationErrorToSentry
+} from '../../server/utils/integration-errors'
 import {
   dispatchTask,
   withTaskSlot,
@@ -1563,6 +1566,12 @@ export const startCommand = new Command('start')
             if (logId) await updateWebhookStatus(logId, 'PROCESSED', result.message)
             return result
           } catch (error: any) {
+            if (isIntegrationAuthError(error)) {
+              // Oura keeps sending until the athlete reconnects, and the connection says so.
+              console.warn(`[OuraJob ${job.id}] Skipped: the athlete has to reconnect Oura`)
+              if (logId) await updateWebhookStatus(logId, 'IGNORED', error.message)
+              return { handled: false, message: error.message }
+            }
             console.error(chalk.red(`[OuraJob ${job.id}] Failed:`), error)
             if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
             throw error
