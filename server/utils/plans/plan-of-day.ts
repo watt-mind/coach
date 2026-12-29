@@ -5,7 +5,7 @@ import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { describePlanRaceGap, isPlanOver, planFirstDay, planLastDay } from './plan-span'
 
 /** The weeks of some plans start at the time of day the plan was made at. */
-function weeksOn(day: Date) {
+export function weeksOn(day: Date) {
   const endOfDay = new Date(day)
   endOfDay.setUTCHours(23, 59, 59, 999)
   return { startDate: { lte: endOfDay }, endDate: { gte: day } }
