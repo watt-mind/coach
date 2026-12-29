@@ -34,9 +34,16 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
 
 /** When the original is going away, keep its corrections unless the copy has its own. */
 function survivingEdits(copy: Workout, original: Workout) {
-  const load = findCorrectedLoad(copy, [original])
+  // What was only logged goes with the deleted entry: only its corrections stay
+  const load = original.manuallyEditedFields?.includes('tss')
+    ? findCorrectedLoad(copy, [original])
+    : null
   const fields = load?.manuallyEditedFields ?? copy.manuallyEditedFields ?? []
-  const { data: entries, donors, isAnalyzed } = findOwnEntries(copy, [original])
+  const {
+    data: entries,
+    donors,
+    isAnalyzed
+  } = findOwnEntries(copy, [original], copy.manuallyEditedFields, { withLogged: false })
   const keys = [...EDITABLE_FIELDS, 'rpe', 'feel'] as const
   const edits: Partial<Pick<Workout, (typeof keys)[number] | 'averageSpeed' | 'sessionRpe'>> = {}
   for (const key of keys) {

@@ -295,17 +295,27 @@ const CUT_SHORT_FACTOR = 1.1
 /** A longer copy that got this much faster has something else in it, such as the drive home. */
 const CUT_SHORT_MAX_SPEED_FACTOR = 1.25
 
+/** Workouts logged before can hold our estimate as their load without `tssEstimate` naming it. */
+const ESTIMATES_NAMED_SINCE = new Date('2026-12-25T00:00:00Z')
+
 /**
  * The load that the athlete corrected, even to 0, on a copy which was visible until now, for the
  * workout that takes its place. One that has a corrected load itself keeps it.
  */
 export function findCorrectedLoad(winner: any, copies: any[]) {
   if (hasEditedTss(winner)) return null
+  // An earlier merge can have filled a logged workout with the load of a copy, without a mark
+  const isFilled = (w: any) =>
+    !w.manuallyEditedFields?.includes('tss') &&
+    [winner, ...copies].some((copy) => copy !== w && copy.tss === w.tss && !hasEditedTss(copy))
+  const isMaybeEstimate = (w: any) =>
+    !w.manuallyEditedFields?.includes('tss') && w.createdAt < ESTIMATES_NAMED_SINCE
   const corrected = copies.find(
     (w) =>
       !w.isDuplicate &&
-      w.tss !== null &&
-      w.manuallyEditedFields?.includes('tss') &&
+      hasEditedTss(w) &&
+      !isFilled(w) &&
+      !isMaybeEstimate(w) &&
       !isCutShort(w, winner)
   )
   if (!corrected) return null
@@ -2347,10 +2357,7 @@ export const deduplicationService = {
             load:
               correctedLoad &&
               duplicatesList.find(
-                (w) =>
-                  !w.isDuplicate &&
-                  w.tss === correctedLoad.tss &&
-                  w.manuallyEditedFields?.includes('tss')
+                (w) => !w.isDuplicate && w.tss === correctedLoad.tss && hasEditedTss(w)
               ),
             plan:
               updates.plannedWorkoutId === bestWorkout.plannedWorkoutId

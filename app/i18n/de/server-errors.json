@@ -303,5 +303,7 @@
   "low_fuel_title": "Wenig Energiereserven vor einer harten Einheit",
   "low_fuel_session": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date}. Iss vor dem Start Kohlenhydrate.",
   "low_fuel_session_at": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date} um {time} Uhr. Iss vor dem Start Kohlenhydrate.",
+  "fit_import_failed": "Workout-Datei nicht importiert",
+  "fit_import_unreadable": "„{filename}“ enthält keine lesbaren Aktivitätsdaten.",
   "sweat_rate_zero": "Die Schweißrate muss über 0 l/h liegen."
 }

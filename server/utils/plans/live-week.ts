@@ -5,6 +5,7 @@ import { sortByStartTime } from '../planned-start-time'
 import { prisma } from '../db'
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { findWeeklyPlan } from './current-weekly-plan'
+import { planTargetsForPeriod } from './period-targets'
 import { readPlanOfDay } from './plan-of-day'
 
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
@@ -127,6 +128,32 @@ export async function readLiveWeek(
 }
 
 /**
+ * The targets of a week in which the next plan starts: the days from there on hold the sessions of
+ * that plan, so they count with its targets.
+ */
+async function targetsUntilNextPlan(
+  week: Parameters<typeof planTargetsForPeriod>[0][number],
+  nextPlanId: string,
+  { weekStartDate, weekEndDate }: { weekStartDate: Date; weekEndDate: Date }
+) {
+  const nextWeeks = await prisma.trainingWeek.findMany({
+    where: {
+      block: { trainingPlanId: nextPlanId },
+      startDate: { lt: new Date(weekEndDate.getTime() + 24 * 60 * 60 * 1000) }
+    },
+    orderBy: { startDate: 'asc' },
+    select: {
+      startDate: true,
+      endDate: true,
+      volumeTargetMinutes: true,
+      tssTarget: true,
+      updatedAt: true
+    }
+  })
+  return planTargetsForPeriod([...nextWeeks, week], weekStartDate, weekEndDate)
+}
+
+/**
  * What the athlete trains by on the day `today`: the multi-week plan of `readPlanOfDay`, the weekly
  * plan, and the live week of the two. A week of the multi-week plan sets the dates and the targets; without one
  * the weekly plan that covers today does, and its targets are those it was generated with.
@@ -152,6 +179,13 @@ export async function readCurrentPlan(userId: string, today: Date) {
         weekEndDate: currentWeeklyPlan.weekEndDate
       }
 
+  const { nextPlan, startsOn } = planOfDay
+  const sharedTargets =
+    trainingWeek && dates && nextPlan && startsOn && startsOn <= formatDateUTC(dates.weekEndDate)
+      ? await targetsUntilNextPlan(trainingWeek, nextPlan.id, dates)
+      : null
+  const planTargets = sharedTargets ?? trainingWeek
+
   return {
     weeklyPlan: currentWeeklyPlan,
     endedWeeklyPlan: isCurrent ? null : weeklyPlan,
@@ -162,9 +196,9 @@ export async function readCurrentPlan(userId: string, today: Date) {
     week: dates
       ? {
           ...dates,
-          targetTss: trainingWeek ? trainingWeek.tssTarget : (currentWeeklyPlan?.totalTSS ?? null),
-          targetMinutes: trainingWeek
-            ? trainingWeek.volumeTargetMinutes
+          targetTss: planTargets ? planTargets.tssTarget : (currentWeeklyPlan?.totalTSS ?? null),
+          targetMinutes: planTargets
+            ? planTargets.volumeTargetMinutes
             : currentWeeklyPlan?.totalDuration
               ? Math.round(currentWeeklyPlan.totalDuration / 60)
               : null,

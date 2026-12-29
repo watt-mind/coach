@@ -244,7 +244,8 @@ export default defineEventHandler(async (event) => {
   const refreshExisting = hasFlag('refreshExisting')
   const confirmOnly = hasFlag('confirmOnly')
 
-  // Process each file
+  const webUpload = event.context.authType === 'session' && !metadata.length && !confirmOnly
+  const queuedFiles = new Map<string, (typeof results.items)[number]>()
   for (const [index, filePart] of fileParts.entries()) {
     try {
       const activityName = nameParts[index] || nameParts[0] || undefined
@@ -253,6 +254,13 @@ export default defineEventHandler(async (event) => {
         (metadata.length === 1 ? metadata[0] : metadata[index]) ?? {}
 
       const hash = crypto.createHash('sha256').update(filePart.data).digest('hex')
+
+      const queued = queuedFiles.get(hash)
+      if (queued) {
+        results.duplicates++
+        results.items.push({ ...queued, filename })
+        continue
+      }
 
       const existingWorkout = stableExternalId
         ? await prisma.workout.findUnique({
@@ -406,7 +414,7 @@ export default defineEventHandler(async (event) => {
 
       if (file.workoutId) results.duplicates++
       else results.processed++
-      results.items.push({
+      const item: (typeof results.items)[number] = {
         filename,
         state: file.workoutId ? 'stored' : 'queued',
         ...(file.workoutId && {
@@ -416,7 +424,9 @@ export default defineEventHandler(async (event) => {
         fitFileId,
         jobId: taskRun.id,
         ...(refreshedWorkoutId ? { workoutId: refreshedWorkoutId } : {})
-      })
+      }
+      results.items.push(item)
+      if (webUpload) queuedFiles.set(hash, item)
     } catch (error: any) {
       results.failed++
       results.errors.push(`${filePart.filename}: ${error.message}`)

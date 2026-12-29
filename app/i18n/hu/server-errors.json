@@ -303,5 +303,7 @@
   "low_fuel_title": "Alacsony energiaszint egy kemény edzés előtt",
   "low_fuel_session": "A becsült energiaraktáraid nagyon alacsonyak ehhez: „{title}” ({date}, {weekday}). Egyél szénhidrátot indulás előtt.",
   "low_fuel_session_at": "A becsült energiaraktáraid nagyon alacsonyak ehhez: „{title}” ({date}, {weekday}, {time}). Egyél szénhidrátot indulás előtt.",
+  "fit_import_failed": "Az edzésfájl importálása sikertelen",
+  "fit_import_unreadable": "A(z) „{filename}” fájl nem tartalmaz olvasható edzésadatokat.",
   "sweat_rate_zero": "Az izzadási aránynak 0 l/óra felett kell lennie."
 }

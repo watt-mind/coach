@@ -113,6 +113,26 @@ describe('keepGoalDeadlines', () => {
       ])
     })
 
+    it('gives up its first day when it is removed, unless another race is on that day', async () => {
+      const dates = { eventDate: day('2026-10-09'), targetDate: day('2026-10-09') }
+      const plan = { id: 'plan', targetDate: day('2026-10-09') }
+      db.trainingPlan.findMany.mockResolvedValue([plan])
+      await change({ type: 'EVENT', ...dates }, [before, tuneUp], [tuneUp])
+
+      const left = day('2026-09-05')
+      expect(db.goal.update.mock.calls).toEqual([
+        [{ where: { id: 'goal' }, data: { eventDate: left, targetDate: left } }]
+      ])
+      expect(db.trainingPlan.update.mock.calls).toEqual([
+        [{ where: { id: 'plan' }, data: { targetDate: left } }]
+      ])
+
+      db.goal.update.mockClear()
+      const sameDay = { ...tuneUp, id: 'same-day', date: day('2026-10-09') }
+      await change({ type: 'EVENT', ...dates }, [before, sameDay], [sameDay])
+      expect(db.goal.update).not.toHaveBeenCalled()
+    })
+
     it('takes the first day along when the race moves by its own length', async () => {
       const dates = { targetDate: day('2026-10-09') }
       await change({ type: 'EVENT', ...dates }, [before], [weekend('2026-10-07', '2026-10-09')])

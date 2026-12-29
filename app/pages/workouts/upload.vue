@@ -236,22 +236,39 @@
   const uploading = ref(false)
   /** Files of the running upload that have left: taking one off the list would not stop it. */
   const sentFiles = shallowRef<File[]>([])
-  const uploadResult = ref<{
-    success: boolean
-    message: string
-    results?: any
-    /** Runs that look for deleted sessions of files that are there already. */
-    restoringRunIds: string[]
-    queued: boolean
+  const batchResult = ref<{
+    processed: number
+    duplicates: number
+    failed: number
+    errors: string[]
+    jobs: Map<string, { filename: string; restoring: boolean }>
   } | null>(null)
-  /** Runs that found nothing to restore */
-  const unchangedRunIds = ref<string[]>([])
-  const outcome = computed(() => {
-    const result = uploadResult.value
-    if (!result) return null
-    const isRestoring = result.restoringRunIds.some((id) => !unchangedRunIds.value.includes(id))
-    return uploadOutcome({ ...result.results, queued: result.queued || isRestoring })
+  const finished = reactive(new Map<string, 'added' | 'unchanged' | 'failed' | 'unknown'>())
+  const uploadResult = computed(() => {
+    const batch = batchResult.value
+    if (!batch) return null
+    const results = { ...batch, errors: [...batch.errors] }
+    let pending = false
+    let added = false
+    for (const [id, file] of batch.jobs) {
+      const status = finished.get(id)
+      if (!status) pending = true
+      else if (status === 'failed') {
+        if (file.restoring) results.duplicates--
+        else results.processed--
+        results.failed++
+        results.errors.push(`${file.filename}: ${t.value('upload_failed')}`)
+      } else if (status !== 'unchanged') added = true
+    }
+    const { processed, duplicates, failed } = results
+    return {
+      success: processed + duplicates > 0,
+      message: t.value('upload_result_summary', { processed, duplicates, failed }),
+      results,
+      outcome: !pending && added ? null : uploadOutcome({ processed, duplicates, queued: pending })
+    }
   })
+  const outcome = computed(() => uploadResult.value?.outcome)
 
   // Built in script rather than the template: the ICU plural default contains `}}`,
   // which Vue's template compiler would read as the end of the interpolation.
@@ -297,7 +314,7 @@
     )
 
     selectedFiles.value = [...selectedFiles.value, ...newFiles]
-    uploadResult.value = null
+    batchResult.value = null
   }
 
   function removeFile(index: number) {
@@ -313,7 +330,7 @@
 
   function clearFiles() {
     clearQueue()
-    uploadResult.value = null
+    batchResult.value = null
   }
 
   function formatFileSize(bytes: number) {
@@ -325,17 +342,22 @@
   }
 
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
+  onTaskFailed(
+    'ingest-fit-file',
+    (run) => {
+      finished.set(run.id, 'failed')
+    },
+    { statuses: ['FAILED', 'CANCELED', 'TIMED_OUT'] }
+  )
 
   // Listen for completion
   onTaskCompleted('ingest-fit-file', async (run) => {
-    // A rejected file has its own notification with the reason.
-    if (run.resultUnknown || run.output?.success === false) return
-    // Sent again, with nothing that was missing
-    if (run.output?.unchanged) {
-      unchangedRunIds.value.push(run.id)
-      return
-    }
+    finished.set(
+      run.id,
+      run.resultUnknown ? 'unknown' : run.output?.unchanged ? 'unchanged' : 'added'
+    )
+    if (run.resultUnknown || run.output?.unchanged) return
 
     useToast().add({
       title: t.value('upload_complete_title', 'Processing Complete'),
@@ -382,8 +404,8 @@
     // Files can be added while these are on their way
     const picked = [...selectedFiles.value]
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
-    let queued = false
-    const restoringRunIds: string[] = []
+    finished.clear()
+    const jobs = new Map<string, { filename: string; restoring: boolean }>()
     // Files the server has taken: they leave the list, also when others failed
     const accepted = new Set<File>()
 
@@ -403,20 +425,18 @@
           results.duplicates += response.results.duplicates
           results.failed += response.results.failed
           results.errors.push(...response.results.errors)
-          queued ||= Boolean(response.results.items?.some((item: any) => item.state === 'queued'))
           // One item for each file, in the order sent
           const items = response.results.items
           batch.forEach((file, index) => {
-            const state = items?.[index]?.state
+            const { state, jobId } = items?.[index] ?? {}
+            if (jobId && !jobs.has(jobId)) {
+              jobs.set(jobId, { filename: file.name, restoring: state === 'stored' })
+              trackStartedRun(jobId, 'ingest-fit-file')
+            }
             if (state === 'queued' || state === 'stored' || !response.results.failed) {
               accepted.add(file)
             }
           })
-          for (const { state, jobId } of items ?? []) {
-            if (state !== 'stored' || !jobId) continue
-            restoringRunIds.push(jobId)
-            trackStartedRun(jobId, 'ingest-fit-file')
-          }
         } catch (error: any) {
           results.failed += batch.length
           results.errors.push(
@@ -427,22 +447,7 @@
         }
       }
 
-      const success = results.processed + results.duplicates > 0
-      uploadResult.value = {
-        success,
-        message: t.value(
-          'upload_result_summary',
-          'Files accepted: {processed}. Already there: {duplicates}. Failed: {failed}.',
-          {
-            processed: results.processed,
-            duplicates: results.duplicates,
-            failed: results.failed
-          }
-        ),
-        results,
-        restoringRunIds,
-        queued
-      }
+      batchResult.value = { ...results, jobs }
       refreshRuns()
 
       // The result stays until new files are picked; files that failed or came meanwhile stay in the list.
