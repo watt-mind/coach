@@ -60,12 +60,6 @@ const hashOf = (content: unknown) => createHash('sha256').update(JSON.stringify(
 /** The same ID each time the same content is sent. */
 const contentId = (content: unknown) => uuidv5(JSON.stringify(content), uuidv5.URL)
 
-/** How the released version shaped its upload keys and item IDs. Both can still come back. */
-function releasedId(content: unknown) {
-  const hex = hashOf(content).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
-
 /** A time without an offset, which names the athlete's local time. */
 const LOCAL_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
 
@@ -263,18 +257,16 @@ export default defineEventHandler(async (event) => {
   // within the athlete's day.
   const append = event.context.authType === 'oauth' || items.some((item) => item.id)
   const repeats = new Map<string, number>()
-  const releasedIds = new Map<string, string>()
   const entries = items.map((item) => {
     if (item.id || !append) return item
     const content = JSON.stringify([targetDate, item])
     const repeat = repeats.get(content) ?? 0
     repeats.set(content, repeat + 1)
-    const id = contentId([content, repeat])
-    releasedIds.set(id, releasedId([content, repeat]))
-    return { ...item, id }
+    return { ...item, id: contentId([content, repeat]) }
   })
+  // The key as v0.5.35 and v0.5.36 stored it: their uploads can still be sent again
   const releasedKey = (day: Date) =>
-    requestId ? [releasedId([source, requestId, day, items, totals])] : []
+    requestId ? [contentId([source, requestId, day, items, totals])] : []
 
   const clientIds = new Set<string>()
   for (const [index, item] of entries.entries()) {
@@ -420,9 +412,6 @@ export default defineEventHandler(async (event) => {
             if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string')
               storedIds.add(entry.id)
           }
-      }
-      for (const [id, released] of releasedIds) {
-        if (storedIds.has(released)) storedIds.add(id)
       }
       for (const [to, incoming] of Object.entries(mealGroups as Record<string, any[]>)) {
         for (const item of incoming) {
