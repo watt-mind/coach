@@ -8,6 +8,10 @@ import { runWorkoutAnalysis } from '../../../server/utils/services/workoutAnalys
 const db = vi.hoisted(() => ({ row: null as any }))
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), publish: vi.fn(), checkQuota: vi.fn() }))
 
+vi.mock('../../../server/utils/plans/recovery-need', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/plans/recovery-need')>()),
+  loadRecoveryState: vi.fn(async () => ({ events: [], need: null, fitness: { day: null } }))
+}))
 vi.mock('../../../server/utils/services/wellnessEventService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/services/wellnessEventService')>()),
   getWellnessEventOverlaysForUser: vi.fn(async () => [])

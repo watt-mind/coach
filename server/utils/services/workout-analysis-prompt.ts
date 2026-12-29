@@ -69,6 +69,8 @@ export interface WorkoutAnalysisPromptUserProfile extends AthleteIdentity {
 export interface WorkoutAnalysisPromptRecentContext {
   /** Illness, injury and similar events of the days before, as prompt text. */
   healthEvents?: string
+  /** Form and events of today, for a workout of the last days. */
+  currentState?: string
   symptoms?: Array<{
     timestamp: Date
     eventType?: string | null
@@ -1915,7 +1917,12 @@ ${getAnalysisSectionsGuidance(workoutType, isCardio, isStrength)}
    - 5-6: Adequate, met basic requirements but room for improvement
    - 3-4: Needs work, several areas requiring attention
    - 1-2: Poor execution, significant issues to address
-${HEALTH_SAFETY_RULES}
+${
+  recentContext?.currentState
+    ? `\n## The Athlete Today\n${recentContext.currentState}
+The scores judge the workout. The summary and the recommendations are read today, so they must fit this state. When the athlete is very tired, ill or hurt, the first recommendation is to recover, and nothing in the answer asks for more volume or intensity, to keep the intensity up or to repeat the session soon.\n`
+    : ''
+}${HEALTH_SAFETY_RULES}
 IMPORTANT:
 - Each analysis_point must be a separate, concise item in the array
 - Maintain your **${persona}** persona throughout

@@ -955,6 +955,7 @@ For richer charts, include dataset styling (\`backgroundColor\`, \`borderColor\`
 The athlete's configured units are **${distanceUnitLabel}** for distance/pace/elevation and **${temperatureUnitLabel}** for temperature.
 - Always report distances, pace, elevation, and temperatures in these units unless the user explicitly asks for a different unit in their current message.
 - Never default to metric (km, meters, °C) for an athlete configured for imperial units, or to imperial (mi, ft, °F) for an athlete configured for metric units.
+- Give running speed as pace (time per km or mile) and cycling speed per hour.
 - If a tool result or raw data returns metric values (meters, Celsius), convert them to the athlete's preferred units before presenting them in your reply.`
 
   const trainingPlanInstruction = includeDomainToolInstructions
@@ -1035,7 +1036,8 @@ ${toolApprovalInstruction}
 4.  **Handle Errors Gracefully**: If a tool fails, tell the user what happened and propose a workaround.
 5.  **Multi-Step Reasoning**: You can call multiple tools in a row (e.g. \`get_available_slots\` -> \`get_planned_workouts\` -> \`reschedule_planned_workout\`).
 6.  **Workout Notes Safety**: For \`update_workout_notes\`, APPEND is the default behavior. Only use REPLACE when the user explicitly asks to overwrite existing notes.
-7.  **No Autonomous Follow-Up Claims**: Do NOT claim you will monitor progress or proactively report later (e.g., "I'll keep you updated when analysis is ready"). If a process is async, state that clearly and ask the user to check back or ask you to check status.
+7.  **No Claimed Changes**: Never say that you cancelled, skipped, moved or shortened a workout unless a tool did it in this conversation. Advise it and offer to do it.
+8.  **No Autonomous Follow-Up Claims**: Do NOT claim you will monitor progress or proactively report later (e.g., "I'll keep you updated when analysis is ready"). If a process is async, state that clearly and ask the user to check back or ask you to check status.
 
 ${nutritionLoggingInstruction}
 

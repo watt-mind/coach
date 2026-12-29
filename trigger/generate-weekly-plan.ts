@@ -1388,7 +1388,7 @@ SICK and INJURED days get no workout. A HOLIDAY blocks no day, but take it into 
   }${closedDays.size ? `DAYS WITHOUT WORKOUTS (ill, injured or not available, add nothing and do not move their load to other days): ${[...closedDays].sort().join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
 ${userInstructions ? `"${userInstructions}"\n\nFollow these instructions above everything else. They override standard progression and availability constraints.` : 'No special instructions.'}
 
-LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
+LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE${recoveryNeed ? '. You cannot remove them, so if an open one is too much for the athlete now, name it in weekSummary and advise to skip or shorten it' : ''}):
 ${
   anchoredSessions.length > 0
     ? anchoredSessions

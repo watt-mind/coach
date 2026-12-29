@@ -2,6 +2,12 @@ import './init'
 import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { calendarDaysBetween } from '../shared/event-dates'
+import {
+  formatFitness,
+  formatHealthEvents,
+  loadRecoveryState
+} from '../server/utils/plans/recovery-need'
 import {
   formatWellnessEventsForPrompt,
   getWellnessEventOverlaysForUser
@@ -63,6 +69,9 @@ export {
   normalizeRunningCadence
 } from '../server/utils/services/workout-analysis-prompt'
 export type { StructuredAnalysis } from '../server/utils/services/workout-analysis-prompt'
+
+/** For so many days, the advice of an analysis is about training that is still to come. */
+const CURRENT_STATE_DAYS = 14
 
 export const analyzeWorkoutTask = task({
   id: 'analyze-workout',
@@ -309,6 +318,16 @@ export const analyzeWorkoutTask = task({
         }
       })
 
+      // The advice is read today: what came after the workout counts for it, unless it is long past.
+      let currentState = ''
+      if (calendarDaysBetween(workoutLocalDate, todayLocalDate) <= CURRENT_STATE_DAYS) {
+        const { fitness, events } = await loadRecoveryState(workout.userId, {
+          timezone,
+          firstDay: today
+        })
+        currentState = `${formatFitness(fitness)}\n${formatHealthEvents(events, timezone)}`.trim()
+      }
+
       // Generate the prompt
       const prompt = buildWorkoutAnalysisPrompt(
         workoutData,
@@ -332,6 +351,7 @@ export const analyzeWorkoutTask = task({
         workout.plannedWorkout,
         analysisFactsV2,
         {
+          currentState,
           symptoms: recentJourneyEvents,
           healthEvents: formatWellnessEventsForPrompt(
             healthEvents,

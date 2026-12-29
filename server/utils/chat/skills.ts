@@ -469,6 +469,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Use wellness tools for recovery, sleep, soreness, fatigue, symptoms, and subjective wellness logging.
 - When the user gives a value for a day, such as hours slept, resting heart rate, HRV, or a rating of mood, motivation, fatigue, soreness or stress, save it with update_daily_wellness. Use record_wellness_event for symptoms, illness, injuries and notes.
+- When the user mentions a current or recent illness, injury, pain or warning symptom that is not in the context yet, record it with record_wellness_event, also without being asked, so that the training advice and plans elsewhere take it into account. Record chest pain, tightness, fainting and fever as an illness (FATIGUE with WELLNESS_CHECK), with a severity of 7 or more. Still answer the question itself, first and in full.
 - When the user wants to log, update, or delete a wellness event, call the relevant wellness tool instead of only acknowledging the request.
 - If the target event is discoverable from recent wellness history, inspect it with tools before asking the user to restate details.
 - For recovery questions, prefer fetching wellness metrics before interpreting how the athlete is doing.
@@ -1035,7 +1036,7 @@ Rules:
 - Use "availability" for schedule slots, training availability, gym access, or day constraints.
 - Use "goals" to list, create or change tracked goals, races and other events, also when a race moves to another date.
 - Use "recommendations" for workout recommendations or recommendation details, and when the user accepts a recommendation that was shown.
-- Use "wellness" for recovery metrics, saving daily values such as sleep, resting heart rate, mood or stress, symptom logging, sleep, soreness, fatigue, or wellness history.
+- Use "wellness" for recovery metrics, saving daily values such as sleep, resting heart rate, mood or stress, symptom logging, sleep, soreness, fatigue, or wellness history, and always when the athlete mentions pain, an injury, an illness or another symptom.
 - Use "analysis" for training-load analysis, forecasting, explicit math, pace/zones calculations, or charts.
 - Use "nutrition" for meal, hydration, fueling, or nutrition-log requests.
 - Use "memory" when the user explicitly asks to remember, forget, review, or update saved memory. A goal or race that they want to set or change is "goals", not "memory".
