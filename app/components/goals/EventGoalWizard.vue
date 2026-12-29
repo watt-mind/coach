@@ -398,6 +398,7 @@
                   :aria-label="t('wizard_current_value')"
                   size="xl"
                   placeholder="250"
+                  :step-snapping="false"
                   class="w-full"
                 />
                 <template v-if="liveCurrentValue" #help>
@@ -424,6 +425,7 @@
                   :aria-label="t('wizard_target_value')"
                   size="xl"
                   placeholder="275"
+                  :step-snapping="false"
                   class="w-full"
                 />
               </UFormField>
@@ -444,6 +446,9 @@
                   :aria-label="t('wizard_weekly_commitment')"
                   size="xl"
                   placeholder="10"
+                  :step-snapping="
+                    getWeeklyMetric({ type: selectedType, metric: form.metric }) === 'workouts'
+                  "
                   class="w-full"
                 />
               </UFormField>
@@ -599,6 +604,7 @@
   import { eventTypeLabel } from '~/utils/event-labels'
   import {
     getGoalLiveMetric,
+    getWeeklyMetric,
     isActiveGoal,
     measuresSomethingElse
   } from '../../../shared/goal-current-value'
