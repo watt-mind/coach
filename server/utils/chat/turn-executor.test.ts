@@ -688,6 +688,24 @@ describe('write repair prompt helpers', () => {
     expect(result).toContain('- Easy (10 min)')
   })
 
+  it.each([
+    [50, 8],
+    [5, 5]
+  ])('names all matches of a workout list cut to %i results', (returned, shown) => {
+    const result = buildEmptyResponseFallbackFromToolResults([
+      {
+        toolName: 'search_workouts',
+        result: {
+          total: 63,
+          has_more: true,
+          workouts: Array.from({ length: returned }, (_, i) => ({ title: `Ride ${i}` }))
+        }
+      }
+    ])
+
+    expect(result).toContain(`Showing ${shown} of 63 workouts`)
+  })
+
   it('synthesizes a workout-analysis fallback from successful structured results', () => {
     const result = buildEmptyResponseFallbackFromToolResults([
       {

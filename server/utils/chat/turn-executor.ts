@@ -666,10 +666,13 @@ function buildWorkoutListFallback(toolName: string, payload: any, locale: UiLoca
   if (workouts.length === 0) return `${heading}\n\n${answerText(locale, 'chat_no_workouts')}`
 
   const lines = [heading]
-  if (workouts.length > 8) {
-    lines.push(answerText(locale, 'chat_list_partial', { shown: 8, count: workouts.length }))
+  const listed = workouts.slice(0, 8)
+  // The tool can have returned only a part of the matches
+  const count = typeof payload?.total === 'number' ? payload.total : workouts.length
+  if (count > listed.length) {
+    lines.push(answerText(locale, 'chat_list_partial', { shown: listed.length, count }))
   }
-  for (const workout of workouts.slice(0, 8)) {
+  for (const workout of listed) {
     const metadata = [
       workout?.date,
       workout?.time,

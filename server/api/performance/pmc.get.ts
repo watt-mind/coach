@@ -1,11 +1,10 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
-import type { Loads, PMCMetrics } from '../../utils/training-stress'
+import type { PMCMetrics } from '../../utils/training-stress'
 import {
   addDays,
   calculatePMCForDateRange,
-  FIRST_DAY_LOAD_RATIO,
   getInitialPMCValues,
   getCurrentFitnessSummary,
   getFormStatus,
@@ -13,6 +12,7 @@ import {
   loadRowsForRange
 } from '../../utils/training-stress'
 import { findFirstLoadDay } from '../../utils/analytics/pmc-series'
+import { periodOpeningLoads, usesExactProviderLoads } from '../../utils/period-loads'
 
 const DEFAULT_DAYS = 90
 /**
@@ -65,7 +65,7 @@ defineRouteMeta({
                       workoutCount: {
                         type: 'integer',
                         description:
-                          'Workouts that tss covers: those with TRIMP alone are left out.'
+                          'Workouts that tss covers: those with TRIMP alone or without any load are left out.'
                       }
                     }
                   }
@@ -117,10 +117,9 @@ export default defineEventHandler(async (event) => {
           select: { dashboardSettings: true }
         })
   ])
-  const savedDisplayMode =
-    (settingsUser?.dashboardSettings as any)?.trainingLoad?.displayMode === 'intervals'
-      ? 'intervals'
-      : 'adjusted'
+  const savedDisplayMode = usesExactProviderLoads(settingsUser?.dashboardSettings)
+    ? 'intervals'
+    : 'adjusted'
   const displayMode = requestedDisplayMode || savedDisplayMode
 
   // This mode promises the values of Intervals.icu, so ours must not correct them.
@@ -182,16 +181,15 @@ export default defineEventHandler(async (event) => {
 
   // CTL and ATL follow every load, but what is labelled TSS leaves out TRIMP.
   const tssOf = (day: PMCMetrics) => day.tss - (day.trimpLoad ?? 0)
-  const tssWorkoutsOf = (day: PMCMetrics) => (day.workoutCount ?? 0) - (day.trimpWorkoutCount ?? 0)
+  const tssWorkoutsOf = (day: PMCMetrics) =>
+    (day.workoutCount ?? 0) - (day.trimpWorkoutCount ?? 0) - (day.unmeasuredWorkoutCount ?? 0)
   const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + tssOf(m), 0)
   const metrics = allDays.filter((m) => m.date >= startDate)
-  // The change of the period is measured from here: the first day already holds its own training.
-  let before: Loads = allDays.findLast((m) => m.date < startDate) ?? initialValues
-  const first = metrics[0]
-  if (first && before.ctl === 0 && first.atl < FIRST_DAY_LOAD_RATIO * first.ctl) {
-    // The provider knows training from before our data, so its first loads are no gain of that day.
-    before = { ctl: first.ctl, atl: first.atl }
-  }
+  // Before the summary changes a day of `metrics` below.
+  const before = periodOpeningLoads(
+    allDays.findLast((m) => m.date < startDate) ?? initialValues,
+    metrics[0]
+  )
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
   const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())

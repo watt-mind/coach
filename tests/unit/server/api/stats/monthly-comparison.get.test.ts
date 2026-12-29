@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { performanceSportTypes } from '../../../../../shared/sport-family'
 
 import { PLANNED_LOAD_WHERE } from '../../../../../server/utils/planned-sessions'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
@@ -218,15 +219,7 @@ describe('GET /api/stats/monthly-comparison', () => {
         includeDuplicates: false,
         where: {
           type: {
-            in: [
-              'Ride',
-              'VirtualRide',
-              'GravelRide',
-              'MountainBikeRide',
-              'EBikeRide',
-              'EMountainBikeRide',
-              'TrackRide'
-            ]
+            in: performanceSportTypes('Ride')
           }
         }
       })
@@ -244,15 +237,7 @@ describe('GET /api/stats/monthly-comparison', () => {
         where: {
           userId: 'athlete-2',
           type: {
-            in: [
-              'Ride',
-              'VirtualRide',
-              'GravelRide',
-              'MountainBikeRide',
-              'EBikeRide',
-              'EMountainBikeRide',
-              'TrackRide'
-            ]
+            in: performanceSportTypes('Ride')
           },
           date: {
             gte: new Date('2026-11-01T00:00:00Z'),

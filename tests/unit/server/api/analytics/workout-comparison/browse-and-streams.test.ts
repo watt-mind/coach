@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { performanceSportTypes } from '../../../../../../shared/sport-family'
 
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
@@ -63,18 +64,10 @@ describe('workout browser date filters', () => {
     [
       'Ride',
       {
-        in: [
-          'Ride',
-          'VirtualRide',
-          'GravelRide',
-          'MountainBikeRide',
-          'EBikeRide',
-          'EMountainBikeRide',
-          'TrackRide'
-        ]
+        in: performanceSportTypes('Ride')
       }
     ],
-    ['Run', { in: ['Run', 'TrailRun', 'VirtualRun'] }],
+    ['Run', { in: performanceSportTypes('Run') }],
     ['TrackRide', 'TrackRide'],
     ['EMountainBikeRide', 'EMountainBikeRide'],
     ['all', undefined]

@@ -50,6 +50,10 @@ import {
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { analyzePacingStrategy } from '../pacing'
+import { findStoredPrimary } from '../services/deduplicationService'
+import { resolveDecoupling } from '../workout-interval-analysis'
+import { withStreamAverages } from '../workout-intervals'
+import { hasReadings, sampleCoverageSeconds, type Interval } from '../interval-detection'
 import {
   buildWorkoutAnalysisFactsV2,
   resolveActualIntervals,
@@ -243,6 +247,16 @@ async function withCurrentPacing(loadSettings: LoadSettings, workout: Record<str
   return { ...workout, streams: { ...workout.streams, pacingStrategy } }
 }
 
+// The copy that counts: links can chain over copies that are hidden themselves.
+async function duplicateFields(workoutId: string) {
+  const primaryId = await findStoredPrimary(prisma, workoutId)
+  return {
+    is_duplicate: true,
+    duplicate_of: primaryId ?? null,
+    ...(!primaryId && { duplicate_note: 'No copy of this session counts at the moment.' })
+  }
+}
+
 // Absolute where the site address is known, so that a link also works outside the web chat
 function workoutPageUrl(workoutId: string) {
   const site = (process.env.NUXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '')
@@ -252,6 +266,40 @@ function workoutPageUrl(workoutId: string) {
 // A zero average is an unmeasured channel, not a figure to quote
 function roundMeasured(value: number | null, decimals = 0) {
   return value ? Number(value.toFixed(decimals)) : null
+}
+
+// 0 W is a measured recovery: without a power meter the value is null
+function roundPower(value: number | null) {
+  return value === null ? null : Math.round(value)
+}
+
+type ActualInterval = ReturnType<typeof resolveActualIntervals>['intervals'][number]
+
+/** Averages that a lap came without, from the recording, as on the workout page. */
+function withRecordedAverages(intervals: ActualInterval[], stream?: Record<string, any> | null) {
+  const time = stream?.time
+  if (!Array.isArray(time) || time.length === 0) return intervals
+  const seconds = sampleCoverageSeconds(time)
+  const readings = {
+    watts: hasReadings(stream!.watts) ? stream!.watts : null,
+    heartrate: stream!.heartrate,
+    velocity: stream!.velocity
+  }
+  return intervals.map((interval) => {
+    const { startIndex, endIndex } = interval
+    if (startIndex === null || endIndex === null || endIndex < startIndex) return interval
+    const [filled] = withStreamAverages(
+      [{ start_index: startIndex, end_index: endIndex } as Interval],
+      readings,
+      seconds
+    )
+    return {
+      ...interval,
+      avgPower: interval.avgPower ?? filled!.avg_power ?? null,
+      avgHr: interval.avgHr ?? filled!.avg_heartrate ?? null,
+      avgSpeed: interval.avgSpeed ?? filled!.avg_pace ?? null
+    }
+  })
 }
 
 // The same interval set the workout analysis uses, so chat and analysis agree on each rep
@@ -267,7 +315,7 @@ async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Recor
     let workRep = 0
 
     return {
-      intervals: actual.map((interval, index) => ({
+      intervals: withRecordedAverages(actual, workout.streams).map((interval, index) => ({
         index: index + 1,
         // A steady block is not a repetition
         workRep:
@@ -277,7 +325,7 @@ async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Recor
         startIndex: interval.startIndex,
         endIndex: interval.endIndex,
         durationSec: interval.durationSeconds,
-        avgPower: roundMeasured(interval.avgPower),
+        avgPower: roundPower(interval.avgPower),
         avgHr: roundMeasured(interval.avgHr),
         avgSpeed: roundMeasured(interval.avgSpeed, 2),
         intensityFactor: interval.intensity === null ? null : Number(interval.intensity.toFixed(2))
@@ -502,18 +550,20 @@ const workoutToolsForZone = (
         count: workouts.length,
         total,
         has_more: offset + workouts.length < total,
-        workouts: workouts.map((w) => ({
-          id: w.id,
-          date: formatUserDate(w.date, timezone),
-          title: w.title,
-          sport: w.type,
-          tags: w.tags,
-          duration: w.durationSec,
-          ...getStressScoreFields(w),
-          calories: w.calories,
-          ...(includeDuplicates && { source: w.source }),
-          ...(w.isDuplicate && { is_duplicate: true, duplicate_of: w.duplicateOf })
-        }))
+        workouts: await Promise.all(
+          workouts.map(async (w) => ({
+            id: w.id,
+            date: formatUserDate(w.date, timezone),
+            title: w.title,
+            sport: w.type,
+            tags: w.tags,
+            duration: w.durationSec,
+            ...getStressScoreFields(w),
+            calories: w.calories,
+            ...(includeDuplicates && { source: w.source }),
+            ...(w.isDuplicate && (await duplicateFields(w.id)))
+          }))
+        )
       }
     }
   }),
@@ -570,19 +620,19 @@ const workoutToolsForZone = (
         const workout = await attachStreamToWorkout(withPlan)
         const loadSettings = settingsForWorkout(userId, workout.type || '')
 
+        const details = toCompletedDetails(
+          await withCurrentPacing(loadSettings, await withCurrentZoneTimes(loadSettings, workout)),
+          timezone
+        )
+        const { streams } = workout as any
+        if (details.decoupling == null && streams?.watts && streams?.heartrate) {
+          details.decoupling = resolveDecoupling(null, streams, await loadSettings())
+        }
+
         return {
-          ...toCompletedDetails(
-            await withCurrentPacing(
-              loadSettings,
-              await withCurrentZoneTimes(loadSettings, workout)
-            ),
-            timezone
-          ),
+          ...details,
           ...(await resolveDetailIntervals(loadSettings, workout)),
-          ...(workoutRecord.isDuplicate && {
-            is_duplicate: true,
-            duplicate_of: workoutRecord.duplicateOf
-          }),
+          ...(workoutRecord.isDuplicate && (await duplicateFields(workout_id))),
           ...(workoutRecord.duplicates?.length && { duplicates: workoutRecord.duplicates })
         }
       } catch (error: any) {
@@ -719,9 +769,8 @@ const workoutToolsForZone = (
       const isOutdated = isAnalysisOutdated(workout)
       // Edited during its first analysis, which was then dropped.
       const wasDropped = isOutdated && !aiAnalysis && !hasStructuredAnalysis
-      const isInterrupted =
-        (status === 'PENDING' || status === 'PROCESSING') &&
-        !isAnalysisInProgress(status, updatedAt)
+      const isRunning = isAnalysisInProgress(status, updatedAt)
+      const isInterrupted = (status === 'PENDING' || status === 'PROCESSING') && !isRunning
       const canTriggerAsyncAi =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -779,6 +828,19 @@ const workoutToolsForZone = (
             date: formatUserDate(workout.date, timezone),
             message: `Deep analysis is not ready and could not be queued automatically (${error?.message || 'unknown error'}).`
           }
+        }
+      }
+
+      if (isRunning) {
+        return {
+          ...analysisResult,
+          ...(hasStructuredAnalysis ? {} : { aiAnalysis }),
+          date: formatUserDate(workout.date, timezone),
+          analysis_in_progress: true,
+          ...(isOutdated ? { outdated: true } : {}),
+          message: isOutdated
+            ? 'The workout was edited after this analysis, so it describes the old values. A new one is being made now. Say so, take the current numbers from get_workout_details, and tell the athlete to ask again shortly. Nothing has to be started.'
+            : 'An analysis of this workout is being made now. Say so and tell the athlete to ask again shortly. Nothing has to be started.'
         }
       }
 

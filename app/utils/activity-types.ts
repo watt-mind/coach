@@ -1,6 +1,10 @@
 import { expandSportTypes } from '../../shared/sport-family'
 import { adaptiveSport } from '../../shared/adaptive-sports'
-import { recordedActivityTypes } from '../../shared/ski-types'
+import {
+  ACTIVITY_TYPE_ALIASES,
+  activityTypeKey,
+  storedActivityTypes
+} from '../../shared/activity-type-spellings'
 
 export const WORKOUT_ICONS: Record<string, string> = {
   Ride: 'i-material-symbols-directions-bike-rounded',
@@ -174,72 +178,11 @@ export function getWorkoutBadgeIcon(type?: string | null): string | undefined {
   return undefined
 }
 
-/** Spellings of a type that providers and older imports use, without case and separators. */
-const ACTIVITY_TYPE_ALIASES: Record<string, string> = {
-  cycling: 'Ride',
-  biking: 'Ride',
-  roadbiking: 'Ride',
-  roadcycling: 'Ride',
-  bike: 'Ride',
-  indoorcycling: 'VirtualRide',
-  indoorride: 'VirtualRide',
-  mountainbike: 'MountainBikeRide',
-  mountainbiking: 'MountainBikeRide',
-  mtb: 'MountainBikeRide',
-  gravelcycling: 'GravelRide',
-  gravelbiking: 'GravelRide',
-  ebike: 'EBikeRide',
-  ebiking: 'EBikeRide',
-  ebikeride: 'EBikeRide',
-  electricbike: 'EBikeRide',
-  electricbikeride: 'EBikeRide',
-  emountainbike: 'EMountainBikeRide',
-  emountainbikeride: 'EMountainBikeRide',
-  running: 'Run',
-  treadmillrunning: 'Run',
-  trailrunning: 'TrailRun',
-  walking: 'Walk',
-  indoorwalking: 'Walk',
-  casualwalking: 'Walk',
-  speedwalking: 'Walk',
-  nordicwalking: 'Walk',
-  hiking: 'Hike',
-  swimming: 'Swim',
-  lapswimming: 'Swim',
-  openwaterswimming: 'Swim',
-  gym: 'WeightTraining',
-  strength: 'WeightTraining',
-  strengthtraining: 'WeightTraining',
-  weights: 'WeightTraining',
-  row: 'Rowing',
-  indoorrowing: 'Rowing',
-  americanfootball: 'Football',
-  handcycling: 'Handcycle',
-  handbike: 'Handcycle',
-  wheelchairpushing: 'Wheelchair',
-  wheelchairpushrun: 'Wheelchair',
-  wheelchairpushwalk: 'Wheelchair',
-  wheelchairrun: 'Wheelchair',
-  wheelchairwalk: 'Wheelchair'
-}
-
-const activityTypeKey = (type: string) => type.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-
 const KNOWN_ACTIVITY_TYPES: Record<string, string> = Object.fromEntries(
   Object.keys(WORKOUT_ICONS).map((type) => [activityTypeKey(type), type])
 )
 
-/** The types to look for among stored workouts of a sport, such as `Running` of a FIT file for `Run`. */
-export function storedActivityTypes(type: string): string[] {
-  const names = recordedActivityTypes(type)
-  const aliases = Object.keys(ACTIVITY_TYPE_ALIASES)
-    .filter((alias) => names.includes(ACTIVITY_TYPE_ALIASES[alias]!))
-    // Stored with a capital first letter
-    .map((alias) => alias.charAt(0).toUpperCase() + alias.slice(1))
-  // The FIT sport `e_biking` keeps its separator
-  if (names.includes('EBikeRide')) aliases.push('E_biking')
-  return [...new Set([...names, ...aliases])]
-}
+export { storedActivityTypes }
 
 /** All that count for the given sports, a plain `Ride` or `Run` with its variants, in every stored spelling. */
 export function storedSportTypes(types: string[]): string[] {

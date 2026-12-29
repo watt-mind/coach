@@ -25,6 +25,7 @@ import {
   getLoadTimezone,
   startOfLoadDay
 } from '../training-stress'
+import { readExactProviderLoads } from '../period-loads'
 import { formatReadiness } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
 
@@ -35,15 +36,20 @@ async function getDayLoads(userId: string, timezone: string, day: Date) {
   const today = getUserLocalDate(timezone)
   if (day > today) return null
 
+  const exactProviderLoads = await readExactProviderLoads(userId)
   if (day.getTime() === today.getTime()) {
     const summary = await getCurrentFitnessSummary(userId, undefined, {
-      adjustForTodayUncompletedPlannedTSS: true,
-      timezone
+      adjustForTodayUncompletedPlannedTSS: !exactProviderLoads,
+      timezone,
+      exactProviderLoads
     })
     return summary.day ? summary : null
   }
 
-  const initial = await getInitialPMCValues(userId, day)
+  const initial = await getInitialPMCValues(userId, day, undefined, {
+    timezone,
+    exactProviderLoads
+  })
   const [metrics] = await calculatePMCForDateRange(
     day,
     day,
@@ -51,7 +57,7 @@ async function getDayLoads(userId: string, timezone: string, day: Date) {
     initial.ctl,
     initial.atl,
     undefined,
-    { timezone }
+    { timezone, exactProviderLoads }
   )
   // All zero: nothing is recorded up to that day.
   return metrics && (metrics.ctl || metrics.atl) ? metrics : null

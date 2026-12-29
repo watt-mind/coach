@@ -105,9 +105,21 @@ describe('sport selector', () => {
   it('offers rowing once and finds it under its former name too', () => {
     expect(selectableSports(['Rowing', 'Run', 'Row'])).toEqual(['Rowing', 'Run'])
     expect(selectableSports(['Row'])).toEqual(['Rowing'])
-    expect(sportTypeFilter('Rowing')).toEqual({ type: { in: ['Rowing', 'Row'] } })
+    expect(sportTypeFilter('Rowing')).toEqual({
+      type: { in: ['Rowing', 'Row', 'Indoorrowing'] }
+    })
     expect(sportTypeFilter('Run')).toEqual({
-      type: { in: ['Run', 'TrailRun', 'VirtualRun'] }
+      type: {
+        in: [
+          'Run',
+          'Running',
+          'Treadmill',
+          'Treadmillrunning',
+          'TrailRun',
+          'Trailrunning',
+          'VirtualRun'
+        ]
+      }
     })
     expect(sportTypeFilter('VirtualRun')).toEqual({ type: 'VirtualRun' })
     expect(sportTypeFilter('all')).toBeUndefined()
@@ -134,7 +146,9 @@ it('uses a strength profile across gym and weight training spellings', () => {
 
 it('includes open water sessions in the swim selector and its charts', () => {
   expect(selectableSports(['OpenWaterSwim'])).toEqual(['Swim', 'OpenWaterSwim'])
-  expect(sportTypeFilter('Swim')).toEqual({ type: { in: ['Swim', 'OpenWaterSwim'] } })
+  expect(sportTypeFilter('Swim')).toEqual({
+    type: { in: ['Swim', 'Swimming', 'Lapswimming', 'Openwaterswimming', 'OpenWaterSwim'] }
+  })
   expect(sportTypeFilter('OpenWaterSwim')).toEqual({ type: 'OpenWaterSwim' })
 })
 

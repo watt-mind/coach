@@ -6,6 +6,7 @@ import {
   getInitialPMCValues
 } from '../training-stress'
 import { getUserLocalDate } from '../date'
+import { usesExactProviderLoads } from '../period-loads'
 import { rangeDays, usableTimezone } from './local-days'
 import { bucketOf } from './chart-buckets'
 
@@ -68,8 +69,7 @@ export async function queryLoadSeries(
     select: { timezone: true, dashboardSettings: true }
   })
   const timezone = athlete?.timezone || 'UTC'
-  const exactProviderLoads =
-    (athlete?.dashboardSettings as any)?.trainingLoad?.displayMode === 'intervals'
+  const exactProviderLoads = usesExactProviderLoads(athlete?.dashboardSettings)
 
   const range = rangeDays(options.timeRange.startDate, options.timeRange.endDate, timezone)
   const today = getUserLocalDate(timezone)
