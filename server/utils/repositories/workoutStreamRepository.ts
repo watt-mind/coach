@@ -1544,7 +1544,8 @@ export const workoutStreamRepository = {
     )
     const stored =
       channels.length > 0 ? await readThresholdChannels(workoutId).catch(() => channels) : []
-    const hasNewChannel = channels.some((channel) => !stored.includes(channel))
+    const newChannels = channels.filter((channel) => !stored.includes(channel))
+    const hasNewChannel = newChannels.length > 0
 
     const detectedIn = DETECTION_COLUMNS.some((column) => column in updateData)
       ? await readRecordingToCompare(workoutId)
@@ -1595,7 +1596,12 @@ export const workoutStreamRepository = {
         detectedIn!
       )
     }
-    if (hasNewChannel) await thresholdDetectionService.detectFromLateStreams(workoutId)
+    if (hasNewChannel) {
+      await thresholdDetectionService.detectFromLateStreams(workoutId, {
+        channels: newChannels,
+        before: detectedIn ?? undefined
+      })
+    }
 
     return saved
   }

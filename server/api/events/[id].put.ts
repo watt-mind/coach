@@ -4,7 +4,8 @@ import { updateEventForUser } from '../../utils/event-service'
 import {
   invalidStartTime,
   parseEventEndDate,
-  parseEventStartTime
+  parseEventStartTime,
+  readEventDay
 } from '../../utils/event-schedule'
 import { prisma } from '../../utils/db'
 
@@ -48,8 +49,11 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   const { updatedAt, ...input } = result.data
-  const date = new Date(input.date)
-  const endDate = parseEventEndDate(date, input.endDate)
+  const date = await readEventDay(userId, input.date)
+  const endDate = parseEventEndDate(
+    date,
+    input.endDate && (await readEventDay(userId, input.endDate))
+  )
 
   let { startTime } = input
   if (startTime !== undefined) {

@@ -264,6 +264,22 @@ describe('facts of messages that were edited or deleted (CW-1543)', () => {
     })
   })
 
+  it.each([
+    ['its own dates', false, '2026-02-02T00:00:00.000Z'],
+    ['the day it was said, when it was kept without dates', true, '2026-03-01T10:00:00.000Z']
+  ])('brings back a fact with %s', async (_name, isOld, updatedAt) => {
+    await state('I am travelling this week', 'q1', 1, { category: 'TEMPORARY' })
+    rows[0].updatedAt = new Date('2026-02-02T00:00:00.000Z')
+    await state('Back home', 'q2', 2, { category: 'TEMPORARY', contradictsMemoryId: 'm1' })
+    if (isOld) delete rows[0].metadata.replacedFact.updatedAt
+
+    await remove('q2')
+
+    expect(rows[0].content).toBe('I am travelling this week')
+    expect(new Date(rows[0].updatedAt).toISOString()).toBe(updatedAt)
+    expect(rows[0].lastConfirmedAt).toBeNull()
+  })
+
   it('keeps an allergy of a later message that only goes with an earlier edit', async () => {
     await state('Reacts badly to nuts', 'q2', 1, { sensitive: true })
     await state('Owns a bike', 'q3', 1)

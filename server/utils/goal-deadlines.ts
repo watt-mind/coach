@@ -127,7 +127,8 @@ export async function keepGoalDeadlines<T>(
           (other) =>
             other.id !== event.id && [eventFirstDay, eventLastDay].some((d) => d(other) === day)
         )
-        if (moved && !hasOtherEvent) movedDays.set(day, dayOf(moved))
+        // The days of a removed race give way to the deadline that the other races leave.
+        if (!hasOtherEvent) movedDays.set(day, moved ? dayOf(moved) : newDay)
       }
     }
     if (oldDay !== newDay) movedDays.set(oldDay, newDay)

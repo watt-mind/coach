@@ -3,6 +3,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { createEventForUser, updateEventForUser } from '../../utils/event-service'
+import { readEventDay } from '../../utils/event-schedule'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
@@ -148,6 +149,7 @@ export default defineEventHandler(async (event) => {
 
   const data = result.data
 
+  const raceDay = data.eventData && (await readEventDay(user.id, data.eventData.date))
   const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
   const finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
   assertPossibleGoal({ ...data, targetDate: finalTargetDate?.toISOString().slice(0, 10) }, timezone)
@@ -247,15 +249,13 @@ export default defineEventHandler(async (event) => {
         where: { id: { in: uniqueExistingEventIds }, userId: user.id },
         select: { date: true, endDate: true }
       })
-      await checkNewDeadline([
-        ...linkedEvents,
-        { date: new Date(data.eventData.date), endDate: null }
-      ])
+      await checkNewDeadline([...linkedEvents, { date: raceDay!, endDate: null }])
     }
 
     // Create new event if provided
     if (data.eventData) {
-      const { externalId, source, title, date, ...details } = data.eventData
+      const { externalId, source, title, date: _date, ...details } = data.eventData
+      const date = raceDay!
       let newEventId: string
 
       if (externalId && source) {
@@ -264,7 +264,7 @@ export default defineEventHandler(async (event) => {
           where,
           select: { id: true, date: true, updatedAt: true }
         })
-        const fields = { ...details, title, date: new Date(date) }
+        const fields = { ...details, title, date }
         // Changed after the goal was saved: the repeated request is older than the race.
         const isRaceEdited = createdGoal && existing && existing.updatedAt > createdGoal.createdAt
         let cleared: Awaited<ReturnType<typeof clearNewRaceDays>> | undefined
@@ -302,7 +302,7 @@ export default defineEventHandler(async (event) => {
         const fields = {
           ...details,
           title,
-          date: new Date(date),
+          date,
           // Still as created: a third try can bring another change of the form
           updatedAt: createdEvent.createdAt
         }
@@ -314,7 +314,7 @@ export default defineEventHandler(async (event) => {
         )
       } else {
         try {
-          const fields = { ...details, title, date: new Date(date) }
+          const fields = { ...details, title, date }
           newEventId = (await createEventForUser(user.id, fields, data.id)).id
         } catch (error: any) {
           // The same request arrived twice at once, and the race was edited since.
