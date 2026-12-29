@@ -28,6 +28,20 @@ overrides:
   hono@4: ^4.13.26
   mysql2@3: ^3.24.7
   effect@3: ^3.22.1
+  esbuild@0.23: ^0.28.2
+  node-forge@1: ^1.5.0
+  postcss-selector-parser@6: ^6.1.6
+  # Fixed only in the next major version. nitropack, @vue/test-utils, release-it-pnpm and
+  # @trigger.dev/build ask for the old one, but only use these to build, test and release.
+  deepmerge-ts@7: ^8.0.2
+  glob@13: ^14.0.7
+  minimatch@10: ^11.0.21
+  tar@6: ^8.2.3
+  tar@7: ^8.2.3
+  # vue-email's preview tool is never loaded, and vue-i18n only for its `i18n` option, which we
+  # don't use: templates get translated texts as props.
+  '@vue-email/cli': '-'
+  vue-i18n: '-'
   # next-auth lists Next.js and Auth.js v5 as peers, but this Nuxt app only loads
   # `next-auth/core`, `next-auth/jwt` and the providers, which import neither.
   next: '-'

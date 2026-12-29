@@ -36,7 +36,6 @@
     "@trigger.dev/core": "4.9.10",
     "@trigger.dev/sdk": "4.9.10",
     "@vue-email/compiler": "^0.8.14",
-    "@vue-email/nuxt": "^0.8.19",
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^14.3.0",
