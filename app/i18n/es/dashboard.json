@@ -913,7 +913,7 @@
   "emails_off_notice_desc": "En nuestros correos anteriores, el enlace a tus ajustes de correo desactivaba todos los correos opcionales en cuanto se abría. Si no era lo que querías, puedes volver a activarlos aquí.",
   "emails_off_notice_failed": "No se ha podido guardar tu elección. Inténtalo de nuevo.",
   "emails_off_notice_keep_off": "Dejarlos desactivados",
-  "emails_off_notice_on_desc": "Recibirás los correos elegidos en tus ajustes.",
+  "emails_off_notice_on_desc": "En los ajustes eliges qué correos recibes, incluida la recomendación de entrenamiento diaria.",
   "emails_off_notice_on_title": "Tus correos vuelven a estar activados",
   "emails_off_notice_settings": "Ajustes de correo",
   "emails_off_notice_switch_on": "Activar correos",

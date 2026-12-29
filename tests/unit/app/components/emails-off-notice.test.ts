@@ -15,6 +15,7 @@ mockNuxtImport('useToast', () => () => ({ add: addToast }))
 
 const saved: any[] = []
 let show: boolean
+let dailyChosen: boolean
 let failing: boolean
 
 async function openNotice() {
@@ -34,10 +35,11 @@ describe('EmailsOffNotice', () => {
   beforeEach(() => {
     saved.length = 0
     show = true
+    dailyChosen = false
     failing = false
     addToast.mockClear()
     const fetch = vi.fn(async (_url: string, options?: any) => {
-      if (options?.method !== 'PUT') return { show }
+      if (options?.method !== 'PUT') return { show, dailyChosen }
       if (failing) throw new Error('offline')
       saved.push(options.body)
       return {}
@@ -52,15 +54,17 @@ describe('EmailsOffNotice', () => {
   })
 
   it.each([
-    ['emails_off_notice_switch_on', false, 1],
-    ['emails_off_notice_keep_off', true, 0]
-  ])('saves %s and goes away', async (label, globalUnsubscribe, toasts) => {
+    ['emails_off_notice_switch_on', false, { globalUnsubscribe: false, dailyCoach: false }, 1],
+    ['emails_off_notice_switch_on', true, { globalUnsubscribe: false }, 1],
+    ['emails_off_notice_keep_off', false, { globalUnsubscribe: true }, 0]
+  ])('saves %s (daily chosen: %s) and goes away', async (label, daily, body, toasts) => {
+    dailyChosen = daily
     const { wrapper, press } = await openNotice()
     expect(saved).toEqual([])
 
     await press(label)
 
-    expect(saved).toEqual([{ globalUnsubscribe }])
+    expect(saved).toEqual([body])
     expect(wrapper.text()).toBe('')
     expect(addToast).toHaveBeenCalledTimes(toasts)
   })

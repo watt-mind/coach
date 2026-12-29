@@ -913,7 +913,7 @@
   "emails_off_notice_desc": "Der Link zu deinen E-Mail-Einstellungen in unseren älteren E-Mails hat beim Öffnen sofort alle optionalen E-Mails ausgeschaltet. Wenn du das nicht wolltest, kannst du sie hier wieder einschalten.",
   "emails_off_notice_failed": "Deine Auswahl konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
   "emails_off_notice_keep_off": "Ausgeschaltet lassen",
-  "emails_off_notice_on_desc": "Du bekommst die E-Mails, die in deinen Einstellungen ausgewählt sind.",
+  "emails_off_notice_on_desc": "In den Einstellungen wählst du, welche E-Mails du bekommst, auch die tägliche Trainingsempfehlung.",
   "emails_off_notice_on_title": "Deine E-Mails sind wieder eingeschaltet",
   "emails_off_notice_settings": "E-Mail-Einstellungen",
   "emails_off_notice_switch_on": "E-Mails einschalten",

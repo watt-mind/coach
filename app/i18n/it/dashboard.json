@@ -913,7 +913,7 @@
   "emails_off_notice_desc": "Nelle nostre email precedenti, il link alle impostazioni email disattivava tutte le email facoltative appena veniva aperto. Se non era quello che volevi, puoi riattivarle qui.",
   "emails_off_notice_failed": "Impossibile salvare la tua scelta. Riprova.",
   "emails_off_notice_keep_off": "Lasciale disattivate",
-  "emails_off_notice_on_desc": "Riceverai le email scelte nelle tue impostazioni.",
+  "emails_off_notice_on_desc": "Nelle impostazioni scegli quali email ricevere, incluso il consiglio di allenamento giornaliero.",
   "emails_off_notice_on_title": "Le tue email sono di nuovo attive",
   "emails_off_notice_settings": "Impostazioni email",
   "emails_off_notice_switch_on": "Attiva le email",

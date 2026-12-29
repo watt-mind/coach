@@ -39,6 +39,8 @@
   const toast = useToast()
 
   const isVisible = ref(false)
+  /** Whether the daily email is known to be wanted. If not, it stays off. */
+  const dailyChosen = ref(false)
   const saving = ref<'on' | 'off' | null>(null)
 
   async function answer(choice: 'on' | 'off') {
@@ -47,7 +49,10 @@
     try {
       await ($fetch as any)('/api/profile/email-preferences', {
         method: 'PUT',
-        body: { globalUnsubscribe: choice === 'off' }
+        body: {
+          globalUnsubscribe: choice === 'off',
+          ...(choice === 'on' && !dailyChosen.value ? { dailyCoach: false } : {})
+        }
       })
       isVisible.value = false
       if (choice === 'on') {
@@ -74,8 +79,9 @@
 
   onMounted(async () => {
     try {
-      const { show } = await ($fetch as any)('/api/profile/email-notice')
-      isVisible.value = show === true
+      const notice = await ($fetch as any)('/api/profile/email-notice')
+      dailyChosen.value = notice.dailyChosen === true
+      isVisible.value = notice.show === true
     } catch (error) {
       // The notice can wait for the next visit.
       console.error('Failed to check the email notice', error)

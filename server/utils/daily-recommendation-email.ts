@@ -19,7 +19,7 @@ export function getDecisionLabel(recommendation: string, hasPlannedWorkout: bool
 /**
  * Opening the settings page stores a row with the defaults, and this email used to be on by default.
  * Only a save, which always shows and sends this setting, moves the consent date away from the
- * creation date.
+ * creation date. Unsubscribing moves it too, so that switches an unchosen daily email off.
  */
 export const wantsDailyEmail = (
   preference: Pick<EmailPreference, 'dailyCoach' | 'createdAt' | 'consentUpdatedAt'>

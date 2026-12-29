@@ -84,10 +84,10 @@ const { db, prismaMock } = vi.hoisted(() => {
       findFirst: vi.fn(async ({ where }: any) => {
         return db.suppressions.find((row) => matches(row, where)) ?? null
       }),
-      upsert: vi.fn(async ({ where, create }: any) => {
-        if (!db.suppressions.some((row) => matches(row, where.email_reason_active))) {
-          insertSuppression(create)
-        }
+      upsert: vi.fn(async ({ where, update, create }: any) => {
+        const row = db.suppressions.find((other) => matches(other, where.email_reason_active))
+        if (row) Object.assign(row, update)
+        else insertSuppression({ updatedAt: new Date(), ...create })
       }),
       findMany: vi.fn(async ({ where }: any) => {
         return db.suppressions.filter((row) => matches(row, where))
@@ -266,7 +266,7 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
 
     await save({ body: { marketing: true } })
 
-    expect(db.suppressions).toEqual([OWN_ROW])
+    expect(db.suppressions).toMatchObject([OWN_ROW])
   })
 
   it('shows a leftover suppression as unsubscribed and lets the person clear it', async () => {
@@ -300,7 +300,7 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
     await expect(save({ body: settings() })).rejects.toMatchObject({ statusCode: 403 })
 
     expect(db.preferences).toEqual(preferences)
-    expect(db.suppressions).toEqual([OWN_ROW])
+    expect(db.suppressions).toMatchObject([OWN_ROW])
   })
 
   it('writes nothing for an invalid payload or an anonymous request', async () => {
@@ -312,7 +312,7 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
     await expect(save({ body: settings() })).rejects.toMatchObject({ statusCode: 401 })
 
     expect(db.preferences).toEqual(preferences)
-    expect(db.suppressions).toEqual([OWN_ROW])
+    expect(db.suppressions).toMatchObject([OWN_ROW])
   })
 
   it('keeps an explicit dailyCoach choice on the first save and on an immediate save after GET', async () => {
@@ -348,7 +348,16 @@ describe('GET /api/profile/email-notice', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ now: UNCLEAR_UNSUBSCRIBE_UNTIL.getTime() + 1000 })
-    db.preferences = [{ userId: 'user-1', channel: 'EMAIL', globalUnsubscribe: true }]
+    db.preferences = [
+      {
+        userId: 'user-1',
+        channel: 'EMAIL',
+        globalUnsubscribe: true,
+        dailyCoach: false,
+        createdAt: before,
+        consentUpdatedAt: before
+      }
+    ]
     db.suppressions = [{ ...oldRow }]
   })
   afterEach(() => vi.useRealTimers())
@@ -357,35 +366,53 @@ describe('GET /api/profile/email-notice', () => {
     ['on', false],
     ['off', true]
   ])('asks until the person answers with %s', async (_label, globalUnsubscribe) => {
-    expect(await notice({})).toEqual({ show: true })
+    expect(await notice({})).toMatchObject({ show: true })
 
     await save({ body: { globalUnsubscribe } })
 
-    expect(await notice({})).toEqual({ show: false })
+    expect(await notice({})).toMatchObject({ show: false })
     expect(await load({})).toMatchObject({ globalUnsubscribe })
+  })
+
+  it('takes a second unsubscribe after that time as an answer', async () => {
+    await unsubscribe()
+    expect(await notice({})).toMatchObject({ show: false })
+  })
+
+  it.each([
+    ['only unsubscribed', 0, false],
+    ['saved the settings afterwards', 60_000, true]
+  ])('knows a daily email as chosen when the person %s: %#', async (_label, later, chosen) => {
+    Object.assign(db.preferences[0], {
+      dailyCoach: true,
+      createdAt: new Date('2026-05-01T10:00:00Z'),
+      consentUpdatedAt: new Date(before.getTime() + later)
+    })
+    expect(await notice({})).toEqual({ show: true, dailyChosen: chosen })
   })
 
   it('still asks after another preference was saved', async () => {
     await save({ body: { marketing: false } })
-    expect(await notice({})).toEqual({ show: true })
+    expect(await notice({})).toMatchObject({ show: true })
   })
 
   it.each([
     ['nobody unsubscribed', []],
+    ['the address only bounced', [{ ...oldRow, reason: 'BOUNCE', source: 'webhook' }]],
     ['the unsubscribe came later', [{ ...OWN_ROW, updatedAt: UNCLEAR_UNSUBSCRIBE_UNTIL }]],
     ['support switched the emails off', [{ ...oldRow, source: 'manual' }]],
     ['the address bounced too', [oldRow, { ...oldRow, reason: 'BOUNCE', source: 'webhook' }]],
     ['it belongs to someone else', [{ ...oldRow, email: 'other@example.com' }]]
   ])('does not ask when %s', async (_label, rows) => {
     db.suppressions = rows
-    expect(await notice({})).toEqual({ show: false })
+    expect(await notice({})).toMatchObject({ show: false })
   })
 
   it.each([{ isImpersonating: true }, { isCoaching: true }])(
     'does not ask someone who acts for the athlete: %o',
     async (flags) => {
       signIn(flags)
-      expect(await notice({})).toEqual({ show: false })
+      expect(await notice({})).toMatchObject({ show: false })
     }
   )
 
@@ -396,6 +423,24 @@ describe('GET /api/profile/email-notice', () => {
 })
 
 describe('POST /api/auth/unsubscribe', () => {
+  it('does not turn the old default of the daily email into a choice', async () => {
+    const created = new Date('2026-06-01T10:00:00Z')
+    db.preferences = [
+      {
+        userId: 'user-1',
+        channel: 'EMAIL',
+        dailyCoach: true,
+        createdAt: created,
+        consentUpdatedAt: created
+      }
+    ]
+
+    await unsubscribe()
+    await save({ body: { globalUnsubscribe: false } })
+
+    expect(await load({})).toMatchObject({ globalUnsubscribe: false, dailyCoach: false })
+  })
+
   it('accepts the request that a mail app sends for its own unsubscribe button', async () => {
     await (unsubscribeHandler as any)({
       query: { token: generateUnsubscribeToken('user-1') },

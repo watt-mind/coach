@@ -913,7 +913,7 @@
   "emails_off_notice_desc": "The link to your email settings in our older emails switched off all optional emails as soon as it was opened. If you didn't want that, you can switch them on again here.",
   "emails_off_notice_failed": "Couldn't save your choice. Please try again.",
   "emails_off_notice_keep_off": "Keep them off",
-  "emails_off_notice_on_desc": "You get the emails chosen in your settings.",
+  "emails_off_notice_on_desc": "In the settings you choose which emails you get, including the daily training recommendation.",
   "emails_off_notice_on_title": "Your emails are on again",
   "emails_off_notice_settings": "Email settings",
   "emails_off_notice_switch_on": "Switch emails on",

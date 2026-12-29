@@ -913,7 +913,7 @@
   "emails_off_notice_desc": "Dans nos anciens e-mails, le lien vers vos paramètres d’e-mail désactivait tous les e-mails facultatifs dès son ouverture. Si ce n’était pas voulu, vous pouvez les réactiver ici.",
   "emails_off_notice_failed": "Impossible d’enregistrer votre choix. Veuillez réessayer.",
   "emails_off_notice_keep_off": "Les laisser désactivés",
-  "emails_off_notice_on_desc": "Vous recevez les e-mails choisis dans vos paramètres.",
+  "emails_off_notice_on_desc": "Dans les paramètres, vous choisissez les e-mails que vous recevez, y compris la recommandation d’entraînement quotidienne.",
   "emails_off_notice_on_title": "Vos e-mails sont réactivés",
   "emails_off_notice_settings": "Paramètres d’e-mail",
   "emails_off_notice_switch_on": "Activer les e-mails",
