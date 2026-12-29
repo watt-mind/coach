@@ -303,5 +303,7 @@
   "low_fuel_title": "Low fuel before a hard session",
   "low_fuel_session": "Your estimated fuel stores are very low for \"{title}\" on {weekday} ({date}). Eat carbohydrates before you start.",
   "low_fuel_session_at": "Your estimated fuel stores are very low for \"{title}\" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.",
+  "fit_import_failed": "Workout file not imported",
+  "fit_import_unreadable": "\"{filename}\" could not be imported because it contains no readable activity data.",
   "sweat_rate_zero": "Sweat rate must be above 0 L/h."
 }

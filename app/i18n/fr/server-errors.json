@@ -303,5 +303,7 @@
   "low_fuel_title": "Réserves basses avant une séance difficile",
   "low_fuel_session": "Vos réserves d’énergie estimées sont très basses pour « {title} » le {weekday} {date}. Mangez des glucides avant de commencer.",
   "low_fuel_session_at": "Vos réserves d’énergie estimées sont très basses pour « {title} » le {weekday} {date} à {time}. Mangez des glucides avant de commencer.",
+  "fit_import_failed": "Fichier d’entraînement non importé",
+  "fit_import_unreadable": "« {filename} » ne contient aucune donnée d’activité lisible.",
   "sweat_rate_zero": "Le taux de sudation doit être supérieur à 0 l/h."
 }

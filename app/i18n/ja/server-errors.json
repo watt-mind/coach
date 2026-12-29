@@ -303,5 +303,7 @@
   "low_fuel_title": "高強度トレーニング前のエネルギー不足",
   "low_fuel_session": "{date}（{weekday}）の「{title}」に向けて、推定エネルギー貯蔵量がかなり不足しています。開始前に炭水化物を摂ってください。",
   "low_fuel_session_at": "{date}（{weekday}） {time}の「{title}」に向けて、推定エネルギー貯蔵量がかなり不足しています。開始前に炭水化物を摂ってください。",
+  "fit_import_failed": "ワークアウトファイルをインポートできませんでした",
+  "fit_import_unreadable": "「{filename}」に読み取れるアクティビティデータがありません。",
   "sweat_rate_zero": "発汗量は0 L/hより大きくしてください。"
 }
