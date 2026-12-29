@@ -92,9 +92,14 @@ export default defineEventHandler(async (event) => {
     return { success: true, resolution, workout: updated }
   }
 
-  const remote = adaptStructuredWorkout(workout.pendingRemoteStructuredWorkout, {
+  // Conflicts saved by earlier releases have no numbers
+  const { remoteNumbers, ...pending } = (workout.pendingRemoteStructuredWorkout ?? {}) as Record<
+    string,
+    any
+  >
+  const remote = adaptStructuredWorkout(workout.pendingRemoteStructuredWorkout && pending, {
     source: 'INTERVALS_IMPORT',
-    zoneProfileSnapshot: (workout.pendingRemoteStructuredWorkout as any)?.zoneProfileSnapshot
+    zoneProfileSnapshot: pending.zoneProfileSnapshot
   })
   if (!remote)
     throw createError({ statusCode: 409, message: 'Pending remote structure is invalid' })
@@ -115,9 +120,9 @@ export default defineEventHandler(async (event) => {
     ...resolveSportLoadTargeting(sportSettings),
     workoutType: workout.type,
     // The accepted version brings its own duration, or else that of its steps.
-    preservePlannedDuration:
-      Number((workout.pendingRemoteStructuredWorkout as any)?.duration) || null,
+    preservePlannedDuration: Number(pending.duration) || null,
     extra: {
+      ...remoteNumbers,
       rawJson: {
         ...((workout.rawJson as any) || {}),
         acceptedRemoteStructureHash: computeStructuredWorkoutHash(remote),

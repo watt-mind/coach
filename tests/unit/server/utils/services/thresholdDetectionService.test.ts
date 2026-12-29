@@ -28,6 +28,7 @@ vi.mock('../../../../../server/utils/db', () => {
       createMany: vi.fn(),
       deleteMany: vi.fn()
     },
+    userNotification: { deleteMany: vi.fn() },
     recommendation: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -54,7 +55,8 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 // the service asks for and the bucket the detector emits from drifting apart.
 
 vi.mock('../../../../../server/utils/notifications', () => ({
-  createUserNotification: vi.fn()
+  createUserNotification: vi.fn(),
+  notificationEventId: (_user: string, event: string) => event
 }))
 
 vi.mock('../../../../../server/utils/workout-insight-email', () => ({
@@ -321,9 +323,11 @@ describe('thresholdDetectionService', () => {
     expect(createUserNotification).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({
-        title: 'New Cycling FTP Detected',
-        message: expect.stringContaining('Cycling profile FTP increased')
-      })
+        title: 'New estimate: Cycling FTP',
+        message: expect.stringContaining('suggests 266 W instead of 250 W'),
+        link: '/recommendations/rec-1'
+      }),
+      'thresholds:workout-1'
     )
     expect(queueThresholdUpdateEmail).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -709,14 +713,16 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'FTP',
-          description: 'We detected your Cycling FTP: 266W.'
+          description:
+            'A recent activity suggests 266 W. Check the value and apply it if it looks right.'
         })
       })
       expect(createUserNotification).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({
-          message: 'We detected your Cycling profile FTP: 266W, based on "FTP Test".'
-        })
+          title: 'New estimate: Cycling FTP'
+        }),
+        expect.anything()
       )
     })
 
@@ -824,14 +830,16 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'FTP',
-          description: 'Your Cycling FTP has increased from 250W to 266W.'
+          description:
+            'A recent activity suggests 266 W instead of 250 W. Check the value and apply it if it looks right.'
         })
       })
       expect(createUserNotification).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({
-          message: expect.stringContaining('Cycling profile FTP increased to 266W (previous: 250W)')
-        })
+          message: expect.stringContaining('266 W instead of 250 W')
+        }),
+        expect.anything()
       )
     })
   })
@@ -873,15 +881,16 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'LTHR',
-          description: 'We detected your Cycling LTHR: 171 bpm.'
+          description:
+            'A recent activity suggests 171 bpm. Check the value and apply it if it looks right.'
         })
       })
       expect(createUserNotification).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({
-          message:
-            'We detected your Cycling profile threshold heart rate: 171 bpm, based on "Threshold Intervals".'
-        })
+          title: 'New estimate: Cycling LTHR'
+        }),
+        expect.anything()
       )
     })
 
@@ -1041,16 +1050,16 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'LTHR',
-          description: 'Your Cycling LTHR has increased from 160 to 171 bpm.'
+          description:
+            'A recent activity suggests 171 bpm instead of 160 bpm. Check the value and apply it if it looks right.'
         })
       })
       expect(createUserNotification).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({
-          message: expect.stringContaining(
-            'threshold heart rate increased to 171 bpm (previous: 160 bpm)'
-          )
-        })
+          message: expect.stringContaining('171 bpm instead of 160 bpm')
+        }),
+        expect.anything()
       )
     })
 
@@ -1150,16 +1159,17 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'MAX_HR',
-          description: 'We detected your max heart rate: 178 bpm.'
+          description:
+            'A recent activity suggests 178 bpm. Check the value and apply it if it looks right.'
         })
       })
       expect(createUserNotification).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({
-          title: 'New Max Heart Rate Detected (Cycling)',
-          message:
-            'We detected your Cycling profile max heart rate: 178 bpm, based on "Hill Repeats".'
-        })
+          title: 'New estimate: Cycling HRmax',
+          message: expect.stringContaining('178 bpm')
+        }),
+        expect.anything()
       )
       // Nothing is written to the athlete's profile or sport settings; the
       // recommendation is theirs to confirm.
@@ -1219,7 +1229,8 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'MAX_HR',
-          description: 'We detected your max heart rate: 165 bpm.'
+          description:
+            'A recent activity suggests 165 bpm. Check the value and apply it if it looks right.'
         })
       })
     })
@@ -1323,15 +1334,16 @@ describe('thresholdDetectionService', () => {
       expect(prisma.recommendation.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           metric: 'MAX_HR',
-          description: 'We detected a new max heart rate of 191 bpm (previous: 180 bpm).'
+          description:
+            'A recent activity suggests 191 bpm instead of 180 bpm. Check the value and apply it if it looks right.'
         })
       })
       expect(createUserNotification).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({
-          message:
-            'We detected a new peak heart rate of 191 bpm for your Cycling profile during "Race Day".'
-        })
+          message: expect.stringContaining('191 bpm instead of 180 bpm')
+        }),
+        expect.anything()
       )
     })
 
@@ -1702,7 +1714,11 @@ describe('thresholdDetectionService', () => {
       } as any)
       const create = vi
         .spyOn(thresholdDetectionService, 'createThresholdRecommendation')
-        .mockResolvedValue(isRecommended)
+        .mockResolvedValue(
+          isRecommended
+            ? { recommendationId: 'rec-1', title: 'New', description: 'Text', summary: 'HRmax' }
+            : null
+        )
       const time = Array.from({ length: 600 }, (_, second) => second)
 
       await thresholdDetectionService.detectThresholdIncreases({
@@ -1775,7 +1791,7 @@ describe('thresholdDetectionService', () => {
         undefined,
         'run'
       )
-    ).resolves.toBe(true)
+    ).resolves.toBeTruthy()
   })
 
   describe('createThresholdRecommendation with one already open', () => {
@@ -1868,6 +1884,27 @@ describe('thresholdDetectionService', () => {
       await detect(260)
       expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(1)
       expect(createUserNotification).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells about all thresholds of a workout in one notification', async () => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([])
+      await thresholdDetectionService.detectThresholdIncreases({
+        id: 'ride-1',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2026-03-01T06:00:00Z'),
+        durationSec: 3600,
+        user: { lthr: 150, maxHr: 170 },
+        streams: { time, watts: time.map(() => 250), heartrate: time.map(() => 180) }
+      })
+
+      expect(recommendedMetrics()).toHaveLength(3)
+      expect(createUserNotification).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(createUserNotification).mock.calls[0]![1]).toMatchObject({
+        title: 'New estimates from your activity',
+        message: expect.stringMatching(/HRmax: 180 bpm, .*LTHR: 171 bpm, .*FTP: 238 W\./),
+        link: '/recommendations/rec-1'
+      })
     })
 
     it('recommends a value of an older import without sending a message', async () => {
@@ -1965,22 +2002,21 @@ describe('thresholdDetectionService', () => {
       vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
       vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
 
-      await expect(
-        thresholdDetectionService.createThresholdRecommendation(
-          'user-1',
-          'old',
-          metric,
-          200,
-          detected,
-          detected,
-          'Ride',
-          new Date('2025-12-10'),
-          undefined,
-          true,
-          undefined,
-          'ride'
-        )
-      ).resolves.toBe(isRecommended)
+      const offer = await thresholdDetectionService.createThresholdRecommendation(
+        'user-1',
+        'old',
+        metric,
+        200,
+        detected,
+        detected,
+        'Ride',
+        new Date('2025-12-10'),
+        undefined,
+        true,
+        undefined,
+        'ride'
+      )
+      expect(Boolean(offer)).toBe(isRecommended)
       expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(isRecommended ? 1 : 0)
     })
   })
@@ -2070,123 +2106,34 @@ describe('thresholdDetectionService', () => {
 
     // A first detection arrives with oldValue 0 — the copy must not imply there
     // was a previous value to improve on (CW-421).
-    it('does not frame a first LTHR detection as an increase from zero', async () => {
-      const { title, description } = await recommendationCopy({
-        metric: 'LTHR',
-        oldValue: 0,
-        newValue: 158
-      })
+    it.each([
+      ['LTHR', 0, 158, 'New estimate: LTHR', 'suggests 158 bpm.'],
+      ['LTHR', 152, 158, 'New estimate: LTHR', 'suggests 158 bpm instead of 152 bpm.'],
+      ['FTP', 0, 265, 'New estimate: FTP', 'suggests 265 W.'],
+      ['FTP', Number.NaN, 265, 'New estimate: FTP', 'suggests 265 W.'],
+      ['FTP', 250, 265, 'New estimate: FTP', 'suggests 265 W instead of 250 W.'],
+      ['MAX_HR', 0, 191, 'New estimate: HRmax', 'suggests 191 bpm.'],
+      ['MAX_HR', 186, 191, 'New estimate: HRmax', 'suggests 191 bpm instead of 186 bpm.'],
+      ['THRESHOLD_PACE', 0, 250, 'New estimate: Threshold pace', 'suggests 4:10/km.'],
+      ['THRESHOLD_PACE', 260, 250, 'New estimate: Threshold pace', '4:10/km instead of 4:20/km.']
+    ] as const)('words %s from %s to %s', async (metric, oldValue, newValue, title, text) => {
+      const copy = await recommendationCopy({ metric, oldValue, newValue })
 
-      expect(description).toBe('We detected your LTHR: 158 bpm.')
-      expect(description).not.toContain('increased')
-      expect(description).not.toContain('0')
-      expect(title).toBe('New LTHR Detected')
+      expect(copy.title).toBe(title)
+      expect(copy.description).toContain(text)
     })
 
-    it('still frames an LTHR improvement over an existing value as an increase', async () => {
-      const { description } = await recommendationCopy({
-        metric: 'LTHR',
-        oldValue: 152,
-        newValue: 158
-      })
-
-      expect(description).toBe('Your LTHR has increased from 152 to 158 bpm.')
-    })
-
-    it('does not frame a first FTP detection as an increase from zero', async () => {
-      const { title, description } = await recommendationCopy({
-        metric: 'FTP',
-        oldValue: 0,
-        newValue: 265
-      })
-
-      expect(description).toBe('We detected your FTP: 265W.')
-      expect(description).not.toContain('increased')
-      expect(description).not.toContain('0W')
-      expect(title).toBe('New FTP Detected')
-    })
-
-    it('still frames an FTP improvement over an existing value as an increase', async () => {
-      const { description } = await recommendationCopy({
-        metric: 'FTP',
-        oldValue: 250,
-        newValue: 265
-      })
-
-      expect(description).toBe('Your FTP has increased from 250W to 265W.')
-    })
-
-    it('does not report a previous max heart rate of zero on a first detection', async () => {
-      const { title, description } = await recommendationCopy({
-        metric: 'MAX_HR',
-        oldValue: 0,
-        newValue: 191
-      })
-
-      expect(description).toBe('We detected your max heart rate: 191 bpm.')
-      expect(description).not.toContain('previous')
-      expect(title).toBe('New Max Heart Rate Detected')
-    })
-
-    it('still reports the previous max heart rate when there was one', async () => {
-      const { description } = await recommendationCopy({
-        metric: 'MAX_HR',
-        oldValue: 186,
-        newValue: 191
-      })
-
-      expect(description).toBe('We detected a new max heart rate of 191 bpm (previous: 186 bpm).')
-    })
-
-    it('does not frame a first threshold pace detection as an improvement', async () => {
-      const { title, description } = await recommendationCopy({
-        metric: 'THRESHOLD_PACE',
-        oldValue: 0,
-        newValue: 250
-      })
-
-      expect(description).toBe('We detected your threshold pace: 4:10/km.')
-      expect(description).not.toContain('improved')
-      expect(title).toBe('New Threshold Pace Detected')
-    })
-
-    it('still frames a threshold pace improvement over an existing pace as an improvement', async () => {
-      const { description } = await recommendationCopy({
-        metric: 'THRESHOLD_PACE',
-        oldValue: 260,
-        newValue: 250
-      })
-
-      expect(description).toBe('Your threshold pace has improved to 4:10/km.')
-    })
-
-    it('keeps the sport profile name in both the first-detection and improvement copy', async () => {
-      const first = await recommendationCopy({
-        metric: 'THRESHOLD_PACE',
-        oldValue: 0,
-        newValue: 250,
-        sportName: 'Running'
-      })
-      expect(first.description).toBe('We detected your Running threshold pace: 4:10/km.')
-      expect(first.title).toBe('New Threshold Pace Detected (Running)')
-
-      const improved = await recommendationCopy({
+    it('names the sport and speaks the language of the app', async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ uiLanguage: 'de' } as any)
+      const copy = await recommendationCopy({
         metric: 'FTP',
         oldValue: 250,
         newValue: 265,
-        sportName: 'Cycling'
-      })
-      expect(improved.description).toBe('Your Cycling FTP has increased from 250W to 265W.')
-    })
-
-    it('treats a non-finite previous value as no previous value', async () => {
-      const { description } = await recommendationCopy({
-        metric: 'FTP',
-        oldValue: Number.NaN,
-        newValue: 265
+        sportName: 'Rad'
       })
 
-      expect(description).toBe('We detected your FTP: 265W.')
+      expect(copy.title).toBe('Neue Schätzung: Rad FTP')
+      expect(copy.description).toContain('spricht für 265 W statt 250 W')
     })
   })
 

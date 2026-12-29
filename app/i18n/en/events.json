@@ -49,6 +49,7 @@
   "form_date": "Date",
   "form_start_time": "Start time",
   "form_priority": "Race priority",
+  "form_priority_other_help": "Leave a camp or a holiday without a priority: then it is not a race, and planned training stays on its days.",
   "form_priority_none": "None",
   "form_priority_a": "A race (main goal)",
   "form_priority_b": "B race (preparation)",

@@ -14,7 +14,7 @@ const {
   getServerSessionMock: vi.fn(),
   setCookieMock: vi.fn(),
   createImpersonationCookieMock: vi.fn(),
-  issuesRepoMock: { update: vi.fn() },
+  issuesRepoMock: { getById: vi.fn(), update: vi.fn() },
   createUserNotificationMock: vi.fn(),
   prismaMock: {
     $queryRaw: vi.fn(),
@@ -103,7 +103,14 @@ describe('Finding 45 & 47 admin server fixes', () => {
     })
     createImpersonationCookieMock.mockReturnValue('signed-cookie')
 
-    await impersonateHandler({ body: { userId: 'target-2' } } as any)
+    await impersonateHandler({
+      body: { userId: 'target-2' },
+      node: { req: { headers: { 'x-forwarded-proto': 'https' } } }
+    } as any)
+
+    for (const [, , , options] of setCookieMock.mock.calls) {
+      expect(options).toMatchObject({ secure: true, sameSite: 'lax' })
+    }
 
     const metaCall = setCookieMock.mock.calls.find((call) => call[1] === 'auth.impersonation_meta')
     expect(metaCall).toBeTruthy()
@@ -115,24 +122,26 @@ describe('Finding 45 & 47 admin server fixes', () => {
     })
   })
 
-  it('replaces all underscores in multi-word issue statuses when notifying user', async () => {
-    issuesRepoMock.update.mockResolvedValue({
-      id: 'issue-1',
-      userId: 'user-1',
-      title: 'Sync bug',
-      status: 'NEED_MORE_INFO'
-    })
+  it.each([
+    ['OPEN', 1],
+    ['NEED_MORE_INFO', 0]
+  ])('tells about a new status in the language of the app, before: %s', async (status, notices) => {
+    const issue = { id: 'issue-1', userId: 'user-1', title: 'Sync bug' }
+    createUserNotificationMock.mockClear()
+    prismaMock.user.findUnique.mockResolvedValue({ uiLanguage: 'de' })
+    issuesRepoMock.getById.mockResolvedValue({ ...issue, status })
+    issuesRepoMock.update.mockResolvedValue({ ...issue, status: 'NEED_MORE_INFO' })
 
     await issueUpdateHandler({
       params: { id: 'issue-1' },
       body: { status: 'NEED_MORE_INFO' }
     } as any)
 
-    expect(createUserNotificationMock).toHaveBeenCalledWith(
-      'user-1',
-      expect.objectContaining({
-        message: 'Your issue "Sync bug" status is now NEED MORE INFO.'
+    expect(createUserNotificationMock).toHaveBeenCalledTimes(notices)
+    if (notices)
+      expect(createUserNotificationMock.mock.lastCall![1]).toMatchObject({
+        title: 'Wir brauchen noch Informationen von dir',
+        message: 'Deine Anfrage: „Sync bug“'
       })
-    )
   })
 })

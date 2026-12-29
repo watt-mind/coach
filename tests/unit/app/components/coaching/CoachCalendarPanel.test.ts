@@ -175,3 +175,50 @@ it('identifies both years of a week spanning New Year', async () => {
   expect(panel.text()).toMatch(/2026.*2027/)
   panel.unmount()
 })
+
+it('keeps readiness without showing a completed workout on a wellness-only day', async () => {
+  const panel = mountPanel()
+  await panel.setProps({
+    data: {
+      activities: [
+        {
+          id: '2026-07-27',
+          title: 'Wellness',
+          date: '2026-07-27',
+          source: 'wellness',
+          status: 'completed'
+        }
+      ],
+      daySummaries: { '2026-07-27': { readinessScore: 54 } }
+    }
+  })
+  const day = panel.findComponent(CoachCalendarDayCard)
+  expect(day.props('readinessScore')).toBe(54)
+  expect(day.props('activities')).toEqual([])
+  panel.unmount()
+})
+
+it('marks today separately for athletes on opposite sides of midnight', async () => {
+  vi.useFakeTimers({
+    now: new Date('2026-07-29T13:00Z'),
+    toFake: ['Date', 'setInterval', 'clearInterval']
+  })
+  try {
+    const panel = mountPanel()
+    const today = () =>
+      panel
+        .findAllComponents(CoachCalendarDayCard)
+        .find((card) => card.props('isToday'))
+        ?.props('date')
+    await panel.setProps({ athlete: { id: 'west', timezone: 'Pacific/Honolulu' } })
+    expect(today()).toEqual(new Date('2026-07-29'))
+    await panel.setProps({ athlete: { id: 'east', timezone: 'Pacific/Kiritimati' } })
+    expect(today()).toEqual(new Date('2026-07-30'))
+    vi.setSystemTime(new Date('2026-07-30T10:00Z'))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(today()).toEqual(new Date('2026-07-31'))
+    panel.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})

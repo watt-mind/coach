@@ -37,7 +37,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   // The key is never stored. `token` is something else: Garmin's pull token.
   const { key, ...query } = getQuery(event)
-  if (!isAllowedKey(key)) {
+  if (!isAllowedKey(getRouterParam(event, 'key') ?? key)) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
   }
 

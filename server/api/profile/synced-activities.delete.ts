@@ -5,6 +5,7 @@ import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import { metabolicService } from '../../utils/services/metabolicService'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { withdrawDetectedThresholds } from '../../utils/detected-thresholds'
 import { Prisma } from '@prisma/client'
@@ -43,15 +44,12 @@ defineRouteMeta({
   }
 })
 
-/**
- * The days whose stored targets change with the wipe. Targets are refreshed from today on, so
- * older activities don't matter. Never throws.
- */
+/** The days of the last month that the wipe changes. Never throws. */
 async function findChangedDays(userId: string) {
   try {
     const timezone = await getUserTimezone(userId)
     const recent = await prisma.workout.findMany({
-      where: { userId, date: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) } },
+      where: { userId, date: { gte: new Date(Date.now() - 32 * 24 * 60 * 60 * 1000) } },
       select: { date: true, plannedWorkout: { select: { date: true } } }
     })
     return recent.flatMap((workout) => [
@@ -192,6 +190,10 @@ export default defineEventHandler(async (event) => {
   }
 
   await refreshStoredFuelingPlans(userId, changedDates, 'SyncedActivitiesWipe')
+  await metabolicService.recloseDays(
+    userId,
+    changedDates.flatMap((date) => date ?? [])
+  )
 
   return {
     success: true,

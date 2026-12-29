@@ -622,6 +622,18 @@ function isSettledRepeatedUpload(copies: any[]): boolean {
 const isChosenCopy = (workout: any): boolean =>
   !workout.isDuplicate && Boolean(workout.manuallyEditedFields?.includes(CHOSEN_COPY))
 
+const MEASURED_SIZE_FIELDS = ['durationSec', 'distanceMeters']
+const MEASURED_FIELDS = ['type', 'date', 'elevationGain', 'calories', ...MEASURED_SIZE_FIELDS]
+
+/**
+ * Whether the athlete corrected something that was measured. Such a correction is not moved to
+ * another copy, so this one has to stay visible. An entry logged by hand measures nothing.
+ */
+const isCorrectedCopy = (workout: any, fields = MEASURED_FIELDS): boolean =>
+  !workout.isDuplicate &&
+  workout.source !== 'manual' &&
+  fields.some((field) => workout.manuallyEditedFields?.includes(field))
+
 const hasStreams = (workout: any): boolean =>
   Boolean(workout.streams && (!Array.isArray(workout.streams) || workout.streams.length > 0))
 
@@ -1046,10 +1058,33 @@ export const deduplicationService = {
             }
           })
 
+          // Keeping a corrected one must not leave another copy visible beside it. After a correction
+          // it can differ from a copy that the others still resemble.
+          const isVisibleElsewhere = (w: any) => {
+            const primary = findVisiblePrimary(w, workoutsById)
+            return primary && !duplicates.includes(primary)
+          }
+          const hasCopyOutside =
+            duplicates.some((w) => isCorrectedCopy(w)) &&
+            (duplicates.some(isVisibleElsewhere) ||
+              duplicates.some((w) =>
+                nearby(w).some(
+                  (other) =>
+                    !other.isDuplicate &&
+                    !duplicates.includes(other) &&
+                    this.areDuplicates(w, other) &&
+                    !areSeparated(w, other) &&
+                    !areOfSeparateRecordings(w, other)
+                )
+              ))
+          const staysCorrected = (w: any, fields?: string[]) =>
+            !hasCopyOutside && isCorrectedCopy(w, fields)
+
           scoredWorkouts.sort(
             (a, b) =>
               Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
               Number(isChosenCopy(b)) - Number(isChosenCopy(a)) ||
+              Number(staysCorrected(b)) - Number(staysCorrected(a)) ||
               b.completenessScore - a.completenessScore ||
               // The order of the rows can change, and equal copies would then swap on each sync
               Number(a.isDuplicate) - Number(b.isDuplicate) ||
@@ -1063,18 +1098,23 @@ export const deduplicationService = {
           const isLeg = duplicates.some((w) => legs.has(w.id))
           const isChosen = isChosenCopy(scoredWorkouts[0])
           if (!isLeg && !isChosen && (!settledId || duplicates.some((w) => w.id === settledId))) {
-            preferWhole(
-              scoredWorkouts,
-              (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
-            )
+            // Unless the athlete says how long it was
+            if (!staysCorrected(scoredWorkouts[0], MEASURED_SIZE_FIELDS)) {
+              preferWhole(
+                scoredWorkouts,
+                (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
+              )
+            }
             const groupIds = new Set(scoredWorkouts.map((w) => w.id))
             // Neither one that was merged elsewhere, nor one that was merged into the first
             const isFree = (w: any) => {
               const primaryId = findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id
               return !primaryId || (groupIds.has(primaryId) && primaryId !== scoredWorkouts[0].id)
             }
-            preferBestUpload(scoredWorkouts, isFree)
-            preferFullRecording(scoredWorkouts, isFree, isFuller)
+            if (!staysCorrected(scoredWorkouts[0])) {
+              preferBestUpload(scoredWorkouts, isFree)
+              preferFullRecording(scoredWorkouts, isFree, isFuller)
+            }
           }
 
           const bestWorkout = scoredWorkouts[0]
@@ -1101,9 +1141,9 @@ export const deduplicationService = {
           // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
           // This prevents re-surfacing resolved groups in the UI
           // A hidden winner is not resolved: merging the group makes it visible again.
-          // A chosen workout without a recording still has to get the one of a copy.
+          // A chosen or corrected one without a recording still has to get the one of a copy.
           const needsRecording =
-            isChosen &&
+            (isChosen || staysCorrected(bestWorkout)) &&
             !hasStreams(bestWorkout) &&
             scoredWorkouts.some(
               (w) => hasStreams(w) && !isWholeCopy(w) && !isCutShort(w, bestWorkout)
@@ -2036,7 +2076,7 @@ export const deduplicationService = {
     if (!bestWorkout) return { deletedCount: 0, keptCount: 0 }
 
     // Collect planned workout IDs from duplicates, those of visible ones first: the link of a
-    // hidden copy can be out of date. The skipped ones come last: only the athlete completes those.
+    // hidden copy can be out of date. Only the athlete can complete a skipped session.
     const donors = duplicatesToDelete.filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
     const plansOf = (copies: typeof donors) => copies.flatMap((w) => w.plannedWorkoutId ?? [])
     const visibleDonors = donors.filter((w) => !w.isDuplicate)
@@ -2060,18 +2100,23 @@ export const deduplicationService = {
     const candidatePlanIds = [
       ...new Set<string>([bestWorkout.plannedWorkoutId, ...plansOfCopies].filter(Boolean))
     ]
+    // A repair hands over its workouts as if they were visible.
+    const hiddenWinner =
+      bestWorkout.plannedWorkoutId &&
+      !group.keepWinnerHidden &&
+      (await prisma.workout.findFirst({
+        where: { id: bestWorkout.id, isDuplicate: true },
+        select: { id: true }
+      }))
     const skippedPlans =
-      candidatePlanIds.length > 1
+      candidatePlanIds.length > 1 || plansOfHidden.length || hiddenWinner
         ? await prisma.plannedWorkout.findMany({
             where: { id: { in: candidatePlanIds }, completionStatus: 'SKIPPED' },
             select: { id: true }
           })
         : []
     const isSkipped = (id: string) => skippedPlans.some((plan) => plan.id === id)
-    const plannedWorkoutIds = [
-      ...plansOfCopies.filter((id) => !isSkipped(id)),
-      ...plansOfCopies.filter(isSkipped)
-    ]
+    const plannedWorkoutIds = plansOfCopies.filter((id) => !isSkipped(id))
 
     // MERGE LOGIC: Copy missing data from duplicates to best workout
     // The winner may have been hidden as a duplicate by an earlier merge.
@@ -2084,6 +2129,13 @@ export const deduplicationService = {
       group.workouts.filter((w) => isDonor(w.id) && isCutShort(w, bestWorkout)).map((w) => w.id)
     )
     const isStreamDonor = (id: string) => isDonor(id) && !cutShortIds.has(id)
+    // Nor do the totals of a longer copy fit a workout that the athlete made shorter.
+    const hasOtherTotals = (w: any) =>
+      cutShortIds.has(w.id) ||
+      (isCorrectedCopy(bestWorkout, MEASURED_SIZE_FIELDS) &&
+        (isCutShort(bestWorkout, w) ||
+          w.durationSec > bestWorkout.durationSec * CUT_SHORT_FACTOR ||
+          bestWorkout.durationSec > w.durationSec * CUT_SHORT_FACTOR))
     const fullestDonor = findFullestRecording(
       group.workouts.filter((w) => group.toDelete.includes(w.id) && isStreamDonor(w.id))
     )
@@ -2099,7 +2151,7 @@ export const deduplicationService = {
 
     const isMergedCopy = (w: any) => w?.isDuplicate && w.duplicateOf === bestWorkout.id
     const calculatedDonor = duplicatesList.find(
-      (w) => w.tss > 0 && !isEstimatedTSS(w) && !cutShortIds.has(w.id)
+      (w) => w.tss > 0 && !isEstimatedTSS(w) && !hasOtherTotals(w)
     )
     const calculatedTss = calculatedDonor?.tss
     if (
@@ -2138,6 +2190,7 @@ export const deduplicationService = {
     if (updates.tss === calculatedTss && isMergedCopy(calculatedDonor)) {
       measuredBefore.tss = calculatedTss
     }
+    let copiedBothLoads = false
     for (const field of MERGED_VALUE_FIELDS) {
       if (updates[field] || field in ownEntries.donors) continue
       if (isLoadEntered && (field === 'tss' || field === 'trainingLoad')) continue
@@ -2158,9 +2211,18 @@ export const deduplicationService = {
             w[field] !== undefined &&
             w[field] !== 0 &&
             w[field] !== '' &&
-            !(TOTAL_FIELDS.has(field) && cutShortIds.has(w.id))
+            !(TOTAL_FIELDS.has(field) && hasOtherTotals(w))
         )
         if (donor) {
+          if (
+            field === 'trainingLoad' &&
+            donor === calculatedDonor &&
+            updates.tss === calculatedTss &&
+            !isLoadEntered &&
+            !hasEditedTss(donor)
+          ) {
+            copiedBothLoads = true
+          }
           updates[field] =
             bestWorkout.source === 'garmin' &&
             (field === 'averageCadence' || field === 'maxCadence')
@@ -2218,27 +2280,27 @@ export const deduplicationService = {
           plannedWorkoutToUpdateId = matchingPlanned.id
         }
       }
-    } else if (!group.keepWinnerHidden) {
+    } else if (hiddenWinner) {
       // A winner that becomes visible takes over the plan that a visible copy completes, or else
-      // completes its own, unless the athlete unlinked the activity. A repair hands over its
-      // workouts as if they were visible: ask the database.
-      const hiddenWinner = await prisma.workout.findFirst({
-        where: { id: bestWorkout.id, isDuplicate: true },
-        select: { id: true }
-      })
-      if (hiddenWinner) {
-        const planId = [
-          ...plansOfVisible,
-          ...(autoLinkDisabledAt ? [] : [bestWorkout.plannedWorkoutId, ...plansOfHidden])
-        ].find((id) => !isSkipped(id))
-        if (planId) {
-          if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
-          updates.autoLinkDisabledAt = null
-          plannedWorkoutToUpdateId = planId
-        } else if (autoLinkDisabledAt) {
-          updates.plannedWorkoutId = null
-          updates.autoLinkDisabledAt = autoLinkDisabledAt
-        }
+      // completes its own, unless the athlete unlinked the activity.
+      const planId = [
+        ...plansOfVisible,
+        ...(autoLinkDisabledAt ? [] : [bestWorkout.plannedWorkoutId, ...plansOfHidden])
+      ].find((id) => !isSkipped(id))
+      if (planId) {
+        if (planId !== bestWorkout.plannedWorkoutId) updates.plannedWorkoutId = planId
+        updates.autoLinkDisabledAt = null
+        plannedWorkoutToUpdateId = planId
+      } else if (autoLinkDisabledAt || isSkipped(bestWorkout.plannedWorkoutId)) {
+        updates.plannedWorkoutId = null
+        updates.autoLinkDisabledAt = autoLinkDisabledAt
+        Object.assign(
+          updates,
+          transferredPlanEdits(
+            updates.manuallyEditedFields ?? bestWorkout.manuallyEditedFields,
+            false
+          )
+        )
       }
     }
     if (
@@ -2371,6 +2433,7 @@ export const deduplicationService = {
               ...updates,
               ...mergeRecord(withRecord(bestWorkout), updates, {
                 load: transferred.load && withRecord(transferred.load),
+                measuredLoad: copiedBothLoads ? withRecord(calculatedDonor) : undefined,
                 plan: transferred.plan && withRecord(transferred.plan),
                 entries: Object.fromEntries(
                   Object.entries(ownEntries.donors).map(([field, w]) => [field, withRecord(w)])
@@ -2631,7 +2694,7 @@ export const deduplicationService = {
     await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 
     const loads = { ...bestWorkout, ...updates }
-    if (cutShortIds.size > 0 && !loads.tss && !loads.trainingLoad) {
+    if (duplicatesList.some(hasOtherTotals) && !loads.tss && !loads.trainingLoad) {
       // Without the load of the copy the day would count as a rest day
       try {
         await normalizeTSS(bestWorkout.id, bestWorkout.userId)

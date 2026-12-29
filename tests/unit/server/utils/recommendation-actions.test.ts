@@ -50,12 +50,21 @@ vi.mock('../../../../server/utils/intervals-sync', () => ({
   syncPlannedWorkoutToIntervals: vi.fn()
 }))
 
+const run = vi.hoisted(() => ({ isObsolete: false }))
+vi.mock('../../../../server/utils/recommendation-inputs', async (original) => ({
+  ...(await original<object>()),
+  isTodaysAdviceObsolete: async () => run.isObsolete
+}))
+
 const DAY = new Date('2026-03-12T00:00:00Z')
 const UPDATED_AT = new Date('2026-03-12T06:00:00.000Z')
 const planned = {
   id: 'planned-1',
   title: 'Intervals',
   type: 'Run',
+  durationSec: 3600,
+  tss: 60,
+  description: '5 x 4 min hard',
   completed: false,
   completionStatus: 'PENDING',
   completedWorkouts: [],
@@ -227,6 +236,57 @@ describe('acceptActivityRecommendation duration and load (CW-1327)', () => {
   })
 })
 
+describe('acceptActivityRecommendation with partial changes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(1 as any)
+  })
+  const changes = (suggested_modifications: object) => ({
+    analysisJson: {
+      guardrails: {
+        targetPlannedWorkout: { id: 'planned-1', updatedAt: UPDATED_AT.toISOString() }
+      },
+      suggested_modifications
+    }
+  })
+
+  it.each([
+    {},
+    { action: 'none', description: '', zone_adjustments: ' ' },
+    { new_duration_min: 60 }
+  ])('refuses %j, which changes nothing', async (modifications) => {
+    stubRecommendation('Run', { recommendation: 'proceed', ...changes(modifications) })
+    const result = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
+  it('keeps the steps and the text when only the title changes', async () => {
+    const data = await accept('Run', changes({ new_title: 'Track day' }))
+    expect(data.title).toBe('Track day')
+    expect(data.description).toBeUndefined()
+    expect(data).not.toHaveProperty('structuredWorkout')
+    expect(prisma.workoutStructureGenerationRun.updateMany).not.toHaveBeenCalled()
+    expect(enqueuePlannedWorkoutStructureGeneration).not.toHaveBeenCalled()
+  })
+
+  it('keeps the text of a shorter session, whose steps are made again', async () => {
+    const data = await accept('Run', changes({ new_duration_min: 30 }))
+    expect(data).toMatchObject({ durationSec: 1800, structuredWorkout: Prisma.JsonNull })
+    expect(data.description).toBeUndefined()
+    expect(enqueuePlannedWorkoutStructureGeneration).toHaveBeenCalledOnce()
+  })
+
+  it('adds other zones to the text', async () => {
+    const data = await accept('Run', changes({ zone_adjustments: 'Stay in Z2' }))
+    expect(data.description).toBe('5 x 4 min hard\n\nZone Adjustments: Stay in Z2')
+  })
+
+  it('does not keep the text of a run for a ride', async () => {
+    expect((await accept('Ride', changes({ new_type: 'Ride' }))).description).toBe('')
+  })
+})
+
 describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -262,6 +322,26 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
       expect(prisma.activityRecommendation.updateMany).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
     } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuses advice whose day has changed, and says what to do', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-12T10:00:00Z') })
+    run.isObsolete = true
+    try {
+      stubRecommendation('Run', { status: 'COMPLETED', user: { timezone: 'UTC' } })
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValueOnce({
+        id: 'rec-1'
+      } as any)
+      const result = await acceptActivityRecommendation('user-1', 'rec-1')
+      expect(result).toMatchObject({
+        code: 'conflict',
+        error: expect.stringContaining('Get new advice for today')
+      })
+      expect(prisma.activityRecommendation.updateMany).not.toHaveBeenCalled()
+    } finally {
+      run.isObsolete = false
       vi.useRealTimers()
     }
   })

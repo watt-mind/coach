@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
@@ -37,7 +37,8 @@ import {
 } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
 import { raceTypesOfGoal } from '../../../shared/race-types'
-import { describeGoalProgress } from '../goal-target'
+import { describeGoalProgress, describeGoalTarget } from '../goal-target'
+import { usesExactProviderLoads } from '../period-loads'
 import { loadGoalWeek } from '../goal-live-values'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
@@ -110,7 +111,8 @@ export async function buildAthleteContext(
         recoveryCapacityExplanation: true,
         nutritionComplianceExplanation: true,
         trainingConsistencyExplanation: true,
-        profileLastUpdated: true
+        profileLastUpdated: true,
+        dashboardSettings: true
       }
     }),
     prisma.goal.findMany({
@@ -345,7 +347,8 @@ export async function buildAthleteContext(
       includeZones: false, // Skip expensive zone calculation for chat context
       period: 'Last 14 Days',
       timezone: userProfile?.timezone || 'UTC',
-      adjustForTodayUncompletedPlannedTSS: true
+      adjustForTodayUncompletedPlannedTSS: true,
+      exactProviderLoads: usesExactProviderLoads(userProfile?.dashboardSettings)
     })
   ])
 
@@ -505,9 +508,10 @@ export async function buildAthleteContext(
       athleteContext += `\n### [${goal.priority}] ${goal.title} (${goal.type})\n`
       if (goal.description) athleteContext += `${goal.description}\n`
 
-      if (goal.metric && goal.targetValue) {
-        athleteContext += `- **Target**: ${goal.metric} = ${goal.targetValue}`
-        athleteContext += `${describeGoalProgress(goal, { ...userProfile, week: goalWeek })}\n`
+      // As the goals page reads it, also without a metric name
+      const target = describeGoalTarget(goal)
+      if (target) {
+        athleteContext += `- ${target}${describeGoalProgress(goal, { ...userProfile, week: goalWeek })}\n`
       }
 
       if (daysToTarget !== null) {
@@ -609,7 +613,7 @@ export async function buildAthleteContext(
       if (wellness.recoveryScore != null) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
       if (wellness.restingHr) metrics.push(`Resting HR: ${wellness.restingHr} bpm`)
-      const hours = toSleepHours(wellness.sleepHours, wellness.sleepSecs)
+      const hours = recordedSleepHours(wellness)
       if (hours != null) metrics.push(`Sleep: ${hours}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {

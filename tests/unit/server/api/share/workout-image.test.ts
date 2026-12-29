@@ -121,7 +121,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       expect.anything(),
       'Cache-Control',
-      'public, max-age=86400'
+      'public, max-age=3600'
     )
   })
   it('returns a png buffer and sets headers for workouts with gps data', async () => {
@@ -175,7 +175,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     })
     expect(attachStreamToWorkout).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'workout-1' }),
-      { series: ['latlng', 'heartrate'] }
+      { series: ['latlng', 'heartrate', 'time'] }
     )
     expect(buildWorkoutImageCacheKey).toHaveBeenCalled()
     expect(vi.mocked(imageGenerator.generateWorkoutImage).mock.calls[0]?.[0]).toMatchObject({
@@ -190,7 +190,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       { params: { token: 'share-123' } },
       'Cache-Control',
-      'public, max-age=86400'
+      'public, max-age=3600'
     )
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       { params: { token: 'share-123' } },
@@ -309,7 +309,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     it.each([
       [60_000, 'public, max-age=57'],
       [2_999, 'no-store'],
-      [2 * 86_400_000, 'public, max-age=86400']
+      [2 * 86_400_000, 'public, max-age=3600']
     ])('a link valid for %i ms more gets %s', async (validForMs, header) => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-03-07T00:00:00Z'))

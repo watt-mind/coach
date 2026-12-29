@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
   const requestedAt = new Date().toISOString()
 
-  const { blockId, weekId, instructions, anchorWorkoutIds, preview } = await readBody(event)
+  const { blockId, weekId, instructions, anchorWorkoutIds, preview } = (await readBody(event)) ?? {}
 
   if (!blockId || !weekId) {
     throw createError({ statusCode: 400, message: 'Block ID and Week ID are required' })

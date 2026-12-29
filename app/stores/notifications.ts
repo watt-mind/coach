@@ -20,6 +20,7 @@ export const useNotificationStore = defineStore('notifications', () => {
   const error = ref<string | null>(null)
 
   const markingAll = ref(false)
+  const optimisticReads = new Set<UserNotification>()
   const toast = useToast()
   const { t } = useAppTranslate('dashboard')
 
@@ -49,6 +50,12 @@ export const useNotificationStore = defineStore('notifications', () => {
         query: { page: nextPage, limit }
       })
       if (version !== request) return
+      const lastPage = Math.max(1, Math.ceil(data.total / limit))
+      if (nextPage > lastPage) {
+        await fetchNotifications(lastPage, limit)
+        return
+      }
+      optimisticReads.clear()
       notifications.value = data.notifications
       total.value = data.total
       unreadCount.value = data.unreadCount
@@ -96,6 +103,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     const interrupted = loading.value && wasUnread
     if (n && wasUnread) {
       invalidate()
+      optimisticReads.add(n)
       n.read = true
       unreadCount.value = Math.max(0, unreadCount.value - 1)
     }
@@ -107,11 +115,12 @@ export const useNotificationStore = defineStore('notifications', () => {
         timeout: 60_000,
         body: { id }
       })
+      if (n) optimisticReads.delete(n)
     } catch {
       reportReadFailure()
-      // Roll back the optimistic update since the server never persisted it.
-      if (n && wasUnread && version === request) {
-        n.read = false
+      if (n && wasUnread && optimisticReads.delete(n)) {
+        const row = notifications.value.find((item) => item.id === id)
+        if (row) row.read = false
         unreadCount.value++
       }
     } finally {
@@ -131,6 +140,7 @@ export const useNotificationStore = defineStore('notifications', () => {
         timeout: 60_000,
         body: { all: true }
       })
+      optimisticReads.clear()
       if (version !== request) return
       notifications.value.forEach((n) => (n.read = true))
       unreadCount.value = 0
@@ -143,16 +153,17 @@ export const useNotificationStore = defineStore('notifications', () => {
   }
 
   const addNotification = (notification: UserNotification) => {
-    if (loading.value) void fetchNotifications(page.value, currentLimit)
-    else invalidate()
     const existingIndex = notifications.value.findIndex((item) => item.id === notification.id)
 
     // A new one moves every later page along, and only the server knows whether an answer
     // already counted it
-    if (page.value > 1) {
-      void fetchNotifications(page.value, currentLimit)
+    if (page.value > 1 || loaded.page > 1) {
+      void reload()
       return existingIndex === -1
     }
+
+    if (loading.value) void reload()
+    else invalidate()
 
     if (existingIndex !== -1) {
       notifications.value[existingIndex] = {

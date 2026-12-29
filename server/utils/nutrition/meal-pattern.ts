@@ -82,14 +82,17 @@ export function pickUnstatedMealTime(params: {
   mealPattern: unknown
   dateStr: string
   timezone: string
+  /** The time of a slot the athlete named themselves. */
+  slotTime?: string | null
+  now?: Date
 }) {
-  const scheduled = pickMealScheduledTime(params.mealType, params.mealPattern)
-  const now = new Date()
+  const scheduled = params.slotTime || pickMealScheduledTime(params.mealType, params.mealPattern)
+  const now = params.now ?? new Date()
   if (formatUserDate(now, params.timezone) !== params.dateStr) return scheduled
 
   const localTime = formatUserDate(now, params.timezone, 'HH:mm')
   const distance = Math.abs(minutesOfDay(localTime) - minutesOfDay(scheduled))
-  return params.mealType === 'snacks' || distance <= EATEN_NOW_WINDOW_MINUTES
+  return (params.mealType === 'snacks' && !params.slotTime) || distance <= EATEN_NOW_WINDOW_MINUTES
     ? localTime
     : scheduled
 }

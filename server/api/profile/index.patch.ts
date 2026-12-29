@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
@@ -73,6 +74,14 @@ export default defineEventHandler(async (event) => {
 
   const data = result.data
   const userId = user.id
+
+  // Forms send every field, so only a change counts. Who sees their data, the athlete decides.
+  if (
+    (data.visibility !== undefined && data.visibility !== user.visibility) ||
+    (data.teamVisibility !== undefined && data.teamVisibility !== user.teamVisibility)
+  ) {
+    rejectWhileActingAsAthlete(event.context?.session)
+  }
 
   // Checked before anything is saved: a profile that was deleted can't be created again from an edit.
   const editedIds = (data.sportSettings ?? []).flatMap(({ id }) => id ?? [])

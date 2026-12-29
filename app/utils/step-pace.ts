@@ -1,4 +1,4 @@
-import { normalizeWorkoutSport } from '#shared/workout-support-matrix'
+import { splitPaceMeters } from '#shared/swim-pace'
 import { paceToMps } from '#shared/pace-units'
 import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
 import { usesImperialDistance } from '~/utils/metrics'
@@ -10,9 +10,10 @@ export type StepPaceContext = {
   distanceUnits?: string | null
 }
 
-/** What a pace is given for: 100 m in the water, else a kilometer or a mile. */
+/** What a pace is given for: 100 m swimming, 500 m rowing, otherwise a kilometer or a mile. */
 export function stepPaceUnit({ workoutType, distanceUnits }: StepPaceContext) {
-  if (normalizeWorkoutSport(workoutType) === 'swim') return { meters: 100, label: '/100 m' }
+  const meters = splitPaceMeters(workoutType)
+  if (meters) return { meters, label: `/${meters} m` }
   return usesImperialDistance(distanceUnits)
     ? { meters: 1609.344, label: '/mi' }
     : { meters: 1000, label: '/km' }

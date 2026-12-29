@@ -582,7 +582,9 @@
   const isConnectModalOpen = ref(false)
   const connectCode = ref('')
   const inviteEmail = ref('')
-  const pendingInvites = ref<any[]>([])
+  const isActiveInvite = useInviteExpiry()
+  const loadedInvites = ref<any[]>([])
+  const pendingInvites = computed(() => loadedInvites.value.filter(isActiveInvite))
   const pendingRequests = ref<any[]>([])
   const listError = ref(false)
   const invitesError = ref(false)
@@ -624,11 +626,11 @@
   async function loadPendingInvites() {
     try {
       const data = await $fetch<any, string & {}>('/api/coaching/athletes/invites')
-      pendingInvites.value = (data as any[]) || []
+      loadedInvites.value = (data as any[]) || []
       invitesError.value = false
       return true
     } catch (e: any) {
-      pendingInvites.value = []
+      loadedInvites.value = []
       // Invite codes are withheld while acting as an athlete, so there is nothing to retry.
       if (e?.statusCode === 403) {
         invitesError.value = false
@@ -802,7 +804,7 @@
         method: 'DELETE'
       })
       toast.add({ title: t.value('team_detail_toast_invite_revoked'), color: 'success' })
-      pendingInvites.value = pendingInvites.value.filter((invite) => invite.id !== inviteId)
+      loadedInvites.value = pendingInvites.value.filter((invite) => invite.id !== inviteId)
     } catch (err: any) {
       toast.add({
         title: serverError(err) || t.value('team_detail_toast_invite_revoke_failed'),

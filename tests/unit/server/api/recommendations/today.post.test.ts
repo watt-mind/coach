@@ -1,14 +1,15 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { checkQuota } from '../../../../../server/utils/quotas/engine'
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
-  fail: vi.fn(),
+  fail: vi.fn().mockResolvedValue({ count: 0 }),
   dispatch: vi.fn(),
-  keys: new Set<string>(),
+  keys: new Map<string, string>(),
   redisDown: false,
-  body: { userFeedback: 'Tired legs' } as Record<string, string>
+  body: { userFeedback: 'Tired legs' } as Record<string, string>,
+  rows: [] as { id: string; date: Date; createdAt: Date; status: string }[]
 }))
 const step =
   (name: string, result?: unknown) =>
@@ -21,8 +22,24 @@ vi.mock('../../../../../server/utils/shared-lock', () => ({
   getFailFastRedis: async () => {
     if (h.redisDown) throw new Error('Connection is closed.')
     return {
-      set: async (key: string) => (h.keys.has(key) ? null : (h.keys.add(key), 'OK')),
+      set: async (key: string, value: string, _ex: string, _sec: number, nx?: string) =>
+        nx && h.keys.has(key) ? null : (h.keys.set(key, value), 'OK'),
+      get: async (key: string) => h.keys.get(key) ?? null,
       del: async (key: string) => h.keys.delete(key)
+    }
+  }
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    activityRecommendation: {
+      findFirst: async ({ where }: any) =>
+        h.rows
+          .filter((row) =>
+            where.id
+              ? row.id === where.id
+              : +row.date === +where.date && where.status.in.includes(row.status)
+          )
+          .sort((a, b) => +b.createdAt - +a.createdAt)[0] ?? null
     }
   }
 }))
@@ -38,6 +55,7 @@ vi.mock('../../../../../server/utils/task-run-events', () => ({
   publishTaskRunStartedEvent: vi.fn()
 }))
 vi.mock('../../../../../server/utils/recommendation-inputs', () => ({
+  FINISHED_STATUSES: ['COMPLETED', 'DISMISSED'],
   logManualRecommendation: step('log')
 }))
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
@@ -53,6 +71,8 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', async () => h.body)
+
+beforeEach(() => h.keys.clear())
 
 it('logs the data of a manual request before its advice is stored (CW-1349)', async () => {
   const { default: handler } = await import('../../../../../server/api/recommendations/today.post')
@@ -102,4 +122,56 @@ it('starts a follow-up, and reports its failure, while Redis is away', async () 
   } finally {
     h.redisDown = false
   }
+})
+
+describe('feedback on advice', () => {
+  const row = (id: string, day: string, status = 'COMPLETED') => ({
+    id,
+    date: new Date(day),
+    createdAt: new Date(`${day}T0${h.rows.length + 1}:00:00Z`),
+    status
+  })
+  const send = async (body: Record<string, string>) => {
+    const { default: handler } =
+      await import('../../../../../server/api/recommendations/today.post')
+    h.body = body
+    return (handler as any)({})
+  }
+
+  it.each([
+    ['a day that is over', 'yesterday', 'a day that is over'],
+    ['advice that was replaced', 'first', 'newer advice']
+  ])('is refused for %s', async (_name, recommendationId, reason) => {
+    h.rows = []
+    h.rows.push(row('yesterday', '2026-03-09'))
+    h.rows.push(row('first', '2026-03-10'))
+    h.rows.push(row('second', '2026-03-10', 'DISMISSED'))
+    h.dispatch.mockClear()
+    await expect(send({ userFeedback: 'Harder', recommendationId })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining(reason)
+    })
+    expect(h.dispatch).not.toHaveBeenCalled()
+    await expect(
+      send({ userFeedback: 'Harder', recommendationId: 'second' })
+    ).resolves.toMatchObject({ recommendationId: 'rec-1' })
+  })
+
+  it('starts one job for the same words, also from an app that does not name the advice', async () => {
+    h.rows = []
+    h.rows.push(row('advice', '2026-03-10'))
+    h.dispatch.mockClear()
+    await send({ userFeedback: 'Easier' })
+    expect(await send({ userFeedback: 'Easier', recommendationId: 'advice' })).toEqual({
+      success: true,
+      duplicate: true
+    })
+    await send({ userFeedback: 'Only 30 minutes' })
+    expect(h.dispatch).toHaveBeenCalledTimes(2)
+
+    // The first one failed, so the athlete tries again.
+    const [key] = [...h.keys.keys()]
+    h.rows.push(row(h.keys.get(key!)!, '2026-03-10', 'FAILED'))
+    expect(await send({ userFeedback: 'Easier' })).toMatchObject({ recommendationId: 'rec-1' })
+  })
 })

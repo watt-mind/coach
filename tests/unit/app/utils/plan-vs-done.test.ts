@@ -68,3 +68,13 @@ it('compares a zero load with the plan but makes no claim for missing load', () 
   expect(planResult(target, athleteWeek.ride)).toBe('easier')
   expect(planResult(target, { durationSec: target.durationSec })).toBe('as_planned')
 })
+
+it.each([
+  ['WheelchairPushRun', 'Run', 'other_sport'],
+  ['Handcycle', 'Ride', 'other_sport'],
+  ['Wheelchair', 'Handcycle', 'other_sport'],
+  ['WheelchairPushWalk', 'Wheelchair', 'as_planned'],
+  ['Handcycle', 'Hand Cycling', 'as_planned']
+])('compares a planned %s with a recorded %s', (type, recorded, verdict) => {
+  expect(planResult({ ...plan, type }, { ...plan, type: recorded })).toBe(verdict)
+})

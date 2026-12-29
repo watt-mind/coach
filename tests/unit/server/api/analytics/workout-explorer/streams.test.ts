@@ -233,6 +233,17 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(ys(result.datasets[1])).toEqual([120, 125, 130, 135, 140])
   })
 
+  it('keeps the rest of the heart rate overlay when power ends halfway', async () => {
+    const result = await chartOf(
+      { time: [0, 5, 10, 15, 20], watts: [200, 190, 185], heartrate: [130, 135, 140, 145, 150] },
+      { fields: ['watts', 'heartrate'], alignment: 'percent_complete' },
+      'Ride'
+    )
+
+    expect(ys(result.datasets[0])).toEqual([200, 190, 185, null, null])
+    expect(result.datasets[1].data.at(-1)).toEqual({ x: 100, y: 150 })
+  })
+
   it('leaves heart rate dropouts out of the line and its average', async () => {
     const result = await chartOf(
       { time: [0, 1, 2, 3], heartrate: [120, 0, null, 140] },
@@ -346,6 +357,14 @@ describe('POST /api/analytics/workout-explorer/streams gaps', () => {
       body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', ...analysis } }
     })
   }
+
+  it('breaks the raw and smoothed lines when recording was paused', async () => {
+    const time = [0, 1, 2, 122, 123, 124]
+    const heartrate = [122, 125, 125, 95, 98, 100]
+    const { datasets } = await chart({ time, heartrate }, { field: 'heartrate' })
+
+    expect(datasets.map((set: any) => set.outages)).toEqual([[[2, 3]], [[2, 3]]])
+  })
 
   it('keeps a short outage in a reduced series', async () => {
     const time = Array.from({ length: 1000 }, (_, i) => i)

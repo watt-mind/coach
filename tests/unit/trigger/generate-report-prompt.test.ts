@@ -6,6 +6,15 @@ import { generateStructuredAnalysis } from '../../../server/utils/gemini'
 import { releaseReportUsage } from '../../../server/utils/quotas/run-usage'
 
 const linkDays = vi.hoisted(() => vi.fn())
+const linkWorkouts = vi.hoisted(() => vi.fn())
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    getForUser: async () => [{ id: 'ride', type: 'Ride', date: new Date('2026-05-08'), tss: 50 }]
+  }
+}))
+vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
+  attachStreamsToWorkouts: async (workouts: unknown[]) => workouts
+}))
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: {
     getForUser: vi.fn(async () => [{ id: 'n1', date: new Date(), calories: 2000 }])
@@ -50,7 +59,11 @@ vi.mock('../../../server/utils/db', () => {
       bodyMeasurementEntry: { findFirst: vi.fn(async () => null) },
       goal: { findMany: vi.fn(async () => []) },
       $transaction: (run: (client: unknown) => unknown) =>
-        run({ report, reportNutrition: { createMany: linkDays } })
+        run({
+          report,
+          reportNutrition: { createMany: linkDays },
+          reportWorkout: { createMany: linkWorkouts }
+        })
     }
   }
 })
@@ -123,6 +136,29 @@ it('rejects templates owned by another user in the background job', async () => 
       id: 'private-template',
       OR: [{ isSystem: true }, { userId: 'user-1' }]
     }
+  })
+})
+
+it('links and tracks workouts read through the default template key', async () => {
+  vi.mocked(prisma.report.findUnique).mockResolvedValue({
+    id: 'rides',
+    dateRangeEnd: new Date('2026-05-10'),
+    template: {
+      id: 't',
+      isSystem: false,
+      userId: 'user-1',
+      name: 'Rides',
+      inputConfig: { sources: [{ entity: 'workout', limit: 3 }] },
+      outputConfig: { promptTemplate: '{{data_summary}}', schema: {} }
+    }
+  } as any)
+  await runGenerateReport({ userId: 'user-1', reportId: 'rides' })
+  expect(linkWorkouts).toHaveBeenCalledWith({
+    data: [{ reportId: 'rides', workoutId: 'ride' }],
+    skipDuplicates: true
+  })
+  expect(vi.mocked(prisma.report.update).mock.calls.at(-1)![0].data.analysisJson).toMatchObject({
+    record_figures: { ride: ['Ride', null, null, null, 50, null, null, null, null] }
   })
 })
 

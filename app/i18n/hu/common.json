@@ -250,6 +250,8 @@
   "navigation_settings_title": "Beállítások",
   "navigation_tab_coach": "Edző",
   "navigation_tab_activities": "Edzések",
+  "timezone_set_title": "Időzóna beállítva",
+  "timezone_set_desc": "A böngésződből ezt vettük át: {timezone}. A profilbeállításokban módosíthatod.",
   "navigation_todays_wellness": "Mai közérzet",
   "navigation_training_plan": "Edzésterv",
   "navigation_workouts": "Edzések",

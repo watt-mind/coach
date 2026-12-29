@@ -107,7 +107,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { workoutIds, points, keys } = body
 
   if (!workoutIds || !Array.isArray(workoutIds) || workoutIds.length === 0) {

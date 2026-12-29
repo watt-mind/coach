@@ -31,6 +31,21 @@ import { measuredPower } from '../../shared/power-gaps'
 
 type Thresholds = { ftp?: number | null; lthr?: number | null; maxHr?: number | null }
 
+/** The stored aerobic decoupling in percent, or else the one of the recording. */
+export function resolveDecoupling(
+  stored: number | null | undefined,
+  streams: { time?: number[] | null; watts?: number[] | null; heartrate?: number[] | null },
+  sportSettings: { warmupTime?: number | null } | null | undefined
+): number | null {
+  if (stored != null) return stored
+  const { time, watts, heartrate } = streams
+  if (!time?.length || !hasReadings(watts) || !heartrate?.length) return null
+  const drift = calculateAerobicDecoupling(time, watts!, heartrate, {
+    skipSeconds: decouplingWarmupMinutes(sportSettings) * 60
+  })
+  return drift === null ? null : drift * 100
+}
+
 /**
  * The intervals of a workout with everything the page draws from them. The athlete's own page and
  * the shared one both use it, so that a link shows the same intervals as its owner sees.
@@ -116,13 +131,11 @@ export function analyzeWorkoutIntervals(
   const hrRecovery = hasHr ? calculateHeartRateRecovery(time, hrStream!) : null
 
   // 3. ADVANCED METRICS
-  const drift =
-    workout.decoupling == null && hasWatts && hasHr
-      ? calculateAerobicDecoupling(time, wattsStream!, hrStream!, {
-          skipSeconds: decouplingWarmupMinutes(sportSettings) * 60
-        })
-      : null
-  const decoupling = workout.decoupling ?? (drift === null ? null : drift * 100)
+  const decoupling = resolveDecoupling(
+    workout.decoupling,
+    { time, watts: wattsStream, heartrate: hrStream },
+    sportSettings
+  )
   const coasting = hasWatts
     ? calculateCoastingStats(time, measuredWatts, cadenceStream || [], velocityStream || [])
     : null

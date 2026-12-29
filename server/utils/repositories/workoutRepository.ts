@@ -10,10 +10,14 @@ import {
   resetPlanWithoutActivities,
   unlinkMovedWorkout
 } from '../planned-workout-linking'
-import { recalculateStressAfterMove } from '../calculate-workout-stress'
+import {
+  recalculateStressAfterMove,
+  scheduleStressRecalculation
+} from '../calculate-workout-stress'
+import { refreshCopiedLoad } from '../merge-record'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
-import { keepManualEdits } from '../workout-edits'
+import { hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { assertSessionAction } from '../planned-session-action'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { lockImportedWorkout } from '../lock-imported-workout'
@@ -340,6 +344,7 @@ export const workoutRepository = {
     build: (stored: Workout) => Prisma.WorkoutUpdateInput
   ): Promise<Workout> {
     let releasedPlanId: string | null = null
+    let changedLoadDate: Date | undefined
     const updated = await prisma.$transaction(async (tx) => {
       const owner = await tx.workout.findUniqueOrThrow({ where: { id }, select: { userId: true } })
       await lockUser(tx, owner.userId)
@@ -350,8 +355,10 @@ export const workoutRepository = {
       await discardAdherenceIfRemeasured(stored, updated, tx)
       await this.markAnalysisOutdatedIfRemeasured(stored, updated, tx)
       releasedPlanId = await this.releasePlanOfMovedImport(stored, updated, tx)
+      changedLoadDate = await refreshCopiedLoad(tx, stored, updated)
       return updated
     }, USER_LOCK_TRANSACTION)
+    if (changedLoadDate) await scheduleStressRecalculation(updated.userId, changedLoadDate)
     if (releasedPlanId) await this.announceReleasedPlan(updated, releasedPlanId)
 
     await publishActivityEvent(updated.userId, {
@@ -523,6 +530,7 @@ export const workoutRepository = {
     updateData:
       Prisma.WorkoutUncheckedUpdateInput | ((stored: Workout) => Prisma.WorkoutUncheckedUpdateInput)
   ) {
+    let changedLoadDate: Date | undefined
     const { existing, record, releasedPlanId } = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       // Read under the locks: a correction can have been saved since the import started
@@ -533,6 +541,16 @@ export const workoutRepository = {
           : existing
             ? updateData(existing)
             : (createData as Prisma.WorkoutUncheckedUpdateInput)
+      const changes = keepManualEdits(update, existing)
+      // Normalization keeps an old estimate across profile changes. A corrected recording needs a new
+      // one. A provider without a heart rate leaves the one that a merge copied here out of account.
+      const resetEstimate =
+        existing &&
+        changes.tss === undefined &&
+        isEstimatedTSS(existing) &&
+        !hasEditedTss(existing) &&
+        ((changes.durationSec !== undefined && changes.durationSec !== existing.durationSec) ||
+          (changes.averageHr != null && changes.averageHr !== existing.averageHr))
       const record = await tx.workout.upsert({
         where: {
           userId_source_externalId: {
@@ -542,13 +560,15 @@ export const workoutRepository = {
           }
         },
         create: createData,
-        update: keepManualEdits(update, existing)
+        update: resetEstimate ? { ...changes, tss: null, tssEstimate: null } : changes
       })
       await discardAdherenceIfRemeasured(existing, record, tx)
       await this.markAnalysisOutdatedIfRemeasured(existing, record, tx)
       const releasedPlanId = await this.releasePlanOfMovedImport(existing, record, tx)
+      changedLoadDate = await refreshCopiedLoad(tx, existing, record)
       return { existing, record, releasedPlanId }
     }, USER_LOCK_TRANSACTION)
+    if (changedLoadDate) await scheduleStressRecalculation(userId, changedLoadDate)
     if (releasedPlanId) await this.announceReleasedPlan(record, releasedPlanId)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {

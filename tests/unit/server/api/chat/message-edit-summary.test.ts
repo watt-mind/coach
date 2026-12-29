@@ -40,6 +40,9 @@ const { db, tx, checkQuota } = vi.hoisted(() => {
   return { db, tx, checkQuota: vi.fn() }
 })
 const dispatchTask = vi.hoisted(() => vi.fn(async () => ({ id: 'run-1' })))
+vi.mock('../../../../../server/utils/chat/open-turns', () => ({
+  countOpenChatTurns: async () => 0
+}))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
 const deletePrivateAsset = vi.hoisted(() => vi.fn())
 
@@ -152,7 +155,7 @@ describe('PATCH /api/chat/messages/:id history summary', () => {
       })
     ).rejects.toMatchObject({ statusCode: 429, message: 'Quota exceeded for chat.' })
 
-    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat')
+    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat', { reserved: 0 })
     expect(db.$transaction).not.toHaveBeenCalled()
     expect(db.chatMessage.update).not.toHaveBeenCalled()
   })

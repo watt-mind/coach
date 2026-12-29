@@ -1,5 +1,6 @@
 import './init'
 import { isDeepStrictEqual } from 'node:util'
+import type { Nutrition } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
@@ -10,6 +11,8 @@ import {
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
+import { isSameDayIntake } from '../server/utils/nutrition/same-intake'
+import { metabolicService } from '../server/utils/services/metabolicService'
 import { nutritionPlanService } from '../server/utils/services/nutritionPlanService'
 import { formatDateUTC, getStartOfDayUTC, getUserTimezone, toStoredDay } from '../server/utils/date'
 import {
@@ -150,6 +153,7 @@ export const ingestYazioTask = task({
       let cachedCount = 0
       let dbCacheHits = 0
       let apiFetches = 0
+      const changedDays: Date[] = []
 
       logger.log('')
 
@@ -333,9 +337,12 @@ export const ingestYazioTask = task({
           // Log what we're about to save
           logger.log(`[${date}] 💾 Saving to database...`)
 
-          const saved = await saveImportedNutritionDay(userId, nutrition.date, (existing) =>
-            mergeYazioNutritionWithExisting(nutrition, existing)
-          )
+          let before = null as Nutrition | null
+          const saved = await saveImportedNutritionDay(userId, nutrition.date, (existing) => {
+            before = existing
+            return mergeYazioNutritionWithExisting(nutrition, existing)
+          })
+          if (!before || !isSameDayIntake(saved, before)) changedDays.push(nutrition.date)
 
           await nutritionPlanService.reconcileAfterChange(userId, nutrition.date, timezone)
           upsertedCount++
@@ -350,6 +357,9 @@ export const ingestYazioTask = task({
           // Continue with other dates
         }
       }
+
+      // Once for all of them: each ended day starts from the one before
+      if (changedDays.length > 0) await metabolicService.recloseDays(userId, changedDays)
 
       logger.log('='.repeat(60))
       logger.log('📊 SYNC SUMMARY')

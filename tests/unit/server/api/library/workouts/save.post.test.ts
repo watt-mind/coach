@@ -57,6 +57,16 @@ describe('saving a completed workout to the library', () => {
     })
   })
 
+  it.each([
+    [65, true],
+    [0, true],
+    [null, undefined]
+  ])('keeps a chosen load of %s marked (CW-1618)', async (tss, mark) => {
+    const structuredWorkout = { steps, isLoadHandSet: true }
+    const data = await save({ type: 'Ride', durationSec: 3600, tss, structuredWorkout })
+    expect(data.structuredWorkout.isLoadHandSet).toBe(mark)
+  })
+
   it.each([null, { type: 'Ride', durationSec: 3600, tss: 64, structuredWorkout: null }])(
     'takes the numbers of the activity when there are no planned steps (%j)',
     async (planned) => {

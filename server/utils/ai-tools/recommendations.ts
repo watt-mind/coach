@@ -5,6 +5,7 @@ import { z } from 'zod/v3'
 import { recommendationRepository } from '../repositories/recommendationRepository'
 import { activityRecommendationRepository } from '../repositories/activityRecommendationRepository'
 import { formatDateUTC, getUserLocalDate } from '../date'
+import { isOutdatedAdvice, OUTDATED_ADVICE_NOTE } from './outdated-advice'
 import {
   acceptActivityRecommendation,
   completeProfileRecommendation,
@@ -185,6 +186,17 @@ export const recommendationTools = (
 
       if (activityRec && activityRec.status === 'COMPLETED') {
         const recommendation = formatActivityRecommendation(activityRec)
+        if (await isOutdatedAdvice(userId, activityRec, timezone)) {
+          return {
+            date,
+            created: false,
+            synced: false,
+            note: OUTDATED_ADVICE_NOTE,
+            next_action:
+              'Say that the advice is out of date and do not offer to accept it. The user can get new advice on the Today page, or you can suggest a workout yourself and use create_planned_workout if the user wants it on the calendar.',
+            recommendation
+          }
+        }
         const hasModifications = !!(activityRec.analysisJson as any)?.suggested_modifications
         const mismatch = getMismatch(recommendation, args)
         if (mismatch) {
@@ -295,6 +307,9 @@ export const recommendationTools = (
       if (!activityRec) return { error: 'Recommendation not found' }
       return {
         ...formatActivityRecommendation(activityRec),
+        ...((await isOutdatedAdvice(userId, activityRec, timezone)) && {
+          note: OUTDATED_ADVICE_NOTE
+        }),
         date: formatDateUTC(activityRec.date),
         status: activityRec.status,
         accepted: activityRec.userAccepted ?? false

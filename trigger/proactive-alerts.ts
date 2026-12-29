@@ -62,6 +62,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
           hrvSdnn: true,
           sleepSecs: true,
           sleepHours: true,
+          history: true,
           tags: true,
           injury: true
         }

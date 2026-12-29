@@ -78,7 +78,7 @@ describe('a set written on one line', () => {
     const first = save('Swim', text)
     expect(first.metrics).toMatchObject({ durationSec: 960, distanceMeters: 732 })
     const written = editorText('Swim', first.structure)
-    expect(written).toBe('8x\n  - 100yd 1:38/100m Pace\n  - Rest 30s')
+    expect(written).toBe('8x\n  - 100yd 1:38/100m Pace on 2:00')
     const second = save('Swim', written, {}, first.structure)
     expect(second.metrics).toEqual(first.metrics)
     expect(editorText('Swim', second.structure)).toBe(written)
@@ -332,4 +332,12 @@ it('sends no power of cycling to a watch for a run', () => {
       workout: { type: 'Run', user: { ftp: 250 } }
     })
   ).not.toThrow()
+})
+
+it('keeps the pace and time of repeated pool lengths through a text edit', () => {
+  const first = save('Swim', '- 40x 25yd 1:30/100yd')
+  const written = editorText('Swim', first.structure)
+  const second = save('Swim', written, {}, first.structure)
+  expect(second.metrics).toEqual(first.metrics)
+  expect(written).toContain('25yd 1:30/100y Pace')
 })

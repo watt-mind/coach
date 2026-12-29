@@ -21,8 +21,9 @@ import {
   type Zone
 } from '../../shared/zone-times'
 import { prisma } from './db'
-import { formatUserDate, formatDateUTC } from './date'
-import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
+import { formatUserDate, formatDateUTC, getUserLocalDate } from './date'
+import { getCurrentFitnessSummary } from './training-stress'
+import { getPeriodOpeningLoads } from './period-loads'
 import { resolveDisplayZones } from './analytics/display-zones'
 import { formatPromptDistance } from './ai-prompt-format'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -587,6 +588,8 @@ export async function generateTrainingContext(
     period?: string
     timezone?: string
     adjustForTodayUncompletedPlannedTSS?: boolean
+    /** Fitness as Intervals.icu has it, for an athlete who saved that display mode. */
+    exactProviderLoads?: boolean
     prismaClient?: typeof prisma
   } = {}
 ): Promise<TrainingContext> {
@@ -595,6 +598,7 @@ export async function generateTrainingContext(
     period = 'Recent Period',
     timezone = 'UTC',
     adjustForTodayUncompletedPlannedTSS = false,
+    exactProviderLoads = false,
     prismaClient = prisma
   } = options
 
@@ -624,8 +628,10 @@ export async function generateTrainingContext(
       orderBy: { date: 'desc' }
     }),
     getCurrentFitnessSummary(userId, prismaClient, {
-      adjustForTodayUncompletedPlannedTSS,
-      timezone
+      adjustForTodayUncompletedPlannedTSS:
+        adjustForTodayUncompletedPlannedTSS && !exactProviderLoads,
+      timezone,
+      exactProviderLoads
     })
   ])
 
@@ -660,15 +666,19 @@ export async function generateTrainingContext(
 
   // Determine trend
   let trend: 'increasing' | 'stable' | 'decreasing' | 'unknown' = 'unknown'
-  if (workouts.length >= 2) {
-    const [oldest] = await correctWorkoutLoads(userId, workouts.slice(-1))
-    const oldCTL = oldest!.ctl
-    if (currentCTL !== null && oldCTL !== null) {
-      const diff = currentCTL - oldCTL
-      if (diff > 5) trend = 'increasing'
-      else if (diff < -5) trend = 'decreasing'
-      else trend = 'stable'
-    }
+  if (currentCTL !== null) {
+    // Over the whole period, rest before the first workout included
+    const opening = await getPeriodOpeningLoads(
+      userId,
+      getUserLocalDate(timezone, startDate),
+      getUserLocalDate(timezone),
+      { timezone, exactProviderLoads },
+      prismaClient
+    )
+    const diff = currentCTL - opening.ctl
+    if (diff > 5) trend = 'increasing'
+    else if (diff < -5) trend = 'decreasing'
+    else trend = 'stable'
   }
 
   // Compute activity breakdown and intensity distribution from the already-fetched workouts.

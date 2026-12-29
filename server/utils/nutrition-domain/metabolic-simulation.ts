@@ -1,4 +1,4 @@
-import { getStartOfLocalDateUTC } from '../../../shared/local-day'
+import { anchorToLocalDay, getStartOfLocalDateUTC } from '../../../shared/local-day'
 import { fromZonedTime, formatInTimeZone } from 'date-fns-tz'
 import {
   ABSORPTION_PROFILES,
@@ -22,11 +22,18 @@ import {
 } from '../nutrition/hydration'
 import { creditedWindowOfItem } from '../nutrition/logged-window'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
-import { assumedMealWater, getItemHydrationContributionMl } from '../nutrition/totals'
+import {
+  assumedMealWater,
+  getItemHydrationContributionMl,
+  holdsNutrients,
+  itemKcal,
+  isPlainWater,
+  normalizeFluidFields
+} from '../nutrition/totals'
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
 import { hasNoDuration } from '../planned-workout-kind'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
-import { calculateMacroTargetCalories } from './energy'
+import { calculateMacroTargetCalories, recordedWorkoutCalories } from './energy'
 
 /**
  * Retained at 1 so the drain has a single source of truth.
@@ -112,9 +119,9 @@ const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 /** A logged drink without carbohydrate says nothing about what was eaten. */
 const isHydrationEntry = (item: any) => item?.entryType === 'HYDRATION' && !(Number(item.carbs) > 0)
 
+/** Also one with its volume only in the quantity, as an upload sends it. */
 const isEmptyDrink = (item: any) =>
-  (item?.fluidMl || item?.water_ml || item?.waterMl) > 0 &&
-  !['carbs', 'calories', 'protein', 'fat'].some((field) => Number(item[field]) > 0)
+  !holdsNutrients(item) && (isPlainWater(item) || normalizeFluidFields(item).fluidMl > 0)
 
 /**
  * Whether a nutrition day record holds real logged intake: either itemized meals or stored
@@ -134,11 +141,6 @@ export function hasLoggedNutritionData(dayNutrition: any): boolean {
     (Number(dayNutrition.carbs) || 0) >= MIN_UNITEMIZED_CARBS_G
   )
 }
-
-/** The energy of a logged item, from its macros where it states none. */
-const itemKcal = (item: any) =>
-  Number(item?.calories) ||
-  (Number(item?.carbs) || 0) * 4 + (Number(item?.protein) || 0) * 4 + (Number(item?.fat) || 0) * 9
 
 /** What the stored day total of a nutrient holds beyond the logged items, e.g. after an upload. */
 function unitemizedAmount(nutritionRecord: any, field: 'calories' | 'carbs' | 'protein' | 'fat') {
@@ -437,6 +439,8 @@ export function toWorkoutEvents(workouts: any[], settings: any, timezone: string
     const start = new Date(getWorkoutDate(w, timezone))
     const durationMin = resolveWorkoutDurationMin(w)
     const intensity = resolveWorkoutIntensity(w)
+    // The same energy as in the fueling plan. The carbohydrate still follows from the intensity.
+    const recordedKcal = recordedWorkoutCalories({ ...w, durationHours: durationMin / 60 })
     const sweatRateLph =
       settings.sweatRate && settings.sweatRate > 0
         ? settings.sweatRate
@@ -451,7 +455,9 @@ export function toWorkoutEvents(workouts: any[], settings: any, timezone: string
       end: new Date(start.getTime() + durationMin * 60000),
       drainGramsPerInterval: getGramsPerMin(intensity, getSportFuelingClass(w.type)) * INTERVAL,
       drainKcalPerInterval:
-        ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
+        (recordedKcal > 0
+          ? recordedKcal / durationMin
+          : (getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
       drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
       title: w.title,
       intensity,
@@ -580,6 +586,7 @@ export function simulateEnergyDay(
         }
 
         if (mealTime && !isNaN(mealTime.getTime())) {
+          mealTime = anchorToLocalDay(mealTime, dateStr, timezone)
           actualMeals.push({
             isHydrationEntry: isHydrationEntry(item),
             isEmptyDrink: isEmptyDrink(item),
@@ -588,9 +595,7 @@ export function simulateEnergyDay(
             mealChosen: item.mealChosen,
             name: item.name || item.product_name,
             totalCarbs: item.carbs || 0,
-            totalKcal:
-              item.calories ||
-              (item.carbs || 0) * 4 + (item.protein || 0) * 4 + (item.fat || 0) * 9,
+            totalKcal: itemKcal(item),
             totalFluid:
               hasSetTotal && item.coveredByHydrationTotal
                 ? 0

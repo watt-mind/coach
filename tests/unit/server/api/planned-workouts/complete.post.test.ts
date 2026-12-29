@@ -97,6 +97,20 @@ describe('POST /api/planned-workouts/:id/complete', () => {
       }
     }
 
+    it('closes the ended days again after a past session was marked done', async () => {
+      const { isNutritionTrackingEnabled } =
+        await import('../../../../../server/utils/nutrition/feature')
+      const { metabolicService } =
+        await import('../../../../../server/utils/services/metabolicService')
+      const recloseDays = vi.fn()
+      Object.assign(metabolicService, { calculateFuelingPlanForDate: vi.fn(), recloseDays })
+      vi.mocked(isNutritionTrackingEnabled).mockResolvedValueOnce(true)
+
+      await markDone('2026-12-13T12:00:00Z')
+
+      expect(recloseDays).toHaveBeenCalledWith('user-1', [stored.date])
+    })
+
     it('refuses a day after today where the athlete is', async () => {
       await expect(markDone('2026-12-10T04:00:00Z')).rejects.toMatchObject({ statusCode: 400 })
     })

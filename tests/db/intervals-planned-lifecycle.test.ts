@@ -234,6 +234,57 @@ describe('a published edit', () => {
     expect(await plan()).toMatchObject({ ...conflict, structuredWorkout })
   })
 
+  it.each(imports)(
+    'keeps a ramp that the text of an earlier release left out (%s)',
+    async (_, run) => {
+      const imported = await plan()
+      const heartRate = { range: { start: 0.7, end: 0.9 }, units: 'LTHR', ramp: true }
+      const { structuredWorkout } = imported as any
+      structuredWorkout.steps[0] = { type: 'Active', durationSeconds: 1800, heartRate }
+      await save({ structuredWorkout })
+      await edit({ durationSec: 2400 })
+      const sent = calendar.get(EVENT_ID).description
+      expect(sent).toContain('ramp 70-90% LTHR')
+
+      const former = sent.replace('ramp ', '')
+      for (const isInterrupted of [false, true]) {
+        change(EVENT_ID, { description: former })
+        await save({
+          rawJson: isInterrupted ? (imported.rawJson as any) : calendar.get(EVENT_ID),
+          lastSyncedAt: new Date(),
+          ...(isInterrupted && {
+            modifiedLocally: true,
+            syncStatus: 'PENDING',
+            lastSyncedAt: null,
+            lastStructureEditSource: 'USER',
+            lastRemoteStructureSeenAt: imported.lastRemoteStructureSeenAt
+          })
+        })
+        vi.mocked(updateIntervalsPlannedWorkout).mockClear()
+        await run()
+        const kept = await plan()
+        expect(kept.syncConflict).toBe(false)
+        expect((kept.structuredWorkout as any).steps[0].heartRate).toMatchObject({ ramp: true })
+        expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+        expect(await queue()).toEqual([])
+      }
+
+      // Once the event was seen with the ramp, leaving it out is a change made there.
+      await edit({ durationSec: 1800 })
+      await run()
+      const { description } = calendar.get(EVENT_ID)
+      expect(description).toContain('ramp ')
+      change(EVENT_ID, {
+        description: description.replace('ramp ', ''),
+        moving_time: 1800
+      })
+      calendar.get(EVENT_ID).updated = new Date(Date.now() + 120_000).toISOString()
+      await run()
+      const [step] = ((await plan()).structuredWorkout as any).steps
+      expect(step.heartRate.ramp).not.toBe(true)
+    }
+  )
+
   it('takes a change of the event that did not move its time of change', async () => {
     await edit({ durationSec: 2400 })
     calendar.get(EVENT_ID).name = 'Renamed'

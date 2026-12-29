@@ -78,6 +78,13 @@ describe('races in AI contexts', () => {
     )
   })
 
+  it('rounds an expected time that is kept to the second', () => {
+    const race = { title: 'Fondo', date: '2026-05-01T00:00:00Z', priority: 'A' }
+    expect(describeRace({ ...race, expectedDuration: 12000 / 3600 })).toContain(
+      'expected time 3.33 h'
+    )
+  })
+
   it('leaves copied race facts out of the context of a goal with races', () => {
     const aiContext =
       'Type: EVENT. Goal: Race. Phase Preference: BUILD. Race Type: Gravel. Distance: 42.2km. Terrain: Rolling. Why not.'
@@ -122,6 +129,22 @@ describe('events of more than three weeks', () => {
     expect((await load(event)).size).toBe(days)
     expect(multiDayEventGuidance([event]) === '').toBe(days === 0)
   })
+})
+
+it('keeps training during an event of the type Other, unless it has a priority', async () => {
+  const date = new Date('2026-05-04')
+  const camp = { date, endDate: new Date('2026-05-08'), type: 'Other', subType: 'Other' }
+  const daysOf = async (event: object) => {
+    const findMany = vi.fn().mockResolvedValue([event])
+    const days = await loadEventDays({ event: { findMany } } as any, 'user', date, date)
+    expect(findMany.mock.calls[0]![0].select.subType).toBe(true)
+    return days.size
+  }
+  await expect(daysOf({ ...camp, priority: null })).resolves.toBe(0)
+  await expect(daysOf({ ...camp, priority: 'B' })).resolves.toBe(5)
+  await expect(daysOf({ ...camp, priority: null, subType: 'Road Race' })).resolves.toBe(5)
+  // An imported race without a sport
+  await expect(daysOf({ ...camp, priority: null, subType: null })).resolves.toBe(5)
 })
 
 describe('calendar days between', () => {

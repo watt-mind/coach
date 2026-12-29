@@ -1,4 +1,4 @@
-import { toSleepHours } from '../shared/sleep-quality'
+import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { readCurrentPlan } from '../server/utils/plans/live-week'
 import { describePlanOfDay } from '../server/utils/plans/plan-of-day'
 import {
@@ -20,10 +20,8 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
-import {
-  activityRecommendationRepository,
-  RECOMMENDATION_FAILED_REASONING
-} from '../server/utils/repositories/activityRecommendationRepository'
+import { activityRecommendationRepository } from '../server/utils/repositories/activityRecommendationRepository'
+import { failRecommendation } from '../server/utils/recommendation-failure'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { availabilityRepository } from '../server/utils/repositories/availabilityRepository'
@@ -104,6 +102,9 @@ import {
   withoutPlannedWorkout
 } from '../server/utils/recommendation-guardrails'
 import {
+  followUpManualRun,
+  isOvertakenInQueue,
+  noteManualRunInputs,
   noteRunInputs,
   renewIfChangedDuringRun,
   type AutomaticRun
@@ -157,6 +158,7 @@ interface RecommendationAnalysis {
     /** The fueling window the advice was made for. Set by us, not by the model. */
     windowType?: string
     windowKey?: string
+    plannedWorkoutIds?: string[]
   }
   key_factors?: string[]
 }
@@ -414,17 +416,14 @@ export async function runRecommendTodayActivity(
       payloadDate: payloadDateObj.toISOString()
     })
 
-    // 3. Update Recommendation Date if needed
-    // If the payload date (likely server UTC) differs from user's local date, sync them.
-    if (recommendationId && effectiveDate.getTime() !== payloadDateObj.getTime()) {
-      logger.log('Date mismatch detected. Updating recommendation date to match user local date.', {
-        oldDate: payloadDateObj,
-        newDate: effectiveDate
-      })
-      await prisma.activityRecommendation.update({
-        where: { id: recommendationId },
-        data: { date: effectiveDate }
-      })
+    // Manual feedback belongs to the local day of the processing placeholder.
+    if (
+      source === 'MANUAL' &&
+      recommendationId &&
+      effectiveDate.getTime() !== payloadDateObj.getTime()
+    ) {
+      await activityRecommendationRepository.failUnfinished(recommendationId, userId)
+      return { success: true, skipped: true, reason: 'DAY_OVER' }
     }
 
     // Use effectiveDate for all subsequent queries
@@ -519,8 +518,15 @@ export async function runRecommendTodayActivity(
       return SUPERSEDED_RUN_RESULT
     }
 
+    if (run && (await isOvertakenInQueue(userId, run, { isRenewal, emailForDay, userFeedback }))) {
+      logger.log('EXIT: The athlete has newer advice.', { userId })
+      return { success: true, skipped: true, reason: 'NEWER_ADVICE' }
+    }
+
     // Before the data is read, so that no change of it goes unnoticed.
     const readAt = run ? await noteRunInputs(userId, run) : undefined
+    const isNoted =
+      !run && !!recommendationId && (await noteManualRunInputs(userId, recommendationId, today))
 
     // `today` is a calendar date (UTC midnight), not an instant: take its local day bounds.
     const recentWorkoutsStartDate = getStartOfLocalDateUTC(
@@ -532,6 +538,7 @@ export async function runRecommendTodayActivity(
     // Fetch remaining data
     const [
       plannedWorkouts,
+      markedDone,
       todayMetric,
       recentWorkouts,
       athleteProfile,
@@ -556,6 +563,12 @@ export async function runRecommendTodayActivity(
         },
         // Prioritize hardest workout; one without a load is not known to be hard.
         orderBy: { tss: { sort: 'desc', nulls: 'last' } }
+      }),
+
+      // Done today without a recording, such as strength training without a watch
+      prisma.plannedWorkout.findMany({
+        where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE, completed: true },
+        select: { title: true, type: true, durationSec: true, tss: true }
       }),
 
       // Today's recovery metrics from Wellness table (WHOOP, Intervals.icu, etc.)
@@ -798,6 +811,18 @@ export async function runRecommendTodayActivity(
     const pastWorkouts = recentWorkouts.filter(
       (w) => getTimestampDateKey(w.date, userTimezone) !== targetDateStr
     )
+
+    const doneWithoutRecording = markedDone
+      .filter(({ type }) => type !== 'Rest')
+      .map(({ title, type, durationSec, tss }) => {
+        const planned = [
+          type,
+          durationSec && `${Math.round(durationSec / 60)} minutes planned`,
+          tss && `${Math.round(tss)} TSS planned`
+        ].filter(Boolean)
+        return `- ${title}${planned.length ? ` (${planned.join(', ')})` : ''}`
+      })
+      .join('\n')
 
     // Build athlete profile context
     let athleteContext = ''
@@ -1130,7 +1155,7 @@ ${
 - HRV (rMSSD): ${enrichedTodayMetric.hrv ?? 'Unknown'} ms
 - HRV (SDNN): ${enrichedTodayMetric.hrvSdnn ?? 'Unknown'} ms
 - Resting HR: ${enrichedTodayMetric.restingHr ?? 'Unknown'} bpm
-- Sleep: ${toSleepHours(enrichedTodayMetric.sleepHours, enrichedTodayMetric.sleepSecs)?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
+- Sleep: ${recordedSleepHours(enrichedTodayMetric)?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
 ${enrichedTodayMetric.spO2 ? `- SpO2: ${enrichedTodayMetric.spO2}%` : ''}
 - Subjective:
   * Stress: ${enrichedTodayMetric.stress ? enrichedTodayMetric.stress + '/10' : 'N/A'} (${getStressLabel(enrichedTodayMetric.stress)})
@@ -1153,7 +1178,8 @@ ${mealTargetContextText}
 ${checkinsSummary}
 
 TODAY'S COMPLETED TRAINING:
-${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'None so far'}
+${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : doneWithoutRecording ? '' : 'None so far'}
+${doneWithoutRecording ? `Marked as done by the athlete, without a recording:\n${doneWithoutRecording}` : ''}
 
 RECENT TRAINING (Last 7 days):
 ${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'No recent workouts'}
@@ -1345,6 +1371,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       // Lets the feed drop the advice once another window is next
       meal.windowType = mealTargetContext.nextFuelingWindow.type
       meal.windowKey = mealTargetContext.nextFuelingWindow.windowKey
+      // Window keys are positions in the day, which another session can take over
+      meal.plannedWorkoutIds = mealTargetContext.nextFuelingWindow.plannedWorkoutIds
     }
 
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
@@ -1416,6 +1444,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       decision: analysis.recommendation
     })
 
+    if (isNoted) {
+      try {
+        await followUpManualRun(userId, recommendation.id, today, userFeedback)
+      } catch (error) {
+        logger.warn('Failed to look for data that arrived during the run', { userId, error })
+      }
+    }
     await announce({ id: recommendation.id, reasoning: analysis.reasoning }, decisionLabel)
 
     return {
@@ -1440,10 +1475,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reason: error instanceof Error ? error.message : String(error)
       })
       try {
-        await activityRecommendationRepository.update(recommendationId, userId, {
-          status: 'FAILED',
-          reasoning: RECOMMENDATION_FAILED_REASONING
-        })
+        await failRecommendation(userId, recommendationId, new Date(payloadDate))
       } catch (updateError) {
         logger.error('Failed to mark recommendation as FAILED', {
           recommendationId,

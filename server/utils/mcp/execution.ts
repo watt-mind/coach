@@ -1,4 +1,4 @@
-import { isWriteRefusal } from '../ai-tools/write-refusal'
+import { isWriteRefusal, refuseWrite } from '../ai-tools/write-refusal'
 import { prisma } from '../db'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getToolsWithContext } from '../ai-tools'
@@ -12,6 +12,7 @@ import { assertQuotaAllowed } from '../quotas/http'
 import { isQuotaExceededError } from '../quotas/engine'
 import { isMcpToolAvailable } from './tool-availability'
 import { mcpMetrics } from './metrics'
+import { readMcpArguments } from './input-schema'
 
 const RATE_LIMIT_WINDOW_MS = 60_000
 const RATE_LIMIT_PER_TOKEN = 120
@@ -174,7 +175,10 @@ export async function executeMcpTool(
   rawArgs: Record<string, unknown>,
   options: {
     enabledPhases: ReturnType<typeof getEnabledMcpPhases>
-    registryTools?: Record<string, { execute?: (args: unknown) => Promise<unknown> }>
+    registryTools?: Record<
+      string,
+      { inputSchema?: unknown; execute?: (args: unknown) => Promise<unknown> }
+    >
   }
 ): Promise<McpToolCallResult> {
   const policy = MCP_TOOL_POLICY_BY_NAME.get(toolName)
@@ -254,15 +258,19 @@ export async function executeMcpTool(
       throw new McpClientError('Tool not available for this account', 'tool_unavailable')
     }
 
-    const result = await Promise.race([
-      tool.execute(args),
-      new Promise<never>((_, reject) => {
-        setTimeout(
-          () => reject(new McpClientError('Tool execution timed out', 'timeout')),
-          policy.timeoutMs
-        )
-      })
-    ])
+    const input = readMcpArguments(tool.inputSchema, args)
+    const result =
+      'error' in input
+        ? refuseWrite({ success: false, error: input.error })
+        : await Promise.race([
+            tool.execute(input.args),
+            new Promise<never>((_, reject) => {
+              setTimeout(
+                () => reject(new McpClientError('Tool execution timed out', 'timeout')),
+                policy.timeoutMs
+              )
+            })
+          ])
 
     // Tools report expected failures in their result. The client gets that result, as an error.
     const failed = getToolResultError(result) !== null && !isJobStatus(result)

@@ -172,7 +172,9 @@ it('says where the data of an automatic report ends', async () => {
   expect(h.generate.mock.calls[0]![0]).toContain('DATA CUT-OFF: Sunday 2026-11-08 19:15')
   const { analysisJson } = h.update.mock.calls.at(-1)![0].data
   expect(analysisJson.data_cutoff).toBe('2026-11-09T03:15:00.000Z')
-  expect(analysisJson.record_figures).toEqual({ w: ['Run', 60, null, null, 0] })
+  expect(analysisJson.record_figures).toEqual({
+    w: ['Run', 60, null, null, 0, null, null, null, null]
+  })
 })
 
 it('notes when a delayed report read its data, without calling the week unfinished', async () => {

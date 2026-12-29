@@ -17,6 +17,21 @@ describe('buildHeartRateChartSvg', () => {
     ])
   })
 
+  it('positions an irregular heart rate stream on the entire workout clock', () => {
+    const time = [0, 1, 2, 5, 10, 20, 35]
+    const svg = buildHeartRateChartSvg([130, 131, 135, 140, 150], { ...size, time })!
+    expect(lines(svg)).toEqual([[0, 20, 40, 100, 200]])
+  })
+
+  it('leaves a pause blank even if there are no missing samples', () => {
+    const time = [0, 1, 2, 68, 69, 70]
+    const svg = buildHeartRateChartSvg([130, 131, 135, 110, 111, 115], { ...size, time })!
+    expect(lines(svg)).toEqual([
+      [0, 10, 20],
+      [680, 690, 700]
+    ])
+  })
+
   it('draws one line for a sensor that reports every other second', () => {
     const samples = Array.from({ length: 1200 }, (_, i) => (i % 2 ? null : 140 + (i % 7)))
     const drawn = lines(buildHeartRateChartSvg(samples, size)!)

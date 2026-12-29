@@ -1,3 +1,4 @@
+import { resolveModelPreference } from './ai-model-access'
 import { prisma } from './db'
 import { MODEL_NAMES, resolveModelId, type GeminiModel } from './ai-config'
 
@@ -52,7 +53,7 @@ export async function getLlmOperationSettings(
     })
 
     if (user?.aiModelPreference) {
-      level = user.aiModelPreference
+      level = await resolveModelPreference(userId, user.aiModelPreference)
     }
   }
 

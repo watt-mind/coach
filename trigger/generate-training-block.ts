@@ -32,6 +32,7 @@ import {
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { calendarDaysBetween } from '../shared/event-dates'
 import { isPlannedNote } from '../shared/planned-note'
+import { B_RACE_TAPER_DAYS } from '../shared/race-plan'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -68,6 +69,7 @@ import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm, ownTssTarget } from '../server/utils/plans/week-targets'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import {
+  easeAfterBreak,
   generatedWeekLimits,
   loadRecentTraining,
   weeksAhead
@@ -361,15 +363,6 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   })
 
   // 2. Prepare Context Data
-  // Map existing weeks to get volume targets before we delete them
-  const volumeTargets = block.weeks
-    .map((w) =>
-      isRestWeek(w)
-        ? `Week ${w.weekNumber}: 0 mins - the athlete takes this week off. NO workouts.`
-        : `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${ownTssTarget(w) ?? w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}`
-    )
-    .join('\n')
-
   // The stored weeks decide: after a change of rhythm they can differ from the block's cadence.
   const recoveryWeekNumbers = block.weeks.filter((w) => w.isRecovery).map((w) => w.weekNumber)
   const recoveryWeeks =
@@ -476,6 +469,36 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     currentCursor = new Date(weekEnd)
     currentCursor.setUTCDate(currentCursor.getUTCDate() + 1)
   }
+
+  const recentTraining = await loadRecentTraining(userId)
+  /** What the plan asks of a week, or less when the athlete comes back from a break. */
+  const targetsNow = (week: Parameters<typeof ownTssTarget>[0] & { weekNumber: number }) => {
+    const schedule = weekSchedules.find((s) => s.weekNumber === week.weekNumber)
+    const targets = {
+      volumeTargetMinutes: week.volumeTargetMinutes as number | null,
+      tssTarget: ownTssTarget(week)
+    }
+    if (!schedule) return targets
+    const eased = easeAfterBreak(targets, recentTraining, {
+      weeksAhead: weeksAhead(userLocalToday, schedule.endDate)
+    })
+    return eased ?? targets
+  }
+  const isEased = (week: (typeof block.weeks)[number]) =>
+    targetsNow(week).volumeTargetMinutes !== week.volumeTargetMinutes
+  // Map existing weeks to get volume targets before we delete them
+  const volumeTargets = block.weeks
+    .map((w) => {
+      if (isRestWeek(w)) {
+        return `Week ${w.weekNumber}: 0 mins - the athlete takes this week off. NO workouts.`
+      }
+      const { volumeTargetMinutes, tssTarget } = targetsNow(w)
+      return `Week ${w.weekNumber}: ${volumeTargetMinutes ?? 0} mins (TSS ~${tssTarget ?? w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}${isEased(w) ? ' - lighter after a break' : ''}`
+    })
+    .join('\n')
+  const breakNote = block.weeks.some(isEased)
+    ? "\nBACK AFTER A BREAK: two of the athlete's last weeks together had less than half of their usual training, and they are building up again. The plan's targets of the weeks marked above are lowered for a safe return. Start them with easy sessions, keep hard ones few and short, and say in their explanation that they are lighter because of those light weeks."
+    : ''
 
   logger.log('[GenerateBlock] Calendar schedules generated', { count: weekSchedules.length })
   // In a plan started in the past, the first weeks have no days left. A week off has no workouts.
@@ -614,7 +637,7 @@ ${multiDayEventGuidance(events)}`
   const daysToSchedule = new Set(
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const dayAfterTapers = new Date(blockEnd.getTime() + 3 * 86400000)
+  const dayAfterTapers = new Date(blockEnd.getTime() + (B_RACE_TAPER_DAYS[0] + 1) * 86400000)
   const bRaces = await prisma.event.findMany({
     where: {
       userId,
@@ -625,11 +648,9 @@ ${multiDayEventGuidance(events)}`
     select: { title: true, date: true }
   })
   const bRaceTapers = bRaces.flatMap((e) => {
-    const taperDays = [2, 1]
-      .map((back) =>
-        formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
-      )
-      .filter((day) => daysToSchedule.has(day))
+    const taperDays = B_RACE_TAPER_DAYS.map((back) =>
+      formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
+    ).filter((day) => daysToSchedule.has(day))
     return taperDays.length
       ? [`${e.title} (${formatDateUTC(new Date(e.date))}): taper on ${taperDays.join(' and ')}`]
       : []
@@ -653,7 +674,6 @@ ${multiDayEventGuidance(events)}`
   const customInstructions = (block.plan as any).customInstructions || ''
 
   // Fixed limits, which the check of the answer below holds the weeks to.
-  const recentTraining = await loadRecentTraining(userId)
   const limitsOf = (schedule: { endDate: Date }) =>
     generatedWeekLimits(recentTraining, {
       weeksAhead: weeksAhead(userLocalToday, schedule.endDate),
@@ -724,7 +744,7 @@ CURRENT BLOCK CONTEXT:
 - Recovery Weeks: ${recoveryWeeks}
 
 VOLUME TARGETS (Baseline from Plan Wizard):
-${volumeTargets}
+${volumeTargets}${breakNote}
 *These are HARD weekly duration budgets chosen by the athlete. The sum of all workout durations in a week MUST be within ±10% of that week's target. Never exceed it, and reduce recovery weeks accordingly.*
 
 WEEKLY SCHEDULE CONSTRAINTS (Explicit Dates):
@@ -851,8 +871,8 @@ Return valid JSON matching the schema provided.`
     )
     return {
       weekNumber: schedule.weekNumber,
-      volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
-      tssTarget: original ? ownTssTarget(original) : null,
+      volumeTargetMinutes: null,
+      ...(original && targetsNow(original)),
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
       ...limitsOf(schedule),
@@ -1237,8 +1257,7 @@ Return valid JSON matching the schema provided.`
           return {
             ...target,
             ...(current && {
-              volumeTargetMinutes: current.volumeTargetMinutes,
-              tssTarget: ownTssTarget(current),
+              ...targetsNow(current),
               isRecovery: current.isRecovery
             }),
             allowedDaysOfWeek: schedule.validDays

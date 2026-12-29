@@ -60,6 +60,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       updateMany: vi.fn()
     },
     user: { findUnique: vi.fn() },
@@ -460,6 +461,36 @@ describe('workoutTools', () => {
       intensity: (watts / 250) * 100
     })
 
+    const recording = (length: number, watts: (i: number) => number, hr: number) => ({
+      time: Array.from({ length }, (_, i) => i),
+      watts: Array.from({ length }, (_, i) => watts(i)),
+      heartrate: Array(length).fill(hr)
+    })
+
+    it('takes a missing lap heart rate from the recording and keeps a measured 0 W', async () => {
+      const result = await run(
+        {
+          ...base,
+          rawJson: { icu_intervals: [lap('WORK', 0, 300, 250), lap('RECOVERY', 300, 300, 0)] }
+        },
+        recording(600, (i) => (i < 300 ? 250 : 0), 150)
+      )
+
+      expect(result.intervals).toMatchObject([
+        { avgPower: 250, avgHr: 150 },
+        { avgPower: 0, avgHr: 150 }
+      ])
+    })
+
+    it('calculates the decoupling that is not stored, as the interval view does', async () => {
+      const result = await run(
+        { ...base, decoupling: null },
+        recording(3000, (i) => (i < 1800 ? 200 : 180), 150)
+      )
+
+      expect(result.decoupling).toBeGreaterThan(5)
+    })
+
     it('returns each rep of a 2x20 from the provider laps', async () => {
       const result = await run({
         ...base,
@@ -714,6 +745,12 @@ describe('workoutTools', () => {
       'are found by %o',
       async (args) => {
         vi.mocked(workoutRepository.getForUser).mockResolvedValue([copy] as any)
+        // b points to a, which is hidden as well, behind c
+        const links: Record<string, string | null> = { b: 'a', a: 'c', c: null }
+        vi.mocked(prisma.workout.findUnique).mockImplementation((async ({ where }: any) => ({
+          isDuplicate: links[where.id] !== null,
+          duplicateOf: links[where.id]
+        })) as any)
 
         const result: any = await tools.search_workouts.execute(args as any, {
           toolCallId: '1',
@@ -724,7 +761,7 @@ describe('workoutTools', () => {
         expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
           includeDuplicates: true
         })
-        expect(result.workouts[0]).toMatchObject({ is_duplicate: true, duplicate_of: 'a' })
+        expect(result.workouts[0]).toMatchObject({ is_duplicate: true, duplicate_of: 'c' })
       }
     )
   })
@@ -942,6 +979,25 @@ describe('workoutTools', () => {
         outdated: true,
         message: expect.stringContaining('old values')
       })
+    })
+
+    it('says that a new analysis is underway instead of asking to start one', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.', scores: { overall: 9 } },
+        aiAnalysisStatus: 'PROCESSING',
+        updatedAt: new Date()
+      } as any)
+
+      const result: any = await tools.get_workout_analysis.execute!(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ analysis_in_progress: true, outdated: true })
+      expect(result.message).not.toContain('/workouts/')
+      expect(dispatchTask).not.toHaveBeenCalled()
     })
 
     it('queues an analysis that an edit had stopped', async () => {

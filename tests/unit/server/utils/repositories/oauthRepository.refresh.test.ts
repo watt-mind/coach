@@ -181,3 +181,47 @@ describe('refresh token rotation', () => {
     expect(committed[0]!.accessToken).not.toBe('access_1')
   })
 })
+
+describe('refreshes of an app without a resource at the same moment', () => {
+  const refresh = (options = {}) =>
+    oauthRepository.rotateRefreshToken('refresh_1', { clientId: 'client', ...options })
+
+  beforeEach(() => {
+    committed = [token({ resource: null, refreshTokenExpiresAt: null })]
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  it('share one access token, so none ends the other', async () => {
+    const [first, second] = await Promise.all([refresh(), refresh()])
+    const third = await refresh()
+
+    expect(first!.accessToken).not.toBe('access_1')
+    expect(second!.accessToken).toBe(first!.accessToken)
+    expect(third!.accessToken).toBe(first!.accessToken)
+    expect(committed[0]!.accessToken).toBe(first!.accessToken)
+  })
+
+  it('get a new access token again once the shared one is older', async () => {
+    const first = (await refresh())!.accessToken
+    committed[0]!.accessTokenExpiresAt = new Date(Date.now() + 3500 * 1000)
+
+    expect((await refresh())!.accessToken).not.toBe(first)
+  })
+
+  it('end an access token issued without the client secret once the secret is sent', async () => {
+    const issued = (options?: object) => refresh(options).then((row) => row!.accessToken)
+    const [open, known] = await Promise.all([issued(), issued({ clientAuthenticated: true })])
+    expect(known).not.toBe(open)
+    expect(committed[0]!.accessToken).toBe(known)
+
+    const again = await refresh({ clientAuthenticated: true })
+    expect(again!.accessToken).toBe(known)
+  })
+
+  it('still require the client secret after one of them sent it', async () => {
+    await Promise.all([refresh(), refresh({ clientAuthenticated: true })])
+
+    expect(committed[0]!.clientAuthRequired).toBe(true)
+    await expect(refresh()).rejects.toMatchObject({ oauthError: 'invalid_client' })
+  })
+})

@@ -59,7 +59,8 @@ describe('POST /api/integrations/withings/webhook', () => {
     expect(add.mock.calls[0]![1].payload).toEqual({
       userId: 'user-11',
       startDate: '2026-03-09T00:00:00.000Z',
-      endDate: '2026-03-12T00:00:00.000Z'
+      endDate: '2026-03-12T00:00:00.000Z',
+      fromWebhook: true
     })
     expect(add.mock.calls[0]![2]).toMatchObject({ delay: 60_000, deduplication: { ttl: 60_000 } })
     expect(keyOf(1)).toBe(keyOf(0))
@@ -72,6 +73,21 @@ describe('POST /api/integrations/withings/webhook', () => {
     vi.setSystemTime(new Date(2026, 2, 10, 9, 0, 30))
     await notify({ startdate: undefined, enddate: undefined })
     expect(keyOf(1)).toBe(keyOf(0))
+  })
+
+  it('reads one more day on both sides, and at most a month before the end', async () => {
+    await notify()
+    await notify({ startdate: '0' })
+    await notify({ startdate: '0', enddate: '99999999999' })
+    const ranges = add.mock.calls.map(([, job]) => {
+      const { startDate, endDate } = job.payload ?? job
+      return [startDate, endDate].map((date) => new Date(date).getTime())
+    })
+    const day = 24 * 60 * 60 * 1000
+    expect(ranges[0]).toEqual([Number(START) * 1000 - day, Number(END) * 1000 + day])
+    expect(ranges[1]).toEqual([Number(END) * 1000 - 32 * day, Number(END) * 1000 + day])
+    expect(ranges[2]![1]! - ranges[2]![0]!).toBe(33 * day)
+    expect(ranges[2]![1]).toBeLessThanOrEqual(Date.now() + 2 * day)
   })
 
   it('does not merge different athletes or windows', async () => {

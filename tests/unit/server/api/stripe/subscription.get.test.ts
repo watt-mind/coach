@@ -17,7 +17,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../server/utils/stripe', () => ({
-  stripe: { subscriptions: { retrieve: vi.fn() } }
+  stripe: { subscriptions: { retrieve: vi.fn() }, invoices: { createPreview: vi.fn() } }
 }))
 
 describe('GET /api/stripe/subscription period end', () => {
@@ -88,5 +88,44 @@ describe('GET /api/stripe/subscription period end', () => {
     await expect(getHandler({} as any)).rejects.toMatchObject({ statusCode: 403 })
     await expect(syncHandler({} as any)).rejects.toMatchObject({ statusCode: 403 })
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled()
+  })
+})
+
+describe('GET /api/stripe/subscription next payment', () => {
+  const read = async (fields: Record<string, unknown> = {}) => {
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user_coach' } } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ stripeSubscriptionId: 'sub_1' } as any)
+    vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({
+      id: 'sub_1',
+      status: 'active',
+      items: { data: [{ price: { id: 'price_1', unit_amount: 1000, currency: 'eur' } }] },
+      ...fields
+    } as any)
+    const handler = (await import('../../../../../server/api/stripe/subscription.get')).default
+    return handler({} as any)
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(stripe.invoices.createPreview).mockResolvedValue({ amount_due: 750 } as any)
+  })
+
+  it('is what the next invoice charges with its discount', async () => {
+    await expect(read()).resolves.toMatchObject({ amount: 10, nextPayment: 7.5 })
+    expect(stripe.invoices.createPreview).toHaveBeenCalledWith({ subscription: 'sub_1' })
+  })
+
+  it.each([[{ cancel_at_period_end: true }], [{ status: 'past_due' }], [{ status: 'canceled' }]])(
+    'is not asked for with %o',
+    async (fields) => {
+      await expect(read(fields)).resolves.toMatchObject({ amount: 10, nextPayment: null })
+      expect(stripe.invoices.createPreview).not.toHaveBeenCalled()
+    }
+  )
+
+  it('leaves the price in place when Stripe has no preview', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(stripe.invoices.createPreview).mockRejectedValue(new Error('no invoice'))
+    await expect(read()).resolves.toMatchObject({ amount: 10, nextPayment: null })
   })
 })

@@ -114,6 +114,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useNow } from '@vueuse/core'
+  import { dashboardDay } from '~/utils/dashboard-render'
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import CoachCalendarDayCard from '~/components/coaching/CoachCalendarDayCard.vue'
@@ -121,6 +123,7 @@
   const props = defineProps<{
     athlete: any | null
     athleteOptions: Array<{ label: string; value: string; avatar?: { src: string; alt: string } }>
+    copyOptions?: Array<{ label: string; value: string }>
     selectedAthleteId: string | null
     placeholder?: string
     /** Only where the panel's period can differ from the toolbar's. */
@@ -160,7 +163,9 @@
     'compare-activity': [athleteId: string, activity: CalendarActivity]
   }>()
 
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const now = useNow({ interval: 60_000 })
+  const athleteToday = computed(() => dashboardDay(props.athlete?.timezone, now.value.getTime()))
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { t } = useTranslate('coaching')
   const { serverError } = useServerMessage()
@@ -198,6 +203,7 @@
   function getActivitiesForDate(date: Date) {
     const key = dateKey(date)
     return (props.data?.activities || []).filter((activity) => {
+      if (activity.source === 'wellness') return false
       if (activity.dateKey) return activity.dateKey === key
       const base =
         typeof activity.date === 'string' ? activity.date : new Date(activity.date).toISOString()
@@ -211,7 +217,7 @@
       key,
       date,
       isCurrentMonth,
-      isToday: key === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'),
+      isToday: key === athleteToday.value,
       activities: getActivitiesForDate(date),
       readinessScore:
         props.data?.daySummaries?.[key]?.readinessScore ??
@@ -239,7 +245,9 @@
   })
 
   const copyTargets = computed(() =>
-    props.athleteOptions.filter((option) => option.value !== props.athlete?.id)
+    (props.copyOptions ?? props.athleteOptions).filter(
+      (option) => option.value !== props.athlete?.id
+    )
   )
 
   // Dragging onto another athlete's calendar copies the workout; this does the same.

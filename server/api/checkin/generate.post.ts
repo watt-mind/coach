@@ -2,9 +2,10 @@ import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { dailyCheckinRepository } from '../../utils/repositories/dailyCheckinRepository'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
-import { dispatchTask } from '../../utils/task-dispatcher'
+import { dispatchTask, isTaskRunningForUser } from '../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
+import { runDayTag } from '../../utils/run-day-tag'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
@@ -29,6 +30,14 @@ export default defineEventHandler(async (event) => {
 
   if (checkin && !force && !isStuckPending) {
     return checkin
+  }
+
+  // Asked for again while a job is queued or running: that one brings the questions.
+  const isRunning = isTaskRunningForUser('generate-daily-checkin', userId, undefined, today)
+  if (await isRunning.catch(() => false)) {
+    return checkin
+      ? { ...checkin, status: 'PENDING' }
+      : { status: 'PENDING', date: today, questions: [] }
   }
 
   // Trigger the task (without creating a DB record first)
@@ -59,7 +68,7 @@ export default defineEventHandler(async (event) => {
       // Short, so that generating again after a deleted check-in is not swallowed.
       idempotencyKeyTTL: '30s',
       concurrencyKey: userId,
-      tags: [`user:${userId}`]
+      tags: [`user:${userId}`, runDayTag(today)]
     }
   )
 

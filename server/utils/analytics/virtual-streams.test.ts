@@ -17,6 +17,22 @@ describe('calculateVirtualStream', () => {
     }
   )
 
+  it('stops torque and W′ balance when the power meter stops, keeping measured coasting', () => {
+    const streams = { time: [0, 1, 2, 3], watts: [400, 0], cadence: [80, 80, 80, 80] }
+    const balance = calculateVirtualStream('w_balance', streams, { ftp: 200, w_prime: 20000 })
+
+    expect(balance[0]).toBe(19800)
+    expect(balance[1]).toBeGreaterThan(19800)
+    expect(balance.slice(2)).toEqual([null, null])
+    expect(calculateVirtualStream('torque', streams)).toEqual([47.7, 0, null, null])
+  })
+
+  it('stops torque when the cadence stream ends before power', () => {
+    expect(
+      calculateVirtualStream('torque', { time, watts: [400, 400, 400], cadence: [80] })
+    ).toEqual([47.7, null, null])
+  })
+
   it('gives no ratio while the heart rate sensor sent nothing', () => {
     const streams = { time, watts: [100, 100, 100], heartrate: [100, 0, 125] }
 

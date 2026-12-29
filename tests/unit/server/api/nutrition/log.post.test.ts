@@ -61,7 +61,8 @@ vi.mock('../../../../../server/utils/nutrition/settings', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: { windows: [] } })
+    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: { windows: [] } }),
+    recloseDays: vi.fn()
   }
 }))
 
@@ -856,6 +857,16 @@ describe('POST /api/nutrition/:id/log', () => {
     vi.mocked(nutritionRepository.getByDate).mockResolvedValueOnce(null)
     await expect(send()).resolves.toMatchObject({ success: true })
     expect(nutritionRepository.create).toHaveBeenCalledTimes(1)
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+
+    // Its food was deleted before a late retry (CW-1602)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      id: 'n1',
+      rawJson: { deletedEntries: [`${entryId}-1`] }
+    } as any)
+    vi.mocked(generateStructuredAnalysis).mockClear()
+    await expect(send()).resolves.toMatchObject({ success: true, itemsAdded: [] })
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 })

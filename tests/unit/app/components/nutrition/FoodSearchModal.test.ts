@@ -97,6 +97,24 @@ describe('FoodSearchModal request ordering', () => {
     })
   })
 
+  it.each([
+    ['Water', 0, undefined, 'ml'],
+    ['Sparkling water', 0, undefined, 'ml'],
+    ['Cola', 42, ['en:beverages'], 'ml'],
+    ['Soup', 30, ['en:plant-based-foods-and-beverages'], 'g'],
+    ['Coconut water', 19, undefined, 'g']
+  ])('measures %s in %s kcal as %s', async (name, kcal, categories, unit) => {
+    const { wrapper, vm } = await mountModal()
+    vm.selectItem({
+      name,
+      categories,
+      nutrients_per_100g: { calories_kcal: kcal, protein_g: 0, carbs_g: kcal / 4, fat_g: 0 }
+    })
+    vm.confirmSelection()
+
+    expect(wrapper.emitted('select-food')![0]![0]).toMatchObject({ amount: 100, unit })
+  })
+
   it.each([0, -50, ''])('adds nothing for a portion of %j (CW-1391)', async (portion) => {
     const { wrapper, vm } = await mountModal()
     vm.selectItem(food('Banana', 90))

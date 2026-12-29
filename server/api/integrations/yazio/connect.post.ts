@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
   }
   rejectWhileActingAsAthlete(session)
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { username, password } = body
 
   if (!username || typeof password !== 'string' || !password) {

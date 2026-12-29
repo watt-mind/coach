@@ -5,6 +5,8 @@ import { sendExpoPushToUser } from './expo-push'
 import { createUserNotification } from './notifications'
 import { isRecentForNotices } from './workout-notice-age'
 
+export const ANALYSIS_NOTICE_ICON = 'i-ph-chart-bar-bold'
+
 const activityLink = (workoutId: string) => `/activities/${workoutId}`
 
 /** Of an analysis or a new threshold: their link would open nothing once the activity is deleted. */
@@ -44,7 +46,7 @@ export async function announceWorkoutAnalysis(workout: {
     const link = activityLink(workout.id)
     const notification = await createUserNotification(
       workout.userId,
-      { title, message, icon: 'i-ph-chart-bar-bold', link },
+      { title, message, icon: ANALYSIS_NOTICE_ICON, link },
       `workout-analysis:${workout.id}`
     )
     await sendExpoPushToUser(workout.userId, {

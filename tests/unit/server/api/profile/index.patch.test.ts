@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 const {
   findUnique,
@@ -16,6 +17,9 @@ const {
   readBodyMock: vi.fn()
 }))
 
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: vi.fn().mockResolvedValue([]) }
+}))
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { update: vi.fn() }
 }))
@@ -177,5 +181,31 @@ describe('PATCH /api/profile sport profile removal', () => {
     expect(deleteSettings.mock.invocationCallOrder[0]!).toBeLessThan(
       applySportThresholdChanges.mock.invocationCallOrder[0]!
     )
+  })
+})
+
+describe('PATCH /api/profile while a coach acts as the athlete', () => {
+  const send = async (body: Record<string, unknown>) => {
+    vi.mocked(requireAuth).mockResolvedValueOnce({
+      id: 'user-1',
+      visibility: 'Private',
+      teamVisibility: 'COACHES'
+    } as any)
+    readBodyMock.mockResolvedValue(body)
+    const handler = (await import('../../../../../server/api/profile/index.patch')).default as any
+    return handler({ context: { session: { user: { isCoaching: true } } } })
+  }
+
+  it('leaves who sees the data to the athlete, and saves the rest', async () => {
+    vi.clearAllMocks()
+    findUnique.mockResolvedValue({ weight: 70 })
+
+    await expect(send({ visibility: 'Public', name: 'New' })).rejects.toMatchObject({
+      statusCode: 403
+    })
+    await expect(send({ teamVisibility: 'TEAMMATES' })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(send({ visibility: 'Private', name: 'New' })).resolves.toMatchObject({
+      success: true
+    })
   })
 })

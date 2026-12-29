@@ -494,8 +494,9 @@ export function racePower(options: {
   }
 }
 
-/** Before any race but one of priority C, which is part of the training. */
 export const TAPER_DAYS = 7
+/** Days before a B race on which the training block reduces the load. */
+export const B_RACE_TAPER_DAYS = [2, 1] as const
 
 export function raceWeek(options: {
   hasCarbLoading: boolean
@@ -505,7 +506,10 @@ export function raceWeek(options: {
 }) {
   const { hasNutrition } = options
   const steps: RacePlan['week'] = []
-  if (options.priority !== 'C') steps.push({ step: 'taper', daysBefore: TAPER_DAYS })
+  if (options.priority !== 'C') {
+    const daysBefore = options.priority === 'B' ? B_RACE_TAPER_DAYS[0] : TAPER_DAYS
+    steps.push({ step: 'taper', daysBefore })
+  }
   steps.push({ step: 'gear', daysBefore: 3 })
   if (hasNutrition && options.hasCarbLoading) {
     steps.push({ step: 'carbs', daysBefore: RACE_LOADING_DAYS })
@@ -515,5 +519,5 @@ export function raceWeek(options: {
   if (!FAST_START.test((options.subType ?? '').replaceAll('_', ' '))) {
     steps.push({ step: 'start', daysBefore: 0 })
   }
-  return steps
+  return steps.sort((a, b) => b.daysBefore - a.daysBefore)
 }

@@ -8,6 +8,7 @@ import {
   type ImportState,
   type OnboardingStatus
 } from '../../shared/onboarding-status'
+import { LOGGED_INTAKE_WHERE } from '../../shared/nutrition-intake'
 import { prisma } from './db'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
 import { nutritionRepository } from './repositories/nutritionRepository'
@@ -164,9 +165,7 @@ export async function resolveOnboardingStatus(
     workoutRepository.count(userId),
     wellnessRepository.count(userId),
     // Every night and every look at the fueling card adds an empty day. Only a logged one is data.
-    nutritionRepository.count(userId, {
-      where: { OR: [{ calories: { gt: 0 } }, { waterMl: { gt: 0 } }] }
-    }),
+    nutritionRepository.count(userId, { where: LOGGED_INTAKE_WHERE }),
     prisma.report.count({
       where: {
         userId,

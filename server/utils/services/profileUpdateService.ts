@@ -1,4 +1,10 @@
-import { DEFAULT_TIMEZONE, getStartOfDayUTC, getUserLocalDate } from '../date'
+import {
+  DEFAULT_TIMEZONE,
+  formatDateUTC,
+  getEndOfDayUTC,
+  getStartOfDayUTC,
+  getUserLocalDate
+} from '../date'
 import { prisma } from '../db'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { athleteMetricsService } from '../athleteMetricsService'
@@ -6,8 +12,13 @@ import { roundToTwoDecimals } from '../number'
 import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { dispatchTask } from '../task-dispatcher'
+import { scheduleStressRecalculation } from '../calculate-workout-stress'
+import { workoutRepository } from '../repositories/workoutRepository'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
+import { bodyMeasurementRepository } from '../repositories/bodyMeasurementRepository'
+import { wellnessRepository } from '../repositories/wellnessRepository'
+import { isLaterMeasurement } from '../recorded-measurements'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
 import {
@@ -85,6 +96,9 @@ type ProfileUpdate = {
   [field: string]: unknown
 }
 
+/** Weigh-ins with a time that the athlete entered, in the profile, the chat or Measurements. */
+const OWN_WEIGH_IN_SOURCES = ['profile_manual', 'manual_measurement']
+
 export const profileUpdateService = {
   /**
    * Saves profile values the athlete entered, in Settings or through a chat tool, with everything
@@ -93,8 +107,18 @@ export const profileUpdateService = {
   async updateProfile(
     userId: string,
     update: ProfileUpdate,
-    /** The athlete names the weight they have today, so it counts also when it is the stored one. */
-    { isWeighIn = false }: { isWeighIn?: boolean } = {}
+    {
+      isWeighIn = false,
+      weighedAt,
+      isDayNamed = false
+    }: {
+      /** The athlete names the weight they had, so it counts also when it is the stored one. */
+      isWeighIn?: boolean
+      /** When a weigh-in was, if not now. A newer weight stays that of its day, and the current one. */
+      weighedAt?: Date
+      /** `weighedAt` only stands for a day that the athlete named, whose weight this now is. */
+      isDayNamed?: boolean
+    } = {}
   ) {
     const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
     // Stored as whole centimetres. The database would cut off the fraction of converted inches.
@@ -161,6 +185,9 @@ export const profileUpdateService = {
       }
     }
 
+    const timezoneChanged =
+      fields.timezone !== undefined &&
+      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
     if (Object.keys(fields).length > 0) {
       const data: Record<string, any> = { ...fields }
       if (data.sex === 'M') data.sex = 'Male'
@@ -172,7 +199,21 @@ export const profileUpdateService = {
           : null
       }
 
-      const save = () => userRepository.update(userId, data)
+      const save = async () => {
+        const saved = await userRepository.update(userId, data)
+        // Stored fitness and fatigue build on the sum of each local day's workouts.
+        if (timezoneChanged) {
+          const [first] = await workoutRepository
+            .getForUser(userId, {
+              orderBy: { date: 'asc' },
+              select: { date: true },
+              limit: 1
+            })
+            .catch(() => [{ date: new Date(0) }])
+          if (first) await scheduleStressRecalculation(userId, first.date)
+        }
+        return saved
+      }
       // Locking or unlocking the profile weight can change the weight in use
       if (
         data.weightSourceMode !== undefined &&
@@ -190,8 +231,32 @@ export const profileUpdateService = {
     }
 
     const measurementWrites: Promise<unknown>[] = []
+    const timezone = currentUser?.timezone || DEFAULT_TIMEZONE
+    let weighInAt = weighedAt ?? new Date()
+    const weighInDay = getUserLocalDate(timezone, weighInAt)
+    const isPastWeighIn = isWeighIn && weight != null && weighedAt !== undefined
+    const onDay = {
+      gte: getStartOfDayUTC(timezone, weighInAt),
+      ...(weighedAt ? { lte: getEndOfDayUTC(timezone, weighedAt) } : {})
+    }
+    // A device brings its later reading of the day without the athlete, whose own weight stands
+    const ownOnDay = {
+      userId,
+      metricKey: 'weight',
+      isDeleted: false,
+      source: { in: OWN_WEIGH_IN_SOURCES }
+    }
+    if (isPastWeighIn && isDayNamed) {
+      const corrected = await prisma.bodyMeasurementEntry.findFirst({
+        where: { ...ownOnDay, recordedAt: { ...onDay, gte: weighInAt } },
+        orderBy: { recordedAt: 'desc' },
+        select: { recordedAt: true }
+      })
+      if (corrected) weighInAt = new Date(corrected.recordedAt.getTime() + 1)
+    }
+    const isEarlierDay = isPastWeighIn && weighInDay < getUserLocalDate(timezone, new Date())
     // Saying the same weight twice on one day is one weigh-in, unless another came in between
-    const lastToday =
+    const lastOnDay =
       isWeighIn &&
       weight != null &&
       (await prisma.bodyMeasurementEntry.findFirst({
@@ -199,14 +264,18 @@ export const profileUpdateService = {
           userId,
           metricKey: 'weight',
           isDeleted: false,
-          recordedAt: { gte: getStartOfDayUTC(currentUser?.timezone || DEFAULT_TIMEZONE) }
+          recordedAt: { ...onDay, ...(weighedAt ? { lte: weighInAt } : {}) }
         },
         orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }],
         select: { value: true }
       }))
-    const isRecordedToday = lastToday && lastToday.value === roundToTwoDecimals(weight!)
-    if (weightChanged && !isRecordedToday) {
-      measurementWrites.push(bodyMeasurementService.recordProfileMetrics(userId, { weight }))
+    const isRecorded = lastOnDay && lastOnDay.value === roundToTwoDecimals(weight!)
+    if (weightChanged && !isRecorded) {
+      measurementWrites.push(
+        isPastWeighIn
+          ? bodyMeasurementService.recordProfileMetrics(userId, { weight }, weighInAt)
+          : bodyMeasurementService.recordProfileMetrics(userId, { weight })
+      )
     }
     if (heightChanged) {
       measurementWrites.push(
@@ -215,16 +284,35 @@ export const profileUpdateService = {
     }
     await Promise.all(measurementWrites)
 
+    let isCurrentWeight = true
+    let isDayWeight = true
+    if (isPastWeighIn) {
+      const latest = await bodyMeasurementRepository.getLatestForMetric(userId, 'weight')
+      isCurrentWeight = !latest || !isLaterMeasurement(latest, { recordedAt: weighInAt }, timezone)
+    }
+    if (!isCurrentWeight) {
+      const laterOnDay = await prisma.bodyMeasurementEntry.findFirst({
+        where: { ...ownOnDay, recordedAt: { ...onDay, gt: weighInAt } },
+        select: { id: true }
+      })
+      isDayWeight = !laterOnDay
+      if (isDayWeight) {
+        await wellnessRepository.saveEnteredWeight(userId, weighInDay, roundToTwoDecimals(weight!))
+      }
+    }
+
     // Last, because the fueling plans it recalculates read the measurements and fields above.
     // This also handles goal syncing and zone recalculation.
     await athleteMetricsService.updateMetrics(
       userId,
       {
         ftp,
-        ...(weightChanged && typeof fields.timezone === 'string'
-          ? { date: getUserLocalDate(fields.timezone) }
-          : {}),
-        weight: weightChanged ? weight : undefined,
+        ...(isEarlierDay
+          ? { date: weighInDay }
+          : weightChanged && typeof fields.timezone === 'string'
+            ? { date: getUserLocalDate(fields.timezone) }
+            : {}),
+        weight: weightChanged && isCurrentWeight ? weight : undefined,
         maxHr,
         lthr,
         restingHr
@@ -233,9 +321,6 @@ export const profileUpdateService = {
     )
 
     // Stored meal windows are instants, placed in the zone the athlete had then
-    const timezoneChanged =
-      fields.timezone !== undefined &&
-      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
     // A changed weight or FTP had updateMetrics recalculate the same days, in the new zone
     const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
     if (timezoneChanged && !isRecalculated) {
@@ -254,6 +339,10 @@ export const profileUpdateService = {
       ).catch((err) => {
         console.error('[ProfileUpdate] Failed to queue the days moved by the time zone:', err)
       })
+    }
+
+    if (isEarlierDay || !isCurrentWeight) {
+      return { day: formatDateUTC(weighInDay), isCurrentWeight, isDayWeight }
     }
   },
 

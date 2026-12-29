@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { getServerSession } from '../../../../utils/session'
 import { issuesRepository } from '../../../../utils/repositories/issuesRepository'
 import { createUserNotification } from '../../../../utils/notifications'
+import { supportNotice } from '../../../../utils/notice-texts'
+import { userRepository } from '../../../../utils/repositories/userRepository'
 import {
   getZodErrorMessage,
   issueAdminCommentSchema
@@ -43,8 +45,7 @@ export default defineEventHandler(async (event) => {
 
     if (report) {
       await createUserNotification(report.userId, {
-        title: 'New Developer Comment',
-        message: `A developer commented on your issue: "${report.title}"`,
+        ...supportNotice(await userRepository.getUiLanguage(report.userId), report.title),
         icon: 'i-ph-chat-circle-dots-bold',
         link: `/issues/${id}`
       })

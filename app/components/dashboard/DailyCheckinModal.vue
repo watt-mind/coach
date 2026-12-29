@@ -421,7 +421,9 @@
   // Moves on with every load and every opened entry; older answers are then dropped
   let editorVersion = 0
   const checkin = ref<any>(null)
-  const regenerating = ref<{ id: string; updatedAt: string; questions: string } | null>(null)
+  const regenerating = ref<{ id: string; updatedAt: string; startedAt: number } | null>(null)
+  /** After this a job that has not touched the check-in is taken for lost. */
+  const MAX_WAIT_MS = 5 * 60_000
   const answers = ref<Record<string, string>>({})
   const userNotes = ref('')
   // The note as last loaded, to tell an edited note from one that was never shown
@@ -569,14 +571,21 @@
       if (viewingHistory.value) return
       regenerating.value = null
       loading.value = false
-      error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
-      if (checkin.value) {
-        checkin.value = { ...checkin.value, status: 'FAILED' }
+      const message =
+        run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
+      // A failed regeneration leaves the earlier questions and answers.
+      const kept = await fetchToday(true, true)
+      if (viewingHistory.value) return
+      if (kept?.status === 'COMPLETED') {
+        useCheckinStore().currentCheckin = kept
+      } else {
+        error.value = message
+        if (checkin.value) checkin.value = { ...checkin.value, status: 'FAILED' }
       }
       if (run.status === 'CANCELED') return
       toast.add({
         title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
-        description: error.value ?? undefined,
+        description: message,
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -639,14 +648,12 @@
       if (data) {
         // The queue returns PENDING before the worker touches the previous completed row.
         if (regenerating.value && data.id === regenerating.value.id) {
-          // A timeout can restore the old questions with a fresh timestamp. Allow
-          // an identical result once the job finishes or the athlete refreshes.
+          // With a new timestamp the run has ended, also when it failed and left the old questions.
           const stale =
             data.status === 'COMPLETED' &&
-            (data.updatedAt === regenerating.value.updatedAt ||
-              (silent &&
-                !taskCompleted &&
-                JSON.stringify(data.questions) === regenerating.value.questions))
+            data.updatedAt === regenerating.value.updatedAt &&
+            !taskCompleted &&
+            Date.now() - regenerating.value.startedAt < MAX_WAIT_MS
           if (stale || data.status === 'PROCESSING' || data.status === 'PENDING') {
             if (!silent) {
               showCheckin({ ...data, status: 'PENDING', questions: [] })
@@ -712,7 +719,7 @@
         regenerating.value = {
           id: data.id,
           updatedAt: data.updatedAt,
-          questions: JSON.stringify(data.questions)
+          startedAt: Date.now()
         }
       }
       if (version !== editorVersion) return

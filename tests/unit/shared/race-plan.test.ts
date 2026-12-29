@@ -294,6 +294,15 @@ it('leaves food out of the race week when nutrition tracking is off', () => {
   expect(steps(false)).toEqual(['taper', 'gear', 'logistics', 'start'])
 })
 
+it('dates the B race taper like the training block and keeps the checklist in order', () => {
+  const week = (priority: string) =>
+    raceWeek({ priority, hasNutrition: true, hasCarbLoading: true })
+  expect(week('B').find(({ step }) => step === 'taper')?.daysBefore).toBe(2)
+  const days = week('B').map(({ daysBefore }) => daysBefore)
+  expect(days).toEqual([...days].sort((a, b) => b - a))
+  expect(week('A').find(({ step }) => step === 'taper')?.daysBefore).toBe(7)
+})
+
 it('fits the race week to the kind of race', () => {
   const steps = (more: object) =>
     raceWeek({ hasNutrition: false, hasCarbLoading: false, ...more }).map(({ step }) => step)

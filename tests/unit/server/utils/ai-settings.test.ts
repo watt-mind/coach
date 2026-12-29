@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { getUserAiSettings } from '../../../../server/utils/ai-user-settings'
 import { prisma } from '../../../../server/utils/db'
 
+// Which level a plan allows is tested in ai-model-access.test.ts.
+vi.mock('../../../../server/utils/ai-model-access', () => ({
+  resolveModelPreference: async (_userId: string, preference: string) => preference
+}))
 // Mock prisma
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {

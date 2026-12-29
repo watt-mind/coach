@@ -28,6 +28,7 @@ import { MAX_BLOCK_WEEKS } from '../plans/block-durations'
 import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
 import { calendarDaysBetween } from '../../../shared/event-dates'
+import { planBlockStarts } from '../../../shared/plan-block-dates'
 import { isRestWeek } from '../../../shared/rest-week'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
@@ -196,8 +197,9 @@ export const planService = {
 
         // The weeks generated for a day whose week goes away or moves no longer count as current.
         const changedDays: Date[] = []
-        let start = new Date(plan.startDate!)
-        for (const { id, durationWeeks } of newBlockConfigs) {
+        const blockStarts = planBlockStarts(plan.startDate!, plan.blocks, newBlockConfigs, today)
+        for (const [index, { id, durationWeeks }] of newBlockConfigs.entries()) {
+          const start = blockStarts[index]!
           const stored = plan.blocks.find((block) => block.id === id)
           // The first block of some plans starts at another time of the same day.
           const movedDays = stored && calendarDaysBetween(stored.startDate, start)
@@ -205,7 +207,6 @@ export const planService = {
           else if (stored.durationWeeks !== durationWeeks) {
             changedDays.push(addUtcDays(start, Math.min(stored.durationWeeks, durationWeeks) * 7))
           }
-          start = addUtcDays(start, durationWeeks * 7)
         }
         for (const block of plan.blocks) {
           if (!newBlockConfigs.some(({ id }) => id === block.id)) changedDays.push(block.startDate)
@@ -228,7 +229,7 @@ export const planService = {
         }
 
         // 2. Process and Order Blocks
-        const currentCursor = new Date(plan.startDate!)
+        let planEnd = new Date(plan.startDate!)
 
         const weeksOf = (config: any) => {
           const stored = plan.blocks.find((b) => b.id === config?.id) as any
@@ -244,7 +245,7 @@ export const planService = {
           const isNew = !blockId || blockId.startsWith('new-')
 
           let block: any
-          const blockStartDate = new Date(currentCursor)
+          const blockStartDate = blockStarts[index]!
 
           if (isNew) {
             block = await trainingBlockRepository.create(
@@ -367,10 +368,7 @@ export const planService = {
           // 4. Reflow Existing Weeks and Workouts Dates
           if (!isNew) {
             const originalBlock = plan.blocks.find((b) => b.id === blockId)!
-            const interval = Math.round(
-              (blockStartDate.getTime() - new Date(originalBlock.startDate).getTime()) /
-                (1000 * 60 * 60 * 24)
-            )
+            const interval = calendarDaysBetween(originalBlock.startDate, blockStartDate)
             // Only weeks that predate this replan; extension weeks are already on their new dates.
             const weekIds = (originalBlock as any).weeks.map((w: any) => w.id)
 
@@ -387,8 +385,7 @@ export const planService = {
             }
           }
 
-          // Move cursor
-          currentCursor.setUTCDate(currentCursor.getUTCDate() + config.durationWeeks * 7)
+          planEnd = addUtcDays(blockStartDate, config.durationWeeks * 7)
         }
 
         await relinkPlanWorkouts(tx, planId, linkedIds)
@@ -400,7 +397,7 @@ export const planService = {
           !plan.goal ||
           !isGoalDay(plan.targetDate, plan.goal as unknown as GoalDates, timezone)
         ) {
-          await trainingPlanRepository.update(planId, userId, { targetDate: currentCursor }, tx)
+          await trainingPlanRepository.update(planId, userId, { targetDate: planEnd }, tx)
         }
 
         return movedIds.length > 0

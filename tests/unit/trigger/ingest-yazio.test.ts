@@ -5,6 +5,7 @@ import { ingestYazioTask } from '../../../trigger/ingest-yazio'
 const mocks = vi.hoisted(() => ({
   getByDate: vi.fn(),
   reconcile: vi.fn(),
+  reclose: vi.fn(),
   save: vi.fn(async (..._args: unknown[]) => ({ id: 'n1' })),
   status: vi.fn(async (_id: string, _data: Record<string, unknown>) => true),
   product: vi.fn(),
@@ -38,6 +39,9 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
 }))
 vi.mock('../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: { reconcileAfterChange: mocks.reconcile }
+}))
+vi.mock('../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { recloseDays: mocks.reclose }
 }))
 vi.mock('../../../server/utils/yazio', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/yazio')>()),
@@ -79,6 +83,39 @@ describe('ingest-yazio empty days', () => {
     expect(data.lunch).toEqual([manual])
     expect(data.calories).toBe(80)
     expect(mocks.reconcile).toHaveBeenCalledWith('user-1', expect.any(Date), 'UTC')
+  })
+
+  it('closes the days whose food changed again, once for the whole sync (CW-1596)', async () => {
+    const stored = (date: string, items: any[]) => ({
+      date: new Date(`${date}T00:00:00Z`),
+      lunch: items,
+      calories: items.reduce((sum, item) => sum + item.calories, 0)
+    })
+    mocks.getByDate.mockImplementation(async (_userId, date: Date) => {
+      const day = date.toISOString().slice(0, 10)
+      // The food of the 19th is gone in Yazio, and the 20th is as it was
+      return stored(
+        day,
+        day === '2026-07-20' ? [manual] : [{ id: 'y1', source: 'yazio', calories: 500 }, manual]
+      )
+    })
+    mocks.summary.mockImplementation(async (_integration, date: string) => {
+      if (date === '2026-07-18') throw new Error('boom')
+      return { water_intake: 0, meals: {} }
+    })
+    mocks.save.mockImplementation(async (...args: any[]) => ({ ...args[2], ...args[3] }))
+
+    await (ingestYazioTask as any).run({
+      userId: 'user-1',
+      startDate: '2026-07-18',
+      endDate: '2026-07-21'
+    })
+
+    expect(mocks.reclose).toHaveBeenCalledOnce()
+    expect(mocks.reclose).toHaveBeenCalledWith('user-1', [
+      new Date('2026-07-19T00:00:00Z'),
+      new Date('2026-07-21T00:00:00Z')
+    ])
   })
 
   it('skips the day when no Yazio items are stored', async () => {

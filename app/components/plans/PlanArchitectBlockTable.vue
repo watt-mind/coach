@@ -157,7 +157,7 @@
                           </td>
                           <td class="px-3 py-2 text-highlighted">
                             <UInput
-                              v-model.number="week.targetMinutes"
+                              v-model.number.lazy="week.targetMinutes"
                               :aria-label="`${t('architect_week')} ${week.weekNumber}: ${t('architect_target_minutes')}`"
                               type="number"
                               size="xs"
@@ -180,7 +180,7 @@
                           </td>
                           <td class="px-3 py-2 text-highlighted">
                             <UInput
-                              v-model.number="week.targetTss"
+                              v-model.number.lazy="week.targetTss"
                               :aria-label="`${t('architect_week')} ${week.weekNumber}: ${t('architect_target_tss')}`"
                               type="number"
                               size="xs"
@@ -294,11 +294,8 @@
                                     >
                                       {{
                                         formatMinutes(
-                                          getWorkoutsByDay(week.weekId, dayIdx - 1).reduce(
-                                            (s: number, w: any) =>
-                                              s + Math.round((w.durationSec || 0) / 60),
-                                            0
-                                          )
+                                          scheduledTotals(getWorkoutsByDay(week.weekId, dayIdx - 1))
+                                            .minutes
                                         )
                                       }}
                                     </template>
@@ -309,10 +306,8 @@
                                       v-if="getWorkoutsByDay(week.weekId, dayIdx - 1).length"
                                     >
                                       {{
-                                        getWorkoutsByDay(week.weekId, dayIdx - 1).reduce(
-                                          (s: number, w: any) => s + Math.round(w.tss || 0),
-                                          0
-                                        ) || '–'
+                                        scheduledTotals(getWorkoutsByDay(week.weekId, dayIdx - 1))
+                                          .tss || '–'
                                       }}
                                     </template>
                                     <span v-else>–</span>
@@ -365,6 +360,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { scheduledTotals } from '~/utils/session-totals'
 
   const { t } = useTranslate('plans')
   const { formatLocalizedDate } = useLocalizedDate()

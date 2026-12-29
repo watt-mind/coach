@@ -417,6 +417,7 @@
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
   import { weekFocus } from '~/utils/week-focus'
+  import { findBlockOfDay, findWeekOfDay, isBlockOver, isWeekOver } from '~/utils/plan-days'
   import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import { isRestWeek } from '~~/shared/rest-week'
 
@@ -424,7 +425,7 @@
 
   const { t } = useTranslate('plans')
 
-  const { getUserLocalDate, timezone } = useFormat()
+  const { timezone } = useFormat()
   // Follows midnight, for what the page shows about today
   const { localDay } = useAthleteDay()
 
@@ -595,7 +596,7 @@
 
   /** Whether a week off would remove workouts, see `saveWeekOff` on the server. */
   function hasOpenGeneratedWorkouts(week: any) {
-    const today = getUserLocalDate().getTime()
+    const today = localDay.value.getTime()
     return (week.workouts || []).some(
       (w: any) =>
         w.managedBy !== 'USER' &&
@@ -696,11 +697,6 @@
       if (request === independentRequest) fetchingIndependent.value = false
     }
   }
-
-  watch([showIndependentWorkouts, selectedWeekId], () => {
-    independentWorkouts.value = []
-    void fetchIndependentWorkouts()
-  })
 
   const visibleWorkouts = computed(() => {
     if (!selectedWeek.value) return []
@@ -806,10 +802,13 @@
     }
   }
 
-  const showNothingGenerated = () => {
+  const showNothingGenerated = (reason?: string) => {
     toast.add({
       title: t.value('dashboard_nothing_generated'),
-      description: t.value('dashboard_nothing_generated_description'),
+      description:
+        reason === 'PLAN_CHANGED'
+          ? t.value('dashboard_plan_changed_description')
+          : t.value('dashboard_nothing_generated_description'),
       color: 'neutral'
     })
   }
@@ -947,7 +946,7 @@
     if (run.resultUnknown || run.output?.reason === 'SUPERSEDED') return
 
     if (run.output?.skipped) {
-      showNothingGenerated()
+      showNothingGenerated(run.output.reason)
       return
     }
 
@@ -973,21 +972,7 @@
   // Computed
 
   const currentBlock = computed(() => {
-    // Find block encompassing "today" in user's timezone
-
-    const today = localDay.value
-
-    const todayTime = today.getTime()
-
-    return (
-      props.plan.blocks.find((b: any) => {
-        const start = new Date(b.startDate).getTime()
-
-        const end = start + b.durationWeeks * 7 * 24 * 3600 * 1000 - 1
-
-        return todayTime >= start && todayTime <= end
-      }) || props.plan.blocks[0]
-    )
+    return findBlockOfDay(props.plan.blocks, localDay.value) || props.plan.blocks[0]
   })
 
   const selectedBlock = computed(() => {
@@ -996,6 +981,14 @@
 
   const selectedWeek = computed(() => {
     return selectedBlock.value?.weeks.find((w: any) => w.id === selectedWeekId.value)
+  })
+
+  // An edit of the timeline moves a week to other days under the same id.
+  const selectedWeekDates = () =>
+    [selectedWeek.value?.startDate, selectedWeek.value?.endDate].join()
+  watch([showIndependentWorkouts, selectedWeekId, selectedWeekDates], () => {
+    independentWorkouts.value = []
+    void fetchIndependentWorkouts()
   })
 
   /** A generation leaves an explanation on every week. */
@@ -1483,12 +1476,9 @@
 
   /** The current block, or the first one of a plan that starts later. */
   const blockToRegenerate = computed(() => {
-    const today = localDay.value.getTime()
     return [...props.plan.blocks]
       .sort((a: any, b: any) => a.order - b.order)
-      .find(
-        (b: any) => new Date(b.startDate).getTime() + b.durationWeeks * 7 * 24 * 3600 * 1000 > today
-      )
+      .find((b: any) => !isBlockOver(b, localDay.value))
   })
 
   function handleSettingsSaved(regenerate: boolean) {
@@ -1696,14 +1686,9 @@
         if (currentBlockObj) {
           const weekExists = currentBlockObj.weeks.some((w: any) => w.id === selectedWeekId.value)
           if (!weekExists && currentBlockObj.weeks.length > 0) {
-            const today = getUserLocalDate()
-            const todayTime = today.getTime()
-            const activeWeek = currentBlockObj.weeks.find((w: any) => {
-              const start = new Date(w.startDate).getTime()
-              const end = new Date(w.endDate).getTime()
-              return todayTime >= start && todayTime <= end
-            })
-            selectedWeekId.value = activeWeek ? activeWeek.id : currentBlockObj.weeks[0].id
+            selectedWeekId.value = (
+              findWeekOfDay(currentBlockObj.weeks, localDay.value) ?? currentBlockObj.weeks[0]
+            ).id
             console.log('[Dashboard] selectedWeekId updated (recovery)', {
               id: selectedWeekId.value
             })
@@ -1711,54 +1696,21 @@
           return
         }
 
-        const today = getUserLocalDate()
-        const todayTime = today.getTime()
-        const getBlockRange = (b: any) => {
-          const start = new Date(b.startDate).getTime()
-          const end = start + b.durationWeeks * 7 * 24 * 3600 * 1000 - 1
-          return { start, end }
-        }
-
-        let targetBlock = newPlan.blocks[0]
-        const activeBlock = newPlan.blocks.find((b: any) => {
-          const { start, end } = getBlockRange(b)
-          return todayTime >= start && todayTime <= end
-        })
-
-        if (activeBlock) {
-          targetBlock = activeBlock
-        } else {
-          const firstBlock = newPlan.blocks[0]
-          const lastBlock = newPlan.blocks[newPlan.blocks.length - 1]
-          const { end: lastEnd } = getBlockRange(lastBlock)
-          if (todayTime > lastEnd) {
-            targetBlock = lastBlock
-          } else {
-            targetBlock =
-              newPlan.blocks.find((b: any) => {
-                const { end } = getBlockRange(b)
-                return end >= todayTime
-              }) || lastBlock
-          }
-        }
+        const today = localDay.value
+        const targetBlock =
+          findBlockOfDay(newPlan.blocks, today) ??
+          newPlan.blocks.find((b: any) => !isBlockOver(b, today)) ??
+          newPlan.blocks.at(-1)
 
         selectedBlockId.value = targetBlock.id
         // console.log('[Dashboard] selectedBlockId initial set', { id: selectedBlockId.value })
 
         if (targetBlock.weeks.length > 0) {
-          const currentWeek = targetBlock.weeks.find((w: any) => {
-            const start = new Date(w.startDate).getTime()
-            const end = new Date(w.endDate).getTime()
-            return todayTime >= start && todayTime <= end
-          })
-
-          if (currentWeek) {
-            selectedWeekId.value = currentWeek.id
-          } else {
-            const lastWeek = targetBlock.weeks[targetBlock.weeks.length - 1]
-            const endLast = new Date(lastWeek.endDate).getTime()
-            selectedWeekId.value = todayTime > endLast ? lastWeek.id : targetBlock.weeks[0].id
-          }
+          const lastWeek = targetBlock.weeks.at(-1)
+          const currentWeek =
+            findWeekOfDay(targetBlock.weeks, today) ??
+            (isWeekOver(lastWeek, today) ? lastWeek : targetBlock.weeks[0])
+          selectedWeekId.value = currentWeek.id
           console.log('[Dashboard] selectedWeekId initial set', { id: selectedWeekId.value })
         }
 
@@ -1787,15 +1739,7 @@
       if (block && block.weeks.length > 0) {
         const weekInBlock = block.weeks.find((w: any) => w.id === selectedWeekId.value)
         if (!weekInBlock) {
-          const today = getUserLocalDate()
-          const todayTime = today.getTime()
-          const currentWeek = block.weeks.find((w: any) => {
-            return (
-              new Date(w.startDate).getTime() <= todayTime &&
-              new Date(w.endDate).getTime() >= todayTime
-            )
-          })
-          selectedWeekId.value = currentWeek ? currentWeek.id : block.weeks[0].id
+          selectedWeekId.value = (findWeekOfDay(block.weeks, localDay.value) ?? block.weeks[0]).id
           console.log('[Dashboard] week reset due to block change', { id: selectedWeekId.value })
         }
       }

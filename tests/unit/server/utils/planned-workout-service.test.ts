@@ -424,6 +424,31 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
   })
 
+  const saved = () => vi.mocked(plannedWorkoutRepository.update).mock.calls[0]![2]
+
+  it.each([
+    ['the scheduling dialog with another day', { date: '2026-12-31', startTime: '07:00' }],
+    ['the scheduling dialog with another time', { date: '2026-12-31', startTime: '18:00' }],
+    [
+      'the stored values sent back',
+      { title: 'Endurance ride ', description: '', type: 'Ride', durationSec: 3600, tss: 60 }
+    ]
+  ])('leaves a plan session the plan’s after %s (CW-1618)', async (_name, body) => {
+    await edit(body)
+    expect(saved()).not.toHaveProperty('managedBy')
+  })
+
+  it.each([
+    { title: 'Tempo ride' },
+    { description: 'Easy' },
+    { tss: 61 },
+    { durationSec: 1800 },
+    { fuelingStrategy: 'TRAIN_LOW' }
+  ])('makes a session the athlete’s own after %j (CW-1618)', async (body) => {
+    await edit(body)
+    expect(saved()).toMatchObject({ managedBy: 'USER' })
+  })
+
   it('refuses another day for a completed workout, but not another time (CW-1430)', async () => {
     const done = { completedWorkouts: [{ id: 'a1' }] }
     await expect(edit({ date: '2026-12-29' }, done)).rejects.toMatchObject({
@@ -1317,7 +1342,7 @@ describe('movePlannedWorkoutForUser sync', () => {
 describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   const create = async (
     body: Record<string, unknown>,
-    options?: { publish?: boolean; keepTss?: boolean }
+    options?: { publish?: boolean; keepTss?: boolean; isFromTemplate?: boolean }
   ) => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
@@ -1529,6 +1554,42 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     ])
     expect(saved.structuredWorkout.zoneProfileSnapshot.pace.thresholdMps).toBe(4)
     expect(source.steps[0].steps[0].pace.rangeMps.min).toBe(4)
+  })
+
+  it('times a distance from the library at the athlete’s own pace (CW-1618)', async () => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const step = {
+      type: 'Active',
+      distance: 1000,
+      prescribedBy: 'distance',
+      pace: {
+        metric: 'pace',
+        kind: 'relative',
+        relativeToThreshold: { min: 0.8, max: 0.8 },
+        rangeMps: { min: 3.2, max: 3.2 }
+      }
+    }
+    const structuredWorkout = adaptStructuredWorkout(
+      { steps: [step] },
+      { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ thresholdPace: 4 }) }
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      thresholdPace: 5
+    } as any)
+    const schedule = (durationSec: number) =>
+      create(
+        { type: 'Run', libraryTemplateId: 'template-1', durationSec, structuredWorkout },
+        { publish: false }
+      )
+    expect((await schedule(313)).durationSec).toBe(250)
+    expect((await schedule(600)).durationSec).toBe(600)
+
+    // An applied plan does the same. A session of one's own keeps the duration it is sent with.
+    const session = { type: 'Run', durationSec: 313, structuredWorkout }
+    const applied = await create(session, { publish: false, isFromTemplate: true })
+    expect(applied.durationSec).toBe(250)
+    expect((await create(session, { publish: false })).durationSec).toBe(313)
   })
 
   it('keeps a copied distance unless the steps prescribe their own', async () => {

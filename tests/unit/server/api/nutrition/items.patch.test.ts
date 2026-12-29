@@ -38,7 +38,10 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', async (i
 })
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: {} }) }
+  metabolicService: {
+    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: {} }),
+    recloseDays: vi.fn()
+  }
 }))
 
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
@@ -588,6 +591,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
       it('succeeds without a second entry', async () => {
         const breakfast = await saved()
         await expect(add({ breakfast })).resolves.toMatchObject({ success: true, items: breakfast })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+
+      it('does not bring back food that was deleted in between (CW-1602)', async () => {
+        const breakfast = await saved()
+        await patch(
+          { breakfast },
+          { action: 'delete', mealType: 'breakfast', itemId: breakfast[0].id }
+        )
+        const { rawJson }: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock
+          .calls[0]![2]
+        vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+        await expect(add({ rawJson } as any)).resolves.toMatchObject({ success: true, items: [] })
         expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
       })
 

@@ -10,7 +10,7 @@ import {
   plannedStepDurationSeconds,
   plannedStepReps
 } from '../../shared/planned-step-traversal'
-import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
+import { inRampDirection, isRampRange, readPlannedSteps } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
   RIDE_SPEED_MPS,
@@ -323,6 +323,39 @@ export function estimateStepDurationSeconds(
 }
 
 /**
+ * The unrounded seconds of a short swim, so that the rounding of one repeat is not multiplied.
+ * A pace written per 100 m is exact to half a second: a smaller difference stays with the rounded
+ * step, so that a workout keeps its length when its exported text is read again.
+ */
+function exactSwimSeconds(
+  step: any,
+  rounded: number,
+  context: Parameters<typeof estimateStepDurationSeconds>[1]
+) {
+  if (normalizeWorkoutSport(context.workoutType) !== 'swim') return rounded
+  if (prescribedStepLength(step, context.workoutType).type !== 'distance') return rounded
+  const distance = Number(step?.distance)
+  const thousandfold = targetDistanceStepSeconds({ ...step, distance: distance * 1000 }, context)
+  const exact = (thousandfold || 0) / 1000
+  return exact && Math.abs(exact - rounded) > distance / 200 ? exact : rounded
+}
+
+/** Marks the steps of a send-off, whose rest is what their rounded time leaves of it. */
+function markSendoffs(steps: any, inSendoff = false): any {
+  if (!Array.isArray(steps)) return steps
+  return steps.map((step) => {
+    const isTimedBySendoff = inSendoff || Number(step?.sendoffSeconds) > 0
+    return step && typeof step === 'object'
+      ? {
+          ...step,
+          ...(isTimedBySendoff && { isTimedBySendoff }),
+          ...(step.steps && { steps: markSendoffs(step.steps, isTimedBySendoff) })
+        }
+      : step
+  })
+}
+
+/**
  * Notes which length of a step was planned, so that the other one stays an estimate, and brings
  * that estimate up to date with the target.
  */
@@ -602,10 +635,8 @@ export function normalizeStructuredWorkoutForPersistence(
   const visitStep = (step: any) => {
     if (!step || typeof step !== 'object') return
 
-    if (step.durationSeconds === undefined) {
-      const duration = toPositiveInt(step.durationSec ?? step.duration)
-      if (duration) step.durationSeconds = duration
-    }
+    const duration = toPositiveInt(plannedStepDurationSeconds(step))
+    if (duration) step.durationSeconds = duration
     delete step.durationSec
     if (step.distanceMeters !== undefined) {
       if (!(Number(step.distance) > 0)) step.distance = Number(step.distanceMeters) || undefined
@@ -870,7 +901,8 @@ function isUnratedStep(step: any, context: RatingContext) {
 /** Whether a workout has steps whose targets the thresholds can't rate, so its load is a guess. */
 export function hasUnratedSteps(structure: any, context: RatingContext) {
   if (!Array.isArray(structure?.steps)) return false
-  return listRepeatedLeafSteps(structure).some(({ step }) =>
+  const steps = readPlannedSteps(structure.steps, { isImport: isIntervalsImport(structure) })
+  return listRepeatedLeafSteps({ steps }).some(({ step }) =>
     isUnratedStep(withSwimPace(step, context), context)
   )
 }
@@ -885,6 +917,11 @@ export function computeStructuredWorkoutMetrics(
     sessionDurationSec?: number | null
     /** Gives run steps without a pace a distance estimated from their effort. */
     assumeSpeed?: boolean
+    /**
+     * As stored by earlier releases: without the targets that steps take from their set, and with
+     * an intensity from the rounded load.
+     */
+    asBefore?: boolean
     sourceRating?: {
       tss: number
       workIntensity: number | null
@@ -942,6 +979,9 @@ export function computeStructuredWorkoutMetrics(
           stepDuration = estimateStepDurationSeconds(step, { ...context, refs })
           unrated += stepDuration * reps
         }
+        if (!step?.isTimedBySendoff) {
+          stepDuration = exactSwimSeconds(step, stepDuration, { ...context, refs })
+        }
         const intensity = selectStepIntensity(
           ratedStep,
           refs,
@@ -968,8 +1008,13 @@ export function computeStructuredWorkoutMetrics(
     return { duration, unrated, tss, distance, distanceKnown }
   }
 
+  const steps = context.asBefore
+    ? structuredWorkout?.steps
+    : readPlannedSteps(structuredWorkout?.steps, { isImport: isIntervalsImport(structuredWorkout) })
   const totals = walk(
-    expandWallRests(structuredWorkout?.steps, { thresholdPace: context.refs.thresholdPace })
+    expandWallRests(markSendoffs(steps), {
+      thresholdPace: context.refs.thresholdPace
+    })
   )
   const strengthMetrics = computeStrengthExerciseMetrics(
     collectStrengthExercises(structuredWorkout),
@@ -980,11 +1025,14 @@ export function computeStructuredWorkoutMetrics(
   const leftSec = (context.sessionDurationSec || 0) - (durationSec - guessedSec)
   const share = guessedSec > 0 && leftSec > 0 ? leftSec / guessedSec : 1
   const stepsTss = totals.tss + guessedTss * (share - 1)
-  const tss = keep?.tss ?? Math.round(stepsTss + strengthMetrics.tss)
+  const exactTss = keep?.tss ?? stepsTss + strengthMetrics.tss
+  const tss = keep?.tss ?? Math.round(exactTss)
+  // The load of a short session rounds to nothing, or by a tenth and more.
+  const ratedTss = context.asBefore ? tss : exactTss
   const seconds = ((keep || share !== 1) && context.sessionDurationSec) || durationSec
   const workIntensity =
     keep?.workIntensity ??
-    (seconds > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / seconds).toFixed(2)) : null)
+    (seconds > 0 && ratedTss > 0 ? Number(Math.sqrt((36 * ratedTss) / seconds).toFixed(2)) : null)
   // A partial estimate must not replace the session distance supplied by the athlete or provider.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
   const distanceMeters =

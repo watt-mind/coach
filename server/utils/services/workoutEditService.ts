@@ -1,6 +1,8 @@
 import type { Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from '../db'
+import { findSportProfile, thresholdProfile } from '../../../shared/sport-family'
+import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { getTimestampDateKey, getUserTimezone } from '../date'
@@ -149,6 +151,16 @@ function changesAnalysis(before: Workout, after: Workout) {
   )
 }
 
+async function changesRideProfile(userId: string, before: string | null, after: string) {
+  if (!usesGeneralFtp(before) || !usesGeneralFtp(after)) return false
+  const settings = await sportSettingsRepository.getByUserId(userId)
+  const owner = (type: string | null) => {
+    const profile = thresholdProfile(findSportProfile(settings, type), 'ftp')
+    return profile?.ftp && !profile.isDefault ? profile.id : null
+  }
+  return owner(before) !== owner(after)
+}
+
 async function isOtherDay(userId: string, before: Date, after: Date) {
   const timezone = await getUserTimezone(userId)
   return getTimestampDateKey(before, timezone) !== getTimestampDateKey(after, timezone)
@@ -265,19 +277,21 @@ async function applyEdit(
   }
 
   const hasProviderFtp = Boolean((workout.rawJson as Record<string, unknown> | null)?.icu_ftp)
-  // An FTP that our calculation took from the history belongs to the date of the workout.
-  const isFtpDated =
-    editedFields.includes('date') &&
+  // A calculated FTP belongs to both the local day and the sport profile of the recording.
+  const isFtpContextChanged =
     Boolean(workout.ftp) &&
     !hasProviderFtp &&
     usesGeneralFtp(updateData.type ?? workout.type) &&
-    (await isOtherDay(userId, workout.date, updateData.date))
+    ((editedFields.includes('date') && (await isOtherDay(userId, workout.date, updateData.date))) ||
+      (edit.type !== undefined && (await changesRideProfile(userId, workout.type, edit.type))))
 
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
   // An earlier edit can have stopped before its load was worked out: this one makes up for it.
   const isLoadDerived =
     isLoadPending(workout) ||
-    ((editedFields.includes('durationSec') || editedFields.includes('type') || isFtpDated) &&
+    ((editedFields.includes('durationSec') ||
+      editedFields.includes('type') ||
+      isFtpContextChanged) &&
       (await isDerivedTSS(workout).catch((err) => {
         console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
         return false
@@ -288,12 +302,12 @@ async function applyEdit(
     updateData.tssEstimate = workout.tss
     editedFields.push(PENDING_LOAD)
   }
-  // An entered load hides where the FTP comes from, but no provider sent it (see `isFtpDated`).
+  // An entered load hides where the FTP comes from, but no provider sent it (see `isFtpContextChanged`).
   const isFtpOutdated =
-    isFtpDated &&
+    isFtpContextChanged &&
     (isLoadDerived || (hasEditedTss(workout) && (await canFillFtp({ ...workout, ...updateData }))))
   if (isFtpOutdated) {
-    // Cleared before they are worked out again, so that the FTP is looked up for the new date.
+    // Cleared before they are worked out again, so that the FTP is looked up for the new date or sport.
     updateData.ftp = null
     updateData.intensity = null
   }
@@ -401,7 +415,7 @@ async function applyEdit(
     try {
       await fillPowerValues(workout.id, userId)
     } catch (err) {
-      console.error('[WorkoutUpdate] Failed to look up the FTP of the new date:', err)
+      console.error('[WorkoutUpdate] Failed to look up the FTP after the edit:', err)
     }
   }
 

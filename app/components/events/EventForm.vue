@@ -37,7 +37,11 @@
         <UInput v-model="state.startTime" type="time" class="w-full" />
       </UFormField>
 
-      <UFormField :label="t('form_priority')" name="priority">
+      <UFormField
+        :label="t('form_priority')"
+        :help="state.subType === NO_RACE_TYPE ? t('form_priority_other_help') : undefined"
+        name="priority"
+      >
         <USelect v-model="state.priority" :items="priorityOptions" class="w-full" />
       </UFormField>
 
@@ -173,6 +177,7 @@
   import { eventTypeLabel } from '~/utils/event-labels'
   import { safeRandomUUID } from '~/utils/uuid'
   import { eventDayCount, eventLastDay } from '#shared/event-dates'
+  import { NO_RACE_TYPE } from '#shared/race-types'
 
   const { serverError } = useServerMessage()
 

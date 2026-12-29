@@ -757,6 +757,7 @@
         "
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
+        @stop="stopSharing"
         @copy="copyToClipboard"
       />
     </template>
@@ -1105,7 +1106,7 @@
     })
   }
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'WORKOUT',
     computed(() => workout.value?.id)
   )

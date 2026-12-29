@@ -142,6 +142,7 @@
   "detail_warning_only": "Dit is alleen een waarschuwing. Coach Watts kan de structuur nog steeds (opnieuw) genereren, maar sommige doelen kunnen minder nauwkeurig zijn.",
   "detail_adjust_anyway": "Toch aanpassen",
   "detail_generate_anyway": "Toch genereren",
+  "detail_blocked_skipped": "Heropen de overgeslagen workout vóór je publiceert.",
   "detail_blocked_conflict": "Los het synchronisatieconflict op vóór je publiceert.",
   "detail_blocked_running": "De structuur wordt nog gegenereerd. Wacht tot die klaar is voor je publiceert.",
   "detail_blocked_not_ready": "De trainingsstructuur is nog niet klaar. Maak of genereer die eerst.",

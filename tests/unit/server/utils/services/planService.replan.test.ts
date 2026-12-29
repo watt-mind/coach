@@ -350,6 +350,17 @@ describe('planService.replanStructure', () => {
     }
   )
 
+  it('moves nothing when a block starts at another time of its day (CW-1627)', async () => {
+    seedPlan({ base: 2, build: 2 })
+    // The plan editor stores days, while the plan has the time of day it was made at.
+    db.plan.startDate = new Date(PLAN_START.getTime() + 15 * 60 * 60 * 1000)
+    const before = [weekStarts('base'), weekStarts('build')]
+
+    await replan(['base', 2], ['build', 2])
+
+    expect([weekStarts('base'), weekStarts('build')]).toEqual(before)
+  })
+
   it('keeps the generated weeks when no week changes', async () => {
     seedPlan({ a: 2, b: 2 })
     await replan(['a', 2], ['b', 2])

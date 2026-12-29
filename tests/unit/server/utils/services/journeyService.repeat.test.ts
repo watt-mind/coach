@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
 import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 
+import { journeyService } from '../../../../../server/utils/services/journeyService'
+
 const { rows, workouts, days, timezone } = vi.hoisted(() => ({
   timezone: { value: 'UTC' },
   rows: [] as any[],
@@ -12,8 +14,7 @@ const { rows, workouts, days, timezone } = vi.hoisted(() => ({
 
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, { timestamp, ...where }: any) =>
-    row.timestamp >= timestamp.gte &&
-    row.timestamp <= timestamp.lte &&
+    (!timestamp || (row.timestamp >= timestamp.gte && row.timestamp <= timestamp.lte)) &&
     Object.entries(where).every(([key, value]) => (row[key] ?? null) === value)
   const client: any = {
     $executeRaw: vi.fn(),
@@ -65,6 +66,20 @@ describe('record_wellness_event repeats', () => {
     days.length = 0
   })
 
+  it('keeps deliberate repeats and identifies a retry by its creation id', async () => {
+    const input = {
+      userId: 'user-1',
+      eventType: 'SYMPTOM',
+      category: 'CRAMPING',
+      severity: 6,
+      timestamp: new Date(),
+      creationId: 'one'
+    } as const
+    await journeyService.recordEvent(input)
+    await journeyService.recordEvent({ ...input, creationId: 'two' })
+    await journeyService.recordEvent(input)
+    expect(rows.map((row) => row.id)).toEqual(['one', 'two'])
+  })
   it('stores an identical event once', async () => {
     const [first, second] = await Promise.all([record(), record()])
 

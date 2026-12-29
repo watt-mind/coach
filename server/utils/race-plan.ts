@@ -19,6 +19,7 @@ import {
   type RaceEffort,
   type RacePlan
 } from '../../shared/race-plan'
+import { containsText } from '../../shared/text-filter'
 import { adaptiveSport } from '../../shared/adaptive-sports'
 import { raceFormat, sportFamily } from '../../shared/sport-family'
 import { getEndOfDayUTC, getUserLocalDate, getUserTimezone } from './date'
@@ -48,7 +49,7 @@ async function recentRunEfforts(userId: string, now: Date, timezone: string) {
     where: {
       userId,
       isDuplicate: false,
-      type: { contains: 'run', mode: 'insensitive' },
+      OR: [{ type: containsText('run') }, { type: containsText('treadmill') }],
       date: { gte: new Date(now.getTime() - RACE_EFFORT_WINDOW_DAYS * DAY_MS), lte: until },
       distanceMeters: { gte: MIN_EFFORT_M }
     },

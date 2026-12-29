@@ -3,6 +3,7 @@
  * the same thing in several ways: a target without a unit, a ramp flag on the step or on its target,
  * a cadence as an object, or a target that only the set around the step has.
  */
+import { plannedStepDurationSeconds } from './planned-step-traversal'
 import { withPlausibleHeartRateUnit } from './heart-rate-units'
 
 export type StepIntensity = 'warmup' | 'cooldown' | 'recovery' | 'rest' | 'interval' | 'active'
@@ -130,7 +131,8 @@ export function readPlannedSteps(
     const hasOwnTarget = own.power || own.heartRate || own.pace
     assign('primaryTarget', step.primaryTarget || (!hasOwnTarget && parent?.primaryTarget))
     assign('cadence', readCadence(step) ?? parent?.cadence)
-    if (Number(step.durationSec) > 0) read.durationSeconds = Number(step.durationSec)
+    const seconds = plannedStepDurationSeconds(step)
+    if (seconds > 0) read.durationSeconds = seconds
     if (Array.isArray(step.steps)) read.steps = readPlannedSteps(step.steps, { isImport }, read)
     return read
   })

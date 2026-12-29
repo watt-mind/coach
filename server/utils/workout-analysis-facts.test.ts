@@ -4718,6 +4718,19 @@ describe('plans with steps by distance alone', () => {
     ).toMatchObject({ structureMatched: true, workIntervalHitRate: null })
   })
 
+  it('does not score timed lengths and rests that have no intensity target', () => {
+    const laps = Array.from({ length: 4 }).flatMap(() => [
+      lap('WORK', 100, 80),
+      lap('RECOVERY', 5, 30)
+    ])
+    const plan = reps({ durationSeconds: 80 }, { durationSeconds: 30 })
+    expect(adherence('Swim', laps, plan, 1.25)).toMatchObject({
+      structureMatched: true,
+      workIntervalHitRate: null,
+      recoveryHitRate: null
+    })
+  })
+
   it.each([
     ['at the target', { value: 5, units: 'm/s' }],
     ['without a target', undefined]

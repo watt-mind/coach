@@ -65,6 +65,8 @@ describe('journey event changes and the stored fueling plans', () => {
   it('refreshes the day and the next day of a deleted severe symptom', async () => {
     await call('delete')
     expect(refreshedDays()).toEqual(['2026-07-21', '2026-07-22'])
+    // The stored targets of a past day hold the symptom's changes too
+    expect(mocks.refresh.mock.calls[0]![3]).toMatchObject({ includePast: true })
   })
 
   it('refreshes the old and the new days of a corrected symptom', async () => {
@@ -178,4 +180,21 @@ it('can correct just the time without writing back severity or notes', async () 
   expect(data.timestamp).toEqual(severe.timestamp)
   expect(data.description).toBeUndefined()
   expect(data.severity).toBeUndefined()
+})
+
+it.each([
+  [{ category: 'MUSCLE_PAIN' }, 'SYMPTOM'],
+  [{ category: 'MUSCLE_PAIN', eventType: 'WELLNESS_CHECK' }, 'WELLNESS_CHECK'],
+  [{ category: 'FATIGUE' }, undefined]
+])('saves %o of an illness with the type %s', async (body, eventType) => {
+  mocks.findUnique.mockResolvedValue({
+    ...severe,
+    category: 'FATIGUE',
+    eventType: 'WELLNESS_CHECK'
+  })
+  mocks.update.mockClear()
+  mocks.update.mockResolvedValue(severe)
+  mocks.body.mockResolvedValue(body)
+  await call('patch')
+  expect(mocks.update.mock.lastCall![0].data.eventType).toBe(eventType)
 })

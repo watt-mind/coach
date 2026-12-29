@@ -45,6 +45,18 @@ vi.mock('../../../server/utils/services/metabolicService', () => ({
   metabolicService: { finalizeDay }
 }))
 
+const lock = vi.hoisted(() => ({ holder: null as string | null }))
+vi.mock('../../../server/utils/nutrition/fueling-plan-lock', () => ({
+  withFuelingPlanLock: async (userId: string, run: () => Promise<unknown>) => {
+    lock.holder = userId
+    try {
+      return await run()
+    } finally {
+      lock.holder = null
+    }
+  }
+}))
+
 vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: {
     log: loggerLog,
@@ -107,6 +119,7 @@ describe('finalizeDailyNutritionTask', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    nutritionFindFirst.mockReset()
     vi.resetModules()
   })
 
@@ -129,6 +142,21 @@ describe('finalizeDailyNutritionTask', () => {
     ])
   })
 
+  it('recovers the first logged day when its nightly run was missed', async () => {
+    const firstLog = { date: day('2026-07-26'), endingGlycogenPercentage: null }
+    nutritionFindFirst.mockImplementation(async ({ where }) => {
+      if (where.endingGlycogenPercentage?.not === null) return null
+      return firstLog.date >= where.date.gte && firstLog.date < where.date.lt ? firstLog : null
+    })
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
+
+    expect(finalizeDay.mock.calls.map(([, date]) => date)).toEqual([
+      day('2026-07-26'),
+      day('2026-07-27')
+    ])
+  })
+
   it('decides which day has ended by the current timezone, not one of an older job', async () => {
     getUserTimezoneMock.mockResolvedValueOnce('America/Los_Angeles')
     const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
@@ -138,6 +166,15 @@ describe('finalizeDailyNutritionTask', () => {
     })
 
     expect(getUserLocalDateMock).toHaveBeenCalledWith('America/Los_Angeles')
+  })
+
+  it('closes each day under the fueling lock of the athlete', async () => {
+    const held: Array<string | null> = []
+    finalizeDay.mockImplementationOnce(async () => held.push(lock.holder))
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
+
+    expect(held).toEqual(['user-1'])
   })
 
   it('closes exactly the requested day', async () => {

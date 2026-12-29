@@ -25,6 +25,8 @@ When requesting authorization, you must specify which scopes your application ne
 | `recommendation:read` | Read activity recommendations          | Today recommendation          |
 | `offline_access`      | Long-lived access.                     | Returns a `refresh_token`     |
 
+Two endpoints need more than the read scope of what they work with. `POST /api/share/generate` and `POST /api/share/stop` need the read and the write scope of the resource, because a share link opens it to anyone. `POST /api/recommendations/{id}/accept` needs `recommendation:read` and `workout:write`, because it changes the calendar.
+
 `GET /api/oauth/userinfo` returns `email` only when the token has `profile:read`. Apps created before 2026-12-25 still receive it without that scope for now; request `profile:read` if you need the email, because this exception will be removed.
 
 ## Live events (WebSocket)

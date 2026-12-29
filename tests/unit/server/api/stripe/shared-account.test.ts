@@ -31,6 +31,7 @@ vi.mock('../../../../../server/utils/stripe', () => ({
     subscriptions: { list: vi.fn(), retrieve: vi.fn() },
     subscriptionSchedules: { list: vi.fn(async () => ({ data: [] })) },
     prices: { retrieve: vi.fn() },
+    invoices: { retrieve: vi.fn(async () => ({ status: 'open' })) },
     billingPortal: { sessions: { create: vi.fn() } },
     checkout: { sessions: { list: vi.fn(), create: vi.fn(), expire: vi.fn() } },
     webhooks: { constructEvent: vi.fn() }

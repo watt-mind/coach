@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOGGED_FOOD_WHERE } from '../../../../shared/nutrition-intake'
 import {
   convertStructuredToMarkdown,
   fetchReportContext,
@@ -200,7 +201,7 @@ it('counts only logged nutrition days towards the limit', async () => {
   await fetchReportContext('u1', { sources: [{ entity: 'nutrition', limit: 3 }] })
 
   expect(vi.mocked(nutritionRepository.getForUser).mock.calls[0]![1]).toMatchObject({
-    where: { calories: { gt: 0 } },
+    where: LOGGED_FOOD_WHERE,
     limit: 3
   })
 })

@@ -186,7 +186,7 @@ describe('Nutrition Timezone Handling', () => {
       }
     ] as any)
 
-    const tools = wellnessTools(userId, timezone)
+    const tools = wellnessTools(userId, timezone, { aiRequireToolApproval: true })
     const result = await (tools.get_wellness_metrics.execute as any)({
       start_date: '2026-01-29',
       end_date: '2026-01-29'
@@ -249,6 +249,22 @@ describe('Nutrition Timezone Handling', () => {
     // 32% is critical for the classifier, although it is above 30
     expect(result.energy_timeline.critical_drop_periods).toBe('08:00 - 15:00')
     expect(result.nutrition_summary.calories.logged).toBe(1401)
+  })
+
+  it('reads a day ahead at its end, simulated with the real clock', async () => {
+    const now = new Date('2026-01-29T18:00:00.000Z')
+    vi.useFakeTimers({ now, toFake: ['Date'] })
+    vi.mocked(metabolicService.getDailyTimeline).mockClear()
+    try {
+      const tools = nutritionTools(userId, timezone, {} as any)
+      await (tools.get_daily_fueling_status.execute as any)({ date: '2026-01-30' })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    const call = vi.mocked(metabolicService.getDailyTimeline).mock.lastCall!
+    expect(call[4]).toEqual(now)
+    expect(call[6]).toEqual(getEndOfLocalDateUTC(timezone, '2026-01-30'))
   })
 })
 

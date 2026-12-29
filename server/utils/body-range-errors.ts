@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { RangedField } from '../../shared/body-ranges'
 import type { SportSettingField } from '../../shared/sport-setting-ranges'
 

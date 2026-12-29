@@ -1757,7 +1757,7 @@
     { label: t.value('memory_this_chat'), value: 'ROOM' }
   ])
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'CHAT_ROOM',
     computed(() => currentRoomId.value)
   )
@@ -2914,6 +2914,7 @@
         :share-title="t('page_share_link_title', { name: currentRoomName })"
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
+        @stop="stopSharing"
         @copy="copyToClipboard"
       />
     </template>

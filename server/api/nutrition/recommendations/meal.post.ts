@@ -1,9 +1,12 @@
+import { isDeepStrictEqual } from 'node:util'
 import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { prisma } from '../../../utils/db'
-import { formatDateUTC } from '../../../utils/date'
 import { bodyMetricResolver } from '../../../utils/services/bodyMetricResolver'
-import { athleteWeight } from '../../../utils/services/mealRecommendationService'
+import {
+  athleteWeight,
+  mealRecommendationService
+} from '../../../utils/services/mealRecommendationService'
 
 /** A completed suggestion for the same window and targets is reused for this long. */
 const RECOMMENDATION_REUSE_MS = 30 * 60 * 1000
@@ -22,13 +25,17 @@ function targetsMatch(contextJson: any, body: any) {
   )
 }
 
-/** Whether the athlete has eaten nothing since, and the day still has the same target. */
-function dayMatches(contextJson: any, day: any) {
+/**
+ * Whether the athlete has eaten nothing since, the day still has the same target, and a new
+ * suggestion would be for the same window. Without a window in the request, the time chooses it.
+ */
+function targetMatches(contextJson: any, current: any) {
   const stored = contextJson?.targetContext?.dailyCarbStatus
-  if (!stored) return false
+  if (!stored || contextJson.targetWindow === undefined) return false
   return (
-    stored.actual === Math.round(day?.carbs ?? 0) &&
-    (day?.carbsGoal == null || stored.target === Math.round(day.carbsGoal))
+    stored.actual === current.dailyCarbStatus?.actual &&
+    stored.target === current.dailyCarbStatus?.target &&
+    isDeepStrictEqual(contextJson.targetWindow, current.window)
   )
 }
 
@@ -78,7 +85,7 @@ function constraintsMatch(contextJson: any, settings: any) {
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
   const userId = user.id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   if (!body.date) {
     throw createError({ statusCode: 400, message: 'Date is required' })
@@ -104,41 +111,40 @@ export default defineEventHandler(async (event) => {
         date,
         scope: 'MEAL',
         windowType: body.windowType ?? null,
-        status: 'COMPLETED',
+        // That nothing fits is an answer too, which the model would only give again
+        OR: [
+          { status: 'COMPLETED' },
+          { status: 'FAILED', resultJson: { path: ['reason'], equals: 'NO_MATCH' } }
+        ],
         updatedAt: { gte: new Date(Date.now() - RECOMMENDATION_REUSE_MS) }
       },
       orderBy: { updatedAt: 'desc' }
     })
 
-    const [settings, day] =
+    const settings =
       recent && targetsMatch(recent.contextJson, body)
-        ? await Promise.all([
-            prisma.userNutritionSettings.findUnique({
-              where: { userId },
-              select: {
-                dietaryProfile: true,
-                foodAllergies: true,
-                foodIntolerances: true,
-                lifestyleExclusions: true
-              }
-            }),
-            prisma.nutrition.findUnique({
-              where: {
-                userId_date: { userId, date: new Date(`${formatDateUTC(date)}T00:00:00Z`) }
-              },
-              select: { carbs: true, carbsGoal: true }
-            })
-          ])
-        : [null, null]
+        ? await prisma.userNutritionSettings.findUnique({
+            where: { userId },
+            select: {
+              dietaryProfile: true,
+              foodAllergies: true,
+              foodIntolerances: true,
+              lifestyleExclusions: true
+            }
+          })
+        : null
 
     if (
       recent &&
       targetsMatch(recent.contextJson, body) &&
-      dayMatches(recent.contextJson, day) &&
       constraintsMatch(recent.contextJson, settings) &&
       weightMatches(
         recent.contextJson,
         (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+      ) &&
+      targetMatches(
+        recent.contextJson,
+        await mealRecommendationService.getCurrentTarget(userId, date, body.windowType ?? undefined)
       )
     ) {
       return {

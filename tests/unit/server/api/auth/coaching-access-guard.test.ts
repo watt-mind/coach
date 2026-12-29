@@ -185,12 +185,26 @@ const routes = [
   ]
 ] as const
 
+/** Invites, connections and secrets outlive the hour of an impersonation. */
+const lastingAccess = new Set<string>([
+  'POST /api/coaching/invite',
+  'POST /api/join/[code]',
+  'POST /api/coaching/teams/accept',
+  'POST /api/developer/apps/[id]/secret',
+  'POST /api/developer/apps/[id]/webhook-secret',
+  'POST /api/coaching/teams/[id]/invites',
+  'POST /api/coaching/teams/[id]/join-by-code',
+  'POST /api/coaching/athletes/requests/[requestId]/approve',
+  'POST /api/coaching/athletes/connect',
+  'POST /api/coaching/athletes/invites'
+])
+
 const signInAs = (id: string, isAdmin = false) =>
   vi.mocked(getBaseSession).mockResolvedValue({
     user: { id, email: `${id}@example.com`, isAdmin }
   } as any)
 
-describe.each(routes)('access guard for coaching sessions: %s', (_name, load, request) => {
+describe.each(routes)('access guard for coaching sessions: %s', (name, load, request) => {
   const call = async (headers: Record<string, string> = {}) => {
     const handler = ((await load()) as any).default
     return handler({
@@ -228,9 +242,15 @@ describe.each(routes)('access guard for coaching sessions: %s', (_name, load, re
     expect(reached).toHaveBeenCalled()
   })
 
-  it('lets admin impersonation through', async () => {
+  it('lets admin impersonation through, unless it leaves lasting access behind', async () => {
     signInAs('admin-1', true)
-    await call({ cookie: impersonationCookies(ATHLETE) }).catch(() => {})
-    expect(reached).toHaveBeenCalled()
+    const request = call({ cookie: impersonationCookies(ATHLETE) })
+    if (lastingAccess.has(name)) {
+      await expect(request).rejects.toMatchObject({ statusCode: 403 })
+      expect(reached).not.toHaveBeenCalled()
+    } else {
+      await request.catch(() => {})
+      expect(reached).toHaveBeenCalled()
+    }
   })
 })

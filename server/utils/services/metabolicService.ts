@@ -31,7 +31,6 @@ import {
   getEndOfLocalDateUTC,
   getTimestampDateKey,
   buildZonedDateTimeFromUtcDate,
-  parseDateTimeInTimezone,
   formatDateUTC,
   formatUserTime
 } from '../date'
@@ -60,9 +59,13 @@ import {
 import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { withFuelingPlanLock } from '../nutrition/fueling-plan-lock'
-import { eatingDateKey } from '../nutrition/eating-day'
+import { eatingDateKey, loggedAtOnDay } from '../nutrition/eating-day'
 import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
-import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
+import {
+  creditedWindowOfItem,
+  foodOfPlannedMeal,
+  tickedOffBefore
+} from '../nutrition/logged-window'
 import {
   CARB_LOADING_DAYS,
   carbsToLoadAhead,
@@ -83,15 +86,58 @@ import {
   MEAL_LINKED_WATER_ML
 } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
-import { withLockedTargets } from '../nutrition/canonical-targets'
+import {
+  applyCanonicalNutritionTargets,
+  needsCalculatedPlan,
+  withLockedTargets
+} from '../nutrition/canonical-targets'
+import { canCountDifferently, withStatedAmounts } from '../nutrition/totals'
 import { bodyMetricResolver } from './bodyMetricResolver'
 // The two services use each other, only inside their functions
 import { nutritionPlanService } from './nutritionPlanService'
 
 /** How far back a changed workout closes days again. */
 const RECLOSE_DAYS = 30
+/** How many days may lie between a changed day that was never closed and the next closed one. */
+const MAX_UNCLOSED_DAYS = 7
 /** Glycogen in percent and fluid in ml. */
 const SAME_ENDING = 0.01
+
+/** How far the start of a day may lie from the end of the day before, in % and ml. */
+const HANDOFF_TOLERANCE = { glycogen: 1, fluidMl: 50 }
+
+type TankState = { glycogen: number | null | undefined; fluid: number | null | undefined }
+
+/** Whether a day starts where the one before ended. An ending that was not stored fits any start. */
+function isSameHandoff(start: TankState, ending: TankState) {
+  const isWithin = (from: number | null | undefined, to: number | null | undefined, max: number) =>
+    to == null || Math.abs((from ?? 0) - to) <= max
+  // A surplus of fluid is not carried into the next day.
+  const debt = (fluid: number | null | undefined) => fluid && Math.max(0, fluid)
+  return (
+    isWithin(start.glycogen, ending.glycogen, HANDOFF_TOLERANCE.glycogen) &&
+    isWithin(debt(start.fluid), debt(ending.fluid), HANDOFF_TOLERANCE.fluidMl)
+  )
+}
+
+/**
+ * The glycogen in percent that the day after `day` starts with, by one rule for every reader. A
+ * stored ending is what the simulation of the day gave, so it goes through this too.
+ */
+function glycogenAfter(
+  day: { record: any; isOpen: boolean },
+  ending: number | null | undefined,
+  settings: any
+): number {
+  const metabolicFloor = settings?.metabolicFloor || 0.6
+  if (ending == null || !Number.isFinite(ending)) return metabolicFloor * 100
+  // The rest of an open day is planned, so nothing is missing from it
+  return carryForwardGlycogen(
+    ending,
+    day.isOpen || hasLoggedNutritionData(day.record),
+    metabolicFloor
+  )
+}
 
 interface FuelingWindow {
   type: string
@@ -160,6 +206,7 @@ const METABOLIC_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  manuallyEditedFields: true,
   avgTemp: true,
   plannedWorkoutId: true,
   plannedWorkout: {
@@ -183,6 +230,7 @@ const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  manuallyEditedFields: true,
   avgTemp: true,
   plannedWorkoutId: true
 } as const
@@ -670,6 +718,7 @@ export const metabolicService = {
     readSavedMeals: SavedMealReader = createSavedMealReader(userId, date, date)
   ) {
     const { settings, timezone, weightKg, ftp } = athlete
+    dayNutrition = await this.withFoodAsStated(dayNutrition)
     const withMeals = async (plan: any) =>
       plan?.windows?.length
         ? {
@@ -719,6 +768,22 @@ export const metabolicService = {
       fuelingPlan: await withMeals(plan),
       carbsGoal: dayNutrition?.carbsGoal ?? plan.dailyTotals.carbs
     }
+  },
+
+  /**
+   * A day with the amounts of its food that its totals count. The notes about them are part of
+   * `rawJson`, which is large, so it is only read for a day where they can change something.
+   */
+  async withFoodAsStated(dayNutrition: any): Promise<any> {
+    if (!dayNutrition || !canCountDifferently(dayNutrition)) return dayNutrition
+    const { rawJson } =
+      dayNutrition.rawJson !== undefined || !dayNutrition.id
+        ? dayNutrition
+        : ((await prisma.nutrition.findUnique({
+            where: { id: dayNutrition.id },
+            select: { rawJson: true }
+          })) ?? {})
+    return withStatedAmounts({ ...dayNutrition, rawJson })
   },
 
   /**
@@ -877,7 +942,9 @@ export const metabolicService = {
     startingGlycogen: number,
     startingFluid: number,
     currentTime: Date = new Date(),
-    preloadedWindow?: PreloadedMetabolicWindow | null
+    preloadedWindow?: PreloadedMetabolicWindow | null,
+    /** The moment the tank is read at, when it is not the clock of the simulation. */
+    observedAt: Date = currentTime
   ) {
     const dayBefore = new Date(date)
     dayBefore.setUTCDate(date.getUTCDate() - 1)
@@ -987,7 +1054,7 @@ export const metabolicService = {
     })
 
     // DERIVE LIVE STATUS FROM POINTS (SINGLE SOURCE OF TRUTH)
-    const nowTs = currentTime.getTime()
+    const nowTs = observedAt.getTime()
     // Read at the end of the day, it is the midnight point that counts, not the one before
     const nowIdx = nowTs >= rangeEnd.getTime() ? -1 : points.findIndex((p) => p.timestamp > nowTs)
     // Before the first point, the day has not begun
@@ -1064,12 +1131,16 @@ export const metabolicService = {
           .sort((a, b) => a.start.getTime() - b.start.getTime())
       : []
 
-    // If we don't have a plan with windows yet, we might need to compute them on the fly
-    // but usually getting the target context implies we have windows.
-    // Fallback to on-demand plan calculation if empty
+    // The targets of a day without a plan of its own are calculated, as for the nutrition page
+    const isTargetCalculated = !dayNutrition || needsCalculatedPlan(dayNutrition)
+    const computedPlan =
+      windows.length === 0 || isTargetCalculated
+        ? ((await this.calculateFuelingPlanForDate(userId, date, { persist: false }))
+            .plan as unknown as NutritionPlanSummary)
+        : undefined
+
+    // Usually there are windows already
     if (windows.length === 0) {
-      const computed = await this.calculateFuelingPlanForDate(userId, date, { persist: false })
-      const computedPlan = computed.plan as unknown as NutritionPlanSummary
       if (computedPlan?.windows) {
         windows.push(
           ...computedPlan.windows.map((w) => ({
@@ -1157,13 +1228,12 @@ export const metabolicService = {
       : []
     const shownWindows = [...windows, ...reachingDays.flatMap(({ reaching }) => reaching)]
 
-    const readItems = (nutrition: any, day: Date) =>
-      meals.flatMap((meal) => {
+    const readItems = async (stored: any, day: Date) => {
+      const nutrition = await this.withFoodAsStated(stored)
+      return meals.flatMap((meal) => {
         const mealItems = Array.isArray(nutrition?.[meal]) ? nutrition[meal] : []
         return mealItems.map((item: any) => {
-          const timeVal = item.logged_at || item.date
-          // Yazio stores the athlete's local time without an offset
-          const at = parseDateTimeInTimezone(timeVal, timezone, day)
+          const at = loggedAtOnDay(item, timezone, day)
           const logged = { ...item, mealType: meal, at }
           return {
             ...logged,
@@ -1171,11 +1241,15 @@ export const metabolicService = {
           }
         })
       })
+    }
+    const itemsNearby = await Promise.all(
+      nearbyDays.map(({ nutrition, date: day }) => readItems(nutrition, day))
+    )
     const loggedItems = [
-      ...readItems(dayNutrition, date),
+      ...(await readItems(dayNutrition, date)),
       // Of another day only what was eaten around a session of this one
-      ...nearbyDays
-        .flatMap(({ nutrition, date: day }) => readItems(nutrition, day))
+      ...itemsNearby
+        .flat()
         .filter(
           ({ creditedWindow }) =>
             creditedWindow &&
@@ -1192,7 +1266,10 @@ export const metabolicService = {
     const dayTargetCarbs = Math.max(
       0,
       Number(
-        (dayNutrition as any)?.carbsGoal ?? summary?.dailyTotals?.carbs ?? inferredTargetFromWindows
+        (isTargetCalculated ? computedPlan?.dailyTotals?.carbs : null) ??
+          (dayNutrition && applyCanonicalNutritionTargets(dayNutrition as any).carbsGoal) ??
+          summary?.dailyTotals?.carbs ??
+          inferredTargetFromWindows
       )
     )
     const dayRemainingCarbs = Math.max(0, dayTargetCarbs - dayActualCarbs)
@@ -1222,20 +1299,24 @@ export const metabolicService = {
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
       // Of a meal that was eaten in part, the rest is still planned. A ticked off meal may have
       // been logged too.
-      const eatenCarbs = foodOfPlannedMeal(
-        lockedMeal,
-        w,
-        loggedItems,
-        day.windows,
-        nearbyWindows
-      ).reduce((sum: number, i: any) => sum + (Number(i.carbs) || 0), 0)
+      const foodOf = (meal: any) =>
+        foodOfPlannedMeal(meal, w, loggedItems, day.windows, nearbyWindows)
+      const eatenCarbs = foodOf(lockedMeal).reduce(
+        (sum: number, i: any) => sum + (Number(i.carbs) || 0),
+        0
+      )
       const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
-      const tickedOffCarbs = isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0
+      // Also of meals that were ticked off before another one took their place.
+      const tickedOffCarbs =
+        (isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0) +
+        savedMeals.reduce((sum, pm) => sum + tickedOffBefore(pm, foodOf(pm)), 0)
 
-      const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)
+      // What a meal chosen now has to cover: the saved one does not count, as it would be replaced.
+      const rawOpenCarbs = Math.max(0, targetCarbs - actualCarbs - tickedOffCarbs)
+      const rawUnmetCarbs = Math.max(0, rawOpenCarbs - plannedCarbs)
       let carryoverCredit = 0
 
-      if (rawUnmetCarbs > 0 && CARRYOVER_TYPES.has(w.type)) {
+      if (rawOpenCarbs > 0 && CARRYOVER_TYPES.has(w.type)) {
         const windowStartMs = w.start.getTime()
         const lookbackStartMs = windowStartMs - CARRYOVER_LOOKBACK_MIN * 60 * 1000
         const capRatio = WINDOW_CARRYOVER_CAP_RATIO[w.type] ?? 0.4
@@ -1265,10 +1346,12 @@ export const metabolicService = {
 
         carryoverCredit = Math.max(
           0,
-          Math.min(rawUnmetCarbs, maxCreditForWindow, weightedRecentCarbs)
+          Math.min(rawOpenCarbs, maxCreditForWindow, weightedRecentCarbs)
         )
       }
 
+      const openCarbs = Math.max(0, rawOpenCarbs - carryoverCredit)
+      carryoverCredit = Math.min(rawUnmetCarbs, carryoverCredit)
       const effectiveUnmetCarbs = Math.max(0, rawUnmetCarbs - carryoverCredit)
       const requiredCarbs = Math.max(0, Math.min(effectiveUnmetCarbs, day.remainingCarbs))
       const timingOnly = day.remainingCarbs <= 0 && effectiveUnmetCarbs > 0
@@ -1300,6 +1383,7 @@ export const metabolicService = {
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
+        openCarbs: Math.round(openCarbs),
         timingOnly
       }
     }
@@ -1619,15 +1703,39 @@ export const metabolicService = {
       ? (preloaded.nutritionByDate.get(formatDateUTC(yesterday)) ?? null)
       : await nutritionRepository.getByDate(userId, yesterday)
 
+    const [settings, todayLocal] = preloaded
+      ? [preloaded.athlete.settings, preloaded.todayLocal]
+      : await Promise.all([
+          getUserNutritionSettings(userId),
+          getUserTimezone(userId).then((timezone) => getUserLocalDate(timezone))
+        ])
+    const yesterdayDay = { record: yesterdayRecord, isOpen: yesterday >= todayLocal }
+    // An ending that was not stored fits any start
+    const storedHandoff =
+      yesterdayRecord?.endingGlycogenPercentage == null
+        ? null
+        : glycogenAfter(yesterdayDay, yesterdayRecord.endingGlycogenPercentage, settings)
+
     if (
       targetRecord?.startingGlycogenPercentage != null &&
       targetRecord?.startingFluidDeficit != null
     ) {
-      const hasConsistentDbHandoff =
-        yesterdayRecord?.endingGlycogenPercentage == null ||
-        Math.abs(
-          targetRecord.startingGlycogenPercentage - yesterdayRecord.endingGlycogenPercentage
-        ) <= 1
+      const start = {
+        glycogen: targetRecord.startingGlycogenPercentage,
+        fluid: targetRecord.startingFluidDeficit
+      }
+      const hasConsistentDbHandoff = isSameHandoff(start, {
+        glycogen: storedHandoff,
+        fluid: yesterdayRecord?.endingFluidDeficit
+      })
+
+      // Each day of a chain that doesn't fit would lead one more day back.
+      if (recursionDepth >= METABOLIC_STATE_MAX_DEPTH && !hasConsistentDbHandoff) {
+        return {
+          startingGlycogen: storedHandoff ?? start.glycogen,
+          startingFluid: Math.max(0, yesterdayRecord?.endingFluidDeficit ?? start.fluid)
+        }
+      }
 
       // Strong check: compare against simulated yesterday end to avoid trusting stale cached starts.
       if (recursionDepth >= 2 && hasConsistentDbHandoff) {
@@ -1666,8 +1774,11 @@ export const metabolicService = {
         }
       }
 
-      const hasConsistentSimulatedHandoff =
-        Math.abs(targetRecord.startingGlycogenPercentage - lastPoint.level) <= 1
+      const simulatedHandoff = glycogenAfter(yesterdayDay, lastPoint.level, settings)
+      const hasConsistentSimulatedHandoff = isSameHandoff(start, {
+        glycogen: simulatedHandoff,
+        fluid: lastPoint.fluidDeficit
+      })
 
       if (hasConsistentDbHandoff && hasConsistentSimulatedHandoff) {
         return {
@@ -1677,20 +1788,14 @@ export const metabolicService = {
       }
 
       return {
-        startingGlycogen: lastPoint.level,
+        startingGlycogen: simulatedHandoff,
         startingFluid: Math.max(0, lastPoint.fluidDeficit)
       }
     }
 
     if (recursionDepth >= METABOLIC_STATE_MAX_DEPTH) {
-      const dbValue = yesterdayRecord?.endingGlycogenPercentage
-      const settings = preloaded
-        ? preloaded.athlete.settings
-        : await getUserNutritionSettings(userId)
-      const metabolicFloor = settings?.metabolicFloor || 0.6
       return {
-        startingGlycogen:
-          dbValue !== null && dbValue !== undefined && dbValue > 0 ? dbValue : metabolicFloor * 100,
+        startingGlycogen: storedHandoff ?? glycogenAfter(yesterdayDay, null, settings),
         startingFluid: Math.max(0, yesterdayRecord?.endingFluidDeficit ?? 0)
       }
     }
@@ -1717,20 +1822,9 @@ export const metabolicService = {
         )
 
     const lastPoint = points[points.length - 1]
-    if (!lastPoint) {
-      const settings = preloaded
-        ? preloaded.athlete.settings
-        : await getUserNutritionSettings(userId)
-      const metabolicFloor = settings?.metabolicFloor || 0.6
-      return {
-        startingGlycogen: metabolicFloor * 100,
-        startingFluid: 0
-      }
-    }
-
     return {
-      startingGlycogen: lastPoint.level,
-      startingFluid: Math.max(0, lastPoint.fluidDeficit)
+      startingGlycogen: glycogenAfter(yesterdayDay, lastPoint?.level, settings),
+      startingFluid: Math.max(0, lastPoint?.fluidDeficit ?? 0)
     }
   },
 
@@ -1772,13 +1866,26 @@ export const metabolicService = {
     const yesterday = new Date(targetDate)
     yesterday.setUTCDate(targetDate.getUTCDate() - 1)
     const yesterdayRecord = await nutritionRepository.getByDate(userId, yesterday)
+    const settings = await getUserNutritionSettings(userId)
+    const yesterdayDay = {
+      record: yesterdayRecord,
+      isOpen: yesterday >= getUserLocalDate(await getUserTimezone(userId))
+    }
 
     if (targetRecord?.startingGlycogenPercentage != null) {
-      const hasConsistentHandoff =
-        yesterdayRecord?.endingGlycogenPercentage == null ||
-        Math.abs(
-          targetRecord.startingGlycogenPercentage - yesterdayRecord.endingGlycogenPercentage
-        ) <= 1
+      const hasConsistentHandoff = isSameHandoff(
+        {
+          glycogen: targetRecord.startingGlycogenPercentage,
+          fluid: targetRecord.startingFluidDeficit
+        },
+        {
+          glycogen:
+            yesterdayRecord?.endingGlycogenPercentage == null
+              ? null
+              : glycogenAfter(yesterdayDay, yesterdayRecord.endingGlycogenPercentage, settings),
+          fluid: yesterdayRecord?.endingFluidDeficit
+        }
+      )
 
       if (hasConsistentHandoff) {
         return {
@@ -1799,7 +1906,7 @@ export const metabolicService = {
       // If we hit depth limit, this next call will fall back to DB lookup or default
       const yesterdayState = await this.repairMetabolicChain(userId, yesterday, recursionDepth + 1)
 
-      let currentGlycogen = yesterdayState.startingGlycogen
+      let endingGlycogen = yesterdayState.startingGlycogen
       let currentFluid = yesterdayState.startingFluid
 
       // 2. Simulate Yesterday to get its Ending State (which is Target's Starting State)
@@ -1807,15 +1914,16 @@ export const metabolicService = {
       const { points } = await this.getDailyTimeline(
         userId,
         yesterday,
-        currentGlycogen,
+        endingGlycogen,
         currentFluid
       )
 
       const lastPoint = points[points.length - 1]
       if (lastPoint) {
-        currentGlycogen = lastPoint.level
+        endingGlycogen = lastPoint.level
         currentFluid = Math.max(0, lastPoint.fluidDeficit)
       }
+      const currentGlycogen = glycogenAfter(yesterdayDay, endingGlycogen, settings)
 
       // PERSISTENCE: Link the chain
       // Upsert (keyed on the userId+date unique constraint) rather than a plain create, so
@@ -1828,7 +1936,7 @@ export const metabolicService = {
         {
           userId,
           date: yesterday,
-          endingGlycogenPercentage: currentGlycogen,
+          endingGlycogenPercentage: endingGlycogen,
           endingFluidDeficit: currentFluid,
           calories: 0,
           protein: 0,
@@ -1836,7 +1944,7 @@ export const metabolicService = {
           fat: 0
         },
         {
-          endingGlycogenPercentage: currentGlycogen,
+          endingGlycogenPercentage: endingGlycogen,
           endingFluidDeficit: currentFluid
         }
       )
@@ -1868,13 +1976,14 @@ export const metabolicService = {
     }
 
     // BASE CASE: Recursion limit reached or we decided to trust DB (e.g. deep past)
-    const settings = await getUserNutritionSettings(userId)
-    const metabolicFloor = settings?.metabolicFloor || 0.6
-    const endingGlycogen = yesterdayRecord?.endingGlycogenPercentage ?? metabolicFloor * 100
     const endingFluid = yesterdayRecord?.endingFluidDeficit ?? 0
 
     return {
-      startingGlycogen: endingGlycogen,
+      startingGlycogen: glycogenAfter(
+        yesterdayDay,
+        yesterdayRecord?.endingGlycogenPercentage,
+        settings
+      ),
       startingFluid: Math.max(0, endingFluid)
     }
   },
@@ -1905,11 +2014,13 @@ export const metabolicService = {
     yesterday.setUTCDate(date.getUTCDate() - 1)
     const yesterdayRecord = await nutritionRepository.getByDate(userId, yesterday)
 
-    const metabolicFloor = settings?.metabolicFloor || 0.6
-    const prevEndingGlycogen = yesterdayRecord?.endingGlycogenPercentage ?? metabolicFloor * 100
     const prevEndingFluid = yesterdayRecord?.endingFluidDeficit ?? 0
 
-    const startingGlycogen = prevEndingGlycogen
+    const startingGlycogen = glycogenAfter(
+      { record: yesterdayRecord, isOpen: yesterday >= getUserLocalDate(timezone) },
+      yesterdayRecord?.endingGlycogenPercentage,
+      settings
+    )
 
     // 3. Run Simulation - "finalized" mode (CW-76): completed workouts and real logged nutrition
     // only. This is the same core `getDailyTimeline` uses once a day is in the past, so the ending
@@ -1940,20 +2051,21 @@ export const metabolicService = {
   },
 
   /**
-   * Closes ended days again after completed workouts changed on the given calendar days: from the
-   * earliest of them through yesterday, oldest first, because each day starts from the one before.
-   * Only days that were closed already; the nightly run closes the others. A change from longer ago
-   * than `RECLOSE_DAYS` is left alone: hardly anything of it is left in the days that count now.
+   * Closes ended days again after food or completed workouts changed on the given calendar days: from
+   * the earliest of them through yesterday, oldest first, because each day starts from the one
+   * before. Only days that were closed already, and a changed day with a log shortly before one of
+   * them, with the days in between: the nightly run closes those after the last closed day only. A
+   * change from longer ago than `RECLOSE_DAYS` is left alone: hardly anything of it is left in the days that count now.
    * Never throws.
    */
   async recloseDays(userId: string, changedDays: Date[]) {
-    const today = getUserLocalDate(await getUserTimezone(userId))
-    const oldest = addDays(today, -RECLOSE_DAYS)
-    const ended = changedDays.filter((day) => day >= oldest && day < today)
-    if (ended.length === 0) return
-
-    const lastChanged = Math.max(...ended.map((day) => day.getTime()))
     try {
+      const today = getUserLocalDate(await getUserTimezone(userId))
+      const oldest = addDays(today, -RECLOSE_DAYS)
+      const ended = changedDays.filter((day) => day >= oldest && day < today)
+      if (ended.length === 0) return
+
+      const lastChanged = Math.max(...ended.map((day) => day.getTime()))
       // Two of these at once could store what one of them read before the other's change.
       await withFuelingPlanLock(userId, async () => {
         const rows = await nutritionRepository.getForUser(userId, {
@@ -1964,14 +2076,28 @@ export const metabolicService = {
         const closed = rows
           .filter((row) => row.endingGlycogenPercentage != null)
           .sort((a, b) => a.date.getTime() - b.date.getTime())
-        for (const row of closed) {
-          const ending = await this.finalizeDay(userId, row.date)
+        const endings = new Map(closed.map((row) => [row.date.getTime(), row]))
+        const logged = new Set(rows.map((row) => row.date.getTime()))
+        const toClose = new Set(endings.keys())
+        for (const day of ended) {
+          const next = closed.find((row) => row.date > day)
+          if (!next || endings.has(day.getTime()) || !logged.has(day.getTime())) continue
+          if (next.date > addDays(day, MAX_UNCLOSED_DAYS)) continue
+          for (let date = day; date < next.date; date = addDays(date, 1)) {
+            toClose.add(date.getTime())
+          }
+        }
+        for (const time of [...toClose].sort((a, b) => a - b)) {
+          const ending = await this.finalizeDay(userId, new Date(time))
+          const row = endings.get(time)
           const isSame =
             ending &&
+            row &&
             Math.abs(ending.level - row.endingGlycogenPercentage!) < SAME_ENDING &&
             Math.abs(ending.fluidDeficit - (row.endingFluidDeficit ?? 0)) < SAME_ENDING
-          // The days after it start as before.
-          if (isSame && row.date.getTime() >= lastChanged) break
+          // The days after it start as before. The day after a changed one is always closed again:
+          // it can also have food in the gut that the ending of the changed day does not show.
+          if (isSame && time > lastChanged) break
         }
       })
     } catch (error) {
@@ -2187,7 +2313,6 @@ export const metabolicService = {
         })
       })
 
-      const hasLogs = hasLoggedNutritionData(dayNutrition)
       const isOpenDay = dataType !== 'historical'
       const day = simulateEnergyDay(
         await this.buildSimulationRecord(
@@ -2230,15 +2355,14 @@ export const metabolicService = {
         // must not be carried forward as if it were measured - three unlogged days in a row would
         // otherwise leave an athlete permanently empty however well they actually ate. Days with
         // real intake data are trusted in full, including ending at zero.
-        currentStartingGlycogen = carryForwardGlycogen(
+        currentStartingGlycogen = glycogenAfter(
+          { record: dayNutrition, isOpen: isOpenDay },
           lastPoint.level,
-          hasLogs || isOpenDay,
-          settings?.metabolicFloor
+          settings
         )
         currentStartingFluid = lastPoint.fluidDeficit
       } else {
-        const metabolicFloor = settings?.metabolicFloor || 0.6
-        currentStartingGlycogen = metabolicFloor * 100
+        currentStartingGlycogen = glycogenAfter({ record: null, isOpen: false }, null, settings)
         currentStartingFluid = 0
       }
     }
@@ -2441,6 +2565,8 @@ export const metabolicService = {
         tss: completed.tss,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
+        // Calories that the athlete cleared stay empty
+        manuallyEditedFields: completed.manuallyEditedFields,
         avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
         isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category),
@@ -3401,7 +3527,6 @@ export const metabolicService = {
       // Simulate the day to get the STARTING state for the next day
       const dayNutrition = nutritionMap.get(dateKey)
       const dayWorkouts = workoutsByDate.get(dateKey) || []
-      const hasLogs = hasLoggedNutritionData(dayNutrition)
       const isOpenDay = dateKey >= todayKey
 
       const day = simulateEnergyDay(
@@ -3432,18 +3557,12 @@ export const metabolicService = {
       carryOver = day.carryOver
 
       const lastPoint = points[points.length - 1]
-      if (lastPoint) {
-        currentGlycogen = carryForwardGlycogen(
-          lastPoint.level,
-          hasLogs || isOpenDay,
-          settings?.metabolicFloor
-        )
-        currentFluid = Math.max(0, lastPoint.fluidDeficit)
-      } else {
-        const metabolicFloor = settings?.metabolicFloor || 0.6
-        currentGlycogen = metabolicFloor * 100
-        currentFluid = 0
-      }
+      currentGlycogen = glycogenAfter(
+        { record: dayNutrition, isOpen: isOpenDay },
+        lastPoint?.level,
+        settings
+      )
+      currentFluid = Math.max(0, lastPoint?.fluidDeficit ?? 0)
     }
 
     return statesByDate
@@ -3475,10 +3594,18 @@ export const metabolicService = {
     const needsFuel = (
       workout: Pick<
         PlannedWorkout,
-        'completed' | 'completionStatus' | 'startTime' | 'workIntensity' | 'durationSec'
-      >
+        | 'type'
+        | 'category'
+        | 'completed'
+        | 'completionStatus'
+        | 'startTime'
+        | 'workIntensity'
+        | 'durationSec'
+      > & { completedWorkouts?: unknown[] }
     ) =>
-      !workout.completed &&
+      isExercise(workout) &&
+      !isMarkedDone(workout) &&
+      !workout.completedWorkouts?.length &&
       workout.completionStatus !== 'SKIPPED' &&
       (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
       (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
@@ -3520,9 +3647,12 @@ export const metabolicService = {
         where: { id: morningHardWorkout.id, userId, date },
         select: {
           title: true,
+          type: true,
+          category: true,
           startTime: true,
           completed: true,
           completionStatus: true,
+          completedWorkouts: METABOLIC_PLANNED_SELECT.completedWorkouts,
           workIntensity: true,
           durationSec: true
         }
@@ -3549,7 +3679,7 @@ export const metabolicService = {
           title: 'Low fuel before a hard session',
           message: describe(current),
           icon: 'i-ph-fork-knife-bold',
-          link: '/nutrition'
+          link: `/nutrition/${dateKey}`
         },
         tx
       )

@@ -1,10 +1,12 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { randomUUID } from 'node:crypto'
+import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import { describePlanOfDay, readPlanOfDay } from '../plans/plan-of-day'
 import type { Prisma } from '@prisma/client'
+import { CHECKIN_RUN_LIMIT_MS } from '../checkin-run'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
@@ -48,6 +50,7 @@ import {
 } from '../recommendation-guardrails'
 import { registerTaskHandler } from '../task-registry'
 import { dispatchTask } from '../task-dispatcher'
+import { runDayTag } from '../run-day-tag'
 import { userAllowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
@@ -71,11 +74,10 @@ const checkinSchema = {
       items: {
         type: 'object',
         properties: {
-          id: { type: 'string' },
           text: { type: 'string' },
           reasoning: { type: 'string' }
         },
-        required: ['id', 'text', 'reasoning']
+        required: ['text', 'reasoning']
       }
     }
   },
@@ -85,7 +87,6 @@ const checkinSchema = {
 interface CheckinAnalysis {
   openingRemark: string
   questions: Array<{
-    id: string
     text: string
     reasoning: string
   }>
@@ -138,7 +139,7 @@ export async function triggerDailyCheckinIfNeeded(userId: string) {
       },
       {
         concurrencyKey: userId,
-        tags: [`user:${userId}`]
+        tags: [`user:${userId}`, runDayTag(dateIsoStr)]
       }
     )
 
@@ -203,6 +204,14 @@ ${content}`
     .join('\n\n')
 }
 
+/**
+ * The status of a check-in whose generation gave up. Earlier questions stay completed, as their
+ * answers are only read from completed check-ins.
+ */
+function getUnreplacedStatus(previousQuestions: Prisma.JsonValue) {
+  return Array.isArray(previousQuestions) && previousQuestions.length ? 'COMPLETED' : 'FAILED'
+}
+
 export async function runGenerateDailyCheckin(
   payload: GenerateDailyCheckinPayload,
   context?: TaskAttemptContext
@@ -236,7 +245,8 @@ export async function runGenerateDailyCheckin(
       if (existing && !payload.force && !isRetryAttempt(context)) {
         const isHandled =
           existing.status === 'COMPLETED' ||
-          (existing.status === 'PROCESSING' && Date.now() - existing.updatedAt.getTime() < 60_000)
+          (existing.status === 'PROCESSING' &&
+            Date.now() - existing.updatedAt.getTime() <= CHECKIN_RUN_LIMIT_MS)
         if (isHandled) return { success: true, skipped: true, reason: 'ALREADY_GENERATED' }
       }
     }
@@ -295,7 +305,7 @@ export async function runGenerateDailyCheckin(
               checkinId,
               ANALYSIS_RESULT_STATUSES,
               {
-                status: 'FAILED'
+                status: getUnreplacedStatus(previousQuestions)
               },
               previousQuestions
             )
@@ -553,7 +563,7 @@ ${formatAthleteIdentity(aiSettings)}
 `
     if (todayMetric) {
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
-      const hours = toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)
+      const hours = recordedSleepHours(todayMetric)
       if (hours != null) prompt += `- Sleep Duration: ${hours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
       if (todayMetric.readiness != null) {
@@ -640,7 +650,12 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     )
 
     // A check-in without questions can't be answered. Failed, it can be asked for again.
-    const questions = analysis.questions?.filter((question) => question?.text?.trim()) ?? []
+    // Answers are stored by question id, so the model does not choose them. Each generation has its
+    // own ids, so that an answer to a replaced question fits none of the new ones.
+    const generation = randomUUID().slice(0, 8)
+    const questions = (analysis.questions?.filter((question) => question?.text?.trim()) ?? []).map(
+      (question, index) => ({ ...question, id: `q${index + 1}-${generation}` })
+    )
     if (!questions.length) throw new Error('The check-in came back without questions')
 
     const saved = await dailyCheckinRepository.updateIfStatus(
@@ -671,10 +686,11 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     if (checkinId) {
       // Reading today's check-in can meanwhile have marked this run as failed, or shown the
       // previous questions again.
+      const status = getFailedAttemptStatus(error, context)
       await dailyCheckinRepository.updateIfStatus(
         checkinId,
         [...new Set([...getOwnedAnalysisStatuses(context), ...ANALYSIS_RESULT_STATUSES])],
-        { status: getFailedAttemptStatus(error, context) },
+        { status: status === 'FAILED' ? getUnreplacedStatus(previousQuestions) : status },
         previousQuestions
       )
     }

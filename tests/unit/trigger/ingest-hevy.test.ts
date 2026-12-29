@@ -133,6 +133,28 @@ describe('ingest-hevy', () => {
       expect(result.counts.workouts).toBe(count)
     }
   )
+  it('does not record a successful sync when a page lacks the workouts array', async () => {
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({ page_count: 1 })
+    await expect(
+      (ingestHevyTask as any).run({ userId: 'user-1', partOfSyncAll: true })
+    ).rejects.toThrow()
+    expect(mocks.writeSyncStatus).toHaveBeenLastCalledWith(
+      'int-hevy',
+      expect.objectContaining({ syncStatus: 'FAILED' }),
+      { ingestionFailed: true }
+    )
+  })
+
+  it('follows the reported next page even when the first page is short', async () => {
+    mocks.fetchHevyWorkouts
+      .mockResolvedValueOnce({ page_count: 2, workouts: [makeWorkout(1)] })
+      .mockResolvedValueOnce({ page_count: 2, workouts: [makeWorkout(2)] })
+
+    const result = await (ingestHevyTask as any).run({ userId: 'user-1', partOfSyncAll: true })
+    expect(result.counts.workouts).toBe(2)
+    expect(mocks.fetchHevyWorkouts).toHaveBeenLastCalledWith('hevy-key', 2, 10)
+  })
+
   it('stops at page_count when total workouts is an exact multiple of pageSize (10)', async () => {
     mocks.fetchHevyWorkouts.mockResolvedValueOnce({
       page_count: 1,

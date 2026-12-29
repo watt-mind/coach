@@ -27,7 +27,8 @@ mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date('2026-06-10T00:00:00.000Z')
 }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
-mockNuxtImport('navigateTo', () => vi.fn())
+const navigate = vi.hoisted(() => vi.fn())
+mockNuxtImport('navigateTo', () => navigate)
 
 const mountModal = () =>
   mountSuspended(PlanUseModal, {
@@ -113,6 +114,56 @@ describe('PlanUseModal athlete picker availability', () => {
     expect(ids).toHaveLength(3)
     expect(ids[1]).toBe(ids[0])
     expect(ids[2]).not.toBe(ids[0])
+    wrapper.unmount()
+  })
+
+  it('requires a new replacement choice after switching athletes', async () => {
+    isCoachingModeState.value = false
+    const wrapper = await mountModal()
+    const state = (wrapper.vm as any).$.setupState
+    state.selectedTargetUserId = 'a'
+    await flushPromises()
+    state.replaceFutureWorkouts = true
+    state.selectedTargetUserId = 'b'
+    await flushPromises()
+    await state.confirmUsePlan()
+    const [, options] = fetchMock.mock.calls.find(([url]) => url.endsWith('/apply'))!
+    expect(options.body).toMatchObject({ athleteId: 'b', replaceFutureWorkouts: false })
+    wrapper.unmount()
+  })
+
+  it('opens the submitted athlete and start week after a delayed application', async () => {
+    isCoachingModeState.value = false
+    const wrapper = await mountModal()
+    await flushPromises()
+    const state = (wrapper.vm as any).$.setupState
+    state.selectedTargetUserId = 'a'
+    state.startDate = '2027-01-03'
+    const slow = Promise.withResolvers<unknown>()
+    fetchMock.mockReturnValueOnce(slow.promise)
+    const applying = state.confirmUsePlan()
+    state.selectedTargetUserId = 'b'
+    state.startDate = '2027-01-11'
+    slow.resolve({ createdCount: 2 })
+    await applying
+    expect(navigate).toHaveBeenCalledWith('/coaching/calendar?athlete=a&date=2027-01-03')
+    wrapper.unmount()
+  })
+
+  it('distinguishes athletes with the same name before applying a plan', async () => {
+    isCoachingModeState.value = false
+    fetchMock.mockResolvedValue(
+      ['a', 'b'].map((id) => ({
+        athleteId: id,
+        athlete: { id, name: 'Alex', email: id + '@example.test' }
+      }))
+    )
+    const wrapper = await mountModal()
+    await flushPromises()
+    expect((wrapper.vm as any).athleteTargetOptions.slice(1)).toEqual([
+      { label: 'Alex (a@example.test)', value: 'a' },
+      { label: 'Alex (b@example.test)', value: 'b' }
+    ])
     wrapper.unmount()
   })
 

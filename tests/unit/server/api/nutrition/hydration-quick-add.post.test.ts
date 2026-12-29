@@ -141,6 +141,18 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('adds nothing when the water was deleted before a late retry (CW-1602)', async () => {
+    const id = '7b0d0c5e-3f0f-4d0e-9a56-0f0a4a4f5a11'
+    const day = { id: 'n1', waterMl: 0, snacks: [], rawJson: { deletedEntries: [id] } }
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(day as any)
+    const handler = await getHandler()
+
+    await expect(
+      handler({ context: {}, body: { date: '2026-07-21', volumeMl: 250, id } } as any)
+    ).resolves.toMatchObject({ success: true, totalWaterMl: 0 })
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   it('keeps a synced water total that has no items behind it (CW-1271)', async () => {
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
       id: 'n1',

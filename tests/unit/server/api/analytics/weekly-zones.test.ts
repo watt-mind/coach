@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { performanceSportTypes } from '../../../../../shared/sport-family'
 import type { H3Event } from 'h3'
 
 const mocks = vi.hoisted(() => ({
@@ -126,15 +127,7 @@ describe('weekly zones local-day upper bound', () => {
             endDate: new Date(end!),
             where: {
               type: {
-                in: [
-                  'Ride',
-                  'VirtualRide',
-                  'GravelRide',
-                  'MountainBikeRide',
-                  'EBikeRide',
-                  'EMountainBikeRide',
-                  'TrackRide'
-                ]
+                in: performanceSportTypes('Ride')
               }
             },
             tags: ['tempo'],
