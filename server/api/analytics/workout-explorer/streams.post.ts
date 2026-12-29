@@ -361,7 +361,11 @@ export default defineEventHandler(async (event) => {
   const axisFor = (alignment: typeof analysis.alignment) => {
     if (alignment === 'elapsed_time') return rawStreams.time
     if (alignment === 'distance') return rawStreams.distance
-    return percentCompleteAxis(rawStreams.time, values.length)
+    const length = Math.max(
+      rawStreams.time.length,
+      ...fieldSeries.map((series) => series.values.length)
+    )
+    return percentCompleteAxis(rawStreams.time, length)
   }
   const axis = axisFor(analysis.alignment)
 
