@@ -138,7 +138,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const [workout, sportSettings] = await Promise.all([
-    attachStreamToWorkout((await withPlanOfLeg(workoutRecord)).workout),
+    attachStreamToWorkout((await withPlanOfLeg(workoutRecord)).workout, {
+      series: ['time', 'watts', 'heartrate', 'cadence', 'velocity', 'extrasMeta']
+    }),
     sportSettingsRepository.getForActivityType(user.id, workoutRecord.type || '')
   ])
 
