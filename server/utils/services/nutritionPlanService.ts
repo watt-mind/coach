@@ -1437,7 +1437,11 @@ export const nutritionPlanService = {
     // Food that is linked to a saved meal is the food of that meal only.
     const linkedIds = new Set(dayMeals.flatMap((meal) => meal.actualNutritionItemId || []))
     const unlinkedItems = loggedItems.filter((item) => !linkedIds.has(item?.id))
-    const tickedOff = dayMeals.reduce((sum, meal) => sum + tickedOffBefore(meal), 0)
+    const tickedOff = dayMeals.reduce((sum, meal) => {
+      const window = windows.find((entry) => mealBelongsToWindow(meal, entry, windows))
+      const food = window ? foodOfPlannedMeal(meal, window, loggedItems, windows) : []
+      return sum + tickedOffBefore(meal, food)
+    }, 0)
     return dayMeals.reduce((sum, meal) => {
       if (!this.isWindowMealActive(meal)) return sum
       // Food that was logged for the meal is counted with the intake of the day.
@@ -1587,12 +1591,19 @@ export const nutritionPlanService = {
       !meal.actualNutritionItemId &&
       !mealJson.isLogged
     // A ticked off meal that is chosen again is a second portion.
-    const ids = await this.earlierItemIds(userId, meal, timezone, isSameMeal && !isTickedOff)
+    const keepsFood = isSameMeal && !isTickedOff
+    const ids = await this.earlierItemIds(userId, meal, timezone, keepsFood)
     let eatenBefore = mealJson.eatenBefore
-    if (isTickedOff) {
-      const food = (await this.loadFoodOfMeals(userId, [meal], timezone)).get(meal.id)?.food ?? []
-      const carbs = toFiniteNumber(mealJson.totals?.carbs) * openShareOfPlannedMeal(meal, food)
-      eatenBefore = { carbs: tickedOffBefore(meal) + carbs, meal: mealJson }
+    if (isTickedOff || (eatenBefore && !keepsFood)) {
+      const isSkipped = String(meal.status || '').toUpperCase() === 'SKIPPED'
+      const food = isSkipped
+        ? []
+        : ((await this.loadFoodOfMeals(userId, [meal], timezone)).get(meal.id)?.food ?? [])
+      const open = toFiniteNumber(mealJson.totals?.carbs) * openShareOfPlannedMeal(meal, food)
+      eatenBefore = {
+        carbs: tickedOffBefore(meal, food) + (isTickedOff ? open : 0),
+        meal: isTickedOff ? mealJson : eatenBefore.meal
+      }
     }
     return {
       ...(ids.length > 0 && { earlierItemIds: ids }),

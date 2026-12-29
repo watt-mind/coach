@@ -838,6 +838,21 @@ describe('one session with no fueling of its own', () => {
     expect(slotNames([])).toEqual(['Breakfast', 'Lunch', 'Dinner'])
   })
 
+  it('moves that meal behind it when the athlete has no recovery meal', () => {
+    const run = workout({
+      durationSec: 45 * 60,
+      workIntensity: 0.6,
+      startTime: new Date('2026-07-21T10:45:00.000Z')
+    })
+    const athlete = { ...profile, preWorkoutWindow: 0, postWorkoutWindow: 0 }
+    const { windows } = buildDayFuelingPlan(athlete, [run], { date: DAY, mealSlots })
+    expect(windows.map(({ startTime }) => startTime.slice(11, 16))).toEqual([
+      '06:00',
+      '11:30',
+      '18:00'
+    ])
+  })
+
   it('leaves the notes about a window on it', () => {
     const { windows, notes } = buildDayFuelingPlan(
       profile,

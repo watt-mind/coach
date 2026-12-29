@@ -110,8 +110,11 @@ const lines: Array<[string, string, string]> = [
 it.each([
   ['Ride', '45m easy recovery 60%', 'R 2700s 0.6 "easy recovery"'],
   ['Run', '4x recovery jog 200m', '4(R 200m "recovery jog")'],
-  ['Run', '10m recovery from 2h', 'R 7800s "recovery from"']
-])('makes no rest of a name, %s %j', (type, line, expected) => {
+  ['Run', '10m recovery from 2h', 'R 7800s "recovery from"'],
+  // A rest in front of the work it belongs to
+  ['Run', '4x rest 90s easy 400m hard', '4(400m "hard" | R 90s "easy")'],
+  ['Ride', '4x rest 90s walk 4m 110%', '4(240s 1.1 | R 90s "Recovery walk")']
+])('tells a rest from the name and the work of a line, %s %j', (type, line, expected) => {
   expect(short(parse(type, `- ${line}`))).toBe(expected)
 })
 

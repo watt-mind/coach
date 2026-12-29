@@ -632,6 +632,7 @@
   "editor_save_structure": "Enregistrer la structure",
   "editor_structure_updated": "Structure du plan mise à jour",
   "editor_workouts_not_moved": "Séances sans jour libre dans leur nouvelle semaine, qui gardent leur date : {count}",
+  "editor_shorten_block_description": "Lors de l’enregistrement, les séances à venir générées pour les semaines retirées seront supprimées. Les séances terminées, les courses et celles que vous avez ajoutées ou modifiées sont conservées.",
   "editor_type_base": "Base",
   "editor_type_base_desc": "Construction de la base aérobie, de l'efficacité musculaire et du métabolisme des graisses.",
   "editor_type_build": "Développement",

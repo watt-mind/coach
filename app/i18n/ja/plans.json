@@ -632,6 +632,7 @@
   "editor_save_structure": "構成を保存",
   "editor_structure_updated": "プラン構成を更新しました",
   "editor_workouts_not_moved": "新しい週に空いている日がなく、日付を変更しなかったワークアウト：{count}件",
+  "editor_shorten_block_description": "保存すると、減らした週のために作成された未完了のワークアウトは削除されます。完了済みのワークアウト、レース、自分で追加または編集したワークアウトは残ります。",
   "editor_type_base": "ベース",
   "editor_type_base_desc": "有酸素の土台、筋効率、脂質代謝を高めます。",
   "editor_type_build": "ビルド",

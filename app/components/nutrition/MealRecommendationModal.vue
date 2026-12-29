@@ -635,20 +635,25 @@
           `/api/nutrition/recommendations/${res.recommendationId}`
         )
         if (generation !== requestGeneration) return
-        const payload = extractRecommendationsPayload(stored?.recommendation?.resultJson)
+        const result = stored?.recommendation?.resultJson
+        const payload =
+          result?.reason === 'NO_MATCH'
+            ? { ...result, recommendations: [] }
+            : extractRecommendationsPayload(result)
 
-        if (payload?.recommendations?.length) {
+        // Also an answer without options: the athlete can ask the model from there
+        if (payload?.recommendations) {
           showRecommendations(payload)
           loading.value = false
           loadingLlm.value = false
           return
         }
 
-        // Empty/unusable cached payload — do not attach to its already-finished runId (spinner hang).
+        // Unusable cached payload — do not attach to its already-finished runId (spinner hang).
         // Bypass reuse once so the athlete still gets a fresh generation.
         if (!forceLlm) {
           console.warn(
-            '[MealRecommendationModal] triggerRecommendations:emptyCachedResult, regenerating'
+            '[MealRecommendationModal] triggerRecommendations:unusableCachedResult, regenerating'
           )
           await triggerRecommendations({ forceLlm: true })
           return

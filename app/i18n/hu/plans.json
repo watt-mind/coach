@@ -632,6 +632,7 @@
   "editor_save_structure": "Szerkezet mentése",
   "editor_structure_updated": "A tervszerkezet frissítve",
   "editor_workouts_not_moved": "Ennyi edzésnek nem volt szabad napja az új hetén, ezért a dátuma nem változott: {count}",
+  "editor_shorten_block_description": "Mentéskor az elhagyott hetekhez készített, még nyitott edzések törlődnek. A teljesített edzések, a versenyek és a saját magad által hozzáadott vagy módosított edzések megmaradnak.",
   "editor_type_base": "Alapozás",
   "editor_type_base_desc": "Az aerob alap, az izomhatékonyság és a zsíranyagcsere építése.",
   "editor_type_build": "Építés",

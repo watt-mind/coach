@@ -630,6 +630,38 @@ describe('mealRecommendationService', () => {
       expect(await recommend(120)).toBe(90)
     })
 
+    it('asks the model about an eaten window only on request, and about the open part else', async () => {
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+      const request = async (openCarbs: number, options: object = {}): Promise<any> => {
+        const window = { type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch', targetFat: 20 }
+        vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+          windowProgress: [{ ...window, targetCarbs: 80, openCarbs, planMealId: null }]
+        } as any)
+        return mealRecommendationService.getRecommendations(userId, date, {
+          scope: 'MEAL',
+          windowType: 'DAILY_BASE:lunch',
+          targetCarbs: 80,
+          targetProtein: 30,
+          targetKcal: 640,
+          ...options
+        })
+      }
+
+      for (const open of [0, 4]) {
+        expect(await request(open)).toMatchObject({ status: 'ready', options: [] })
+      }
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      await request(0, { forceLlm: true })
+      expect(generateStructuredAnalysis).toHaveBeenCalled()
+
+      await request(20)
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+      expect(prompt).toContain('Carbs for this window: 20g')
+      expect(prompt).toContain('Protein for this window: 8g')
+      expect(prompt).toContain('Fat for this window: 5g')
+      expect(prompt).toContain('Calories for this window: 160 kcal')
+    })
+
     it('takes the next window of a type, not one that is over', async () => {
       const preWorkout = (key: number, startsInHours: number, requiredCarbs: number) => ({
         type: 'PRE_WORKOUT',

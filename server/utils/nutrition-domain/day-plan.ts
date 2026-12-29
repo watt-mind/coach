@@ -809,14 +809,23 @@ export function buildDayFuelingPlan(
   // --- 3. DAILY BASE SLOTS ---
   // Meal-pattern slots that fall inside a workout window are already covered by the PRE/POST meal,
   // so they are dropped rather than duplicated. Nor is a meal eaten during a session that has no
-  // window of its own.
+  // window of its own: the POST meal takes its place, or without one it waits for the end.
   const occupiedRanges = [
     ...workoutWindows.map((w) => ({
       start: new Date(w.startTime).getTime(),
       end: new Date(w.endTime).getTime()
     })),
-    ...workouts.map((w) => ({ start: w.start.getTime(), end: w.end.getTime() }))
+    ...(postDuration > 0
+      ? workouts.map((w) => ({ start: w.start.getTime(), end: w.end.getTime() }))
+      : [])
   ]
+  const afterSession = (slot: MealSlotInput) => {
+    const isOccupied = occupiedRanges.some(
+      (range) => slot.at.getTime() >= range.start && slot.at.getTime() < range.end
+    )
+    const session = workouts.find((w) => slot.at >= w.start && slot.at < w.end)
+    return session && !isOccupied ? { ...slot, at: session.end } : slot
+  }
 
   // Keys are assigned across every slot the day has, before the workout-overlap filter, so a slot's
   // identity depends on the meal pattern alone and not on which sessions happen to be scheduled.
@@ -826,7 +835,10 @@ export function buildDayFuelingPlan(
   const slotWindowKeys = assignSlotWindowKeys(orderedSlots.map((slot) => slot.name))
 
   const baseWindows: SerializedFuelingWindow[] = orderedSlots
-    .map((slot, index) => ({ slot, windowKey: slotWindowKeys[index] as string }))
+    .map((slot, index) => ({
+      slot: afterSession(slot),
+      windowKey: slotWindowKeys[index] as string
+    }))
     .filter(({ slot }) => {
       const at = slot.at.getTime()
       return !occupiedRanges.some((range) => at >= range.start && at < range.end)

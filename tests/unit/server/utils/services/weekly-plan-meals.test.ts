@@ -1364,6 +1364,19 @@ describe('a ticked off meal that another takes the place of', () => {
     ])
     expect(nutritionPlanService.assignedCarbs(state.meals, [lunch], [])).toBe(90)
 
+    // The food of both meals, logged later, takes the place of the tick.
+    const food = (carbs: number) => ({
+      id: `food-${carbs}`,
+      name: 'Lunch',
+      mealType: 'lunch',
+      carbs,
+      at: new Date(lunch.startTime)
+    })
+    const assigned = (...items: any[]) =>
+      nutritionPlanService.assignedCarbs(state.meals, [lunch], items)
+    expect(assigned(food(30))).toBe(60)
+    expect(assigned(food(30), food(60))).toBe(0)
+
     // Unlocking the new meal brings the eaten one back
     await nutritionPlanService.updatePlanMealStatus('user-1', id, 'unlock')
     expect(state.meals).toMatchObject([{ status: 'DONE', mealJson: eaten }])

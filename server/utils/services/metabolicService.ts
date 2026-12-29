@@ -1299,18 +1299,17 @@ export const metabolicService = {
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
       // Of a meal that was eaten in part, the rest is still planned. A ticked off meal may have
       // been logged too.
-      const eatenCarbs = foodOfPlannedMeal(
-        lockedMeal,
-        w,
-        loggedItems,
-        day.windows,
-        nearbyWindows
-      ).reduce((sum: number, i: any) => sum + (Number(i.carbs) || 0), 0)
+      const foodOf = (meal: any) =>
+        foodOfPlannedMeal(meal, w, loggedItems, day.windows, nearbyWindows)
+      const eatenCarbs = foodOf(lockedMeal).reduce(
+        (sum: number, i: any) => sum + (Number(i.carbs) || 0),
+        0
+      )
       const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
       // Also of meals that were ticked off before another one took their place.
       const tickedOffCarbs =
         (isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0) +
-        savedMeals.reduce((sum, pm) => sum + tickedOffBefore(pm), 0)
+        savedMeals.reduce((sum, pm) => sum + tickedOffBefore(pm, foodOf(pm)), 0)
 
       // What a meal chosen now has to cover: the saved one does not count, as it would be replaced.
       const rawOpenCarbs = Math.max(0, targetCarbs - actualCarbs - tickedOffCarbs)

@@ -111,7 +111,11 @@ export default defineEventHandler(async (event) => {
         date,
         scope: 'MEAL',
         windowType: body.windowType ?? null,
-        status: 'COMPLETED',
+        // That nothing fits is an answer too, which the model would only give again
+        OR: [
+          { status: 'COMPLETED' },
+          { status: 'FAILED', resultJson: { path: ['reason'], equals: 'NO_MATCH' } }
+        ],
         updatedAt: { gte: new Date(Date.now() - RECOMMENDATION_REUSE_MS) }
       },
       orderBy: { updatedAt: 'desc' }

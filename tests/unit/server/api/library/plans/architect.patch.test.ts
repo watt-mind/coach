@@ -61,7 +61,6 @@ vi.mock('../../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn(), findMany: vi.fn(async (): Promise<any> => []) },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     event: { findMany: vi.fn(async (): Promise<any> => []) },
-    auditLog: { findFirst: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     syncQueue: {
       createMany: vi.fn(),
       updateMany: vi.fn(),

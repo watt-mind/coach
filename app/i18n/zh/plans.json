@@ -632,6 +632,7 @@
   "editor_save_structure": "保存计划结构",
   "editor_structure_updated": "计划结构已更新",
   "editor_workouts_not_moved": "新的一周没有空闲日期、因此保留原日期的训练：{count}",
+  "editor_shorten_block_description": "保存时，为所减少的周生成的未完成训练将被删除。已完成的训练、比赛以及你自己添加或编辑过的训练会保留。",
   "editor_type_base": "基础期",
   "editor_type_base_desc": "打造有氧基础、肌肉效率和脂肪代谢。",
   "editor_type_build": "强化期",

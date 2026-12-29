@@ -727,6 +727,14 @@ export const WorkoutParser = {
       // Brackets hold everything that belongs to the rest. Without them, a target or cue behind it
       // is the rest's when the work has one already, or when it is that of a recovery.
       let { own, other } = clause
+      if (!before && !isInBrackets) {
+        // "4x rest 90s easy 400m hard": the work follows the rest and its cue.
+        const cueEnd = own.match(new RegExp(String.raw`^${REST_CUES}+`, 'i'))?.[0].length ?? 0
+        if (cueEnd && hasLength(read(own.slice(cueEnd)))) {
+          other = `${own.slice(cueEnd)} ${other}`
+          own = own.slice(0, cueEnd)
+        }
+      }
       const cue = cueText(own)
       const hasTarget = Boolean(first.power || first.heartRate || first.pace || first.rpe)
       const targets = own.replace(SWIM_FIELD, '').match(TARGET) || []

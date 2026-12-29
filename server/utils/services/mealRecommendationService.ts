@@ -492,6 +492,18 @@ export const mealRecommendationService = {
       const carbs = limitToOpenCarbs(targetContext, found, targetCarbs)
       // What the meals are sized for, which a client can show
       const sizedFor = found ? { targetCarbs: resolveTargetCarbs(targetContext, found, carbs) } : {}
+      // Several windows that start together count with what is open in all of them.
+      const isCovered =
+        found?.targetCarbs > MIN_CARB_TOLERANCE_G &&
+        Math.max(found.openCarbs ?? Infinity, carbs ?? 0) <= MIN_CARB_TOLERANCE_G
+      // The other nutrients of a partly eaten window shrink along with its carbohydrate.
+      const openShare = carbs && targetCarbs && !isCovered ? carbs / targetCarbs : 1
+      const targets = {
+        carbs,
+        protein: targetProtein && targetProtein * openShare,
+        kcal: targetKcal && targetKcal * openShare,
+        ...(openShare < 1 && found?.targetFat && { fat: found.targetFat * openShare })
+      }
 
       const settings = await prisma.userNutritionSettings.findUnique({
         where: { userId },
@@ -541,13 +553,10 @@ export const mealRecommendationService = {
       })
 
       if (!forceLlm) {
-        const catalogOptions = await this.selectFromCatalog(context, scope, window, {
-          carbs,
-          protein: targetProtein,
-          kcal: targetKcal
-        })
+        const catalogOptions = await this.selectFromCatalog(context, scope, window, targets)
 
-        if (catalogOptions.length >= 1) {
+        // The model is asked about a window that was eaten already only when the athlete wants that.
+        if (catalogOptions.length >= 1 || isCovered) {
           // Stored with the window, so that a later read says which sessions it was for
           const result = buildRecommendationResult('catalog', catalogOptions, {
             ...offeredWindow,
@@ -566,11 +575,14 @@ export const mealRecommendationService = {
         }
       }
 
-      const llmResult = await this.generateLlmRecommendation(userId, date, context, scope, window, {
-        carbs,
-        protein: targetProtein,
-        kcal: targetKcal
-      })
+      const llmResult = await this.generateLlmRecommendation(
+        userId,
+        date,
+        context,
+        scope,
+        window,
+        targets
+      )
 
       await prisma.nutritionRecommendation.update({
         where: { id: recommendation.id },

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { v5 as uuidv5 } from 'uuid'
 import { findRaceIds, isAthleteRace } from '../planned-sessions'
@@ -10,6 +9,7 @@ import {
 import type { ArchitectWorkout } from './architect-workout'
 import { planRevision } from './plan-revision'
 import { planWeekday, templateWorkoutDate } from './template-dates'
+import { recalculateUpcomingWeeks } from './week-targets'
 
 type SentWorkout = ArchitectWorkout & { id?: string; dayIndex: number }
 type SentWeek = {
@@ -146,48 +146,6 @@ export function withLeftOutWorkouts<B extends StableBlock>(
   })) as B[]
 }
 
-const SAVE_ACTION = 'PLAN_EDITOR_SAVE'
-
-/** Tells the same request, sent again because its answer got lost, from any other one. */
-export const requestFingerprint = (body: unknown) =>
-  createHash('sha256').update(JSON.stringify(body)).digest('hex')
-
-/** Keeps the answer to the last save of a plan, in the transaction of the save. */
-export async function rememberSave(
-  tx: Prisma.TransactionClient,
-  planId: string,
-  userId: string,
-  request: string,
-  answer: Prisma.InputJsonObject
-) {
-  await tx.auditLog.deleteMany({ where: { userId, action: SAVE_ACTION, resourceId: planId } })
-  await tx.auditLog.create({
-    data: {
-      userId,
-      action: SAVE_ACTION,
-      resourceType: 'TrainingPlan',
-      resourceId: planId,
-      metadata: { request, answer }
-    }
-  })
-}
-
-/** The answer to this very request, when it was the last save and nothing changed since. */
-export async function findSaveAnswer(
-  client: Prisma.TransactionClient,
-  planId: string,
-  userId: string,
-  request: string,
-  storedRevision: string
-): Promise<any | null> {
-  const saved = await client.auditLog.findFirst({
-    where: { userId, action: SAVE_ACTION, resourceId: planId },
-    orderBy: { createdAt: 'desc' }
-  })
-  const { request: savedRequest, answer } = (saved?.metadata ?? {}) as Record<string, any>
-  return savedRequest === request && answer?.revision === storedRevision ? answer : null
-}
-
 /** By week id, what the recovery rhythm made of the weeks that a save sent. */
 export type AdjustedWeeks = Record<
   string,
@@ -211,6 +169,42 @@ export function weeksWithOtherStatus(plan: any, blocks: StableBlock[]): Adjusted
   )
 }
 
+/**
+ * The targets that the recovery rhythm gave the weeks of this request, if it was saved: worked out
+ * from the request and from the recovery weeks that the plan has now.
+ */
+function targetsByRhythm(plan: any, blocks: StableBlock[], today: Date) {
+  const stored = new Map<string, any>(
+    plan.blocks.flatMap((block: any) => block.weeks.map((week: any) => [week.id, week]))
+  )
+  // The weeks of a template are all still to come.
+  const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000)
+  const dayOf = (day?: Date | null) =>
+    (plan.isTemplate === false && day && new Date(day)) || tomorrow
+  const weeks = recalculateUpcomingWeeks({
+    today,
+    recoveryRhythm: plan.recoveryRhythm || 4,
+    blocks: blocks.map((block, order) => ({
+      type: block.type,
+      order,
+      durationWeeks: block.weeks.length,
+      weeks: block.weeks.map((week, index) => ({
+        id: week.id ?? '',
+        weekNumber: index + 1,
+        startDate: dayOf(stored.get(week.id ?? '')?.startDate),
+        endDate: dayOf(stored.get(week.id ?? '')?.endDate),
+        isRecovery: Boolean(week.isRecovery),
+        volumeTargetMinutes: week.volumeTargetMinutes,
+        tssTarget: week.tssTarget
+      }))
+    })),
+    chooseRecovery: ({ id }) => Boolean(stored.get(id)?.isRecovery)
+  })
+  return new Map(
+    weeks.map(({ id, volumeTargetMinutes, tssTarget }) => [id, { volumeTargetMinutes, tssTarget }])
+  )
+}
+
 const PLAN_FIELDS = [
   'name',
   'description',
@@ -225,6 +219,7 @@ const PLAN_FIELDS = [
 type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & {
   blocks: StableBlock[]
   sendsNullLoads?: boolean
+  removedWorkoutIds?: string[]
 }
 
 export const isCompletedInPlan = (workout: any) =>
@@ -239,9 +234,18 @@ export async function isPlanAlreadySaved(
   client: Prisma.TransactionClient,
   plan: any,
   userId: string,
-  request: SentPlan,
-  profiles: any[]
+  sentPlan: SentPlan,
+  profiles: any[],
+  today: Date
 ): Promise<boolean> {
+  // A save keeps what the request leaves out, also a race that it names as a generated session.
+  const request =
+    plan.isTemplate === false
+      ? {
+          ...sentPlan,
+          blocks: withLeftOutWorkouts(plan, sentPlan.blocks, new Set(sentPlan.removedWorkoutIds))
+        }
+      : sentPlan
   const storedWeeks = new Map<string, any>()
   const storedWorkouts = new Map<string, any>()
   for (const block of plan.blocks) {
@@ -251,12 +255,23 @@ export async function isPlanAlreadySaved(
     }
   }
 
+  const byRhythm = targetsByRhythm(plan, request.blocks, today)
+  /** The new targets of a week whose status changed, unless the request itself set others. */
+  const adjustedTargets = (id = '') => {
+    const { volumeTargetMinutes, tssTarget } = storedWeeks.get(id) ?? {}
+    const targets = byRhythm.get(id)
+    return targets?.volumeTargetMinutes === volumeTargetMinutes && targets?.tssTarget === tssTarget
+      ? targets
+      : undefined
+  }
+
   const weeks = new Map<string, any>()
   const blocks = request.blocks.map((block) => ({
     ...block,
     weeks: block.weeks.map((week) => {
       const requested = {
         ...week,
+        ...adjustedTargets(week.id),
         focus: week.focus === undefined ? storedWeeks.get(week.id ?? '')?.focus : week.focus,
         workouts: [] as any[]
       }

@@ -275,6 +275,32 @@ it('takes a changed recovery status for no sign of a repeated save (CW-1630)', a
   await expect(save(plan)).rejects.toMatchObject({ statusCode: 409 })
 })
 
+it('recognizes a repeated save whose request leaves out what stays (CW-1630)', async () => {
+  const plan = await load()
+  const weeks = plan.blocks.flatMap((block: any) => block.weeks)
+  // Sessions that no list names, a race that the page took for a generated session, and a session
+  // that the athlete removed
+  for (const week of weeks) week.workouts = []
+  Object.assign(weeks[4], { volumeTargetMinutes: 420 })
+  const lists = { removedGeneratedIds: ['race'], removedWorkoutIds: ['later'] }
+  const request = { ...plan, ...lists, recoveryRhythm: 3 }
+  const answer = await save(request)
+  expect(await calendar()).toHaveProperty('race')
+  expect(await calendar()).not.toHaveProperty('later')
+  expect(await save(request)).toEqual(answer)
+  expect(await prisma.auditLog.count({ where: { userId } })).toBe(0)
+
+  const later = await load()
+  await expect(
+    save({
+      ...later,
+      revision: request.revision,
+      removedWorkoutIds: ['own'],
+      blocks: request.blocks
+    })
+  ).rejects.toMatchObject({ statusCode: 409 })
+})
+
 it('puts a block that replaces all others in the weeks to come (CW-1630)', async () => {
   const plan = await load()
   const block = { ...plan.blocks[0], id: 'temp-block', durationWeeks: 1 }

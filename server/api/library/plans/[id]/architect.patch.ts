@@ -9,13 +9,10 @@ import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-rev
 import {
   type AdjustedWeeks,
   assignStoredIds,
-  findSaveAnswer,
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
-  rememberSave,
   removesStoredItems,
-  requestFingerprint,
   weeksWithOtherStatus,
   withLeftOutWorkouts,
   withStableIds
@@ -250,7 +247,6 @@ export default defineEventHandler(async (event) => {
     }
   }
   const stableBlocks = withStableIds(id!, sentBlocks)
-  const request = requestFingerprint(body)
   const removedWorkoutIds = new Set(validation.data.removedWorkoutIds)
   const removedGeneratedIds = new Set(validation.data.removedGeneratedIds)
 
@@ -260,6 +256,9 @@ export default defineEventHandler(async (event) => {
     block.weeks.some((week) => week.workouts.some((workout) => workout.structuredWorkout))
   )
   const profiles = hasStructures ? await sportSettingsRepository.getByUserId(planOwnerId) : []
+
+  const timezone = currentPlan.isTemplate === false ? await getUserTimezone(planOwnerId) : 'UTC'
+  const today = getUserLocalDate(timezone)
 
   /**
    * The request as it applies to this version of the plan. An older editor must not save: it would
@@ -271,10 +270,8 @@ export default defineEventHandler(async (event) => {
     if (revision !== undefined) {
       const storedRevision = planRevision(plan)
       if (storedRevision !== revision) {
-        const answer = await findSaveAnswer(client, id!, planOwnerId, request, storedRevision)
-        if (answer) return { blocks, idMap, savedAnswer: answer }
         const requested = { ...validation.data, blocks }
-        if (!(await isPlanAlreadySaved(client, plan, planOwnerId, requested, profiles))) {
+        if (!(await isPlanAlreadySaved(client, plan, planOwnerId, requested, profiles, today))) {
           throw planChangedError()
         }
         const adjustedWeeks = weeksWithOtherStatus(plan, blocks)
@@ -311,9 +308,6 @@ export default defineEventHandler(async (event) => {
     await resumeArchitectFollowUp(currentPlan, planOwnerId)
     return savedAnswer
   }
-
-  const timezone = currentPlan.isTemplate === false ? await getUserTimezone(planOwnerId) : 'UTC'
-  const today = getUserLocalDate(timezone)
 
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
@@ -927,15 +921,13 @@ export default defineEventHandler(async (event) => {
         .map(({ stored }) => stored.id as string)
       skippedAdherenceIds = await discardReplannedAdherence(tx, replannedIds)
 
-      const answer = {
+      return {
         success: true,
         idMap,
         revision: await readPlanRevision(tx, id!),
         ...(Object.keys(adjustedWeeks).length > 0 && { adjustedWeeks }),
         ...(raceBeforeLastWeek ? { raceBeforeLastWeek } : {})
       }
-      await rememberSave(tx, id!, planOwnerId, request, answer)
-      return answer
     },
     { timeout: 30_000 }
   )
