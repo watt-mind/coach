@@ -300,6 +300,30 @@ describe('EventGoalWizard', () => {
       })
     })
 
+    it('names the race whose type is edited when a goal has several races', async () => {
+      const second = { ...event, id: 'event-2', title: 'Sunday', subType: 'Running (5k)' }
+      fetchMock.mockResolvedValueOnce([event, second])
+      const wrapper = await editGoal({ events: [event, second] })
+      const selects = () => wrapper.findAllComponents({ name: 'USelect' })
+      const race = selects().find((select) =>
+        select.props('items')?.some((item: any) => item.value === second.id)
+      )
+      expect(race).toBeDefined()
+      race!.vm.$emit('update:modelValue', second.id)
+      await wrapper.vm.$nextTick()
+      const type = selects().find((select) => select.props('modelValue') === second.subType)
+      type!.vm.$emit('update:modelValue', 'Running (10k)')
+      await (wrapper.vm as any).saveGoal()
+
+      expect(sentBody('PATCH')).toMatchObject({
+        eventType: 'Running (10k)',
+        raceTypeChosen: true,
+        raceTypeEventId: second.id
+      })
+      expect(sentBody('PATCH')).not.toHaveProperty('eventIds')
+      expect(sentBody('PATCH')).not.toHaveProperty('eventId')
+    })
+
     it('sends the newly picked race type when editing', async () => {
       const wrapper = await editGoal({ events: [event] })
       const select = wrapper

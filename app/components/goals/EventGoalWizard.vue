@@ -296,7 +296,16 @@
         <!-- Goal Type Specific Targets -->
         <div class="p-4 bg-muted rounded-xl space-y-6">
           <div v-if="selectedType === 'EVENT'" class="space-y-6">
-            <UFormField>
+            <UFormField v-if="form.eventIds.length > 1" :label="t('wizard_select_event')">
+              <USelect
+                :model-value="form.eventId"
+                :items="raceTypeEvents"
+                size="xl"
+                class="w-full"
+                @update:model-value="selectRaceForType"
+              />
+            </UFormField>
+            <UFormField v-if="form.eventIds.length <= 1 || form.eventId">
               <template #label>
                 <div class="flex items-center gap-2 font-medium">
                   <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-muted" />
@@ -956,6 +965,19 @@
     const known = userEvents.value.length ? userEvents.value : (props.goal?.events ?? [])
     return known.filter((e: any) => e.date && form.eventIds.includes(e.id))
   })
+
+  const raceTypeEvents = computed(() =>
+    selectedEvents.value.map((event: any) => ({
+      value: event.id,
+      label: `${event.title} · ${formatEventDays(event)}`
+    }))
+  )
+
+  function selectRaceForType(id: string) {
+    form.eventId = id
+    form.eventType = selectedEvents.value.find((event: any) => event.id === id)?.subType || ''
+    raceTypeChosen.value = false
+  }
 
   /** Events to come or under way, then those that are over, the latest first. */
   const eventSections = computed(() => {
