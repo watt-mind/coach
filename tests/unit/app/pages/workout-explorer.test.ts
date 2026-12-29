@@ -65,3 +65,28 @@ it.each([
   expect(fetch.mock.calls.map(([url]) => url)).not.toContain('/api/analytics/dashboards')
   wrapper.unmount()
 })
+
+it('keeps the selected workout in a loading state until its details arrive', async () => {
+  const details = Promise.withResolvers<{ id: string; title: string }>()
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/analytics/workout-explorer/workout' ? details.promise : {}
+    )
+  )
+  const wrapper = await mountSuspended(Explorer, {
+    shallow: true,
+    global: { stubs: { UDashboardPanel: { template: '<div><slot name="body" /></div>' } } }
+  })
+  const vm = wrapper.vm as any
+  vi.spyOn(vm.router, 'replace').mockResolvedValue(undefined)
+  expect(wrapper.text()).toContain('explorer_choose_title')
+  vm.selectedWorkoutId = 'ride'
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('explorer_choose_title')
+  expect(wrapper.text()).not.toContain('explorer_unavailable_title')
+  details.resolve({ id: 'ride', title: 'Sunday ride' })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Sunday ride')
+  wrapper.unmount()
+})
