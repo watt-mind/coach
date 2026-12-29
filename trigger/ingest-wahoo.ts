@@ -67,6 +67,9 @@ export async function fetchAllWahooWorkouts(
       }
       allWorkouts.push(workout)
     }
+    if (!workouts.length && fetched < total) {
+      throw new Error(`Wahoo returned only ${fetched} of ${total} workouts`)
+    }
     if (!workouts.length || fetched >= total || (start && descending && previous < start.getTime()))
       break
     page++
@@ -133,6 +136,12 @@ export const ingestWahooTask = task({
         new Date(startDate),
         new Date(endDate)
       )
+
+      const connection = await prisma.integration.findUnique({
+        where: { id: integration.id },
+        select: { id: true }
+      })
+      if (!connection) return integrationDisconnectedResult('Wahoo', { userId, startDate, endDate })
 
       let workoutsUpserted = 0
       let workoutsSkipped = 0

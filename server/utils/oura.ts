@@ -536,7 +536,7 @@ export function normalizeOuraWellness(
   const vo2max = extraData.vo2max?.vo2_max || null
 
   // Recovery Score (mapping 0-100 readiness to our 1-10)
-  const recoveryScore = readinessScore ? Math.round(readinessScore) : null
+  const recoveryScore = roundOptionalInt(readinessScore)
 
   return {
     userId,
@@ -549,13 +549,13 @@ export function normalizeOuraWellness(
       : null,
     sleepSecs: sleepSecs ? roundOptionalInt(sleepSecs) : null,
     sleepHours,
-    sleepScore: sleepScore ? roundOptionalInt(sleepScore) : null,
+    sleepScore: roundOptionalInt(sleepScore),
     sleepQuality: null,
     sleepDeepSecs,
     sleepRemSecs,
     sleepLightSecs,
     sleepAwakeSecs,
-    readiness: readinessScore ? Math.round(readinessScore / 10) : null, // Normalize to 1-10
+    readiness: recoveryScore == null ? null : Math.round(readinessScore / 10), // Normalize to 1-10
     recoveryScore: recoveryScore,
     soreness: null,
     fatigue: null,
