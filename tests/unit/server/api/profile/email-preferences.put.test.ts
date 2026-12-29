@@ -1,13 +1,15 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import unsubscribeHandler from '../../../../../server/api/auth/unsubscribe.post'
 import { EmailDeliveryService } from '../../../../../server/utils/services/emailDeliveryService'
+import { UNCLEAR_UNSUBSCRIBE_UNTIL } from '../../../../../shared/email-notice'
 import { getServerSession } from '../../../../../server/utils/session'
 import { generateUnsubscribeToken } from '../../../../../server/utils/unsubscribe-token'
 
 // An in-memory database, so unsubscribe, resubscribe and the send gate act on the same rows.
 const { db, prismaMock } = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('createError', (error: any) => Object.assign(new Error(), error))
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('getQuery', (event: any) => event.query ?? {})
@@ -87,6 +89,12 @@ const { db, prismaMock } = vi.hoisted(() => {
           insertSuppression(create)
         }
       }),
+      findMany: vi.fn(async ({ where }: any) => {
+        return db.suppressions.filter((row) => matches(row, where))
+      }),
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        for (const row of db.suppressions) if (matches(row, where)) Object.assign(row, data)
+      }),
       deleteMany: vi.fn(async ({ where }: any) => {
         db.suppressions = db.suppressions.filter((row) => !matches(row, where))
       })
@@ -118,6 +126,7 @@ const settings = (overrides: Record<string, unknown> = {}) => ({
 
 let save: (event: any) => Promise<any>
 let load: (event: any) => Promise<any>
+let notice: (event: any) => Promise<any>
 
 const signIn = (user: Record<string, unknown> = {}) =>
   vi.mocked(getServerSession).mockResolvedValue({
@@ -141,6 +150,7 @@ const sendOptionalEmail = () =>
 beforeAll(async () => {
   save = (await import('../../../../../server/api/profile/email-preferences.put')).default as any
   load = (await import('../../../../../server/api/profile/email-preferences.get')).default as any
+  notice = (await import('../../../../../server/api/profile/email-notice.get')).default as any
 })
 
 beforeEach(() => {
@@ -247,7 +257,7 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
 
     await save({ body })
 
-    expect(db.suppressions).toEqual([OWN_ROW])
+    expect(db.suppressions).toMatchObject([OWN_ROW])
   })
 
   it('keeps a suppression when a save leaves globalUnsubscribe out', async () => {
@@ -329,6 +339,59 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
 
     await save({ body: { marketing: true } })
     expect(await load({})).toMatchObject({ dailyCoach: false, marketing: true })
+  })
+})
+
+describe('GET /api/profile/email-notice', () => {
+  const before = new Date(UNCLEAR_UNSUBSCRIBE_UNTIL.getTime() - 1000)
+  const oldRow = { ...OWN_ROW, updatedAt: before }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: UNCLEAR_UNSUBSCRIBE_UNTIL.getTime() + 1000 })
+    db.preferences = [{ userId: 'user-1', channel: 'EMAIL', globalUnsubscribe: true }]
+    db.suppressions = [{ ...oldRow }]
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['on', false],
+    ['off', true]
+  ])('asks until the person answers with %s', async (_label, globalUnsubscribe) => {
+    expect(await notice({})).toEqual({ show: true })
+
+    await save({ body: { globalUnsubscribe } })
+
+    expect(await notice({})).toEqual({ show: false })
+    expect(await load({})).toMatchObject({ globalUnsubscribe })
+  })
+
+  it('still asks after another preference was saved', async () => {
+    await save({ body: { marketing: false } })
+    expect(await notice({})).toEqual({ show: true })
+  })
+
+  it.each([
+    ['nobody unsubscribed', []],
+    ['the unsubscribe came later', [{ ...OWN_ROW, updatedAt: UNCLEAR_UNSUBSCRIBE_UNTIL }]],
+    ['support switched the emails off', [{ ...oldRow, source: 'manual' }]],
+    ['the address bounced too', [oldRow, { ...oldRow, reason: 'BOUNCE', source: 'webhook' }]],
+    ['it belongs to someone else', [{ ...oldRow, email: 'other@example.com' }]]
+  ])('does not ask when %s', async (_label, rows) => {
+    db.suppressions = rows
+    expect(await notice({})).toEqual({ show: false })
+  })
+
+  it.each([{ isImpersonating: true }, { isCoaching: true }])(
+    'does not ask someone who acts for the athlete: %o',
+    async (flags) => {
+      signIn(flags)
+      expect(await notice({})).toEqual({ show: false })
+    }
+  )
+
+  it('needs a sign-in', async () => {
+    vi.mocked(getServerSession).mockResolvedValue(null)
+    await expect(notice({})).rejects.toMatchObject({ statusCode: 401 })
   })
 })
 

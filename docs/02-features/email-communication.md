@@ -76,6 +76,7 @@ The footer of every optional email has two links: one to the communication setti
 - **Verification**: The `/unsubscribe` page verifies the signature to ensure only the account owner can use the link.
 - **Mail apps**: Optional emails carry the `List-Unsubscribe` headers (RFC 8058), so Gmail or Apple Mail can show their own unsubscribe button. It posts to `/api/auth/unsubscribe?token=…`.
 - **Suppression**: Unsubscribing via the token adds the user to the `EmailSuppression` table (manual reason) and updates their global preference.
+- **Unclear unsubscribes**: Until version 0.5.37 the footer link to the email settings unsubscribed people as soon as it was opened. Today asks everyone unsubscribed before then once whether their emails should be on or off (`EmailsOffNotice.vue`, `/api/profile/email-notice`). Nothing changes until they answer. "Keep them off" renews `updatedAt` of the suppression, which ends the question.
 
 ## User Settings
 
