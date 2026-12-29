@@ -14,16 +14,23 @@ export type FolderNode = {
 
 export function useLibraryFolderList(kind: 'plan' | 'workout', source: Ref<'athlete' | 'coach'>) {
   const { t } = useTranslate('library')
-  const prefix = kind === 'plan' ? 'training-plan-folders' : 'workout-template-folders'
-  const tree = useState<FolderNode[]>(`${prefix}:tree`, () => [])
-  const flat = useState<FolderNode[]>(`${prefix}:flat`, () => [])
-  const counts = useState(`${prefix}:counts`, () => ({ total: 0, unfiled: 0 }))
-  const loading = useState(`${prefix}:loading`, () => false)
-  const loaded = useState(`${prefix}:loaded`, () => false)
-  const error = useState<string | null>(`${prefix}:error`, () => null)
+  const tree = ref<FolderNode[]>([])
+  const flat = ref<FolderNode[]>([])
+  const counts = ref({ total: 0, unfiled: 0 })
+  const loading = ref(false)
+  const loaded = ref(false)
+  const error = ref<string | null>(null)
+  let request = 0
+
+  watch(source, () => {
+    tree.value = []
+    flat.value = []
+    counts.value = { total: 0, unfiled: 0 }
+  })
 
   async function refreshFolders() {
     if (import.meta.server) return
+    const current = ++request
     loading.value = true
     error.value = null
     try {
@@ -35,14 +42,15 @@ export function useLibraryFolderList(kind: 'plan' | 'workout', source: Ref<'athl
         },
         string
       >(`/api/library/${kind}-folders`, { query: { scope: source.value } })
+      if (current !== request) return
       tree.value = response.tree || []
       flat.value = response.flat || []
       counts.value = response.counts || { total: 0, unfiled: 0 }
       loaded.value = true
     } catch {
-      error.value = t.value('folders_load_failed')
+      if (current === request) error.value = t.value('folders_load_failed')
     } finally {
-      loading.value = false
+      if (current === request) loading.value = false
     }
   }
 

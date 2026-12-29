@@ -882,6 +882,7 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
   import { tagChanges } from '~/utils/tag-changes'
   import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
@@ -2835,17 +2836,16 @@
     return Math.round(workout.ctl - workout.atl)
   }
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveToLibrary() {
     if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {
-      await $fetch<any, string & {}>('/api/library/workouts/save', {
-        method: 'POST',
-        body: {
-          workoutId: workout.value.id,
-          title: workout.value.title
-        }
+      await saveLibraryCopy({
+        workoutId: workout.value.id,
+        title: workout.value.title
       })
 
       toast.add({

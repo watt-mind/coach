@@ -12,13 +12,24 @@ export function saveInLibraryFolder<T>(
 ): Promise<T> {
   if (!folderId) return save(prisma)
   return prisma.$transaction(async (tx) => {
-    await lockUser(tx, userId)
-    const query = { where: { id: folderId, userId }, select: { id: true } }
-    const folder =
-      kind === 'plan'
-        ? await tx.trainingPlanFolder.findFirst(query)
-        : await tx.workoutTemplateFolder.findFirst(query)
-    if (!folder) throw createError({ statusCode: 404, message: 'Folder not found' })
+    await lockLibraryFolder(tx, kind, userId, folderId)
     return save(tx)
   }, USER_LOCK_TRANSACTION)
+}
+
+export async function lockLibraryFolder(
+  tx: Prisma.TransactionClient,
+  kind: 'plan' | 'workout',
+  userId: string,
+  folderId: string | null,
+  message = 'Folder not found'
+) {
+  await lockUser(tx, userId)
+  if (!folderId) return
+  const query = { where: { id: folderId, userId }, select: { id: true } }
+  const folder =
+    kind === 'plan'
+      ? await tx.trainingPlanFolder.findFirst(query)
+      : await tx.workoutTemplateFolder.findFirst(query)
+  if (!folder) throw createError({ statusCode: 404, message })
 }

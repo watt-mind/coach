@@ -61,6 +61,79 @@ describe('analytics dashboard autosave', () => {
     return { wrapper, page: wrapper.vm as any, saves }
   }
 
+  it('closes the confirmed dashboard dialog before the list refresh finishes', async () => {
+    const list = Promise.withResolvers<unknown>()
+    let saved = false
+    const { page, wrapper } = await openPage((url, options) => {
+      if (url !== '/api/analytics/dashboards') return
+      if (options?.method === 'POST') {
+        saved = true
+        return { id: options.body.creationId }
+      }
+      if (saved) return list.promise
+    })
+    page.newDashboardName = 'Base'
+    page.isNewDashboardModalOpen = true
+    const saving = page.createDashboard()
+    await flushPromises()
+    try {
+      expect(saved).toBe(true)
+      expect(page.isNewDashboardModalOpen).toBe(false)
+    } finally {
+      list.resolve([dashboard])
+      await saving
+      wrapper.unmount()
+    }
+  })
+
+  it('closes a confirmed rename while its refresh still orders later saves', async () => {
+    const list = Promise.withResolvers<unknown>()
+    let savesStarted = false
+    const { page, wrapper, saves } = await openPage((url, options) => {
+      if (url !== '/api/analytics/dashboards') return
+      if (options?.method === 'POST') return { id: dashboard.id }
+      if (savesStarted) return list.promise
+    })
+    savesStarted = true
+    page.openRenameDashboard(dashboard.id)
+    page.renameDashboardName = 'New name'
+    const saving = page.saveDashboardRename()
+    await flushPromises()
+    try {
+      expect(saves()).toHaveLength(1)
+      expect(page.isRenameDashboardModalOpen).toBe(false)
+      page.addWidget({ name: 'Load' })
+      await flushPromises()
+      expect(saves()).toHaveLength(1)
+    } finally {
+      savesStarted = false
+      list.resolve([{ ...dashboard, name: 'New name' }])
+      await saving
+      await flushPromises()
+      wrapper.unmount()
+    }
+    expect(saves()).toHaveLength(2)
+    expect(saves()[1].body.name).toBe('New name')
+  })
+
+  it('sends a rename once when Enter repeats, keeping the draft on failure', async () => {
+    const answer = Promise.withResolvers<never>()
+    const { page, wrapper, saves } = await openPage((_url, options) => {
+      if (options?.method === 'POST') return answer.promise
+    })
+    page.openRenameDashboard(dashboard.id)
+    page.renameDashboardName = 'New name'
+    const first = page.saveDashboardRename()
+    const second = page.saveDashboardRename()
+    await flushPromises()
+    answer.reject(new Error('offline'))
+    await Promise.all([first, second])
+    expect(saves()).toHaveLength(1)
+    expect(page.isRenameDashboardModalOpen).toBe(true)
+    expect(page.renameDashboardName).toBe('New name')
+    wrapper.unmount()
+  })
+
   it('reuses the dashboard ID only until creation is confirmed', async () => {
     let lost = true
     const { page, saves, wrapper } = await openPage((_url, options) => {

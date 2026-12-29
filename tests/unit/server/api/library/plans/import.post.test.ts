@@ -79,7 +79,11 @@ describe('POST /api/library/plans/[id]/import', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
-      callback({ trainingPlan: { create } })
+      callback({
+        trainingPlan: { create },
+        trainingPlanFolder: prisma.trainingPlanFolder,
+        $queryRaw: vi.fn()
+      })
     )
   })
 

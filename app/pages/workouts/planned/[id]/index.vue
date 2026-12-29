@@ -1333,6 +1333,7 @@
 </template>
 
 <script setup lang="ts">
+  import { createWorkoutLibrarySaver } from '~/utils/workout-library-copy'
   import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { weekFocus } from '~/utils/week-focus'
@@ -3347,17 +3348,16 @@
     await runGenerateStructure()
   }
 
+  const saveLibraryCopy = createWorkoutLibrarySaver()
+
   async function saveToLibrary() {
     if (!workout.value || savingToLibrary.value) return
 
     savingToLibrary.value = true
     try {
-      await ($fetch as any)('/api/library/workouts/save', {
-        method: 'POST',
-        body: {
-          plannedWorkoutId: workout.value.id,
-          title: workout.value.title
-        }
+      await saveLibraryCopy({
+        plannedWorkoutId: workout.value.id,
+        title: workout.value.title
       })
 
       toast.add({
