@@ -820,3 +820,32 @@ describe('windows against the daily targets (CW-1485)', () => {
     expect(plan.windows.reduce((sum, w) => sum + w.targetCarbs, 0)).toBe(plan.dailyTotals.carbs)
   })
 })
+
+describe('one session with no fueling of its own', () => {
+  const slotNames = (workouts: any[]) =>
+    buildDayFuelingPlan(profile, workouts, { date: DAY, mealSlots })
+      .windows.filter((window) => window.type === 'DAILY_BASE')
+      .map((window) => window.slotName)
+
+  it('keeps no meal in the middle of it', () => {
+    const run = workout({
+      type: 'Run',
+      durationSec: 45 * 60,
+      workIntensity: 0.6,
+      startTime: new Date('2026-07-21T10:45:00.000Z')
+    })
+    expect(slotNames([run])).toEqual(['Breakfast', 'Dinner'])
+    expect(slotNames([])).toEqual(['Breakfast', 'Lunch', 'Dinner'])
+  })
+
+  it('leaves the notes about a window on it', () => {
+    const { windows, notes } = buildDayFuelingPlan(
+      profile,
+      [workout({ strategyOverride: 'TRAIN_LOW' })],
+      { date: DAY, mealSlots }
+    )
+    const ofWindows = windows.flatMap((window) => window.notes ?? [])
+    expect(ofWindows.length).toBe(2)
+    expect(notes).toEqual(expect.arrayContaining(ofWindows))
+  })
+})

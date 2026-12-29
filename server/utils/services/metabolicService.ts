@@ -61,7 +61,11 @@ import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { withFuelingPlanLock } from '../nutrition/fueling-plan-lock'
 import { eatingDateKey, loggedAtOnDay } from '../nutrition/eating-day'
 import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
-import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
+import {
+  creditedWindowOfItem,
+  foodOfPlannedMeal,
+  tickedOffBefore
+} from '../nutrition/logged-window'
 import {
   CARB_LOADING_DAYS,
   carbsToLoadAhead,
@@ -1303,12 +1307,17 @@ export const metabolicService = {
         nearbyWindows
       ).reduce((sum: number, i: any) => sum + (Number(i.carbs) || 0), 0)
       const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
-      const tickedOffCarbs = isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0
+      // Also of meals that were ticked off before another one took their place.
+      const tickedOffCarbs =
+        (isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0) +
+        savedMeals.reduce((sum, pm) => sum + tickedOffBefore(pm), 0)
 
-      const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)
+      // What a meal chosen now has to cover: the saved one does not count, as it would be replaced.
+      const rawOpenCarbs = Math.max(0, targetCarbs - actualCarbs - tickedOffCarbs)
+      const rawUnmetCarbs = Math.max(0, rawOpenCarbs - plannedCarbs)
       let carryoverCredit = 0
 
-      if (rawUnmetCarbs > 0 && CARRYOVER_TYPES.has(w.type)) {
+      if (rawOpenCarbs > 0 && CARRYOVER_TYPES.has(w.type)) {
         const windowStartMs = w.start.getTime()
         const lookbackStartMs = windowStartMs - CARRYOVER_LOOKBACK_MIN * 60 * 1000
         const capRatio = WINDOW_CARRYOVER_CAP_RATIO[w.type] ?? 0.4
@@ -1338,10 +1347,12 @@ export const metabolicService = {
 
         carryoverCredit = Math.max(
           0,
-          Math.min(rawUnmetCarbs, maxCreditForWindow, weightedRecentCarbs)
+          Math.min(rawOpenCarbs, maxCreditForWindow, weightedRecentCarbs)
         )
       }
 
+      const openCarbs = Math.max(0, rawOpenCarbs - carryoverCredit)
+      carryoverCredit = Math.min(rawUnmetCarbs, carryoverCredit)
       const effectiveUnmetCarbs = Math.max(0, rawUnmetCarbs - carryoverCredit)
       const requiredCarbs = Math.max(0, Math.min(effectiveUnmetCarbs, day.remainingCarbs))
       const timingOnly = day.remainingCarbs <= 0 && effectiveUnmetCarbs > 0
@@ -1373,6 +1384,7 @@ export const metabolicService = {
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
+        openCarbs: Math.round(openCarbs),
         timingOnly
       }
     }

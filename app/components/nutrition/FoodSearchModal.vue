@@ -220,6 +220,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { namesPlainWater } from '#shared/plain-water'
   import { ref, computed, watch } from 'vue'
 
   const { serverError } = useServerMessage()
@@ -374,6 +375,20 @@
     }
   })
 
+  /** Plain water, and what the food database files as a beverage. */
+  function isDrink(item: any) {
+    const n = item.nutrients_per_100g || {}
+    const isEmpty = !n.calories_kcal && !n.protein_g && !n.carbs_g && !n.fat_g
+    return (
+      (isEmpty && namesPlainWater(String(item.name))) ||
+      Boolean(
+        item.categories?.some((category: string) =>
+          /^([a-z]{2}:)?(beverages|drinks|waters)$/i.test(String(category).trim())
+        )
+      )
+    )
+  }
+
   function confirmSelection() {
     if (!selectedItem.value || !hasPortion.value) return
 
@@ -386,7 +401,8 @@
       brand: selectedItem.value.brand,
       barcode: selectedItem.value.barcode,
       amount: portionGrams.value,
-      unit: 'g',
+      // A drink counts as fluid by its volume: a gram of it is a millilitre
+      unit: isDrink(selectedItem.value) ? 'ml' : 'g',
       calories: calculatedPortion.value.calories,
       carbs: calculatedPortion.value.carbs_g,
       protein: calculatedPortion.value.protein_g,

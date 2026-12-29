@@ -129,3 +129,8 @@ export function openShareOfPlannedMeal(planMeal: any, food: any[]) {
   const planned = carbsOf(planMeal?.mealJson?.totals?.carbs)
   return planned > 0 ? Math.max(0, 1 - sumCarbs(food) / planned) : 1
 }
+
+/** Carbohydrate of ticked off meals whose place this one took. It was eaten and stays counted. */
+export function tickedOffBefore(planMeal: any) {
+  return carbsOf(planMeal?.mealJson?.eatenBefore?.carbs)
+}

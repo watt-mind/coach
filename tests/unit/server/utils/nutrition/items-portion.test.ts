@@ -269,3 +269,27 @@ describe('water that an edit makes of a logged food', () => {
     expect(applyItemEdit(imported, { amount: 500 })).not.toHaveProperty('addsToSyncedTotal')
   })
 })
+
+describe('calories that were worked out from the macros', () => {
+  const macros = { name: 'Gel', carbs: 25, protein: 0, fat: 0 }
+  const gel = { ...macros, id: 'a', calories: 100, uploadedAs: macros }
+
+  it('follow a correction of the macros, also a second one', () => {
+    const once = applyItemEdit(gel, { carbs: 50 })
+    expect(once.calories).toBe(200)
+    expect(applyItemEdit(once, { carbs: 30, calories: 200 }).calories).toBe(120)
+  })
+
+  it.each([
+    ['the athlete enters them', gel, { carbs: 50, calories: 150 }, 150],
+    [
+      'the app stated them',
+      { ...gel, uploadedAs: { ...macros, calories: 100 } },
+      { carbs: 50 },
+      100
+    ],
+    ['their origin is not stored', { ...macros, calories: 100 }, { carbs: 50 }, 100]
+  ])('stay where %s', (_case, stored, edit, calories) => {
+    expect(applyItemEdit(stored, edit).calories).toBe(calories)
+  })
+})

@@ -107,6 +107,7 @@ export function describeTargetWindow(window: any) {
     endTime: window.endTime ?? null,
     fuelingStrategy: window.fuelingStrategy ?? null,
     requiredCarbs: window.requiredCarbs ?? null,
+    openCarbs: window.openCarbs ?? null,
     targetCarbs: window.targetCarbs ?? null,
     targetProtein: window.targetProtein ?? null,
     targetFat: window.targetFat ?? null,
@@ -150,6 +151,24 @@ function resolveTargetCarbs(targetContext: any, window: any, requested?: number 
     Math.max(0, Math.round(target ?? 0)),
     getDayRemainingCarbs(targetContext) ?? Infinity
   )
+}
+
+/**
+ * A request can name the whole target of a window that is partly eaten already. It gets what is
+ * still open there. A larger request is one meal for the unplanned windows that start together.
+ */
+function limitToOpenCarbs(targetContext: any, window: any, requested?: number) {
+  if (requested == null || typeof window?.openCarbs !== 'number') return requested
+  let open = window.openCarbs
+  if (requested > Number(window.targetCarbs || 0)) {
+    for (const other of targetContext?.windowProgress ?? []) {
+      const isUnplanned = !other.planMealId || other.planMealStatus === 'SKIPPED'
+      if (other !== window && other.startTime === window.startTime && isUnplanned) {
+        open += Number(other.openCarbs || 0)
+      }
+    }
+  }
+  return Math.min(requested, open)
 }
 
 /**
@@ -223,15 +242,19 @@ export function exceedsCarbTarget(carbs: number, target: number): boolean {
 /** The carbohydrate of one gel, as the ride checklist counts them. */
 const GEL_CARBS_G = 30
 
-const isGel = (ingredient: any) =>
-  /energy gel/i.test(String(ingredient?.item)) && ingredient?.unit === 'piece'
+/** Sports products that are taken whole, unlike a banana or a rice cake. */
+const isWholeUnit = (ingredient: any) =>
+  /\b(gels?|bars?|chews?)\b/i.test(String(ingredient?.item)) && ingredient?.unit === 'piece'
 
-/** Whether gels are all the carbohydrate of a template, so that whole gels set its amounts. */
-function isGelTemplate(ingredients: any[]) {
-  return (
-    ingredients.some(isGel) &&
-    ingredients.every((entry) => isGel(entry) || /^water$/i.test(String(entry?.item)))
+/** The whole units that are all the carbohydrate of a template, so that they set its amounts. */
+function getWholeUnit(ingredients: any[], baseCarbs: number) {
+  const unit = ingredients.find(isWholeUnit)
+  const isAlone = ingredients.every(
+    (entry) => entry === unit || /^water$/i.test(String(entry?.item))
   )
+  if (!unit || !isAlone) return undefined
+  const perUnit = /gel/i.test(String(unit.item)) ? GEL_CARBS_G : baseCarbs / Number(unit.quantity)
+  return { ingredient: unit, carbs: perUnit }
 }
 
 const MACRO_KEYS = ['carbs', 'protein', 'fat', 'kcal'] as const
@@ -466,6 +489,10 @@ export const mealRecommendationService = {
         return { recommendationId: recommendation.id, runId: runId || null, ...unavailable }
       }
 
+      const carbs = limitToOpenCarbs(targetContext, found, targetCarbs)
+      // What the meals are sized for, which a client can show
+      const sizedFor = found ? { targetCarbs: resolveTargetCarbs(targetContext, found, carbs) } : {}
+
       const settings = await prisma.userNutritionSettings.findUnique({
         where: { userId },
         select: {
@@ -515,14 +542,17 @@ export const mealRecommendationService = {
 
       if (!forceLlm) {
         const catalogOptions = await this.selectFromCatalog(context, scope, window, {
-          carbs: targetCarbs,
+          carbs,
           protein: targetProtein,
           kcal: targetKcal
         })
 
         if (catalogOptions.length >= 1) {
           // Stored with the window, so that a later read says which sessions it was for
-          const result = buildRecommendationResult('catalog', catalogOptions, offeredWindow)
+          const result = buildRecommendationResult('catalog', catalogOptions, {
+            ...offeredWindow,
+            ...sizedFor
+          })
 
           await prisma.nutritionRecommendation.update({
             where: { id: recommendation.id },
@@ -537,7 +567,7 @@ export const mealRecommendationService = {
       }
 
       const llmResult = await this.generateLlmRecommendation(userId, date, context, scope, window, {
-        carbs: targetCarbs,
+        carbs,
         protein: targetProtein,
         kcal: targetKcal
       })
@@ -546,7 +576,7 @@ export const mealRecommendationService = {
         where: { id: recommendation.id },
         data: {
           status: llmResult.status === 'ready' ? 'COMPLETED' : 'FAILED',
-          resultJson: { ...offeredWindow, ...llmResult } as any,
+          resultJson: { ...offeredWindow, ...sizedFor, ...llmResult } as any,
           runId: runId || undefined
         }
       })
@@ -555,6 +585,7 @@ export const mealRecommendationService = {
         recommendationId: recommendation.id,
         runId: runId || null,
         ...offeredWindow,
+        ...sizedFor,
         ...llmResult
       }
     } catch (error) {
@@ -636,15 +667,15 @@ export const mealRecommendationService = {
 
         const carbCap = SITTING_CARB_CAP_PER_KG * athlete.weightKg
         let finalCarbs = Math.min(portionTarget, carbCap)
-        const usesGels = isGelTemplate(templateIngredients)
-        const gels = usesGels ? Math.round((finalCarbs * portions) / GEL_CARBS_G) : 0
-        if (usesGels) {
-          const gelCarbs = gels * GEL_CARBS_G
-          const target = finalCarbs * portions
-          if (!gels || Math.abs(gelCarbs - target) > Math.max(target * CARB_TOLERANCE, 5)) {
-            return null
-          }
-          finalCarbs = gelCarbs / portions
+        const wholeUnit = getWholeUnit(templateIngredients, baseCarbs)
+        let units = 0
+        if (wholeUnit) {
+          const limit = finalCarbs * portions
+          // Rounded down: the target holds the gut limit and what the day has left
+          units = Math.floor(limit / wholeUnit.carbs + 1e-9)
+          const unitCarbs = units * wholeUnit.carbs
+          if (!units || limit - unitCarbs > Math.max(limit * CARB_TOLERANCE, 5)) return null
+          finalCarbs = unitCarbs / portions
         }
         const finalScaleFactor = (finalCarbs - fixed.macros.carbs) / scalableCarbs
         if (finalScaleFactor <= 0) return null
@@ -653,13 +684,14 @@ export const mealRecommendationService = {
 
         const ingredients = templateIngredients.map(({ macros, ...ingredient }) => ({
           ...ingredient,
-          quantity: isGel(ingredient)
-            ? gels || ingredient.quantity
-            : ingredient.isScalable || fixed.scaleAll
-              ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor * portions)
-              : portions > 1
-                ? roundQuantity(Number(ingredient.quantity || 0) * portions)
-                : ingredient.quantity
+          quantity:
+            wholeUnit && isWholeUnit(ingredient)
+              ? units
+              : ingredient.isScalable || fixed.scaleAll
+                ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor * portions)
+                : portions > 1
+                  ? roundQuantity(Number(ingredient.quantity || 0) * portions)
+                  : ingredient.quantity
         }))
 
         const scaleMacro = (key: (typeof MACRO_KEYS)[number]) => {
