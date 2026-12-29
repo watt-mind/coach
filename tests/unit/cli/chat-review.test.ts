@@ -33,6 +33,28 @@ describe('personal data in reviewed chats', () => {
   })
 
   it.each([
+    ['László Nagy', 'Szia, Laszlo vagyok, Laszlonak', 'Szia, [name] vagyok, [name]'],
+    ['László Nagy', 'La\u0301szlo\u0301 here', '[name] here'],
+    ['László Nagy', 'laszlonagy, nagylaszlo', '[name], [name]'],
+    ['László Nagy', 'Nagyon fáradt, nagyobb terhelés', 'Nagyon fáradt, nagyobb terhelés'],
+    ['Zoé Müller', 'Zoe Muller, Zoe Mueller', '[name], [name]'],
+    ['Anna Kovács', 'Annával futottam, Annánál, Kovacs', '[name] futottam, [name], [name]'],
+    ['Анна Иванова', 'Анны, Анне, Анной Ивановой', '[name], [name], [name] [name]'],
+    ['Jo Li', 'Hi I am Jo, jo', 'Hi I am [name], jo'],
+    ['x', 'strava.com/athletes/12 t.me/xyz', '[link] [link]'],
+    ['x', 'my strava id 12345678, ID: 4321', 'my strava id [id], ID: [id]'],
+    [
+      'x',
+      '555-123-4567, (555) 123-4567, 30 123 4567, 06.12.34.56.78',
+      '[phone], [phone], [phone], [phone]'
+    ]
+  ])('removes what %s is called or reached by from %s', (name, text, expected) => {
+    expect(redactPersonalData(text, personalTerms([name]))).toBe(expected)
+  })
+
+  it.each([
+    '07/01/2027 08:30 and 07.01.27 08:30',
+    '2027-01-02 10:00, 200 250 300 W, 1200 kcal/day, 4.5 min/km',
     '3x10 min at 250 W, 4:30/km, HR 145-155',
     'On 02.01.2027 I rode 102.5 km in 03:45:10',
     'Bananas and an annual plan'

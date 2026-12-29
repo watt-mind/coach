@@ -124,7 +124,7 @@ then the issue is backend execution or model behavior.
 pnpm cw:cli debug chat-review --prod
 ```
 
-It prints chats of the last 24 hours with signs of trouble (failed, retried, repeated, complaints, health topics) and a small sample of others. Names, email addresses, links and account ids are removed. It reads only what athletes wrote after they had read the notice about the review, and skips athletes who turned off AI data sharing or opted out. When someone opts out by email:
+It prints chats of the last 24 hours with signs of trouble (failed, retried, repeated, complaints, health topics) and a small sample of others. Names, email addresses, phone numbers, links and account ids are removed as far as the tool recognizes them. It reads only what athletes wrote after they had read the notice about the review, and skips athletes who turned off AI data sharing, agreed only to version 1 of the AI permission in the mobile app, or opted out, coaches, and messages that a coach or admin wrote as the athlete. When someone opts out by email:
 
 ```bash
 pnpm cw:cli debug chat-review --opt-out <userId> --prod

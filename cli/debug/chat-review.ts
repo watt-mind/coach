@@ -75,20 +75,25 @@ export function buildReview(turns: ReviewTurn[], limit: number, sample: number) 
   return { turns: turns.length, flagged: rated.length - others.length, chats }
 }
 
+/** A coach or admin can write as the athlete. They haven't read the notice for themselves. */
+const writtenByAthlete = (turn: string) =>
+  `coalesce(${turn}.metadata #>> '{request,coachingContext,actorUserId}', ${turn}."userId") = ${turn}."userId"`
+
 /**
- * Only athletes who have read the notice, and only what they wrote afterwards. Rooms with more
- * than one person are left out.
+ * Only athletes who have read the notice, and only what they wrote themselves afterwards. Left out
+ * are coaches, whose chats can be about their athletes, rooms with more than one person, and
+ * version 1 of the app's AI permission, which didn't cover the review.
  */
 export const REVIEW_QUERY = `
   SELECT t.id AS "turnId", t."roomId", t."userId", t.status, t."retryOfTurnId" IS NOT NULL AS "isRetry",
     t."createdAt", q.content AS question, coalesce(a.content, '') AS answer,
     (SELECT count(*)::int FROM "ChatTurnToolExecution" x WHERE x."turnId" = t.id AND x.status = 'FAILED') AS "failedTools",
-    (SELECT m.content FROM "ChatMessage" m WHERE m."roomId" = t."roomId" AND m."senderId" = t."userId"
+    (SELECT m.content FROM "ChatMessage" m JOIN "ChatTurn" rt ON rt."userMessageId" = m.id
+      WHERE m."roomId" = t."roomId" AND m."senderId" = t."userId" AND ${writtenByAthlete('rt')}
       AND m."createdAt" > coalesce(a."createdAt", q."createdAt") ORDER BY m."createdAt" LIMIT 1) AS reply,
     ARRAY[u.name, u.email, u.nickname, u."publicDisplayName", u."publicCoachingBrand", u."publicAuthorSlug",
       u."athleteProfileSlug", u."coachProfileSlug", u.city, u."publicLocation"]
       || ARRAY(SELECT c.name FROM "CoachingRelationship" r JOIN "User" c ON c.id = r."coachId" WHERE r."athleteId" = u.id)
-      || ARRAY(SELECT c.name FROM "CoachingRelationship" r JOIN "User" c ON c.id = r."athleteId" WHERE r."coachId" = u.id)
       AS person
   FROM "ChatTurn" t
   JOIN "User" u ON u.id = t."userId"
@@ -97,7 +102,10 @@ export const REVIEW_QUERY = `
   LEFT JOIN "ChatMessage" a ON a.id = t."assistantMessageId"
   WHERE t."createdAt" > now() - $1 * interval '1 hour'
     AND t.status IN ('COMPLETED', 'FAILED', 'INTERRUPTED')
+    AND ${writtenByAthlete('t')}
     AND u."aiConsentGranted" IS DISTINCT FROM false
+    AND u."aiConsentVersion" IS DISTINCT FROM '1'
+    AND NOT EXISTS (SELECT 1 FROM "CoachingRelationship" k WHERE k."coachId" = u.id)
     AND NOT EXISTS (SELECT 1 FROM "AuditLog" o WHERE o."userId" = u.id AND o.action = $3)
     AND NOT EXISTS (SELECT 1 FROM "ChatParticipant" p WHERE p."roomId" = t."roomId"
       AND p."userId" <> t."userId" AND EXISTS (SELECT 1 FROM "User" other WHERE other.id = p."userId"))
@@ -122,7 +130,8 @@ const chatReviewCommand = new Command('chat-review')
     const client = new pg.Client({ connectionString })
     try {
       await client.connect()
-      if (options.optOut) {
+      if (options.optOut !== undefined) {
+        if (!options.optOut) throw new Error('--opt-out needs a user id')
         const { rowCount } = await client.query(
           `INSERT INTO "AuditLog" (id, "userId", action) SELECT $1, id, $2 FROM "User" WHERE id = $3`,
           [randomUUID(), OPT_OUT_ACTION, options.optOut]

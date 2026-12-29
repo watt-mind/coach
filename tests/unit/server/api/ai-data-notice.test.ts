@@ -42,9 +42,9 @@ vi.mock('../../../../server/utils/ws-state', () => ({ sendToUser: vi.fn() }))
 
 const list = async () =>
   ((await import('../../../../server/api/notifications/index.get')).default as any)({})
-const read = async (user: object = {}) =>
+const read = async (context: object = { authType: 'session', session: { user: {} } }) =>
   ((await import('../../../../server/api/notifications/read.patch')).default as any)({
-    context: { session: { user } }
+    context
   })
 
 describe('notice about who works with data for the AI features', () => {
@@ -67,7 +67,7 @@ describe('notice about who works with data for the AI features', () => {
     expect(notifications).toHaveLength(1)
     expect(notifications[0]).toMatchObject({
       link: '/privacy#quality-review',
-      title: 'Wie wir KI mit deinen Daten nutzen'
+      title: 'Einige Chats werden mit dem KI-Dienst Claude geprüft'
     })
     for (const name of ['Google', 'Microsoft', 'Anthropic']) {
       expect(notifications[0].message).toContain(name)
@@ -79,21 +79,23 @@ describe('notice about who works with data for the AI features', () => {
     await expect(list()).resolves.toMatchObject({ notifications: [] })
   })
 
-  it.each([{ isCoaching: true }, { isImpersonating: true }])(
-    'stays unread when someone else reads the inbox (%o)',
-    async (user) => {
-      const [notice] = (await list()).notifications
-      rows.set('other', { id: 'other', userId: 'user-1', read: false })
+  it.each([
+    { authType: 'session', session: { user: { isCoaching: true } } },
+    { authType: 'session', session: { user: { isImpersonating: true } } },
+    { authType: 'api_key' },
+    { authType: 'oauth', isOfficialApp: false }
+  ])('stays unread when not the athlete reads the inbox (%o)', async (context) => {
+    const [notice] = (await list()).notifications
+    rows.set('other', { id: 'other', userId: 'user-1', read: false })
 
-      body = { id: notice.id }
-      await read(user)
-      body = { all: true }
-      await read(user)
-      expect(rows.get(notice.id).read).toBe(false)
-      expect(rows.get('other').read).toBe(true)
+    body = { id: notice.id }
+    await read(context)
+    body = { all: true }
+    await read(context)
+    expect(rows.get(notice.id).read).toBe(false)
+    expect(rows.get('other').read).toBe(true)
 
-      await read()
-      expect(rows.get(notice.id).read).toBe(true)
-    }
-  )
+    await read({ authType: 'oauth', isOfficialApp: true })
+    expect(rows.get(notice.id).read).toBe(true)
+  })
 })

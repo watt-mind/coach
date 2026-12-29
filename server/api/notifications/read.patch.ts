@@ -15,11 +15,12 @@ export default defineEventHandler(async (event) => {
   const { id, all } = body
 
   // The chat review starts once the athlete has read this notice, so nobody else can do it for them.
-  const session = event.context.session?.user
-  const athleteOnly =
-    session?.isCoaching || session?.isImpersonating
-      ? notificationEventId(userId, AI_DATA_NOTICE_EVENT)
-      : undefined
+  const { authType, session, isOfficialApp } = event.context
+  const isAthlete =
+    authType === 'session'
+      ? !session?.user?.isCoaching && !session?.user?.isImpersonating
+      : authType === 'oauth' && isOfficialApp
+  const athleteOnly = isAthlete ? undefined : notificationEventId(userId, AI_DATA_NOTICE_EVENT)
 
   if (all) {
     await markAllNotificationsAsRead(userId, athleteOnly)

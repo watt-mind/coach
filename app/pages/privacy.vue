@@ -132,10 +132,10 @@
         <strong>Quality Review:</strong> To find unsafe, wrong or failed answers of the AI coach and
         to fix them, we review a selection of chats with the help of Claude, an AI service of
         Anthropic. A chat can include what you wrote about your health. Before a chat is reviewed,
-        we remove your name, email address and account details as far as we can recognize them. We
-        don't use the review to make decisions about you. We leave out your chats if you turn off AI
-        data sharing in the mobile app (More, Settings, AI data sharing) or write to
-        support@coachwatts.com.
+        we remove your name, email address and account details as far as we can recognize them.
+        Names of other people that you mention can remain. We don't use the review to make decisions
+        about you. We leave out your chats if you turn off AI data sharing in the mobile app (More,
+        Settings, AI data sharing) or write to support@coachwatts.com.
       </p>
     </div>
 
