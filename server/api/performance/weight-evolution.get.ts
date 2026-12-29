@@ -10,7 +10,7 @@ import {
   getUserLocalDate,
   getUserTimezone
 } from '../../utils/date'
-import { isLaterMeasurement } from '../../utils/recorded-measurements'
+import { isLaterMeasurement, measurementCutoffs } from '../../utils/recorded-measurements'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import { bodyMetricResolver, normalizeSourceKey } from '../../utils/services/bodyMetricResolver'
 
@@ -88,7 +88,8 @@ export default defineEventHandler(async (event) => {
   )
 
   // recordedAt is a timestamp: allow all of the local day, and anything recorded up to now.
-  const latestRecordedAt = Math.max(endDate.getTime() + 24 * 60 * 60 * 1000 - 1, Date.now())
+  const { instant, tomorrow } = measurementCutoffs(timezone)
+  const latestRecordedAt = Math.max(tomorrow.getTime() - 1, instant.getTime())
 
   // Body measurements carry the user's corrections and deletions, so they lead the history.
   // Deleted ones are loaded too: they still shadow the Wellness row they came from.
@@ -133,12 +134,17 @@ export default defineEventHandler(async (event) => {
     normalizeSourceKey(source) === effectiveWeight.preferredSource
 
   // One entry per day of the athlete: the newest from the preferred source, otherwise the newest.
+  const firstDay = toDayKey(startDate)
+  const lastDay = toDayKey(endDate)
   const entryByDay = new Map<string, (typeof entries)[number]>()
   for (const entry of entries) {
     if (entry.isDeleted || entry.isDuplicate || entry.value <= 0) continue
     // A wellness day ahead of the athlete's today has not started for them.
     const day = entryDay(entry)
-    if (day < toDayKey(startDate) || day > toDayKey(endDate)) continue
+    if (day < firstDay || day > lastDay) continue
+    // Today's wellness reading is a day, but a timed weighing later today is still ahead.
+    if (day === lastDay && entry.sourceRefType !== 'wellness' && entry.recordedAt > instant)
+      continue
     const chosen = entryByDay.get(day)
     const isBetter =
       !chosen ||

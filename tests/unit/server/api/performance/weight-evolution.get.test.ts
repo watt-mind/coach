@@ -113,6 +113,23 @@ describe('GET /api/performance/weight-evolution', () => {
     }
   )
 
+  it('ignores a later clock time today while keeping a wellness reading for today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T09:00:00Z') })
+    try {
+      const data = await run([
+        entry('2026-03-10', 100, { recordedAt: new Date('2026-03-10T15:00:00Z') }),
+        entry('2026-03-10', 74, fromWellness('today')),
+        entry('2026-03-09', 75)
+      ])
+      expect(data).toEqual([
+        ['2026-03-09', 75],
+        ['2026-03-10', 74]
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('moves a point to its corrected date', async () => {
     const data = await run(
       [entry('2026-03-02', 80, fromWellness('w-1'))],
