@@ -44,7 +44,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  const user = await requireAuth(event, ['recommendation:read'])
+  const user = await requireAuth(event, ['recommendation:read', 'workout:write'])
   const userId = user.id
   const id = getRouterParam(event, 'id')
 

@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const userId = (session.user as any).id
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { trialEndsAt: true, subscriptionTier: true, createdAt: true }
+    select: { trialEndsAt: true, shareRewardClaimedAt: true, shareRewardDaysGranted: true }
   })
 
   if (!user?.trialEndsAt) {
@@ -20,7 +20,12 @@ export default defineEventHandler(async (event) => {
 
   const trialEnd = new Date(user.trialEndsAt)
   const trialStart = new Date(trialEnd)
-  trialStart.setDate(trialStart.getDate() - DEFAULT_TRIAL_DAYS)
+  const claimedAt = user.shareRewardClaimedAt
+  trialStart.setDate(trialStart.getDate() - (claimedAt ? (user.shareRewardDaysGranted ?? 0) : 0))
+  // Days claimed during the trial prolong it. Claimed after its end, they are a trial of their own.
+  if (!claimedAt || claimedAt < trialStart) {
+    trialStart.setDate(trialStart.getDate() - DEFAULT_TRIAL_DAYS)
+  }
 
   const usageRows = await prisma.llmUsage.groupBy({
     by: ['operation'],

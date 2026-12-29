@@ -105,6 +105,12 @@ describe('normalizeTSS heart-rate load', () => {
     expect(await hrLoad([150, 0, 0, 150])).toBe(complete)
   })
 
+  it('estimates effort from the belt without a summary or athlete thresholds', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({} as any)
+    state.heartrate = [152, 0, 152, 152]
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss: 64, source: 'estimated' })
+  })
+
   it('counts a heart rate for the time until the next sample', async () => {
     const steady = await hrLoad([150, 150])
     state.time = [0, 50]
@@ -132,6 +138,7 @@ describe('normalizeTSS estimate from the duration', () => {
     ['Gym', null, null, 40],
     ['Hike', null, null, 16],
     ['Walking', null, null, 16],
+    ['WheelchairPushWalk', null, null, 36],
     ['Hike', 95, null, 14],
     ['Ride', 152, null, 64],
     ['Ride', 152, 160, 90]

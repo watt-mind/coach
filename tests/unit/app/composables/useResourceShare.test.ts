@@ -92,4 +92,30 @@ describe('useResourceShare (CW-813)', () => {
     await expect(first).resolves.toBeUndefined()
     expect(toastAdd).not.toHaveBeenCalled()
   })
+
+  it('stops sharing the resource and forgets its link', async () => {
+    const { requests, share, fetchMock } = setup()
+    const first = share.generateShareLink()
+    requests.a.resolve({ url: 'link-a' })
+    await first
+
+    await share.stopSharing()
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/share/stop', {
+      method: 'POST',
+      body: { resourceType: 'CHAT_ROOM', resourceId: 'a' }
+    })
+    expect(share.shareLink.value).toBe('')
+  })
+
+  it('keeps showing the link when stopping fails', async () => {
+    const { requests, share, fetchMock } = setup()
+    const first = share.generateShareLink()
+    requests.a.resolve({ url: 'link-a' })
+    await first
+
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    await share.stopSharing()
+    expect(share.shareLink.value).toBe('link-a')
+    expect(share.generatingShareLink.value).toBe(false)
+  })
 })

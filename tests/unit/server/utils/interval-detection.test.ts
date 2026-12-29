@@ -1839,3 +1839,89 @@ describe('recordings with a changing sample rate', () => {
     expect(Math.abs(work.avg_power! - 300)).toBeLessThan(4)
   })
 })
+
+describe('time at 0 W before the ride starts (CW-1597)', () => {
+  const FTP = 250
+  type Part = [seconds: number, watts: number]
+  const step = (type: string, durationSeconds: number, value: number) => ({
+    type,
+    durationSeconds,
+    power: { value }
+  })
+  const sets = <T>(effort: T, easy: T, rest: T) =>
+    Array.from({ length: 4 }, () => [
+      ...Array.from({ length: 8 }, () => [effort, easy]).flat(),
+      rest
+    ]).flat()
+  const shortEfforts = (warmup: number) => [
+    step('Warmup', warmup, 0.6),
+    ...sets(step('Active', 20, 1.6), step('Rest', 10, 0.5), step('Rest', 300, 0.5)),
+    step('Cooldown', 600, 0.5)
+  ]
+  const ridden: Part[] = [...sets<Part>([20, 400], [10, 125], [300, 125]), [600, 125]]
+  const detect = (steps: any[], parts: Part[]) => {
+    const watts = parts.flatMap(([seconds, value]) => Array<number>(seconds).fill(value))
+    return detectIntervals(
+      watts.map((_, second) => second),
+      watts,
+      'power',
+      FTP,
+      steps
+    )
+  }
+  const effortsOf = (steps: any[], parts: Part[]) =>
+    detect(steps, parts).filter(({ type }) => type === 'WORK')
+
+  it.each([
+    [300, 300],
+    [300, 70],
+    [600, 70],
+    [900, 120]
+  ])('finds every effort after %i s of planned and %i s of ridden warm-up', (planned, easy) => {
+    const steps = shortEfforts(planned)
+    const starts = Array.from({ length: 32 }, (_, index) => {
+      return 720 + easy + Math.floor(index / 8) * 540 + (index % 8) * 30
+    })
+    // The second time the pedals turned once while the bike was set up
+    for (const waiting of [
+      [[720, 0]],
+      [
+        [100, 0],
+        [1, 50],
+        [619, 0]
+      ]
+    ] as Part[][]) {
+      const efforts = effortsOf(steps, [...waiting, [easy, 150], ...ridden])
+      expect(efforts).toHaveLength(32)
+      efforts.forEach((effort, index) => {
+        expect(Math.abs(effort.start_index - starts[index]!)).toBeLessThanOrEqual(3)
+        expect(effort.start_time).toBe(effort.start_index)
+      })
+    }
+  })
+
+  it('keeps the warm-up in which the power meter was still asleep', () => {
+    const detected = detect(shortEfforts(300), [[200, 0], [100, 150], ...ridden])
+    expect(detected[0]).toMatchObject({ type: 'WARMUP', start_index: 0 })
+    expect(detected.filter(({ type }) => type === 'WORK')).toHaveLength(32)
+  })
+
+  it.each([200, 310, 620])('keeps the later efforts when the meter slept for %i s', (asleep) => {
+    const steps = [600, 1500, 2400].flatMap(() => [step('Active', 600, 1), step('Rest', 300, 0.5)])
+    const watts = [0, 1, 2].flatMap(() => [
+      ...Array<number>(600).fill(250),
+      ...Array<number>(300).fill(125)
+    ])
+    watts.fill(0, 0, asleep)
+    const efforts = effortsOf(
+      steps,
+      watts.map((value): Part => [1, value])
+    )
+    expect(efforts.slice(-2).map(({ start_index, end_index }) => [start_index, end_index])).toEqual(
+      [
+        [900, 1499],
+        [1800, 2399]
+      ]
+    )
+  })
+})

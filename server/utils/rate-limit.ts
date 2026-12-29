@@ -1,3 +1,5 @@
+import { getClientIpFromRequest } from './oauth/dcr-policy'
+
 type RateLimitEntry = {
   count: number
   windowStartedAt: number
@@ -59,7 +61,10 @@ export function checkRateLimit(
   return { allowed: true }
 }
 
+/**
+ * The visitor's address: the last one in the list, which our own proxy guarantees. The ones before
+ * it come from the request itself and could name a new address every time.
+ */
 export function getRateLimitKeyFromEvent(event: { headers?: Record<string, string | undefined> }) {
-  const forwardedFor = event.headers?.['x-forwarded-for']
-  return forwardedFor?.split(',')[0]?.trim() || 'unknown'
+  return getClientIpFromRequest(event.headers ?? {})
 }

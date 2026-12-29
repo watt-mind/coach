@@ -17,7 +17,7 @@ const MAX_SCRUB_DEPTH = 15
 const SECRET_NAMES = /^(code|state|token|email|access_token|refresh_token|id_token|client_secret)$/i
 // Share links, plan access links and join codes give access to whoever has them.
 const SECRET_PATHS =
-  /(\/(?:share\/(?:(?:workouts|profile|plan|planned-workout|wellness|chat|nutrition)\/)?|(?:training-)?plans\/access\/|join\/))(?!(?:workouts|profile|plan|planned-workout|wellness|chat|nutrition)\b)[\w-]{4,}(?![\w.-])/g
+  /(\/(?:share\/(?:(?:workouts|profile|plan|planned-workout|wellness|chat|nutrition)\/)?|(?:training-)?plans\/access\/|join\/|webhooks\/garmin\/))(?!(?:workouts|profile|plan|planned-workout|wellness|chat|nutrition)\b)[\w-]{4,}(?![\w.-])/g
 
 function scrubSentryData<T>(value: T, seen = new WeakMap<object, unknown>(), depth = 0): T {
   if (typeof value === 'string') {

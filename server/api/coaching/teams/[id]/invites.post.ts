@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../../../utils/acting-as-athlete'
 import { sendTeamInviteEmail } from '../../../../utils/team-invite-email'
 import { teamRepository } from '../../../../utils/repositories/teamRepository'
 
@@ -43,6 +44,7 @@ export default defineEventHandler(async (event) => {
       message: 'Team invites cannot be created while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   const teamId = getRouterParam(event, 'id')
   const body = await readBody(event)
   const result = createInviteSchema.safeParse(body)
