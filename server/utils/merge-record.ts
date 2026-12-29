@@ -79,6 +79,10 @@ const holdsEntry = (row: Row, field: EntryField, entry: MovedEntry) =>
   entry.value === digest(entryValue(row, field)) &&
   (field === 'notes' || !!row.manuallyEditedFields?.includes(field))
 
+/** A workout that the athlete logged holds what they entered, also where no edit marked it. */
+const isLogged = (row: Row, field: (typeof ENTRY_FIELDS)[number]) =>
+  row.source === 'manual' && !!row[field]
+
 /**
  * Whether the entry of `donor` followed the one of the hidden `receiver`: a merge had moved either to
  * the other workout, and the athlete went on from there.
@@ -97,12 +101,14 @@ function isNewerEntry(donor: Row, receiver: Row, field: EntryField) {
 /**
  * The title, description, rating and note that the athlete entered on a copy which was visible
  * until now, for the workout that takes its place. What the athlete entered on that one itself
- * stays, unless the entry of the copy followed it. `donors` is for `mergeRecord`.
+ * stays, unless the entry of the copy followed it. `donors` is for `mergeRecord`. Without
+ * `withLogged`, a logged workout among the copies gives only what an edit marked.
  */
 export function findOwnEntries(
   receiver: Row,
   copies: Row[],
-  marks = receiver.manuallyEditedFields
+  marks = receiver.manuallyEditedFields,
+  { withLogged = true } = {}
 ) {
   const data: Partial<
     Pick<Workout, EntryField | 'sessionRpe' | 'notesUpdatedAt' | 'manuallyEditedFields'>
@@ -111,13 +117,13 @@ export function findOwnEntries(
   const visible = copies.filter((copy) => !copy.isDuplicate && copy.id !== receiver.id)
 
   for (const field of ENTRY_FIELDS) {
-    const isOwn = Boolean(marks?.includes(field))
-    const donor = visible.find(
-      (copy) =>
-        copy.manuallyEditedFields?.includes(field) &&
-        copy[field] !== undefined &&
-        (!isOwn || isNewerEntry(copy, receiver, field))
-    )
+    const isOwn = Boolean(marks?.includes(field)) || isLogged(receiver, field)
+    const canGive = (copy: Row) =>
+      copy[field] !== undefined && (!isOwn || isNewerEntry(copy, receiver, field))
+    // An edit comes before what was only logged
+    const donor =
+      visible.find((copy) => copy.manuallyEditedFields?.includes(field) && canGive(copy)) ??
+      (withLogged ? visible.find((copy) => isLogged(copy, field) && canGive(copy)) : undefined)
     if (!donor || (isOwn && entryValue(donor, field) === entryValue(receiver, field))) continue
     donors[field] = donor
     Object.assign(data, { [field]: donor[field] })

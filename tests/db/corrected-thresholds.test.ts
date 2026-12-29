@@ -232,3 +232,62 @@ describe('a threshold detected in a faulty recording (CW-1540)', () => {
     expect(detect).not.toHaveBeenCalled()
   })
 })
+
+describe('a sensor channel that arrives after the analysis', () => {
+  const both = (watts: number, bpm: number) => ({
+    time,
+    watts: time.map(() => watts),
+    heartrate: time.map(() => bpm)
+  })
+  const analyzed = async (
+    profile: { ftp?: number; lthr?: number },
+    recording: Record<string, unknown>
+  ) => {
+    await clear()
+    await prisma.user.create({ data: { id: userId, email: `${userId}@example.test`, ...profile } })
+    await prisma.sportSettings.create({
+      data: { userId, name: 'Default', isDefault: true, types: [], externalId: userId, ...profile }
+    })
+    await addRide('ride')
+    await workoutStreamRepository.upsert('ride', recording)
+    await prisma.workout.update({
+      where: { id: 'ride' },
+      data: { aiAnalysisStatus: 'COMPLETED' }
+    })
+    vi.mocked(queueThresholdUpdateEmail).mockClear()
+  }
+  const ftpCards = async () =>
+    (await prisma.recommendation.findMany({ where: { userId, metric: 'FTP' } })).length
+
+  it('brings no FTP back that was lowered on purpose', async () => {
+    await analyzed({ ftp: 250 }, { time, watts: time.map(() => 250) })
+    await prisma.user.update({ where: { id: userId }, data: { ftp: 220 } })
+    await prisma.sportSettings.updateMany({ where: { userId }, data: { ftp: 220 } })
+
+    await workoutStreamRepository.upsert('ride', both(250, 150))
+
+    expect(await ftpCards()).toBe(0)
+    // The first LTHR, which the new heart rate does show, is still announced
+    expect(vi.mocked(queueThresholdUpdateEmail).mock.calls.map(([email]) => email.metric)).toEqual([
+      'LTHR'
+    ])
+  })
+
+  it('supports a first FTP with a corrected heart rate', async () => {
+    await analyzed({ lthr: 160 }, both(300, 100))
+    expect(await ftpCards()).toBe(0)
+
+    await workoutStreamRepository.upsert('ride', both(300, 162))
+
+    expect(await ftpCards()).toBe(1)
+    expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+  })
+
+  it('supports a first FTP with a late heart rate', async () => {
+    await analyzed({ lthr: 160 }, { time, watts: time.map(() => 300) })
+
+    await workoutStreamRepository.upsert('ride', both(300, 162))
+
+    expect(await ftpCards()).toBe(1)
+  })
+})

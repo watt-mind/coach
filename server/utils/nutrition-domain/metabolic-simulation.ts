@@ -949,7 +949,9 @@ export function simulateEnergyDay(
         totalKcal: totalKcal * share,
         totalFluid: 0,
         profile,
-        provenance: 'logged' as MealProvenance
+        provenance: 'logged' as MealProvenance,
+        // The energy was logged, how much of it is carbohydrate was not
+        hasAssumedCarbs: !hasMacros
       })
     if (slotCarbs > 0) {
       slots
@@ -1174,7 +1176,9 @@ export function simulateEnergyDay(
         if (meal.totalCarbs > 0) {
           intervalGramsIn += meal.totalCarbs * absorbedFraction
           intervalKcalIn += kcal
-          if (!meal.isSynthetic) intervalLoggedIn += meal.totalCarbs * absorbedFraction
+          if (!meal.isSynthetic && !meal.hasAssumedCarbs) {
+            intervalLoggedIn += meal.totalCarbs * absorbedFraction
+          }
         } else {
           // The gut limit below is about carbohydrate, so it does not hold this back
           cumulativeKcalDelta += kcal
