@@ -24,9 +24,10 @@ vi.mock('../../../../../server/utils/analyticsScope', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: vi.fn(async (record: any) => record),
-  attachStreamsToWorkouts: vi.fn(async (records: any) => records),
   workoutStreamRepository: {
-    findManyByWorkoutIds: vi.fn(async () => new Map([['a', { time: [0, 10], watts: [100, 200] }]]))
+    findSeriesByWorkoutIds: vi.fn(
+      async () => new Map([['a', { ...workout.streams, time: [0, 10], watts: [100, 200] }]])
+    )
   }
 }))
 

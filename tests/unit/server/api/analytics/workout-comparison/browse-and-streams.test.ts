@@ -24,7 +24,7 @@ vi.mock('../../../../../../server/utils/analyticsScope', () => ({
   assertWorkoutComparisonAccess: vi.fn(async (_userId: string, ids: string[]) => ids)
 }))
 vi.mock('../../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findManyByWorkoutIds: mocks.streams }
+  workoutStreamRepository: { findSeriesByWorkoutIds: mocks.streams }
 }))
 
 let body: unknown
@@ -223,7 +223,7 @@ describe('compared streams', () => {
       [200, 0, 180],
       [200, 0, 0, 180]
     ])
-    expect(mocks.streams.mock.lastCall![1]).toEqual({ fields: ['extrasMeta'] })
+    expect(mocks.streams.mock.lastCall![1]).toEqual(['time', 'watts', 'extrasMeta'])
   })
 
   it('breaks comparison lines across sensor outages and pauses even on a distance axis', async () => {

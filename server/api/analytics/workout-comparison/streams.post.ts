@@ -3,10 +3,8 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
-import {
-  workoutStreamRepository,
-  type WorkoutStreamOptionalField
-} from '../../../utils/repositories/workoutStreamRepository'
+import type { WorkoutStreamSeriesField } from '../../../utils/repositories/workoutStreamRepository'
+import { mapComparisonSeries } from '../../../utils/analytics/comparison-series'
 import { drawSeries } from '../../../utils/analytics/stream-outages'
 import { lttb } from '../../../utils/analytics/lttb'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
@@ -121,44 +119,28 @@ export default defineEventHandler(async (event) => {
     comparison.workoutIds
   )
 
-  // Time, watts, heart rate and velocity come with every read.
-  const optionalFields: WorkoutStreamOptionalField[] = []
-  if (comparison.alignment === 'distance') optionalFields.push('distance')
-  // Tells where the power meter was off, see `measuredPower`
-  if (comparison.field === 'watts') optionalFields.push('extrasMeta')
-  if (
-    comparison.field === 'cadence' ||
-    comparison.field === 'altitude' ||
-    comparison.field === 'grade'
-  ) {
-    optionalFields.push(comparison.field)
-  }
+  const fields: WorkoutStreamSeriesField[] = ['time', comparison.field]
+  if (comparison.alignment === 'distance') fields.push('distance')
+  if (comparison.field === 'watts') fields.push('extrasMeta')
 
-  const [workouts, streamMap] = await Promise.all([
-    prisma.workout.findMany({
-      where: { id: { in: workoutIds } },
-      select: {
-        id: true,
-        title: true,
-        date: true,
-        type: true,
-        user: { select: { name: true, timezone: true } }
-      }
-    }),
-    workoutStreamRepository.findManyByWorkoutIds(
-      workoutIds,
-      // An empty `fields` list would only test for presence.
-      optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
-    )
-  ])
+  const workouts = await prisma.workout.findMany({
+    where: { id: { in: workoutIds } },
+    select: {
+      id: true,
+      title: true,
+      date: true,
+      type: true,
+      user: { select: { name: true, timezone: true } }
+    }
+  })
 
-  const byId = new Map(workouts.map((workout) => [workout.id, workout]))
-  const ordered = workoutIds.map((id) => byId.get(id)).filter(Boolean)
-
-  const resolvedSeries = ordered
-    .map((workout: any) => {
+  const resolvedSeries = await mapComparisonSeries(
+    workoutIds,
+    workouts,
+    fields,
+    (workout, streams) => {
       const series = resolveAlignedSeries(
-        streamMap.get(workout.id) ?? null,
+        streams,
         comparison.field,
         comparison.alignment,
         user.distanceUnits,
@@ -170,8 +152,8 @@ export default defineEventHandler(async (event) => {
         label: `${formatUserDate(workout.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
         ...series
       }
-    })
-    .filter(Boolean)
+    }
+  )
 
   if (resolvedSeries.length === 0) {
     return {
@@ -182,13 +164,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const labels = resolvedSeries.reduce<string[]>(
-    (longest, series: any) => (series.labels.length > longest.length ? series.labels : longest),
+    (longest, series) => (series.labels.length > longest.length ? series.labels : longest),
     []
   )
 
   return {
     labels,
-    datasets: resolvedSeries.map((series: any) => ({
+    datasets: resolvedSeries.map((series) => ({
       label: series.label,
       data: series.points,
       type: 'line',
