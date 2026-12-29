@@ -53,7 +53,7 @@ export async function findWorkoutFtp(
 
 /**
  * Whether the athlete must have entered the FTP of a profile: a general one is on record from before
- * the profile was made, and no general one was ever this value.
+ * the profile was made, or there was none at that time, and no general one was ever this value.
  */
 async function isEnteredFtp(
   userId: string,
@@ -68,7 +68,11 @@ async function isEnteredFtp(
       select: { value: true, oldValue: true, date: true }
     })
   ])
-  if (!changes.some(({ date }) => date <= createdAt)) return false
+  const [first] = changes.sort((a, b) => a.date.getTime() - b.date.getTime())
+  if (!first) return false
+  // The first general FTP came after the profile, which so had none to start with.
+  const hadNoGeneral = !first.oldValue && first.value > 0
+  if (first.date > createdAt && !hadNoGeneral) return false
 
   const general = [user?.ftp, ...changes.flatMap(({ value, oldValue }) => [value, oldValue])]
   if (general.some((value) => value && Math.round(value) === ftp)) return false
