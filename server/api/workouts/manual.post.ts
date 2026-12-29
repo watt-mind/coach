@@ -171,6 +171,8 @@ export default defineEventHandler(async (event) => {
     checkPlan(plannedWorkout)
   }
 
+  // The link of the activity that shows a merged entry, for the answer
+  let shownPlan: { plannedWorkoutId: string | null } | undefined
   const correct = async (saved: Workout) => {
     const storedRpe = rpe && Math.trunc(rpe)
     const notes = body.notes || null
@@ -201,8 +203,13 @@ export default defineEventHandler(async (event) => {
       { isLoadEntered: tss !== null }
     )
     const planId = body.plannedWorkoutId === undefined ? undefined : body.plannedWorkoutId || null
-    if (planId !== undefined && planId !== (corrected.plannedWorkoutId ?? null)) {
+    // A merged entry is hidden: its own link says nothing about the activity that shows it
+    if (
+      planId !== undefined &&
+      (corrected.isDuplicate || planId !== (corrected.plannedWorkoutId ?? null))
+    ) {
       await relinkCorrectedWorkout(userId, saved.id, planId, checkPlan)
+      shownPlan = { plannedWorkoutId: planId }
     }
     return corrected
   }
@@ -247,7 +254,7 @@ export default defineEventHandler(async (event) => {
 
     // The calculation can have stored an estimated load, and a correction another plan.
     try {
-      Object.assign(workout, await readSettledEntry(workout.id))
+      Object.assign(workout, await readSettledEntry(workout.id), shownPlan)
     } catch (error) {
       console.error('Error reading the calculated load:', error)
     }
