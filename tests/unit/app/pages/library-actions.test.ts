@@ -470,3 +470,24 @@ it.each([
     wrapper.unmount()
   }
 })
+
+it('removes dropped plans from the selection only after a successful move', async () => {
+  const vm = await mountPage(PlansPage)
+  vm.librarySource = 'athlete'
+  await flushPromises()
+  vm.togglePlanSelection('a')
+  vm.togglePlanSelection('b')
+  vm.onPlanDragStart({ id: 'a' })
+  const drop = { planIds: vm.draggedItem.ids, folderId: 'target' }
+  fetchMock.mockRejectedValueOnce(new Error('offline'))
+  await vm.dropPlansToFolder(drop)
+  expect(vm.selectedPlanIds).toEqual(['a', 'b'])
+
+  const move = Promise.withResolvers<unknown>()
+  fetchMock.mockReturnValueOnce(move.promise)
+  const pending = vm.dropPlansToFolder(drop)
+  vm.togglePlanSelection('c')
+  move.resolve({ success: true })
+  await pending
+  expect(vm.selectedPlanIds).toEqual(['c'])
+})
