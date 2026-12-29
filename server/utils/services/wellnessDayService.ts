@@ -77,6 +77,11 @@ export async function saveWellnessDay(
       { ...(athleteEntry ? { athleteEntry } : {}), rejectImpossible: isAthlete, assertCurrent }
     )
 
+    // The day is already saved even if the separate measurement write fails.
+    if (data.ctl !== undefined || data.atl !== undefined) {
+      await scheduleStressRecalculation(userId, day)
+    }
+
     // Only measurements sent in this request belong to this source; the merged record
     // also holds values from other sources. A value the athlete cleared stays cleared there.
     await bodyMeasurementService.recordWellnessMetrics(
@@ -97,14 +102,7 @@ export async function saveWellnessDay(
 
   // A device's first sync sends its history day by day; old days need no new fueling plans each.
   const isOldUpload = !isAthlete && Date.now() - day.getTime() > FUELING_UPLOAD_DAYS * 86_400_000
-  const record =
-    data.weight === undefined || isOldUpload
-      ? await save()
-      : await athleteMetricsService.withFuelingFollowingWeight(userId, save)
-
-  // Workouts from that day on store loads that build on these.
-  if (data.ctl !== undefined || data.atl !== undefined) {
-    await scheduleStressRecalculation(userId, day)
-  }
-  return record
+  return data.weight === undefined || isOldUpload
+    ? save()
+    : athleteMetricsService.withFuelingFollowingWeight(userId, save)
 }

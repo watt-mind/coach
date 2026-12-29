@@ -75,6 +75,21 @@ describe('POST /api/wellness measurement attribution', () => {
     )
   })
 
+  it('updates later workouts even if recording a body measurement fails after the day was saved', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({
+      record: { id: 'wellness-1', date: new Date('2026-03-04'), atl: 32, bodyFat: 17 }
+    } as any)
+    vi.mocked(prisma.bodyMeasurementEntry.create).mockRejectedValueOnce(
+      new Error('measurement failed')
+    )
+
+    await expect(upload({ atl: 32, bodyFat: 17 })).rejects.toThrow('measurement failed')
+    expect(scheduleStressRecalculation).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      new Date('2026-03-04')
+    )
+  })
+
   it.each([
     ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:00.000Z', '2026-03-10'],
     ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:00', '2026-03-10'],
