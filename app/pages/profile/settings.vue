@@ -45,7 +45,7 @@
           <fieldset v-if="activeTab === 'basic'" :disabled="savingProfile" class="min-w-0">
             <ProfileBasicSettings
               :model-value="profile"
-              :email="user?.email || ''"
+              :email="profile.email || ''"
               :loading="savingProfile"
               :unconfirmed="Object.keys(unconfirmedProfile)"
               :unconfirmed-values="unconfirmedProfile"
