@@ -31,6 +31,23 @@ it('reloads a later page for a live notification instead of adding to it', async
   expect(store.unreadCount).toBe(41)
 })
 
+it('keeps live arrivals off page two if switching to page one fails', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ notifications: [item('old')], total: 21, unreadCount: 1 })
+    .mockRejectedValue(new Error('offline'))
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(2, 20)
+  const switching = store.fetchNotifications(1, 20)
+  store.addNotification(item('new'))
+  await switching
+  await flushPromises()
+
+  expect(store.page).toBe(2)
+  expect(store.notifications.map((n) => n.id)).toEqual(['old'])
+})
+
 it('keeps the first page at its size', async () => {
   const notifications = [item('b'), item('a')]
   vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ notifications, total: 2, unreadCount: 2 }))
