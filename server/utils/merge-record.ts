@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto'
 import type { Prisma, Workout } from '@prisma/client'
 import { noteText } from '../../shared/analysis-status'
 import { isPlanLeg } from '../../shared/multisport'
-import { getSessionRpe, hasEditedTss } from '../../shared/training-load'
+import { getSessionRpe, getStressScore, hasEditedTss } from '../../shared/training-load'
 import { discardPlanAdherence } from './outdated-adherence'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { workoutRepository } from './repositories/workoutRepository'
+import { isEstimatedTSS } from './workout-edits'
 import { discardResultsOfOldLoad } from './workout-analysis-result'
 
 /** Where `customMetrics` keeps what a merge moved to a workout, so that a separation can undo it. */
@@ -18,6 +19,7 @@ type EntryField = (typeof ENTRY_FIELDS)[number] | 'notes'
 
 interface MovedLoad {
   from: string
+  measured?: boolean
   tss: number
   trainingLoad: number | null
   before: { tss: number | null; trainingLoad: number | null; marks: string[] }
@@ -58,13 +60,58 @@ const isManualPlan = (fields: string[] | undefined) => !!fields?.includes('plann
 const holdsLoad = (row: Row, load: MovedLoad) =>
   row.tss === load.tss &&
   (row.trainingLoad ?? null) === load.trainingLoad &&
-  !!row.manuallyEditedFields?.includes('tss')
+  (load.measured ? !hasEditedTss(row) : !!row.manuallyEditedFields?.includes('tss'))
 
 function withRecord(row: Row, record: MergeRecord) {
   const { [KEY]: _, ...metrics } = readMetrics(row)
   const { load, plan, entries } = record
   const isEmpty = !load && !plan && Object.keys(entries ?? {}).length === 0
   return (isEmpty ? metrics : { ...metrics, [KEY]: record }) as Prisma.InputJsonValue
+}
+
+/** Follow only the recording that supplied both values, while the visible workout still has them. */
+export function correctCopiedLoad(primary: Row, copy: Row) {
+  const record = readRecord(primary)
+  const load = record.load
+  if (
+    !load?.measured ||
+    load.from !== copy.id ||
+    !holdsLoad(primary, load) ||
+    !copy.trainingLoad ||
+    getStressScore(copy) <= 0 ||
+    hasEditedTss(copy) ||
+    isEstimatedTSS(copy)
+  )
+    return null
+  const values = { tss: getStressScore(copy), trainingLoad: copy.trainingLoad }
+  return {
+    ...values,
+    customMetrics: withRecord(primary, { ...record, load: { ...load, ...values } })
+  }
+}
+
+export async function refreshCopiedLoad(
+  tx: Prisma.TransactionClient,
+  before: Workout | null,
+  copy: Workout
+) {
+  if (
+    !copy.isDuplicate ||
+    !copy.duplicateOf ||
+    (before &&
+      copy.trainingLoad === before.trainingLoad &&
+      getStressScore(copy) === getStressScore(before))
+  )
+    return
+  const primary = await tx.workout.findUnique({
+    where: { id: copy.duplicateOf, userId: copy.userId, isDuplicate: false }
+  })
+  if (!primary) return
+  const data = correctCopiedLoad(primary, copy)
+  if (!data) return
+  await tx.workout.update({ where: { id: primary.id }, data })
+  await discardResultsOfOldLoad(primary, data, tx)
+  return primary.date
 }
 
 const digest = (value: unknown) =>
@@ -186,14 +233,16 @@ function movedEntry(receiver: Row, field: EntryField, donor: Row): MovedEntry | 
 export function mergeRecord(
   receiver: Row,
   update: Record<string, any>,
-  donors: { load?: Row; plan?: Row; entries?: Partial<Record<EntryField, Row>> }
+  donors: { load?: Row; measuredLoad?: Row; plan?: Row; entries?: Partial<Record<EntryField, Row>> }
 ): { customMetrics?: Prisma.InputJsonValue } {
   const record = { ...readRecord(receiver) }
-  const { load, plan } = donors
+  const { plan } = donors
+  const load = donors.load ?? donors.measuredLoad
   if (load && update.tss != null) {
     // A donor that got the load from another copy passes on whose it is
     const earlier = readRecord(load).load
     record.load = {
+      ...(!donors.load && { measured: true }),
       from: earlier && holdsLoad(load, earlier) ? earlier.from : load.id,
       tss: update.tss,
       trainingLoad: update.trainingLoad ?? null,
@@ -247,7 +296,7 @@ export function followCorrectedEntry(visible: Row, entry: Row, copies: Row[]) {
   const passedOn = copies.filter((copy) => copy.id !== entry.id).map(readRecord)
 
   const { load } = record
-  if (load?.from === entry.id && holdsLoad(visible, load)) {
+  if (load && !load.measured && load.from === entry.id && holdsLoad(visible, load)) {
     if (!passedOn.some((other) => other.load?.from === entry.id)) {
       if (!hasEditedTss(entry)) {
         // The entry states no load any more: the activity counts with its own again

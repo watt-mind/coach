@@ -68,6 +68,19 @@ describe('a correction of a merged entry', () => {
     expect((data as any).manuallyEditedFields).not.toContain('tss')
   })
 
+  it('leaves a load alone that a provider measured on the copy', () => {
+    const load = { tss: 64, trainingLoad: 64 }
+    const copy: any = { ...device, ...load, id: 'copy' }
+    const receiver = { ...device, tss: null, trainingLoad: null }
+    const visible: any = {
+      ...receiver,
+      ...load,
+      ...mergeRecord(receiver, load, { measuredLoad: copy })
+    }
+
+    expect(followCorrectedEntry(visible, { ...copy, isDuplicate: true }, [])).toBeNull()
+  })
+
   it('leaves an activity alone that got the values through another merge', () => {
     const first = merged()
     const visible = merged({ ...device, id: 'other', tss: 30 }, first)

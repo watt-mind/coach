@@ -6,6 +6,7 @@ import {
   MERGED_VALUE_FIELDS
 } from '../../../../../server/utils/services/deduplicationService'
 import * as linking from '../../../../../server/utils/planned-workout-linking'
+import { correctCopiedLoad } from '../../../../../server/utils/merge-record'
 import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { getUserTimezone } from '../../../../../server/utils/date'
@@ -1007,6 +1008,35 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       deduplicationService.calculateCompletenessScore(ride('garmin', extra))
     expect(score({ tss: 54, tssEstimate: 54 })).toBe(score())
     expect(score({ tss: 90, tssEstimate: 54 })).toBeGreaterThan(score())
+  })
+
+  it('follows corrections from the recording that supplied the load until the athlete edits it', async () => {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['strava', 'intervals'] })
+    const winner = ride('strava', { tss: 58, tssEstimate: 58, manuallyEditedFields: ['title'] })
+    const copy = ride('intervals', { tss: 64, trainingLoad: 64 })
+    await deduplicationService.mergeDuplicateGroup({
+      workouts: [winner, copy],
+      bestWorkoutId: winner.id,
+      toDelete: [copy.id]
+    })
+    const visible = { ...winner, ...workoutUpdate.mock.calls[0]![0].data }
+    const correction = {
+      ...copy,
+      isDuplicate: true,
+      duplicateOf: winner.id,
+      tss: 72,
+      trainingLoad: 72
+    }
+    expect(visible).toMatchObject({ tss: 64, trainingLoad: 64 })
+    const updated = correctCopiedLoad(visible, correction)
+    expect(updated).toMatchObject({ tss: 72, trainingLoad: 72 })
+    expect(correctCopiedLoad({ ...visible, ...updated }, { ...correction, tss: 73 })).toMatchObject(
+      { tss: 73 }
+    )
+    expect(correctCopiedLoad({ ...visible, manuallyEditedFields: ['tss'] }, correction)).toBeNull()
+    expect(correctCopiedLoad({ ...visible, tss: 70 }, correction)).toBeNull()
+    expect(correctCopiedLoad({ ...visible, customMetrics: {} }, correction)).toBeNull()
+    expect(correctCopiedLoad(visible, { ...correction, id: 'wahoo' })).toBeNull()
   })
 
   it.each([
