@@ -101,16 +101,42 @@ const PatchSchema = z.object({
 
 const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
-/** Whether two times name the same moment, as exactly as the sent one is written. */
-function isSameTime(stored: unknown, sent: string, day: Date, timezone: string) {
-  if (stored === sent) return true
-  if (typeof stored !== 'string' || DAY_ONLY.test(sent)) return false
-  const storedAt = parseDateTimeInTimezone(stored, timezone, day)
-  const sentAt = parseDateTimeInTimezone(sent, timezone, day)
-  if (!storedAt || !sentAt) return false
+/** The moment a time names, with its seconds, which a clock time would lose otherwise. */
+function toInstant(value: string, day: Date, timezone: string) {
+  const at = parseDateTimeInTimezone(value, timezone, day)
+  const [, seconds] = /^\d{1,2}:\d{2}:(\d{2}(?:\.\d+)?)$/.exec(value.trim()) ?? []
+  return at && seconds ? new Date(at.getTime() + Math.floor(Number(seconds) * 1000)) : at
+}
+
+/**
+ * Of equal foods, the ones whose time is the sent one: exactly, or else as exactly as the sent one
+ * is written.
+ */
+function findOfSentTime<T extends { food: any }>(
+  equal: T[],
+  sent: string,
+  day: Date,
+  timezone: string
+): T[] {
+  // Foods of older imports have their time in `date`
+  const timeOf = ({ food }: T) => food.logged_at ?? food.date
+  const asWritten = equal.filter((entry) => timeOf(entry) === sent)
+  const sentAt = DAY_ONLY.test(sent) ? null : toInstant(sent, day, timezone)
+  if (asWritten.length || !sentAt) return asWritten.slice(0, 1)
   const [, seconds, fraction] = /\d:\d{2}(:\d{2}(\.\d+)?)?/.exec(sent) ?? []
-  const precision = fraction && Number(fraction) ? 1 : seconds ? 1000 : 60_000
-  return Math.floor(storedAt.getTime() / precision) === Math.floor(sentAt.getTime() / precision)
+  const precision = fraction ? 1 : seconds ? 1000 : 60_000
+  const near: { entry: T; at: number }[] = []
+  for (const entry of equal) {
+    const stored = timeOf(entry)
+    const at = typeof stored === 'string' && toInstant(stored, day, timezone)?.getTime()
+    if (at === sentAt.getTime()) return [entry]
+    if (at !== false && at !== undefined) {
+      if (Math.floor(at / precision) === Math.floor(sentAt.getTime() / precision)) {
+        near.push({ entry, at })
+      }
+    }
+  }
+  return near.map(({ entry }) => entry)
 }
 
 /**
@@ -131,18 +157,17 @@ function findUnidentified(
         food.name === wanted.name && Math.abs((food.calories || 0) - (wanted.calories || 0)) < 1
     )
   const sent = wanted.logged_at?.trim()
-  // Foods of older imports have their time in `date`
-  const ofSentTime = equal.find(
-    ({ food }) => sent && isSameTime(food.logged_at ?? food.date, sent, day, timezone)
-  )
-  if (ofSentTime) return ofSentTime.index
+  const ofSentTime = sent ? findOfSentTime(equal, sent, day, timezone) : []
+  if (ofSentTime.length === 1) return ofSentTime[0]!.index
+  // A time that fits several servings does not say which one to delete
+  if (ofSentTime.length > 1 && timeMustMatch) return -1
   // A day alone, or what is no time at all, names no serving
   const namesTime =
     sent && !DAY_ONLY.test(sent) && Boolean(parseDateTimeInTimezone(sent, timezone, day))
   // A repeated request must not take another serving once the one it named is gone
   if (namesTime && timeMustMatch) return -1
   const timeOf = (food: any) => Date.parse(food.logged_at) || 0
-  const lastLogged = equal.sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
+  const lastLogged = (ofSentTime.length ? ofSentTime : equal).sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
   return lastLogged.at(-1)?.index ?? -1
 }
 

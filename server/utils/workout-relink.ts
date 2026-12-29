@@ -1,3 +1,4 @@
+import type { Workout } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import { refreshReopenedPlanDay } from './nutrition/refresh-stored-fueling'
@@ -9,6 +10,9 @@ import {
   unlinkFromPlan
 } from './planned-workout-linking'
 import { runSerializable } from './serializable-transaction'
+import { followCorrectedEntry } from './merge-record'
+import { workoutRepository } from './repositories/workoutRepository'
+import { editWorkout } from './services/workoutEditService'
 import { lockUser } from './user-lock'
 import { markAnalysesOutdatedByPlan } from './workout-analysis-result'
 
@@ -56,6 +60,26 @@ export async function relinkCorrectedWorkout(
   for (const planId of [previousPlanId, plannedWorkoutId]) {
     if (planId) await publishLinkEvents(userId, workout.id, planId)
   }
+}
+
+/**
+ * Brings the values of a corrected entry to the activity that shows it since a merge, and everything
+ * that depends on them up to date. The caller refreshes the fueling of the day.
+ */
+export async function followCorrectionOnShownActivity(userId: string, entry: Workout) {
+  const visible = await findVisibleWorkout(prisma, entry)
+  if (visible.id === entry.id) return
+  const copies = await prisma.workout.findMany({ where: { userId, duplicateOf: visible.id } })
+  if (!followCorrectedEntry(visible, entry, copies)) return
+
+  let isNoteChanged = false
+  await editWorkout(userId, visible, {}, {}, (stored) => {
+    const data = followCorrectedEntry(stored, entry, copies) ?? {}
+    isNoteChanged = 'notes' in data
+    return data
+  })
+  // The edit itself sees no change of a note that was written by the merge
+  if (isNoteChanged) await workoutRepository.markAnalysisOutdated(visible.id)
 }
 
 /** What a manual entry shows that is worked out or changed after it was saved. */
