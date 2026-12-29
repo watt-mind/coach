@@ -226,6 +226,47 @@ describe('compared streams', () => {
     expect(mocks.streams.mock.lastCall![1]).toEqual({ fields: ['extrasMeta'] })
   })
 
+  it('breaks comparison lines across sensor outages and pauses even on a distance axis', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        [
+          'a',
+          {
+            time: [0, 1, 2, 3, 70, 71],
+            distance: [0, 5, 10, 15, 15, 20],
+            heartrate: [120, 122, 123, 123, 100, 110]
+          }
+        ],
+        [
+          'b',
+          {
+            time: [0, 10, 20, 30, 40, 50, 60],
+            distance: [0, 50, 100, 150, 200, 250, 300],
+            heartrate: [120, 0, 0, 0, 0, 150, 152]
+          }
+        ]
+      ])
+    )
+    body = {
+      comparison: {
+        type: 'workouts',
+        mode: 'stream',
+        workoutIds: ['a', 'b'],
+        field: 'heartrate',
+        alignment: 'distance'
+      }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets[0].outages).toEqual([[3, 4]])
+    expect(datasets[1].outages).toEqual([[0, 1]])
+    expect(datasets[1].pointRadius).toEqual([3, 0, 0])
+  })
+
   it('keeps brief sensor readings and efforts between sampling points on long rides', async () => {
     const { default: handler } =
       await import('../../../../../../server/api/analytics/workout-comparison/streams.post')

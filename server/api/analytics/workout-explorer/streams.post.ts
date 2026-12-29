@@ -25,7 +25,8 @@ import { findWorkoutFtp } from '../../../utils/workout-ftp'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { measuredAltitude } from '../../../../shared/altitude-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
-import { estimatePauseGapSeconds, sampleCoverageSeconds } from '../../../../shared/sample-clock'
+import { drawSeries } from '../../../utils/analytics/stream-outages'
+import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 const schema = z.object({
   analysis: z.object({
@@ -105,44 +106,6 @@ function keepGaps<T extends { index?: number }>(
     from = to
   }
   return all.filter((point) => kept.has(point))
-}
-
-/**
- * The sampled points of one series, with the outages that its line must not cross: pairs of readings,
- * as positions among the points. The line goes on over a shorter gap, such as a lost sample. What is
- * short depends on how often the device records. A reading that no line reaches gets a dot.
- */
-function drawSeries<T extends { index?: number }>(
-  sampled: T[],
-  values: (number | null)[],
-  times: number[]
-) {
-  const timeAt = (i: number) => (times.length === values.length ? times[i]! : i)
-  const longestGap = estimatePauseGapSeconds(values.map((_, i) => timeAt(i)))
-  const readings = sampled.flatMap(({ index }, position) =>
-    values[index!] == null ? [] : [{ index: index!, position }]
-  )
-  const crossesOutage = (from: number, to: number) => {
-    let latest = from
-    for (let i = from + 1; i <= to; i++) {
-      if (values[i] == null) continue
-      if (i - latest > 1 && timeAt(i) - timeAt(latest) > longestGap) return true
-      latest = i
-    }
-    return false
-  }
-
-  const outages: [from: number, to: number][] = []
-  const pointRadius = sampled.map(() => 0)
-  let isReached = false
-  readings.forEach(({ index, position }, i) => {
-    const next = readings[i + 1]
-    const reachesNext = Boolean(next) && !crossesOutage(index, next!.index)
-    if (next && !reachesNext) outages.push([position, next.position])
-    if (!isReached && !reachesNext) pointRadius[position] = 3
-    isReached = reachesNext
-  })
-  return { outages, pointRadius: pointRadius.includes(3) ? pointRadius : 0 }
 }
 
 /**
@@ -451,6 +414,7 @@ export default defineEventHandler(async (event) => {
     )
   )
 
+  const sampledIndices = sampledPrimaryPoints.map((point) => point.index!)
   const athleteLabel = workout.user?.name || 'Athlete'
   // 4. Build datasets
   const datasets: any[] = fieldSeries
@@ -480,7 +444,7 @@ export default defineEventHandler(async (event) => {
         data: points,
         type: 'line',
         showLine: true,
-        ...drawSeries(sampledPrimaryPoints, series.values, rawStreams.time),
+        ...drawSeries(sampledIndices, series.values, rawStreams.time),
         color,
         borderColor: color,
         fill: shouldFill ? 'origin' : false
@@ -501,7 +465,7 @@ export default defineEventHandler(async (event) => {
       data: smoothedPoints,
       type: 'line',
       showLine: true,
-      ...drawSeries(sampledPrimaryPoints, smoothed, rawStreams.time),
+      ...drawSeries(sampledIndices, smoothed, rawStreams.time),
       borderWidth: 2.5,
       color,
       borderColor: color,

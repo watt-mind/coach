@@ -7,6 +7,7 @@ import {
   workoutStreamRepository,
   type WorkoutStreamOptionalField
 } from '../../../utils/repositories/workoutStreamRepository'
+import { drawSeries } from '../../../utils/analytics/stream-outages'
 import { lttb } from '../../../utils/analytics/lttb'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
@@ -59,14 +60,15 @@ function resolveAlignedSeries(
     field === 'cadence' ? toCanonicalCadenceStream(rawValues, workoutType) : rawValues
   if (!hasReading(valueStream)) return null
 
+  const time = toNumberArray(workoutStream?.time)
   let axisStream: number[] = []
 
   if (alignment === 'elapsed_time') {
-    axisStream = toNumberArray(workoutStream?.time)
+    axisStream = time
   } else if (alignment === 'distance') {
     axisStream = toNumberArray(workoutStream?.distance)
   } else {
-    axisStream = percentCompleteAxis(toNumberArray(workoutStream?.time), valueStream.length)
+    axisStream = percentCompleteAxis(time, valueStream.length)
   }
 
   if (axisStream.length === 0) return null
@@ -91,6 +93,7 @@ function resolveAlignedSeries(
   })
 
   return {
+    ...drawSeries(indices, valueStream, time),
     labels: sampledAxis.map((value) => formatAlignmentLabel(value, alignment, distanceUnits)),
     points: sampledAxis.map((value, index) => ({
       x: Number(value.toFixed(2)),
@@ -190,7 +193,8 @@ export default defineEventHandler(async (event) => {
       data: series.points,
       type: 'line',
       showLine: true,
-      pointRadius: 0
+      pointRadius: series.pointRadius,
+      outages: series.outages
     }))
   }
 })

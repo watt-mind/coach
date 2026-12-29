@@ -347,6 +347,14 @@ describe('POST /api/analytics/workout-explorer/streams gaps', () => {
     })
   }
 
+  it('breaks the raw and smoothed lines when recording was paused', async () => {
+    const time = [0, 1, 2, 122, 123, 124]
+    const heartrate = [122, 125, 125, 95, 98, 100]
+    const { datasets } = await chart({ time, heartrate }, { field: 'heartrate' })
+
+    expect(datasets.map((set: any) => set.outages)).toEqual([[[2, 3]], [[2, 3]]])
+  })
+
   it('keeps a short outage in a reduced series', async () => {
     const time = Array.from({ length: 1000 }, (_, i) => i)
     const heartrate = time.map((i) => (i === 560 || i === 561 ? 0 : 140))
