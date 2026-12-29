@@ -92,6 +92,21 @@ it('returns an empty chart when the sensors never overlap', async () => {
   expect({ matrix, xLabels, yLabels }).toEqual({ matrix: [], xLabels: [], yLabels: [] })
 })
 
+it.each([
+  ['elapsed_time', 15, 25, 1],
+  ['percent_complete', 75, 100, 0],
+  ['distance', 100, 200, 0]
+])(
+  'respects %s selections when cadence ends early or the axis is absent',
+  async (alignment, start, end, expected) => {
+    const { matrix } = await density(
+      { time: [0, 10, 20, 30, 40], cadence: [80, 85, 90], watts: [150, 175, 200, 225, 250] },
+      { start, end, alignment }
+    )
+    expect(matrix.reduce((sum: number, cell: any) => sum + cell.value, 0)).toBe(expected)
+  }
+)
+
 it('reads a recording of a week', async () => {
   const time = Array.from({ length: WEEK_SEC }, (_, i) => i)
   const streams = {

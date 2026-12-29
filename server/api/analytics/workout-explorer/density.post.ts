@@ -121,33 +121,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (analysis.range) {
-    const alignment =
-      analysis.range.alignment === 'distance'
-        ? distance
-        : analysis.range.alignment === 'percent_complete'
-          ? percentCompleteAxis(time, xRaw.length)
-          : time
-
-    if (alignment.length === xRaw.length) {
-      const filteredIndices = alignment
-        .map((value, index) => ({ value, index }))
-        .filter(
-          (entry) => entry.value >= analysis.range!.start && entry.value <= analysis.range!.end
-        )
-        .map((entry) => entry.index)
-
-      const nextX: number[] = []
-      const nextY: number[] = []
-      filteredIndices.forEach((index) => {
-        nextX.push(xRaw[index] ?? 0)
-        nextY.push(yValues[index] ?? 0)
-      })
-
-      xRaw = nextX
-      yValues = nextY
-    }
-  }
+  const { range } = analysis
+  const axis =
+    range?.alignment === 'distance'
+      ? distance
+      : range?.alignment === 'percent_complete'
+        ? percentCompleteAxis(time, xRaw.length)
+        : time
 
   if (analysis.xField === 'cadence') {
     const scale = getCadenceStreamScale(workout.streams.cadence, workoutRecord!.type)
@@ -159,6 +139,7 @@ export default defineEventHandler(async (event) => {
   const validXValues: number[] = []
   const validYValues: number[] = []
   for (let i = 0; i < Math.min(xRaw.length, yValues.length); i++) {
+    if (range && !(axis[i]! >= range.start && axis[i]! <= range.end)) continue
     const x = xRaw[i]!
     const y = yValues[i]!
     if (!Number.isFinite(x) || !Number.isFinite(y) || y <= 0 || (!xAllowsNonPositive && x <= 0))
