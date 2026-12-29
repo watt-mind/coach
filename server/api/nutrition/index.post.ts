@@ -378,7 +378,13 @@ export default defineEventHandler(async (event) => {
       bestBucket = diffs.sort((a, b) => a.diff - b.diff)[0]!.key
     }
 
-    mealGroups[bestBucket].push(withDerivedCalories(enrichedItem))
+    const entry = withDerivedCalories(enrichedItem)
+    mealGroups[bestBucket].push(
+      // An item without an ID of the app has no `uploadedAs` to say who worked out its energy
+      !ownId && sent.calories == null && entry.calories != null
+        ? { ...entry, caloriesFromMacros: true }
+        : entry
+    )
   }
 
   // Safe to repeat: a retry does it again, in case the first request stopped after saving

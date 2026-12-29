@@ -177,6 +177,10 @@ export function applyItemEdit(
     ...applyFields(withWaterPortion(stored, given), given, options),
     ...(isMovedInTime ? keepAtNextSync(stored, 'Time') : {})
   }
+  // A stated figure, or another food, is not energy that was worked out from the macros
+  const isStated =
+    given.calories !== undefined && Math.abs(Number(given.calories) - stored.calories) > 0.5
+  if (options.replaced || isStated) delete edited.caloriesFromMacros
   if (options.fromApp) return edited
   if (!options.replaced) followMacros(stored, given, edited)
   return withWaterMark(
@@ -201,8 +205,8 @@ function followMacros(
   edited: Record<string, any>
 ) {
   const isDerived =
-    stored.uploadedAs &&
-    stored.uploadedAs.calories === undefined &&
+    (stored.caloriesFromMacros ||
+      (stored.uploadedAs && stored.uploadedAs.calories === undefined)) &&
     stored.calories != null &&
     Number(stored.calories) === macroKcal(stored)
   // Editors send the stored figure back, some rounded
