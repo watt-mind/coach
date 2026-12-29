@@ -1,6 +1,7 @@
 import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
 import { createError, isError } from 'h3'
 import { isUnwellEvent } from '../../shared/journey-events'
+import { isMovedToOtherSport } from '../../shared/workout-support-matrix'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { isActivitySyncFailing } from './activity-source-status'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
@@ -290,6 +291,7 @@ type CurrentWorkout = Pick<
   | 'id'
   | 'date'
   | 'startTime'
+  | 'type'
   | 'durationSec'
   | 'tss'
   | 'structureHash'
@@ -337,6 +339,7 @@ const findWorkouts = (userId: string, changes: PlanChange[]) =>
       id: true,
       date: true,
       startTime: true,
+      type: true,
       durationSec: true,
       tss: true,
       structureHash: true,
@@ -404,6 +407,8 @@ function isAsAccepted(
   const session = shortened.find(({ id }) => id === change.workoutId)
   if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
   if (!session) return true
+  // Another sport keeps duration and load, but its old values are none for the new one
+  if (session.type !== undefined && isMovedToOtherSport(session.type, workout.type)) return false
   // Steps that were only generated since, with their own load, are not an edit.
   // Removing the steps for another sport also counts as an edit by the AI, so they have to be there.
   if (
@@ -740,6 +745,13 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
     const { structuredWorkout, distanceMeters, after } = before
     await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
+      const current = await tx.plannedWorkout.findFirst({
+        where: { id: workoutId, userId },
+        select: { type: true }
+      })
+      if (before.type !== undefined && isMovedToOtherSport(before.type, current?.type)) {
+        throw new OutdatedProposal()
+      }
       // A generation that still runs would write over the steps.
       await supersedeActiveStructureGenerationRuns(workoutId, tx)
       // Stretching the shortened steps again would leave them a second off.
@@ -749,6 +761,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
           userId,
           date: new Date(change.date),
           durationSec: change.toSec,
+          type: current?.type,
           completed: { not: true },
           completedWorkouts: { none: { isDuplicate: false } },
           ...(after ?? (change.toTss !== null && { tss: change.toTss }))

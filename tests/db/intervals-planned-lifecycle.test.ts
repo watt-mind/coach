@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import {
   createIntervalsPlannedWorkout,
@@ -155,6 +156,21 @@ afterAll(async () => {
 })
 
 describe('a published edit', () => {
+  it.each([
+    ['at once', async () => {}],
+    ['from the queue', () => processQueue()]
+  ])('keeps the mark of an entered load when published %s', async (name, publish) => {
+    await save({ structuredWorkout: Prisma.DbNull, structureHash: null })
+    if (name === 'from the queue') offline()
+    await edit({ tss: 42 })
+    online()
+    await publish()
+
+    const { syncStatus, rawJson } = await plan()
+    expect(syncStatus).toBe('SYNCED')
+    expect(rawJson).toMatchObject({ id: EVENT_ID, coachWattsEnteredLoad: 42 })
+  })
+
   it.each(imports)('is clean and keeps its steps after a %s', async (_name, run) => {
     const { structuredWorkout } = (await plan()) as any
     structuredWorkout.steps[0].description = 'Relaxed shoulders'

@@ -16,6 +16,12 @@ export function withOneSpelling<T>(structure: T): T {
       if (next.duration !== undefined) next.duration = next.durationSeconds
     }
     delete next.durationSec
+    const older = Number(next.duration_s || next.elapsed_time)
+    if (older > 0 && !(Number(next.durationSeconds) > 0 || Number(next.duration) > 0)) {
+      next.durationSeconds = older
+    }
+    delete next.duration_s
+    delete next.elapsed_time
     if (Number(next.distanceMeters) > 0 && !(Number(next.distance) > 0)) {
       next.distance = Number(next.distanceMeters)
     }

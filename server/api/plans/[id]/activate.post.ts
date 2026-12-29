@@ -24,7 +24,12 @@ import {
   sourceRating,
   scheduledStructure
 } from '../../../utils/canonical-planned-workout-write'
-import { isHandSetLoad, markHandSetLoad } from '../../../utils/template-load'
+import {
+  copiedEnteredLoad,
+  enteredLoadMark,
+  isHandSetLoad,
+  markHandSetLoad
+} from '../../../utils/template-load'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
@@ -299,7 +304,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
     const templateLoadFields = (workout: any) => {
       if (!workout.structuredWorkout) {
+        const enteredLoad = copiedEnteredLoad(workout)
         return {
+          rawJson: enteredLoad === undefined ? undefined : enteredLoadMark(enteredLoad),
           durationSec: workout.durationSec,
           distanceMeters: workout.distanceMeters,
           tss: workout.tss,

@@ -18,6 +18,8 @@ export type BeginStructureGenerationRunOptions = {
   mode: StructureGenerationMode
   source: StructureRunSource
   requestSnapshot?: Record<string, unknown>
+  /** Adds what an adjustment that still runs was asked for, as this run takes its place. */
+  mergeRunning?: (running: Record<string, any>) => Record<string, unknown>
   /** The worker will not check the quota again, so the new run has to fit in the allowance. */
   reserveQuota?: boolean
   /** Begins nothing, and returns null, when this restart is outdated. */
@@ -31,6 +33,8 @@ export type BeginStructureGenerationRunResult = {
   runId: string
   generationRevision: number
   idempotencyKey: string
+  /** The request together with the one of the adjustment that this run replaced. */
+  mergedRequest?: Record<string, unknown>
 }
 
 function buildIdempotencyKey(
@@ -139,6 +143,14 @@ export async function beginStructureGenerationRun(
       if (await isRestartOutdated(tx, options.plannedWorkoutId, options.restartOf)) return null
     }
 
+    const running = options.mergeRunning
+      ? await findUnfinishedRequest(tx, options.plannedWorkoutId)
+      : null
+    const mergedRequest =
+      running?.mode === 'adjust' && running.requestSnapshot
+        ? options.mergeRunning!(running.requestSnapshot as Record<string, any>)
+        : undefined
+
     await tx.workoutStructureGenerationRun.updateMany({
       where: {
         plannedWorkoutId: options.plannedWorkoutId,
@@ -170,14 +182,16 @@ export async function beginStructureGenerationRun(
         idempotencyKey,
         status: 'PENDING',
         source: options.source,
-        requestSnapshot: (options.requestSnapshot || undefined) as Prisma.InputJsonValue | undefined
+        requestSnapshot: (mergedRequest || options.requestSnapshot || undefined) as
+          Prisma.InputJsonValue | undefined
       }
     })
 
     return {
       runId: run.id,
       generationRevision: updated.generationRevision,
-      idempotencyKey
+      idempotencyKey,
+      ...(mergedRequest && { mergedRequest })
     }
   }, USER_LOCK_TRANSACTION)
 }
@@ -290,8 +304,11 @@ export async function hasActiveStructureGenerationRun(plannedWorkoutId: string):
 }
 
 /** The run that a workout is waiting for, or null. One that timed out does not count. */
-export async function findActiveStructureGenerationRun(plannedWorkoutId: string) {
-  const run = await prisma.workoutStructureGenerationRun.findFirst({
+export async function findActiveStructureGenerationRun(
+  plannedWorkoutId: string,
+  client: Prisma.TransactionClient = prisma
+) {
+  const run = await client.workoutStructureGenerationRun.findFirst({
     where: { plannedWorkoutId, status: { in: ACTIVE_STATUSES } },
     orderBy: { createdAt: 'desc' },
     select: {
@@ -306,6 +323,31 @@ export async function findActiveStructureGenerationRun(plannedWorkoutId: string)
   if (!run) return null
   const age = Date.now() - (run.startedAt ?? run.createdAt).getTime()
   return age > STRUCTURE_GENERATION_RUN_STALE_AFTER_MS ? null : run
+}
+
+/**
+ * The active run whose request is not in the steps yet. A run stays active while it publishes the
+ * steps that it has saved, and doing its request again would apply it twice.
+ */
+async function findUnfinishedRequest(tx: Prisma.TransactionClient, plannedWorkoutId: string) {
+  // Runs before the workout, the lock order of the other changes. The job saves its steps without
+  // the user lock, so either they are there by now or it finds a newer revision.
+  await tx.$queryRaw`
+    SELECT "id" FROM "WorkoutStructureGenerationRun"
+    WHERE "plannedWorkoutId" = ${plannedWorkoutId} AND "status" IN ('PENDING', 'RUNNING')
+    ORDER BY "id" FOR UPDATE`
+  await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  const run = await findActiveStructureGenerationRun(plannedWorkoutId, tx)
+  if (!run?.startedAt) return run
+  const workout = await tx.plannedWorkout.findUnique({
+    where: { id: plannedWorkoutId },
+    select: { lastStructureEditSource: true, lastStructureEditedAt: true }
+  })
+  const isSaved =
+    workout?.lastStructureEditSource === 'AI' &&
+    workout.lastStructureEditedAt !== null &&
+    workout.lastStructureEditedAt >= run.startedAt
+  return isSaved ? null : run
 }
 
 /** What `isBeingAdjusted` reads of a planned workout. */

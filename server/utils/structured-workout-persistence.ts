@@ -64,8 +64,10 @@ type NormalizeContext = {
   workoutType?: string | null
   /** A save by hand: the structure it replaces, to tell which metric the athlete switched to. */
   manualEdit?: { previous: unknown }
-  /** Steps given by name, as in the chat: the target each of them names is kept. */
+  /** Steps given by name, as in the chat: the target each of them names is kept as it is. */
   keepNamedTargets?: boolean
+  /** The formats asked for together with those steps. They do apply to the named targets. */
+  requestedFormats?: { [K in keyof TargetFormatPolicy]?: { mode?: string } } | null
 }
 
 export { estimateStrengthExerciseDurationSec, toPositiveInt }
@@ -409,6 +411,52 @@ function isAbsolutePace(pace: any) {
   return isAbsolutePaceUnit(pace?.units)
 }
 
+/** The metric of a step that was given by name. A primary target that lost its value names none. */
+function namedTarget(step: any, targetPolicy: TargetPolicy, isRun: boolean) {
+  const primary = step.primaryTarget as StepMetric | undefined
+  // A pace can be written as a split or a share of the CSS only.
+  const hasTarget = (metric: StepMetric) =>
+    Boolean(step[metric]) || (metric === 'pace' && Boolean(step.targetSplit || step.cssPercent))
+  const present = (['power', 'heartRate', 'pace'] as StepMetric[]).filter(hasTarget)
+  if (primary && hasTarget(primary)) return primary
+  if (present.length === 0) return typeof step.rpe === 'number' ? 'rpe' : primary
+  // Runs can keep only one of them, so it has to be one that has a value.
+  if (present.length === 1 || primary || isRun) {
+    const order = [targetPolicy.primaryMetric, ...targetPolicy.fallbackOrder] as StepMetric[]
+    return order.find((metric) => present.includes(metric)) ?? present[0]
+  }
+  return undefined
+}
+
+/** The format that leaves the targets of a step in the units they were given in. */
+function ownTargetFormat(
+  step: any,
+  policy: TargetFormatPolicy,
+  requested: NormalizeContext['requestedFormats']
+): TargetFormatPolicy {
+  // Null for a zone, which every format reads, and for a format that was asked for.
+  const ownUnits = (metric: 'heartRate' | 'power' | 'pace') => {
+    const units = String(step[metric]?.units || '')
+      .trim()
+      .toLowerCase()
+    return !step[metric] || requested?.[metric]?.mode || units.includes('zone') ? null : units
+  }
+  const format = { ...policy }
+  const heartRate = ownUnits('heartRate')
+  if (heartRate !== null) {
+    const mode =
+      heartRate === 'bpm' ? 'bpm' : isMaxHeartRateUnit(heartRate) ? 'percentMaxHr' : 'percentLthr'
+    format.heartRate = { ...policy.heartRate, mode }
+  }
+  const power = ownUnits('power')
+  if (power !== null) {
+    const mode = power === 'w' || power === 'watts' ? 'watts' : 'percentFtp'
+    format.power = { ...policy.power, mode }
+  }
+  if (ownUnits('pace') !== null) format.pace = { ...policy.pace, mode: 'percentPace' }
+  return format
+}
+
 function collectPrimaryTargets(
   steps: any[] | undefined,
   fallbackOrder: StepMetric[],
@@ -564,12 +612,11 @@ export function normalizeStructuredWorkoutForPersistence(
       delete step.distanceMeters
     }
     // Targets that the athlete named stay; a step without any still gets the default ones.
-    const named = context.keepNamedTargets
-      ? (handChosenTarget(step) ??
-        (typeof step.rpe === 'number' && !step.power && !step.heartRate && !step.pace
-          ? 'rpe'
-          : undefined))
-      : undefined
+    const isNamed =
+      Boolean(context.keepNamedTargets) &&
+      (TARGET_METRICS.some((metric) => hasMetricTarget(step, metric)) ||
+        Boolean(step.targetSplit || step.cssPercent))
+    const named = context.keepNamedTargets ? namedTarget(step, targetPolicy, isRun) : undefined
     if (named) step.primaryTarget = named
 
     const typedMetrics = manualEdit
@@ -648,13 +695,26 @@ export function normalizeStructuredWorkoutForPersistence(
     const typedHeartRate =
       manualEdit && step.heartRate?.ramp && step.heartRate.units === 'bpm' ? step.heartRate : null
     const typedPaceRamp = manualEdit && step.pace?.ramp === true
-    const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
+    const keepsPaceFormat =
+      manualEdit || (context.keepNamedTargets && !context.requestedFormats?.pace?.mode)
+    const typedPace = keepsPaceFormat && isAbsolutePace(step.pace) ? step.pace : null
+    const { cadence, cadenceRange } = step
     // Opening an existing target in its own units must not reformat it into a wider zone
     // or freeze a zone as today's watts, heart rate or speed.
     const entered = previousTargets.size && { ...step }
-    applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, context.refs, {
-      keepSingleValues: Boolean(manualEdit)
-    })
+    applyTargetFormatPolicyToStep(
+      step,
+      isNamed
+        ? ownTargetFormat(step, context.targetFormatPolicy, context.requestedFormats)
+        : context.targetFormatPolicy,
+      context.refs,
+      { keepSingleValues: Boolean(manualEdit) || isNamed }
+    )
+    if (context.keepNamedTargets && !context.requestedFormats?.cadence?.mode) {
+      if (cadence) step.cadence = cadence
+      if (cadenceRange) step.cadenceRange = cadenceRange
+      else delete step.cadenceRange
+    }
     if (entered) {
       for (const metric of ['power', 'heartRate', 'pace'] as const) {
         const target = entered[metric]
@@ -679,7 +739,7 @@ export function normalizeStructuredWorkoutForPersistence(
         maxHr: context.refs.maxHr,
         thresholdPace: context.refs.thresholdPace
       },
-      { keepTarget: Boolean(chosenTarget) }
+      { keepTarget: Boolean(chosenTarget) || isNamed }
     )
 
     for (const metric of ['power', 'heartRate', 'pace'] as const) {

@@ -93,7 +93,7 @@ async function markPublished(sent: PlannedWorkout, event: any, publishedAt: Date
       where,
       data: {
         ...buildStructurePublishFields(sent.structuredWorkout, publishedAt),
-        ...buildPublishedEventFields(event, publishedAt),
+        ...buildPublishedEventFields(event, publishedAt, sent.rawJson),
         syncStatus: 'SYNCED',
         lastSyncedAt: publishedAt,
         syncError: null

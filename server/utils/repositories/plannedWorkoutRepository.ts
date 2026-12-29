@@ -170,14 +170,19 @@ export const plannedWorkoutRepository = {
 
   /**
    * Delete a planned workout. A recording of it stays, and its analysis is marked as outdated.
-   * With `beforeDelete`, nothing is deleted when it throws for the workout as it is stored then.
+   * With `beforeDelete`, nothing is deleted when it throws for the workout as it is stored then;
+   * what it writes with `tx` is saved together with the delete.
    */
-  async delete(id: string, userId: string, beforeDelete?: (current: CurrentSession) => void) {
+  async delete(
+    id: string,
+    userId: string,
+    beforeDelete?: (current: CurrentSession, tx: Prisma.TransactionClient) => void | Promise<void>
+  ) {
     const { result: deleted, outdatedIds } = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       if (beforeDelete) {
         const current = await lockCurrentSession(tx, id, userId)
-        if (current) beforeDelete(current)
+        if (current) await beforeDelete(current, tx)
       }
       return withAnalysesLosingPlans(tx, [id], () =>
         tx.plannedWorkout.delete({ where: { id, userId } })

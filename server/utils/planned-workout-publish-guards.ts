@@ -27,6 +27,7 @@ export type PlannedWorkoutPublishContext = {
     syncStatus: string | null
     syncConflict: boolean
     structuredWorkout: unknown
+    rawJson: unknown
     structureRevision: number
     updatedAt: Date
     lastGenerationSettingsSnapshot: unknown

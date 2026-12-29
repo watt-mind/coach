@@ -1881,7 +1881,12 @@ describe('generateWeeklyPlan task', () => {
       })
 
       it('saves a week of rest when the athlete gave instructions', async () => {
-        const { result } = await run([[restDay]], { userInstructions: 'I am ill, only rest' })
+        const { result } = await run(
+          [[restDay]],
+          { userInstructions: 'I am ill, only rest' },
+          {},
+          { asksForRest: true }
+        )
         expect(result.success).toBe(true)
       })
 
@@ -1919,6 +1924,22 @@ describe('generateWeeklyPlan task', () => {
         const noTargets = { volumeTargetMinutes: null, tssTarget: null }
         const { result } = await run([[restDay]], all, noTargets, new Error('timeout'))
         expect(result.success).toBe(true)
+      })
+
+      it.each([
+        ['fails', new Error('timeout')],
+        ['answers without saying so', {}]
+      ])('keeps the week when the rest is for another one and the check %s', async (_n, check) => {
+        const noTargets = { volumeTargetMinutes: null, tssTarget: null, weekNumber: 2 }
+        const later = { userInstructions: 'Week 4 off' }
+        expect((await run([[restDay]], later, noTargets, check)).result).toEqual({
+          success: false,
+          reason: 'NO_WORKOUTS_GENERATED'
+        })
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+
+        const own = { userInstructions: 'Week 2 off' }
+        expect((await run([[restDay]], own, noTargets, check)).result.success).toBe(true)
       })
 
       it('saves a week of rest that was asked for next to a weekly target', async () => {

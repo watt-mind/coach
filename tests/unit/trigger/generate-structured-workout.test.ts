@@ -593,6 +593,19 @@ describe('publishing a generated structure to Intervals.icu', () => {
     expect(mocks.sync).not.toHaveBeenCalled()
   })
 
+  it('writes no steps for a session that became a rest day', async () => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.findPlanned.mockResolvedValue({ ...planned, type: 'Rest', durationSec: 0 })
+
+    const result = await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      quotaCheckedAtEnqueue: true
+    })
+
+    expect(result).toMatchObject({ success: false, skipped: true })
+    expect(mocks.generateStructuredAnalysis).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['the version the athlete saw', { steps: [{ duration: 600 }] }, true],
     ['a newer version', { steps: [{ duration: 900 }] }, false]
