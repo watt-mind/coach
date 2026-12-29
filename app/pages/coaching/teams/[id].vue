@@ -193,7 +193,7 @@
                     :label="t('team_detail_add_coached_athlete', 'Add Coached Athlete')"
                     @click="
                       () => {
-                        void openQuickAddModal()
+                        void openQuickAddModal('connected')
                       }
                     "
                   />
@@ -718,6 +718,8 @@
   >
     <template #body>
       <UTabs
+        v-model="quickAddTab"
+        value-key="slot"
         :items="quickAddTabs"
         class="w-full"
         :ui="{ leadingIcon: 'hidden sm:block', trigger: 'px-1.5 sm:px-3' }"
@@ -924,6 +926,7 @@
   const isInviteModalOpen = ref(false)
   const isRenameModalOpen = ref(false)
   const isQuickAddModalOpen = ref(false)
+  const quickAddTab = ref('share')
   const quickAdding = ref(false)
   const selectedAthleteToQuickAdd = ref('')
   const athleteCodeToJoin = ref('')
@@ -1097,7 +1100,8 @@
       }))
   })
 
-  async function openQuickAddModal() {
+  async function openQuickAddModal(tab: 'share' | 'connected' = 'share') {
+    quickAddTab.value = tab
     isQuickAddModalOpen.value = true
     try {
       const data = await $fetch<any, string & {}>('/api/coaching/athletes')

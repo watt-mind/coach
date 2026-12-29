@@ -1069,7 +1069,6 @@
               icon="i-ph-gear-six-bold"
               :label="t('hub_manage_metrics')"
               size="sm"
-              class="hidden sm:flex"
               @click="
                 () => {
                   isFieldManagerOpen = true
