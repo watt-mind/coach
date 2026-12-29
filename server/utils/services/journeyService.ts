@@ -43,7 +43,7 @@ export async function refreshFuelingAfterSymptom(
       nextDay.setUTCDate(day.getUTCDate() + 1)
       return [day, nextDay]
     })
-    await refreshStoredFuelingPlans(userId, days, 'JourneyService')
+    await refreshStoredFuelingPlans(userId, days, 'JourneyService', { includePast: true })
   } catch (error) {
     // The event is saved; only the plans are late.
     console.error('[JourneyService] Failed to refresh the fueling plans:', error)

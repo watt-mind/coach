@@ -160,11 +160,25 @@ const describeUncompletedWorkout = (workout: any) => [
 const describeEarlierWorkout = (_args: any, workout: any) =>
   workout && !isCompletedPlannedWorkout(workout) ? describeUncompletedWorkout(workout) : undefined
 
-/** Tools that take a session off the plan, and that tell themselves when it is gone already. */
-const DROPS_PLANNED_WORKOUT = new Set([
+const readWellnessEvent: ReadTarget = (userId, { id }) =>
+  prisma.athleteJourneyEvent.findUnique({ where: { id, userId } })
+
+const describeWellnessEvent = (_args: any, event: any) =>
+  event && [
+    event.timestamp.toISOString(),
+    event.eventType,
+    event.category,
+    event.severity,
+    event.description ?? null
+  ]
+
+/** Tools that tell themselves when their target is gone already. */
+const TELLS_MISSING_TARGET = new Set([
   'delete_planned_workout',
   'delete_workout',
-  'skip_planned_workout'
+  'skip_planned_workout',
+  'update_wellness_event',
+  'delete_wellness_event'
 ])
 
 /** The record that holds the target of an action, for tools that can check it as they write. */
@@ -190,6 +204,8 @@ const RECORD_READERS: Record<
   delete_planned_workout: readPlannedWorkout,
   delete_workout: readPlannedWorkout,
   skip_planned_workout: readPlannedWorkout,
+  update_wellness_event: readWellnessEvent,
+  delete_wellness_event: readWellnessEvent,
   delete_nutrition_item: (userId, { date }) => readDay(userId, date),
   patch_nutrition_items: (userId, { date }) => readDay(userId, date),
   delete_hydration: (userId, { date }) => readDay(userId, date),
@@ -261,6 +277,8 @@ const TARGETS_IN_RECORD: Record<
   delete_planned_workout: describePlannedWorkout,
   delete_workout: describePlannedWorkout,
   skip_planned_workout: describePlannedWorkout,
+  update_wellness_event: describeWellnessEvent,
+  delete_wellness_event: describeWellnessEvent,
 
   delete_nutrition_item: ({ meal_type, item_id, item_name }, day) => {
     const items = (day?.[meal_type] as any[]) || []
@@ -421,7 +439,7 @@ export async function refuseChangedTarget(userId: string, approval: Approval) {
     return targetHash === (await readTargetHash(userId, approval)) ? null : refuseChanged()
   }
   const record = await readRecord(userId, args, plannedWorkoutIds)
-  if (!record && DROPS_PLANNED_WORKOUT.has(toolName)) return null
+  if (!record && TELLS_MISSING_TARGET.has(toolName)) return null
   return isSameTarget(approval, record) ? null : refuseChanged()
 }
 

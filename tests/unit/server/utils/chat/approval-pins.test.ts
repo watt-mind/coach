@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
   meals: [] as any[],
   workouts: [] as any[],
   recommendation: null as any,
+  event: null as any,
   week: null as any,
   message: { metadata: {} } as any
 }))
@@ -33,6 +34,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findUnique: async () => db.message,
       update: async ({ data }: any) => (db.message = data)
     },
+    athleteJourneyEvent: { findUnique: async () => db.event },
     recommendation: { findUnique: async () => db.recommendation },
     activityRecommendation: { findUnique: async () => db.recommendation }
   }
@@ -79,6 +81,14 @@ describe('approvals that are given after the data changed', () => {
     db.day = { breakfast: [banana, oats], snacks: [drink('water-1', '08:00')], waterMl: 500 }
     db.meals = [dinner(), dinner({ id: 'meal-2', windowType: 'DAILY_BASE:lunch' })]
     db.workouts = [run('run-1')]
+    db.event = {
+      id: 'event-1',
+      timestamp: new Date('2026-12-01T08:00:00Z'),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 5,
+      description: null
+    }
     db.week = {
       startDate: new Date('2027-01-11'),
       endDate: new Date('2027-01-17'),
@@ -151,6 +161,19 @@ describe('approvals that are given after the data changed', () => {
       { date, mode: 'SET', volume_ml: 2000 },
       () => (db.day = { snacks: [...db.day.snacks, drink('water-2', '12:00')] })
     ],
+    ...['update_wellness_event', 'delete_wellness_event'].flatMap((toolName) =>
+      [
+        { severity: 9 },
+        { description: 'After the gel' },
+        { category: 'MOOD' },
+        { eventType: 'RECOVERY_NOTE' },
+        { timestamp: new Date('2026-12-01T09:00:00Z') }
+      ].map((values): [string, any, () => void] => [
+        toolName,
+        { id: 'event-1' },
+        () => (db.event = { ...db.event, ...values })
+      ])
+    ),
     ...['delete_planned_workout', 'delete_workout', 'skip_planned_workout'].flatMap(
       (toolName): [string, any, () => void][] => [
         [
@@ -242,7 +265,13 @@ describe('approvals that are given after the data changed', () => {
           })
         ])
     ],
-    ['delete_planned_workout', { workout_id: 'run-1' }, () => (db.workouts = [])]
+    ['delete_planned_workout', { workout_id: 'run-1' }, () => (db.workouts = [])],
+    ['delete_wellness_event', { id: 'event-1' }, () => (db.event = null)],
+    [
+      'delete_wellness_event',
+      { id: 'event-1' },
+      () => (db.event = { ...db.event, metabolicSnapshot: { glycogenLevel: 40 } })
+    ]
   ])('runs %s %j when something else changed', async (toolName, args, change) => {
     await expect(isRefusedAfter(toolName, args, change)).resolves.toBe(false)
   })

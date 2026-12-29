@@ -8,6 +8,8 @@ import {
   refreshFuelingAfterSymptom
 } from '../services/journeyService'
 import {
+  correctedEventType,
+  deleteJourneyEventAsRead,
   JOURNEY_EVENT_EDIT_ATTEMPTS,
   updateJourneyEventAsRead
 } from '../services/journey-event-edit'
@@ -21,11 +23,11 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../date'
-import { resetAnalysesOfLoggedEvent } from '../services/wellnessEventService'
 import { momentOfCall } from './assumed-time'
 import { FUTURE_RECOVERY_EVENT_ERROR, isFutureRecoveryEvent } from '../recovery-event-day'
 import type { AiSettings } from '../ai-user-settings'
-import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
+import type { ChatToolExecutionContext } from '../chat/turns'
+import { JourneyEventType, JourneyEventCategory, type AthleteJourneyEvent } from '@prisma/client'
 
 /**
  * The moment of an event. Times without an offset are the athlete's local time, a bare time belongs
@@ -57,6 +59,22 @@ const invalidEventTime = (value: string) =>
   })
 
 const futureEvent = { error: `${FUTURE_RECOVERY_EVENT_ERROR} Nothing was saved.` }
+
+const eventChangedMeanwhile = () =>
+  refuseWrite({
+    error:
+      'This event was changed in the meantime. Nothing was saved. Read it again, then make the change.'
+  })
+
+/** An approval covers only the event as the athlete was shown it. */
+const refuseIfChanged = (
+  options: { context?: unknown } | undefined,
+  event: AthleteJourneyEvent
+) => {
+  const context = options?.context as Partial<ChatToolExecutionContext> | undefined
+  const refusal = context?.refuseIfChanged?.(event)
+  return refusal ? refuseWrite(refusal) : null
+}
 
 /** A retried or repeated call for an event without a time arrives within this. */
 const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
@@ -196,7 +214,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       timestamp: z.string().optional().describe('ISO timestamp or time string (HH:mm)')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ id, category, event_type, severity, description, timestamp }) => {
+    execute: async ({ id, category, event_type, severity, description, timestamp }, options) => {
       for (let attempt = 0; attempt < JOURNEY_EVENT_EDIT_ATTEMPTS; attempt += 1) {
         const existing = await prisma.athleteJourneyEvent.findUnique({
           where: { id, userId }
@@ -215,6 +233,9 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           })
         }
 
+        const refusal = refuseIfChanged(options, existing)
+        if (refusal) return refusal
+
         // A bare time keeps the event's local calendar day.
         const eventTime = timestamp
           ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
@@ -222,9 +243,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         if (!eventTime) return invalidEventTime(timestamp!)
         if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
 
-        // What the old type said about the old category, an illness say, is not true of the new one.
-        const isNewCategory = category !== undefined && category !== existing.category
-        const eventType = event_type ?? (isNewCategory ? 'SYMPTOM' : undefined)
+        const eventType = correctedEventType(existing, { category, eventType: event_type })
 
         const explained = await reexplainedFields(userId, existing, {
           timestamp: eventTime,
@@ -256,10 +275,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         }
       }
 
-      return refuseWrite({
-        error:
-          'This event was changed in the meantime. Nothing was saved. Read it again, then make the change.'
-      })
+      return eventChangedMeanwhile()
     }
   }),
 
@@ -270,7 +286,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       id: z.string().describe('The UUID of the event to delete')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ id }) => {
+    execute: async ({ id }, options) => {
       const existing = await prisma.athleteJourneyEvent.findUnique({
         where: { id, userId }
       })
@@ -279,10 +295,9 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         return refuseWrite({ error: 'Event not found or unauthorized.' })
       }
 
-      await prisma.athleteJourneyEvent.delete({
-        where: { id }
-      })
-      await resetAnalysesOfLoggedEvent(existing)
+      const refusal = refuseIfChanged(options, existing)
+      if (refusal) return refusal
+      if (!(await deleteJourneyEventAsRead(existing))) return eventChangedMeanwhile()
       await refreshFuelingAfterSymptom(userId, [existing])
 
       return { message: 'Successfully deleted wellness event.' }
