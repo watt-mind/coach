@@ -19,7 +19,7 @@ import type { CheckAthlete, Session } from './athletes'
 
 config({ quiet: true })
 process.env.NODE_ENV ??= 'development'
-process.env.TASK_QUEUE_DRIVER = 'redis'
+process.env.TASK_QUEUE_DRIVER ??= 'redis'
 process.env.DISABLE_EMAILS = 'true'
 process.env.SENTRY_ENABLED = 'false'
 
