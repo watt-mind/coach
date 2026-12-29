@@ -12,6 +12,7 @@ import {
   hydrationFactorOf,
   isDrinkEntry,
   isPlainWater,
+  isUploadSource,
   normalizeFluidFields
 } from './totals'
 
@@ -55,7 +56,9 @@ const REPLACED_FIELDS = [
   'addsToSyncedTotal',
   // What an app sent for the old food
   'uploadedAs',
+  'uploadedValues',
   'correctedNutrients',
+  'correctedFields',
   // The product of an import. Its identity stays, so that the next sync knows what was replaced.
   'product_id',
   'product_name',
@@ -171,9 +174,48 @@ export function applyItemEdit(
   if (options.fromApp) return edited
   return withWaterMark(
     stored,
-    options.replaced ? edited : withCorrectedNutrients(stored, given, edited, options.exact),
+    {
+      ...(options.replaced ? edited : withCorrections(stored, given, edited, options.exact)),
+      ...uploadedValues(stored, options.replaced)
+    },
     options.replaced
   )
+}
+
+/** What the fluid and the nutrients of a food follow from. */
+const VALUE_FIELDS = [
+  ...PORTION_FIELDS,
+  'name',
+  'quantity',
+  'amount',
+  'unit',
+  'entryType',
+  'hydrationFactor',
+  'noFluid'
+]
+
+/**
+ * Keeps what an app uploaded for a food that the athlete changes here: a total of the app is about
+ * those values. An item that notes it in `uploadedAs` has it until another food takes its place.
+ */
+function uploadedValues(stored: Record<string, any>, replaced = false) {
+  if (!isUploadSource(stored.source) || stored.importReplaced) {
+    return stored.uploadedValues ? { uploadedValues: stored.uploadedValues } : {}
+  }
+  const sent = stored.uploadedValues ?? stored.uploadedAs ?? stored
+  return {
+    ...(replaced ? { importReplaced: true } : {}),
+    ...(replaced || !stored.uploadedAs
+      ? {
+          uploadedValues: Object.fromEntries(
+            VALUE_FIELDS.filter((field) => sent[field] !== undefined).map((field) => [
+              field,
+              sent[field]
+            ])
+          )
+        }
+      : {})
+  }
 }
 
 /** Water with nothing in it that was stored as a volume alone: a new amount is in ml. */
@@ -189,8 +231,8 @@ function withWaterPortion(stored: Record<string, any>, edit: Record<string, any>
   return edit.amount > 0 && isBareDrink && ml > 0 ? { ...stored, amount: ml, unit: 'ml' } : stored
 }
 
-/** Notes the nutrients of an imported food that the athlete set, so that the next sync keeps them. */
-function withCorrectedNutrients(
+/** Notes what the athlete set on an imported food, so that the next sync keeps it. */
+function withCorrections(
   stored: Record<string, any>,
   given: Record<string, any>,
   edited: Record<string, any>,
@@ -198,20 +240,42 @@ function withCorrectedNutrients(
 ) {
   const isImport =
     (stored.source === 'yazio' || stored.source === 'fitbit') && !stored.importReplaced
-  const changed = isImport
-    ? UPLOAD_NUTRIENTS.filter(
-        // The mobile app sends every value back, rounded
-        (field) =>
-          given[field] !== undefined &&
-          Math.abs(Number(given[field]) - Number(stored[field] ?? 0)) > (exact ? 0 : 0.5)
-      )
-    : []
-  return changed.length
-    ? {
-        ...edited,
-        correctedNutrients: [...new Set([...(stored.correctedNutrients ?? []), ...changed])]
-      }
-    : edited
+  if (!isImport) return edited
+  const nutrients = UPLOAD_NUTRIENTS.filter(
+    // The mobile app sends every value back, rounded
+    (field) =>
+      given[field] !== undefined &&
+      Math.abs(Number(given[field]) - Number(stored[field] ?? 0)) > (exact ? 0 : 0.5)
+  )
+  const fields = CORRECTED_FIELDS.filter(
+    (field) =>
+      given[field] !== undefined && comparableValue(given, field) !== comparableValue(stored, field)
+  )
+  const withNoted = (key: string, changed: string[]) =>
+    changed.length ? { [key]: [...new Set([...(stored[key] ?? []), ...changed])] } : {}
+  return {
+    ...edited,
+    ...withNoted('correctedNutrients', nutrients),
+    ...withNoted('correctedFields', fields)
+  }
+}
+
+const CORRECTED_FIELDS = ['name', 'absorptionType']
+
+/**
+ * An imported food as the provider sends it now, with the name and the absorption that the athlete
+ * gave it. One that is the same again is no correction any more.
+ */
+export function withCorrectedFields(incoming: Record<string, any>, stored: Record<string, any>) {
+  const corrected = ((stored.correctedFields ?? []) as string[]).filter(
+    (field) => comparableValue(stored, field) !== comparableValue(incoming, field)
+  )
+  if (!corrected.length) return incoming
+  return {
+    ...incoming,
+    ...Object.fromEntries(corrected.map((field) => [field, stored[field]])),
+    correctedFields: corrected
+  }
 }
 
 /**
@@ -339,6 +403,57 @@ export function uploadBaseline(stored: Record<string, any>): Record<string, any>
   // A water total set by hand marks the food that it covers, and leaves its values
   const { id: _id, source: _source, coveredByHydrationTotal: _covered, ...sent } = stored
   return Object.keys(sent).every((field) => UPLOADED_FIELDS.includes(field)) ? sent : null
+}
+
+/**
+ * Whether an upload stored this item as `manual`, as all but those of OAuth apps did before API keys
+ * had a source of their own. Food logged by hand has that source too, but it has always held an
+ * amount or fluid fields, and never the meal as an app names it. An uploaded item that was edited
+ * here can look the same: then it stays, as food of the athlete.
+ */
+export function isUnnamedUpload(item: any): boolean {
+  if (item?.source !== 'manual') return false
+  if (item.uploadedAs || 'meal' in item) return true
+  return !['fluidMl', 'amount', 'unit'].some((field) => field in item)
+}
+
+/**
+ * The day with the uploads of before as food of this API key, so that its next upload replaces and
+ * corrects them, and what it stated for them.
+ */
+export function withUploadsOf<T extends Record<string, any>>(day: T, source: string): T {
+  const adopt = (item: any) => (isUnnamedUpload(item) ? { ...item, source } : item)
+  const meals = MEALS.filter((meal) => Array.isArray(day[meal]) && day[meal].some(isUnnamedUpload))
+  const { apps, day: floors } = day.rawJson?.statedTotals ?? {}
+  const isStated =
+    apps?.manual || Object.values(floors ?? {}).some((note: any) => note?.source === 'manual')
+  if (!meals.length && !isStated) return day
+
+  const { manual, ...others } = apps ?? {}
+  return {
+    ...day,
+    ...Object.fromEntries(meals.map((meal) => [meal, day[meal].map(adopt)])),
+    ...(isStated
+      ? {
+          rawJson: {
+            ...day.rawJson,
+            statedTotals: {
+              ...day.rawJson.statedTotals,
+              apps: {
+                ...others,
+                ...(manual ? { [source]: { ...manual, ...others[source] } } : {})
+              },
+              day: Object.fromEntries(
+                Object.entries(floors ?? {}).map(([key, note]: [string, any]) => [
+                  key,
+                  note?.source === 'manual' ? { ...note, source } : note
+                ])
+              )
+            }
+          }
+        }
+      : {})
+  }
 }
 
 /** The fields an app sends that differ from what is stored. `sent` has its time resolved. */

@@ -3,7 +3,7 @@ import { comparableUnit } from '../../../../../shared/food-portion'
 import { applyPlanTargets } from '../../../../../server/utils/nutrition/canonical-targets'
 import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
 import {
-  withDeletedImports,
+  withDeletions,
   withProviderSnapshot
 } from '../../../../../server/utils/nutrition/synced-day'
 import {
@@ -56,7 +56,7 @@ describe('food deleted here that the service still reports', () => {
     ...stored,
     ...meals,
     ...recalculateTotalsAfterItemChange(stored, meals),
-    ...withDeletedImports(stored, meals)
+    ...withDeletions(stored, meals)
   }
 
   it('stays deleted through later syncs, and a new entry comes in', () => {
@@ -76,9 +76,19 @@ describe('food deleted here that the service still reports', () => {
     })
   })
 
-  it('notes nothing when no imported food is gone', () => {
+  it('notes other food apart from imported food, and nothing when none is gone', () => {
     const own = { lunch: [{ id: 'x', source: 'manual' }] }
-    expect(withDeletedImports(own, { lunch: [] })).toEqual({})
+    expect(withDeletions(own, { lunch: [] })).toEqual({ rawJson: { deletedEntries: ['x'] } })
+    expect(withDeletions(own, { lunch: [], dinner: own.lunch })).toEqual({})
+  })
+
+  it('remembers the last 50 deleted entries (CW-1602)', () => {
+    let day: any = {}
+    for (let i = 0; i < 60; i++) {
+      day = { ...day, ...withDeletions({ ...day, lunch: [{ id: `f${i}` }] }, { lunch: [] }) }
+    }
+    expect(day.rawJson.deletedEntries).toHaveLength(50)
+    expect(day.rawJson.deletedEntries.at(-1)).toBe('f59')
   })
 })
 
@@ -142,6 +152,37 @@ describe('nutrients corrected on imported food', () => {
     const merged = mergeYazioNutritionWithExisting(product(200), { ...first, snacks: [corrected] })
 
     expect(merged.snacks[0]).toMatchObject({ amount: 200, calories: 500, carbs: 120 })
+  })
+})
+
+describe('the name and the absorption of imported food (CW-1602)', () => {
+  const stored = imported('a')
+  const { name } = stored.snacks![0]!
+  const sync = (item: any) =>
+    mergeYazioNutritionWithExisting(imported('a'), { ...stored, snacks: [item] }).snacks[0]
+  const edited = applyItemEdit(stored.snacks![0]!, { name: 'Ripe one', absorptionType: 'DENSE' })
+
+  it('stay as the athlete set them, sync after sync', () => {
+    expect(sync(sync(edited))).toMatchObject({ name: 'Ripe one', absorptionType: 'DENSE' })
+  })
+
+  it('follow the service again once they are set back', () => {
+    const again = sync(applyItemEdit(sync(edited), { name, absorptionType: 'BALANCED' }))
+    expect(again.name).toBe(name)
+    expect(again).not.toHaveProperty('correctedFields')
+  })
+
+  it('are no edit when a client sends them back unchanged', () => {
+    const sent = applyItemEdit(stored.snacks![0]!, { name, absorptionType: 'BALANCED' })
+    expect(sent).not.toHaveProperty('correctedFields')
+  })
+
+  it('let nutrients that were set back follow the service too', () => {
+    const { calories } = stored.snacks![0]! as any
+    const item = applyItemEdit(sync(applyItemEdit(stored.snacks![0]!, { calories: 100 })), {
+      calories
+    })
+    expect(sync(item)).not.toHaveProperty('correctedNutrients')
   })
 })
 

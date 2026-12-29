@@ -594,6 +594,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
         expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
       })
 
+      it('does not bring back food that was deleted in between (CW-1602)', async () => {
+        const breakfast = await saved()
+        await patch(
+          { breakfast },
+          { action: 'delete', mealType: 'breakfast', itemId: breakfast[0].id }
+        )
+        const { rawJson }: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock
+          .calls[0]![2]
+        vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+        await expect(add({ rawJson } as any)).resolves.toMatchObject({ success: true, items: [] })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+
       it('says that the food exists when it was changed in between', async () => {
         const breakfast = await saved()
         await expect(

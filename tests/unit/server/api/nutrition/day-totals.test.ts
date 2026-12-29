@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
-import { withDeletedImports } from '../../../../../server/utils/nutrition/synced-day'
+import { withDeletions } from '../../../../../server/utils/nutrition/synced-day'
 import { recalculateTotalsAfterItemChange } from '../../../../../server/utils/nutrition/totals'
 import {
   mergeYazioNutritionWithExisting,
@@ -48,20 +48,18 @@ beforeEach(() => {
 
 type Step = () => unknown
 
-const upload = async (app: string, body: object) => {
+const post = async (context: object, body: object) => {
   const handler = (await import('../../../../../server/api/nutrition/index.post')).default as any
-  await handler({
-    context: { authType: 'oauth', oauthAppId: app },
-    body: { date: DAY, ...body }
-  })
+  await handler({ context, body: { date: DAY, ...body } })
 }
+const upload = (app: string, body: object) => post({ authType: 'oauth', oauthAppId: app }, body)
 /** Saves meals as the item endpoint and the chat tools do. */
 const change = (meals: Record<string, any[]>) => {
   day = {
     ...day,
     ...meals,
     ...recalculateTotalsAfterItemChange(day ?? {}, meals),
-    ...withDeletedImports(day ?? {}, meals)
+    ...withDeletions(day ?? {}, meals)
   }
 }
 const log =
@@ -124,14 +122,26 @@ const total =
   () =>
     upload(app, { calories })
 
-const replaceSoup: Step = () => {
-  const meal = mealOf('Soup')
-  change({
-    [meal]: day[meal].map((item: any) =>
-      applyItemEdit(item, { name: 'Stew', calories: 500 }, { replaced: true })
-    )
-  })
-}
+const replace =
+  (name: string, by: object): Step =>
+  () => {
+    const meal = mealOf(name)
+    change({
+      [meal]: day[meal].map((item: any) =>
+        item.name === name ? applyItemEdit(item, by, { replaced: true }) : item
+      )
+    })
+  }
+const replaceSoup = replace('Soup', { name: 'Stew', calories: 500 })
+
+/** Food without a total, and without an ID of its own. */
+const snack =
+  (calories: number, app = 'diary', totals = {}): Step =>
+  () =>
+    upload(app, {
+      items: [{ name: 'Snack', calories, meal: 'SNACK', logged_at: `${DAY}T16:00:00Z` }],
+      ...totals
+    })
 
 const later = { logged_at: `${DAY}T13:00:00Z` }
 
@@ -229,6 +239,70 @@ describe('the total of a day follows from its foods and what apps stated (CW-159
         any: [sync({ Soup: 200 }), log('oats', 400)],
         total: 1050
       }
+    ],
+    [
+      'keeps an edit when the app sends the same again (CW-1602)',
+      {
+        first: [rice(500), edit('Rice', { calories: 650 })],
+        any: [rice(500), rice(500), log('oats', 100)],
+        total: 750
+      }
+    ],
+    [
+      'keeps an edit when the app sends its total alone',
+      {
+        first: [rice(450), edit('Rice', { calories: 650 })],
+        any: [total(450, 'diary'), log('oats', 100)],
+        total: 700
+      }
+    ],
+    [
+      'keeps an edit of a food without an ID',
+      {
+        first: [snack(500, 'diary', { calories: 500 }), edit('Snack', { calories: 650 })],
+        any: [snack(500, 'diary', { calories: 500 }), total(500, 'diary')],
+        total: 650
+      }
+    ],
+    [
+      'takes the correction away with a food that the athlete replaced',
+      {
+        first: [rice(450), replace('Rice', { name: 'Stew', calories: 300 })],
+        any: [rice(450), total(450, 'diary'), log('oats', 100)],
+        total: 400
+      }
+    ],
+    [
+      'does not correct later food of the app by a total for food that is gone (CW-1602)',
+      { first: [rice(400), remove('Rice')], any: [snack(300)], total: 300 }
+    ],
+    [
+      'nor food that came after the total, once the first is gone',
+      { first: [rice(400), snack(300)], any: [remove('Rice'), log('oats', 100)], total: 400 }
+    ],
+    [
+      'counts the highest of the totals of several apps (CW-1602)',
+      { any: [total(1000, 'one'), total(600, 'two'), total(800, 'three')], total: 1000 }
+    ],
+    [
+      'lowers only the total of the app that sends a new one',
+      { first: [total(1000, 'one'), total(600, 'two')], any: [total(500, 'one')], total: 600 }
+    ],
+    [
+      'keeps a total when food from before it is deleted (CW-1602)',
+      {
+        first: [log('oats', 300), total(500), log('apple', 100)],
+        any: [remove('oats')],
+        total: 600
+      }
+    ],
+    [
+      'and still adds the later food to the next total',
+      {
+        first: [log('oats', 300), total(500), log('apple', 100)],
+        any: [remove('oats'), total(900)],
+        total: 1000
+      }
     ]
   ])('%s', async (_, { first = [], any, total: expected }) => {
     for (const order of orders(any)) {
@@ -278,6 +352,106 @@ describe('the total of a day follows from its foods and what apps stated (CW-159
     expect(day.waterMl).toBe(2400)
   })
 
+  it('counts no water where two apps state none for the same meal (CW-1602)', async () => {
+    await rice()()
+    const soup = { name: 'Soup', calories: 200, meal: 'LUNCH', logged_at: `${DAY}T12:00:00Z` }
+    await upload('diary', { waterMl: 0 })
+    await upload('other', { items: [soup], waterMl: 0 })
+    expect(day.waterMl).toBe(0)
+    change({})
+    expect(day.waterMl).toBe(0)
+    remove('Soup')()
+    expect(day.waterMl).toBe(0)
+    remove('Rice')()
+    log('oats', 100)()
+    expect(day.waterMl).toBe(400)
+  })
+
+  it('keeps stated water when a food from before it is deleted', async () => {
+    log('oats', 300)()
+    await upload('scale', { waterMl: 2000 })
+    log('apple', 100)()
+    expect(day.waterMl).toBe(2000)
+    remove('oats')()
+    expect(day.waterMl).toBe(2000)
+  })
+
+  it('counts a total without foods as the least of the day also after a glass of water', async () => {
+    log('oats', 300)()
+    const glass = { id: 'w', name: 'Water', water_ml: 250, entryType: 'HYDRATION' }
+    change({ snacks: [{ ...glass, source: 'oauth:phone' }] })
+    await upload('phone', { calories: 1000 })
+    expect(day.calories).toBe(1000)
+    remove('Water')()
+    expect(day.calories).toBe(1000)
+  })
+
+  it('reads the first form of the notes', async () => {
+    const food = { id: 'r', name: 'Rice', calories: 500, source: 'oauth:diary' }
+    const statedTotals = {
+      apps: { diary: {}, 'oauth:diary': { calories: { total: 450, food: 500 } } },
+      day: {
+        calories: { total: 1000, food: 400, source: 'oauth:scale' },
+        waterMl: { total: 2000, food: 400, source: 'oauth:scale' }
+      }
+    }
+    const oats = { id: 'o', name: 'oats', calories: 400, source: 'manual' }
+    day = { calories: 1450, waterMl: 2400, rawJson: { statedTotals } }
+    Object.assign(day, { lunch: [food], breakfast: [oats] })
+    log('apple', 100)()
+    expect(day).toMatchObject({ calories: 1550, waterMl: 2400 })
+    await total(1200)()
+    expect(day.calories).toBe(1750)
+    await total(600, 'other')()
+    expect(day.calories).toBe(1750)
+    expect(day.rawJson.statedTotals).not.toHaveProperty('day')
+  })
+
+  it('stores the same totals for the same day of Yazio, sync after sync (CW-1602)', async () => {
+    const synced = (foods = true) =>
+      normalizeYazioData(
+        { meals: { lunch: { nutrients: { 'energy.energy': 600, 'nutrient.carb': 80 } } } },
+        {
+          products: foods
+            ? ([
+                {
+                  id: 'k',
+                  product_id: 'y',
+                  product_name: 'Soup',
+                  amount: 1,
+                  daytime: 'lunch',
+                  date: DAY,
+                  product_nutrients: { 'energy.energy': 500, 'nutrient.carb': 80 }
+                }
+              ] as any)
+            : [],
+          recipe_portions: [],
+          simple_products: []
+        },
+        'user-1',
+        DAY
+      )
+    for (const foods of [true, false]) {
+      day = mergeYazioNutritionWithExisting(synced(foods), null)
+      expect(day).toMatchObject({ calories: 600, carbs: 80 })
+      day = mergeYazioNutritionWithExisting(synced(foods), day)
+      expect(day).toMatchObject({ calories: 600, carbs: 80 })
+    }
+    day = mergeYazioNutritionWithExisting(synced(), null)
+    await rice(450)()
+    expect(day.calories).toBe(1050)
+    day = mergeYazioNutritionWithExisting(synced(), day)
+    expect(day.calories).toBe(1050)
+    edit('Soup', { calories: 400 })()
+    expect(day.calories).toBe(950)
+    day = mergeYazioNutritionWithExisting(synced(), day)
+    expect(day.calories).toBe(950)
+    remove('Soup')()
+    expect(day.calories).toBe(450)
+    day = mergeYazioNutritionWithExisting(synced(), day)
+    expect(day.calories).toBe(450)
+  })
+
   it('lets a total that was written since replace the statement', async () => {
     await upload('scale', { waterMl: 2000, calories: 1000 })
     day = { ...day, waterMl: 0 }
@@ -290,5 +464,50 @@ describe('the total of a day follows from its foods and what apps stated (CW-159
     log('oats', 400)()
     expect(day.calories).toBe(1900)
     expect(day.rawJson).toBeUndefined()
+  })
+})
+
+describe('uploads with an API key (CW-1602)', () => {
+  const key = (body: object, apiKeyId = 'k1') => post({ authType: 'api_key', apiKeyId }, body)
+  const food = { name: 'Rice', calories: 500, meal: 'LUNCH', logged_at: `${DAY}T12:00:00Z` }
+  const byHand = { id: 'h', name: 'Lunch', calories: 300, source: 'manual', fluidMl: 0 }
+  const names = () => day.lunch.map((item: any) => item.name)
+
+  it('leave food logged by hand and food of other keys, and replace their own', async () => {
+    change({ lunch: [byHand] })
+    await key({ items: [food] })
+    expect(day.calories).toBe(800)
+    await key({ items: [{ ...food, name: 'Pasta', calories: 600 }] })
+    expect(names()).toEqual(['Lunch', 'Pasta'])
+    expect(day.calories).toBe(900)
+    await key({ items: [food] }, 'k2')
+    expect(names()).toEqual(['Lunch', 'Pasta', 'Rice'])
+  })
+
+  it.each([
+    ['with the meal named', { ...food, mealChosen: true }],
+    ['without a meal', { name: 'Rice', calories: 500, logged_at: food.logged_at }]
+  ])('replace what they uploaded before they had a source of their own, %s', async (_, sent) => {
+    const former = { ...sent, id: 'u', source: 'manual', absorptionType: 'BALANCED' }
+    day = {
+      lunch: [byHand, former],
+      calories: 700,
+      rawJson: {
+        statedTotals: { apps: { manual: { calories: { total: 700, food: 800 } } }, day: {} }
+      }
+    }
+    await key({ items: [food] })
+    expect(names()).toEqual(['Lunch', 'Rice'])
+    expect(day.calories).toBe(800)
+    expect(day.lunch[1].source).toBe('api_key:k1')
+  })
+
+  it('correct a food that they uploaded before under its ID', async () => {
+    const id = '22222222-2222-4222-8222-222222222222'
+    const former = { ...food, id, source: 'manual', uploadedAs: food, absorptionType: 'BALANCED' }
+    day = { lunch: [byHand, former], calories: 800 }
+    await key({ items: [{ ...food, id, calories: 450 }] })
+    expect(day.calories).toBe(750)
+    expect(day.lunch).toHaveLength(2)
   })
 })
