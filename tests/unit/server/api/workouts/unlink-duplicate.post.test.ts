@@ -62,6 +62,8 @@ vi.mock('../../../../../server/utils/db', () => {
       }
     },
     workout: {
+      updateManyAndReturn: async ({ where, data }: any) =>
+        db.workouts.filter((w) => matches(w, where)).map((w) => Object.assign(w, data)),
       count: async ({ where }: any) => db.workouts.filter((w) => matches(w, where)).length,
       findFirst: async ({ where }: any) => {
         const row = db.workouts.find((w) => matches(w, where))
@@ -173,6 +175,26 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
 
     expect(row('strava').separatedFromIds.sort()).toEqual(['garmin', 'whoop'])
   })
+
+  it.each([
+    [1800, 120],
+    [3600, 235]
+  ])(
+    'restores the original effort for a recording now lasting %i seconds',
+    async (durationSec, expected) => {
+      db.workouts = [
+        { ...copy('recording', 'intervals'), rpe: 4, sessionRpe: 235 },
+        { ...copy('manual', 'manual'), rpe: 8, manuallyEditedFields: ['rpe'] }
+      ]
+      await merge('recording', 'manual')
+      expect(row('recording')).toMatchObject({ rpe: 8, sessionRpe: 480 })
+
+      Object.assign(row('recording'), { durationSec, sessionRpe: 8 * (durationSec / 60) })
+      await separate('manual')
+
+      expect(row('recording')).toMatchObject({ rpe: 4, durationSec, sessionRpe: expected })
+    }
+  )
 
   it('enqueues reconciliation of both activities in order once they are apart', async () => {
     reconcile.mockImplementation(async () => {
