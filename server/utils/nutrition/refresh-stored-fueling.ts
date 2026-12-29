@@ -68,7 +68,8 @@ async function planDays(userId: string, days: string[], action: string) {
  * given days get a row: the mobile app reads the targets of a day from it.
  *
  * Days before today are left alone, unless `includePast` says that completed workouts changed:
- * then the given days of the last month (or `pastDays`) are refreshed too. Never throws.
+ * then the given days of the last month (or `pastDays`) are refreshed too, and the ended days from
+ * them on are closed again. Never throws.
  */
 export async function refreshStoredFuelingPlans(
   userId: string,
@@ -85,6 +86,37 @@ export async function refreshStoredFuelingPlans(
     alreadyCalculated?: Date
     pastDays?: number
   } = {}
+) {
+  await planChangedDays(userId, dates, action, {
+    includePast,
+    createMissing,
+    alreadyCalculated,
+    pastDays
+  })
+  if (includePast) {
+    await recloseChangedDays(
+      userId,
+      dates.flatMap((date) => (date ? [date] : [])),
+      action
+    )
+  }
+}
+
+async function planChangedDays(
+  userId: string,
+  dates: Array<Date | null | undefined>,
+  action: string,
+  {
+    includePast,
+    createMissing,
+    alreadyCalculated,
+    pastDays
+  }: {
+    includePast: boolean
+    createMissing: boolean
+    alreadyCalculated?: Date
+    pastDays: number
+  }
 ) {
   try {
     if (dates.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
@@ -129,6 +161,19 @@ export async function refreshStoredFuelingPlans(
     )
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
+  }
+}
+
+/**
+ * A recorded or marked session counts on a day that is over, so the ending of that day and of the
+ * ones after it changes with it. Never throws.
+ */
+async function recloseChangedDays(userId: string, days: Date[], action: string) {
+  try {
+    if (days.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
+    await metabolicService.recloseDays(userId, days)
+  } catch (err) {
+    console.error(`[${action}] Failed to close ended days again:`, err)
   }
 }
 
@@ -209,7 +254,6 @@ export async function refreshCompletedDays(
     const timezone = await getUserTimezone(userId)
     const days = instants.map((instant) => getUserLocalDate(timezone, instant))
     await refreshStoredFuelingPlans(userId, days, action, { includePast: true, alreadyCalculated })
-    if (await isNutritionTrackingEnabled(userId)) await metabolicService.recloseDays(userId, days)
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }

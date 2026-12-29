@@ -3,6 +3,8 @@ import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { failRecommendation } from '../../utils/recommendation-failure'
+import { runDayTag } from '../../utils/run-day-tag'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
 import { checkQuota } from '../../utils/quotas/engine'
 import { FINISHED_STATUSES, logManualRecommendation } from '../../utils/recommendation-inputs'
@@ -193,10 +195,10 @@ export default defineEventHandler(async (event) => {
         {
           id: `recommendation:${recommendation.id}`,
           concurrencyKey: userId,
-          tags: [`user:${userId}`, `recommendation:${recommendation.id}`]
+          tags: [`user:${userId}`, `recommendation:${recommendation.id}`, runDayTag(today)]
         }
       ).catch(async (error) => {
-        await activityRecommendationRepository.failUnfinished(recommendation.id, userId)
+        await failRecommendation(userId, recommendation.id, today)
         throw error
       })
 

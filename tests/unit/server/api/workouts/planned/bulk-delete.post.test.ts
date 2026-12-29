@@ -736,7 +736,8 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
       'user-1',
       dates.map(({ date }) => date),
-      'PlannedBulkDelete'
+      'PlannedBulkDelete',
+      { includePast: true }
     )
   })
 
@@ -779,7 +780,9 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     const handler = await getHandler()
     await handler({ body: rangeBody({ preview: false }) } as any)
 
-    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], 'PlannedBulkDelete')
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], 'PlannedBulkDelete', {
+      includePast: true
+    })
   })
 
   it('remembers imported notes, so that the next import leaves them out', async () => {

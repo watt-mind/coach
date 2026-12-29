@@ -31,6 +31,18 @@ describe('POST /api/checkin/generate', () => {
     mocks.dispatch.mockResolvedValue({ id: 'run-1' })
   })
 
+  it('looks only for a run of today, and marks the one it starts', async () => {
+    const handler = (await import('../../../../../server/api/checkin/generate.post')).default
+    await (handler as any)({})
+    expect(mocks.isRunning).toHaveBeenLastCalledWith(
+      'generate-daily-checkin',
+      'user-1',
+      undefined,
+      new Date('2026-03-15T00:00:00Z')
+    )
+    expect(mocks.dispatch.mock.lastCall?.[2].tags).toContain('day:2026-03-15')
+  })
+
   it('queues regeneration for the version the athlete saw', async () => {
     const handler = (await import('../../../../../server/api/checkin/generate.post')).default
     const updatedAt = new Date('2026-03-15T10:00Z')

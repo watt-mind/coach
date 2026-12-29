@@ -5,6 +5,7 @@ import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { dispatchTask, isTaskRunningForUser } from '../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
+import { runDayTag } from '../../utils/run-day-tag'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
@@ -32,7 +33,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Asked for again while a job is queued or running: that one brings the questions.
-  if (await isTaskRunningForUser('generate-daily-checkin', userId).catch(() => false)) {
+  const isRunning = isTaskRunningForUser('generate-daily-checkin', userId, undefined, today)
+  if (await isRunning.catch(() => false)) {
     return checkin
       ? { ...checkin, status: 'PENDING' }
       : { status: 'PENDING', date: today, questions: [] }
@@ -66,7 +68,7 @@ export default defineEventHandler(async (event) => {
       // Short, so that generating again after a deleted check-in is not swallowed.
       idempotencyKeyTTL: '30s',
       concurrencyKey: userId,
-      tags: [`user:${userId}`]
+      tags: [`user:${userId}`, runDayTag(today)]
     }
   )
 

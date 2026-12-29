@@ -502,7 +502,7 @@ describe('the allowance of a requested check-in', () => {
   it('is kept by a saved check-in, which leaves out blank questions', async () => {
     const usable = { id: 'q1', text: 'Rested?' }
     await expect(run([usable, { id: 'q2', text: '' }])).resolves.toMatchObject({
-      questions: [usable]
+      questions: [{ ...usable, id: expect.stringMatching(/^q1-[0-9a-f]{8}$/) }]
     })
     expect(releaseUsage).not.toHaveBeenCalled()
   })
@@ -548,6 +548,10 @@ describe('a check-in generation that gives up', () => {
     } as any)
 
     const result: any = await run()
-    expect(result.questions.map((q: any) => q.id)).toEqual(['q1', 'q2', 'q3'])
+    const ids = result.questions.map((q: any) => q.id)
+    expect(ids.map((id: string) => id.split('-')[0])).toEqual(['q1', 'q2', 'q3'])
+    // Another generation gets other ids, so that an answer cannot pass to its question
+    const next: any = await run()
+    expect(next.questions.map((q: any) => q.id)).not.toContain(ids[0])
   })
 })

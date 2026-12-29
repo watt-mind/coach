@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
   })
   await processQueuedRemovals(queuedRemovals)
 
-  await refreshStoredFuelingPlans(userId, removedDates, 'PlanDelete')
+  await refreshStoredFuelingPlans(userId, removedDates, 'PlanDelete', { includePast: true })
 
   return { success: true }
 })
