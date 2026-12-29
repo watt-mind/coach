@@ -1,4 +1,4 @@
-import { sampleCadenceSeconds } from '../../shared/sample-clock'
+import { sampleCadenceSeconds } from './sample-clock'
 
 /** Require repeated spacing so that a single GPS outage never sets the recording rate. */
 export function gpsSampleSpacing(indices: number[]) {

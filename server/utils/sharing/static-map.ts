@@ -1,4 +1,4 @@
-import { gpsSampleSpacing } from '../gps-sample-spacing'
+import { gpsSampleSpacing } from '../../../shared/gps-sample-spacing'
 
 type CoordinateInput = [number, number] | { lat: number; lng: number } | null | undefined
 

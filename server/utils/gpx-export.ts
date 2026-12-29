@@ -1,5 +1,5 @@
 import { estimatePauseGapSeconds } from '../../shared/sample-clock'
-import { gpsSampleSpacing } from './gps-sample-spacing'
+import { gpsSampleSpacing } from '../../shared/gps-sample-spacing'
 
 /**
  * Utility for exporting workout data to GPX format
