@@ -110,6 +110,27 @@ describe('planned workout conflict resolution', () => {
     expect(response).toMatchObject({ success: true, resolution: 'accept_remote' })
   })
 
+  it('saves the numbers of a pending version without steps', async () => {
+    const handler = await getHandler()
+    const remoteNumbers = { tss: 20, workIntensity: 0.69, distanceMeters: null }
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+      id: 'pw-1',
+      userId: 'user-1',
+      type: 'Ride',
+      syncConflict: true,
+      pendingRemoteStructuredWorkout: { steps: [], duration: 1500, remoteNumbers },
+      rawJson: {}
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout: {} } as any)
+
+    await handler({ params: { id: 'pw-1' }, body: { resolution: 'accept_remote' } } as any)
+
+    expect(vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0]).toMatchObject({
+      preservePlannedDuration: 1500,
+      extra: remoteNumbers
+    })
+  })
+
   it('queues regeneration without clearing conflict metadata prematurely', async () => {
     const handler = await getHandler()
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({

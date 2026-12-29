@@ -142,6 +142,7 @@
   "detail_warning_only": "This is only a warning. Coach Watts can still generate or regenerate the structure, but some targets may be less accurate than expected.",
   "detail_adjust_anyway": "Adjust anyway",
   "detail_generate_anyway": "Generate anyway",
+  "detail_blocked_skipped": "Reopen the skipped workout before publishing.",
   "detail_blocked_conflict": "Resolve the sync conflict before publishing.",
   "detail_blocked_running": "Structure generation is still running. Wait for it to finish before publishing.",
   "detail_blocked_not_ready": "Workout structure is not ready yet. Build or generate structure first.",

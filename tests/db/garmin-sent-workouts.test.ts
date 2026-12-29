@@ -236,6 +236,20 @@ describe('workouts sent to Garmin', () => {
     await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 0 })
   })
 
+  it('takes off a workout that was sent after it was skipped (CW-1618)', async () => {
+    const { updatedAt } = await change({ completionStatus: 'SKIPPED' })
+    await prisma.garminSentWorkout.update({
+      where: { plannedWorkoutId: workoutId },
+      data: { workoutUpdatedAt: updatedAt }
+    })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 1 })
+    expect(workouts.size + schedules.size).toBe(0)
+
+    requests = []
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 0, failed: 0 })
+    expect(requests).toEqual([])
+  })
+
   it('tries again when a skipped workout could not be taken off', async () => {
     await change({ completionStatus: 'SKIPPED' })
     failWith = 503

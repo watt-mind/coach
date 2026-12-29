@@ -62,6 +62,7 @@ import {
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
 import { findStoredFuelingDays } from '../../../utils/nutrition/stored-fueling-days'
+import { scheduledDurationSec } from '../../../utils/scheduled-duration'
 
 type Activation = {
   success: boolean
@@ -314,14 +315,21 @@ const activate = async (event: H3Event): Promise<Activation> => {
         }
       }
       const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
+      const structure = scheduledStructure(
+        workout.structuredWorkout,
+        withIndoorFtp(sportSettings, workout.type)
+      )
       const { data } = buildTemplateStructureWriteData({
         sourceRating: sourceRating(workout),
-        structure: scheduledStructure(
-          workout.structuredWorkout,
-          withIndoorFtp(sportSettings, workout.type)
-        ),
+        structure,
         sportSettings,
-        preservePlannedDuration: workout.durationSec,
+        preservePlannedDuration: scheduledDurationSec({
+          saved: workout.structuredWorkout,
+          scheduled: structure,
+          durationSec: workout.durationSec,
+          sportSettings,
+          workoutType: workout.type
+        }),
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })

@@ -102,9 +102,9 @@ export function convertStepsToType(
 ) {
   if (normalizeWorkoutSport(from) === normalizeWorkoutSport(to)) return
   for (const step of steps ?? []) {
+    // A repeat can have a target of its own, which its steps without one take over
     if (step.steps?.length) {
       convertStepsToType(step.steps, from, to, thresholds, fromThresholds)
-      continue
     }
     const metric = stepMetric(step)
     if (metric) {
@@ -117,7 +117,7 @@ export function convertStepsToType(
         setStepMetric(step, target, fromThresholds)
       }
     }
-    if (step.distance && !plansByDistance(to)) {
+    if (!step.steps?.length && step.distance && !plansByDistance(to)) {
       const refs = { thresholdPace: 0 }
       step.durationSeconds ||= estimateDistanceStepSeconds(step, { refs, workoutType: from })
       delete step.distance

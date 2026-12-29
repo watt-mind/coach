@@ -246,6 +246,7 @@ export const SERVER_MESSAGES = {
   planned_structure_unresolved: 'Structured workout has unresolved targets.',
   export_unresolved: 'Workout has unresolved targets and cannot be exported.',
   workout_unresolved: 'Workout "{title}" has unresolved target units.',
+  publish_skipped: 'This workout is skipped. Reopen it before publishing.',
   structure_generating:
     'Structure generation is still running for this workout. Wait for it to finish or regenerate before editing.',
   structure_changed: 'This workout was changed after you opened it. Reload it before you save.',

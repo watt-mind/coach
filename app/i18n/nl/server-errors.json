@@ -192,6 +192,7 @@
   "planned_structure_unresolved": "Sommige doelen van deze workout hebben geen eenheid.",
   "export_unresolved": "Sommige doelen van deze workout hebben geen eenheid.",
   "workout_unresolved": "Bij sommige doelen van de training ‘{title}’ ontbreekt de eenheid.",
+  "publish_skipped": "Deze workout is overgeslagen. Heropen hem voordat je publiceert.",
   "structure_generating": "De structuur van deze workout wordt nog gemaakt. Wacht tot die klaar is of genereer opnieuw voordat je bewerkt.",
   "structure_changed": "Deze workout is gewijzigd nadat je hem hebt geopend. Laad hem opnieuw voordat je opslaat.",
   "structure_no_steps": "Er staan geen stappen in de tekst. Begin elke stap met \"-\", bijvoorbeeld \"- 10m 60%\".",

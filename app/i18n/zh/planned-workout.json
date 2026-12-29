@@ -142,6 +142,7 @@
   "detail_warning_only": "这只是提醒。Coach Watts 仍可生成结构，但部分目标可能不如预期准确。",
   "detail_adjust_anyway": "仍然调整",
   "detail_generate_anyway": "仍然生成",
+  "detail_blocked_skipped": "发布前请先恢复已跳过的训练。",
   "detail_blocked_conflict": "发布前请先解决同步冲突。",
   "detail_blocked_running": "结构仍在生成中，请完成后再发布。",
   "detail_blocked_not_ready": "训练结构尚未就绪，请先生成结构。",

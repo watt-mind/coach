@@ -25,6 +25,7 @@ import { publishActivityEvent } from './activity-realtime'
 import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { normalizeStartTime } from './planned-start-time'
+import { scheduledDurationSec } from './scheduled-duration'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
 import { clearNewRaceDays } from './race-day-sessions'
@@ -211,15 +212,25 @@ async function buildNewStructureWrite(userId: string, body: any) {
         body.type
       )
     : null
+  const scheduled =
+    body.structuredWorkout && scheduledStructure(body.structuredWorkout, structureSettings)
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
         source: 'MANUAL_EDIT',
         sourceRating: sourceRating(body),
-        structure: scheduledStructure(body.structuredWorkout, structureSettings),
+        structure: scheduled,
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         ...resolveSportLoadTargeting(structureSettings),
-        preservePlannedDuration: body.durationSec,
+        preservePlannedDuration: body.libraryTemplateId
+          ? scheduledDurationSec({
+              saved: body.structuredWorkout,
+              scheduled,
+              durationSec: body.durationSec,
+              sportSettings: structureSettings,
+              workoutType: body.type || 'Ride'
+            })
+          : body.durationSec,
         workoutType: body.type || 'Ride',
         incrementRevision: false
       })
@@ -1242,6 +1253,25 @@ const UPDATE_ATTEMPTS = 3
 /** The update was made from steps that are no longer the stored ones. Nothing was saved. */
 class StepsChangedError extends Error {}
 
+/** Whether an update gives the session other content than it has. */
+function changesContent(existing: PlannedWorkout, body: any) {
+  const isOtherText = (sent: unknown, stored: unknown) =>
+    sent !== undefined && String(sent ?? '').trim() !== String(stored ?? '').trim()
+  const isOtherValue = (sent: unknown, stored: unknown) =>
+    sent !== undefined && sent !== (stored ?? null)
+  const durationSec = body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
+  return (
+    (Boolean(body.title) && isOtherText(body.title, existing.title)) ||
+    isOtherText(body.description, existing.description) ||
+    (Boolean(body.type) && body.type !== existing.type) ||
+    (durationSec !== undefined && (durationSec ?? 0) !== (existing.durationSec ?? 0)) ||
+    isOtherValue(body.tss, existing.tss) ||
+    isOtherValue(body.workIntensity, existing.workIntensity) ||
+    isOtherValue(body.fuelingStrategy, existing.fuelingStrategy) ||
+    body.structuredWorkout !== undefined
+  )
+}
+
 /** The structure after an athlete entered a load for the session, or emptied it. */
 function structureWithEnteredLoad(structure: unknown, tss: number | null) {
   if (!hasRenderableStructure(structure)) return undefined
@@ -1298,19 +1328,10 @@ async function updateStoredPlannedWorkout(
       : null
   const { refs, fallbackOrder } = resolveSportLoadTargeting(structureSettings)
 
-  // Content edits (not date-only moves) re-tag AI-managed sessions as athlete-owned
-  // so RECALCULATE_WEEK / plan cleanup preserve them instead of silently deleting.
-  const isContentEdit =
-    body.title !== undefined ||
-    body.description !== undefined ||
-    body.type !== undefined ||
-    body.durationSec !== undefined ||
-    body.duration_minutes !== undefined ||
-    body.tss !== undefined ||
-    body.workIntensity !== undefined ||
-    body.fuelingStrategy !== undefined ||
-    body.structuredWorkout !== undefined ||
-    body.startTime !== undefined
+  // Content edits re-tag AI-managed sessions as athlete-owned so RECALCULATE_WEEK / plan cleanup
+  // preserve them instead of silently deleting. Forms also send stored values back, and another
+  // day or time is only a move.
+  const isContentEdit = changesContent(existing, body)
 
   // A moved workout changes the targets of the day it left as well as the day it landed on.
   const leftDate =
