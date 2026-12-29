@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { metabolicService } from '../services/metabolicService'
-import { withLockedTargets } from './canonical-targets'
+import { needsCalculatedPlan, withLockedTargets } from './canonical-targets'
 
 /** One request estimates at most this span, counted back from its newest day without targets. */
 const MAX_ESTIMATE_DAYS = 31
@@ -15,19 +15,21 @@ type DayRecord = {
   isManualLock?: boolean | null
 }
 
-const hasNoTargets = (day: DayRecord) =>
-  !day.fuelingPlan &&
-  [day.caloriesGoal, day.proteinGoal, day.carbsGoal, day.fatGoal].every((goal) => goal == null)
+const lacksTargets = (day: DayRecord) =>
+  needsCalculatedPlan(day) ||
+  (!day.fuelingPlan &&
+    [day.caloriesGoal, day.proteinGoal, day.carbsGoal, day.fatGoal].every((goal) => goal == null))
 
 /**
- * A day can exist without targets, for example when water was its first entry. Such days are
- * answered with estimated ones, which are not stored.
+ * A day can exist without a plan, for example when water was its first entry or an import brought
+ * only the goals of another app. Such days are answered with estimated targets, as on the page of
+ * the day, which are not stored.
  */
 export async function withEstimatedTargets<T extends DayRecord>(
   userId: string,
   days: T[]
 ): Promise<T[]> {
-  const missing = days.filter(hasNoTargets).map((day) => day.date.getTime())
+  const missing = days.filter(lacksTargets).map((day) => day.date.getTime())
   if (!missing.length) return days
 
   const newest = Math.max(...missing)
@@ -51,7 +53,7 @@ export async function withEstimatedTargets<T extends DayRecord>(
 
     return days.map((day) => {
       const estimate = plans.get(day.date.toISOString().slice(0, 10))?.plan as any
-      if (!hasNoTargets(day) || !estimate) return day
+      if (!lacksTargets(day) || !estimate) return day
 
       const fuelingPlan = withLockedTargets(estimate, day)
       const { calories, protein, carbs, fat } = fuelingPlan.dailyTotals

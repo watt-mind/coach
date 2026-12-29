@@ -472,6 +472,57 @@ export function dayTotals(
   return all
 }
 
+/** Whether a stored total of the day says less than its food holds. */
+export function holdsMoreThanStated(day: Record<string, any>): boolean {
+  const held = recalculateNutritionTotals(day)
+  return (Object.keys(held) as TotalKey[]).some(
+    (key) => day[key] != null && held[key] - toNumber(day[key]) > 1
+  )
+}
+
+/**
+ * The day with each food holding what `dayTotals` counts of it: where an app states less than its
+ * own food adds up to, all of that food gives way alike. A higher total stays beside the food.
+ */
+export function withStatedAmounts<T extends Record<string, any>>(day: T): T {
+  const { apps } = statedTotalsOf(day)
+  const countedShare = (source: string, key: TotalKey, note: StatedTotal) => {
+    const foods = mealsWith(day, (item) => sourceOf(item) === source)
+    const held = recalculateNutritionTotals(foods)[key]
+    const counted = dayTotals(foods, { apps: { [source]: { [key]: note } }, day: {} })[key]
+    return held > 0 ? Math.min(1, Math.max(0, counted / held)) : 1
+  }
+  const shares = new Map(
+    Object.entries(apps).map(([source, notes]) => [
+      source,
+      (Object.entries(notes) as Array<[TotalKey, StatedTotal]>)
+        .filter(([, note]) => note.total < note.food)
+        .map(([key, note]) => [key, countedShare(source, key, note)] as const)
+    ])
+  )
+  const asCounted = (item: any) => {
+    const changes: Record<string, unknown> = {}
+    for (const [key, share] of shares.get(sourceOf(item) ?? '') ?? []) {
+      if (key !== 'waterMl') {
+        if (toNumber(item[key]) > 0) changes[key] = item[key] * share
+        continue
+      }
+      const { fluidMl } = normalizeFluidFields(item)
+      if (fluidMl > 0) Object.assign(changes, { fluidMl: fluidMl * share, noFluid: share === 0 })
+    }
+    return { ...item, ...changes }
+  }
+  return {
+    ...day,
+    ...Object.fromEntries(
+      MEAL_KEYS.filter((meal) => Array.isArray(day[meal])).map((meal) => [
+        meal,
+        day[meal].map(asCounted)
+      ])
+    )
+  }
+}
+
 /**
  * The notes of a stored day that still explain its totals. Another total written since, such as
  * cleared water, replaces the note of its field.

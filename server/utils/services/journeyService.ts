@@ -2,7 +2,8 @@ import { prisma } from '../db'
 import { metabolicService } from './metabolicService'
 import { changesFueling } from './remediationService'
 import { journeyEventKind } from '../../../shared/journey-events'
-import { getUserTimezone, getUserLocalDate, formatUserDate, parseDateTimeInTimezone } from '../date'
+import { getUserTimezone, getUserLocalDate, formatUserDate } from '../date'
+import { loggedAtOnDay } from '../nutrition/eating-day'
 import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
@@ -189,7 +190,7 @@ export const journeyService = {
     return days.flatMap((day) =>
       [day.breakfast, day.lunch, day.dinner, day.snacks].flatMap((meal) =>
         (Array.isArray(meal) ? (meal as any[]) : []).flatMap((item) => {
-          const at = parseDateTimeInTimezone(item?.logged_at || item?.date, timezone, day.date)
+          const at = loggedAtOnDay(item, timezone, day.date)
           return at ? [{ at: at.getTime(), carbs: Number(item.carbs) || 0 }] : []
         })
       )

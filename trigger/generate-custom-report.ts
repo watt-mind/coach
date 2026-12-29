@@ -1,4 +1,4 @@
-import { knownIntake } from '../shared/nutrition-intake'
+import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
 import { reportActivityTypes } from '../app/utils/activity-types'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -265,7 +265,7 @@ export const generateCustomReportTask = task({
           ...dayRange,
           ...(isCount ? { startDate: undefined, limit: config.count } : {}),
           // Days that only hold planned targets are no record of what was eaten.
-          where: { calories: { gt: 0 } },
+          where: LOGGED_FOOD_WHERE,
           orderBy: { date: 'desc' }
         })
       }

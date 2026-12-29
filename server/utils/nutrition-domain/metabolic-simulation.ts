@@ -1,4 +1,4 @@
-import { getStartOfLocalDateUTC } from '../../../shared/local-day'
+import { anchorToLocalDay, getStartOfLocalDateUTC } from '../../../shared/local-day'
 import { fromZonedTime, formatInTimeZone } from 'date-fns-tz'
 import {
   ABSORPTION_PROFILES,
@@ -26,7 +26,7 @@ import { assumedMealWater, getItemHydrationContributionMl } from '../nutrition/t
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
 import { hasNoDuration } from '../planned-workout-kind'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
-import { calculateMacroTargetCalories } from './energy'
+import { calculateMacroTargetCalories, recordedWorkoutCalories } from './energy'
 
 /**
  * Retained at 1 so the drain has a single source of truth.
@@ -437,6 +437,8 @@ export function toWorkoutEvents(workouts: any[], settings: any, timezone: string
     const start = new Date(getWorkoutDate(w, timezone))
     const durationMin = resolveWorkoutDurationMin(w)
     const intensity = resolveWorkoutIntensity(w)
+    // The same energy as in the fueling plan. The carbohydrate still follows from the intensity.
+    const recordedKcal = recordedWorkoutCalories({ ...w, durationHours: durationMin / 60 })
     const sweatRateLph =
       settings.sweatRate && settings.sweatRate > 0
         ? settings.sweatRate
@@ -451,7 +453,9 @@ export function toWorkoutEvents(workouts: any[], settings: any, timezone: string
       end: new Date(start.getTime() + durationMin * 60000),
       drainGramsPerInterval: getGramsPerMin(intensity, getSportFuelingClass(w.type)) * INTERVAL,
       drainKcalPerInterval:
-        ((getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
+        (recordedKcal > 0
+          ? recordedKcal / durationMin
+          : (getGramsPerMin(intensity, getSportFuelingClass(w.type)) * 4) / 0.8) * INTERVAL,
       drainFluidPerInterval: sweatRateLph * 1000 * (INTERVAL / 60),
       title: w.title,
       intensity,
@@ -580,6 +584,7 @@ export function simulateEnergyDay(
         }
 
         if (mealTime && !isNaN(mealTime.getTime())) {
+          mealTime = anchorToLocalDay(mealTime, dateStr, timezone)
           actualMeals.push({
             isHydrationEntry: isHydrationEntry(item),
             isEmptyDrink: isEmptyDrink(item),
