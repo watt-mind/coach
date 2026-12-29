@@ -42,10 +42,19 @@ export async function findWorkoutFtp(
     await sportSettingsRepository.getForActivityType(userId, workout.type!),
     'ftp'
   )
+  return findEnteredFtp(userId, profile, () => sportSettingsRepository.getDefault(userId))
+}
+
+/** The FTP of the profile of another sport than cycling, unless it was only taken over from there. */
+export async function findEnteredFtp(
+  userId: string,
+  profile: any,
+  loadGeneral: () => Promise<{ ftp?: number | null } | null | undefined>
+): Promise<number | null> {
   if (!profile?.ftp || !hasOwnFtp(profile)) return null
   if (profile.source === 'intervals') return profile.ftp
   // Profiles made here started with the general FTP of that day, which has often grown since.
-  const general = await sportSettingsRepository.getDefault(userId)
+  const general = await loadGeneral()
   if (profile.ftp > (general?.ftp ?? 0)) return profile.ftp
   if (profile.ftp === general?.ftp) return null
   return (await isEnteredFtp(userId, profile)) ? profile.ftp : null
