@@ -2128,6 +2128,7 @@ export const deduplicationService = {
     if (updates.tss === calculatedTss && isMergedCopy(calculatedDonor)) {
       measuredBefore.tss = calculatedTss
     }
+    let copiedBothLoads = false
     for (const field of MERGED_VALUE_FIELDS) {
       if (updates[field] || field in ownEntries.donors) continue
       if (isLoadEntered && (field === 'tss' || field === 'trainingLoad')) continue
@@ -2151,6 +2152,15 @@ export const deduplicationService = {
             !(TOTAL_FIELDS.has(field) && cutShortIds.has(w.id))
         )
         if (donor) {
+          if (
+            field === 'trainingLoad' &&
+            donor === calculatedDonor &&
+            updates.tss === calculatedTss &&
+            !isLoadEntered &&
+            !hasEditedTss(donor)
+          ) {
+            copiedBothLoads = true
+          }
           updates[field] =
             bestWorkout.source === 'garmin' &&
             (field === 'averageCadence' || field === 'maxCadence')
@@ -2361,6 +2371,7 @@ export const deduplicationService = {
               ...updates,
               ...mergeRecord(withRecord(bestWorkout), updates, {
                 load: transferred.load && withRecord(transferred.load),
+                measuredLoad: copiedBothLoads ? withRecord(calculatedDonor) : undefined,
                 plan: transferred.plan && withRecord(transferred.plan),
                 entries: Object.fromEntries(
                   Object.entries(ownEntries.donors).map(([field, w]) => [field, withRecord(w)])

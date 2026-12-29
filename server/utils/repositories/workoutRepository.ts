@@ -10,7 +10,11 @@ import {
   resetPlanWithoutActivities,
   unlinkMovedWorkout
 } from '../planned-workout-linking'
-import { recalculateStressAfterMove } from '../calculate-workout-stress'
+import {
+  recalculateStressAfterMove,
+  scheduleStressRecalculation
+} from '../calculate-workout-stress'
+import { refreshCopiedLoad } from '../merge-record'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
 import { hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
@@ -338,6 +342,7 @@ export const workoutRepository = {
     build: (stored: Workout) => Prisma.WorkoutUpdateInput
   ): Promise<Workout> {
     let releasedPlanId: string | null = null
+    let changedLoadDate: Date | undefined
     const updated = await prisma.$transaction(async (tx) => {
       const owner = await tx.workout.findUniqueOrThrow({ where: { id }, select: { userId: true } })
       await lockUser(tx, owner.userId)
@@ -348,8 +353,10 @@ export const workoutRepository = {
       await discardAdherenceIfRemeasured(stored, updated, tx)
       await this.markAnalysisOutdatedIfRemeasured(stored, updated, tx)
       releasedPlanId = await this.releasePlanOfMovedImport(stored, updated, tx)
+      changedLoadDate = await refreshCopiedLoad(tx, stored, updated)
       return updated
     }, USER_LOCK_TRANSACTION)
+    if (changedLoadDate) await scheduleStressRecalculation(updated.userId, changedLoadDate)
     if (releasedPlanId) await this.announceReleasedPlan(updated, releasedPlanId)
 
     await publishActivityEvent(updated.userId, {
@@ -521,6 +528,7 @@ export const workoutRepository = {
     updateData:
       Prisma.WorkoutUncheckedUpdateInput | ((stored: Workout) => Prisma.WorkoutUncheckedUpdateInput)
   ) {
+    let changedLoadDate: Date | undefined
     const { existing, record, releasedPlanId } = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       // Read under the locks: a correction can have been saved since the import started
@@ -554,8 +562,10 @@ export const workoutRepository = {
       await discardAdherenceIfRemeasured(existing, record, tx)
       await this.markAnalysisOutdatedIfRemeasured(existing, record, tx)
       const releasedPlanId = await this.releasePlanOfMovedImport(existing, record, tx)
+      changedLoadDate = await refreshCopiedLoad(tx, existing, record)
       return { existing, record, releasedPlanId }
     }, USER_LOCK_TRANSACTION)
+    if (changedLoadDate) await scheduleStressRecalculation(userId, changedLoadDate)
     if (releasedPlanId) await this.announceReleasedPlan(record, releasedPlanId)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
