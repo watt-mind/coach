@@ -18,7 +18,7 @@ const eventSchema = z.object({
   type: z.string().optional(),
   subType: z.string().optional(),
   priority: z.enum(['A', 'B', 'C']).or(z.literal('')).nullable().optional(),
-  isVirtual: z.boolean().default(false),
+  isVirtual: z.boolean().optional(),
   isPublic: z.boolean().default(false),
   country: z.string().optional(),
   city: z.string().optional(),
@@ -74,7 +74,13 @@ export default defineEventHandler(async (event) => {
     const updated = await updateEventForUser(
       userId,
       id,
-      { ...input, startTime, priority: input.priority || null, date, endDate },
+      {
+        ...input,
+        startTime,
+        priority: input.priority === '' ? null : input.priority,
+        date,
+        endDate
+      },
       updatedAt ? new Date(updatedAt) : undefined
     )
 
