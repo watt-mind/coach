@@ -248,7 +248,7 @@
             </UDropdownMenu>
           </div>
           <p class="max-w-prose text-base">
-            {{ weekFocus(selectedWeek) || selectedBlock.primaryFocus }}
+            {{ selectedFocus }}
           </p>
           <p class="text-sm tabular-nums text-muted">{{ weekLoad }}</p>
           <div
@@ -527,6 +527,11 @@
       label: t.value(`dashboard_focus_option_${focus.value.toLowerCase()}`)
     }))
   )
+
+  const selectedFocus = computed(() => {
+    const focus = weekFocus(selectedWeek.value) || selectedBlock.value?.primaryFocus
+    return focusOptions.value.find((option) => option.value === focus)?.label ?? focus
+  })
 
   // One at a time: saving the hours also rescales the TSS, which must not undo a TSS typed later.
   let weekSaves: Promise<unknown> = Promise.resolve()
