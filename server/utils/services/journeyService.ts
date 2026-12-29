@@ -10,6 +10,7 @@ import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 const MAX_SESSION_MS = 48 * 60 * 60 * 1000
 
 export interface WellnessEventInput {
+  creationId?: string
   userId: string
   timestamp: Date
   eventType: JourneyEventType
@@ -89,22 +90,25 @@ export const journeyService = {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`wellness-event:${userId}`}))`
 
       const existing = await tx.athleteJourneyEvent.findFirst({
-        where: {
-          userId,
-          eventType,
-          category,
-          severity,
-          description: description ?? null,
-          timestamp: {
-            gte: new Date(timestamp.getTime() - repeatWindowMs),
-            lte: new Date(timestamp.getTime() + repeatWindowMs)
-          }
-        }
+        where: input.creationId
+          ? { userId, id: input.creationId }
+          : {
+              userId,
+              eventType,
+              category,
+              severity,
+              description: description ?? null,
+              timestamp: {
+                gte: new Date(timestamp.getTime() - repeatWindowMs),
+                lte: new Date(timestamp.getTime() + repeatWindowMs)
+              }
+            }
       })
       if (existing) return existing
 
       return tx.athleteJourneyEvent.create({
         data: {
+          ...(input.creationId && { id: input.creationId }),
           userId,
           timestamp,
           eventType,
