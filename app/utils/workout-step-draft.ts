@@ -1,5 +1,6 @@
 import { plannedStepReps } from '#shared/planned-step-traversal'
 import { prescribedStepLength, targetDistanceStepSeconds } from '#shared/planned-step-distance'
+import { poolLength, wholeLengths, withSumOfLengths } from '#shared/planned-step-scaling'
 import type { StepMetric } from '~/utils/step-target-units'
 
 type Step = Record<string, any>
@@ -18,8 +19,14 @@ export function toDurationMin(seconds: number) {
   return Math.round((seconds / 60) * 100) / 100
 }
 
-function scaleField(field: (typeof SCALED_FIELDS)[number], value: number, factor: number) {
+function scaleField(
+  field: (typeof SCALED_FIELDS)[number],
+  value: number,
+  factor: number,
+  pool: number | null
+) {
   if (field === 'distance' && factor === 1) return value
+  if (field === 'distance' && pool && value > 0) return wholeLengths(value * factor, pool)
   const scaled = Math.round(value * factor)
   return value > 0 ? Math.max(1, scaled) : scaled
 }
@@ -28,7 +35,21 @@ function scaleField(field: (typeof SCALED_FIELDS)[number], value: number, factor
  * Moves a draft from one duration scale to another. `_base` keeps the unscaled amounts, so that
  * rounding does not add up; an amount edited since the last call replaces its base.
  */
-export function rescaleSteps(steps: Step[], from: number, to: number): Step[] {
+export function rescaleSteps(
+  steps: Step[],
+  from: number,
+  to: number,
+  workoutType?: string | null
+): Step[] {
+  const unscaled = (step: Step): Step => ({
+    ...step,
+    distance: step._base?.distance ?? step.distance,
+    ...(step.steps && { steps: step.steps.map(unscaled) })
+  })
+  return rescaleInPool(steps, from, to, poolLength(steps.map(unscaled), workoutType))
+}
+
+function rescaleInPool(steps: Step[], from: number, to: number, pool: number | null): Step[] {
   return steps.map((step) => {
     const next: Step = { ...step }
     const base: Record<string, number> = {}
@@ -37,13 +58,17 @@ export function rescaleSteps(steps: Step[], from: number, to: number): Step[] {
       const known = step._base?.[field]
       if (known === undefined && value <= 0) continue
       base[field] =
-        known !== undefined && scaleField(field, known, from) === value ? known : value / from
-      next[field] = scaleField(field, base[field]!, to)
+        known !== undefined && scaleField(field, known, from, pool) === value
+          ? known
+          : field === 'distance' && pool
+            ? wholeLengths(value / from, pool)
+            : value / from
+      next[field] = scaleField(field, base[field]!, to, pool)
     }
     next._base = base
     next._durationMin = toDurationMin(next.durationSeconds || next.duration || 0)
-    if (Array.isArray(step.steps)) next.steps = rescaleSteps(step.steps, from, to)
-    return next
+    if (Array.isArray(step.steps)) next.steps = rescaleInPool(step.steps, from, to, pool)
+    return pool && to !== 1 ? withSumOfLengths(next) : next
   })
 }
 

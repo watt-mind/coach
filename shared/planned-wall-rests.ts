@@ -6,13 +6,20 @@
 import { estimateDistanceStepSeconds, targetDistanceStepSeconds } from './planned-step-distance'
 import { plannedStepDurationSeconds, plannedStepReps } from './planned-step-traversal'
 
-type WallRestOptions = { thresholdPace?: number | null }
+type WallRestOptions = {
+  thresholdPace?: number | null
+  /** The swims whose send-off stays as it is, for a reader that knows the field. */
+  keepsSendoff?: (step: any) => boolean
+}
 
 const hasSteps = (step: any) => Array.isArray(step?.steps) && step.steps.length > 0
 const isRestStep = (step: any) =>
   !hasSteps(step) && String(step?.type || '').toLowerCase() === 'rest'
 /** A rest with a distance is an easy swim where send-offs count. */
 const isPause = (step: any) => isRestStep(step) && !(Number(step.distance) > 0)
+
+const isSendoffOnly = (step: any) =>
+  Number(step.sendoffSeconds) > 0 && !(Number(step.restSeconds) > 0) && !isRestStep(step)
 
 /** Share of the send-off taken as swimming when the time assumed for it would be longer. */
 const LONGEST_ASSUMED_SHARE = 0.85
@@ -118,9 +125,13 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
         !hasSteps(only) &&
         plannedStepReps(only) === 1
       const own = isSwimSet ? [{ sendoffSeconds: step.sendoffSeconds, ...only }] : step.steps
-      const children = expandWallRests(own, options)
       const rest = Math.round(Number(step.restSeconds))
       const sendoff = Math.round(Number(step.sendoffSeconds))
+      // What a set of several swims leaves of its send-off depends on the rests inside it.
+      const children = expandWallRests(
+        own,
+        others.length && sendoff > 0 ? { ...options, keepsSendoff: undefined } : options
+      )
       const last = children[children.length - 1]
       const endsInRest = sendoff > 0 ? isPause(last) : isRestStep(last)
       if (rest > 0 && !endsInRest) children.push(restStep(rest))
@@ -140,6 +151,7 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
       return [needsLength ? { ...withoutRestFields(step), durationSeconds: rest } : step]
     }
 
+    if (isSendoffOnly(step) && options.keepsSendoff?.(step)) return [step]
     const { rest, swimSeconds } = restAfter(step, options)
     if (!rest) return [step]
 

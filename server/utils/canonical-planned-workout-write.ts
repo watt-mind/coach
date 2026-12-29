@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { readPlannedSteps } from '../../shared/planned-step-reading'
 import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { createError } from 'h3'
@@ -147,7 +148,8 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
     durationSec: options.preservePlannedDuration || metrics.durationSec || undefined,
     distanceMeters: metrics.distanceMeters || undefined,
     tss: metrics.tss > 0 ? metrics.tss : null,
-    workIntensity: metrics.workIntensity || undefined,
+    // Without one, that of the replaced steps must not stay.
+    workIntensity: metrics.workIntensity || null,
     syncStatus:
       options.source === 'INTERVALS_IMPORT' ? 'SYNCED' : getPendingSyncStatus(options.syncStatus),
     syncError: null,
@@ -220,7 +222,9 @@ type SessionContext = { workoutType?: string | null; refs: LoadRefs }
 function ratedSteps(structure: any, { workoutType, refs }: SessionContext) {
   if (!Array.isArray(structure?.steps)) return null
   // The editor writes the rest of a swim as a step of its own.
-  const steps = expandWallRests(structure.steps, { thresholdPace: refs.thresholdPace })
+  const steps = expandWallRests(readPlannedSteps(structure.steps), {
+    thresholdPace: refs.thresholdPace
+  })
   return listRepeatedLeafSteps({ steps }).map(({ step, reps }) => {
     const hasTarget = RATED_METRICS.some((metric) => step[metric]) || step.rpe != null
     const { type, value } = prescribedStepLength(step, workoutType)
@@ -1020,6 +1024,8 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
   }
 }
 
+const RAMP_WITHOUT_POWER = /\bramp (?=\d+-\d+% (?:LTHR|HR|Pace)\b|\d+:\d{2}-\d+:\d{2}\/)/g
+
 /**
  * Whether an event has the text that publishing the workout sends. A publication that was
  * interrupted, or is still on its way, has not saved its event yet.
@@ -1030,11 +1036,20 @@ async function isOwnPublication(client: DbClient, workoutId: string, event: Remo
     if (!workout || !event?.description) return false
     const payload = await buildIntervalsSyncPayload(workout.userId, workout)
     const text = (value: string) => comparable(value.replaceAll('[CoachWatts]', ''))
+    const written = String(payload.workout_doc || payload.description)
+    // Earlier releases left out "ramp" in front of a heart rate or a pace. Once the event has been
+    // seen with it, its absence is a change made there.
+    const lastSeen = (workout.rawJson as RemoteEvent)?.description
+    const isSeenWithRamps = typeof lastSeen === 'string' && text(lastSeen) === text(written)
+    const sent = [
+      written,
+      ...(isSeenWithRamps ? [] : [written.replace(RAMP_WITHOUT_POWER, '')])
+    ].map(text)
     return (
       comparable(event.name) === comparable(workout.title) &&
       (!event.type || event.type === normalizeIntervalsSportType(workout.type)) &&
       String(event.start_date_local).slice(0, 10) === workout.date.toISOString().slice(0, 10) &&
-      text(event.description) === text(payload.workout_doc || payload.description)
+      sent.includes(text(event.description))
     )
   } catch (error) {
     console.error(`Failed to compare workout ${workoutId} with its Intervals.icu event:`, error)

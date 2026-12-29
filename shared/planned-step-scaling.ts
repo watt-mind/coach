@@ -4,6 +4,7 @@ import {
   plannedStepDurationSeconds,
   plannedStepReps
 } from './planned-step-traversal'
+import { readPlannedSteps } from './planned-step-reading'
 import { expandWallRests } from './planned-wall-rests'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
@@ -79,7 +80,7 @@ export function hasKnownStepDurations(
     if (step && plannedStepDurationSeconds(step) > 0) return true
     return Boolean(targetDistanceStepSeconds(step, context))
   }
-  const steps = expandWallRests(structuredWorkout.steps, {
+  const steps = expandWallRests(readPlannedSteps(structuredWorkout.steps), {
     thresholdPace: context.refs.thresholdPace
   })
   return steps.length > 0 && steps.every(isKnown)
@@ -133,6 +134,39 @@ export function hasOnlySteps(structuredWorkout: unknown) {
   )
 }
 
+const YARD = 0.9144
+
+/**
+ * The length of the pool that the distances of a swim fit in, in metres; null when they fit none.
+ * Where every distance fits in 50 m, so do the new ones, as the pool can be that long.
+ */
+export function poolLength(steps: any[], workoutType?: string | null): number | null {
+  if (normalizeWorkoutSport(workoutType) !== 'swim') return null
+  const distances = listRepeatedLeafSteps({ steps })
+    .map(({ step }) => Number(step?.distance))
+    .filter((distance) => distance > 0)
+  const fits = (length: number) =>
+    distances.every((meters) => {
+      const lengths = Math.round(meters / length)
+      return lengths > 0 && Math.abs(meters - lengths * length) < 0.01
+    })
+  return (distances.length && [50, 25, 25 * YARD].find(fits)) || null
+}
+
+/** A distance in whole lengths of the pool, at least one; without a pool in whole metres. */
+export const wholeLengths = (meters: number, pool: number | null) =>
+  Math.round(Math.max(1, Math.round(meters / (pool || 1))) * (pool || 1) * 100) / 100
+
+/** The distance noted on a set is that of its swims, which were each brought to whole lengths. */
+export function withSumOfLengths<T extends Record<string, any>>(step: T): T {
+  if (!step.steps?.length || !(Number(step.distance) > 0)) return step
+  const sum = listRepeatedLeafSteps(step).reduce(
+    (total, { step: swim, reps }) => total + (Number(swim?.distance) || 0) * reps,
+    0
+  )
+  return sum > 0 ? { ...step, distance: Math.round(sum * 100) / 100 } : step
+}
+
 /**
  * The steps of a session whose planned duration changed, stretched in proportion as the step editor
  * does it. Null when they stay as they are: they add up to the new duration already, or their
@@ -141,15 +175,14 @@ export function hasOnlySteps(structuredWorkout: unknown) {
 export function scaleStructureToDuration(
   structuredWorkout: unknown,
   currentDurationSec: number | null | undefined,
-  durationSec: number
+  durationSec: number,
+  workoutType?: string | null
 ): Record<string, any> | null {
   if (!hasOnlySteps(structuredWorkout)) return null
   const structure = withOneSpelling(structuredWorkout as Record<string, any>)
 
-  const stepsTotal = hasKnownStepDurations(structure, {
-    refs: { thresholdPace: 0 },
-    fallbackOrder: []
-  })
+  // A distance without a time is missing in the sum, also when its pace tells how long it takes.
+  const stepsTotal = listStepSeconds(structure)
     ? getStructuredWorkoutStepDurationSec(structure)
     : null
   if (stepsTotal === durationSec) return null
@@ -157,13 +190,19 @@ export function scaleStructureToDuration(
   if (!from) return null
 
   const factor = durationSec / from
+  const pool = poolLength(structure.steps, workoutType)
   const scale = (step: any): any => {
     const scaled = { ...step }
     for (const key of STEP_LENGTHS) {
-      if (Number(step[key]) > 0) scaled[key] = Math.max(1, Math.round(Number(step[key]) * factor))
+      const value = Number(step[key])
+      if (!(value > 0)) continue
+      scaled[key] =
+        key === 'distance'
+          ? wholeLengths(value * factor, pool)
+          : Math.max(1, Math.round(value * factor))
     }
     if (Array.isArray(step.steps)) scaled.steps = step.steps.map(scale)
-    return scaled
+    return pool ? withSumOfLengths(scaled) : scaled
   }
   const steps = structure.steps.map(scale)
   if (stepsTotal) settleRounding(steps, durationSec)

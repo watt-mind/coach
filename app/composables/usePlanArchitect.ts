@@ -741,7 +741,12 @@ export function usePlanArchitect(planId: string) {
     const steps = clonePlain(session.structuredWorkout)
     const fromSec = oldDurationSec || getStructuredWorkoutStepDurationSec(steps)
     session.structuredWorkout =
-      scaleStructureToDuration(steps, oldDurationSec, session.durationSec) ?? steps
+      scaleStructureToDuration(
+        steps,
+        oldDurationSec,
+        session.durationSec,
+        edited.type || original.type
+      ) ?? steps
     if (fromSec && session.tss && isLoadKept) {
       session.tss = Math.max(1, Math.round((session.tss * session.durationSec) / fromSec))
     }

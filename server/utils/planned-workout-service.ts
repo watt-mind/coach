@@ -1126,7 +1126,8 @@ async function structureFieldsAfterEdit(
   const scaled = scaleStructureToDuration(
     existing.structuredWorkout,
     existing.durationSec,
-    edit.durationSec!
+    edit.durationSec!,
+    edit.type || existing.type
   )
   // Load and distance belong to the planned duration, which the steps need not have added up to.
   const oldDurationSec =
