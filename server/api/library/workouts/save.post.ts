@@ -2,7 +2,7 @@ import { createOnce } from '../../../utils/create-once'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { hasRenderableStructure } from '../../../utils/structured-workout-persistence'
-import { markHandSetLoad } from '../../../utils/template-load'
+import { hasHandSetMark, markHandSetLoad } from '../../../utils/template-load'
 import { sportOfType } from '../../../../shared/workout-support-matrix'
 import { z } from 'zod/v3'
 import {
@@ -106,11 +106,11 @@ export default defineEventHandler(async (event) => {
           durationSec: sourceData.durationSec || 0,
           tss: sourceData.tss,
           workIntensity: sourceData.workIntensity,
-          // The mark is about the load of the template that the session was scheduled from. A zero
-          // is only a load with it.
+          // A load that was chosen for the session stays chosen, else scheduling can take it for a
+          // calculated one.
           structuredWorkout: markHandSetLoad(
             sourceData.structuredWorkout,
-            sourceData.tss === 0 && Boolean((sourceData.structuredWorkout as any)?.isLoadHandSet)
+            sourceData.tss != null && hasHandSetMark(sourceData.structuredWorkout)
           ),
           tags: tags || []
         },

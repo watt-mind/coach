@@ -206,6 +206,7 @@
   "planned_structure_unresolved": "该训练的部分目标缺少单位。",
   "export_unresolved": "该训练的部分目标缺少单位。",
   "workout_unresolved": "训练“{title}”的部分目标未指定单位。",
+  "publish_skipped": "该训练已跳过。请恢复后再发布。",
   "structure_generating": "该训练的结构仍在生成。请等待完成或重新生成后再编辑。",
   "structure_changed": "该训练在你打开后已被更改。请重新加载后再保存。",
   "structure_no_steps": "文本中没有找到步骤。每个步骤请以“-”开头，例如“- 10m 60%”。",

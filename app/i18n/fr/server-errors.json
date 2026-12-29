@@ -206,6 +206,7 @@
   "planned_structure_unresolved": "Certaines cibles de cette séance n’ont pas d’unité.",
   "export_unresolved": "Certaines cibles de cette séance n’ont pas d’unité.",
   "workout_unresolved": "Dans la séance « {title} », certaines cibles n’ont pas d’unité.",
+  "publish_skipped": "Cette séance est sautée. Rouvrez-la avant de la publier.",
   "structure_generating": "La structure de cette séance est encore en cours de génération. Attendez la fin ou régénérez-la avant de la modifier.",
   "structure_changed": "Cette séance a été modifiée après son ouverture. Rechargez-la avant d’enregistrer.",
   "structure_no_steps": "Aucune étape trouvée dans le texte. Commencez chaque étape par \"-\", par exemple \"- 10m 60%\".",

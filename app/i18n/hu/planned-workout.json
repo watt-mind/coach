@@ -142,6 +142,7 @@
   "detail_warning_only": "Ez csak figyelmeztetés. A Coach Watts így is elkészíti a struktúrát, de egyes célok pontatlanabbak lehetnek a vártnál.",
   "detail_adjust_anyway": "Módosítás mindenképp",
   "detail_generate_anyway": "Generálás mindenképp",
+  "detail_blocked_skipped": "A közzététel előtt nyisd újra a kihagyott edzést.",
   "detail_blocked_conflict": "A közzététel előtt oldd fel a szinkronizálási ütközést.",
   "detail_blocked_running": "A struktúra generálása még tart. Várd meg a végét a közzététel előtt.",
   "detail_blocked_not_ready": "Az edzésstruktúra még nincs kész. Előbb készítsd el vagy generáld le.",

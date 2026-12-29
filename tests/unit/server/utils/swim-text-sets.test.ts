@@ -78,7 +78,7 @@ describe('a set written on one line', () => {
     const first = save('Swim', text)
     expect(first.metrics).toMatchObject({ durationSec: 960, distanceMeters: 732 })
     const written = editorText('Swim', first.structure)
-    expect(written).toBe('8x\n  - 100yd 1:38/100m Pace\n  - Rest 30s')
+    expect(written).toBe('8x\n  - 100yd 1:38/100m Pace on 2:00')
     const second = save('Swim', written, {}, first.structure)
     expect(second.metrics).toEqual(first.metrics)
     expect(editorText('Swim', second.structure)).toBe(written)

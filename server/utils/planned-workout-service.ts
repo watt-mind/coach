@@ -25,6 +25,7 @@ import { publishActivityEvent } from './activity-realtime'
 import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { normalizeStartTime } from './planned-start-time'
+import { scheduledDurationSec } from './scheduled-duration'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
 import { clearNewRaceDays } from './race-day-sessions'
@@ -204,22 +205,32 @@ async function getPlannedWorkoutSyncSettings(
 }
 
 /** The checked structure fields of a new workout. Throws when its structure cannot be saved. */
-async function buildNewStructureWrite(userId: string, body: any) {
+async function buildNewStructureWrite(userId: string, body: any, isFromTemplate: boolean) {
   const structureSettings = body.structuredWorkout
     ? withIndoorFtp(
         await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride'),
         body.type
       )
     : null
+  const scheduled =
+    body.structuredWorkout && scheduledStructure(body.structuredWorkout, structureSettings)
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
         source: 'MANUAL_EDIT',
         sourceRating: sourceRating(body),
-        structure: scheduledStructure(body.structuredWorkout, structureSettings),
+        structure: scheduled,
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         ...resolveSportLoadTargeting(structureSettings),
-        preservePlannedDuration: body.durationSec,
+        preservePlannedDuration: isFromTemplate
+          ? scheduledDurationSec({
+              saved: body.structuredWorkout,
+              scheduled,
+              durationSec: body.durationSec,
+              sportSettings: structureSettings,
+              workoutType: body.type || 'Ride'
+            })
+          : body.durationSec,
         workoutType: body.type || 'Ride',
         incrementRevision: false
       })
@@ -255,6 +266,8 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
 }
 
 type NewPlannedWorkoutOptions = {
+  /** A session of a plan template: a duration that came from the author's paces is not kept. */
+  isFromTemplate?: boolean
   publish?: boolean
   keepTss?: boolean
   /** The load of the copied session, where an athlete gave it and there are no steps to mark. */
@@ -286,7 +299,11 @@ export async function preparePlannedWorkoutForUser(
   }
   const defaultStartTime = body.startTime ? null : await getDefaultWorkoutStartTime(userId)
   const startTime = resolveNewWorkoutStartTime(body.startTime, body.type, defaultStartTime)
-  const structureWrite = await buildNewStructureWrite(userId, body)
+  const structureWrite = await buildNewStructureWrite(
+    userId,
+    body,
+    Boolean(options.isFromTemplate || body.libraryTemplateId)
+  )
   // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
   // of a library session is calculated again with the athlete's thresholds.
   if (
@@ -1126,7 +1143,8 @@ async function structureFieldsAfterEdit(
   const scaled = scaleStructureToDuration(
     existing.structuredWorkout,
     existing.durationSec,
-    edit.durationSec!
+    edit.durationSec!,
+    edit.type || existing.type
   )
   // Load and distance belong to the planned duration, which the steps need not have added up to.
   const oldDurationSec =
@@ -1241,6 +1259,25 @@ const UPDATE_ATTEMPTS = 3
 /** The update was made from steps that are no longer the stored ones. Nothing was saved. */
 class StepsChangedError extends Error {}
 
+/** Whether an update gives the session other content than it has. */
+function changesContent(existing: PlannedWorkout, body: any) {
+  const isOtherText = (sent: unknown, stored: unknown) =>
+    sent !== undefined && String(sent ?? '').trim() !== String(stored ?? '').trim()
+  const isOtherValue = (sent: unknown, stored: unknown) =>
+    sent !== undefined && sent !== (stored ?? null)
+  const durationSec = body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
+  return (
+    (Boolean(body.title) && isOtherText(body.title, existing.title)) ||
+    isOtherText(body.description, existing.description) ||
+    (Boolean(body.type) && body.type !== existing.type) ||
+    (durationSec !== undefined && (durationSec ?? 0) !== (existing.durationSec ?? 0)) ||
+    isOtherValue(body.tss, existing.tss) ||
+    isOtherValue(body.workIntensity, existing.workIntensity) ||
+    isOtherValue(body.fuelingStrategy, existing.fuelingStrategy) ||
+    body.structuredWorkout !== undefined
+  )
+}
+
 /** The structure after an athlete entered a load for the session, or emptied it. */
 function structureWithEnteredLoad(structure: unknown, tss: number | null) {
   if (!hasRenderableStructure(structure)) return undefined
@@ -1297,19 +1334,10 @@ async function updateStoredPlannedWorkout(
       : null
   const { refs, fallbackOrder } = resolveSportLoadTargeting(structureSettings)
 
-  // Content edits (not date-only moves) re-tag AI-managed sessions as athlete-owned
-  // so RECALCULATE_WEEK / plan cleanup preserve them instead of silently deleting.
-  const isContentEdit =
-    body.title !== undefined ||
-    body.description !== undefined ||
-    body.type !== undefined ||
-    body.durationSec !== undefined ||
-    body.duration_minutes !== undefined ||
-    body.tss !== undefined ||
-    body.workIntensity !== undefined ||
-    body.fuelingStrategy !== undefined ||
-    body.structuredWorkout !== undefined ||
-    body.startTime !== undefined
+  // Content edits re-tag AI-managed sessions as athlete-owned so RECALCULATE_WEEK / plan cleanup
+  // preserve them instead of silently deleting. Forms also send stored values back, and another
+  // day or time is only a move.
+  const isContentEdit = changesContent(existing, body)
 
   // A moved workout changes the targets of the day it left as well as the day it landed on.
   const leftDate =

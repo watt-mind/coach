@@ -10,7 +10,7 @@ import {
   plannedStepDurationSeconds,
   plannedStepReps
 } from '../../shared/planned-step-traversal'
-import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
+import { inRampDirection, isRampRange, readPlannedSteps } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
   RIDE_SPEED_MPS,
@@ -901,7 +901,8 @@ function isUnratedStep(step: any, context: RatingContext) {
 /** Whether a workout has steps whose targets the thresholds can't rate, so its load is a guess. */
 export function hasUnratedSteps(structure: any, context: RatingContext) {
   if (!Array.isArray(structure?.steps)) return false
-  return listRepeatedLeafSteps(structure).some(({ step }) =>
+  const steps = readPlannedSteps(structure.steps, { isImport: isIntervalsImport(structure) })
+  return listRepeatedLeafSteps({ steps }).some(({ step }) =>
     isUnratedStep(withSwimPace(step, context), context)
   )
 }
@@ -916,6 +917,11 @@ export function computeStructuredWorkoutMetrics(
     sessionDurationSec?: number | null
     /** Gives run steps without a pace a distance estimated from their effort. */
     assumeSpeed?: boolean
+    /**
+     * As stored by earlier releases: without the targets that steps take from their set, and with
+     * an intensity from the rounded load.
+     */
+    asBefore?: boolean
     sourceRating?: {
       tss: number
       workIntensity: number | null
@@ -1002,8 +1008,11 @@ export function computeStructuredWorkoutMetrics(
     return { duration, unrated, tss, distance, distanceKnown }
   }
 
+  const steps = context.asBefore
+    ? structuredWorkout?.steps
+    : readPlannedSteps(structuredWorkout?.steps, { isImport: isIntervalsImport(structuredWorkout) })
   const totals = walk(
-    expandWallRests(markSendoffs(structuredWorkout?.steps), {
+    expandWallRests(markSendoffs(steps), {
       thresholdPace: context.refs.thresholdPace
     })
   )
@@ -1016,11 +1025,14 @@ export function computeStructuredWorkoutMetrics(
   const leftSec = (context.sessionDurationSec || 0) - (durationSec - guessedSec)
   const share = guessedSec > 0 && leftSec > 0 ? leftSec / guessedSec : 1
   const stepsTss = totals.tss + guessedTss * (share - 1)
-  const tss = keep?.tss ?? Math.round(stepsTss + strengthMetrics.tss)
+  const exactTss = keep?.tss ?? stepsTss + strengthMetrics.tss
+  const tss = keep?.tss ?? Math.round(exactTss)
+  // The load of a short session rounds to nothing, or by a tenth and more.
+  const ratedTss = context.asBefore ? tss : exactTss
   const seconds = ((keep || share !== 1) && context.sessionDurationSec) || durationSec
   const workIntensity =
     keep?.workIntensity ??
-    (seconds > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / seconds).toFixed(2)) : null)
+    (seconds > 0 && ratedTss > 0 ? Number(Math.sqrt((36 * ratedTss) / seconds).toFixed(2)) : null)
   // A partial estimate must not replace the session distance supplied by the athlete or provider.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
   const distanceMeters =

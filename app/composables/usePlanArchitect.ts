@@ -15,7 +15,9 @@ import {
 } from '#shared/public-plans'
 import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
 import { missingPublicationText } from '~/utils/plan-publication'
-import { structureKeysDroppedBySport } from '~/utils/template-steps'
+import { getSportSettingsForActivity } from '~/utils/sportSettings'
+import { convertStepsToType, structureKeysDroppedBySport } from '~/utils/template-steps'
+import { useUserStore } from '~/stores/user'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
@@ -39,6 +41,7 @@ const copiedLoad = (workout: any) => (workout.hasUnsetZero && !workout.tss ? nul
 
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
+  const userStore = useUserStore()
   const { t } = useTranslate('library')
   const { serverError } = useServerMessage()
   const { t: tPlans } = useTranslate('plans')
@@ -703,6 +706,27 @@ export function usePlanArchitect(planId: string) {
     return structureKeysDroppedBySport(original.structuredWorkout, original.type, edited.type)
   }
 
+  /** The thresholds that targets of an own plan refer to. A coach's plan has nobody's. */
+  function thresholdsFor(type: string) {
+    const profile = userStore.profile
+    if (!profile || planResponse.value?.userId !== profile.id) return undefined
+    return getSportSettingsForActivity(profile.sportSettings || [], type)
+  }
+
+  /** The steps fitted to another sport, and their duration where distances had to become times. */
+  function toSport(structure: any, from: string, to: string) {
+    const converted = clonePlain(structure)
+    convertStepsToType(converted.steps, from, to, thresholdsFor(to), thresholdsFor(from))
+    const hasDistance = (steps: any[]): boolean =>
+      steps.some((step) => (step.steps?.length ? hasDistance(step.steps) : step.distance > 0))
+    // Between two kinds of ride the distances stay as they are
+    const retimed = hasDistance(structure.steps) && !hasDistance(converted.steps)
+    return {
+      structure: converted,
+      durationSec: retimed ? getStructuredWorkoutStepDurationSec(converted) || null : null
+    }
+  }
+
   /** Duration, load and steps of a workout after its edit: another duration changes all three. */
   function editedSession(original: any, edited: any) {
     if (edited.category === 'Note' || edited.type === 'Note') {
@@ -721,6 +745,17 @@ export function usePlanArchitect(planId: string) {
       const hasContent = ['steps', 'blocks', 'exercises'].some((key) => rest[key]?.length)
       session.structuredWorkout = hasContent ? rest : null
     }
+    if (edited.type && edited.type !== original.type && session.structuredWorkout?.steps?.length) {
+      const { structure, durationSec } = toSport(
+        session.structuredWorkout,
+        original.type,
+        edited.type
+      )
+      session.structuredWorkout = structure
+      session.durationSec = durationSec ?? session.durationSec
+    }
+    // The steps last this long before the minutes are applied
+    const stepsDurationSec = session.durationSec
     const minutes = Number(edited.durationMinutes) || 0
     // The field shows whole minutes, so seconds stay until the minutes are changed.
     if (minutes === Math.round(oldDurationSec / 60)) return session
@@ -739,9 +774,14 @@ export function usePlanArchitect(planId: string) {
     if (!hasOnlySteps(session.structuredWorkout)) return session
 
     const steps = clonePlain(session.structuredWorkout)
-    const fromSec = oldDurationSec || getStructuredWorkoutStepDurationSec(steps)
+    const fromSec = stepsDurationSec || getStructuredWorkoutStepDurationSec(steps)
     session.structuredWorkout =
-      scaleStructureToDuration(steps, oldDurationSec, session.durationSec) ?? steps
+      scaleStructureToDuration(
+        steps,
+        stepsDurationSec,
+        session.durationSec,
+        edited.type || original.type
+      ) ?? steps
     if (fromSec && session.tss && isLoadKept) {
       session.tss = Math.max(1, Math.round((session.tss * session.durationSec) / fromSec))
     }

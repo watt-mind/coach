@@ -142,6 +142,7 @@
   "detail_warning_only": "È solo un avviso. Coach Watts può comunque generare o rigenerare la struttura, ma alcuni obiettivi potrebbero essere meno precisi.",
   "detail_adjust_anyway": "Modifica comunque",
   "detail_generate_anyway": "Genera comunque",
+  "detail_blocked_skipped": "Riapri l'allenamento saltato prima di pubblicare.",
   "detail_blocked_conflict": "Risolvi il conflitto di sincronizzazione prima di pubblicare.",
   "detail_blocked_running": "La generazione della struttura è ancora in corso. Attendi prima di pubblicare.",
   "detail_blocked_not_ready": "La struttura non è ancora pronta. Creala o generala prima.",

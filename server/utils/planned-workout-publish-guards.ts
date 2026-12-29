@@ -8,7 +8,7 @@ import {
 } from '../../shared/workout-settings-staleness'
 
 export type PublishPreconditionCode =
-  'not_found' | 'no_structure' | 'generation_in_flight' | 'sync_conflict'
+  'not_found' | 'skipped' | 'no_structure' | 'generation_in_flight' | 'sync_conflict'
 
 export type PlannedWorkoutPublishContext = {
   workout: {
@@ -88,6 +88,14 @@ export async function loadPlannedWorkoutPublishContext(
 
   if (!workout) {
     return { ok: false, code: 'not_found', error: 'Planned workout not found' }
+  }
+
+  if (workout.completionStatus === 'SKIPPED') {
+    return {
+      ok: false,
+      code: 'skipped',
+      error: 'This workout is skipped. Reopen it before publishing.'
+    }
   }
 
   if (!hasRenderableStructure(workout.structuredWorkout)) {

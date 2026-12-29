@@ -142,6 +142,7 @@
   "detail_warning_only": "Das ist nur eine Warnung. Coach Watts kann die Struktur trotzdem (neu) generieren, aber manche Ziele sind eventuell ungenauer als erwartet.",
   "detail_adjust_anyway": "Trotzdem anpassen",
   "detail_generate_anyway": "Trotzdem generieren",
+  "detail_blocked_skipped": "Nimm das Überspringen zurück, bevor du veröffentlichst.",
   "detail_blocked_conflict": "Löse vor dem Veröffentlichen den Synchronisierungskonflikt.",
   "detail_blocked_running": "Die Struktur wird noch generiert. Warte vor dem Veröffentlichen, bis sie fertig ist.",
   "detail_blocked_not_ready": "Die Workout-Struktur ist noch nicht fertig. Erstelle oder generiere sie zuerst.",

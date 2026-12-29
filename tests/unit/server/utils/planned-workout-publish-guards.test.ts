@@ -83,6 +83,19 @@ describe('planned-workout-publish-guards', () => {
     })
   })
 
+  it('blocks publish of a skipped workout', async () => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      ...baseWorkout,
+      completionStatus: 'SKIPPED'
+    } as any)
+
+    await expect(loadPlannedWorkoutPublishContext(userId, workoutId)).resolves.toEqual({
+      ok: false,
+      code: 'skipped',
+      error: 'This workout is skipped. Reopen it before publishing.'
+    })
+  })
+
   it('blocks publish while structure generation is in flight', async () => {
     vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(true)
 

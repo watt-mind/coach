@@ -142,6 +142,7 @@
   "detail_warning_only": "Ce n'est qu'un avertissement. Coach Watts peut tout de même générer la structure, mais certaines cibles pourraient être moins précises que prévu.",
   "detail_adjust_anyway": "Ajuster quand même",
   "detail_generate_anyway": "Générer quand même",
+  "detail_blocked_skipped": "Rouvrez la séance sautée avant de publier.",
   "detail_blocked_conflict": "Résolvez le conflit de synchronisation avant de publier.",
   "detail_blocked_running": "La structure est encore en cours de génération. Attendez la fin avant de publier.",
   "detail_blocked_not_ready": "La structure n'est pas encore prête. Créez-la ou générez-la d'abord.",

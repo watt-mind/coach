@@ -124,6 +124,41 @@ describe('usePlanArchitect Composable', () => {
     expect(draftPlan.value.blocks[0].weeks[0].workouts.map((w: any) => w.tss)).toEqual([0, 20])
   })
 
+  it('fits the targets of a session to its new sport (CW-1618)', () => {
+    const { draftPlan, openWorkoutEditor, editingWorkout, applyWorkoutEditor } =
+      usePlanArchitect('plan-123')
+    const structuredWorkout = { steps: [{ durationSeconds: 1800, power: { value: 0.8 } }] }
+    const workout = { id: 'w1', title: 'Ride', type: 'Ride', durationSec: 1800, structuredWorkout }
+    draftPlan.value.blocks[0].weeks[0].workouts = [workout]
+
+    openWorkoutEditor('week-1', 0, workout)
+    editingWorkout.value.type = 'Swim'
+    applyWorkoutEditor()
+
+    const [step] = draftPlan.value.blocks[0].weeks[0].workouts[0].structuredWorkout.steps
+    expect(step).toMatchObject({ durationSeconds: 1800, pace: { value: 0.8, units: 'Pace' } })
+    expect(step.power).toBeUndefined()
+  })
+
+  it('keeps distances and the duration between two kinds of ride (CW-1618)', () => {
+    const { draftPlan, openWorkoutEditor, editingWorkout, applyWorkoutEditor } =
+      usePlanArchitect('plan-123')
+    const structuredWorkout = { steps: [{ durationSeconds: 600 }, { distance: 40000 }] }
+    const workout = { id: 'w1', title: 'Ride', type: 'Ride', durationSec: 5400, structuredWorkout }
+    draftPlan.value.blocks[0].weeks[0].workouts = [workout]
+    const changeTo = (type: string) => {
+      openWorkoutEditor('week-1', 0, draftPlan.value.blocks[0].weeks[0].workouts[0])
+      editingWorkout.value.type = type
+      applyWorkoutEditor()
+      return draftPlan.value.blocks[0].weeks[0].workouts[0]
+    }
+
+    expect(changeTo('GravelRide')).toMatchObject({ durationSec: 5400, structuredWorkout })
+    const rowing = changeTo('Rowing')
+    expect(rowing.structuredWorkout.steps[1].distance).toBeUndefined()
+    expect(rowing.durationSec).toBe(600 + rowing.structuredWorkout.steps[1].durationSeconds)
+  })
+
   it('keeps a duration of zero and defaults a missing one', () => {
     const { draftPlan, addWorkoutFromTemplate } = usePlanArchitect('plan-123')
 
