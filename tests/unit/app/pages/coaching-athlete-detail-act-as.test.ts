@@ -139,6 +139,22 @@ describe('Athlete detail act-as trigger accessible label (CW-642)', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps the latest workout open when the first preview arrives last', async () => {
+    routeId = 'fast-review'
+    athletePayload = buildAthleteResponse()
+    const wrapper = await mountPage()
+    const page = (wrapper.vm as any).$.setupState
+    const slow = Promise.withResolvers<unknown>()
+    fetchMock.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ id: 'second' })
+    const first = page.openCompletedWorkout({ id: 'first' })
+    await page.openCompletedWorkout({ id: 'second' })
+    expect(page.selectedWorkout.id).toBe('second')
+    slow.resolve({ id: 'first' })
+    await first
+    expect(page.selectedWorkout.id).toBe('second')
+    wrapper.unmount()
+  })
+
   it('shows recovery weight in the viewing coach’s unit', async () => {
     routeId = 'weight'
     athletePayload = buildAthleteResponse({ readinessSummary: { weight: 70 } })
