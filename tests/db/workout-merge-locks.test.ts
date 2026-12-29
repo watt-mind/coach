@@ -329,6 +329,65 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
       await prisma.workout.update({ where: { id: a }, data: { averageHr: 120, averageWatts: 200 } })
     })
 
+    it('keeps what the athlete corrected when a fuller copy arrives (CW-1301)', async () => {
+      await prisma.workout.deleteMany({ where: { id: { in: [a, c] } } })
+      const corrected = { type: 'VirtualRide', durationSec: 3500 }
+      await prisma.workout.update({
+        where: { id: b },
+        data: { ...corrected, manuallyEditedFields: ['type', 'durationSec'] }
+      })
+      const measured = { averageHr: 120, averageWatts: 200, normalizedPower: 210 }
+      const full = {
+        id: a,
+        userId,
+        source: 'garmin',
+        externalId: 'full',
+        type: 'Ride',
+        title: 'full',
+        date: new Date('2026-11-20T08:00:00Z'),
+        durationSec: 3600,
+        ...measured
+      }
+      await prisma.workout.create({ data: full })
+      await addStreams(a)
+
+      expect(await sync()).toBe(1)
+      expect(await visible()).toEqual([b])
+      const row = await prisma.workout.findUniqueOrThrow({
+        where: { id: b },
+        include: { streamsV2: true }
+      })
+      expect(row).toMatchObject({ ...corrected, ...measured })
+      expect(row.streamsV2).not.toBeNull()
+      expect(await sync()).toBe(0)
+    })
+
+    it('leaves the totals of a longer copy out of a workout made shorter (CW-1301)', async () => {
+      await prisma.workout.delete({ where: { id: c } })
+      const at = { type: 'Ride', date: new Date('2026-11-20T08:00:00Z') }
+      const totals = { tss: 200, trainingLoad: 200, kilojoules: 2160, calories: 2000 }
+      await prisma.workout.update({
+        where: { id: a },
+        data: { ...at, durationSec: 10800, distanceMeters: 60000, averageHr: 140, ...totals }
+      })
+      await addStreams(a)
+      const shorter = { durationSec: 5400, distanceMeters: 30000, tss: 81, tssEstimate: 81 }
+      await prisma.workout.update({
+        where: { id: b },
+        data: { ...at, ...shorter, manuallyEditedFields: ['durationSec', 'distanceMeters'] }
+      })
+
+      expect(await sync()).toBe(1)
+      expect(await visible()).toEqual([b])
+      const row = await prisma.workout.findUniqueOrThrow({
+        where: { id: b },
+        include: { streamsV2: true }
+      })
+      expect(row).toMatchObject({ ...shorter, averageHr: 140 })
+      expect([row.trainingLoad, row.kilojoules, row.calories]).toEqual([null, null, null])
+      expect(row.streamsV2).not.toBeNull()
+    })
+
     it('keeps the promoted copy, until another one is chosen', async () => {
       await addStreams(a)
       await addStreams(b)
