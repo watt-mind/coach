@@ -174,7 +174,7 @@ describe('LLM Settings Logic', () => {
       await refreshLlmSettingsCache()
       const settings = await getLlmOperationSettings('user1', 'chat')
 
-      expect(settings.modelId).toBe('gemini-3.1-flash-lite-preview')
+      expect(settings.modelId).toBe('gemini-3.1-flash-lite')
       expect(settings.thinkingBudget).toBe(500)
     })
 

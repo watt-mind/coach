@@ -1,7 +1,7 @@
 import { generateObject } from 'ai'
 import { createGeminiProvider } from '../gemini-provider'
 import { z } from 'zod/v3'
-import { calculateLlmCost } from '../ai-config'
+import { calculateLlmCost, MODEL_NAMES } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
 import { shortenText } from '../llm-text-limits'
@@ -138,7 +138,7 @@ type ComposeSkillInstructionsContext = {
   approvalToolNames?: string[]
 }
 
-const ROUTER_MODEL_ID = 'gemini-3.1-flash-lite-preview'
+const ROUTER_MODEL_ID = MODEL_NAMES.flash
 const ROUTER_TIMEOUT_MS = 15_000
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
