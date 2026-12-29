@@ -530,7 +530,12 @@
               <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
               <div class="text-xs text-muted">
                 {{ activityTypeLabel(selectedWorkout.type) || t('preview_workout_fallback') }} •
-                {{ formatDay(selectedWorkout.date, { year: 'numeric' }) }}
+                {{
+                  formatDay(selectedWorkout.date, {
+                    year: 'numeric',
+                    timeZone: selectedWorkoutTimezone
+                  })
+                }}
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
@@ -755,6 +760,7 @@
   const selectedPlannedWorkoutAthleteId = ref<string | null>(null)
   const showWorkoutPreviewModal = ref(false)
   const selectedWorkout = ref<any | null>(null)
+  const selectedWorkoutTimezone = ref('UTC')
 
   const athletes = ref<any[]>([])
   const loadingAthletes = ref(true)
@@ -1360,6 +1366,8 @@
           `/api/coaching/athletes/${athleteId}/workouts/${activity.id}`
         )
         if (request !== latestActivityRequest) return
+        selectedWorkoutTimezone.value =
+          athletes.value.find((rel) => rel.athleteId === athleteId)?.athlete.timezone || 'UTC'
         selectedWorkout.value = workout
         showWorkoutPreviewModal.value = true
       }

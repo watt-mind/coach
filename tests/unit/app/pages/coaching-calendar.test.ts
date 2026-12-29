@@ -197,3 +197,26 @@ it.each(['completed', 'planned'])(
     expect(state.showWorkoutPreviewModal).toBe(false)
   }
 )
+
+it('shows the athlete’s local calendar day in the completed workout preview', async () => {
+  fetchMock.mockResolvedValue([])
+  vi.stubGlobal('$fetch', fetchMock)
+  const wrapper = await mountSuspended(Calendar, {
+    shallow: true,
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+        UModal: { props: ['open'], template: '<div v-if="open"><slot name="body" /></div>' }
+      }
+    }
+  })
+  unmount = () => wrapper.unmount()
+  const page = (wrapper.vm as any).$.setupState
+  await flushPromises()
+  page.athletes = [{ athleteId: 'a', athlete: { id: 'a', timezone: 'America/Los_Angeles' } }]
+  fetchMock.mockResolvedValue({ id: 'ride', date: '2026-03-09T03:00Z', title: 'Late ride' })
+  await page.onActivityClick('a', { source: 'completed', id: 'ride', dateKey: '2026-03-08' })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Late ride')
+  expect(wrapper.text()).toContain('Mar 8, 2026')
+})
