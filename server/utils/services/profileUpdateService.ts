@@ -104,11 +104,11 @@ export const profileUpdateService = {
     update: ProfileUpdate,
     {
       isWeighIn = false,
-      weighedAt = new Date()
+      weighedAt
     }: {
       /** The athlete names the weight they had, so it counts also when it is the stored one. */
       isWeighIn?: boolean
-      /** Of a weigh-in: on an earlier day it is saved there, and a newer weight stays the current one. */
+      /** When a weigh-in was, if not now. A newer weight stays that of its day, and the current one. */
       weighedAt?: Date
     } = {}
   ) {
@@ -207,9 +207,14 @@ export const profileUpdateService = {
 
     const measurementWrites: Promise<unknown>[] = []
     const timezone = currentUser?.timezone || DEFAULT_TIMEZONE
-    const weighInDay = getUserLocalDate(timezone, weighedAt)
-    const isEarlierWeighIn =
-      isWeighIn && weight != null && weighInDay < getUserLocalDate(timezone, new Date())
+    const weighInAt = weighedAt ?? new Date()
+    const weighInDay = getUserLocalDate(timezone, weighInAt)
+    const isPastWeighIn = isWeighIn && weight != null && weighedAt !== undefined
+    const onDay = {
+      gte: getStartOfDayUTC(timezone, weighInAt),
+      ...(weighedAt ? { lte: getEndOfDayUTC(timezone, weighedAt) } : {})
+    }
+    const isEarlierDay = isPastWeighIn && weighInDay < getUserLocalDate(timezone, new Date())
     // Saying the same weight twice on one day is one weigh-in, unless another came in between
     const lastOnDay =
       isWeighIn &&
@@ -219,10 +224,7 @@ export const profileUpdateService = {
           userId,
           metricKey: 'weight',
           isDeleted: false,
-          recordedAt: {
-            gte: getStartOfDayUTC(timezone, weighedAt),
-            ...(isEarlierWeighIn ? { lte: getEndOfDayUTC(timezone, weighedAt) } : {})
-          }
+          recordedAt: { ...onDay, ...(weighedAt ? { lte: weighedAt } : {}) }
         },
         orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }],
         select: { value: true }
@@ -230,7 +232,7 @@ export const profileUpdateService = {
     const isRecorded = lastOnDay && lastOnDay.value === roundToTwoDecimals(weight!)
     if (weightChanged && !isRecorded) {
       measurementWrites.push(
-        isEarlierWeighIn
+        isPastWeighIn
           ? bodyMeasurementService.recordProfileMetrics(userId, { weight }, weighedAt)
           : bodyMeasurementService.recordProfileMetrics(userId, { weight })
       )
@@ -243,10 +245,25 @@ export const profileUpdateService = {
     await Promise.all(measurementWrites)
 
     let isCurrentWeight = true
-    if (isEarlierWeighIn) {
+    let isDayWeight = true
+    if (isPastWeighIn) {
       const latest = await bodyMeasurementRepository.getLatestForMetric(userId, 'weight')
-      isCurrentWeight = !latest || !isLaterMeasurement(latest, { recordedAt: weighedAt }, timezone)
-      if (!isCurrentWeight) {
+      isCurrentWeight = !latest || !isLaterMeasurement(latest, { recordedAt: weighInAt }, timezone)
+    }
+    if (!isCurrentWeight) {
+      const laterOnDay = await prisma.bodyMeasurementEntry.findFirst({
+        where: {
+          userId,
+          metricKey: 'weight',
+          isDeleted: false,
+          recordedAt: { ...onDay, gt: weighInAt },
+          // A wellness record names a day, and has no time that could be later
+          OR: [{ sourceRefType: null }, { sourceRefType: { not: 'wellness' } }]
+        },
+        select: { id: true }
+      })
+      isDayWeight = !laterOnDay
+      if (isDayWeight) {
         await wellnessRepository.saveEnteredWeight(userId, weighInDay, roundToTwoDecimals(weight!))
       }
     }
@@ -257,7 +274,7 @@ export const profileUpdateService = {
       userId,
       {
         ftp,
-        ...(isEarlierWeighIn
+        ...(isEarlierDay
           ? { date: weighInDay }
           : weightChanged && typeof fields.timezone === 'string'
             ? { date: getUserLocalDate(fields.timezone) }
@@ -294,7 +311,9 @@ export const profileUpdateService = {
       })
     }
 
-    if (isEarlierWeighIn) return { day: formatDateUTC(weighInDay), isCurrentWeight }
+    if (isEarlierDay || !isCurrentWeight) {
+      return { day: formatDateUTC(weighInDay), isCurrentWeight, isDayWeight }
+    }
   },
 
   /** Saves sport profiles the athlete edited or deleted, and follows up on changed thresholds. */
