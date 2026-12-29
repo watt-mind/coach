@@ -113,7 +113,7 @@ describe('NotificationDropdown handleNotificationClick (CW-53)', () => {
     late.resolve({ notifications: [], total: 0, unreadCount: 0 })
     await prior
     expect(store.unreadCount).toBe(1)
-    fetchMock.mockResolvedValueOnce({ notifications: [], total: 0, unreadCount: 0 })
+    fetchMock.mockResolvedValueOnce({ notifications: [], total: 41, unreadCount: 0 })
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(store.unreadCount).toBe(0)
