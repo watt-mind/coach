@@ -2,6 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import type { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import WorkoutTable from '../../../../app/components/workouts/WorkoutTable.vue'
@@ -280,4 +281,38 @@ it.each(['table', 'detail'])('reuses the library creation id on a %s retry', asy
   expect(ids[0]).toEqual(expect.any(String))
   expect(ids[1]).toBe(ids[0])
   expect(ids[2]).not.toBe(ids[0])
+})
+
+it('keeps toolbar-only controls out of the workout menu keyboard order', async ({
+  onTestFinished
+}) => {
+  const { happyDOM } = window as unknown as Window
+  const width = window.innerWidth
+  happyDOM.setViewport({ width: 1280 })
+  onTestFinished(() => happyDOM.setViewport({ width }))
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (url: string) => (url === '/api/workouts/w1' ? ride() : []))
+  )
+  const wrapper = await mountSuspended(WorkoutPage, {
+    shallow: true,
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="header" /></div>' },
+        UDashboardNavbar: { template: '<div><slot name="right" /></div>' },
+        UDropdownMenu: {
+          props: ['items'],
+          template: '<div><span v-for="item in items.flat()">{{ item.label }}</span></div>'
+        }
+      }
+    }
+  })
+  await flushPromises()
+  expect(wrapper.findAll('span').map((item) => item.text())).toEqual([
+    'detail_save_to_library',
+    'detail_add_to_comparison',
+    'controls_edit',
+    'detail_debug_intervals',
+    'controls_delete'
+  ])
 })

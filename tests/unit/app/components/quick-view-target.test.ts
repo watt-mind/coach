@@ -117,12 +117,12 @@ describe('confirmations of the planned workout modal (CW-1343)', () => {
     release()
     const { wrapper, modal } = await open()
     modal.confirmDelete()
-    modal.confirmMarkCompleteWithoutActivity()
+    modal.confirmStatusChange()
 
     await wrapper.setProps({ plannedWorkout: { id: 'b' } } as any)
 
     expect(modal.showDeleteConfirm).toBe(false)
-    expect(modal.showMarkCompleteConfirm).toBe(false)
+    expect(modal.showStatusConfirm).toBe(false)
   })
 
   it('reports and closes only the workout a slow delete was for', async () => {
@@ -141,21 +141,17 @@ describe('confirmations of the planned workout modal (CW-1343)', () => {
   it('keeps the dialogs of the next workout when slow changes finish', async () => {
     const { release } = slowFetch()
     const { wrapper, modal } = await open()
-    const changes = [
-      modal.executeDelete(),
-      modal.executeMarkCompleteWithoutActivity(),
-      modal.submitTime()
-    ]
+    const changes = [modal.executeDelete(), modal.saveStatusChange(), modal.submitTime()]
     await wrapper.setProps({ plannedWorkout: { id: 'b' } } as any)
     modal.confirmDelete()
-    modal.confirmMarkCompleteWithoutActivity()
+    modal.confirmStatusChange()
     modal.openTimeModal()
 
     release()
     await Promise.all(changes)
 
     expect(modal.showDeleteConfirm).toBe(true)
-    expect(modal.showMarkCompleteConfirm).toBe(true)
+    expect(modal.showStatusConfirm).toBe(true)
     expect(modal.showTimeModal).toBe(true)
   })
 })

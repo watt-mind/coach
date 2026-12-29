@@ -681,6 +681,31 @@
     </template>
   </UiSaveModal>
 
+  <USlideover v-model:open="showFolderSlideover" side="left" :title="tl('workouts_folders')">
+    <template #body>
+      <div>
+        <WorkoutFolderSelector
+          :title="tl('workouts_library_title')"
+          :tree="folderTree"
+          :counts="folderCounts"
+          :selected-scope="selectedScope"
+          :expanded-set="expandedSet"
+          :dragged-item="draggedItem"
+          allow-manage
+          @select-scope="selectScopeFromSlideover"
+          @toggle-folder="toggleExpanded"
+          @create-folder="openCreateFolder"
+          @rename-folder="openRenameFolder"
+          @delete-folder="openDeleteFolder"
+          @move-folder="moveFolder"
+          @drop-templates="dropTemplatesToFolder"
+          @drag-start="draggedItem = $event"
+          @drag-end="draggedItem = null"
+        />
+      </div>
+    </template>
+  </USlideover>
+
   <UiSaveModal
     v-model:open="isFolderModalOpen"
     :saving="savingFolder"
@@ -796,36 +821,6 @@
       </div>
     </template>
   </UiSaveModal>
-
-  <USlideover
-    v-if="librarySource !== 'all'"
-    v-model:open="showFolderSlideover"
-    side="left"
-    :title="tl('workouts_folders')"
-  >
-    <template #body>
-      <div>
-        <WorkoutFolderSelector
-          :title="tl('workouts_library_title')"
-          :tree="folderTree"
-          :counts="folderCounts"
-          :selected-scope="selectedScope"
-          :expanded-set="expandedSet"
-          :dragged-item="draggedItem"
-          allow-manage
-          @select-scope="selectScopeFromSlideover"
-          @toggle-folder="toggleExpanded"
-          @create-folder="openCreateFolder"
-          @rename-folder="openRenameFolder"
-          @delete-folder="openDeleteFolder"
-          @move-folder="moveFolder"
-          @drop-templates="dropTemplatesToFolder"
-          @drag-start="draggedItem = $event"
-          @drag-end="draggedItem = null"
-        />
-      </div>
-    </template>
-  </USlideover>
 
   <WorkoutTemplatePreviewModal
     v-model:template-id="previewTemplateId"
