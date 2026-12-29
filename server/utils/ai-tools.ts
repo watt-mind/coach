@@ -66,7 +66,7 @@ export const getToolsWithContext = (
     ...mathTools(),
     ...metricTools(userId, timezone),
     ...conditionalNutritionTools,
-    ...wellnessTools(userId, timezone),
+    ...wellnessTools(userId, timezone, settings),
     ...journeyTools(userId, timezone, settings),
     ...availabilityTools(userId, settings),
     ...memoryTools(userId, chatRoomId),

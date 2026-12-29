@@ -143,6 +143,20 @@ const TARGET_RULES: Record<string, TargetRule> = {
   delete_hydration: { ids: ['item_id'], days: ['date'], details: ['volume_ml'] },
   lock_meal_to_plan: { days: ['date'], names: ['window_type'] },
   create_nutrition_plan: { range: ['start_date', 'end_date'] },
+  update_daily_wellness: {
+    days: ['date'],
+    parts: givenKeys(
+      'sleep_hours',
+      'sleep_quality',
+      'resting_hr',
+      'hrv',
+      'mood',
+      'motivation',
+      'fatigue',
+      'soreness',
+      'stress'
+    )
+  },
   record_wellness_event: {
     ids: ['category'],
     days: ['timestamp'],

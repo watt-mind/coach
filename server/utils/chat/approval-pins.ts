@@ -5,6 +5,7 @@ import { recommendationRepository } from '../repositories/recommendationReposito
 import { nutritionPlanService, windowOfSessions } from '../services/nutritionPlanService'
 import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
+import { readReplacedWellness } from '../ai-tools/wellness'
 import { formatDateUTC, parseCalendarDate } from '../date'
 import { describeTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { formatErrorForLog } from '../errorFormatter'
@@ -110,6 +111,8 @@ const TARGET_READERS: Record<string, ReadTarget> = {
 
   dismiss_recommendation: (userId, { recommendation_id, source = 'profile' }) =>
     readRecommendation(userId, recommendation_id, source),
+
+  update_daily_wellness: readReplacedWellness,
 
   reschedule_planned_workout: async (userId, args) => {
     const current = !args.workout_id && parseCalendarDate(String(args.current_date))

@@ -414,9 +414,10 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   wellness: {
     id: 'wellness',
     description:
-      'Wellness and recovery workflows: inspect recovery metrics, log symptoms or wellness events, and manage wellness history.',
+      'Wellness and recovery workflows: inspect recovery metrics, save daily values such as sleep, resting heart rate or stress, log symptoms or wellness events, and manage wellness history.',
     toolNames: [
       'get_wellness_metrics',
+      'update_daily_wellness',
       'record_wellness_event',
       'get_wellness_events',
       'update_wellness_event',
@@ -425,13 +426,19 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
     instructionFragment: `## Wellness Skill
 
 - Use wellness tools for recovery, sleep, soreness, fatigue, symptoms, and subjective wellness logging.
+- When the user gives a value for a day, such as hours slept, resting heart rate, HRV, or a rating of mood, motivation, fatigue, soreness or stress, save it with update_daily_wellness. Use record_wellness_event for symptoms, illness, injuries and notes.
 - When the user wants to log, update, or delete a wellness event, call the relevant wellness tool instead of only acknowledging the request.
 - If the target event is discoverable from recent wellness history, inspect it with tools before asking the user to restate details.
 - For recovery questions, prefer fetching wellness metrics before interpreting how the athlete is doing.
 - If approval would be needed, emit the wellness mutation tool call first so the system can create the approval request. Without the tool call, there is nothing for the user to approve.
 - Do not claim a wellness event or recovery change was saved unless the tool actually ran successfully.`,
     contextFlags: ['wellness', 'time', 'date_context'],
-    approvalToolNames: ['record_wellness_event', 'update_wellness_event', 'delete_wellness_event'],
+    approvalToolNames: [
+      'update_daily_wellness',
+      'record_wellness_event',
+      'update_wellness_event',
+      'delete_wellness_event'
+    ],
     priority: 77,
     fallbackSkill: 'general_chat'
   },
@@ -984,7 +991,7 @@ Rules:
 - Use "profile" for athlete profile, sport settings, zones, units, or preference changes.
 - Use "availability" for schedule slots, training availability, gym access, or day constraints.
 - Use "recommendations" for workout recommendations or recommendation details, and when the user accepts a recommendation that was shown.
-- Use "wellness" for recovery metrics, symptom logging, sleep, soreness, fatigue, or wellness history.
+- Use "wellness" for recovery metrics, saving daily values such as sleep, resting heart rate, mood or stress, symptom logging, sleep, soreness, fatigue, or wellness history.
 - Use "analysis" for training-load analysis, forecasting, explicit math, pace/zones calculations, or charts.
 - Use "nutrition" for meal, hydration, fueling, or nutrition-log requests.
 - Use "memory" when the user explicitly asks to remember, forget, review, or update saved memory.

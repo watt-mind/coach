@@ -80,6 +80,7 @@
 
   const wellnessToolNames = new Set([
     'get_wellness_metrics',
+    'update_daily_wellness',
     'record_wellness_event',
     'get_wellness_events',
     'update_wellness_event',
@@ -731,6 +732,33 @@
           .filter(Boolean)
           .join(' • ')
       }))
+    }
+
+    if (props.toolName === 'update_daily_wellness') {
+      const { values } = response
+      return values
+        ? [
+            {
+              title: response.date || t.value('card_title_wellness_entry'),
+              badges: [
+                formatBadgeValue(
+                  t.value('label_sleep'),
+                  values.sleep_hours != null
+                    ? `${formatNumber(values.sleep_hours, 2, { trimZeros: true })} h`
+                    : undefined
+                ),
+                formatBadgeValue(t.value('label_sleep_quality'), values.sleep_quality),
+                formatBadgeValue(t.value('label_resting_hr'), values.resting_hr),
+                formatBadgeValue('HRV', values.hrv),
+                formatBadgeValue(t.value('label_mood'), values.mood),
+                formatBadgeValue(t.value('label_motivation'), values.motivation),
+                formatBadgeValue(t.value('label_fatigue'), values.fatigue),
+                formatBadgeValue(t.value('label_soreness'), values.soreness),
+                formatBadgeValue(t.value('label_stress'), values.stress)
+              ].filter(Boolean) as string[]
+            }
+          ]
+        : []
     }
 
     if (props.toolName === 'record_wellness_event' || props.toolName === 'update_wellness_event') {

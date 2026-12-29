@@ -82,7 +82,7 @@ const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
 export const journeyTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   record_wellness_event: tool({
     description:
-      'Record a subjective wellness event, symptom, or recovery note (e.g., GI distress, muscle pain, fatigue). This tool performs a metabolic Root Cause Analysis (RCA) to explain why the user might be feeling this way.',
+      'Record a subjective wellness event, symptom, or recovery note (e.g., GI distress, muscle pain, fatigue). This tool performs a metabolic Root Cause Analysis (RCA) to explain why the user might be feeling this way. For a value or rating of a whole day, such as hours slept, resting heart rate or "my stress is 8 out of 10", use update_daily_wellness instead.',
     inputSchema: z
       .object({
         timestamp: z

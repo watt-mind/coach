@@ -82,7 +82,7 @@ describe('changes that would change nothing', () => {
 
 describe('dates that a reading tool cannot use', () => {
   const reads: Array<[string, any]> = [
-    ['get_wellness_metrics', wellnessTools('runner', 'UTC')],
+    ['get_wellness_metrics', wellnessTools('runner', 'UTC', { aiRequireToolApproval: true })],
     ['get_wellness_events', journey],
     ['get_planned_workouts', planning],
     ['search_planned_workouts', planning]
