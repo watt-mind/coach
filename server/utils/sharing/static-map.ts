@@ -1,3 +1,5 @@
+import { gpsSampleSpacing } from '../../../shared/gps-sample-spacing'
+
 type CoordinateInput = [number, number] | { lat: number; lng: number } | null | undefined
 
 export interface MapPoint {
@@ -39,25 +41,24 @@ const DEFAULT_MAX_POINTS = 1200
 
 export function normalizeLatLngSegments(coordinates: CoordinateInput[]): MapPoint[][] {
   const segments: MapPoint[][] = []
+  const points = coordinates.map(toMapPoint)
+  const indices: number[] = []
+  points.forEach((point, index) => {
+    if (point) indices.push(index)
+  })
+
+  const spacing = gpsSampleSpacing(indices)
   let currentSegment: MapPoint[] = []
-
-  for (const coordinate of coordinates) {
-    const point = toMapPoint(coordinate)
-
-    if (!point) {
-      if (currentSegment.length > 1) {
-        segments.push(currentSegment)
-      }
+  let previous = -1
+  for (const index of indices) {
+    if (index - previous > spacing) {
+      if (currentSegment.length > 1) segments.push(currentSegment)
       currentSegment = []
-      continue
     }
-
-    currentSegment.push(point)
+    currentSegment.push(points[index]!)
+    previous = index
   }
-
-  if (currentSegment.length > 1) {
-    segments.push(currentSegment)
-  }
+  if (currentSegment.length > 1) segments.push(currentSegment)
 
   return segments
 }

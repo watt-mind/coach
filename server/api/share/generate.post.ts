@@ -69,7 +69,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  const { resourceType, resourceId, expiresIn, forceNew } = await readBody(event)
+  const { resourceType, resourceId, expiresIn, forceNew } = (await readBody(event)) ?? {}
 
   if (!resourceType || !resourceId) {
     throw createError({ statusCode: 400, message: 'Missing resourceType or resourceId' })

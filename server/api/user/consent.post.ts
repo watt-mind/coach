@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const sessionUser = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
   rejectWhileActingAsAthlete(event.context.session)
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { termsVersion, privacyPolicyVersion, healthConsentAccepted, uiLanguage } = body
 
   if (!termsVersion || !privacyPolicyVersion) {

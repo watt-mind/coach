@@ -11,11 +11,39 @@ vi.mock('@tolgee/vue', () => ({
 vi.mock('~/utils/leaflet-components', () => ({
   LMap: { template: '<div><slot /></div>' },
   LCircleMarker: { props: ['latLng'], template: '<i :data-point="latLng.join()" />' },
-  LPolyline: { template: '<div />' },
+  LPolyline: { props: ['latLngs'], template: '<div :data-route="JSON.stringify(latLngs)" />' },
   LTileLayer: { template: '<div />' },
   LMarker: { props: ['latLng'], template: '<i :data-split="latLng.join()" />' },
   LTooltip: { template: '<div />' }
 }))
+
+it('draws the route and lap across regular GPS fixes but stops at a tunnel and a pause', async () => {
+  const coordinates = Array.from({ length: 13 }, (_, i) =>
+    i % 2 === 0 && i !== 4 ? [47, 19 + i / 1000] : null
+  )
+  const time = coordinates.map((_, i) => (i >= 10 ? i + 300 : i))
+  const map = await mountSuspended(WorkoutMap, {
+    props: { coordinates, streams: { time }, highlightRange: [0, 12] }
+  })
+  const parts = [
+    [0, 2],
+    [6, 8],
+    [10, 12]
+  ].map((pair) => pair.map((i) => coordinates[i]))
+  expect(
+    map.findAll('[data-route]').map((line) => JSON.parse(line.attributes('data-route')!))
+  ).toEqual([...parts, ...parts])
+  map.unmount()
+})
+
+it('draws one route across a single lost fix of a dense track', async () => {
+  const coordinates = Array.from({ length: 9 }, (_, i) => (i === 4 ? null : [47, 19 + i / 1000]))
+  const map = await mountSuspended(WorkoutMap, { props: { coordinates } })
+  expect(
+    map.findAll('[data-route]').map((line) => JSON.parse(line.attributes('data-route')!))
+  ).toEqual([coordinates.filter(Boolean)])
+  map.unmount()
+})
 
 it('marks the first and last GPS fix while preserving the original highlight index', async () => {
   const map = await mountSuspended(WorkoutMap, {

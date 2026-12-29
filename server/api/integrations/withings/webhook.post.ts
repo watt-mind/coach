@@ -148,7 +148,8 @@ export default defineEventHandler(async (event) => {
       {
         userId: integration.userId,
         startDate,
-        endDate
+        endDate,
+        fromWebhook: true
       },
       {
         idempotencyKey: `withings-webhook:${integration.userId}:${startDate}:${endDate}`,

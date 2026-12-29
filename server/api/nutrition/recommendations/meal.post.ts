@@ -85,7 +85,7 @@ function constraintsMatch(contextJson: any, settings: any) {
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
   const userId = user.id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   if (!body.date) {
     throw createError({ statusCode: 400, message: 'Date is required' })

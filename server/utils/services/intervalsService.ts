@@ -2632,7 +2632,7 @@ export const IntervalsService = {
               mode: 'fitness'
             })
           }
-          await triggerReadinessCheckIfNeeded(userId)
+          // Follows each activity and brings nothing that the advice of the day is renewed for.
         }
         break
       }

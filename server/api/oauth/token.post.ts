@@ -17,7 +17,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const {
     grant_type,
     code,

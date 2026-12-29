@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
   const userId = user.id
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { id, all } = body
 
   if (all) {

@@ -20,6 +20,16 @@ describe('computePowerCurveWindows', () => {
     })
   })
 
+  it('keeps the original clock for efforts before a power meter stops recording', () => {
+    const time = Array.from({ length: 720 }, (_, index) => index * 5)
+    const watts = Array.from({ length: 360 }, (_, index) => (index < 120 ? 150 : 300))
+
+    const [window] = computePowerCurveWindows(watts, time, [1200])
+    expect(window).toMatchObject({ power: 300, startTime: 595, endTime: 1795 })
+    expect(calculateBestPowers(watts, time, [1200, 3600])).toEqual([300, 0])
+    expect(findPeakEfforts(time, watts, 'power').find((p) => p.duration === 1200)?.value).toBe(300)
+  })
+
   it('uses timestamps instead of assuming regular samples', () => {
     const watts = [100, 400, 400, 100]
     const time = [0, 3, 7, 10]

@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
   }
   rejectWhileActingAsAthlete(session)
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { apiKey } = body
 
   if (!apiKey || typeof apiKey !== 'string') {

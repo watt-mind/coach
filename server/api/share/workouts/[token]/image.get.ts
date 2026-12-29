@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
 
     const needsSamples = workout.streams?.hasMapOrHeartRate
     const renderWorkout = needsSamples
-      ? await attachStreamToWorkout(workout, { series: ['latlng', 'heartrate'] })
+      ? await attachStreamToWorkout(workout, { series: ['latlng', 'heartrate', 'time'] })
       : workout
     const pngBuffer = await imageGenerator.generateWorkoutImage(renderWorkout as any, {
       variant,

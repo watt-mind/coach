@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
   // Where an athlete's data is sent is their own decision.
   rejectWhileActingAsAthlete(session)
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { provider } = body
 
   if (!provider) {

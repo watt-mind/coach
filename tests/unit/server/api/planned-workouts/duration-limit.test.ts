@@ -46,7 +46,7 @@ const routes: [string, () => Promise<any>, any][] = [
 ]
 
 describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
-  const send = async (body: object) =>
+  const send = async (body?: object) =>
     ((await load()).default as any)({ context: { params: { id: 'w1', workoutId: 'w1' } }, body })
 
   beforeEach(() => save.mockClear())
@@ -62,6 +62,17 @@ describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
   ])('refuses %o', async (body) => {
     await expect(send(body)).rejects.toMatchObject({ statusCode: 400 })
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('answers a request without a body (CW-1619)', async () => {
+    const answer = send(undefined)
+    if (save === h.create) {
+      await answer
+      expect(save).toHaveBeenCalledWith(expect.anything(), {})
+    } else {
+      await expect(answer).rejects.toMatchObject({ statusCode: 400 })
+      expect(save).not.toHaveBeenCalled()
+    }
   })
 
   it.each([

@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
   // Match PATCH: planned workout writes use workout:write (not plan:write).
   const authUser = await requireAuth(event, ['workout:write'])
   const userId = authUser.id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   assertPlannedDuration(body)
 
   try {
