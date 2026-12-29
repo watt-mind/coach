@@ -14,6 +14,7 @@
   type CurrentSubscription = {
     amount: number | null
     currency: string | null
+    nextPayment?: number | null
     interval: 'monthly' | 'annual' | null
     status?: string | null
     oldStripeAccount?: boolean
@@ -76,12 +77,22 @@
     ['active', 'trialing', 'past_due'].includes(currentSubscription.value?.status ?? '')
   )
 
+  const formatMoney = (amount: number, currency: string | null) =>
+    new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: (currency || 'usd').toUpperCase()
+    }).format(amount)
+
+  /** Only when a discount or a credit makes the next invoice differ from the price of the plan. */
+  const nextPayment = computed(() => {
+    const { amount, currency, nextPayment } = currentSubscription.value ?? {}
+    if (nextPayment == null || nextPayment === amount) return ''
+    return formatMoney(nextPayment, currency ?? null)
+  })
+
   function formatSubscriptionAmount(subscription: CurrentSubscription | null): string {
     if (!subscription || subscription.amount == null) return ''
-    const formatted = new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: (subscription.currency || 'usd').toUpperCase()
-    }).format(subscription.amount)
+    const formatted = formatMoney(subscription.amount, subscription.currency)
     if (subscription.interval === 'annual') return `${formatted} ${t.value('billing_per_year')}`
     if (subscription.interval === 'monthly') return `${formatted} ${t.value('billing_per_month')}`
     return formatted
@@ -909,6 +920,9 @@
                   </dt>
                   <dd class="mt-1 text-sm font-medium text-highlighted">
                     {{ formatSubscriptionAmount(currentSubscription) }}
+                  </dd>
+                  <dd v-if="nextPayment" class="mt-0.5 text-xs text-muted">
+                    {{ t('billing_next_payment', { amount: nextPayment }) }}
                   </dd>
                 </div>
                 <div v-if="userStore.user?.subscriptionPeriodEnd">

@@ -37,6 +37,7 @@ import { buildAthleteContext } from '../services/chatContextService'
 import { chatTurnService } from '../services/chatTurnService'
 import { userMemoryService } from '../services/userMemoryService'
 import { checkQuota } from '../quotas/engine'
+import { countOpenChatTurns } from './open-turns'
 import { composeChatSystemInstruction } from './system-instruction'
 import { sendToUser } from '../ws-state'
 import { transformHistoryToCoreMessages } from '../ai-history'
@@ -1311,7 +1312,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   let quotaError: unknown
   try {
     try {
-      await checkQuota(turn.userId, 'chat')
+      await checkQuota(turn.userId, 'chat', {
+        reserved: await countOpenChatTurns(turn.userId, { before: turn })
+      })
     } catch (error: any) {
       if (error?.statusCode !== 429) throw error
       const history = await readHistoryMessages()

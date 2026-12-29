@@ -41,6 +41,7 @@
   "billing_activation_pending_desc": "Оплата получена, но активация аккаунта занимает некоторое время. Если тариф ещё не обновился, нажмите «Синхронизировать», чтобы обновить статус.",
   "billing_activation_pending_title": "Подписка ожидает активации",
   "billing_amount": "Сумма",
+  "billing_next_payment": "Следующий платёж: {amount}",
   "billing_button_change_plan": "Сменить тариф",
   "billing_button_invoices": "Счета",
   "billing_button_portal": "Управление через Stripe",

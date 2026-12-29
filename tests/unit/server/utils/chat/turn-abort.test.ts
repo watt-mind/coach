@@ -31,6 +31,7 @@ const h = vi.hoisted(() => {
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     chatTurn: {
+      count: async () => 0,
       findUnique: async () => ({
         id: 'turn-1',
         roomId: 'room-1',

@@ -18,6 +18,7 @@ import { transformHistoryToCoreMessages } from './ai-history'
 import { normalizeCoreMessagesForGemini } from './chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../api/chat/sanitize-tool-approval'
 import { checkQuota } from './quotas/engine'
+import { countOpenChatTurns } from './chat/open-turns'
 import { composeChatSystemInstruction } from './chat/system-instruction'
 import { wrapChatToolsForExecution } from './chat/tool-execution'
 
@@ -359,7 +360,7 @@ async function answerMessage(
 
   // Telegram messages count toward the same chat limit as the web app.
   try {
-    await checkQuota(userId, 'chat')
+    await checkQuota(userId, 'chat', { reserved: await countOpenChatTurns(userId) })
   } catch (error: any) {
     if (error?.statusCode !== 429) throw error
     await reply(chatId, buildQuotaReply(error.data ?? {}))

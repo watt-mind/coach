@@ -15,6 +15,9 @@ const generateText = vi.hoisted(() => {
   return vi.fn()
 })
 
+vi.mock('../../../../server/utils/chat/open-turns', () => ({
+  countOpenChatTurns: async () => 0
+}))
 vi.mock('ai', async (importOriginal) => ({ ...(await importOriginal<any>()), generateText }))
 vi.mock('../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../../server/utils/telegram', () => ({
@@ -84,7 +87,7 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
   it('checks the chat limit of the linked account and answers below it', async () => {
     await expect(send('what should I do today?')).resolves.toEqual({ status: 'processed' })
 
-    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat')
+    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat', { reserved: 0 })
     expect(sendTelegramMessage).toHaveBeenCalledWith('12345', 'Rest today.')
   })
 

@@ -4,6 +4,7 @@ import { deleteChatFiles, filesOfMessages } from '../../../utils/chat-files'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { checkQuota } from '../../../utils/quotas/engine'
+import { countOpenChatTurns } from '../../../utils/chat/open-turns'
 import { findKeptChanges, keepChanges } from '../../../utils/chat/kept-changes'
 import { findKeptMessages } from '../../../utils/chat/edit-scope'
 import { dropStaleSummary } from '../../../utils/chat/stale-summary'
@@ -99,7 +100,9 @@ export default defineEventHandler(async (event) => {
   if (regenerateFromEdit) {
     // Before anything is deleted: without a new answer the later messages have to stay.
     try {
-      await checkQuota(userId, 'chat')
+      await checkQuota(userId, 'chat', {
+        reserved: await countOpenChatTurns(userId, { exceptRoomId: message.roomId })
+      })
     } catch (error: any) {
       if (error.statusCode === 429) {
         throw createError({

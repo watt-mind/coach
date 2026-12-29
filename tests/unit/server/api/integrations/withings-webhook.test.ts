@@ -74,6 +74,21 @@ describe('POST /api/integrations/withings/webhook', () => {
     expect(keyOf(1)).toBe(keyOf(0))
   })
 
+  it('reads one more day on both sides, and at most a month before the end', async () => {
+    await notify()
+    await notify({ startdate: '0' })
+    await notify({ startdate: '0', enddate: '99999999999' })
+    const ranges = add.mock.calls.map(([, job]) => {
+      const { startDate, endDate } = job.payload ?? job
+      return [startDate, endDate].map((date) => new Date(date).getTime())
+    })
+    const day = 24 * 60 * 60 * 1000
+    expect(ranges[0]).toEqual([Number(START) * 1000 - day, Number(END) * 1000 + day])
+    expect(ranges[1]).toEqual([Number(END) * 1000 - 32 * day, Number(END) * 1000 + day])
+    expect(ranges[2]![1]! - ranges[2]![0]!).toBe(33 * day)
+    expect(ranges[2]![1]).toBeLessThanOrEqual(Date.now() + 2 * day)
+  })
+
   it('does not merge different athletes or windows', async () => {
     await notify()
     await notify({ userid: '22' })

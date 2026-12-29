@@ -20,10 +20,13 @@ export type EntitlementUser = Pick<
 /**
  * True only when STRIPE_SECRET_KEY is genuinely absent on the web server (self-hosted mode).
  * Background workers have no Nuxt runtime config, and a hosted one may run without the key: a
- * missing key there says nothing, so the stored plan counts.
+ * missing key there says nothing, so the stored plan counts unless SELF_HOSTED is set.
  */
 export function isStripeBillingDisabled(): boolean {
-  if (typeof useRuntimeConfig !== 'function') return false
+  if (typeof useRuntimeConfig !== 'function') {
+    const { SELF_HOSTED, NUXT_STRIPE_SECRET_KEY, STRIPE_SECRET_KEY } = process.env
+    return SELF_HOSTED === 'true' && !NUXT_STRIPE_SECRET_KEY?.trim() && !STRIPE_SECRET_KEY?.trim()
+  }
   try {
     const { stripeSecretKey } = useRuntimeConfig()
     return typeof stripeSecretKey === 'string' && !stripeSecretKey.trim()

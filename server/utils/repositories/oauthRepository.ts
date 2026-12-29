@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { OAuthToken, Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import bcrypt from 'bcrypt'
 import { v4 as uuidv4 } from 'uuid'
@@ -15,6 +15,10 @@ const grantRejectedError = (message: string) =>
 /**
  * Repository for managing OAuth 2.0 applications and related entities.
  */
+const ACCESS_TOKEN_LIFETIME_MS = 3600 * 1000
+/** Refreshes that follow each other this closely get the same access token. */
+const SHARED_REFRESH_MS = 30 * 1000
+
 export const oauthRepository = {
   async listAppsForUser(userId: string) {
     return prisma.oAuthApp.findMany({
@@ -452,7 +456,7 @@ export const oauthRepository = {
   async rotateRefreshToken(
     refreshToken: string,
     options?: { clientId?: string; resource?: string; clientAuthenticated?: boolean }
-  ) {
+  ): Promise<OAuthToken | null> {
     const oldToken = await prisma.oAuthToken.findUnique({
       where: { refreshToken },
       include: { app: true }
@@ -554,22 +558,41 @@ export const oauthRepository = {
     }
 
     const crypto = await import('node:crypto')
-    const accessToken = crypto.randomBytes(32).toString('hex')
+    // Two refreshes at the same moment share one access token. Otherwise the second would end the
+    // one that the first has just handed out. The first refresh with the client secret does end
+    // it, because the client was not known until then.
+    const isShareable =
+      (!clientAuthenticated || oldToken.clientAuthRequired) &&
+      oldToken.accessTokenExpiresAt.getTime() >
+        Date.now() + ACCESS_TOKEN_LIFETIME_MS - SHARED_REFRESH_MS
 
-    // The condition covers a refresh with the secret that finished since the read above.
+    // The conditions cover a refresh that finished since the read above.
     const [refreshed] = await prisma.oAuthToken.updateManyAndReturn({
-      where: { id: oldToken.id, ...(lacksClientAuth ? { clientAuthRequired: false } : {}) },
+      where: {
+        id: oldToken.id,
+        accessToken: oldToken.accessToken,
+        ...(lacksClientAuth ? { clientAuthRequired: false } : {})
+      },
       data: {
-        accessToken,
-        accessTokenExpiresAt: new Date(Date.now() + 3600 * 1000),
+        ...(isShareable
+          ? {}
+          : {
+              accessToken: crypto.randomBytes(32).toString('hex'),
+              accessTokenExpiresAt: new Date(Date.now() + ACCESS_TOKEN_LIFETIME_MS)
+            }),
         lastUsedAt: new Date(),
         ...requireClientAuth
       }
     })
     if (!refreshed) {
       const latest = await prisma.oAuthToken.findUnique({ where: { id: oldToken.id } })
-      if (latest) throw clientAuthRequiredError()
-      return null
+      if (!latest) return null
+      if (lacksClientAuth && latest.clientAuthRequired) throw clientAuthRequiredError()
+      if (clientAuthenticated && !latest.clientAuthRequired) {
+        return this.rotateRefreshToken(refreshToken, options)
+      }
+      reportMissingSecret()
+      return latest
     }
     reportMissingSecret()
     return refreshed

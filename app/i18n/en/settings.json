@@ -41,6 +41,7 @@
   "billing_activation_pending_desc": "Your checkout was received, but account activation is taking a moment. If your tier has not updated yet, click Sync to refresh status.",
   "billing_activation_pending_title": "Subscription activation pending",
   "billing_amount": "Amount",
+  "billing_next_payment": "Next payment: {amount}",
   "billing_button_change_plan": "Change plan",
   "billing_button_invoices": "Invoices",
   "billing_button_portal": "Manage via Stripe",
