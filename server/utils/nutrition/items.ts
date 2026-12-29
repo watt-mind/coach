@@ -240,7 +240,7 @@ function applyFields(
   given: Record<string, any>,
   { replaced = false }: { replaced?: boolean }
 ): Record<string, any> {
-  const edit = withStoredUnit(stored, withQuantityAsAmount(stored, given))
+  let edit = withStoredUnit(stored, withQuantityAsAmount(stored, given))
 
   if (replaced) {
     const kept = Object.fromEntries(
@@ -255,6 +255,17 @@ function applyFields(
       ...edit,
       ...(stored.source === 'fitbit' || stored.source === 'yazio' ? { importReplaced: true } : {})
     })
+  }
+
+  // The editor sends only the changed unit. Keep the amount before dropping the quantity text.
+  if (
+    edit.unit !== undefined &&
+    edit.amount === undefined &&
+    edit.quantity === undefined &&
+    !stored.amount
+  ) {
+    const portion = portionOf(stored)
+    if (portion) edit = { ...edit, amount: portion.amount }
   }
 
   const scaled = scaledToAmount(stored, edit)
