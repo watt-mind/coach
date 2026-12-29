@@ -77,3 +77,18 @@ describe('workout list averages', () => {
     expect(weeklyAverage.data[0]).toBeGreaterThan(weekly.data[0] / 4)
   })
 })
+
+it('compares the thirty days of training load shown with the preceding thirty days', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(Page, { shallow: true })
+  await flushPromises()
+  const vm = wrapper.vm as any
+  vm.allWorkouts = [0, 29, 30, 59, 60].map((days, id) => ({
+    id,
+    date: new Date(vm.localDay.getTime() - days * 86_400_000).toISOString(),
+    tss: [50, 70, 30, 50, 100][id]
+  }))
+
+  expect(vm.trainingLoadStats).toEqual({ current: 120, deltaLabel: '+50%' })
+  wrapper.unmount()
+})

@@ -1662,8 +1662,9 @@
 
   const trainingLoadStats = computed(() => {
     const values = dailyLoadSeries.value.values
-    const current = Math.round(sum(values.slice(-7)))
-    const previous = Math.round(sum(values.slice(-14, -7)))
+    const { previousStart, previousEnd } = getPeriodWindow(localDay.value, values.length)
+    const current = Math.round(sum(values))
+    const previous = Math.round(sum(workoutsBetween(previousStart, previousEnd).map(workloadScore)))
     return {
       current,
       deltaLabel: formatDeltaLabel(current, previous)
