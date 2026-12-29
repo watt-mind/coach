@@ -1,13 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { getTaskStatus, isTaskRunningForUser } from '../../utils/task-dispatcher'
 
-/** The jobs behind recommendations, and what clients call them. The analysis comes first. */
-const TASKS = [
-  ['generate-score-explanations', 'analysis'],
-  ['generate-recommendations', 'recommendation'],
-  ['recommend-today-activity', 'recommendation']
-] as const
-
 defineRouteMeta({
   openAPI: {
     tags: ['Recommendations'],
@@ -45,6 +38,13 @@ defineRouteMeta({
     }
   }
 })
+
+/** The jobs behind recommendations, and what clients call them. The analysis comes first. */
+const TASKS = [
+  ['generate-score-explanations', 'analysis'],
+  ['generate-recommendations', 'recommendation'],
+  ['recommend-today-activity', 'recommendation']
+] as const
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['recommendation:read'])
