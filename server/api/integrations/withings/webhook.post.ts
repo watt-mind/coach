@@ -8,6 +8,10 @@ import { isWithingsWebhookVerification } from '../../../utils/withings-notificat
 // not be shorter than the key lifetime, or a run could miss data that arrived for it.
 const SYNC_DELAY = '60s'
 
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A notification is about one measurement, night or day. A longer range is cut to its last days. */
+const MAX_RANGE_MS = 31 * DAY_MS
+
 /** Withings sends dates as Unix seconds. Anything else gives an invalid date. */
 function parseUnixSeconds(value: unknown): Date {
   return new Date(/^\d+$/.test(String(value)) ? Number(value) * 1000 : NaN)
@@ -131,8 +135,10 @@ export default defineEventHandler(async (event) => {
     return 'OK'
   }
 
-  const bufferStart = new Date(start.getTime() - 24 * 60 * 60 * 1000)
-  const bufferEnd = new Date(end.getTime() + 24 * 60 * 60 * 1000)
+  const lastEnd = Math.min(end.getTime(), Date.now() + DAY_MS)
+  const firstStart = Math.max(Math.min(start.getTime(), lastEnd), lastEnd - MAX_RANGE_MS)
+  const bufferStart = new Date(firstStart - DAY_MS)
+  const bufferEnd = new Date(lastEnd + DAY_MS)
 
   try {
     const startDate = bufferStart.toISOString()

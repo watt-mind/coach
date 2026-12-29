@@ -41,6 +41,7 @@
   "billing_activation_pending_desc": "我们已收到你的订单，但账户激活需要片刻。如果你的套餐尚未更新，请点击“同步”刷新状态。",
   "billing_activation_pending_title": "订阅等待激活",
   "billing_amount": "金额",
+  "billing_next_payment": "下次付款：{amount}",
   "billing_button_change_plan": "更改套餐",
   "billing_button_invoices": "发票",
   "billing_button_portal": "通过 Stripe 管理",
