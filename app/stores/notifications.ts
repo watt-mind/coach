@@ -20,6 +20,7 @@ export const useNotificationStore = defineStore('notifications', () => {
   const error = ref<string | null>(null)
 
   const markingAll = ref(false)
+  const optimisticReads = new Set<UserNotification>()
   const toast = useToast()
   const { t } = useAppTranslate('dashboard')
 
@@ -54,6 +55,7 @@ export const useNotificationStore = defineStore('notifications', () => {
         await fetchNotifications(lastPage, limit)
         return
       }
+      optimisticReads.clear()
       notifications.value = data.notifications
       total.value = data.total
       unreadCount.value = data.unreadCount
@@ -101,6 +103,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     const interrupted = loading.value && wasUnread
     if (n && wasUnread) {
       invalidate()
+      optimisticReads.add(n)
       n.read = true
       unreadCount.value = Math.max(0, unreadCount.value - 1)
     }
@@ -112,11 +115,12 @@ export const useNotificationStore = defineStore('notifications', () => {
         timeout: 60_000,
         body: { id }
       })
+      if (n) optimisticReads.delete(n)
     } catch {
       reportReadFailure()
-      // Roll back the optimistic update since the server never persisted it.
-      if (n && wasUnread && version === request) {
-        n.read = false
+      if (n && wasUnread && optimisticReads.delete(n)) {
+        const row = notifications.value.find((item) => item.id === id)
+        if (row) row.read = false
         unreadCount.value++
       }
     } finally {
@@ -136,6 +140,7 @@ export const useNotificationStore = defineStore('notifications', () => {
         timeout: 60_000,
         body: { all: true }
       })
+      optimisticReads.clear()
       if (version !== request) return
       notifications.value.forEach((n) => (n.read = true))
       unreadCount.value = 0

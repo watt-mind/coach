@@ -137,6 +137,40 @@ it.each(['single', 'all'])('reports a failed %s read and allows retry', async (s
   expect(add).toHaveBeenCalledTimes(1)
 })
 
+it('restores both unread notices when two reads and the reload fail offline', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(new Error('offline')))
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  store.addNotification(item('b'))
+
+  await Promise.all([store.markAsRead('a'), store.markAsRead('b')])
+
+  expect(store.unreadCount).toBe(2)
+  expect(store.notifications.map((n) => n.read)).toEqual([false, false])
+})
+
+it('keeps a successful mark-all when an earlier individual read fails', async () => {
+  const read = Promise.withResolvers<undefined>()
+  vi.stubGlobal(
+    '$fetch',
+    vi
+      .fn()
+      .mockReturnValueOnce(read.promise)
+      .mockResolvedValueOnce({})
+      .mockRejectedValue(new Error('offline'))
+  )
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  store.addNotification(item('b'))
+  const first = store.markAsRead('a')
+  await store.markAllAsRead()
+  read.reject(new Error('offline'))
+  await first
+
+  expect(store.unreadCount).toBe(0)
+  expect(store.notifications.map((n) => n.read)).toEqual([true, true])
+})
+
 it('sends one mark-all request for repeated presses while the first is pending', async () => {
   const fetch = vi.fn().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetch)
