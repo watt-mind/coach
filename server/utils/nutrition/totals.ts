@@ -429,14 +429,16 @@ export function withUploadedTotals(
   // Its former food is gone, and so is what it stated for it
   replacesFood = false
 ): StatedTotals {
-  const { apps, day } = statedTotalsOf(stored)
+  const isGiven = (key: string) => uploaded[key as TotalKey] !== undefined
+  const { apps, day: before } = statedTotalsOf(stored)
   const beyondFoods = reportedBeyondFoods(stored)
-  if (replacesFood) {
-    delete apps[source]
-    for (const key of Object.keys(day) as TotalKey[]) {
-      if (day[key]!.source === source) delete day[key]
-    }
-  }
+  if (replacesFood) apps[source] = {}
+  // A total for the day gives way to a new one, and to one that its app states for its own food
+  const day: StatedTotals['day'] = Object.fromEntries(
+    Object.entries(before).filter(
+      ([key, note]) => note.source !== source || !(replacesFood || isGiven(key))
+    )
+  )
 
   const foods = mealsWith(meals, (item) => sourceOf(item) === source)
   const hasFood = MEAL_KEYS.some((meal) => foods[meal]!.length > 0)
@@ -447,9 +449,9 @@ export function withUploadedTotals(
     if (beyond > 1) apps.yazio = { ...apps.yazio, [key]: { total: beyond, food: 0 } }
     if (hasFood) {
       apps[source] = { ...apps[source], [key]: { total, food: ofFoods[key] } }
-      if (day[key]?.source === source) delete day[key]
     } else {
-      delete apps[source]?.[key]
+      const { [key]: _former, ...others } = apps[source] ?? {}
+      apps[source] = others
       const { own } = partsOfDay({ ...meals, rawJson: stored?.rawJson }, { apps, day })
       day[key] = { total, food: own[key], source }
     }
