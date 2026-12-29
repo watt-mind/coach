@@ -130,6 +130,30 @@ describe('workout browser date filters', () => {
 })
 
 describe('compared streams', () => {
+  it('omits missing elevations while preserving readings below sea level', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        ['a', { time: [0, 1, 2, 3], altitude: [-12, 0, 0, -11] }],
+        ['b', { time: [0, 1], altitude: [0, 0] }]
+      ])
+    )
+    body = {
+      comparison: { type: 'workouts', mode: 'stream', workoutIds: ['a', 'b'], field: 'altitude' }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets.map((set: any) => set.data)).toEqual([
+      [
+        { x: 0, y: -12 },
+        { x: 3, y: -11 }
+      ]
+    ])
+  })
+
   it('returns speed in km/h', async () => {
     const { default: handler } =
       await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
@@ -200,6 +224,71 @@ describe('compared streams', () => {
       [200, 0, 0, 180]
     ])
     expect(mocks.streams.mock.lastCall![1]).toEqual({ fields: ['extrasMeta'] })
+  })
+
+  it('breaks comparison lines across sensor outages and pauses even on a distance axis', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        [
+          'a',
+          {
+            time: [0, 1, 2, 3, 70, 71],
+            distance: [0, 5, 10, 15, 15, 20],
+            heartrate: [120, 122, 123, 123, 100, 110]
+          }
+        ],
+        [
+          'b',
+          {
+            time: [0, 10, 20, 30, 40, 50, 60],
+            distance: [0, 50, 100, 150, 200, 250, 300],
+            heartrate: [120, 0, 0, 0, 0, 150, 152]
+          }
+        ]
+      ])
+    )
+    body = {
+      comparison: {
+        type: 'workouts',
+        mode: 'stream',
+        workoutIds: ['a', 'b'],
+        field: 'heartrate',
+        alignment: 'distance'
+      }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets[0].outages).toEqual([[3, 4]])
+    expect(datasets[1].outages).toEqual([[0, 1]])
+    expect(datasets[1].pointRadius).toEqual([3, 0, 0])
+  })
+
+  it('keeps brief sensor readings and efforts between sampling points on long rides', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    const time = Array.from({ length: 72001 }, (_, i) => i)
+    const sprint = (t: number) => t >= 600 && t < 630
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        ['a', { time, heartrate: time.map((t) => (sprint(t) ? 160 : 0)) }],
+        ['b', { time, heartrate: time.map((t) => (sprint(t) ? 160 : 120)) }]
+      ])
+    )
+    body = {
+      comparison: { type: 'workouts', mode: 'stream', workoutIds: ['a', 'b'], field: 'heartrate' }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets[0].data).toHaveLength(30)
+    expect(datasets[0].data[0]).toEqual({ x: 600, y: 160 })
+    expect(datasets[1].data).toHaveLength(180)
+    expect(datasets[1].data).toContainEqual(expect.objectContaining({ y: 160 }))
   })
 
   it('keeps the first and the last sample of a long recording', async () => {

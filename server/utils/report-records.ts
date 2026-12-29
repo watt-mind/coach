@@ -11,7 +11,11 @@ const workoutFigures = (workout: any): Figures => [
   workout.durationSec ?? null,
   workout.distanceMeters ?? null,
   workout.averageWatts ?? null,
-  getStressScore(workout)
+  getStressScore(workout),
+  workout.averageHr ?? null,
+  workout.maxHr ?? null,
+  workout.normalizedPower ?? null,
+  workout.elevationGain ?? null
 ]
 const nutritionFigures = (day: any): Figures => [day.calories, day.protein, day.carbs, day.fat]
 
@@ -48,6 +52,8 @@ export function withoutRecordFigures(analysis: unknown) {
 function isChanged(before: Figures | undefined, now: Figures, tolerance: number) {
   if (!before) return false
   return now.some((value, index) => {
+    // Older reports only captured the first few figures.
+    if (index >= before.length) return false
     const old = before[index]
     if (typeof value === 'string' || typeof old === 'string') return value !== old
     const [a, b] = [old ?? 0, value ?? 0]

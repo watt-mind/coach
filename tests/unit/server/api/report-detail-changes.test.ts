@@ -30,6 +30,27 @@ const open = async (changes: { workout?: object; day?: object }, analysisJson?: 
   return (handler as any)({})
 }
 
+it.each([{ averageHr: 145, maxHr: 182 }, { normalizedPower: 220 }, { elevationGain: 780 }])(
+  'flags figures added by a recording after the summary sync: %o',
+  async (recording) => {
+    const snapshot = withRecordFigures({ title: 'Week' }, { workouts: [workout] })
+    expect((await open({ workout: recording }, snapshot)).recordsChanged).toBe(true)
+
+    const current = withRecordFigures(
+      { title: 'Week' },
+      { workouts: [{ ...workout, ...recording }] }
+    )
+    expect((await open({ workout: recording }, current)).recordsChanged).toBe(false)
+    expect((await open({}, current)).recordsChanged).toBe(true)
+  }
+)
+
+it('compares only the figures captured by older reports', async () => {
+  const saved = { record_figures: { w: ['Ride', 3600, 30_000, null, 60] } }
+  expect((await open({ workout: { averageHr: 145 } }, saved)).recordsChanged).toBe(false)
+  expect((await open({ workout: { averageHr: 145, tss: 90 } }, saved)).recordsChanged).toBe(true)
+})
+
 it.each([
   { workout: { durationSec: 1800 } },
   { workout: { type: 'Run' } },

@@ -14,6 +14,7 @@ import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { workoutCadence } from '../../../../shared/cadence'
 import { measuredPower } from '../../../../shared/power-gaps'
+import { isPlausibleHeartRate } from '../../../utils/stream-plausibility'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import {
   getStressScoreFields,
@@ -211,7 +212,9 @@ export default defineEventHandler(async (event) => {
     const time = toNumberArray(workout.streams.time)
     const distance = toNumberArray(workout.streams.distance)
     const watts = toNumberArray(workout.streams.watts)
-    const heartrate = toNumberArray(workout.streams.heartrate)
+    const heartrate = toNumberArray(workout.streams.heartrate).map((bpm) =>
+      isPlausibleHeartRate(bpm) ? bpm : 0
+    )
     const cadence = toNumberArray(workout.streams.cadence)
     const velocity = toNumberArray(workout.streams.velocity)
 
@@ -399,11 +402,10 @@ export default defineEventHandler(async (event) => {
     const hasSensor = (values: number[], raw: unknown) =>
       values.some((value) => value > 0) &&
       (raw as unknown[]).slice(startIdx, endIdx + 1).some((value) => value != null)
-    const hasPower = hasSensor(watts, rawStreams.watts)
+    const powerReadings = measuredPower(rawStreams)
+    const hasPower = hasSensor(watts, powerReadings)
     const hasCadence = hasSensor(cadence, rawStreams.cadence)
-    const measuredWatts = hasPower
-      ? sliceStream(measuredPower(rawStreams), startIdx, endIdx)
-      : slicedWatts
+    const measuredWatts = hasPower ? sliceStream(powerReadings, startIdx, endIdx) : []
     const canTellCoasting = hasPower || (hasCadence && slicedVelocity.length > 0)
 
     if (advancedMode === 'coasting_breakdown') {
