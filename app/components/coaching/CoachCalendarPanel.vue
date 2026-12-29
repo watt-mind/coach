@@ -114,6 +114,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useNow } from '@vueuse/core'
+  import { dashboardDay } from '~/utils/dashboard-render'
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import CoachCalendarDayCard from '~/components/coaching/CoachCalendarDayCard.vue'
@@ -160,7 +162,9 @@
     'compare-activity': [athleteId: string, activity: CalendarActivity]
   }>()
 
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const now = useNow({ interval: 60_000 })
+  const athleteToday = computed(() => dashboardDay(props.athlete?.timezone, now.value.getTime()))
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { t } = useTranslate('coaching')
   const { serverError } = useServerMessage()
@@ -212,7 +216,7 @@
       key,
       date,
       isCurrentMonth,
-      isToday: key === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'),
+      isToday: key === athleteToday.value,
       activities: getActivitiesForDate(date),
       readinessScore:
         props.data?.daySummaries?.[key]?.readinessScore ??
