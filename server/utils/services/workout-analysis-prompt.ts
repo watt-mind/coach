@@ -15,6 +15,7 @@ import {
 } from '../../../shared/workout-support-matrix'
 import { workoutCadence, getCadenceStreamScale, getWorkoutFamily } from '../../../shared/cadence'
 import { journeyEventKind } from '../../../shared/journey-events'
+import { HEALTH_SAFETY_RULES } from '../coach-safety'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
 import { readAverageSpeed } from '../../../shared/units'
 import { getEffectiveTss, getStressScoreUnit } from '../../../shared/training-load'
@@ -66,6 +67,10 @@ export interface WorkoutAnalysisPromptUserProfile extends AthleteIdentity {
 }
 
 export interface WorkoutAnalysisPromptRecentContext {
+  /** Illness, injury and similar events of the days before, as prompt text. */
+  healthEvents?: string
+  /** Form and events of today, for a workout of the last days. */
+  currentState?: string
   symptoms?: Array<{
     timestamp: Date
     eventType?: string | null
@@ -1367,7 +1372,7 @@ ${formatAthleteIdentity(userProfile)}
 ${userProfile?.weight ? `- Weight: ${formatPromptWeight(userProfile.weight, userProfile.weightUnits)}` : ''}
 
 ${aiContext ? `\n## Global Athlete Context / About Me / Special Instructions\n${aiContext}\n` : ''}
-
+${recentContext?.healthEvents ? `${recentContext.healthEvents}A session done while ill or injured is judged by whether it was wise, not by its numbers.\n` : ''}
 ${
   recentContext?.symptoms?.length
     ? `\n## Recent Symptoms & Recovery Context\n${recentContext.symptoms
@@ -1912,8 +1917,14 @@ ${getAnalysisSectionsGuidance(workoutType, isCardio, isStrength)}
    - 5-6: Adequate, met basic requirements but room for improvement
    - 3-4: Needs work, several areas requiring attention
    - 1-2: Poor execution, significant issues to address
-
+${
+  recentContext?.currentState
+    ? `\n## The Athlete Today\n${recentContext.currentState}
+The scores judge the workout. The summary and the recommendations are read today, so they must fit this state. When the athlete is very tired, ill or hurt, the first recommendation is to recover, and nothing in the answer asks for more volume or intensity, to keep the intensity up or to repeat the session soon.\n`
+    : ''
+}${HEALTH_SAFETY_RULES}
 IMPORTANT:
+- The athlete can share this analysis with others. Advise by the health rules, but name no illness, injury, symptom, menstruation or eating problem anywhere in it, also where a rule above says to name it. Write "your current state" instead.
 - Each analysis_point must be a separate, concise item in the array
 - Maintain your **${persona}** persona throughout
 - Be specific with numbers
