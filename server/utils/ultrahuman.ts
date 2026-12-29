@@ -1,6 +1,7 @@
 import type { Integration } from '@prisma/client'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
+import { roundOptionalInt } from './number'
 import { excerptUpstreamBody } from './upstream-error'
 
 export interface UltrahumanSettings {
@@ -269,7 +270,9 @@ export function normalizeUltrahumanWellness(dailyData: any, userId: string, date
   const skinTemp = metrics['temp']?.gist_object?.avg ?? metrics['temp']?.last_reading ?? null
 
   // Movement
-  const steps = metrics['steps']?.total ?? null
+  const steps = roundOptionalInt(metrics['steps']?.total)
+  const totalCaloriesBurned = roundOptionalInt(metrics['calories']?.total)
+  const activeCaloriesBurned = roundOptionalInt(metrics['calories']?.active)
   // Note: distance and calories not found in sample payload but keeping as fallbacks
   const distance = metrics['distance']?.total ?? null
 
@@ -277,7 +280,16 @@ export function normalizeUltrahumanWellness(dailyData: any, userId: string, date
   const vo2max = metrics['vo2_max']?.value ?? null
 
   // If we have no significant data, return null to avoid creating empty records
-  if (!hrv && !restingHr && !sleepSecs && !sleepScore && !recoveryScore && !steps) {
+  if (
+    !hrv &&
+    !restingHr &&
+    !sleepSecs &&
+    !sleepScore &&
+    !recoveryScore &&
+    steps == null &&
+    totalCaloriesBurned == null &&
+    activeCaloriesBurned == null
+  ) {
     return null
   }
 
@@ -297,8 +309,9 @@ export function normalizeUltrahumanWellness(dailyData: any, userId: string, date
     recoveryScore,
     skinTemp,
     vo2max,
-    totalCaloriesBurned: metrics['calories']?.total || null,
-    activeCaloriesBurned: metrics['calories']?.active || null,
+    steps,
+    totalCaloriesBurned,
+    activeCaloriesBurned,
     rawJson: dailyData,
     comments:
       `Ultrahuman: ${steps ? steps + ' steps' : ''}${distance ? ', ' + (distance / 1000).toFixed(1) + 'km' : ''}`.trim()
