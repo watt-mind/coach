@@ -146,10 +146,9 @@ function isWellnessCalendarNote(note: CalendarNoteInput) {
 
 function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
   const sorted = [...events].sort((left, right) => {
-    const startDelta = left.startDate.getTime() - right.startDate.getTime()
-    if (startDelta !== 0) return startDelta
-
-    return left.label.localeCompare(right.label)
+    return (
+      left.label.localeCompare(right.label) || left.startDate.getTime() - right.startDate.getTime()
+    )
   })
 
   const merged: WellnessEventOverlay[] = []

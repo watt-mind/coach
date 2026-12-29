@@ -16,6 +16,23 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 }))
 
 describe('buildWellnessEventOverlays', () => {
+  it('keeps illness and travel continuous across overlapping days and respects a gap', () => {
+    const events = buildWellnessEventOverlays({
+      wellnessEntries: [
+        { id: 'a', date: new Date('2026-12-31'), tags: 'Travel,Sick' },
+        { id: 'b', date: new Date('2027-01-01'), tags: 'Travel,Sick' },
+        { id: 'c', date: new Date('2027-01-03'), tags: 'Sick' }
+      ]
+    })
+    expect(events.map(({ label, endDate }) => [label, endDate.toISOString().slice(0, 10)])).toEqual(
+      [
+        ['Sick', '2027-01-01'],
+        ['Travel', '2027-01-01'],
+        ['Sick', '2027-01-03']
+      ]
+    )
+  })
+
   it('keeps the titles of separate travel and recovery notes on the same day', () => {
     const day = { category: 'NOTE', startDate: new Date('2026-02-20') }
     const events = buildWellnessEventOverlays({
