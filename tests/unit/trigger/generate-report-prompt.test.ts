@@ -158,7 +158,7 @@ it('links and tracks workouts read through the default template key', async () =
     skipDuplicates: true
   })
   expect(vi.mocked(prisma.report.update).mock.calls.at(-1)![0].data.analysisJson).toMatchObject({
-    record_figures: { ride: ['Ride', null, null, null, 50] }
+    record_figures: { ride: ['Ride', null, null, null, 50, null, null, null, null] }
   })
 })
 

@@ -175,7 +175,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     })
     expect(attachStreamToWorkout).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'workout-1' }),
-      { series: ['latlng', 'heartrate'] }
+      { series: ['latlng', 'heartrate', 'time'] }
     )
     expect(buildWorkoutImageCacheKey).toHaveBeenCalled()
     expect(vi.mocked(imageGenerator.generateWorkoutImage).mock.calls[0]?.[0]).toMatchObject({

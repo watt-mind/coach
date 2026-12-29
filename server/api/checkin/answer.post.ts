@@ -4,7 +4,7 @@ import { dailyCheckinRepository } from '../../utils/repositories/dailyCheckinRep
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { checkinId, answers, userNotes } = body
   // answers: Record<string, "YES" | "NO">
 

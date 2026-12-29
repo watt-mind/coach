@@ -20,7 +20,7 @@ function parseDateOnlyUtcEnd(value: string) {
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
   const userId = user.id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   const start = body.startDate
     ? parseDateOnlyUtcStart(body.startDate)

@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { primaryWorkoutId, secondaryWorkoutId } = body
 
   if (!primaryWorkoutId || !secondaryWorkoutId) {

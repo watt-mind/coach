@@ -9,6 +9,7 @@ import { auditLogRepository } from '../repositories/auditLogRepository'
 import { getUserLocalDate, getUserTimezone } from '../date'
 import { triggerDailyCheckinIfNeeded } from './checkin-service'
 import { checkQuota } from '../quotas/engine'
+import { renewRecommendationAfterWebhook } from '../recommendation-renewal'
 import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from '../task-retry'
 import { formatPromptSkinTemperature, formatPromptWeight } from '../ai-prompt-format'
 import {
@@ -93,12 +94,18 @@ const wellnessAnalysisSchema = {
 }
 
 /**
- * Triggers a readiness check (recommend-today-activity) if enabled and not already done.
- * Useful for webhooks (Whoop, Oura, Intervals) to react to new wellness data.
- * NOTE: Auto-triggering of recommendation is currently disabled to save tokens.
+ * For webhooks that bring new wellness data: renews the advice of the day if it was made before, for
+ * athletes with automatic readiness. To save tokens, a webhook never starts the first advice of a
+ * day. A failure doesn't fail the import.
  */
 export async function triggerReadinessCheckIfNeeded(userId: string) {
-  return { triggered: false, reason: 'Auto-triggering of recommendation is disabled' }
+  try {
+    const { aiAutoAnalyzeReadiness } = await getUserAiSettings(userId)
+    if (!aiAutoAnalyzeReadiness) return
+    await renewRecommendationAfterWebhook(userId, await getUserTimezone(userId))
+  } catch (error) {
+    console.error('Failed to renew the recommendation after a webhook:', error)
+  }
 }
 
 /** A missing measurement must not read as a value, such as `null%` or an average of 0. */

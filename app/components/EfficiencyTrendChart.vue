@@ -86,7 +86,7 @@
           borderColor: chartColors.purple,
           backgroundColor: 'transparent',
           borderWidth: 3,
-          pointRadius: (ctx: any) => (chartSettings.value.showPoints ? 3 : 0),
+          pointRadius: () => (chartSettings.value.showPoints || props.trends.length === 1 ? 3 : 0),
           pointHoverRadius: 5,
           tension: chartSettings.value.smooth ? 0.4 : 0,
           fill: false
@@ -96,10 +96,10 @@
   })
 
   const spansYears = computed(() => {
-    const { trends } = props
+    const points = chartData.value.datasets[0]!.data
     return (
-      trends.length > 1 &&
-      formatDateTime(trends[0].date, 'yyyy') !== formatDateTime(trends.at(-1).date, 'yyyy')
+      points.length > 1 &&
+      formatDateTime(points[0]!.x, 'yyyy') !== formatDateTime(points.at(-1)!.x, 'yyyy')
     )
   })
 

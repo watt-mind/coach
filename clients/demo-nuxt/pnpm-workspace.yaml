@@ -1,0 +1,10 @@
+allowBuilds:
+  esbuild: true
+  vue-demi: true
+overrides:
+  # Security fixes that Nuxt's own ranges don't pick up yet. Drop an entry once they do.
+  '@tiptap/core@3': ^3.30.5
+  minimatch@10: ^11.0.21
+  simple-git@3: ^4.0.1
+  tar@7: ^8.2.3
+  zod@4: ^4.6.6

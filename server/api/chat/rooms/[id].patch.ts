@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
   const roomId = getRouterParam(event, 'id')
-  const { name } = await readBody(event)
+  const { name } = (await readBody(event)) ?? {}
 
   if (!roomId) {
     throw createError({ statusCode: 400, message: 'Room ID is required' })

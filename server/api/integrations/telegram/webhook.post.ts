@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Invalid secret token' })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const message = body.message
 
   // Answer only in private chats.

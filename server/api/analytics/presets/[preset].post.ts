@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Unknown analytics preset endpoint' })
   }
 
-  const body = await readBody<PresetRequestBody>(event)
+  const body = (await readBody<PresetRequestBody>(event)) ?? {}
   const scope = body.scope || { target: 'self' }
   const { startDate, endDate } = resolveTimeRange(body.timeRange)
   const userIds = await resolveAnalyticsScopeUserIds(getAnalyticsViewer(user.id, session), scope)

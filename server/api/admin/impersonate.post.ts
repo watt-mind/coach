@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const { userId } = await readBody(event)
+  const { userId } = (await readBody(event)) ?? {}
 
   if (!userId) {
     throw createError({

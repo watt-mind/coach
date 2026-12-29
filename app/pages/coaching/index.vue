@@ -109,15 +109,12 @@
         <div v-else class="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-3">
           <!-- Weekly Compliance (2/3) -->
           <div class="lg:col-span-2">
-            <CoachingWeeklyCompliance
-              :athletes="overviewData.athletes"
-              :week-days="overviewData.weekDays"
-            />
+            <CoachingWeeklyCompliance :athletes="roster" :week-days="overviewData.weekDays" />
           </div>
 
           <!-- Recent Activity (1/3) -->
           <div class="h-full">
-            <CoachingActivityFeed :feed="overviewData.feed" />
+            <CoachingActivityFeed :feed="feed" />
           </div>
         </div>
       </div>
@@ -126,7 +123,9 @@
 </template>
 
 <script setup lang="ts">
+  import { athleteLabels } from '~/utils/athlete-labels'
   import { useTranslate } from '@tolgee/vue'
+  import { dashboardDay } from '~/utils/dashboard-render'
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
@@ -157,6 +156,34 @@
     athletes: [],
     feed: [],
     weekDays: []
+  })
+
+  const labels = computed(() =>
+    athleteLabels(
+      overviewData.value.athletes.map((entry: any) => entry.fullData),
+      t.value('team_role_athlete')
+    )
+  )
+  const roster = computed(() =>
+    overviewData.value.athletes.map((entry: any) => ({
+      ...entry,
+      name: labels.value.get(entry.id)
+    }))
+  )
+
+  const feed = computed(() => {
+    const zones = new Map<string, string>(
+      overviewData.value.athletes.map((athlete: any) => [athlete.id, athlete.fullData?.timezone])
+    )
+    return overviewData.value.feed.map((item: any) => {
+      if (item.type !== 'workout') return item
+      const day = dashboardDay(zones.get(item.athlete.id), Date.parse(item.date))
+      return {
+        ...item,
+        athlete: { ...item.athlete, name: labels.value.get(item.athlete.id) || item.athlete.name },
+        link: `${item.link}&completed=${encodeURIComponent(item.id)}${day ? `&date=${day}` : ''}`
+      }
+    })
   })
 
   async function fetchData() {

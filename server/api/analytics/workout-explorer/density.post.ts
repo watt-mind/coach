@@ -121,33 +121,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (analysis.range) {
-    const alignment =
-      analysis.range.alignment === 'distance'
-        ? distance
-        : analysis.range.alignment === 'percent_complete'
-          ? percentCompleteAxis(time, xRaw.length)
-          : time
-
-    if (alignment.length === xRaw.length) {
-      const filteredIndices = alignment
-        .map((value, index) => ({ value, index }))
-        .filter(
-          (entry) => entry.value >= analysis.range!.start && entry.value <= analysis.range!.end
-        )
-        .map((entry) => entry.index)
-
-      const nextX: number[] = []
-      const nextY: number[] = []
-      filteredIndices.forEach((index) => {
-        nextX.push(xRaw[index] ?? 0)
-        nextY.push(yValues[index] ?? 0)
-      })
-
-      xRaw = nextX
-      yValues = nextY
-    }
-  }
+  const { range } = analysis
+  const axis =
+    range?.alignment === 'distance'
+      ? distance
+      : range?.alignment === 'percent_complete'
+        ? percentCompleteAxis(time, xRaw.length)
+        : time
 
   if (analysis.xField === 'cadence') {
     const scale = getCadenceStreamScale(workout.streams.cadence, workoutRecord!.type)
@@ -156,11 +136,17 @@ export default defineEventHandler(async (event) => {
 
   const xAllowsNonPositive = allowsNonPositive(analysis.xField)
 
-  // Find bounds — for grade, include zero and negative values
-  const validXValues = xAllowsNonPositive
-    ? xRaw.filter((v) => Number.isFinite(v))
-    : xRaw.filter((v) => v > 0)
-  const validYValues = yValues.filter((v) => v > 0)
+  const validXValues: number[] = []
+  const validYValues: number[] = []
+  for (let i = 0; i < Math.min(xRaw.length, yValues.length); i++) {
+    if (range && !(axis[i]! >= range.start && axis[i]! <= range.end)) continue
+    const x = xRaw[i]!
+    const y = yValues[i]!
+    if (!Number.isFinite(x) || !Number.isFinite(y) || y <= 0 || (!xAllowsNonPositive && x <= 0))
+      continue
+    validXValues.push(x)
+    validYValues.push(y)
+  }
 
   const xBounds = valueRange(validXValues)
   const yBounds = valueRange(validYValues)
@@ -188,13 +174,9 @@ export default defineEventHandler(async (event) => {
   // Populate matrix — key by bin INDEX (not label string) to avoid label-collision bugs
   const matrixMap = new Map<string, number>()
 
-  for (let i = 0; i < xRaw.length; i++) {
-    const x = xRaw[i]!
-    const y = yValues[i]!
-
-    // Always require positive power (y); for grade allow zero/negative x
-    if (y <= 0) continue
-    if (!xAllowsNonPositive && x <= 0) continue
+  for (let i = 0; i < validXValues.length; i++) {
+    const x = validXValues[i]!
+    const y = validYValues[i]!
 
     const xBin = Math.min(analysis.xBins - 1, Math.max(0, Math.floor((x - xMin) / xStep)))
     const yBin = Math.min(analysis.yBins - 1, Math.max(0, Math.floor((y - yMin) / yStep)))

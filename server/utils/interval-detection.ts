@@ -2938,7 +2938,7 @@ function bestWindowInBlock(
  * Without a usable clock each sample is taken as one second.
  */
 export function findBestWindows(
-  times: number[] | null | undefined,
+  recordingTimes: number[] | null | undefined,
   values: number[],
   durations: readonly number[],
   options: { pauses: 'zero' | 'break'; isReading?: (value: number) => boolean }
@@ -2946,6 +2946,9 @@ export function findBestWindows(
   const n = values.length
   if (n === 0) return durations.map(() => null)
 
+  // The recorder can run on after the sensor stops. Only its matching timestamps describe the effort.
+  const times =
+    recordingTimes && recordingTimes.length > n ? recordingTimes.slice(0, n) : recordingTimes
   const hasClock = Array.isArray(times) && times.length === n && hasUsableClock(times)
   const step = hasClock ? sampleCadenceSeconds(times) || 1 : 1
   const pauseAfter = hasClock ? estimatePauseGapSeconds(times) : MIN_PAUSE_GAP_SEC

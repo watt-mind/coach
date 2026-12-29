@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
   }
   rejectCredentialsForOthers(session)
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   if (!body.name) {
     throw createError({
       statusCode: 400,
