@@ -7,7 +7,7 @@ import {
   scaleNutrient,
   volumeOfUnit
 } from '../../../shared/food-portion'
-import { holdsNutrients, isPlainWater, normalizeFluidFields } from './totals'
+import { holdsNutrients, isDrinkEntry, isPlainWater, normalizeFluidFields } from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -49,6 +49,7 @@ const REPLACED_FIELDS = [
   'addsToSyncedTotal',
   // What an app sent for the old food
   'uploadedAs',
+  'correctedNutrients',
   // The product of an import. Its identity stays, so that the next sync knows what was replaced.
   'product_id',
   'product_name',
@@ -157,10 +158,50 @@ export function applyItemEdit(
   const loggedAt = String(given.logged_at ?? '').trim()
   const isMovedInTime = loggedAt !== '' && loggedAt !== String(stored.logged_at ?? '').trim()
   const edited = {
-    ...applyFields(stored, given, options),
+    ...applyFields(withWaterPortion(stored, given), given, options),
     ...(isMovedInTime ? keepAtNextSync(stored, 'Time') : {})
   }
-  return options.fromApp ? edited : withWaterMark(stored, edited, options.replaced)
+  if (options.fromApp) return edited
+  return withWaterMark(
+    stored,
+    options.replaced ? edited : withCorrectedNutrients(stored, given, edited),
+    options.replaced
+  )
+}
+
+/** Water with nothing in it that was stored as a volume alone: a new amount is in ml. */
+function withWaterPortion(stored: Record<string, any>, edit: Record<string, any>) {
+  const ml = Number(stored.water_ml ?? stored.fluidMl)
+  const isBareDrink =
+    isDrinkEntry(stored) &&
+    !holdsNutrients(stored) &&
+    !(Number(stored.amount) > 0) &&
+    !stored.unit &&
+    !stored.quantity
+  return edit.amount !== undefined && isBareDrink && ml > 0
+    ? { ...stored, amount: ml, unit: 'ml' }
+    : stored
+}
+
+/** Notes the nutrients of an imported food that the athlete set, so that the next sync keeps them. */
+function withCorrectedNutrients(
+  stored: Record<string, any>,
+  given: Record<string, any>,
+  edited: Record<string, any>
+) {
+  const isImport =
+    (stored.source === 'yazio' || stored.source === 'fitbit') && !stored.importReplaced
+  const changed = isImport
+    ? UPLOAD_NUTRIENTS.filter(
+        (field) => given[field] !== undefined && Number(given[field]) !== Number(stored[field] ?? 0)
+      )
+    : []
+  return changed.length
+    ? {
+        ...edited,
+        correctedNutrients: [...new Set([...(stored.correctedNutrients ?? []), ...changed])]
+      }
+    : edited
 }
 
 /**
@@ -210,6 +251,8 @@ function applyFields(
 
   const scaled = scaledToAmount(stored, edit)
   const merged: Record<string, any> = { ...stored, ...scaled, ...edit }
+  // Another name can be another drink
+  if (edit.name !== undefined && edit.name !== stored.name) delete merged.hydrationFactor
   const amountChanged =
     edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
   const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')

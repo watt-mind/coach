@@ -51,3 +51,14 @@ export function applyCanonicalNutritionTargets<T extends NutritionLike>(nutritio
     fatGoal: isFiniteNumber(dailyTotals.fat) ? dailyTotals.fat : (nutrition.fatGoal ?? null)
   }
 }
+
+/** A day with the targets of this plan, as the nutrition page shows it. */
+export function applyPlanTargets<T extends NutritionLike>(
+  day: T,
+  plan: unknown
+): T & { fuelingPlan: unknown } {
+  return applyCanonicalNutritionTargets({
+    ...day,
+    fuelingPlan: withLockedTargets(plan as any, day)
+  })
+}
