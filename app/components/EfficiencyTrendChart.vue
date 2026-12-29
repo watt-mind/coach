@@ -86,7 +86,7 @@
           borderColor: chartColors.purple,
           backgroundColor: 'transparent',
           borderWidth: 3,
-          pointRadius: (ctx: any) => (chartSettings.value.showPoints ? 3 : 0),
+          pointRadius: () => (chartSettings.value.showPoints || props.trends.length === 1 ? 3 : 0),
           pointHoverRadius: 5,
           tension: chartSettings.value.smooth ? 0.4 : 0,
           fill: false

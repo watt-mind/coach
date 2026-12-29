@@ -22,6 +22,19 @@ it('labels a tick on the same local day as its workout', async () => {
   wrapper.unmount()
 })
 
+it('shows a single effort even when points along a line are turned off', async () => {
+  const effort = { date: '2026-03-01', efficiencyFactor: 1.1 }
+  const wrapper = await mountSuspended(EfficiencyTrendChart, {
+    props: { loading: false, trends: [effort], settings: { showPoints: false } },
+    shallow: true
+  })
+  const radius = () => (wrapper.vm as any).chartData.datasets[0].pointRadius({})
+  expect(radius()).toBeGreaterThan(0)
+  await wrapper.setProps({ trends: [effort, { ...effort, date: '2026-03-02' }] })
+  expect(radius()).toBe(0)
+  wrapper.unmount()
+})
+
 it('checks the full timestamps when both UTC dates are the same', async () => {
   const dates = ['2026-12-31T10:30Z', '2026-12-31T11:30Z']
   const trends = dates.map((timestamp) => ({
