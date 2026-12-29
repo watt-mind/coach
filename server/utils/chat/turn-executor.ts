@@ -7,15 +7,14 @@ import {
   type ModelMessage
 } from 'ai'
 import { cutAtCharacters } from '../../../shared/truncate-text'
-import { createGeminiProvider } from '../gemini-provider'
 import { describeLlmUsage, getModelProvider } from '../ai-config'
-import { getLlmOperationSettings } from '../ai-operation-settings'
+import { getLlmOperationSettings, type LlmOperationSettings } from '../ai-operation-settings'
 import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
 import { prisma } from '../db'
 import { getUserTimezone } from '../date'
 import { formatErrorForLog } from '../errorFormatter'
-import { buildGoogleProviderOptions } from '../gemini'
+import { buildModelProviderOptions, createModelProvider } from '../ai-models'
 import {
   boundMessagesForModel,
   buildPersistedToolCalls,
@@ -1104,12 +1103,19 @@ export function buildEmptyResponseFallbackFromToolResults(
   return lines.join('\n')
 }
 
+/** The older Gemini models have fixed chat settings, all others follow the admin settings. */
+export function getChatProviderOptions(settings: LlmOperationSettings) {
+  return /^gemini-(?!4|helium)/.test(settings.modelId)
+    ? getHardcodedChatProviderOptions(settings.model, settings.modelId)
+    : buildModelProviderOptions(settings.modelId, settings.thinkingLevel, settings.thinkingBudget)
+}
+
 export function getHardcodedChatProviderOptions(modelType: 'flash' | 'pro', modelId: string) {
   if (modelType === 'pro') {
-    return buildGoogleProviderOptions(modelId, 'high', 0)
+    return buildModelProviderOptions(modelId, 'high', 0)
   }
 
-  return buildGoogleProviderOptions(modelId, 'low', 2000)
+  return buildModelProviderOptions(modelId, 'low', 2000)
 }
 
 export function shouldScheduleChatRoomSummary(input: {
@@ -1486,7 +1492,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         readSentAt(submittedMessages.findLast((message) => message?.role === 'user')) ??
         turn.createdAt
 
-      const google = createGeminiProvider()
+      const languageModel = createModelProvider()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
         turnId: turn.id,
@@ -2200,7 +2206,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       currentPhase = 'awaiting_first_output'
 
-      const providerOptions = getHardcodedChatProviderOptions(opSettings.model, modelName)
+      const providerOptions = getChatProviderOptions(opSettings)
 
       /** What the model gets when only the answer after the last allowed step is asked for again. */
       let lastStepMessages: ModelMessage[] | null = null
@@ -2254,7 +2260,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         }
 
         const result = streamText({
-          model: google(modelName),
+          model: languageModel(modelName),
           instructions: attemptSystemInstruction,
           messages: lastStepMessages ?? normalizedMessages,
           tools,

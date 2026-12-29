@@ -1,6 +1,7 @@
 import { resolveModelPreference } from './ai-model-access'
 import { prisma } from './db'
-import { MODEL_NAMES, resolveModelId, type GeminiModel } from './ai-config'
+import { getModelProvider, MODEL_NAMES, resolveModelId, type GeminiModel } from './ai-config'
+import { isModelConfigured } from './ai-models'
 
 export interface LlmOperationSettings {
   model: GeminiModel
@@ -24,10 +25,31 @@ const DEFAULT_FLASH_SETTINGS: LlmOperationSettings = {
   maxSteps: 3
 }
 
-function withResolvedModelId(settings: LlmOperationSettings): LlmOperationSettings {
+/** This version of the mobile app's AI permission names Google as the only receiver. */
+const CONSENT_FOR_GOOGLE_ONLY = '1'
+
+/**
+ * Data goes to Azure only for an athlete whose permission covers it. Everyone else, and a call that
+ * names no athlete, stays on Gemini, as does a server without the Azure keys.
+ */
+async function withAllowedModel(
+  settings: LlmOperationSettings,
+  userId?: string
+): Promise<LlmOperationSettings> {
+  const modelId = resolveModelId(settings.modelId)
+  if (getModelProvider(modelId) === 'gemini') return { ...settings, modelId }
+
+  const user =
+    userId && isModelConfigured(modelId)
+      ? await prisma.user.findUnique({
+          where: { id: userId },
+          select: { aiConsentVersion: true }
+        })
+      : null
+  const allowed = user && user.aiConsentVersion !== CONSENT_FOR_GOOGLE_ONLY
   return {
     ...settings,
-    modelId: resolveModelId(settings.modelId)
+    modelId: allowed ? modelId : (MODEL_NAMES[settings.model] ?? MODEL_NAMES.flash)
   }
 }
 
@@ -67,12 +89,17 @@ export async function getLlmOperationSettings(
   if (operation) {
     const overrideKey = `${level}:${operation}`
     if (settingsCache[overrideKey]) {
-      return withResolvedModelId(settingsCache[overrideKey])
+      return withAllowedModel(settingsCache[overrideKey], userId)
     }
   }
 
   const defaultKey = `${level}:default`
-  return withResolvedModelId(settingsCache[defaultKey] || DEFAULT_FLASH_SETTINGS)
+  return withAllowedModel(settingsCache[defaultKey] || DEFAULT_FLASH_SETTINGS, userId)
+}
+
+/** The model for small jobs around the chat: the one of the standard level, or the job's override. */
+export async function getSmallJobModelId(userId: string, operation: string): Promise<string> {
+  return (await getLlmOperationSettings(userId, operation, 'flash')).modelId
 }
 
 /**

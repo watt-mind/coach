@@ -1,7 +1,8 @@
 import { generateObject } from 'ai'
-import { createGeminiProvider } from '../gemini-provider'
+import { buildNoThinkingOptions, createModelProvider } from '../ai-models'
+import { getSmallJobModelId } from '../ai-operation-settings'
 import { z } from 'zod/v3'
-import { describeLlmUsage, MODEL_NAMES } from '../ai-config'
+import { describeLlmUsage, getModelProvider } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
 import { shortenText } from '../llm-text-limits'
@@ -139,7 +140,6 @@ type ComposeSkillInstructionsContext = {
   approvalToolNames?: string[]
 }
 
-const ROUTER_MODEL_ID = MODEL_NAMES.flash
 const ROUTER_TIMEOUT_MS = 15_000
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
@@ -1620,11 +1620,12 @@ export async function classifyChatSkills(
 
   const prompt = buildRouterPrompt(params)
   const startedAt = Date.now()
-  const google = createGeminiProvider()
+  const modelId = await getSmallJobModelId(params.userId, 'chat_skill_router')
 
   try {
     const { object, usage } = await generateObject({
-      model: google(ROUTER_MODEL_ID),
+      model: createModelProvider()(modelId),
+      providerOptions: buildNoThinkingOptions(modelId),
       schema: skillSelectionSchema,
       prompt,
       maxRetries: 1,
@@ -1641,8 +1642,8 @@ export async function classifyChatSkills(
     await logRouterUsage({
       userId: params.userId,
       turnId: params.turnId,
-      provider: 'gemini',
-      model: ROUTER_MODEL_ID,
+      provider: getModelProvider(modelId),
+      model: modelId,
       success: true,
       promptPreview: prompt,
       responsePreview: JSON.stringify(selection),
@@ -1672,8 +1673,8 @@ export async function classifyChatSkills(
     await logRouterUsage({
       userId: params.userId,
       turnId: params.turnId,
-      provider: 'gemini',
-      model: ROUTER_MODEL_ID,
+      provider: getModelProvider(modelId),
+      model: modelId,
       success: false,
       promptPreview: prompt,
       responsePreview: JSON.stringify(selection),

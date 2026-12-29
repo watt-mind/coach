@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { buildGoogleProviderOptions } from './gemini'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
+import { buildModelProviderOptions } from './ai-models'
 import {
   getLlmOperationSettings,
   refreshLlmSettingsCache,
@@ -28,9 +28,9 @@ vi.mock('./db', () => ({
 }))
 
 describe('LLM Settings Logic', () => {
-  describe('buildGoogleProviderOptions', () => {
+  describe('buildModelProviderOptions', () => {
     it('should resolve deprecated Gemini 2.5 Flash to Gemini 3 Flash options', () => {
-      const options = buildGoogleProviderOptions('gemini-2.5-flash', 'low', 2000)
+      const options = buildModelProviderOptions('gemini-2.5-flash', 'low', 2000)
       expect(options).toEqual({
         google: {
           thinkingConfig: {
@@ -42,7 +42,7 @@ describe('LLM Settings Logic', () => {
     })
 
     it('should NOT configure thinking when budget is 0 for aliased Gemini 2.5 Flash', () => {
-      const options = buildGoogleProviderOptions('gemini-2.5-flash', 'low', 0)
+      const options = buildModelProviderOptions('gemini-2.5-flash', 'low', 0)
       expect(options).toEqual({
         google: {
           thinkingConfig: {
@@ -54,7 +54,7 @@ describe('LLM Settings Logic', () => {
     })
 
     it('should configure thinkingLevel for Gemini 3 Flash', () => {
-      const options = buildGoogleProviderOptions('gemini-3-flash-preview', 'medium', 0)
+      const options = buildModelProviderOptions('gemini-3-flash-preview', 'medium', 0)
       expect(options).toEqual({
         google: {
           thinkingConfig: {
@@ -66,7 +66,7 @@ describe('LLM Settings Logic', () => {
     })
 
     it('should configure thinkingLevel for Gemini 3 Pro (High)', () => {
-      const options = buildGoogleProviderOptions('gemini-3-pro-preview', 'high', 0)
+      const options = buildModelProviderOptions('gemini-3-pro-preview', 'high', 0)
       expect(options).toEqual({
         google: {
           thinkingConfig: {
@@ -78,7 +78,7 @@ describe('LLM Settings Logic', () => {
     })
 
     it('should sanitize thinkingLevel for Gemini 3 Pro (Minimal -> Low)', () => {
-      const options = buildGoogleProviderOptions('gemini-3-flash-preview', 'minimal', 0)
+      const options = buildModelProviderOptions('gemini-3-flash-preview', 'minimal', 0)
       expect(options).toEqual({
         google: {
           thinkingConfig: {
@@ -90,7 +90,7 @@ describe('LLM Settings Logic', () => {
     })
 
     it('should sanitize thinkingLevel for Gemini 3 Pro (Medium -> High)', () => {
-      const options = buildGoogleProviderOptions('gemini-3-flash-preview', 'medium', 0)
+      const options = buildModelProviderOptions('gemini-3-flash-preview', 'medium', 0)
       expect(options).toEqual({
         google: {
           thinkingConfig: {
@@ -231,6 +231,47 @@ describe('LLM Settings Logic', () => {
       const settings = await getLlmOperationSettings('user_exp', 'chat')
 
       expect(settings.maxSteps).toBe(20) // Experimental level
+    })
+
+    describe('when a level is set to a model on Azure', () => {
+      beforeEach(async () => {
+        vi.stubEnv('AZURE_RESOURCE_NAME', 'coach-test')
+        vi.stubEnv('AZURE_API_KEY', 'test-key')
+        vi.mocked(prisma.llmAnalysisLevelSettings.findMany).mockResolvedValue(
+          mockLevelSettings.map((level) => ({ ...level, modelId: 'gpt-6-luna' })) as any
+        )
+        vi.mocked(prisma.llmOperationOverride.findMany).mockResolvedValue([])
+        await refreshLlmSettingsCache()
+      })
+
+      afterEach(() => vi.unstubAllEnvs())
+
+      const modelFor = async (aiConsentVersion: string | null, userId?: string) => {
+        vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiConsentVersion } as any)
+        return (await getLlmOperationSettings(userId, 'chat', 'pro')).modelId
+      }
+
+      it('uses it for web athletes and for a permission that names Microsoft', async () => {
+        expect(await modelFor(null, 'user1')).toBe('gpt-6-luna')
+        expect(await modelFor('2', 'user1')).toBe('gpt-6-luna')
+      })
+
+      it('stays on Gemini when the permission names only Google', async () => {
+        expect(await modelFor('1', 'user1')).toBe('gemini-3-flash-preview')
+      })
+
+      it('stays on Gemini when the athlete is not known', async () => {
+        expect(await modelFor(null)).toBe('gemini-3-flash-preview')
+        vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
+        expect((await getLlmOperationSettings('gone', 'chat', 'pro')).modelId).toBe(
+          'gemini-3-flash-preview'
+        )
+      })
+
+      it('stays on Gemini on a server without the keys', async () => {
+        vi.stubEnv('AZURE_API_KEY', '')
+        expect(await modelFor(null, 'user1')).toBe('gemini-3-flash-preview')
+      })
     })
   })
 })

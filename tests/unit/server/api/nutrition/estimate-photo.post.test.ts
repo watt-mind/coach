@@ -18,8 +18,8 @@ vi.mock('ai', () => ({ generateObject: vi.fn() }))
 vi.mock('@ai-sdk/google', () => ({ createGoogle: () => () => 'model' }))
 vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
-vi.mock('../../../../../server/utils/ai-config', () => ({
-  MODEL_NAMES: { flash: 'gemini-3.1-flash-lite' }
+vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
+  getSmallJobModelId: async () => 'gemini-3.1-flash-lite'
 }))
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn()
