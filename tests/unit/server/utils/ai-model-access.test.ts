@@ -91,6 +91,9 @@ describe('resolveModelPreference', () => {
     await expect(resolveModelPreference('u', 'pro')).resolves.toBe('flash')
     vi.stubEnv('STRIPE_SECRET_KEY', '')
     vi.stubEnv('NUXT_STRIPE_SECRET_KEY', '')
+    // Nor does a hosted one have to know the Stripe key: without it the plan still counts.
+    await expect(resolveModelPreference('u', 'pro')).resolves.toBe('flash')
+    vi.stubEnv('SELF_HOSTED', 'true')
     await expect(resolveModelPreference('u', 'pro')).resolves.toBe('pro')
   })
 })

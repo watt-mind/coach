@@ -2,7 +2,7 @@ import { generateObject } from 'ai'
 import { createGeminiProvider } from '../gemini-provider'
 import type { UserMemoryCategory, UserMemoryScope } from '@prisma/client'
 import { z } from 'zod/v3'
-import { calculateLlmCost } from '../ai-config'
+import { describeLlmUsage, getModelProvider } from '../ai-config'
 import { prisma } from '../db'
 import { LLM_TEXT_LIMIT_HEADROOM, shortenText } from '../llm-text-limits'
 import {
@@ -194,30 +194,16 @@ ${formatConversation(normalizedMessages)}`
           index === array.findIndex((entry) => isSameMemory(entry, candidate))
       )
 
-    const promptTokens = usage.inputTokens || 0
-    const completionTokens = usage.outputTokens || 0
     await prisma.llmUsage
       .create({
         data: {
           userId: input.userId,
           turnId: input.turnId || null,
-          provider: 'gemini',
-          model: input.modelId || MEMORY_EXTRACTION_MODEL_ID,
+          ...describeLlmUsage(input.modelId || MEMORY_EXTRACTION_MODEL_ID, usage),
           modelType: 'flash',
           operation: input.operation || 'memory-extract',
           entityType: input.entityType || 'ChatMessage',
           entityId: input.entityId || input.roomId || null,
-          promptTokens,
-          completionTokens,
-          cachedTokens: usage.inputTokenDetails?.cacheReadTokens || 0,
-          reasoningTokens: (usage as any).outputTokenDetails?.reasoningTokens || 0,
-          totalTokens: promptTokens + completionTokens,
-          estimatedCost: calculateLlmCost(
-            input.modelId || MEMORY_EXTRACTION_MODEL_ID,
-            promptTokens,
-            completionTokens + ((usage as any).outputTokenDetails?.reasoningTokens || 0),
-            usage.inputTokenDetails?.cacheReadTokens || 0
-          ),
           durationMs: Date.now() - startedAt,
           retryCount: 0,
           success: true,
@@ -246,7 +232,7 @@ ${formatConversation(normalizedMessages)}`
         data: {
           userId: input.userId,
           turnId: input.turnId || null,
-          provider: 'gemini',
+          provider: getModelProvider(input.modelId || MEMORY_EXTRACTION_MODEL_ID),
           model: input.modelId || MEMORY_EXTRACTION_MODEL_ID,
           modelType: 'flash',
           operation: input.operation || 'memory-extract',

@@ -55,7 +55,28 @@ export const MODEL_LIST = [
   }
 ] as const
 
+/** List prices in USD per million tokens. */
 export const PRICING = {
+  'gpt-6-luna': {
+    // Azure, EU data zone, short context
+    threshold: 1_000_000_000,
+    base: { input: 0.12, output: 0.6, cacheInput: 0.012, cacheWrite: 0.15 },
+    premium: { input: 0.12, output: 0.6, cacheInput: 0.012, cacheWrite: 0.15 },
+    cacheStorage: 0
+  },
+  'gemini-helium': {
+    // Google bills cache writes from 12 January 2027
+    threshold: 1_000_000_000,
+    base: { input: 1.5, output: 7.5, cacheInput: 0.075, cacheWrite: 1.875 },
+    premium: { input: 1.5, output: 7.5, cacheInput: 0.075, cacheWrite: 1.875 },
+    cacheStorage: 0
+  },
+  'gemini-3.5-flash-lite': {
+    threshold: 1_000_000_000,
+    base: { input: 0.3, output: 2.5, cacheInput: 0.03 },
+    premium: { input: 0.3, output: 2.5, cacheInput: 0.03 },
+    cacheStorage: 1.0
+  },
   'gemini-2.5-flash-preview-tts': {
     threshold: 1_000_000_000,
     base: { input: 0.5, output: 10.0, cacheInput: 0.05 },
@@ -96,9 +117,10 @@ export const PRICING = {
     cacheStorage: 1.0
   },
   'gemini-flash-lite-latest': {
+    // Follows Google's newest Flash-Lite, priced as 3.5
     threshold: 1_000_000_000,
-    base: { input: 0.1, output: 0.4, cacheInput: 0.01 },
-    premium: { input: 0.1, output: 0.4, cacheInput: 0.01 },
+    base: { input: 0.3, output: 2.5, cacheInput: 0.03 },
+    premium: { input: 0.3, output: 2.5, cacheInput: 0.03 },
     cacheStorage: 1.0
   },
   'gemini-2.5-flash-lite-preview-09-2025': {
@@ -115,44 +137,97 @@ export const PRICING = {
   }
 } as const
 
+/** Token counts as the AI SDK reports them. */
+export type LlmTokenUsage = {
+  inputTokens?: number
+  outputTokens?: number
+  inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number }
+  outputTokenDetails?: { reasoningTokens?: number }
+}
+
+/** The tokens of two model calls that belong to one answer. */
+export function addLlmUsage(a?: LlmTokenUsage | null, b?: LlmTokenUsage | null): LlmTokenUsage {
+  const sum = (read: (usage?: LlmTokenUsage | null) => number | undefined) =>
+    (read(a) || 0) + (read(b) || 0)
+  return {
+    inputTokens: sum((usage) => usage?.inputTokens),
+    outputTokens: sum((usage) => usage?.outputTokens),
+    inputTokenDetails: {
+      cacheReadTokens: sum((usage) => usage?.inputTokenDetails?.cacheReadTokens),
+      cacheWriteTokens: sum((usage) => usage?.inputTokenDetails?.cacheWriteTokens)
+    },
+    outputTokenDetails: {
+      reasoningTokens: sum((usage) => usage?.outputTokenDetails?.reasoningTokens)
+    }
+  }
+}
+
+/** The company that runs the model and bills its use, as stored in `LlmUsage.provider`. */
+export function getModelProvider(modelId: string): 'azure' | 'gemini' {
+  return modelId.startsWith('gpt-') ? 'azure' : 'gemini'
+}
+
 /**
- * Calculate cost in USD for a Gemini API call, taking into account tiered pricing
- * based on the token context window threshold.
- *
- * Supports cached tokens with explicit rates.
+ * The columns of an `LlmUsage` row that describe the model, its tokens and their cost. The AI SDK
+ * includes the thinking in `outputTokens` and the cache in `inputTokens`, so `reasoningTokens`,
+ * `cachedTokens` and `cacheWriteTokens` are parts of the totals and never added to them.
+ */
+export function describeLlmUsage(model: string, usage?: LlmTokenUsage | null) {
+  const promptTokens = usage?.inputTokens || 0
+  const completionTokens = usage?.outputTokens || 0
+  const cachedTokens = usage?.inputTokenDetails?.cacheReadTokens || 0
+  const cacheWriteTokens = usage?.inputTokenDetails?.cacheWriteTokens || 0
+
+  return {
+    provider: getModelProvider(model),
+    model,
+    promptTokens,
+    completionTokens,
+    cachedTokens,
+    cacheWriteTokens,
+    reasoningTokens: usage?.outputTokenDetails?.reasoningTokens || 0,
+    totalTokens: promptTokens + completionTokens,
+    estimatedCost: calculateLlmCost(
+      model,
+      promptTokens,
+      completionTokens,
+      cachedTokens,
+      cacheWriteTokens
+    )
+  }
+}
+
+type ModelRates = { input: number; output: number; cacheInput: number; cacheWrite?: number }
+
+/**
+ * Cost in USD of one model call at list prices. `inputTokens` includes the cached and the
+ * cache-write tokens, `outputTokens` includes the thinking.
  */
 export function calculateLlmCost(
   model: string,
   inputTokens: number,
   outputTokens: number,
-  cachedTokens: number = 0
+  cachedTokens: number = 0,
+  cacheWriteTokens: number = 0
 ): number {
-  const config =
+  let config =
     PRICING[model as keyof typeof PRICING] ?? PRICING[resolveModelId(model) as keyof typeof PRICING]
 
   if (!config) {
     console.warn(`[AI Config] Unknown model for pricing: ${model}`)
-    // Fallback to basic flash pricing if unknown (using 25% for cached if rate unknown)
-    const uncachedInput = Math.max(0, inputTokens - cachedTokens)
-    return (
-      (uncachedInput / 1_000_000) * 0.1 +
-      (cachedTokens / 1_000_000) * 0.025 +
-      (outputTokens / 1_000_000) * 0.4
-    )
+    // The dearest price in use, so that a missing entry shows up in the cost report.
+    config = PRICING['gemini-helium']
   }
 
   // Google pricing tier is usually determined by the length of the prompt (input tokens)
-  const isPremium = inputTokens > config.threshold
-  const rates = isPremium ? config.premium : config.base
+  const rates: ModelRates = inputTokens > config.threshold ? config.premium : config.base
+  const plainInput = Math.max(0, inputTokens - cachedTokens - cacheWriteTokens)
 
-  const uncachedInput = Math.max(0, inputTokens - cachedTokens)
-  const inputCost = (uncachedInput / 1_000_000) * rates.input
-
-  // Use explicit cacheInput rate if available
-  const cacheRate = (rates as any).cacheInput || rates.input * 0.25
-  const cachedCost = (cachedTokens / 1_000_000) * cacheRate
-
-  const outputCost = (outputTokens / 1_000_000) * rates.output
-
-  return inputCost + cachedCost + outputCost
+  return (
+    (plainInput * rates.input +
+      cachedTokens * rates.cacheInput +
+      cacheWriteTokens * (rates.cacheWrite ?? rates.input) +
+      outputTokens * rates.output) /
+    1_000_000
+  )
 }

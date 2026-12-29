@@ -1,7 +1,7 @@
 import { generateObject } from 'ai'
 import { createGeminiProvider } from '../gemini-provider'
 import { z } from 'zod/v3'
-import { calculateLlmCost, MODEL_NAMES } from '../ai-config'
+import { describeLlmUsage, MODEL_NAMES } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
 import { shortenText } from '../llm-text-limits'
@@ -1502,36 +1502,18 @@ async function logRouterUsage(params: {
   errorMessage?: string | null
   errorType?: string | null
 }) {
-  const promptTokens = params.usage?.inputTokens || 0
-  const completionTokens = params.usage?.outputTokens || 0
-  const cachedTokens = params.usage?.inputTokenDetails?.cacheReadTokens || 0
-  const reasoningTokens = params.usage?.outputTokenDetails?.reasoningTokens || 0
-
   await prisma.llmUsage
     .create({
       data: {
         userId: params.userId,
         turnId: params.turnId,
-        provider: params.provider,
-        model: params.model,
+        ...(params.provider === 'internal'
+          ? { provider: params.provider, model: params.model, estimatedCost: 0 }
+          : describeLlmUsage(params.model, params.usage)),
         modelType: 'router',
         operation: 'chat_skill_router',
         entityType: 'ChatTurn',
         entityId: params.turnId,
-        promptTokens,
-        completionTokens,
-        cachedTokens,
-        reasoningTokens,
-        totalTokens: promptTokens + completionTokens,
-        estimatedCost:
-          params.provider === 'gemini'
-            ? calculateLlmCost(
-                params.model,
-                promptTokens,
-                completionTokens + reasoningTokens,
-                cachedTokens
-              )
-            : 0,
         durationMs: params.durationMs,
         success: params.success,
         errorType: params.errorType || null,
