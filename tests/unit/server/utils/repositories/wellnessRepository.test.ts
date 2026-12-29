@@ -695,6 +695,16 @@ describe('wellnessRepository', () => {
         expect(results.map(({ isNew }) => isNew)).toEqual([true, false])
       })
 
+      it('gets through while other writers of the day are busy', async () => {
+        await save('garmin', { weight: 70 })
+        for (let write = 0; write < 6; write++) {
+          vi.mocked(prisma.wellness.update).mockRejectedValueOnce(failure('P2025'))
+        }
+
+        await save('garmin', { weight: 71 })
+        expect(row.weight).toBe(71)
+      })
+
       it('gives up when the row keeps changing', async () => {
         await save('garmin', { weight: 70 })
         vi.mocked(prisma.wellness.update).mockRejectedValue(failure('P2025'))
