@@ -131,6 +131,30 @@ describe('POST /api/events', () => {
     expect(update.mock.calls[0]![2]).toMatchObject({ date: new Date(day), endDate: null })
   })
 
+  it('keeps omitted race settings on a move and allows explicit clearing', async () => {
+    const { default: change } = await import('../../../../../server/api/events/[id].put')
+    const move = async (settings: object) => {
+      readBody.mockResolvedValue({ title: 'Stage race', date: '2027-05-09', ...settings })
+      update.mockResolvedValue({ id: 'ev-1', date: new Date('2027-05-09') })
+      await change({ context: { params: { id: 'ev-1' } } } as any)
+      return update.mock.lastCall![2]
+    }
+
+    const moved = await move({})
+    expect(moved.priority).toBeUndefined()
+    expect(moved.isVirtual).toBeUndefined()
+    for (const priority of [null, '']) {
+      expect(await move({ priority, isVirtual: false })).toMatchObject({
+        priority: null,
+        isVirtual: false
+      })
+    }
+    expect(await move({ priority: 'C', isVirtual: true })).toMatchObject({
+      priority: 'C',
+      isVirtual: true
+    })
+  })
+
   it('refuses a day that does not exist', async () => {
     const { default: handler } = await import('../../../../../server/api/events/index.post')
     for (const date of ['2027-02-30', 'soon']) {
