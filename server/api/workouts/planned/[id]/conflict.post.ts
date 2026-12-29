@@ -118,6 +118,8 @@ export default defineEventHandler(async (event) => {
     preservePlannedDuration:
       Number((workout.pendingRemoteStructuredWorkout as any)?.duration) || null,
     extra: {
+      // Conflicts saved by earlier releases have none
+      ...(workout.pendingRemoteStructuredWorkout as any)?.remoteNumbers,
       rawJson: {
         ...((workout.rawJson as any) || {}),
         acceptedRemoteStructureHash: computeStructuredWorkoutHash(remote),

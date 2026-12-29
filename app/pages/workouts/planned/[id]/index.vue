@@ -1501,6 +1501,9 @@
 
   const publishBlockedReason = computed(() => {
     if (!workout.value) return null
+    if (workout.value.completionStatus === 'SKIPPED') {
+      return t.value('detail_blocked_skipped')
+    }
     if (workout.value.syncConflict) {
       return t.value('detail_blocked_conflict')
     }

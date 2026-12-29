@@ -957,11 +957,17 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
     keepNumbers(updateData, existing, false)
     const { durationSec } = normalized
     const pending = incoming ?? { steps: [], ...(durationSec && { duration: durationSec }) }
+    // Without steps the accepted version has only the numbers of the event
+    const remoteNumbers = !hasStructuredWorkoutContent(pending) && {
+      tss: normalized.tss ?? null,
+      workIntensity: normalized.workIntensity ?? null,
+      distanceMeters: normalized.distanceMeters ?? null
+    }
     return {
       ...updateData,
       remoteStructureHash: computeStructuredWorkoutHash(pending),
       syncConflict: true,
-      pendingRemoteStructuredWorkout: pending
+      pendingRemoteStructuredWorkout: { ...pending, ...(remoteNumbers && { remoteNumbers }) }
     }
   }
 
@@ -1287,10 +1293,10 @@ export async function writeCanonicalPlannedWorkoutStructure(
         previous?.completionStatus === 'COMPLETED' ||
         previous?.completedWorkouts?.length
       ))
-  // Callers only supply a load that somebody chose.
+  // Callers only supply a load that somebody chose, except an import with that of its event.
   let isHandSet = keepsTotals
     ? hasHandSetMark(previous?.structuredWorkout)
-    : typeof options.extra?.tss === 'number'
+    : options.source !== 'INTERVALS_IMPORT' && typeof options.extra?.tss === 'number'
   if (keepsTotals) {
     for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
       data[field] = undefined
@@ -1354,7 +1360,12 @@ export async function writeCanonicalPlannedWorkoutStructure(
     } else if (stored > 0) {
       data.distanceMeters = stored < after ? after : undefined
     }
-  } else if (!metrics.distanceMeters && !metrics.partialDistance && !keepsTotals) {
+  } else if (
+    !metrics.distanceMeters &&
+    !metrics.partialDistance &&
+    !keepsTotals &&
+    options.extra?.distanceMeters === undefined
+  ) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||

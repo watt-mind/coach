@@ -63,10 +63,12 @@ export function durationMatches(expected: number, actual: number | null): boolea
 
 export function computeStructuredWorkoutHash(structuredWorkout: unknown): string | null {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return null
-  // The rating belongs to the athlete's thresholds, the mark to its load. The steps have neither.
+  // The rating belongs to the athlete's thresholds, the mark to its load, and the numbers of a
+  // pending version to its event. The steps have none of them.
   const {
     loadRating: _rating,
     isLoadHandSet: _handSet,
+    remoteNumbers: _numbers,
     ...structure
   } = structuredWorkout as Record<string, unknown>
   const normalized = JSON.stringify(sortJson(structure))

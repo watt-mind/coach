@@ -142,6 +142,7 @@
   "detail_warning_only": "これは警告です。Coach Watts は構成を生成できますが、一部の目標は期待より不正確になる可能性があります。",
   "detail_adjust_anyway": "それでも調整",
   "detail_generate_anyway": "それでも生成",
+  "detail_blocked_skipped": "公開する前に、スキップしたワークアウトを再開してください。",
   "detail_blocked_conflict": "公開する前に同期の競合を解決してください。",
   "detail_blocked_running": "構成を生成中です。完了してから公開してください。",
   "detail_blocked_not_ready": "構成がまだ準備できていません。先に作成または生成してください。",

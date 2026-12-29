@@ -34,6 +34,7 @@ const MAX_PUBLISH_ATTEMPTS = 3
 export type PublishPlannedWorkoutIntervalsCode =
   | 'not_found'
   | 'no_integration'
+  | 'skipped'
   | 'no_structure'
   | 'generation_in_flight'
   | 'sync_conflict'
@@ -380,6 +381,7 @@ export function throwPublishPlannedWorkoutHttpError(
   const statusByCode: Record<PublishPlannedWorkoutIntervalsCode, number> = {
     not_found: 404,
     no_integration: 400,
+    skipped: 409,
     no_structure: 422,
     generation_in_flight: 409,
     sync_conflict: 409,
@@ -403,6 +405,7 @@ export function throwPublishPreconditionHttpError(
   code:
     | PublishPlannedWorkoutIntervalsCode
     | 'not_found'
+    | 'skipped'
     | 'no_structure'
     | 'generation_in_flight'
     | 'sync_conflict',
