@@ -18,6 +18,11 @@ vi.mock('../../../../../server/utils/repositories/activityRecommendationReposito
   }
 }))
 
+const isObsolete = vi.hoisted(() => vi.fn(async () => false))
+vi.mock('../../../../../server/utils/recommendation-inputs', () => ({
+  isTodaysAdviceObsolete: isObsolete
+}))
+
 const { completeProfile } = vi.hoisted(() => ({ completeProfile: vi.fn() }))
 vi.mock('../../../../../server/utils/recommendation-actions', () => ({
   acceptActivityRecommendation: vi.fn(),
@@ -34,6 +39,29 @@ describe('recommendationTools', () => {
     vi.clearAllMocks()
     vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue(null)
     vi.mocked(recommendationRepository.list).mockResolvedValue([])
+  })
+
+  it('says that advice is out of date instead of offering it', async () => {
+    const today = new Date(new Date().toISOString().slice(0, 10))
+    vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+      id: 'rec-1',
+      date: today,
+      status: 'COMPLETED',
+      recommendation: 'modify',
+      analysisJson: { suggested_modifications: { new_title: 'Tempo' } }
+    } as any)
+    const recommend = () =>
+      tools.recommend_workout.execute!({ day_of_week: today.getUTCDay() }, {
+        toolCallId: 'tool-1',
+        messages: [],
+        context: {}
+      } as any) as Promise<any>
+    expect(await recommend()).not.toHaveProperty('note')
+    isObsolete.mockResolvedValueOnce(true)
+    expect(await recommend()).toMatchObject({
+      note: expect.stringContaining('out of date'),
+      next_action: expect.stringContaining('do not offer to accept it')
+    })
   })
 
   it('completes the version of a profile recommendation that was shown (CW-1338)', async () => {

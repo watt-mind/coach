@@ -16,6 +16,7 @@ import {
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { activityRecommendationRepository } from '../repositories/activityRecommendationRepository'
 import { recommendationRepository } from '../repositories/recommendationRepository'
+import { isOutdatedAdvice, OUTDATED_ADVICE_NOTE } from './outdated-advice'
 import { workoutRepository } from '../repositories/workoutRepository'
 import {
   addDays,
@@ -157,6 +158,7 @@ export const summaryTools = (
         ])
 
       const loadWorkout = latestWorkout[0]
+      const isOutdated = await isOutdatedAdvice(userId, activityRec, timezone)
       const notPermitted: string[] = []
       if (!canReadPlanned) notPermitted.push('planned_workouts')
       if (!canReadRecommendations) {
@@ -205,6 +207,7 @@ export const summaryTools = (
                       activityRec.status === 'COMPLETED' ? activityRec.recommendation : null,
                     confidence: activityRec.status === 'COMPLETED' ? activityRec.confidence : null,
                     status: activityRec.status,
+                    ...(isOutdated && { note: OUTDATED_ADVICE_NOTE }),
                     user_accepted: activityRec.userAccepted,
                     planned_workout_id: activityRec.plannedWorkoutId
                   }

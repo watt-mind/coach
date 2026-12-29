@@ -2,8 +2,10 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { prisma } from '../../utils/db'
+import { isTodaysAdviceObsolete } from '../../utils/recommendation-inputs'
 import {
   buildAcceptedWorkoutFields,
+  hasSuggestedChanges,
   OPEN_PLANNED_WORKOUT_WHERE,
   type RecommendationTargetSnapshot,
   validateAdviceSchedule
@@ -36,7 +38,8 @@ defineRouteMeta({
   openAPI: {
     tags: ['Recommendations'],
     summary: "Get today's recommendation",
-    description: 'Returns the daily activity recommendation for the current date.',
+    description:
+      'Returns the daily activity recommendation for the current date. Null when there is none, when it was dismissed, or when what it was made for has changed.',
     responses: {
       200: {
         description: 'Success',
@@ -81,9 +84,14 @@ export default defineEventHandler(async (event) => {
     recommendation = await activityRecommendationRepository.findToday(userId, today)
   }
 
-  if (!recommendation) return null
+  // Clients take any other status for an analysis that runs or failed.
+  if (!recommendation || recommendation.status === 'DISMISSED') return null
+  if (recommendation.status === 'COMPLETED' && (await isTodaysAdviceObsolete(userId, today))) {
+    return null
+  }
 
   let canAccept = false
+  let offersChanges = true
   const analysis = recommendation.analysisJson as {
     suggested_modifications?: unknown
     guardrails?: {
@@ -109,14 +117,11 @@ export default defineEventHandler(async (event) => {
         : null,
       prisma.plannedWorkout.count({ where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE } })
     ])
+    const advice = { ...analysis, recommendation: recommendation.recommendation }
+    const hasChanges = hasSuggestedChanges(advice, currentWorkout)
     canAccept =
-      Boolean(
-        currentWorkout ||
-        buildAcceptedWorkoutFields(
-          { ...analysis, recommendation: recommendation.recommendation },
-          null
-        ).type
-      ) &&
+      hasChanges &&
+      Boolean(currentWorkout || buildAcceptedWorkoutFields(advice, null).type) &&
       validateAdviceSchedule({
         plannedWorkoutId: recommendation.plannedWorkoutId,
         recommendationDate: today,
@@ -125,6 +130,11 @@ export default defineEventHandler(async (event) => {
         activeWorkoutCountForDate,
         plannedWorkoutCandidateCount: analysis.guardrails?.plannedWorkoutCandidateCount
       }).ok
+    // The app offers to accept whatever has changes, also when the session is done, or rest whose
+    // session was skipped or moved.
+    const isDone = !!currentWorkout?.completed || !!currentWorkout?.completedWorkouts?.length
+    offersChanges =
+      hasChanges && (canAccept || (recommendation.recommendation !== 'rest' && !isDone))
   }
   // Find associated LLM usage
   const llmUsage = await prisma.llmUsage.findFirst({
@@ -143,6 +153,9 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...recommendation,
+    ...(!offersChanges && {
+      analysisJson: { ...analysis, suggested_modifications: undefined }
+    }),
     canAccept,
     plannedWorkout: recommendation.plannedWorkout
       ? { ...recommendation.plannedWorkout, isNote: isPlannedNote(recommendation.plannedWorkout) }

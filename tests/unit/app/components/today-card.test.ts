@@ -78,6 +78,30 @@ describe('Today card', () => {
     generate.mockRestore()
   })
 
+  it('sends the instructions for the advice that was shown when it was opened', async () => {
+    const store = useRecommendationStore()
+    store.todayRecommendation = { id: 'seen', status: 'COMPLETED', recommendation: 'rest' }
+    const generate = vi.spyOn(store, 'generateTodayRecommendation').mockResolvedValue(true)
+    const vm = (await mountCard()).vm as any
+    vm.openRefineModal()
+    store.todayRecommendation = { ...store.todayRecommendation, id: 'newer' }
+    await vm.handleRefine('Harder')
+    expect(generate).toHaveBeenCalledWith('Harder', undefined, 'seen')
+    generate.mockRestore()
+  })
+
+  it('survives that the advice is gone after accepting it failed', async () => {
+    const store = useRecommendationStore()
+    store.todayRecommendation = { id: 'seen', status: 'COMPLETED', recommendation: 'rest' }
+    const accept = vi.spyOn(store, 'acceptRecommendation').mockImplementation(async () => {
+      store.todayRecommendation = null
+      return false
+    })
+    const vm = (await mountCard()).vm as any
+    await expect(vm.handleAccept()).resolves.toBeUndefined()
+    accept.mockRestore()
+  })
+
   it('draws the chart with the saved settings of the sport', async () => {
     useRecommendationStore().todayWorkouts = [
       { ...ride, type: 'Run', structuredWorkout: { steps: [{}] } }

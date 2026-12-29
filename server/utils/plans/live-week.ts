@@ -105,11 +105,12 @@ export async function readLiveWeek(
     (session) => sessionStatus(session) !== 'SKIPPED' && !hasNoDuration(session)
   )
 
+  const totalSeconds = live.reduce((sum, session) => sum + (session.durationSec || 0), 0)
+
   return {
     totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
-    totalMinutes: Math.round(
-      live.reduce((sum, session) => sum + (session.durationSec || 0), 0) / 60
-    ),
+    totalSeconds,
+    totalMinutes: Math.round(totalSeconds / 60),
     workoutCount: live.length,
     days: sessions.map((session) => ({
       workout_id: session.id,

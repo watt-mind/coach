@@ -97,16 +97,21 @@ export const useRecommendationStore = defineStore('recommendation', () => {
 
   /**
    * Resolves to whether the server took the request. `followUpOf` is the run that led to this
-   * request; the server takes one request per run.
+   * request; the server takes one request per run. `recommendationId` is the advice that the
+   * feedback is about.
    */
-  async function generateTodayRecommendation(userFeedback?: string, followUpOf?: string) {
+  async function generateTodayRecommendation(
+    userFeedback?: string,
+    followUpOf?: string,
+    recommendationId?: string
+  ) {
     if (generating.value) return false
 
     generating.value = true
     try {
       const response = await ($fetch as any)('/api/recommendations/today', {
         method: 'POST',
-        body: { userFeedback, followUpOf }
+        body: { userFeedback, followUpOf, recommendationId }
       })
       refreshRuns()
       if (response?.duplicate) {
@@ -141,6 +146,9 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         return false
       }
 
+      // The feedback was about advice that is no longer the latest.
+      if ((error.statusCode ?? error.status) === 409)
+        await fetchTodayRecommendation({ background: true })
       toast.add({
         title: t('daily_checkin_generation_failed'),
         description: serverError(error) || t('store_rec_failed_desc'),
