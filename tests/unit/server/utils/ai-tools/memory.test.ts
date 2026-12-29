@@ -65,3 +65,22 @@ it.each(['not_found', 'ambiguous', 'archived'] as const)(
     expect(isWriteRefusal(result)).toBe(status !== 'archived')
   }
 )
+
+it.each([
+  ['update_memory', { content: 'Knee is fine' }, 'remember_memory'],
+  ['forget_memory', {}, 'already']
+] as const)('%s tells that the memory was deleted before', async (tool, change, hint) => {
+  vi.mocked(userMemoryService.updateMemory).mockResolvedValueOnce(null)
+  const result = await (memoryTools('user-1')[tool] as any).execute(
+    { memoryId: 'm1', ...change },
+    options
+  )
+  expect(userMemoryService.updateMemory).toHaveBeenLastCalledWith(
+    'user-1',
+    'm1',
+    expect.anything(),
+    { onlyActive: true }
+  )
+  expect(result).toMatchObject({ success: false, error: expect.stringContaining(hint) })
+  expect(isWriteRefusal(result)).toBe(true)
+})

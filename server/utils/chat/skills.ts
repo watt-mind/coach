@@ -15,6 +15,7 @@ export const CHAT_SKILL_IDS = [
   'workout_update',
   'profile',
   'availability',
+  'goals',
   'recommendations',
   'wellness',
   'analysis',
@@ -315,10 +316,16 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   workout_update: {
     id: 'workout_update',
     description:
-      'Completed workout mutation workflows: update an existing workout record, its notes, tags, or metadata.',
+      'Completed workout mutation workflows: log a finished workout by hand, delete one, link it to a planned session or unlink it, or update its record, notes, tags, or metadata.',
     toolNames: [
       'search_workouts',
       'get_workout_details',
+      'get_recent_workouts',
+      'get_planned_workouts',
+      'search_planned_workouts',
+      'create_manual_workout',
+      'delete_workout',
+      'update_workout_plan_link',
       'update_workout',
       'update_workout_notes',
       'update_workout_tags',
@@ -327,6 +334,10 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
     instructionFragment: `## Workout Update Skill
 
 - Use \`update_workout\` for edits to completed workout records.
+- When the athlete finished a workout that no device or app recorded, save it with \`create_manual_workout\`. Check with \`get_recent_workouts\` first that it was not imported already. Pass the time of day when they name it, distances in meters, and \`planned_workout_id\` when it was a planned session of that day.
+- When that tool names a similar workout, nothing was saved: ask whether it is another one before you call it again with \`allow_similar\`.
+- Use \`delete_workout\` only when the athlete wants a workout removed, with its day in \`current_date\`. When a workout shows up twice, delete the copy they name, never both.
+- Use \`update_workout_plan_link\` when a finished workout belongs to a planned session of the same day, or is linked to the wrong one. Look up both IDs and titles first.
 - Use \`update_workout_notes\` to append or replace personal notes.
 - Use \`update_workout_tags\` to manage local workout tags.
 - A new analysis of an already analyzed workout cannot be started from chat: link the athlete to the workout page (\`/workouts/<workout id>\`).
@@ -339,6 +350,9 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Do not claim a workout edit succeeded unless the tool actually ran successfully.`,
     contextFlags: ['workout', 'date_context', 'time'],
     approvalToolNames: [
+      'create_manual_workout',
+      'delete_workout',
+      'update_workout_plan_link',
       'update_workout',
       'update_workout_notes',
       'update_workout_tags',
@@ -388,6 +402,34 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
     contextFlags: ['availability', 'planning', 'time', 'date_context'],
     approvalToolNames: ['update_training_availability'],
     priority: 84,
+    fallbackSkill: 'general_chat'
+  },
+  goals: {
+    id: 'goals',
+    description:
+      'Goal and event workflows: list, create or change the tracked goals (weight, performance, weekly habit, race) and the races, camps and other events of the athlete, such as moving a race to another date.',
+    toolNames: [
+      'get_goals_and_events',
+      'create_goal',
+      'update_goal',
+      'create_event',
+      'update_event'
+    ],
+    instructionFragment: `## Goals Skill
+
+- Goals and events are records with a page of their own (\`/profile/goals\`, \`/events\`). A preference, a habit or a wish that you should only keep in mind is a memory: that is what \`remember_memory\` is for. Never save a goal or a race only as a memory when the athlete wants it tracked.
+- Call \`get_goals_and_events\` first, for the IDs and to see whether the goal or event is saved already.
+- When a race moves, call \`update_event\` with the new \`date\`. The deadline of its goals and the calendar follow. Do not delete or create anything for it.
+- For a goal about a race that is not saved yet, call \`create_event\` first. Once it is saved, call \`create_goal\` with its ID.
+- For relative dates, call \`resolve_temporal_reference\` before you save them. When the athlete did not say on which day a race is, ask.
+- Weights are saved in kg, distances of events in km, climbing in meters and expected times in hours.
+- These tools cannot delete a goal or an event or end a goal: that is done on the Goals or Events page. A new training plan for a race is set up on the Training plan page (\`/plan\`).
+- When the details are clear, call the tool instead of only describing the change.
+- If approval would be needed, emit the tool call first so the system can create the approval request. Without the tool call, there is nothing for the user to approve.
+- Do not claim that a goal or an event was saved or changed unless the tool actually ran successfully.`,
+    contextFlags: ['planning', 'time', 'date_context'],
+    approvalToolNames: ['create_goal', 'update_goal', 'create_event', 'update_event'],
+    priority: 83,
     fallbackSkill: 'general_chat'
   },
   recommendations: {
@@ -519,7 +561,8 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Use memory tools when the user explicitly asks you to remember, forget, review, or update saved memory.
 - Prefer \`remember_memory\` and \`forget_memory\` for explicit memory commands instead of only acknowledging them in text.
 - Use \`list_memories\` when you need to verify what is already saved before answering or forgetting.
-- Use \`update_memory\` when the user wants to correct, refine, move, or pin an existing memory.
+- Use \`update_memory\` when the user wants to correct, refine, move, or pin an existing memory. When it says that the memory was deleted, offer to save it as a new one.
+- A memory is only something you keep in mind. It creates no goal and no race: those belong to the goal and event tools.
 - Do not claim something was remembered or forgotten unless the memory tool actually succeeded.`,
     contextFlags: [],
     approvalToolNames: [],
@@ -987,14 +1030,15 @@ Rules:
 - Use "planning_read" for upcoming/planned workout questions.
 - Use "planning_write" for generating or changing a whole training week, for requests for a new training plan, and for creating, moving, adjusting, publishing, or deleting planned workouts or availability.
 - Use "workout_read" for completed or recent workout analysis.
-- Use "workout_update" for edits to a completed workout record.
+- Use "workout_update" for edits to a completed workout record, for logging a finished workout that was not imported, for deleting a finished workout, and for linking one to a planned session or unlinking it.
 - Use "profile" for athlete profile, sport settings, zones, units, or preference changes.
 - Use "availability" for schedule slots, training availability, gym access, or day constraints.
+- Use "goals" to list, create or change tracked goals, races and other events, also when a race moves to another date.
 - Use "recommendations" for workout recommendations or recommendation details, and when the user accepts a recommendation that was shown.
 - Use "wellness" for recovery metrics, saving daily values such as sleep, resting heart rate, mood or stress, symptom logging, sleep, soreness, fatigue, or wellness history.
 - Use "analysis" for training-load analysis, forecasting, explicit math, pace/zones calculations, or charts.
 - Use "nutrition" for meal, hydration, fueling, or nutrition-log requests.
-- Use "memory" when the user explicitly asks to remember, forget, review, or update saved memory.
+- Use "memory" when the user explicitly asks to remember, forget, review, or update saved memory. A goal or race that they want to set or change is "goals", not "memory".
 - Use "general_chat" when no tools are needed right now.
 - If a write workflow is already in progress and the user reports a problem with approval UI, missing buttons, or asks what happened, keep the original write skill in the bundle. You may add "support", but do not replace the write skill with support-only routing.
 - Preserve helper tool access when needed. Example: nutrition logging "right now" still needs time-related helper tools; relative-day writes still need temporal resolution tools.

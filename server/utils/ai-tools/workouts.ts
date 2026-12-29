@@ -2,7 +2,10 @@ import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import { readAverageSpeed } from '../../../shared/units'
 import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
+import { assertSameTitle } from './shown-title'
 import { randomUUID } from 'node:crypto'
+import { createError } from 'h3'
+import type { Workout } from '@prisma/client'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -24,6 +27,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
+import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-completion'
 import { assertLoggedOnPlanDay, getKnownTimezone } from '../planned-workout-linking'
 import { currentZoneTimes } from '../training-metrics'
@@ -31,9 +35,12 @@ import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags, normalizeTagList } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
+import { deduplicationService } from '../services/deduplicationService'
+import { getCanonicalActivityType } from '../../../app/utils/activity-types'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { isFutureWorkoutDay, workoutValueError } from '../workout-values'
 import { editWorkout } from '../services/workoutEditService'
+import { linkWorkoutForUser, unlinkWorkoutForUser } from '../services/workoutLinkService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import {
   isAnalysisInProgress,
@@ -314,6 +321,34 @@ function withYear(input: string, timezone: string) {
 function completedWorkoutInstant(input: string, timezone: string) {
   const date = withYear(input, timezone)
   return parseIsoDateOrTimestamp(date) ? parseWorkoutInstant(date, timezone) : new Date(Number.NaN)
+}
+
+/** An activity of the day, such as an import, that a hand-logged entry would count a second time. */
+async function findSimilarActivity(
+  userId: string,
+  timezone: string,
+  entry: { type?: string; date: Date; durationSec: number }
+) {
+  const day = formatUserDate(entry.date, timezone, 'yyyy-MM-dd')
+  const workouts = await workoutRepository.getForUser(userId, {
+    startDate: getStartOfLocalDateUTC(timezone, day),
+    endDate: getEndOfLocalDateUTC(timezone, day),
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      source: true,
+      plannedWorkoutId: true
+    }
+  })
+  return workouts?.find(({ type, durationSec }) => {
+    const longest = Math.max(durationSec, entry.durationSec)
+    return (
+      Math.abs(durationSec - entry.durationSec) <= longest * 0.2 &&
+      deduplicationService.areTypesSimilar(type, entry.type)
+    )
+  })
 }
 
 export const workoutTools = (
@@ -859,7 +894,8 @@ const workoutToolsForZone = (
         .describe('APPEND (default) adds to existing notes. REPLACE overwrites all existing notes.')
     }),
     needsApproval: async () => true,
-    execute: async ({ workout_id, notes, current_notes, mode = 'APPEND' }) => {
+    execute: async ({ workout_id, notes, current_notes, mode = 'APPEND' }, options) => {
+      const { refuseIfChanged } = (options?.context || {}) as Partial<ChatToolExecutionContext>
       const stale = (value?: string | null) =>
         mode === 'REPLACE' &&
         current_notes !== undefined &&
@@ -883,9 +919,11 @@ const workoutToolsForZone = (
           const workout = await workoutRepository.getById(workout_id, userId)
           if (workout) {
             if (stale(workout.notes)) return refuseWrite({ error: workoutChanged })
+            const refusal = refuseIfChanged?.(workout)
+            if (refusal) return refuseWrite(refusal)
             const nextNotes = merge(workout.notes)
             if (nextNotes === workout.notes) return unchanged
-            await workoutRepository.update(
+            const updated = await workoutRepository.update(
               workout_id,
               {
                 notes: nextNotes,
@@ -895,7 +933,9 @@ const workoutToolsForZone = (
               },
               { notes: workout.notes }
             )
-            if (replacesAnalyzedNote(workout, nextNotes)) {
+            // An analysis can have finished between the read and the write
+            const aiAnalyzedAt = updated?.aiAnalyzedAt ?? workout.aiAnalyzedAt
+            if (replacesAnalyzedNote({ ...workout, aiAnalyzedAt }, nextNotes)) {
               await workoutRepository
                 .markAnalysisOutdated(workout_id, ['COMPLETED'])
                 .catch((err) => console.error('Failed to mark the analysis outdated:', err))
@@ -909,6 +949,8 @@ const workoutToolsForZone = (
             // Like the workout editor: the session becomes the athlete's, and its race and
             // published event follow.
             if (stale(plan.description)) return refuseWrite({ error: workoutChanged })
+            const refusal = refuseIfChanged?.(plan)
+            if (refusal) return refuseWrite(refusal)
             const description = merge(plan.description)
             if (description === plan.description) return unchanged
             await updatePlannedWorkoutForUser(
@@ -1079,14 +1121,11 @@ const workoutToolsForZone = (
         .describe('Remove all local tags while preserving icu: tags')
     }),
     needsApproval: async () => true,
-    execute: async ({
-      workout_id,
-      add_tags,
-      remove_tags,
-      set_local_tags,
-      clear_local,
-      current_local_tags
-    }) => {
+    execute: async (
+      { workout_id, add_tags, remove_tags, set_local_tags, clear_local, current_local_tags },
+      options
+    ) => {
+      const { refuseIfChanged } = (options?.context || {}) as Partial<ChatToolExecutionContext>
       if (
         hasProtectedIntervalsTags(add_tags) ||
         hasProtectedIntervalsTags(remove_tags) ||
@@ -1117,7 +1156,8 @@ const workoutToolsForZone = (
           const seen = normalizeTagList(current_local_tags ?? workout.tags, 'local')
           isStale =
             replacesLocalTags &&
-            normalizeTagList(storedTags, 'local').join('\n') !== seen.join('\n')
+            (normalizeTagList(storedTags, 'local').join('\n') !== seen.join('\n') ||
+              Boolean(refuseIfChanged?.(stored)))
           if (isStale) throw new Error(workoutChanged)
 
           return {
@@ -1162,20 +1202,55 @@ const workoutToolsForZone = (
       planned_workout_id: z
         .string()
         .optional()
-        .describe('Optional planned workout ID to mark as completed')
+        .describe('Optional planned workout ID to mark as completed'),
+      allow_similar: z
+        .boolean()
+        .optional()
+        .describe(
+          'Only after this tool named a similar activity and the athlete said this is another one.'
+        )
     }),
     needsApproval: async () => true,
-    execute: async ({
-      title,
-      date,
-      duration_seconds,
-      type,
-      description,
-      distance_meters,
-      tss,
-      rpe,
-      planned_workout_id
-    }) => {
+    execute: async (args, options) => {
+      const {
+        title,
+        date,
+        duration_seconds,
+        description,
+        distance_meters,
+        tss,
+        rpe,
+        planned_workout_id,
+        allow_similar
+      } = args
+      const type = args.type?.trim() && getCanonicalActivityType(args.type.trim())
+      const { lineageId } = (options?.context || {}) as Partial<ChatToolExecutionContext>
+      const externalId = lineageId
+        ? `manual-chat-${hashToolArgs(
+            buildToolIdempotencyKey(lineageId, 'create_manual_workout', hashToolArgs(args))
+          ).slice(0, 24)}`
+        : `manual-${randomUUID()}`
+      // A repeated turn gets the entry that the first one saved
+      const readSaved = async () =>
+        lineageId
+          ? await prisma.workout.findUnique({
+              where: { userId_source_externalId: { userId, source: 'manual', externalId } }
+            })
+          : null
+      const describeSaved = (workout: Workout, load = getStressScoreFields(workout)) => ({
+        success: true,
+        message: 'Manual workout logged successfully.',
+        workout: {
+          id: workout.id,
+          title: workout.title,
+          type: workout.type,
+          date: formatUserDate(workout.date, timezone),
+          duration_seconds: workout.durationSec,
+          ...load,
+          rpe: workout.rpe
+        }
+      })
+
       const parsedDate = completedWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
         return refuseWrite({ error: fixedWorkoutDate })
@@ -1187,12 +1262,15 @@ const workoutToolsForZone = (
         distanceMeters: distance_meters,
         tss
       })
-      if (valueError) return { error: valueError }
+      if (valueError) return refuseWrite({ error: valueError })
       if (!planned_workout_id && isFutureWorkoutDay(parsedDate, timezone)) {
-        return { error: 'A workout cannot be logged for a future day.' }
+        return refuseWrite({ error: 'A workout cannot be logged for a future day.' })
       }
 
       try {
+        const saved = await readSaved()
+        if (saved) return describeSaved(saved)
+
         let knownTimezone: string | null = timezone
         const checkPlan = (plan: { date: Date }) =>
           assertLoggedOnPlanDay({ date: parsedDate, entered: date }, plan, knownTimezone)
@@ -1210,16 +1288,38 @@ const workoutToolsForZone = (
           checkPlan(planned)
         }
 
+        const similar =
+          !allow_similar &&
+          (await findSimilarActivity(userId, timezone, {
+            type,
+            date: parsedDate,
+            durationSec: duration_seconds
+          }))
+        if (similar) {
+          return refuseWrite({
+            error: `"${similar.title}" of that day is already saved with about the same duration. Nothing was logged. Show it to the athlete and ask whether this is another activity. Only then call the tool again with allow_similar.`,
+            similar_workout: {
+              id: similar.id,
+              title: similar.title,
+              type: similar.type,
+              duration_seconds: similar.durationSec,
+              source: similar.source,
+              planned_workout_id: similar.plannedWorkoutId
+            }
+          })
+        }
+
         const data = {
           userId,
-          externalId: `manual-${randomUUID()}`,
+          externalId,
           source: 'manual',
           title,
           description: description || null,
           type: type || 'Activity',
           date: parsedDate,
           durationSec: duration_seconds,
-          distanceMeters: distance_meters ?? null,
+          // As on the workout page, 0 is no distance
+          distanceMeters: distance_meters || null,
           tss: tss ?? null,
           rpe: rpe ?? null,
           sessionRpe: getSessionRpe(rpe, duration_seconds),
@@ -1252,22 +1352,71 @@ const workoutToolsForZone = (
           console.error('[ManualWorkoutCreate] Failed to trigger regeneration:', err)
         }
 
+        return describeSaved(workout, load)
+      } catch (e: any) {
+        const saved = e?.code === 'P2002' ? await readSaved() : null
+        if (saved) return describeSaved(saved)
+        if (e?.statusCode < 500) return refuseWrite({ error: e.message })
+        return { error: `Failed to create manual workout: ${e.message}` }
+      }
+    }
+  }),
+
+  update_workout_plan_link: tool({
+    description:
+      'Link a completed workout to the planned session of the same day that it fulfils, which completes the session, or unlink it, which opens the session again. A workout that is linked to another session leaves that one.',
+    inputSchema: z
+      .object({
+        workout_id: z.string().describe('The ID of the completed workout'),
+        workout_title: z.string().describe('Its title as you read it, shown to the athlete'),
+        planned_workout_id: z
+          .string()
+          .nullable()
+          .describe('The ID of the planned session to link. null unlinks the workout.'),
+        planned_workout_title: z
+          .string()
+          .describe(
+            'Title of the planned session as you read it, shown to the athlete. To unlink, the one it is linked to now.'
+          )
+      })
+      .strict(),
+    needsApproval: async () => true,
+    execute: async (
+      { workout_id, workout_title, planned_workout_id, planned_workout_title },
+      options
+    ) => {
+      const { refuseIfChanged } = (options?.context || {}) as Partial<ChatToolExecutionContext>
+      const assertCurrent = (link: {
+        workout: Workout
+        plannedWorkout: { title: string } | null
+      }) => {
+        const refusal = refuseIfChanged?.(link)
+        if (refusal) throw createError({ statusCode: 409, message: refusal.error })
+        // A hidden copy would pass the link on to the activity it belongs to, which nobody named
+        if (link.workout.isDuplicate) {
+          throw createError({
+            statusCode: 409,
+            message: `This is a hidden copy of the workout ${link.workout.duplicateOf}. Nothing was changed. Use that one.`
+          })
+        }
+        assertSameTitle(link.workout.title, workout_title)
+        if (link.plannedWorkout) assertSameTitle(link.plannedWorkout.title, planned_workout_title)
+      }
+      try {
+        if (planned_workout_id) {
+          await linkWorkoutForUser(userId, workout_id, planned_workout_id, {}, assertCurrent)
+        } else {
+          await unlinkWorkoutForUser(userId, workout_id, undefined, assertCurrent)
+        }
         return {
           success: true,
-          message: 'Manual workout logged successfully.',
-          workout: {
-            id: workout.id,
-            title: workout.title,
-            type: workout.type,
-            date: formatUserDate(workout.date, timezone),
-            duration_seconds: workout.durationSec,
-            ...load,
-            rpe: workout.rpe
-          }
+          message: planned_workout_id
+            ? 'The workout is linked to the planned session, which is completed now.'
+            : 'The workout is not linked to a planned session any more.'
         }
       } catch (e: any) {
-        if (e?.statusCode === 400) return { error: e.message }
-        return { error: `Failed to create manual workout: ${e.message}` }
+        const failure = { success: false, error: e.message || 'Failed to change the link.' }
+        return e.statusCode < 500 ? refuseWrite(failure) : failure
       }
     }
   }),

@@ -42,6 +42,8 @@
     'update_workout_notes',
     'update_workout',
     'get_workout_streams',
+    'create_manual_workout',
+    'update_workout_plan_link',
     'delete_workout'
   ])
 
@@ -55,7 +57,12 @@
     'modify_training_plan_structure',
     'update_training_week',
     'generate_training_week',
-    'get_generation_status'
+    'get_generation_status',
+    'get_goals_and_events',
+    'create_goal',
+    'update_goal',
+    'create_event',
+    'update_event'
   ])
 
   const recommendationToolNames = new Set([

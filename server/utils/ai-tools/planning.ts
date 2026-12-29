@@ -23,11 +23,7 @@ import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
-import {
-  refreshCompletedDays,
-  refreshReopenedPlanDay,
-  refreshStoredFuelingPlans
-} from '../nutrition/refresh-stored-fueling'
+import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import { GOAL_MESSAGES } from '../goal-errors'
 import { weekFocus } from '../../../app/utils/week-focus'
 import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
@@ -36,13 +32,11 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from '../../utils/intervals-sync'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
-import { workoutRepository } from '../repositories/workoutRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
-import { recalculateStressAfterDate } from '../calculate-workout-stress'
-import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
+import { deleteWorkoutForUser } from '../services/workoutDeletionService'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { outdatedTssTarget, scaleTssTargetToVolume } from '../plans/week-targets'
 import { sessionLoadWarning, weekTargetWarning, type AddedLoads } from '../plans/load-warning'
@@ -176,7 +170,8 @@ const deletedSessionSchema = (mcpContext: McpToolRuntimeContext | undefined) => 
 /** Refuses, during the delete, a workout that was approved otherwise or is on another day now. */
 function assertStillTheOne(
   options: { context?: unknown } | undefined,
-  args: { current_date?: string }
+  args: { current_date?: string },
+  dayOf = (workout: { date: Date }) => formatDateUTC(workout.date)
 ) {
   const approved = assertAsApproved(options)
   if (!args.current_date) return { assertCurrent: approved }
@@ -185,10 +180,11 @@ function assertStillTheOne(
   return {
     assertCurrent: (workout: Record<string, unknown> & { date: Date }) => {
       approved?.(workout)
-      if (workout.date.getTime() === observed.date.getTime()) return
+      const day = dayOf(workout)
+      if (day === formatDateUTC(observed.date)) return
       throw createError({
         statusCode: 409,
-        message: `This workout is on ${formatDateUTC(workout.date)} now, not on ${formatDateUTC(observed.date)}. Nothing was deleted. Tell the user, and ask before you delete it.`
+        message: `This workout is on ${day} now, not on ${formatDateUTC(observed.date)}. Nothing was deleted. Tell the user, and ask before you delete it.`
       })
     }
   }
@@ -2965,7 +2961,14 @@ export const planningTools = (
   delete_workout: tool({
     description: 'Delete a workout (planned or completed).',
     inputSchema: deletedSessionSchema(mcpContext),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
+    // Like every change of a finished activity, its deletion always waits for the athlete. Without
+    // arguments, only the setting is asked for.
+    needsApproval: async (args?: { workout_id: string }) =>
+      aiSettings.aiRequireToolApproval ||
+      (Boolean(args) &&
+        !(await plannedWorkoutRepository.getById(args!.workout_id, userId, {
+          select: { id: true }
+        }))),
     execute: async (args, options) => {
       const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
       // Try deleting PlannedWorkout first when permitted
@@ -2996,58 +2999,17 @@ export const planningTools = (
         }
       }
       // Not a planned workout (or planned workouts not in scope), try completed Workout
+      const { assertCurrent, refused } = assertStillTheOne(options, args, (workout) =>
+        formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
+      )
+      if (refused) return refused
       try {
-        const existingWorkout = await workoutRepository.getById(args.workout_id, userId, {
-          select: { id: true, date: true, isDuplicate: true }
-        })
-        if (!existingWorkout) throw new Error('Workout not found')
-
-        const deleted = await workoutRepository.delete(args.workout_id, userId)
-
-        if (!existingWorkout.isDuplicate) {
-          try {
-            await recalculateStressAfterDate(
-              userId,
-              deleted?.recalculateFrom ?? existingWorkout.date
-            )
-          } catch (stressError) {
-            console.error(
-              '[PlanningTools] Failed to recalculate training load after workout delete:',
-              stressError
-            )
-          }
-        }
-
-        try {
-          await metabolicService.refreshFuelingPlanForWorkout(userId, existingWorkout.date)
-        } catch (recalcError) {
-          console.error(
-            '[PlanningTools] Failed to regenerate fueling plan after completed workout delete:',
-            {
-              userId,
-              workoutId: args.workout_id,
-              date: existingWorkout.date,
-              error: recalcError
-            }
-          )
-        }
-        if (deleted?.plannedWorkoutId) {
-          await refreshReopenedPlanDay(
-            userId,
-            deleted.plannedWorkoutId,
-            existingWorkout.date,
-            'PlanningTools'
-          )
-        }
-        // The copy that shows again can be on another day.
-        const promotedDate = deleted?.promotedDate
-        if (promotedDate && promotedDate.getTime() !== existingWorkout.date.getTime()) {
-          await refreshCompletedDays(userId, [promotedDate], 'PlanningTools')
-        }
-
+        await deleteWorkoutForUser(userId, args.workout_id, assertCurrent)
         return { success: true, message: 'Completed workout deleted.' }
-      } catch (e2: any) {
-        return { success: false, error: e2.message || 'Failed to delete workout.' }
+      } catch (e: any) {
+        if (e.statusCode === 404) return refuseWrite({ success: false, error: 'Workout not found' })
+        const failure = { success: false, error: e.message || 'Failed to delete workout.' }
+        return e.statusCode === 409 ? refuseWrite(failure) : failure
       }
     }
   }),

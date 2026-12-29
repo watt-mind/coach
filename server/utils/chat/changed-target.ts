@@ -79,6 +79,30 @@ const TARGET_RULES: Record<string, TargetRule> = {
   swap_planned_workouts: { ids: ['workout_id', 'other_workout_id'] },
   create_planned_workout: NEW_WORKOUT,
   create_manual_workout: NEW_WORKOUT,
+  update_workout_plan_link: { ids: ['workout_id'], parts: givenKeys('planned_workout_id') },
+  create_goal: { ids: ['type'], details: ['title', 'metric', 'target_date'] },
+  create_event: { days: ['date'], details: ['title', 'race_type'] },
+  update_goal: {
+    ids: ['goal_id'],
+    parts: givenKeys('title', 'target_value', 'target_date', 'priority', 'description')
+  },
+  update_event: {
+    ids: ['event_id'],
+    parts: givenKeys(
+      'title',
+      'date',
+      'end_date',
+      'start_time',
+      'priority',
+      'race_type',
+      'distance_km',
+      'elevation_m',
+      'expected_hours',
+      'terrain',
+      'location',
+      'description'
+    )
+  },
   save_to_workout_library: { details: ['type', 'title'] },
   update_planned_workout: {
     ids: ['workout_id'],

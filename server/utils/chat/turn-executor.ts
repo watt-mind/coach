@@ -494,6 +494,7 @@ const WRITE_REPAIR_SKILL_IDS = new Set([
   'workout_update',
   'profile',
   'availability',
+  'goals',
   'wellness',
   'nutrition'
 ])

@@ -9,6 +9,9 @@ import { readReplacedWellness } from '../ai-tools/wellness'
 import { formatDateUTC, parseCalendarDate } from '../date'
 import { describeTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { formatErrorForLog } from '../errorFormatter'
+import { normalizeTagList } from '../workout-tags'
+import { noteText } from '../../../shared/analysis-status'
+import { workoutRepository } from '../repositories/workoutRepository'
 import {
   fluidsInFood,
   isDrinkEntry,
@@ -152,6 +155,99 @@ const readPlannedWorkout: ReadTarget = (userId, { workout_id }) =>
 const describePlannedWorkout = (_args: any, workout: any) =>
   workout && [...describeUncompletedWorkout(workout), Boolean(isCompletedPlannedWorkout(workout))]
 
+const readPlannedOrCompletedWorkout: ReadTarget = async (userId, args) =>
+  (await readPlannedWorkout(userId, args)) ??
+  (await workoutRepository.getById(args.workout_id, userId, {
+    select: { date: true, isDuplicate: true, duplicateOf: true }
+  }))
+
+/** Deleting a hidden copy keeps the activity. Deleting the recording it stands for does not. */
+const describeDeletedWorkout = (args: any, workout: any) =>
+  workout && 'isDuplicate' in workout
+    ? [workout.date.toISOString(), workout.isDuplicate, workout.duplicateOf ?? null]
+    : describePlannedWorkout(args, workout)
+
+/** A note goes to the finished activity, or to the description of a planned session. */
+const readNoted: ReadTarget = async (userId, { workout_id }) =>
+  (await workoutRepository.getById(workout_id, userId, { select: { notes: true } })) ??
+  (await plannedWorkoutRepository.getById(workout_id, userId, { select: { description: true } }))
+
+const describeReplacedNote = ({ mode }: any, record: any) =>
+  mode === 'REPLACE'
+    ? record && { note: noteText('notes' in record ? record.notes : record.description) }
+    : undefined
+
+const describeReplacedTags = ({ set_local_tags, clear_local }: any, workout: any) =>
+  clear_local || set_local_tags ? workout && normalizeTagList(workout.tags, 'local') : undefined
+
+/** Both sides, as `linkWorkoutForUser` and `unlinkWorkoutForUser` read them for their change. */
+const readWorkoutLink: ReadTarget = async (userId, { workout_id, planned_workout_id }) => {
+  const [workout, plannedWorkout] = await Promise.all([
+    workoutRepository.getById(workout_id, userId, {
+      select: { date: true, isDuplicate: true, duplicateOf: true, plannedWorkoutId: true }
+    }),
+    planned_workout_id
+      ? plannedWorkoutRepository.getById(planned_workout_id, userId, {
+          select: { date: true, startTime: true, title: true, type: true, completed: true }
+        })
+      : null
+  ])
+  return workout && { workout, plannedWorkout }
+}
+
+const describeWorkoutLink = (_args: any, link: any) =>
+  link && [
+    link.workout.date.toISOString(),
+    link.workout.isDuplicate,
+    link.workout.duplicateOf ?? null,
+    link.workout.plannedWorkoutId ?? null,
+    link.plannedWorkout && [
+      ...describeUncompletedWorkout(link.plannedWorkout),
+      Boolean(link.plannedWorkout.completed)
+    ]
+  ]
+
+/** The fields that the athlete knows an event or a goal by. Publishing changes others. */
+const EVENT_FIELDS = {
+  title: true,
+  description: true,
+  date: true,
+  endDate: true,
+  startTime: true,
+  type: true,
+  subType: true,
+  priority: true,
+  distance: true,
+  elevation: true,
+  expectedDuration: true,
+  terrain: true,
+  location: true
+} as const
+
+const GOAL_FIELDS = {
+  title: true,
+  description: true,
+  type: true,
+  metric: true,
+  targetValue: true,
+  targetDate: true,
+  priority: true,
+  status: true
+} as const
+
+const readEvent: ReadTarget = (userId, { event_id }) =>
+  prisma.event.findFirst({ where: { id: event_id, userId }, select: EVENT_FIELDS })
+
+const readGoal: ReadTarget = (userId, { goal_id }) =>
+  prisma.goal.findFirst({ where: { id: goal_id, userId }, select: GOAL_FIELDS })
+
+const describeFields = (fields: object) => (_args: any, record: any) =>
+  record &&
+  Object.keys(fields).map((field) => {
+    const value = record[field]
+    return value instanceof Date ? value.toISOString() : (value ?? null)
+  })
+
 const describeUncompletedWorkout = (workout: any) => [
   formatDateUTC(workout.date),
   workout.startTime || null,
@@ -180,6 +276,11 @@ const TELLS_MISSING_TARGET = new Set([
   'delete_planned_workout',
   'delete_workout',
   'skip_planned_workout',
+  'update_workout_notes',
+  'update_workout_tags',
+  'update_workout_plan_link',
+  'update_event',
+  'update_goal',
   'update_wellness_event',
   'delete_wellness_event'
 ])
@@ -205,7 +306,13 @@ const RECORD_READERS: Record<
   },
   update_training_week: readTrainingWeek,
   delete_planned_workout: readPlannedWorkout,
-  delete_workout: readPlannedWorkout,
+  delete_workout: readPlannedOrCompletedWorkout,
+  update_workout_notes: readNoted,
+  update_workout_plan_link: readWorkoutLink,
+  update_event: readEvent,
+  update_goal: readGoal,
+  update_workout_tags: (userId, { workout_id }) =>
+    workoutRepository.getById(workout_id, userId, { select: { tags: true } }),
   skip_planned_workout: readPlannedWorkout,
   update_wellness_event: readWellnessEvent,
   delete_wellness_event: readWellnessEvent,
@@ -278,7 +385,12 @@ const TARGETS_IN_RECORD: Record<
   update_training_week: (_args, week) => week && describeTrainingWeek(week),
 
   delete_planned_workout: describePlannedWorkout,
-  delete_workout: describePlannedWorkout,
+  delete_workout: describeDeletedWorkout,
+  update_workout_notes: describeReplacedNote,
+  update_workout_plan_link: describeWorkoutLink,
+  update_event: describeFields(EVENT_FIELDS),
+  update_goal: describeFields(GOAL_FIELDS),
+  update_workout_tags: describeReplacedTags,
   skip_planned_workout: describePlannedWorkout,
   update_wellness_event: describeWellnessEvent,
   delete_wellness_event: describeWellnessEvent,
@@ -332,7 +444,9 @@ const TARGETS_IN_RECORD: Record<
 const EARLIER_TARGETS_IN_RECORD: typeof TARGETS_IN_RECORD = {
   update_training_week: ({ week_id }, week) => (week_id ? undefined : (week?.id ?? null)),
   delete_planned_workout: describeEarlierWorkout,
-  delete_workout: describeEarlierWorkout,
+  // Without the finished ones: nothing told what an earlier approval would delete of them
+  delete_workout: (args, workout) =>
+    workout && 'isDuplicate' in workout ? undefined : describeEarlierWorkout(args, workout),
   skip_planned_workout: describeEarlierWorkout,
   lock_meal_to_plan: describeMealsOfType,
   patch_nutrition_items: patchedItems,
