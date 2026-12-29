@@ -164,7 +164,7 @@ it('fails a report without records instead of asking the model', async () => {
   })
 
   expect(prisma.report.update).toHaveBeenLastCalledWith({
-    where: { id: 'empty' },
+    where: { id: 'empty', status: 'PROCESSING', updatedAt: expect.any(Date) },
     data: { status: 'FAILED' }
   })
   expect(generateStructuredAnalysis).not.toHaveBeenCalled()

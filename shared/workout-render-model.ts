@@ -155,10 +155,8 @@ export function formatStepTargetLabel(
     if (pace?.kind === 'zone') return `Z${pace.zone}`
     const mps = resolveCanonicalPaceMps(pace, snapshot)
     if (mps === null) return 'Unresolved pace'
-    const secPerKm = 1000 / mps
-    const min = Math.floor(secPerKm / 60)
-    const sec = Math.round(secPerKm % 60)
-    return `${min}:${String(sec).padStart(2, '0')}/km`
+    const total = Math.round(1000 / mps)
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}/km`
   }
   if (metric === 'hr') {
     const hr = withReadUnit(step?.heartRate, 'heartRate')

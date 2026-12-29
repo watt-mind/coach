@@ -395,6 +395,7 @@
   "ai_feedback_view_log": "Открыть журнал ИИ",
   "ai_feedback_modal_title": "Помогите нам стать лучше",
   "ai_feedback_modal_desc": "Ваш отзыв помогает улучшить ИИ-тренера.",
+  "ai_feedback_failed": "Не удалось сохранить ваш отзыв",
   "feedback_form_question": "Что не так с этим ответом? (необязательно)",
   "feedback_form_placeholder": "Совет был слишком общим...",
   "feedback_form_skip": "Пропустить",

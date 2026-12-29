@@ -81,21 +81,32 @@ export const appliedUploads = (rawJson: unknown): string[] => {
   return Array.isArray(entries) ? entries.filter((entry) => typeof entry === 'string') : []
 }
 
-/** `keys` can be of the content alone, or with the date. */
-export const hasAppliedUpload = (rawJson: unknown, keys: string[]) =>
-  appliedUploads(rawJson).some((entry) => {
-    const key = entry.split('@')[0]!
-    return keys.includes(key) || keys.includes(key.split('.')[0]!)
-  })
+/**
+ * The note of an upload, if the day has one. `keys` can be of the content alone, or with the date.
+ * `isPartial` says that some of its items could not be updated.
+ */
+export const findAppliedUpload = (rawJson: unknown, keys: string[]) => {
+  for (const entry of appliedUploads(rawJson)) {
+    const [content, date, partial] = entry.split('@')[0]!.split('.')
+    if (keys.includes(content!) || keys.includes(`${content}.${date}`)) {
+      return { isPartial: partial === 'p' }
+    }
+  }
+  return null
+}
 
 export const appliedUploadEntry = (key: string) =>
   `${key}@${Math.floor(Date.now() / 60_000).toString(36)}`
 
 function withoutExpired(entries: string[]) {
   const oldest = Math.floor((Date.now() - UPLOAD_RETRY_MS) / 60_000)
-  return entries
-    .filter((entry) => parseInt(entry.split('@')[1] ?? '', 36) >= oldest)
-    .slice(-MAX_APPLIED_UPLOADS)
+  return (
+    entries
+      // Notes of the released version carry no time: they expire from their first rewrite
+      .map((entry) => (entry.includes('@') ? entry : appliedUploadEntry(entry)))
+      .filter((entry) => parseInt(entry.split('@')[1] ?? '', 36) >= oldest)
+      .slice(-MAX_APPLIED_UPLOADS)
+  )
 }
 
 /** Notes uploads in `rawJson`, so that the write that applies one also tells that it did. */

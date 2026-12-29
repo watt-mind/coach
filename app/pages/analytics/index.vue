@@ -3,6 +3,7 @@
   import { ANALYTICS_SYSTEM_PRESETS, RANGE_LABEL_KEYS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
   import { announce } from '~/utils/announce'
+  import { createRepeatable } from '~/utils/repeatable-create'
   import { moveItem } from '~/utils/reorder'
   import { useDebounceFn, useEventListener } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -51,7 +52,7 @@
     data: dashboards,
     refresh: refreshDashboards,
     pending: loadingDashboards
-  } = await useFetch('/api/analytics/dashboards')
+  } = await useFetch('/api/analytics/dashboards', { timeout: 60_000 })
   const { data: customWidgets, refresh: refreshWidgets } = await useFetch('/api/analytics/widgets')
   const { data: coachedAthletes } = await useFetch<any[]>('/api/coaching/athletes', {
     key: 'analytics-browse-roster'
@@ -195,9 +196,11 @@
     }
   }
 
+  const createDashboardOnce = createRepeatable()
   watch(
     dashboards,
     (nextDashboards) => {
+      createDashboardOnce.forgetShown(nextDashboards)
       if (!activeDashboardId.value && nextDashboards?.length) {
         activeDashboardId.value = nextDashboards[0]?.id || null
       }
@@ -214,6 +217,7 @@
       const body = { ...draft, updatedAt: draft.layout ? base?.updatedAt : undefined }
       return $fetch<any, string & {}>('/api/analytics/dashboards', {
         method: 'POST',
+        timeout: 60_000,
         body,
         // Lets the request finish when the page is closed
         keepalive: fitsKeepalive(body)
@@ -235,6 +239,7 @@
       toast.add({
         title: t.value('hub_toast_save_failed'),
         description: serverError(error as any) || t.value('hub_toast_save_failed_description'),
+        actions: [{ label: tc.value('retry'), onClick: saveDashboard }],
         color: 'error'
       })
     }
@@ -346,23 +351,34 @@
 
   const creatingDashboard = ref(false)
   async function createDashboard() {
-    if (!newDashboardName.value || creatingDashboard.value) return
+    const name = newDashboardName.value.trim()
+    if (!name || creatingDashboard.value) return
     creatingDashboard.value = true
     try {
-      const dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          name: newDashboardName.value,
-          layout: [],
-          scope: { target: 'self' },
-          dateRange: { type: 'rolling', value: '90d' }
-        }
-      })
-      await refreshDashboards()
-      activeDashboardId.value = (dashboard as any).id
+      const dashboard = await createDashboardOnce(name, (creationId) =>
+        $fetch<{ id: string }, string>('/api/analytics/dashboards', {
+          method: 'POST',
+          timeout: 60_000,
+          body: {
+            creationId,
+            name,
+            layout: [],
+            scope: { target: 'self' },
+            dateRange: { type: 'rolling', value: '90d' }
+          }
+        })
+      )
       isNewDashboardModalOpen.value = false
       newDashboardName.value = ''
       toast.add({ title: t.value('hub_toast_created'), color: 'success' })
+      const previous = activeDashboardId.value
+      void refreshDashboards().then(() => {
+        if (
+          previous === activeDashboardId.value &&
+          dashboards.value?.some((item) => item.id === dashboard.id)
+        )
+          activeDashboardId.value = dashboard.id
+      })
     } catch (e) {
       toast.add({ title: t.value('hub_toast_create_failed'), color: 'error' })
     } finally {
@@ -374,7 +390,7 @@
 
   /** For an edit that is complete with one click: the watcher queues it, and it is sent at once. */
   function saveSoon() {
-    void nextTick(saveDashboard)
+    void nextTick(() => debouncedSave.flush())
   }
 
   // Closing or reloading the page must not lose what still waits for the delay.
@@ -459,13 +475,11 @@
     dashboardWidgets.value.push(newWidget)
     isWidgetLibraryOpen.value = false
     saveSoon()
-    toast.add({ title: t.value('hub_toast_widget_added'), color: 'success' })
   }
 
   function removeWidget(instanceId: string) {
     dashboardWidgets.value = dashboardWidgets.value.filter((w) => w.instanceId !== instanceId)
     saveSoon()
-    toast.add({ title: t.value('hub_toast_widget_removed'), color: 'neutral' })
   }
 
   function openRenameWidget(widget: any) {
@@ -487,7 +501,6 @@
     )
 
     isRenameWidgetModalOpen.value = false
-    toast.add({ title: t.value('hub_toast_widget_renamed'), color: 'success' })
   }
 
   function openRenameDashboard(dashboardId: string) {
@@ -498,7 +511,10 @@
     isRenameDashboardModalOpen.value = true
   }
 
+  const renamingDashboard = ref(false)
+
   async function saveDashboardRename() {
+    if (renamingDashboard.value) return
     if (!renameDashboardId.value || !renameDashboardName.value.trim()) return
 
     const dashboard = (dashboards.value || []).find(
@@ -506,6 +522,7 @@
     )
     if (!dashboard) return
 
+    renamingDashboard.value = true
     try {
       await saveQueue.rename(dashboard.id, renameDashboardName.value.trim())
       isRenameDashboardModalOpen.value = false
@@ -513,6 +530,8 @@
     } catch (error) {
       console.error(error)
       toast.add({ title: t.value('hub_toast_rename_failed'), color: 'error' })
+    } finally {
+      renamingDashboard.value = false
     }
   }
 
@@ -668,7 +687,6 @@
           }
         : widget
     )
-    toast.add({ title: t.value('hub_toast_own_scope'), color: 'success' })
   }
 
   function resetWidgetScope(instanceId: string) {
@@ -680,7 +698,6 @@
           }
         : widget
     )
-    toast.add({ title: t.value('hub_toast_tab_scope'), color: 'neutral' })
   }
 
   function moveMenuItems(
@@ -1212,8 +1229,9 @@
   </UDashboardPanel>
 
   <!-- Create Dashboard Modal -->
-  <UModal
+  <UiSaveModal
     v-model:open="isNewDashboardModalOpen"
+    :saving="creatingDashboard"
     :title="t('hub_new_dashboard')"
     :description="t('hub_new_dashboard_description')"
   >
@@ -1251,10 +1269,11 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isRenameDashboardModalOpen"
+    :saving="renamingDashboard"
     :title="t('hub_rename_tab')"
     :description="t('hub_rename_tab_description')"
   >
@@ -1282,6 +1301,7 @@
       />
       <UButton
         :label="t('save')"
+        :loading="renamingDashboard"
         color="primary"
         variant="solid"
         @click="
@@ -1291,7 +1311,7 @@
         "
       />
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal
     v-model:open="isRenameWidgetModalOpen"

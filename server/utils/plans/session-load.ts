@@ -10,7 +10,7 @@ export function sessionLoad(session: {
   const done = session.completedWorkouts ?? []
   const seconds =
     done.reduce((sum, workout) => sum + (workout.durationSec || 0), 0) || session.durationSec || 0
-  // What has no measured load still takes its part of the week's budget, by its duration.
+  // What has no known load still takes its part of the week's budget, by its duration.
   const unmeasuredSeconds = done.some((workout) => getEffectiveTss(workout) !== null)
     ? done
         .filter((workout) => getEffectiveTss(workout) === null)
@@ -21,6 +21,6 @@ export function sessionLoad(session: {
     seconds,
     budgetTss: done.length
       ? measuredLoad + (unmeasuredSeconds / 3600) * TSS_PER_HOUR
-      : (session.tss ?? 0)
+      : (session.tss ?? (seconds / 3600) * TSS_PER_HOUR)
   }
 }

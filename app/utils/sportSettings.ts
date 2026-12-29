@@ -106,14 +106,42 @@ const isSameProfile = (a: any, b: any) =>
 
 /**
  * What to save of a list of sport profiles: new ones, and only the changes of stored ones, so that
- * values changed elsewhere since `loaded` was read are kept.
+ * values changed elsewhere since `loaded` was read are kept. `unconfirmed` names, per profile ID,
+ * the fields of a save whose answer never came: the server may hold either value, so they are sent.
  */
-export function sportSettingsChanges(loaded: any[], edited: any[]): any[] {
+export function sportSettingsChanges(
+  loaded: any[],
+  edited: any[],
+  unconfirmed?: Map<string, Set<string>>
+): any[] {
   return edited.flatMap((profile) => {
     const before = profile.id && loaded.find((other) => other.id === profile.id)
     if (!before) return [emptyToNull(profile)]
-    const changes = changedFields(before, profile)
+    const resent = [...(unconfirmed?.get(profile.id) ?? [])]
+    const current = emptyToNull(profile)
+    const changes = {
+      ...changedFields(before, profile),
+      ...Object.fromEntries(
+        resent.filter((key) => key in current).map((key) => [key, current[key]])
+      )
+    }
     return Object.keys(changes).length > 0 ? [{ ...changes, id: profile.id }] : []
+  })
+}
+
+/**
+ * `list` with the answer to a save of `sent`: what `list` has as it was sent becomes what the server
+ * stored for it, such as zones that follow a new threshold. Later changes in `list` stay.
+ */
+export function takeOverSaved(list: any[], sent: any[], saved: any[]): any[] {
+  return list.map((profile) => {
+    const before = sent.find((other) => isSameProfile(other, profile))
+    const stored = saved.find((other) => isSameProfile(other, profile))
+    if (!before || !stored) return profile
+    const unchanged = Object.entries(stored).filter(
+      ([key]) => JSON.stringify(profile[key]) === JSON.stringify(before[key])
+    )
+    return { ...profile, ...Object.fromEntries(unchanged) }
   })
 }
 

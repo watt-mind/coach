@@ -6,6 +6,7 @@ import {
   authorizeInternalApiRequest,
   describeInternalAuthFailure
 } from '../../utils/internal-api-token'
+import { completeEmailProps } from '../../utils/email-body-i18n'
 
 const renderEmailBodySchema = z.object({
   templateKey: z
@@ -92,7 +93,9 @@ export default defineEventHandler(async (event) => {
     const vueEmail = config(emailDir, { verbose: false })
 
     // Attempt rendering
-    const result = await vueEmail.render(templateFileName, { props })
+    const result = await vueEmail.render(templateFileName, {
+      props: completeEmailProps(templateKey, props)
+    })
 
     return {
       html: result.html,

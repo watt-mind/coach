@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateDailyCalorieBreakdown,
   estimateWorkoutCalories,
-  getEnergyModel
+  getEnergyModel,
+  FUELING_SPORT_SETTINGS_SELECT,
+  fuelingFtpFor
 } from '../../../../../server/utils/nutrition-domain/energy'
 import type { FuelingProfile } from '../../../../../server/utils/nutrition-domain/types'
 
@@ -154,4 +156,26 @@ describe('indoor FTP (CW-1501)', () => {
     expect(cost('VirtualRide')).toBe(576)
     expect(cost('Ride')).toBe(720)
   })
+})
+
+it('uses the resistance model for resistance training', () => {
+  const session = { type: 'Resistance Training', durationHours: 1, intensity: 0.6 }
+  expect(estimateWorkoutCalories({ weight: 70, ftp: 220 }, session)).toBe(378)
+})
+
+it('uses the first qualifying indoor FTP in fueling query order', () => {
+  const rows = [
+    { id: 'a', createdAt: new Date(1), types: ['VirtualRide'], ftp: 250, indoorFtp: 240 },
+    { id: 'b', createdAt: new Date(0), types: ['VirtualRide'], ftp: 250, indoorFtp: 225 },
+    { id: 'c', createdAt: new Date(0), types: ['VirtualRide'], ftp: 250, indoorFtp: 230 }
+  ]
+  const selected = rows.map((row) =>
+    Object.fromEntries(
+      Object.entries(row).filter(([field]) => field in FUELING_SPORT_SETTINGS_SELECT)
+    )
+  )
+  expect(selected).toEqual(rows)
+  expect(fuelingFtpFor('VirtualRide', 260, selected)).toBe(240)
+  expect(fuelingFtpFor('VirtualRide', 260, selected.reverse())).toBe(230)
+  expect(fuelingFtpFor('VirtualRide', 260, selected.slice(1))).toBe(225)
 })

@@ -35,6 +35,28 @@ describe('DashboardHydrationQuickCard', () => {
     vi.unstubAllGlobals()
   })
 
+  it('does not call the target reached before it is', () => {
+    const wrapper = mount(DashboardHydrationQuickCard, {
+      props: { settings: {}, date: '2026-03-31', nutrition: { waterMl: 1990 } },
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /></div>' },
+          UBadge: { template: '<span><slot /></span>' },
+          UButton: {
+            props: ['disabled', 'loading'],
+            template:
+              '<button :disabled="disabled" :data-loading="loading" @click="$emit(\'click\')"><slot /></button>'
+          },
+          UIcon: { template: '<i />' },
+          USkeleton: { template: '<div />' }
+        }
+      }
+    })
+
+    expect(wrapper.text()).toContain('99%')
+    expect(wrapper.text()).not.toContain(en.hydration_card_target_reached)
+  })
+
   it('renders hydration totals with fallback target when no plan is present', () => {
     const wrapper = mount(DashboardHydrationQuickCard, {
       props: {
@@ -91,9 +113,13 @@ describe('DashboardHydrationQuickCard', () => {
     expect(await add('+250 ml')).toBe(first)
     expect(await add('+500 ml')).not.toBe(first)
 
-    // The page has loaded a total with the lost drink, so the next one is another drink
+    // A total from an earlier drink's refresh says nothing about this one (CW-1525)
     const lost = await add('+250 ml')
     await wrapper.setProps({ nutrition: { waterMl: 750 } })
+    expect(await add('+250 ml')).toBe(lost)
+
+    // The page has loaded the lost drink, so the next one is another drink
+    await wrapper.setProps({ nutrition: { waterMl: 1000, snacks: [{ id: lost }] } })
     fetchMock.mockResolvedValue({ success: true, totalWaterMl: 1000 })
     const next = await add('+250 ml')
     expect(next).not.toBe(lost)

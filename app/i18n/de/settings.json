@@ -350,6 +350,7 @@
   "usage_col_tokens": "Tokens",
   "usage_filter_placeholder": "Operationen filtern...",
   "usage_history_empty": "Keine KI-Aktivität in deinem Verlauf gefunden.",
+  "usage_history_error": "Dein KI-Nutzungsverlauf konnte nicht geladen werden.",
   "usage_history_header": "KI-Nutzungsverlauf",
   "usage_model_flash": "Flash",
   "usage_next": "Weiter",

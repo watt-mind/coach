@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { canShowDifference } from '~/utils/analytics-series-units'
 
   const { t } = useTranslate('analytics')
   const props = defineProps<{
@@ -30,6 +31,8 @@
   function settingsEqual(a: Record<string, any>, b: Record<string, any>) {
     return JSON.stringify(a) === JSON.stringify(b)
   }
+
+  const canSubtract = computed(() => canShowDifference(props.config))
 
   const visualType = computed({
     get: () => props.config.visualType,
@@ -178,10 +181,15 @@
             <div class="space-y-0.5">
               <div class="text-sm font-medium">{{ t('settings_delta') }}</div>
               <div class="text-2xs text-muted leading-tight">
-                {{ t('settings_delta_hint') }}
+                {{ t(canSubtract ? 'settings_delta_hint' : 'settings_delta_unavailable') }}
               </div>
             </div>
-            <USwitch v-model="settings.showDelta" :aria-label="t('settings_delta')" />
+            <USwitch
+              :model-value="canSubtract && settings.showDelta"
+              :disabled="!canSubtract"
+              :aria-label="t('settings_delta')"
+              @update:model-value="settings.showDelta = $event"
+            />
           </div>
 
           <div class="flex items-center justify-between">

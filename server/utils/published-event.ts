@@ -27,6 +27,15 @@ export function getPublishedEventId(workout: {
     : targetEventId
 }
 
+/**
+ * The Intervals.icu account that an event is in, where the event tells it. A removal that waits for
+ * a connection keeps it, because the athlete can connect another account next.
+ */
+export function eventAccount(rawJson: unknown): { athleteId?: string } {
+  const athleteId = (rawJson as { athlete_id?: unknown } | null | undefined)?.athlete_id
+  return athleteId ? { athleteId: String(athleteId) } : {}
+}
+
 /** A skipped workout gets no event. Its publication waits until the workout is planned again. */
 export function isHeldBySkip(workout: { completionStatus: string; externalId: string }) {
   return workout.completionStatus === 'SKIPPED' && !isIntervalsEventId(workout.externalId)

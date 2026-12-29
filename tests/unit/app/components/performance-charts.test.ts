@@ -100,3 +100,30 @@ it('identifies years on both training load and form charts', async () => {
   expect(formData.labels).toEqual(loadData.labels)
   wrapper.unmount()
 })
+
+it('counts the first day of the period in the change of the loads', async () => {
+  const data = [{ date: '2027-01-01', ctl: 2, atl: 12, tsb: -10 }]
+  vi.stubGlobal('$fetch', async (url: string) =>
+    url === '/api/performance/pmc' ? { data, summary: { startCTL: 0, startATL: 1 } } : []
+  )
+  const wrapper = await mountSuspended(PMCChart, { shallow: true })
+  await flushPromises()
+  const { ctlChange, atlChange } = (wrapper.vm as any).$.setupState
+  expect([ctlChange, atlChange]).toEqual([2, 11])
+  wrapper.unmount()
+})
+
+it('draws the FTP as bars when asked, and claims no trend without history', async () => {
+  vi.stubGlobal('$fetch', async () => answer([{ monthKey: '2027-01', ftp: 250 }], [], 250))
+  const wrapper = await mountSuspended(FTPEvolutionChart, {
+    shallow: true,
+    props: { settings: { type: 'bar' } }
+  })
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('ftp_statement_no_history')
+  const { isBar, chartOptions } = (wrapper.vm as any).$.setupState
+  expect(isBar).toBe(true)
+  expect(chartOptions.scales.y.beginAtZero).toBe(true)
+  wrapper.unmount()
+})

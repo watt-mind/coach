@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { calculatePowerLoad } from '../../../../server/utils/power-load'
 import { resolveWorkoutExportContext } from '../../../../server/utils/workout-export-settings'
 import { validateCanonicalForDestination } from '../../../../shared/workout-support-matrix'
+import { findSportProfile } from '../../../../shared/sport-family'
 import { findWorkoutFtp } from '../../../../server/utils/workout-ftp'
 import { prisma } from '../../../../server/utils/db'
 
@@ -73,3 +74,14 @@ it.each(['Triathlon', 'Duathlon', 'Multisport', 'Aquabike'])(
     }
   }
 )
+
+it('recognizes the source of a running FTP inherited by a trail workout', async () => {
+  state.run = findSportProfile(
+    [
+      { types: ['Run'], source: 'intervals', ftp: 230 },
+      { types: ['TrailRun'], source: 'manual', lthr: 162 }
+    ],
+    'TrailRun'
+  )
+  expect(await findWorkoutFtp('user-1', { ...run, type: 'TrailRun' } as any)).toBe(230)
+})

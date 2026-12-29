@@ -193,6 +193,13 @@ move_visitors() {
   start_worker "$2" || { log "The worker did not report the new version." && return 1; }
 }
 
+# Images in use stay, also those of stopped copies. The label limits this to our own. There can be
+# dozens of releases a day, and all of them can be downloaded again.
+remove_old_images() {
+  timeout 300 docker image prune -af --filter until=12h \
+    --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >>.deploy.log 2>&1 || true
+}
+
 deploy() {
   local new=$1 active idle old old_worker old_previous back=yes
   active=$(active_color)
@@ -231,9 +238,7 @@ deploy() {
   # Requests that are under way finish on the old copy.
   sleep "$DRAIN_SECONDS"
   compose_quietly stop "app-$active" || log "::warning::$active could not be stopped. It gets no visitors."
-  # Images in use stay, also those of stopped copies. The label limits this to our own.
-  docker image prune -af --filter until=48h \
-    --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >>.deploy.log 2>&1 || true
+  remove_old_images
   log "Done. $idle serves $new."
 }
 
@@ -249,6 +254,9 @@ case "$action" in
   release)
     [[ "${tag:-}" =~ ^sha-[0-9a-f]{40}$ ]] || { echo "Expected sha-<commit>." >&2 && exit 2; }
     lock
+    # Also before the download, so that a full disk does not stop every later release. A rollback
+    # does not wait for this, and it may need one of the old images.
+    remove_old_images
     deploy "$tag"
     ;;
   rollback)

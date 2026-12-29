@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
+import { writeCanonicalPlannedWorkoutStructure } from '../../../../server/utils/canonical-planned-workout-write'
 import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
 import { publishActivityEvent } from '../../../../server/utils/activity-realtime'
@@ -27,8 +28,8 @@ vi.mock('../../../../server/utils/db', () => ({
       count: vi.fn(async () => 0),
       update: vi.fn()
     },
-    event: { findUnique: vi.fn() },
-    syncQueue: { updateMany: vi.fn() },
+    event: { findUnique: vi.fn(), count: vi.fn(async () => 0) },
+    syncQueue: { updateMany: vi.fn(), create: vi.fn() },
     workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
     $transaction: vi.fn()
@@ -69,7 +70,11 @@ vi.mock('../../../../server/utils/repositories/plannedWorkoutRepository', () => 
 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn()
+    calculateFuelingPlanForDate: vi.fn(),
+    // One day after the other, so that the tests see each of them
+    calculateFuelingPlansForRange: vi.fn(async () => {
+      throw new Error('not together')
+    })
   }
 }))
 
@@ -179,6 +184,30 @@ describe('deletePlannedWorkoutForUser (CW-1222)', () => {
     ).toEqual(removed ? [removed] : [])
   })
 
+  it.each([
+    ['of a workout stays away', 0, true, 'does not bring it back'],
+    ['of a race comes back with it', 1, false, 'brings it back']
+  ])('an imported event %s', async (_case, races, isHidden, message) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(prisma.event.count).mockResolvedValueOnce(races)
+    vi.mocked(prisma.syncQueue.create).mockReset()
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'w1',
+      managedBy: 'USER',
+      externalId: '3',
+      publishTargets: []
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockReset()
+
+    const result = await deletePlannedWorkoutForUser('user-1', 'w1', { publishedOnly: true })
+
+    expect(result.message).toContain(message)
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+    expect(vi.mocked(prisma.syncQueue.create).mock.calls.map(([{ data }]) => data)).toEqual(
+      isHidden ? [expect.objectContaining({ operation: 'HIDE', payload: { externalId: '3' } })] : []
+    )
+  })
+
   it('with sync on, still removes an imported workout that was edited', async () => {
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
@@ -281,6 +310,18 @@ describe('normalizePlannedWorkoutDate', () => {
 
     expect(normalizePlannedWorkoutDate('2026-07-19').toISOString()).toBe('2026-07-19T00:00:00.000Z')
   })
+
+  it.each(['2027-02-29', '2027-02-29T00:00:00.000Z', '2027-13-01'])(
+    'refuses %s, which is no day',
+    async (value) => {
+      const { normalizePlannedWorkoutDate } =
+        await import('../../../../server/utils/planned-workout-service')
+
+      expect(() => normalizePlannedWorkoutDate(value)).toThrow(
+        expect.objectContaining({ statusCode: 400 })
+      )
+    }
+  )
 })
 
 describe('updatePlannedWorkoutForUser publishing', () => {
@@ -348,6 +389,10 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     tss: 60,
     completed: false,
     completionStatus: 'PENDING',
+    completedWorkouts: [],
+    lastGenerationContext: null,
+    structuredWorkout: null,
+    structureRevision: 0,
     structureHash: null,
     lastStructureEditSource: null
   }
@@ -359,7 +404,7 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
       async (_id, _user, data, beforeUpdate) => {
         const plannedWorkout = {
           ...prisma.plannedWorkout,
-          findUniqueOrThrow: async () => ({ completedWorkouts: [], ...stored, ...atSave })
+          findUniqueOrThrow: async () => ({ ...stored, ...atSave })
         }
         await beforeUpdate?.({ ...stored, ...atSave }, { ...prisma, plannedWorkout } as any)
         return { ...stored, ...data } as any
@@ -491,9 +536,14 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       ...workout
     }
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
-    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockImplementation((async (
+      ...[, , , check]: Parameters<typeof plannedWorkoutRepository.update>
+    ) => {
+      await check?.(stored as any, prisma as any)
+      return stored
+    }) as any)
     await updatePlannedWorkoutForUser('user-1', 'w1', body)
-    return vi.mocked(plannedWorkoutRepository.update).mock.calls[0]![2] as any
+    return vi.mocked(plannedWorkoutRepository.update).mock.lastCall![2] as any
   }
   const superseded = () =>
     vi.mocked(prisma.workoutStructureGenerationRun.updateMany).mock.calls.length > 0
@@ -508,6 +558,147 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(superseded()).toBe(true)
   })
 
+  it.each([
+    [202, 135, 64],
+    [192, 128, 128],
+    [240, 160, 160]
+  ])(
+    'regenerates a legacy ride of %i TSS after shortening it',
+    async (tss, shortened, regenerated) => {
+      const power = { value: 0.8, units: '%' }
+      const refs = { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 }
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(refs as any)
+      const data = await edit(
+        { durationSec: 7200 },
+        {
+          durationSec: 10800,
+          workIntensity: 0.8,
+          tss,
+          structuredWorkout: { steps: [step(11340, { power })] }
+        }
+      )
+      expect(data.tss).toBe(shortened)
+      const next = { steps: [step(3600, { power })] }
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+        ...data,
+        type: 'Ride',
+        workIntensity: 0.8
+      })
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'w1',
+        source: 'AI_GENERATION',
+        structure: next,
+        refs,
+        fallbackOrder: ['power']
+      })
+      expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(regenerated)
+      if (tss === 202) expect(data.structuredWorkout.loadRating).toEqual({ tss: shortened, refs })
+    }
+  )
+
+  it('keeps a zero entered in the load dialog through the next step edit', async () => {
+    const data = await edit({ tss: 0 })
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      structuredWorkout,
+      ...data,
+      type: 'Ride',
+      durationSec: 3600
+    })
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'w1',
+      source: 'MANUAL_EDIT',
+      structure: { steps: [step(1800, { power: { value: 0.8, units: '%' } })] }
+    })
+    expect(vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.tss).toBe(0)
+    expect(data.structuredWorkout).toMatchObject({ ...structuredWorkout, isLoadHandSet: true })
+  })
+
+  it('keeps an entered load after steps that come to the same one', async () => {
+    const steps = (value: number) => ({
+      steps: [step(3600, { power: { value, units: '%' } })]
+    })
+    let stored: any = {
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 64,
+      structuredWorkout: { ...steps(0.8), loadRating: { tss: 64 } }
+    }
+    stored = { ...stored, ...(await edit({ tss: 100 }, stored)) }
+    for (const value of [1, 0.8]) {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce(stored)
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'w1',
+        source: 'MANUAL_EDIT',
+        structure: steps(value)
+      })
+      stored = { ...stored, ...vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data }
+      expect(stored.tss).toBe(100)
+    }
+    // Emptying the load lets the steps give it again.
+    expect((await edit({ tss: null }, stored)).structuredWorkout).not.toHaveProperty(
+      'isLoadHandSet'
+    )
+  })
+
+  it('keeps the note of an earlier skip when new steps bring their own context', async () => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      type: 'Ride',
+      completed: true,
+      lastGenerationContext: { wasSkippedBeforeDone: true }
+    } as any)
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'w1',
+      source: 'AI_GENERATION',
+      structure: { steps: [step(3600)] },
+      extra: { lastGenerationContext: { operation: 'generate' } }
+    })
+    const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0]
+    expect(data.lastGenerationContext).toEqual({
+      operation: 'generate',
+      wasSkippedBeforeDone: true
+    })
+    expect(data.structuredWorkout).not.toHaveProperty('wasSkippedBeforeDone')
+  })
+
+  it('does not take the calculated load that a form sends back for an entered one', async () => {
+    const rated = { structuredWorkout: { ...structuredWorkout, loadRating: { tss: 60 } } }
+    const data = await edit({ durationSec: 1800, tss: 30 }, rated)
+    expect(data.structuredWorkout.loadRating.tss).toBe(30)
+  })
+
+  it.each([{ tss: 0 }, { durationSec: 1800 }])(
+    'applies %j to the steps that are stored by then, not to older ones',
+    async (body) => {
+      const older = { id: 'w1', type: 'Ride', durationSec: 3600, tss: 60, structureRevision: 1 }
+      const newer = { ...older, structureRevision: 2, structuredWorkout: { steps: [step(3600)] } }
+      vi.mocked(plannedWorkoutRepository.getById)
+        .mockResolvedValueOnce({ ...older, structuredWorkout } as any)
+        .mockResolvedValue(newer as any)
+      const saved: any[] = []
+      vi.mocked(plannedWorkoutRepository.update).mockImplementation((async (
+        ...[, , data, check]: Parameters<typeof plannedWorkoutRepository.update>
+      ) => {
+        await check?.(newer as any, prisma as any)
+        saved.push(data)
+        return newer
+      }) as any)
+      await updatePlannedWorkoutForUser('user-1', 'w1', body)
+      expect(saved).toHaveLength(1)
+      expect(saved[0].structuredWorkout.steps).toEqual([step(body.durationSec ?? 3600)])
+    }
+  )
+
+  it('marks a zero on the shortened steps when duration changes too', async () => {
+    const data = await edit(
+      { durationSec: 1800, tss: 0 },
+      {
+        structuredWorkout: { ...structuredWorkout, loadRating: { tss: 60 } }
+      }
+    )
+    expect(data.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(data.structuredWorkout.steps[0].durationSeconds).toBe(300)
+  })
+
   it('stretches the steps to a new duration', async () => {
     const data = await edit({ durationSec: 1800 })
     expect(data).toMatchObject({
@@ -519,6 +710,93 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       }
     })
     expect(superseded()).toBe(true)
+  })
+
+  it('takes the duration from a rest day only, where 0 is an answer', async () => {
+    const rest = { type: 'Rest', structuredWorkout: null }
+    expect((await edit({ durationSec: 0 }, rest)).durationSec).toBe(0)
+    expect((await edit({ type: 'Rest', durationSec: 0 })).durationSec).toBe(0)
+    expect(await edit({ title: 'New' }, rest)).not.toHaveProperty('durationSec')
+    expect(await edit({ durationSec: 0 })).not.toHaveProperty('durationSec')
+  })
+
+  describe('without steps', () => {
+    const ride = {
+      type: 'Ride',
+      durationSec: 2700,
+      tss: 35,
+      distanceMeters: 45000,
+      workIntensity: 0.8,
+      structuredWorkout: null
+    }
+
+    it('drops the distance and intensity of the old sport, and keeps duration and load', async () => {
+      const data = await edit({ type: 'Run' }, ride)
+      expect(data).toMatchObject({ type: 'Run', distanceMeters: null, workIntensity: null })
+      expect(data).not.toHaveProperty('durationSec')
+      expect(data).not.toHaveProperty('tss')
+    })
+
+    it('takes a new intensity, but not the stored one that a form sends back', async () => {
+      expect((await edit({ type: 'Run', workIntensity: 0.7 }, ride)).workIntensity).toBe(0.7)
+      expect((await edit({ type: 'Run', workIntensity: 0.8 }, ride)).workIntensity).toBeNull()
+    })
+
+    it.each([{ type: 'VirtualRide' }, { title: 'New' }])('keeps both with %o', async (body) => {
+      const data = await edit(body, ride)
+      expect(data).not.toHaveProperty('distanceMeters')
+      expect(data).not.toHaveProperty('workIntensity')
+    })
+
+    it.each([
+      ['the type alone', { type: 'Rest' }],
+      ['a form with every field', { type: 'Rest', durationSec: 2700, tss: 35 }]
+    ])('leaves no duration and load to a rest day, from %s', async (_name, body) => {
+      const cleared = { durationSec: 0, tss: 0, distanceMeters: null, workIntensity: null }
+      expect(await edit(body, ride)).toMatchObject(cleared)
+    })
+
+    it('does not know the load of a session that replaces a rest day', async () => {
+      const rest = { ...ride, type: 'Rest', durationSec: 0, tss: 0 }
+      expect((await edit({ type: 'Ride' }, rest)).tss).toBeNull()
+      expect((await edit({ type: 'Ride', tss: 50 }, rest)).tss).toBe(50)
+    })
+  })
+
+  it('leaves no load to a rest day that had steps', async () => {
+    expect(await edit({ type: 'Rest' })).toMatchObject({
+      durationSec: 0,
+      tss: 0,
+      structuredWorkout: Prisma.JsonNull
+    })
+  })
+
+  it('saves a start time so that it sorts, and knows an unpadded one again', async () => {
+    expect((await edit({ startTime: '7:30' })).startTime).toBe('07:30')
+    expect((await edit({ startTime: '' })).startTime).toBeNull()
+    const move = { startTime: '18:00', sourceStartTime: '7:30' }
+    expect((await edit(move, { startTime: '07:30' })).startTime).toBe('18:00')
+  })
+
+  it('gives a rest day that becomes a session a duration', async () => {
+    const rest = { type: 'Rest', durationSec: 0, structuredWorkout: null }
+    expect((await edit({ type: 'Ride' }, rest)).durationSec).toBe(3600)
+    expect((await edit({ type: 'Ride', durationSec: 0 }, rest)).durationSec).toBe(3600)
+    expect((await edit({ type: 'Ride', durationSec: 1800 }, rest)).durationSec).toBe(1800)
+    expect(await edit({ type: 'Note' }, rest)).not.toHaveProperty('durationSec')
+  })
+
+  it.each([
+    ['', 3600],
+    [' that they have already', 7200]
+  ])('stretches the rating of a calculated load to a duration%s', async (_name, durationSec) => {
+    const loadRating = { tss: 60, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+    const data = await edit(
+      { durationSec: durationSec === 3600 ? 1800 : 3600 },
+      { durationSec, structuredWorkout: { ...structuredWorkout, loadRating } }
+    )
+    expect(data.tss).toBe(30)
+    expect(data.structuredWorkout.loadRating).toEqual({ ...loadRating, tss: 30 })
   })
 
   it.each([
@@ -570,6 +848,38 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(fitting).not.toHaveProperty('structuredWorkout')
     expect(fitting.tss).toBe(60)
     expect((await edit({ durationSec: 1800, tss: 45 })).tss).toBe(45)
+  })
+
+  it('updates the strength rating when a calculated session is lengthened', async () => {
+    const loadRating = { tss: 30, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+    const data = await edit(
+      { durationSec: 3600 },
+      {
+        type: 'WeightTraining',
+        structuredWorkout: { exercises: [{ name: 'Squat', sets: 2, reps: 10 }], loadRating },
+        durationSec: 2700,
+        tss: 30
+      }
+    )
+    expect(data.tss).toBe(40)
+    expect(data.structuredWorkout.loadRating).toEqual({ ...loadRating, tss: 40 })
+  })
+
+  it('keeps an override that happens to match the old sets-only estimate', async () => {
+    const data = await edit(
+      { durationSec: 3600 },
+      {
+        type: 'WeightTraining',
+        structuredWorkout: {
+          exercises: [{ name: 'Squat', sets: 2, reps: 10 }],
+          loadRating: { tss: 30 }
+        },
+        durationSec: 2700,
+        tss: 3
+      }
+    )
+    expect(data).not.toHaveProperty('tss')
+    expect(data.structuredWorkout.loadRating.tss).toBe(40)
   })
 
   it('rates a strength session by its new duration unless its load was chosen', async () => {
@@ -802,7 +1112,7 @@ describe('updatePlannedWorkoutForUser fueling', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     expect(await update({ date: '2026-07-14' }, tuesday)).toHaveLength(3)
-    expect(logged).toHaveBeenCalledTimes(1)
+    expect(logged).toHaveBeenCalledWith(expect.any(String), new Error('x'))
     logged.mockRestore()
   })
 
@@ -990,7 +1300,9 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   it.each([
     ['a rest day of no time', { type: 'Rest', durationSec: 0 }, 0],
     ['a note of no time', { type: 'Note', durationSec: 0 }, 0],
-    ['a rest day without a duration', { type: 'Rest' }, 3600],
+    ['a rest day without a duration', { type: 'Rest' }, 0],
+    ['a note without a duration', { type: 'Note' }, 0],
+    ['a ride without a duration', { type: 'Ride' }, 3600],
     ['a ride of no time', { type: 'Ride', durationSec: 0 }, 3600]
   ])('saves %s', async (_name, body, durationSec) => {
     expect((await create(body)).durationSec).toBe(durationSec)
@@ -1076,6 +1388,137 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
       // 200 W is 64 TSS at the coach's FTP of 250 and 100 at the athlete's 200.
       expect((await schedule(64, hour({ value: 200, units: 'W' }))).tss).toBe(100)
     })
+  })
+
+  it.each([
+    [220, 94],
+    [0, 96]
+  ])('rates the known 55 minutes at the receiver’s FTP with source LTHR %i', async (lthr, tss) => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const structuredWorkout = adaptStructuredWorkout(
+      {
+        steps: [
+          { type: 'Active', durationSeconds: 3300, power: { value: 200, units: 'w' } },
+          {
+            reps: 5,
+            steps: [
+              { type: 'Active', durationSeconds: 60, heartRate: { value: 110, units: 'bpm' } }
+            ]
+          }
+        ]
+      },
+      { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ ftp: 250, lthr }) }
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 200 } as any)
+    const result = await create(
+      { type: 'Ride', tss: 62, workIntensity: 0.79, structuredWorkout },
+      { publish: false }
+    )
+    expect(result).toMatchObject({ tss, workIntensity: Number(Math.sqrt(tss! / 100).toFixed(2)) })
+  })
+
+  it('derives intensity from a TSS without an intensity or receiver thresholds', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = { power: { value: 225, units: 'w' }, type: 'Active', durationSeconds: 2750 }
+    const result = await create(
+      {
+        type: 'Ride',
+        durationSec: 2750,
+        tss: 101,
+        workIntensity: null,
+        structuredWorkout: { steps: [target] }
+      },
+      { publish: false }
+    )
+    expect(result).toMatchObject({ tss: 101, workIntensity: 1.15 })
+  })
+
+  it('keeps a known load when the absolute target also has an RPE cue', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = {
+      power: { value: 200, units: 'w' },
+      rpe: 5,
+      type: 'Active',
+      durationSeconds: 3600
+    }
+    const result = await create(
+      { type: 'Ride', tss: 64, workIntensity: 0.8, structuredWorkout: { steps: [target] } },
+      { publish: false }
+    )
+    expect(result).toMatchObject({ tss: 64, workIntensity: 0.8 })
+  })
+
+  it('keeps the rated load for a coach assignment or applied plan without an FTP', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = { power: { value: 200, units: 'w' }, type: 'Active', durationSeconds: 3600 }
+    const ride = {
+      type: 'Ride',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: { steps: [target] }
+    }
+    for (const keepTss of [true, false]) {
+      const result = await create(ride, { keepTss, publish: false })
+      expect(result).toMatchObject({ tss: 64, workIntensity: 0.8 })
+    }
+  })
+
+  it('schedules nested pace targets with the receiving athlete’s threshold and zones', async () => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const pace = (value: number, units: string) => ({
+      type: 'Active',
+      durationSeconds: 120,
+      pace: { value, units }
+    })
+    const steps = [pace(0.8, 'Pace'), pace(1, 'pace_zone'), pace(3, 'm/s')]
+    const source = adaptStructuredWorkout(
+      { steps: [{ reps: 2, steps }] },
+      {
+        source: 'TEMPLATE',
+        zoneProfileSnapshot: createZoneProfileSnapshot({
+          thresholdPace: 5,
+          paceZones: [{ min: 3, max: 4 }]
+        })
+      }
+    )!
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      thresholdPace: 4,
+      paceZones: [{ min: 2, max: 3 }]
+    } as any)
+    const saved = await create({ type: 'Run', structuredWorkout: source }, { publish: false })
+    expect(saved.structuredWorkout.steps[0].steps.map((s: any) => s.pace.rangeMps)).toEqual([
+      { min: 3.2, max: 3.2 },
+      { min: 2, max: 3 },
+      { min: 3, max: 3 }
+    ])
+    expect(saved.structuredWorkout.zoneProfileSnapshot.pace.thresholdMps).toBe(4)
+    expect(source.steps[0].steps[0].pace.rangeMps.min).toBe(4)
+  })
+
+  it('keeps a copied distance unless the steps prescribe their own', async () => {
+    const ride = { type: 'Ride', durationSec: 3600, distanceMeters: 31000 }
+    const schedule = (step?: object) =>
+      create(
+        { ...ride, structuredWorkout: step && { steps: [{ type: 'Active', ...step }] } },
+        { publish: false }
+      )
+    expect((await schedule()).distanceMeters).toBe(31000)
+    expect((await schedule({ durationSeconds: 3600 })).distanceMeters).toBe(31000)
+    expect((await schedule({ distance: 30000 })).distanceMeters).toBe(30000)
+  })
+
+  it('keeps an explicit zero when applying a plan with structured steps', async () => {
+    const structuredWorkout = {
+      isLoadHandSet: true,
+      steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' } }]
+    }
+    const saved = await create(
+      { type: 'Ride', tss: 0, structuredWorkout },
+      { keepTss: true, publish: false }
+    )
+    expect(saved).toMatchObject({ tss: 0, structuredWorkout: { isLoadHandSet: true } })
   })
 
   it('keeps a workout off Intervals.icu when asked to', async () => {

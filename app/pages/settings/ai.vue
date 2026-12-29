@@ -71,17 +71,20 @@
     />
 
     <!-- Settings first, then what was used of them. -->
-    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <!-- One save at a time, and nothing changes under it: each sends what differs from what is stored. -->
+    <fieldset :disabled="savingSettings" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       <div class="flex min-w-0 flex-col gap-6">
         <SettingsAiCoachSettings
           v-if="aiSettings"
           :settings="aiSettings as any"
           :force-unlocked="hasSuccessBypass"
+          :saving="savingSettings"
           @save="saveAiSettings"
         />
         <SettingsAiIdentitySettings
           v-if="aiSettings"
           :settings="aiSettings"
+          :saving="savingSettings"
           @save="saveAiSettings"
         />
       </div>
@@ -90,9 +93,10 @@
         v-if="aiSettings"
         :settings="aiSettings as any"
         :force-unlocked="hasSuccessBypass"
+        :saving="savingSettings"
         @save="saveAiSettings"
       />
-    </div>
+    </fieldset>
 
     <ClientOnly>
       <SettingsAiQuotas />
@@ -165,12 +169,23 @@
     }
   }
 
+  const savingSettings = ref(false)
+
   async function saveAiSettings(settings: any) {
+    if (savingSettings.value) return
+    savingSettings.value = true
     try {
       await $fetch<any, string & {}>('/api/settings/ai', {
         method: 'POST',
         body: settings
       })
+
+      // The sidebar and the nutrition pages go by the store
+      if (settings?.nutritionTrackingEnabled !== undefined) {
+        for (const holder of [userStore.user, userStore.profile]) {
+          if (holder) holder.nutritionTrackingEnabled = settings.nutritionTrackingEnabled
+        }
+      }
 
       updateCachedVoiceSettings({
         ...(settings?.aiTtsStyle !== undefined ? { aiTtsStyle: settings.aiTtsStyle } : {}),
@@ -197,6 +212,8 @@
         description: serverError(error) || t.value('toast_ai_save_failed_desc'),
         color: 'error'
       })
+    } finally {
+      savingSettings.value = false
     }
   }
 </script>

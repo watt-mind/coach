@@ -2,6 +2,8 @@ import { getRouterParam } from 'h3'
 import { runSerializable } from '../../utils/serializable-transaction'
 import { lockUser } from '../../utils/user-lock'
 import { requireAuth } from '../../utils/auth-guard'
+import { getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { isPlanOver } from '../../utils/plans/plan-span'
 
 defineRouteMeta({
   openAPI: {
@@ -54,7 +56,15 @@ export default defineEventHandler(async (event) => {
       await lockUser(tx, user.id)
       const goal = await tx.goal.findUnique({
         where: { id },
-        include: { trainingPlans: { select: { status: true, isTemplate: true } } }
+        include: {
+          trainingPlans: {
+            select: {
+              status: true,
+              isTemplate: true,
+              blocks: { select: { startDate: true, durationWeeks: true } }
+            }
+          }
+        }
       })
 
       if (!goal || goal.userId !== user.id) {
@@ -64,7 +74,12 @@ export default defineEventHandler(async (event) => {
         })
       }
 
-      if (goal.trainingPlans.some((plan) => plan.status === 'ACTIVE' && !plan.isTemplate)) {
+      const activePlans = goal.trainingPlans.filter(
+        (plan) => plan.status === 'ACTIVE' && !plan.isTemplate
+      )
+      const today = activePlans.length > 0 && getUserLocalDate(await getUserTimezone(user.id))
+      // A plan whose last week is over stays active, but it blocks no more than an ended one.
+      if (today && activePlans.some((plan) => !isPlanOver(plan.blocks, today))) {
         throw createError({
           statusCode: 400,
           statusMessage:

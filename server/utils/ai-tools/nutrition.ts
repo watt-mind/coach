@@ -1,5 +1,7 @@
+import { momentOfCall } from './assumed-time'
 import { FUELING_SPORT_SETTINGS_SELECT } from '../nutrition-domain/energy'
 import { refuseWrite } from './write-refusal'
+import { parseToolDateRange } from './date-range'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -33,6 +35,7 @@ import type { AiSettings } from '../ai-user-settings'
 import type { ChatToolExecutionContext, ChatToolRefusal } from '../chat/turns'
 import {
   holdsNutrients,
+  isDrinkEntry,
   normalizeFluidFields,
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
@@ -76,7 +79,8 @@ const parseOptionalToolDateInput = (
 
 const formatMealItems = (items: any, timezone: string) => {
   if (!Array.isArray(items)) return []
-  return items.map((item: any) => ({
+  // What an app sent before is bookkeeping, and can differ from the food as it is now
+  return items.map(({ uploadedAs, ...item }: any) => ({
     ...item,
     logged_at_local: (() => {
       const parsed = parseDateTimeInTimezone(item.logged_at || item.date, timezone)
@@ -258,7 +262,7 @@ const hasNegativeValue = (item: Partial<Record<(typeof NUTRIENT_FIELDS)[number],
 
 /** Water and meals of the athlete's own slots are stored under snacks, but are no snacks. */
 export const isOrdinarySnack = (item: any) => {
-  if (item?.entryType === 'HYDRATION') return false
+  if (isDrinkEntry(item)) return false
   const slot = /^\[(.+?)\]/.exec(String(item?.name || ''))?.[1]
   return !slot || mealTypeForSlotName(slot) === 'snacks'
 }
@@ -278,16 +282,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe('End date in ISO format (YYYY-MM-DD). If not provided, defaults to start_date')
     }),
     execute: async ({ start_date, end_date }) => {
-      const startParsed = parseToolDateInput('start_date', start_date, { start_date, end_date })
-      if ('error' in startParsed) return startParsed.error
-
-      const endParsed = end_date
-        ? parseToolDateInput('end_date', end_date, { start_date, end_date })
-        : null
-      if (endParsed && 'error' in endParsed) return endParsed.error
-
-      const start = startParsed.date
-      const end = endParsed?.date || start
+      const range = parseToolDateRange(start_date, end_date || start_date)
+      if ('error' in range) return range.error
+      const start = range.start!
+      const end = range.end!
 
       const nutritionEntries = await nutritionRepository.getForUser(userId, {
         startDate: start,
@@ -364,46 +362,62 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
   log_nutrition_meal: tool({
     description:
       'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. If the user names a time ("at 09:15", "around noon"), you MUST pass it as `logged_at` in 24-hour HH:mm ("12:00" for "around noon"); without it the current time is saved for today, and the scheduled time of the meal for other days. For "instant" or "just now" logging, you MUST first call `get_current_time` and pass its `iso` value as `logged_at`; HH:mm is for a clock time the user names. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
-    inputSchema: z.object({
-      date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
-      meal_type: z
-        .string()
-        .describe(
-          'The meal category (breakfast, lunch, dinner, snacks, or any custom slot name defined by the user)'
-        ),
-      meal_stated: z
-        .boolean()
-        .optional()
-        .describe(
-          'True only when the user named the meal themselves ("for lunch"), not when you inferred it from the time or the food. The food then counts for that meal, also when it was eaten around a workout.'
-        ),
-      items: z.array(
-        z.object({
-          name: z.string().describe('Name of the food item'),
-          calories: z.number().describe('Calories'),
-          protein: z.number().describe('Protein in grams'),
-          carbs: z.number().describe('Carbs in grams'),
-          fat: z.number().describe('Fat in grams'),
-          fiber: z.number().optional().describe('Fiber in grams'),
-          sugar: z.number().optional().describe('Sugar in grams'),
-          absorption_type: z
-            .enum(['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'])
-            .optional()
-            .describe('How fast the food is absorbed'),
-          quantity: z.string().optional().describe('Quantity description (e.g. "1 cup", "100g")'),
-          water_ml: z
-            .number()
-            .optional()
-            .describe('Optional fluid volume in ml when item is a drink'),
-          logged_at: z
-            .string()
-            .optional()
-            .describe(
-              'Local time (e.g. "08:30") or ISO timestamp when the item was consumed. Required whenever the user names a time: pass that time in 24-hour HH:mm ("12:00" for "around noon"). For "instant" or "just now" logging, pass the `iso` value of get_current_time unchanged.'
-            )
-        })
-      )
-    }),
+    inputSchema: z
+      .object({
+        date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
+        meal_type: z
+          .string()
+          .describe(
+            'The meal category (breakfast, lunch, dinner, snacks, or any custom slot name defined by the user)'
+          ),
+        meal_stated: z
+          .boolean()
+          .optional()
+          .describe(
+            'True only when the user named the meal themselves ("for lunch"), not when you inferred it from the time or the food. The food then counts for that meal, also when it was eaten around a workout.'
+          ),
+        items: z.array(
+          z.object({
+            name: z.string().describe('Name of the food item'),
+            calories: z.number().describe('Calories'),
+            protein: z.number().describe('Protein in grams'),
+            carbs: z.number().describe('Carbs in grams'),
+            fat: z.number().describe('Fat in grams'),
+            fiber: z.number().optional().describe('Fiber in grams'),
+            sugar: z.number().optional().describe('Sugar in grams'),
+            absorption_type: z
+              .enum(['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'])
+              .optional()
+              .describe('How fast the food is absorbed'),
+            quantity: z.string().optional().describe('Quantity description (e.g. "1 cup", "100g")'),
+            water_ml: z
+              .number()
+              .optional()
+              .describe('Optional fluid volume in ml when item is a drink'),
+            logged_at: z
+              .string()
+              .optional()
+              .describe(
+                'Local time (e.g. "08:30") or ISO timestamp when the item was consumed. Required whenever the user names a time: pass that time in 24-hour HH:mm ("12:00" for "around noon"). For "instant" or "just now" logging, pass the `iso` value of get_current_time unchanged.'
+              )
+          })
+        )
+      })
+      // Food of today without a time was eaten by now, not by the time of an approval.
+      .transform((input) => {
+        const now = new Date()
+        const today = formatDateUTC(getUserLocalDate(timezone, now), 'yyyy-MM-dd')
+        const day = parseCalendarDate(input.date)
+        if (input.date !== today || !day) return input
+        return {
+          ...input,
+          items: input.items.map((item) =>
+            passedTime(item.logged_at, day, timezone)
+              ? item
+              : { ...item, assumed_time: momentOfCall(timezone, now) }
+          )
+        }
+      }),
     execute: async ({ date, meal_type, meal_stated, items }, options) => {
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, items })
       if ('error' in parsedDate) return parsedDate.error
@@ -427,14 +441,16 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         : ''
 
       // Add IDs to items and normalize logged_at
-      const itemsWithIds = items.map((item) => {
-        let normalizedLoggedAt = passedTime(item.logged_at, dateUtc, timezone)
+      const itemsWithIds = items.map((entry) => {
+        const { assumed_time, ...item } = entry as typeof entry & { assumed_time?: string }
+        let normalizedLoggedAt = passedTime(item.logged_at, dateUtc, timezone) || assumed_time
 
         // If no time is provided:
         // 1. If today, default to current local time (High fidelity)
         // 2. If past/future, anchor to configured meal schedule (Best guess)
         if (!normalizedLoggedAt) {
-          if (isToday) {
+          // An approved call for today brings its own time; without one the day was still ahead.
+          if (isToday && !chatContext(options)?.isApproved) {
             // The instant, as a clock time names two of them when the clocks go back
             normalizedLoggedAt = new Date().toISOString()
           } else {
@@ -517,23 +533,40 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
   log_hydration_intake: tool({
     description:
       'Log hydration volume in ml/L/oz. Use mode="SET" to overwrite the daily total or mode="ADD" (default) to append. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. DO NOT use this for drinks consumed as part of a meal (e.g. breakfast coffee); use log_nutrition_meal for those instead.',
-    inputSchema: z.object({
-      date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
-      volume_ml: z.number().min(0).describe('Hydration volume in ml'),
-      mode: z
-        .enum(['ADD', 'SET'])
-        .default('ADD')
-        .describe('Whether to add to current total or set a new absolute total'),
-      logged_at: z
-        .string()
-        .optional()
-        .describe(
-          'Local 24-hour time (HH:mm, "12:00" for "around noon") or ISO timestamp when the fluid was consumed. Required whenever the user names a time; without it the current time is saved.'
-        )
-    }),
+    inputSchema: z
+      .object({
+        date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
+        volume_ml: z.number().min(0).describe('Hydration volume in ml'),
+        mode: z
+          .enum(['ADD', 'SET'])
+          .default('ADD')
+          .describe('Whether to add to current total or set a new absolute total'),
+        logged_at: z
+          .string()
+          .optional()
+          .describe(
+            'Local 24-hour time (HH:mm, "12:00" for "around noon") or ISO timestamp when the fluid was consumed. Required whenever the user names a time; without it the current time is saved.'
+          )
+      })
+      // A drink without a time gets the clock time of the call, on the day it is logged for.
+      .transform((input) => {
+        const now = new Date()
+        const day = parseCalendarDate(input.date)
+        if (!day || passedTime(input.logged_at, day, timezone)) return input
+        const isToday = input.date === formatDateUTC(getUserLocalDate(timezone, now), 'yyyy-MM-dd')
+        return {
+          ...input,
+          assumed_time: isToday
+            ? momentOfCall(timezone, now)
+            : formatUserTime(now, timezone, 'HH:mm:ss')
+        }
+      }),
     // SET removes the plain drinks logged so far.
     needsApproval: async (input) => input?.mode === 'SET' && aiSettings.aiRequireToolApproval,
-    execute: async ({ date, volume_ml, mode, logged_at }, options) => {
+    execute: async (input, options) => {
+      const { date, volume_ml, mode, logged_at, assumed_time } = input as typeof input & {
+        assumed_time?: string
+      }
       const parsedDate = parseToolDateInput('date', date, { date, volume_ml, mode, logged_at })
       if ('error' in parsedDate) return parsedDate.error
 
@@ -549,7 +582,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       }
 
       const normalizedLoggedAt = toLoggedInstant(
-        passedTime(logged_at, dateUtc, timezone) || new Date().toISOString(),
+        passedTime(logged_at, dateUtc, timezone) || assumed_time || new Date().toISOString(),
         date,
         dateUtc,
         timezone
@@ -581,7 +614,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             const items = (day[m] as any[]) || []
             if (items.length > 0) {
               changes[m] = items
-                .filter((i) => i?.entryType !== 'HYDRATION' || holdsNutrients(i))
+                .filter((i) => !isDrinkEntry(i) || holdsNutrients(i))
                 .map((i) =>
                   i && typeof i === 'object' ? { ...i, coveredByHydrationTotal: true } : i
                 )
@@ -685,14 +718,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const contributionMl = (i: any) => normalizeFluidFields(i).hydrationContributionMl || 0
         const describe = (list: any[]) =>
           list.map((i) => `${i.name} ${contributionMl(i)}ml at ${i.logged_at} (${i.id})`).join(', ')
-        let targets = entries.filter((i) => i.entryType === 'HYDRATION')
+        let targets = entries.filter(isDrinkEntry)
 
         if (item_id) {
           const matches = entries.filter((i) => i.id === item_id)
           if (matches.length > 1) {
             const changes = separateDuplicateIds(day)
             const separated = meals.flatMap((m) => changes[m] || (day[m] as any[]) || [])
-            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${describe(separated.filter((i) => i?.entryType === 'HYDRATION'))}.`
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${describe(separated.filter(isDrinkEntry))}.`
             return { data: changes }
           }
           targets = targets.filter((i) => i.id === item_id)
@@ -1013,6 +1046,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             Object.entries(fields).filter(([, value]) => value !== undefined)
           )
           if (!edit.name) delete edit.name
+          // A custom slot exists only as this prefix. Naming another slot moves the item.
+          const slot = /^\[[^\]]+\]\s*/.exec(String(updatedItems[index].name || ''))?.[0]
+          if (slot && edit.name && !/^\s*\[/.test(edit.name)) edit.name = `${slot}${edit.name}`
           if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
           const edited = applyItemEdit(updatedItems[index], edit, { replaced })
@@ -1278,13 +1314,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : null
       const minPoint = energyTimeline.find((p) => p.level === minLevel)
 
-      const criticalPeriods = energyTimeline.filter(
-        (p) => classifyGlycogenPercentage(p.level).state === 3
-      )
+      const criticalPeriods: Array<{ from: string; to: string }> = []
+      let isCritical = false
+      for (const point of energyTimeline) {
+        const wasCritical = isCritical
+        isCritical = classifyGlycogenPercentage(point.level).state === 3
+        if (!isCritical) continue
+        if (wasCritical) criticalPeriods.at(-1)!.to = point.time
+        else criticalPeriods.push({ from: point.time, to: point.time })
+      }
       const criticalTimeRange =
-        criticalPeriods.length > 0
-          ? `${criticalPeriods[0]!.time} - ${criticalPeriods[criticalPeriods.length - 1]!.time}`
-          : 'None'
+        criticalPeriods.map(({ from, to }) => `${from} - ${to}`).join(', ') || 'None'
 
       // By session, not by title: two activities can share a name
       const workoutsOnDay = timelineResult.dayWorkouts.filter(
@@ -1306,6 +1346,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           breakdown: {
             baseline: glycogenState.breakdown.midnightBaseline,
             replenished: glycogenState.breakdown.replenishment.value,
+            replenished_by_assumed_meals_not_logged:
+              glycogenState.breakdown.replenishment.notLogged,
             depleted_by_exercise: glycogenState.breakdown.depletion.reduce(
               (acc, curr) => acc + curr.value,
               0
@@ -1469,16 +1511,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       end_date: z.string().describe('End date in ISO format (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
-      const startParsed = parseToolDateInput('start_date', start_date, { start_date, end_date })
-      if ('error' in startParsed) return startParsed.error
-      const endParsed = parseToolDateInput('end_date', end_date, { start_date, end_date })
-      if ('error' in endParsed) return endParsed.error
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
 
-      const plan = await nutritionPlanService.getPlanForRange(
-        userId,
-        startParsed.date,
-        endParsed.date
-      )
+      const plan = await nutritionPlanService.getPlanForRange(userId, range.start!, range.end!)
       return { success: true, plan }
     }
   }),
@@ -1529,16 +1565,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       end_date: z.string().describe('End date in ISO format (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
-      const startParsed = parseToolDateInput('start_date', start_date, { start_date, end_date })
-      if ('error' in startParsed) return startParsed.error
-      const endParsed = parseToolDateInput('end_date', end_date, { start_date, end_date })
-      if ('error' in endParsed) return endParsed.error
+      const range = parseToolDateRange(start_date, end_date)
+      if ('error' in range) return range.error
 
-      const grocery = await nutritionPlanService.getGroceryList(
-        userId,
-        startParsed.date,
-        endParsed.date
-      )
+      const grocery = await nutritionPlanService.getGroceryList(userId, range.start!, range.end!)
       return {
         success: true,
         grocery,

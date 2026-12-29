@@ -210,6 +210,8 @@
         return 'i-ph-plus-circle-bold'
       case 'missed':
         return 'i-ph-x-circle-bold'
+      case 'skipped':
+        return 'i-ph-skip-forward-bold'
       case 'planned':
         return 'i-ph-calendar-dots-bold'
       default:
@@ -227,6 +229,8 @@
         return 'bg-success/10 text-success ring-1 ring-success/25'
       case 'missed':
         return 'bg-warning/10 text-warning ring-1 ring-warning/25'
+      case 'skipped':
+        return 'bg-muted text-muted'
       case 'planned':
         return 'bg-elevated text-info border border-dashed border-default'
       default:
@@ -239,6 +243,7 @@
     if (day.status === 'partially_completed') return t.value('compliance_partially_completed')
     if (day.status === 'unscheduled_completed') return t.value('compliance_unscheduled')
     if (day.status === 'missed') return t.value('compliance_missed_workout')
+    if (day.status === 'skipped') return t.value('compliance_skipped_workout')
     if (day.status === 'planned') return t.value('compliance_planned_workout')
     return t.value('compliance_no_activity')
   }

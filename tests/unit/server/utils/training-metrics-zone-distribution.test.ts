@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { calculateZoneDistribution } from '../../../../server/utils/training-metrics'
+import {
+  calculateZoneDistribution,
+  resolveWorkoutZones
+} from '../../../../server/utils/training-metrics'
 import { prisma } from '../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 
@@ -251,4 +254,11 @@ describe('calculateZoneDistribution stored zone times', () => {
     expect(result.power?.totalTime).toBe(600)
     expect(result.power?.zones.map((zone) => zone.name)).toContain('Z7')
   })
+})
+
+it('uses the same boundaries as stored zone times for recorded indoor rides', () => {
+  const profile = { ftp: 260, indoorFtp: 240, powerZones: [{ name: 'Z2', min: 130, max: 195 }] }
+  expect(resolveWorkoutZones(profile, {}, null, 'VirtualRide').power).toEqual([
+    { name: 'Z2', min: 130, max: 195 }
+  ])
 })

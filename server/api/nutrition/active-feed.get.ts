@@ -6,7 +6,7 @@ import {
   dietaryConstraintValues,
   namesExcludedFood
 } from '../../utils/nutrition/dietary-constraints'
-import { getProfileForItem, getAbsorbedInInterval } from '../../utils/nutrition-domain/absorption'
+import { getProfileForItem, getAbsorbedFraction } from '../../utils/nutrition-domain/absorption'
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['nutrition:read'])
@@ -129,15 +129,8 @@ export default defineEventHandler(async (event) => {
         const profile = getProfileForItem(item.name, item.absorptionType)
         const minsSince = Math.max(0, (now.getTime() - item.loggedAt.getTime()) / 60000)
 
-        // Calculate absorption percentage
-        // We approximate by summing intervals of 5 mins
-        let absorbed = 0
-        for (let t = 0; t < minsSince; t += 5) {
-          absorbed += getAbsorbedInInterval(t, t + 5, item.carbs, profile)
-        }
-
         const absorptionProgress =
-          item.carbs > 0 ? Math.min(100, Math.round((absorbed / item.carbs) * 100)) : 0
+          item.carbs > 0 ? Math.round(getAbsorbedFraction(minsSince, profile) * 100) : 0
 
         return {
           ...item,

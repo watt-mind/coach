@@ -26,23 +26,26 @@ export async function loadWorkoutsToDeduplicate(
     select: DEDUPLICATE_WORKOUT_SELECT
   })
 
-  // Of `rawJson`, only `parentSummaryId` of Garmin multisport parts is read, so Postgres extracts
-  // that single value.
+  // Of `rawJson`, only what Garmin says about multisport activities is read, so Postgres extracts
+  // these values.
   const garminWorkouts = workouts.filter((w) => w.source === 'garmin')
   if (garminWorkouts.length > 0) {
     const parentRows = await prisma.$queryRaw<
-      Array<{ id: string; parentSummaryId: string }>
+      Array<{ id: string; parentSummaryId: string | null; isParent: boolean }>
     >(Prisma.sql`
-      SELECT "id", "rawJson"->>'parentSummaryId' AS "parentSummaryId"
+      SELECT "id", "rawJson"->>'parentSummaryId' AS "parentSummaryId",
+        COALESCE("rawJson"->>'isParent' = 'true', false) AS "isParent"
       FROM "Workout"
       WHERE "userId" = ${userId}
         AND "source" = 'garmin'
-        AND "rawJson"->>'parentSummaryId' IS NOT NULL
+        AND ("rawJson"->>'parentSummaryId' IS NOT NULL OR "rawJson"->>'isParent' = 'true')
     `)
-    const parentById = new Map(parentRows.map((row) => [row.id, row.parentSummaryId]))
+    const parentById = new Map(
+      parentRows.map(({ id, parentSummaryId, isParent }) => [id, { parentSummaryId, isParent }])
+    )
     for (const workout of garminWorkouts) {
-      const parentSummaryId = parentById.get(workout.id)
-      if (parentSummaryId) (workout as any).rawJson = { parentSummaryId }
+      const rawJson = parentById.get(workout.id)
+      if (rawJson) (workout as any).rawJson = rawJson
     }
   }
 

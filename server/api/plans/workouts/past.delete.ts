@@ -56,14 +56,11 @@ export default defineEventHandler(async (event) => {
   let pendingCount = 0
 
   if (pastWorkouts.length > 0) {
-    // 1. Delete from remote (Intervals.icu) if integrated
-    let keptIds: string[] = []
-    if (integration) {
-      const removal = await removePublishedEventsNow(userId, integration, pastWorkouts)
-      remoteDeleteCount = removal.removedCount
-      pendingCount = removal.pendingCount
-      keptIds = removal.keptIds
-    }
+    // 1. Delete from remote (Intervals.icu)
+    const removal = await removePublishedEventsNow(userId, integration, pastWorkouts)
+    remoteDeleteCount = removal.removedCount
+    pendingCount = removal.pendingCount
+    const { keptIds } = removal
 
     // 2. Delete from local DB
     const idsToDelete = pastWorkouts.map((w) => w.id).filter((id) => !keptIds.includes(id))

@@ -1,5 +1,6 @@
 <template>
-  <UModal
+  <UiSaveModal
+    :saving="!!loading"
     :open="modelValue"
     :title="t('ai_title')"
     :description="t('ai_description')"
@@ -28,6 +29,22 @@
             autofocus
           />
         </UFormField>
+
+        <UAlert
+          v-if="loadState === 'failed'"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="t('ai_workouts_load_failed')"
+          :actions="[
+            {
+              label: $t({ key: 'retry', ns: 'common' }),
+              color: 'neutral',
+              variant: 'outline',
+              onClick: () => void fetchWorkouts()
+            }
+          ]"
+        />
 
         <div v-if="workouts.length > 0" class="space-y-2">
           <label class="block text-sm font-medium">{{ t('ai_keep_workouts') }}</label>
@@ -82,7 +99,8 @@
           >
           <UButton
             color="primary"
-            :loading="loading"
+            :loading="loading || loadState === 'loading'"
+            :disabled="loadState !== 'ready'"
             icon="i-ph-sparkle-bold"
             @click="
               () => {
@@ -95,12 +113,13 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { createLatestRequest } from '~/utils/latest-request'
 
   const { activityTypeLabel } = useEnumLabel()
 
@@ -121,8 +140,19 @@
   const workouts = ref<any[]>([])
   const selectedIds = ref<string[]>([])
 
+  /** Without the workouts of the week, a new plan could replace one the athlete wants to keep. */
+  const loadState = ref<'loading' | 'ready' | 'failed'>('loading')
+  const weekRequests = createLatestRequest(() => `${props.startDate}|${props.endDate}`)
+
   async function fetchWorkouts() {
-    if (!props.startDate || !props.endDate) return
+    const isCurrent = weekRequests.begin()
+    workouts.value = []
+    selectedIds.value = []
+    if (!props.startDate || !props.endDate) {
+      loadState.value = 'ready'
+      return
+    }
+    loadState.value = 'loading'
     try {
       const data: any[] = await ($fetch as any)('/api/planned-workouts', {
         query: {
@@ -131,24 +161,26 @@
           limit: 50
         }
       })
+      if (!isCurrent()) return
       // Completed workouts are never replaced, so there is nothing to choose for them.
       workouts.value = data.filter((workout) => !workout.completed)
       // Select all by default? No, user might want to replace them.
       // But if they are "Anchors", maybe select Independent ones by default?
       // Let's leave unchecked by default for explicit opt-in.
+      loadState.value = 'ready'
     } catch (e) {
+      if (!isCurrent()) return
       console.error(e)
+      loadState.value = 'failed'
     }
   }
 
   watch(
-    () => props.modelValue,
-    (isOpen) => {
-      if (isOpen) {
-        fetchWorkouts()
-        selectedIds.value = []
-      }
-    }
+    [() => props.modelValue, () => props.startDate, () => props.endDate],
+    ([isOpen]) => {
+      if (isOpen) void fetchWorkouts()
+    },
+    { immediate: true }
   )
 
   function toggleAnchor(id: string) {

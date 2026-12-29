@@ -69,14 +69,18 @@ vi.mock('../../../../../server/utils/db', () => ({
             ? matches(row, value)
             : value && typeof value === 'object' && 'in' in value
               ? value.in.includes(row[key])
-              : row[key] === value
+              : value && typeof value === 'object' && 'notIn' in value
+                ? !value.notIn.includes(row[key])
+                : row[key] === value
         )
       const tx = {
         workoutStream: { findMany: vi.fn(async () => []) },
+        plannedWorkout: { findFirst: vi.fn(async () => ({ type: 'Ride', title: 'Ride' })) },
         workoutStreamV2: { findMany: vi.fn(async () => []) },
         workoutExercise: { findMany: vi.fn(async () => []) },
         $queryRaw: vi.fn(async () => []),
         personalBest: { findMany: vi.fn(async () => []) },
+        userNotification: { deleteMany: vi.fn() },
         user: {
           findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
           update: vi.fn(async () => ({ updatedAt: new Date() }))

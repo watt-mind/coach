@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
@@ -14,7 +15,11 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { plannedWorkout: { updateMany: vi.fn() } }
+  prisma: {
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(async (run: any) => run(prisma)),
+    plannedWorkout: { findFirst: vi.fn(), updateMany: vi.fn() }
+  }
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: { getById: vi.fn(async () => ({ id: 'w1', date })) }
@@ -48,6 +53,23 @@ describe('POST /api/planned-workouts/:id/reopen', () => {
     // Also for a day that is over: marking it as done had counted it there.
     expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], expect.any(String), {
       includePast: true
+    })
+  })
+
+  it.each([
+    [{ model: 'pro', wasSkippedBeforeDone: true }, { model: 'pro' }],
+    [{ wasSkippedBeforeDone: true }, Prisma.DbNull]
+  ])('skips a workout again that was skipped before', async (stored, lastGenerationContext) => {
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
+      lastGenerationContext: stored
+    } as any)
+    vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 1 })
+    await reopen()
+    expect(vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data).toEqual({
+      completed: false,
+      completedManually: null,
+      completionStatus: 'SKIPPED',
+      lastGenerationContext
     })
   })
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   processQueuedRemovals,
   queueMovedPlannedWorkouts,
@@ -121,6 +122,7 @@ vi.mock('../../../../../server/utils/plans/recent-volume', () => ({
 }))
 
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: vi.fn(),
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
   queueMovedPlannedWorkouts: vi.fn(),
   processQueuedRemovals: vi.fn(),
@@ -306,6 +308,52 @@ describe('planService.replanStructure', () => {
     expect(weekStarts('b')).toEqual(['2026-02-02', '2026-02-09', '2026-02-16'])
     expect(workoutDates('b')).toEqual(['2026-02-03', '2026-02-10'])
     expectContiguousPlan(7)
+  })
+
+  it.each([
+    [
+      'a shorter block',
+      [
+        ['a', 2],
+        ['b', 1]
+      ],
+      '2026-01-26'
+    ],
+    [
+      'a longer block',
+      [
+        ['a', 3],
+        ['b', 2]
+      ],
+      '2026-01-19'
+    ],
+    ['a deleted block', [['a', 2]], '2026-01-19'],
+    [
+      'another order',
+      [
+        ['b', 2],
+        ['a', 2]
+      ],
+      '2026-01-05'
+    ]
+  ] as Array<[string, Array<[string, number]>, string]>)(
+    'ends the generated weeks from the first day that changes: %s',
+    async (_name, blocks, firstDay) => {
+      seedPlan({ a: 2, b: 2 })
+      await replan(...blocks)
+      expect(endGeneratedWeeks).toHaveBeenCalledExactlyOnceWith(
+        tx,
+        'user-1',
+        'plan-1',
+        new Date(firstDay)
+      )
+    }
+  )
+
+  it('keeps the generated weeks when no week changes', async () => {
+    seedPlan({ a: 2, b: 2 })
+    await replan(['a', 2], ['b', 2])
+    expect(endGeneratedWeeks).not.toHaveBeenCalled()
   })
 
   it('removes the generated workouts of deleted blocks and dropped weeks, and starts their removals', async () => {

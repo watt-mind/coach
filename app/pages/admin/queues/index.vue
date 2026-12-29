@@ -18,7 +18,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending && !data" class="space-y-4">
           <USkeleton class="h-40 w-full" />
           <USkeleton class="h-40 w-full" />
@@ -29,8 +29,8 @@
             <template #header>
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-ph-queue-bold" class="w-5 h-5 text-gray-500" />
-                  <h3 class="font-semibold text-gray-900 dark:text-white">{{ queue.name }}</h3>
+                  <UIcon name="i-ph-queue-bold" class="w-5 h-5 text-muted" />
+                  <h3 class="font-semibold text-highlighted">{{ queue.name }}</h3>
                 </div>
                 <UBadge :color="queue.isPaused ? 'error' : 'success'" variant="subtle">
                   {{ queue.isPaused ? 'Paused' : 'Running' }}
@@ -40,38 +40,38 @@
 
             <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div class="flex flex-col">
-                <span class="text-xs text-gray-500 uppercase font-semibold">Waiting</span>
-                <span class="text-2xl font-bold text-gray-900 dark:text-white">{{
+                <span class="text-xs text-muted font-medium">Waiting</span>
+                <span class="text-2xl font-semibold text-highlighted">{{
                   queue.counts.waiting
                 }}</span>
               </div>
               <div class="flex flex-col">
-                <span class="text-xs text-gray-500 uppercase font-semibold">Active</span>
-                <span class="text-2xl font-bold text-green-600 dark:text-green-400">{{
+                <span class="text-xs text-muted font-medium">Active</span>
+                <span class="text-2xl font-semibold text-highlighted">{{
                   queue.counts.active
                 }}</span>
               </div>
               <div class="flex flex-col">
-                <span class="text-xs text-gray-500 uppercase font-semibold">Workers</span>
-                <span class="text-2xl font-bold text-blue-600 dark:text-blue-400">{{
-                  queue.workers
-                }}</span>
+                <span class="text-xs text-muted font-medium">Workers</span>
+                <span class="text-2xl font-semibold text-highlighted">{{ queue.workers }}</span>
               </div>
               <div class="flex flex-col">
-                <span class="text-xs text-gray-500 uppercase font-semibold">Completed</span>
-                <span class="text-2xl font-bold text-gray-700 dark:text-gray-300">{{
+                <span class="text-xs text-muted font-medium">Completed</span>
+                <span class="text-2xl font-semibold text-highlighted">{{
                   queue.counts.completed
                 }}</span>
               </div>
               <div class="flex flex-col">
-                <span class="text-xs text-gray-500 uppercase font-semibold">Failed</span>
-                <span class="text-2xl font-bold text-red-600 dark:text-red-400">{{
-                  queue.counts.failed
-                }}</span>
+                <span class="text-xs text-muted font-medium">Failed</span>
+                <span
+                  class="text-2xl font-semibold"
+                  :class="queue.counts.failed > 0 ? 'text-error' : 'text-highlighted'"
+                  >{{ queue.counts.failed }}</span
+                >
               </div>
               <div class="flex flex-col">
-                <span class="text-xs text-gray-500 uppercase font-semibold">Delayed</span>
-                <span class="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{{
+                <span class="text-xs text-muted font-medium">Delayed</span>
+                <span class="text-2xl font-semibold text-highlighted">{{
                   queue.counts.delayed
                 }}</span>
               </div>

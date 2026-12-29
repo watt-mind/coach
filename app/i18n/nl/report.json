@@ -169,5 +169,5 @@
   "avg_carbs": "Gem. koolhydraten",
   "avg_fat": "Gem. vet",
   "data_cutoff_note": "Bevat activiteiten die tot {time} zijn ontvangen. Latere staan niet in dit rapport.",
-  "records_changed_note": "Sommige gegevens hieronder zijn gewijzigd nadat dit rapport is geschreven. De analyse komt er mogelijk niet meer mee overeen."
+  "records_changed_note": "Gegevens die voor dit rapport zijn gebruikt, zijn gewijzigd of verwijderd. De analyse is mogelijk verouderd."
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyItemEdit, pickChangedFields } from '../../../../../server/utils/nutrition/items'
+import { mergeSyncedWaterMl } from '../../../../../server/utils/nutrition/totals'
 
 const rice = {
   id: 'a',
@@ -219,5 +220,30 @@ describe('a corrected quantity with the unit spelled out', () => {
     const stored = { name: 'Rice', amount: 100, unit: 'g', calories: 150, carbs: 30 }
 
     expect(applyItemEdit(stored, { quantity })).toMatchObject({ calories: 300, carbs: 60 })
+  })
+})
+
+describe('water that an edit makes of a logged food', () => {
+  const bar = { id: 'b', name: 'Bar', amount: 1, unit: 'piece', calories: 200, source: 'manual' }
+  const water = { name: 'Water', amount: 250, unit: 'ml', calories: 0 }
+  const syncedDay = (item: object) => mergeSyncedWaterMl(1000, { snacks: [item] })
+
+  it('comes on top of the synced total after a replacement', () => {
+    const replaced = applyItemEdit(bar, water, { replaced: true })
+    expect(replaced.addsToSyncedTotal).toBe(true)
+    expect(syncedDay(replaced)).toBe(1250)
+  })
+
+  it('comes on top after an edit, and no longer once it is food again', () => {
+    const edited = applyItemEdit(bar, water)
+    expect(syncedDay(edited)).toBe(1250)
+    expect(applyItemEdit(edited, { name: 'Soup', calories: 90 })).not.toHaveProperty(
+      'addsToSyncedTotal'
+    )
+  })
+
+  it("leaves a food app's own water within its total", () => {
+    const imported = { ...water, id: 'y', source: 'yazio' }
+    expect(applyItemEdit(imported, { amount: 500 })).not.toHaveProperty('addsToSyncedTotal')
   })
 })

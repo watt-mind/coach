@@ -17,6 +17,23 @@ const trend = (period: number, score: number, type = 'workout') => ({
 })
 
 describe('keepCurrentTrends', () => {
+  it('drops an explanation when one of two matching walks is deleted', async () => {
+    const date = new Date()
+    date.setUTCDate(date.getUTCDate() - 1)
+    date.setUTCHours(8, 0, 0, 0)
+    const morning = { date, title: 'Commute', type: 'Walk', durationSec: 1800, overallScore: 6 }
+    const evening = { ...morning, date: new Date(date.getTime() + 10 * 3600_000) }
+    const explained = {
+      ...trend(7, 6),
+      analysisData: { workoutFingerprints: fingerprintWorkouts([morning, evening]) }
+    }
+
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([evening, morning] as any)
+    await expect(keepCurrentTrends('user-1', 'UTC', [explained])).resolves.toEqual([explained])
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([morning] as any)
+    await expect(keepCurrentTrends('user-1', 'UTC', [explained])).resolves.toEqual([])
+  })
+
   it('leaves out explanations of scores that the data no longer gives', async () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([
       { date: new Date(), overallScore: 6 }

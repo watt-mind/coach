@@ -1,10 +1,10 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  calculateGlycogenState,
   calculateEnergyTimeline,
   getConfiguredMealTime,
-  parseMealDateTime
+  parseMealDateTime,
+  simulateEnergyDay
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 
 describe('metabolic-simulation meal time handling', () => {
@@ -81,44 +81,6 @@ describe('metabolic-simulation meal time handling', () => {
     expect(breakfastPoint).toBeDefined()
     expect(breakfastPoint?.eventType).toBe('meal')
     expect(breakfastPoint?.event).toContain('Fitbit Oatmeal')
-  })
-
-  it('applies date-only meal fallback in calculateGlycogenState', () => {
-    const result = calculateGlycogenState(
-      {
-        date: '2026-02-20',
-        carbsGoal: 180,
-        breakfast: [
-          {
-            name: 'Fitbit Oatmeal',
-            carbs: 42,
-            protein: 8,
-            fat: 5,
-            calories: 250,
-            date: '2026-02-20'
-          }
-        ],
-        lunch: [],
-        dinner: [],
-        snacks: []
-      },
-      [],
-      {
-        mealPattern: [
-          { name: 'Breakfast', time: '09:15' },
-          { name: 'Lunch', time: '13:00' },
-          { name: 'Dinner', time: '19:00' }
-        ],
-        bmr: 1600,
-        metabolicFloor: 0.6,
-        weight: 75
-      },
-      'UTC',
-      new Date('2026-02-20T23:00:00.000Z')
-    )
-
-    expect(result.breakdown.replenishment.actualCarbs).toBeGreaterThan(0)
-    expect(result.breakdown.replenishment.targetCarbs).toBe(180)
   })
 })
 
@@ -239,4 +201,21 @@ it.each([
   const points = timeline(startTime)
   expect(points[0]).toMatchObject({ time: '01:00', eventType: 'workout', event: 'Ride' })
   expect(points[4]!.kcalBalance).toBe(timeline('01:00')[4]!.kcalBalance)
+})
+
+describe('planned sessions in the tank breakdown', () => {
+  it('marks only an uncompleted plan as projected', () => {
+    const workout = { title: 'Ride', type: 'Ride', durationSec: 3600, intensity: 0.7 }
+    const start = new Date('2026-05-01T10:00:00Z')
+    const { explain } = simulateEnergyDay(
+      { date: '2026-05-01' },
+      [
+        { ...workout, date: start, startTime: start, completed: false },
+        { ...workout, date: new Date('2026-05-01T12:00:00Z') }
+      ],
+      { weight: 70 },
+      'UTC'
+    )
+    expect(explain(96).depletion.map((event) => event.projected)).toEqual([true, false])
+  })
 })

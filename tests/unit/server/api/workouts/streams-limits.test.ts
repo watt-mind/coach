@@ -160,10 +160,26 @@ describe('POST /api/workouts/streams limits', () => {
       expect(week.hrZoneTimes[1]).toBe(0)
       expect(week.displayHrZoneTimes[0]).toBe(0)
       expect(week.displayHrZoneTimes[1]).toBeCloseTo(600, -1)
-      expect(week.displayPowerZoneTimes).toBeNull()
+      // Cycling zones say nothing about the power of a run
+      expect(week.displayPowerZoneTimes).toEqual([])
 
       const [other] = await call({ workoutIds: ['w-0'], keys })
       expect(other).not.toHaveProperty('displayHrZoneTimes')
+    })
+
+    it('gives a run no power zones when the athlete has none for running', async () => {
+      const zones = split(100)
+      mocks.settings.mockResolvedValue([
+        { types: [], isDefault: true, hrZones: zones, powerZones: zones }
+      ])
+      const row = { workoutId: 'w-0', time: [0, 1], heartrate: [90, 90], watts: [250, 250] }
+      mocks.streams.mockResolvedValue(
+        new Map([['w-0', { ...row, hrZoneTimes: null, powerZoneTimes: [0, 2] }]])
+      )
+
+      const [stream] = await call({ workoutIds: ['w-0'], keys })
+
+      expect(stream.powerZoneTimes).toEqual([])
     })
 
     it('keeps the stored times of a workout without readings', async () => {

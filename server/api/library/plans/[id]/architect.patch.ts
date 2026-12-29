@@ -28,6 +28,7 @@ import {
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
+import { normalizeStartTime } from '../../../../utils/planned-start-time'
 import { restartStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 import {
   findActiveStructureGenerationRun,
@@ -44,6 +45,7 @@ import {
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
+  endGeneratedWeeks,
   markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts,
   processQueuedRemovals
@@ -56,7 +58,8 @@ import {
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
-import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
+import { addUtcDays, laterDay, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
 import { findRaceIds, isAthleteRace } from '../../../../utils/planned-sessions'
 import { lockUser } from '../../../../utils/user-lock'
 
@@ -431,6 +434,14 @@ export default defineEventHandler(async (event) => {
         )
       )
 
+      if (hasNewWeeks) assertPlanEditable(plan)
+      // The weeks generated for days whose week goes away or moves no longer count as current.
+      for (const weekId of isActivePlan ? [...weeksToDelete, ...shiftedWeekIds] : []) {
+        const dates = weekDates(existingWeeksById.get(weekId))
+        if (!dates || dates.end < today) continue
+        await endGeneratedWeeks(tx, planOwnerId, id!, laterDay(dates.start, today), dates.end)
+      }
+
       const lastWeek = (weeks: Array<{ start: Date; end: Date }>) =>
         weeks.reduce<{ start: Date; end: Date } | null>(
           (last, week) => (!last || week.end > last.end ? week : last),
@@ -439,14 +450,15 @@ export default defineEventHandler(async (event) => {
       // Of the stored plan, so also when the request removes that week
       const previousLastWeek = lastWeek(planWeeks.flatMap((week) => weekDates(week) ?? []))
       const newLastWeek = lastWeek([...weekSlots.values()])
-      const addedDays =
-        hasNewWeeks && previousLastWeek && newLastWeek
+      const endShiftDays =
+        isActivePlan && previousLastWeek && newLastWeek
           ? (newLastWeek.end.getTime() - previousLastWeek.end.getTime()) / DAY_MS
           : 0
+      const addedDays = hasNewWeeks ? endShiftDays : 0
       const goal = plan.goal as GoalDates | null
       // The race of a plan stays where it is. The athlete is told when the plan now ends after it.
       const endsOnGoalDay =
-        addedDays > 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
+        endShiftDays !== 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
       const goalDay = addedDays > 0 && goal ? findLastGoalDay(goal, timezone) : null
       const raceBeforeLastWeek =
         goalDay && previousLastWeek!.end >= goalDay && newLastWeek!.start > goalDay
@@ -493,8 +505,8 @@ export default defineEventHandler(async (event) => {
           strategy: strategy !== undefined ? strategy : undefined,
           recoveryRhythm: recoveryRhythm !== undefined ? recoveryRhythm : undefined,
           isPublic: isPublic !== undefined ? isPublic : undefined,
-          ...(addedDays > 0 && plan.targetDate && !endsOnGoalDay
-            ? { targetDate: addUtcDays(new Date(plan.targetDate), addedDays) }
+          ...(endShiftDays !== 0 && plan.targetDate && !endsOnGoalDay
+            ? { targetDate: addUtcDays(new Date(plan.targetDate), endShiftDays) }
             : {})
         }
       })
@@ -554,6 +566,11 @@ export default defineEventHandler(async (event) => {
           if (weekId) {
             // id already verified against this plan's weeks
             const clearFocus = wData.focus !== undefined && wData.focus !== existingWeek?.focus
+            // Every save writes all weeks. One that keeps its targets keeps their age too, by which
+            // `ownTssTarget` knows a target that an older change of the volume left behind.
+            const keepsTargets =
+              wData.volumeTargetMinutes === existingWeek?.volumeTargetMinutes &&
+              wData.tssTarget === existingWeek?.tssTarget
             await tx.trainingWeek.update({
               where: { id: weekId },
               data: {
@@ -561,6 +578,7 @@ export default defineEventHandler(async (event) => {
                 weekNumber: wData.weekNumber,
                 volumeTargetMinutes: wData.volumeTargetMinutes,
                 tssTarget: wData.tssTarget,
+                ...(keepsTargets && { updatedAt: existingWeek?.updatedAt }),
                 ...(shiftDays ? { startDate: weekStartDate, endDate: weekEndDate } : {}),
                 focus: wData.focus,
                 focusKey:
@@ -699,7 +717,7 @@ export default defineEventHandler(async (event) => {
                   date: workoutDate,
                   dayIndex: woData.dayIndex,
                   weekIndex: woData.weekIndex,
-                  startTime: woData.startTime,
+                  startTime: woData.startTime && normalizeStartTime(woData.startTime),
                   fuelingStrategy: woData.fuelingStrategy,
                   ...fields,
                   // Steps by heart rate or effort give none, so the planned ones stay
@@ -719,10 +737,13 @@ export default defineEventHandler(async (event) => {
       // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
       // Workouts go first: deleting a week only detaches the workouts still in it.
       if (workoutsToDelete.length > 0) {
-        const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, planOwnerId, {
-          id: { in: workoutsToDelete },
-          trainingWeek: { block: { trainingPlanId: id } }
-        })
+        const removal = await deletePlannedWorkoutsAndQueueRemovals(
+          tx,
+          planOwnerId,
+          { id: { in: workoutsToDelete }, trainingWeek: { block: { trainingPlanId: id } } },
+          // Or the next import would bring the imported ones back.
+          { hideImported: true }
+        )
         queuedRemovals = removal.queued
         if (isActivePlan) {
           fuelingDates.push(

@@ -83,3 +83,28 @@ it('retries a failed list load without showing the empty state', async () => {
   await flushPromises()
   expect(w.findComponent({ name: 'EventTable' }).exists()).toBe(true)
 })
+
+it('shows the elevation of a flat race', async () => {
+  const Table = (await import('../../../../app/components/events/EventTable.vue')).default
+  const w = await mountSuspended(Table, {
+    shallow: true,
+    props: { events: [], loading: false, currentPage: 1, totalEvents: 0 }
+  })
+  expect(JSON.stringify((w.vm as any).details({ type: 'Run', elevation: 0 }))).toContain(
+    'table_elevation'
+  )
+})
+
+it('keeps the selected event available for another delete attempt', async () => {
+  const request = vi.fn().mockResolvedValue([])
+  vi.stubGlobal('$fetch', request)
+  const vm = (await mountSuspended(EventsPage, { shallow: true })).vm as any
+  await flushPromises()
+  vm.confirmDeleteEvent({ id: 'race', title: 'Race' })
+  request.mockRejectedValueOnce(new Error('offline'))
+  await vm.deleteEvent()
+  expect(vm.isDeleteModalOpen).toBe(true)
+  expect(vm.eventToDelete.id).toBe('race')
+  await vm.deleteEvent()
+  expect(vm.isDeleteModalOpen).toBe(false)
+})

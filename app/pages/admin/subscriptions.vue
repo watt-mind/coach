@@ -50,9 +50,9 @@
     const labels = stats.value.tierCounts.map((t: any) => t.subscriptionTier)
     const data = stats.value.tierCounts.map((t: any) => t._count.id)
     const backgroundColors = labels.map((l: string) => {
-      if (l === 'PRO') return '#10b981' // emerald-500
-      if (l === 'SUPPORTER') return '#3b82f6' // blue-500
-      return '#9ca3af' // gray-400
+      if (l === 'PRO') return chartColors.green
+      if (l === 'SUPPORTER') return chartColors.blue
+      return chartColors.gray
     })
 
     return {
@@ -72,10 +72,10 @@
     const labels = stats.value.statusCounts.map((s: any) => s.subscriptionStatus)
     const data = stats.value.statusCounts.map((s: any) => s._count.id)
     const backgroundColors = labels.map((l: string) => {
-      if (l === 'ACTIVE') return '#10b981'
-      if (l === 'CANCELED') return '#f59e0b'
-      if (l === 'PAST_DUE') return '#ef4444'
-      return '#9ca3af'
+      if (l === 'ACTIVE') return chartColors.green
+      if (l === 'CANCELED') return chartColors.amber
+      if (l === 'PAST_DUE') return chartColors.red
+      return chartColors.gray
     })
 
     return {
@@ -158,12 +158,12 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
-        <div v-else-if="error" class="text-center text-red-500">
+        <div v-else-if="error" class="text-center text-error">
           Failed to load subscription data: {{ error.message }}
         </div>
 
@@ -172,30 +172,24 @@
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Est. Monthly Revenue
-                </div>
-                <div class="text-3xl font-bold text-green-600 dark:text-green-400">
+                <div class="text-xs font-medium text-muted mb-1">Est. Monthly Revenue</div>
+                <div class="text-3xl font-semibold text-highlighted">
                   ${{ stats?.estimatedMRR.toFixed(2) }}
                 </div>
               </div>
             </UCard>
             <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Active Subscribers
-                </div>
-                <div class="text-3xl font-bold text-blue-600 dark:text-blue-400">
+                <div class="text-xs font-medium text-muted mb-1">Active Subscribers</div>
+                <div class="text-3xl font-semibold text-highlighted">
                   {{ activeSubscribersCount }}
                 </div>
               </div>
             </UCard>
             <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Total Premium Users
-                </div>
-                <div class="text-3xl font-bold text-purple-600 dark:text-purple-400">
+                <div class="text-xs font-medium text-muted mb-1">Total Premium Users</div>
+                <div class="text-3xl font-semibold text-highlighted">
                   {{ totalPremiumUsersCount }}
                 </div>
               </div>
@@ -231,41 +225,35 @@
 
             <div class="overflow-x-auto">
               <table class="w-full text-sm text-left">
-                <thead
-                  class="bg-gray-50 dark:bg-gray-800 text-gray-500 uppercase font-bold text-xs"
-                >
+                <thead class="bg-muted text-muted font-medium text-xs">
                   <tr>
-                    <th class="px-6 py-3">User</th>
-                    <th class="px-6 py-3">Tier</th>
-                    <th class="px-6 py-3">Status</th>
-                    <th class="px-6 py-3 flex items-center gap-1">
+                    <th class="px-4 py-3">User</th>
+                    <th class="px-4 py-3">Tier</th>
+                    <th class="px-4 py-3">Status</th>
+                    <th class="px-4 py-3 flex items-center gap-1">
                       Subscribed
                       <UIcon name="i-ph-arrow-down-bold" class="h-3 w-3" />
                     </th>
-                    <th class="px-6 py-3">Joined</th>
-                    <th class="px-6 py-3 text-right">Actions</th>
+                    <th class="px-4 py-3">Joined</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                  <tr
-                    v-for="user in recentPremiumUsers"
-                    :key="user.id"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                  >
-                    <td class="px-6 py-3">
+                <tbody class="divide-y divide-default">
+                  <tr v-for="user in recentPremiumUsers" :key="user.id" class="hover:bg-muted">
+                    <td class="px-4 py-3">
                       <div class="flex items-center gap-3">
                         <UAvatar :src="user.image || undefined" :alt="user.name || ''" size="sm" />
                         <div>
-                          <div class="font-medium text-gray-900 dark:text-white">
+                          <div class="font-medium text-highlighted">
                             {{ user.name || 'No name' }}
                           </div>
-                          <div class="text-xs text-gray-500 dark:text-gray-400 font-mono">
+                          <div class="text-xs text-muted font-mono">
                             {{ user.email }}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td class="px-6 py-3">
+                    <td class="px-4 py-3">
                       <UBadge
                         :color="user.subscriptionTier === 'PRO' ? 'primary' : 'info'"
                         size="xs"
@@ -273,7 +261,7 @@
                         {{ user.subscriptionTier }}
                       </UBadge>
                     </td>
-                    <td class="px-6 py-3">
+                    <td class="px-4 py-3">
                       <UBadge
                         :color="
                           user.subscriptionStatus === 'ACTIVE'
@@ -288,19 +276,19 @@
                         {{ user.subscriptionStatus }}
                       </UBadge>
                     </td>
-                    <td class="px-6 py-3 text-gray-500 whitespace-nowrap">
+                    <td class="px-4 py-3 text-muted whitespace-nowrap">
                       <div v-if="user.subscriptionStartedAt">
                         {{ format(new Date(user.subscriptionStartedAt), 'MMM d, yyyy') }}
-                        <div class="text-[10px] opacity-60">
+                        <div class="text-2xs text-muted">
                           {{ format(new Date(user.subscriptionStartedAt), 'HH:mm') }}
                         </div>
                       </div>
-                      <span v-else class="text-gray-400 italic">N/A</span>
+                      <span v-else class="text-muted">N/A</span>
                     </td>
-                    <td class="px-6 py-3 text-gray-500 whitespace-nowrap">
+                    <td class="px-4 py-3 text-muted whitespace-nowrap">
                       {{ format(new Date(user.createdAt), 'MMM d, yyyy') }}
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <div class="flex justify-end gap-2">
                         <UButton
                           :to="`/admin/users/${user.id}`"
@@ -327,7 +315,7 @@
                     </td>
                   </tr>
                   <tr v-if="!stats?.recentPremiumUsers.length">
-                    <td colspan="6" class="px-6 py-8 text-center text-gray-400">
+                    <td colspan="6" class="px-4 py-8 text-center text-muted">
                       No recent premium subscriptions found.
                     </td>
                   </tr>

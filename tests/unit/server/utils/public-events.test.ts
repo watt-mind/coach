@@ -9,6 +9,9 @@ import {
   toPublicEventPublicView
 } from '../../../../server/utils/public-events'
 
+vi.mock('../../../../server/utils/race-day-sessions', () => ({
+  clearNewRaceDays: vi.fn(async () => ({ dates: [], queuedRemovals: 0 }))
+}))
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     publicEvent: {

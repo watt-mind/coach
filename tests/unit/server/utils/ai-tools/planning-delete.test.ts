@@ -3,14 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   getById: vi.fn(),
   delete: vi.fn(),
-  sync: vi.fn()
+  sync: vi.fn(),
+  remember: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: {
       findFirst: async () => ({ id: 'int-1', settings: { importPlannedWorkouts: true } })
-    }
+    },
+    event: { count: async () => 0 },
+    syncQueue: { create: h.remember }
   }
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
@@ -53,8 +56,12 @@ describe.each(['delete_planned_workout', 'delete_workout'] as const)('%s', (name
 
   it("leaves the athlete's own event on Intervals.icu", async () => {
     h.getById.mockResolvedValue(workout('USER'))
-    await expect(run()).resolves.toMatchObject({ success: true })
+    await expect(run()).resolves.toMatchObject({
+      success: true,
+      message: expect.stringContaining('stays in Intervals.icu')
+    })
     expect(h.sync).not.toHaveBeenCalled()
+    expect(h.remember).toHaveBeenCalledOnce()
     expect(h.delete).toHaveBeenCalled()
   })
 })

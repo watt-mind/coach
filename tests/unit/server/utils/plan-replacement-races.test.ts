@@ -43,6 +43,21 @@ describe('replacing the calendar with a library plan (CW-1425)', () => {
     })
   })
 
+  it.each([true, false])(
+    'keeps imported sessions away when their synchronization is %s (CW-1538)',
+    async (importPlannedWorkouts) => {
+      vi.mocked(prisma.integration.findFirst).mockResolvedValueOnce({
+        settings: { importPlannedWorkouts }
+      } as any)
+      await schedulePreparedPlannedWorkouts('user-1', [], { replaceFrom: new Date('2027-01-01') })
+
+      expect((h.remove.mock.lastCall as any)[3]).toEqual({
+        includeImported: importPlannedWorkouts,
+        hideImported: !importPlannedWorkouts
+      })
+    }
+  )
+
   it('counts notes neither as added nor as removed workouts (CW-1441)', async () => {
     const row = (type: string) =>
       ({ publish: false, data: { type, date: new Date('2027-01-02') } }) as any

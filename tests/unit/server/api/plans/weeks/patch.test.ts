@@ -45,6 +45,25 @@ describe('PATCH /api/plans/weeks/:id (CW-1196)', () => {
     expect(update).toHaveBeenCalledWith('week-1', saved)
   })
 
+  it.each([
+    [new Date('2026-12-01'), { focusLabel: 'Hills', tssTarget: 300 }],
+    [new Date('2026-12-26'), { focusLabel: 'Hills' }]
+  ])(
+    'gives a week last changed on %s its usual load target (CW-1538)',
+    async (updatedAt, saved) => {
+      const { default: handler } =
+        await import('../../../../../../server/api/plans/weeks/[id].patch')
+      getById.mockResolvedValue({
+        volumeTargetMinutes: 360,
+        tssTarget: 100,
+        updatedAt,
+        block: { plan: { id: 'plan-1', userId: 'user-1' } }
+      })
+      await handler({ body: { focusLabel: 'Hills' } } as any)
+      expect(update).toHaveBeenCalledWith('week-1', saved)
+    }
+  )
+
   it('removes the sessions of a week that is set to 0 hours, and of no other (CW-1516)', async () => {
     const { default: handler } = await import('../../../../../../server/api/plans/weeks/[id].patch')
     saveWeekOff.mockImplementation(async (_user, _week, _plan, save) => save('tx'))
@@ -75,6 +94,31 @@ describe('PATCH /api/plans/weeks/:id (CW-1196)', () => {
     })
 
     const typed = { isRecovery: true, volumeTargetMinutes: 240, tssTarget: 160 }
+    await handler({ body: typed } as any)
+    expect(update).toHaveBeenLastCalledWith('week-1', typed)
+  })
+
+  it('changes what follows from another focus, unless it is sent too', async () => {
+    const { default: handler } = await import('../../../../../../server/api/plans/weeks/[id].patch')
+    getById.mockResolvedValue({
+      focusKey: 'AEROBIC_ENDURANCE',
+      focusLabel: 'Aerobic Endurance',
+      isRecovery: false,
+      block: { plan: { id: 'plan-1', userId: 'user-1' } }
+    })
+    recoveryTargets.mockResolvedValue({ volumeTargetMinutes: 180, tssTarget: 150 })
+
+    await handler({ body: { focusKey: 'RECOVERY' } } as any)
+    expect(update).toHaveBeenLastCalledWith('week-1', {
+      focusKey: 'RECOVERY',
+      focusLabel: 'Recovery',
+      isRecovery: true,
+      volumeTargetMinutes: 180,
+      tssTarget: 150
+    })
+
+    recoveryTargets.mockResolvedValue({})
+    const typed = { focusKey: 'RECOVERY', focusLabel: 'Easy days', isRecovery: false }
     await handler({ body: typed } as any)
     expect(update).toHaveBeenLastCalledWith('week-1', typed)
   })

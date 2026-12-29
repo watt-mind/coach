@@ -2,7 +2,11 @@ import { hasEditedTss } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { readTarget } from '../../shared/planned-step-reading'
-import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import {
+  hasOwnFtp,
+  normalizeWorkoutSport,
+  usesGeneralFtp
+} from '../../shared/workout-support-matrix'
 import { pickWorkoutZones } from '../../shared/workout-zones'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
@@ -225,7 +229,11 @@ export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
   const shared = pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
   const structure = shared.structuredWorkout
   if (structure && typeof structure === 'object') {
-    const { zoneProfileSnapshot: _zoneProfileSnapshot, ...rest } = structure as any
+    const {
+      zoneProfileSnapshot: _zoneProfileSnapshot,
+      loadRating: _loadRating,
+      ...rest
+    } = structure as any
     shared.structuredWorkout = rest
   }
   return shared
@@ -268,7 +276,14 @@ function chartThresholds(workout: Record<string, any>) {
     ftp: profile?.power?.thresholdWatts,
     lthr: profile?.heartRate?.thresholdBpm
   }
+  // As for the author: another sport does not take a captured cycling FTP.
+  const isForeignFtp =
+    !usesGeneralFtp(workout.type) && captured?.profile && !hasOwnFtp(captured.profile)
+  const zoneProfile = isForeignFtp
+    ? { ...profile, power: { ...profile?.power, thresholdWatts: null } }
+    : profile
   const valueOf = (key: string) => {
+    if (key === 'ftp' && isForeignFtp) return 0
     const value = Number(captured?.thresholds?.[key] || captured?.[key] || known[key])
     return used.has(key) && value > 0 ? value : 0
   }
@@ -281,7 +296,7 @@ function chartThresholds(workout: Record<string, any>) {
   ] as const) {
     if (!targeted.has(metric)) continue
     // The same choice the chart makes: a completed workout keeps the threshold it was done with.
-    const picked = pickWorkoutZones(metric, { workout, zoneProfile: profile })
+    const picked = pickWorkoutZones(metric, { workout, zoneProfile })
     const threshold = picked.threshold || valueOf(key)
     if (threshold > 0) settings[key] = threshold
     if (picked.zones.length && (threshold > 0 || used.has(key))) settings[zonesKey] = picked.zones

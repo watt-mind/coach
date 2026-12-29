@@ -2201,12 +2201,7 @@
 
     const targetProfile = item.content
 
-    // Start editing
-    editingIndex.value = targetIndex
-
-    // Clone target to editForm first to keep its identity (name/types)
-    editForm.value = JSON.parse(JSON.stringify(targetProfile))
-    openedForm = JSON.parse(JSON.stringify(targetProfile))
+    const copy = { ...targetProfile }
 
     // List of fields to copy (everything except identity and ID)
     const fieldsToCopy = [
@@ -2236,13 +2231,11 @@
 
     fieldsToCopy.forEach((field) => {
       if (sourceProfile[field] !== undefined) {
-        editForm.value[field] = JSON.parse(JSON.stringify(sourceProfile[field]))
+        copy[field] = sourceProfile[field]
       }
     })
-    editThresholdPaceInput.value = formatThresholdPaceForInput(
-      editForm.value.thresholdPace,
-      getPaceUnitForForm(editForm.value)
-    )
+    startEdit(targetIndex, copy)
+    openedForm = JSON.parse(JSON.stringify(targetProfile))
 
     toast.add({
       title: t.value('sports_toast_settings_copied_title'),

@@ -88,3 +88,15 @@ it('updates the effective weight without replacing an unfinished profile edit', 
   expect(vm.profile.effectiveWeight).toBe(72)
   expect(vm.profile.city).toBe('Draft')
 }, 120000)
+
+it('gives up an unconfirmed value once the server has another one', async () => {
+  const page = await openTab('nutrition')
+  const vm = page.vm as any
+  Object.assign(vm.profile, { city: 'Lisbon', name: 'Ann', weight: 70, weightUnits: 'Kilograms' })
+  vm.unconfirmedProfile = { city: 'Porto', name: 'Anna', weight: 150, weightUnits: 'Pounds' }
+  vm.applyServerProfile({
+    profile: { city: 'Madrid', name: 'Ann', weight: 71, weightUnits: 'Kilograms' }
+  })
+  // The name can still be on its way: the server holds what it had before the save
+  expect(vm.unconfirmedProfile).toEqual({ name: 'Anna' })
+}, 120_000)

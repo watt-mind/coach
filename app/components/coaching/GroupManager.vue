@@ -138,8 +138,9 @@
     />
 
     <!-- Create Group Modal -->
-    <UModal
+    <UiSaveModal
       v-model:open="isCreateModalOpen"
+      :saving="creating"
       :title="t('group_create_title', 'New Athlete Group')"
       :description="t('group_create_desc', 'Define a name and scope for your new coaching group.')"
     >
@@ -203,7 +204,7 @@
           "
         />
       </template>
-    </UModal>
+    </UiSaveModal>
 
     <!-- Member Manager Modal -->
     <UModal
@@ -227,6 +228,7 @@
             <div class="flex gap-2">
               <USelect
                 v-model="selectedAthleteId"
+                :disabled="addingMember"
                 :items="availableAthleteOptions"
                 :placeholder="t('group_select_athlete_placeholder', 'Select an athlete...')"
                 class="flex-1"
@@ -381,17 +383,9 @@
 
   const availableAthleteOptions = computed(() => {
     return props.athletes
-      .filter((a) => {
-        const athleteId = a.athlete?.id || a.id
-        return !currentMembers.value.some((m) => m.athleteId === athleteId)
-      })
-      .map((a) => {
-        const athlete = a.athlete || a
-        return {
-          label: athlete.name || athlete.email,
-          value: athlete.id
-        }
-      })
+      .map((entry) => entry.athlete || entry)
+      .filter((athlete) => !currentMembers.value.some((m) => m.athleteId === athlete.id))
+      .map((athlete) => ({ label: athlete.name || athlete.email, value: athlete.id, athlete }))
   })
 
   async function createGroup() {
@@ -405,6 +399,7 @@
       }
       await ($fetch as any)('/api/coaching/groups', {
         method: 'POST',
+        timeout: 60_000,
         body: payload
       })
       toast.add({ title: t.value('group_toast_created', 'Group created!'), color: 'success' })
@@ -450,14 +445,17 @@
   }
 
   async function addMember() {
-    if (!selectedAthleteId.value || !editingGroup.value) return
+    const selected = availableAthleteOptions.value.find(
+      (item) => item.value === selectedAthleteId.value
+    )
+    if (!selected || !editingGroup.value || addingMember.value) return
     const dialog = memberDialog
     const groupId = editingGroup.value.id
     addingMember.value = true
     try {
       await ($fetch as any)(`/api/coaching/groups/${groupId}/members`, {
         method: 'POST',
-        body: { athleteId: selectedAthleteId.value }
+        body: { athleteId: selected.value }
       })
       emit('refresh')
       if (!isCurrentDialog(dialog)) return
@@ -466,8 +464,7 @@
         color: 'success'
       })
       selectedAthleteId.value = ''
-      const data = await ($fetch as any)(`/api/coaching/groups/${groupId}`)
-      if (isCurrentDialog(dialog)) currentMembers.value = data.members
+      currentMembers.value.push({ athleteId: selected.value, athlete: selected.athlete })
     } catch (e) {
       toast.add({
         title: t.value('group_toast_add_member_failed', 'Failed to add member'),

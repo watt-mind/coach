@@ -25,6 +25,7 @@
   "detail_field_type": "tipo",
   "detail_field_duration": "durata",
   "detail_field_target": "obiettivo",
+  "detail_field_reps": "ripetizioni",
   "detail_field_missing_local": "mancante in locale",
   "detail_field_missing_remote": "mancante in remoto",
   "detail_local_only": "Passaggi solo locali:",

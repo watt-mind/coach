@@ -187,3 +187,18 @@ describe('GET /api/library/plans/[id]/architect readability', () => {
     })
   })
 })
+
+it('keeps the assigned weekday when only the week index is missing', async () => {
+  getServerSessionMock.mockResolvedValue({ user: { id: 'author' } })
+  teamMemberFindManyMock.mockResolvedValue([])
+  const workouts = [{ id: 'ride', dayIndex: 0, weekIndex: null, date: new Date(0) }]
+  findFirstMock.mockResolvedValue({
+    userId: 'author',
+    isTemplate: true,
+    blocks: [{ id: 'b', weeks: [{ id: 'w', workouts }] }]
+  })
+  const { default: handler } =
+    await import('../../../../../../server/api/library/plans/[id]/architect.get')
+  const result = await handler({} as any)
+  expect(result.blocks[0]!.weeks[0]!.workouts[0]).toMatchObject({ dayIndex: 0, weekIndex: 1 })
+})

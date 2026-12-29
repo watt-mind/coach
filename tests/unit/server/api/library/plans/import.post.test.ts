@@ -79,8 +79,26 @@ describe('POST /api/library/plans/[id]/import', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
-      callback({ trainingPlan: { create } })
+      callback({
+        trainingPlan: { create },
+        trainingPlanFolder: prisma.trainingPlanFolder,
+        $queryRaw: vi.fn()
+      })
     )
+  })
+
+  it('starts a copied workout without the original provider record', async () => {
+    const plan = source('TEAM', 'PRIVATE')
+    Object.assign(plan.blocks[0]!.weeks[0]!.workouts[0]!, {
+      externalId: '123',
+      rawJson: { id: 123 },
+      syncStatus: 'SYNCED'
+    })
+    store(plan)
+    await importAs('member', ['team-1'])
+    expect(copiedWorkout().externalId).not.toBe('123')
+    expect(copiedWorkout().rawJson).toBeUndefined()
+    expect(copiedWorkout().syncStatus).toBe('LOCAL_ONLY')
   })
 
   function expectNoPrivateData() {

@@ -26,6 +26,41 @@ export function upcomingFuelingDays(today: Date, offset = 0): Date[] {
   )
 }
 
+/** Groups sorted days, so that those which are read together lie within `FUELING_HORIZON_DAYS`. */
+function splitIntoRanges(days: string[]): string[][] {
+  const ranges: string[][] = []
+  for (const day of days) {
+    const range = ranges.at(-1)
+    const end = range && addDays(new Date(`${range[0]}T00:00:00Z`), FUELING_HORIZON_DAYS)
+    if (end && day < formatDateUTC(end)) range.push(day)
+    else ranges.push([day])
+  }
+  return ranges
+}
+
+/** Plans the days in one pass, or one by one if that fails, so that one day can't stop the others. */
+async function planDays(userId: string, days: string[], action: string) {
+  const dates = days.map((day) => new Date(`${day}T00:00:00Z`))
+  if (dates.length > 1) {
+    try {
+      await metabolicService.calculateFuelingPlansForRange(userId, dates[0]!, dates.at(-1)!, {
+        persist: true,
+        onlyDays: new Set(days)
+      })
+      return
+    } catch (err) {
+      console.error(`[${action}] Failed to refresh the fueling plans together:`, err)
+    }
+  }
+  for (const date of dates) {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+    } catch (err) {
+      console.error(`[${action}] Failed to refresh the fueling plan:`, err)
+    }
+  }
+}
+
 /**
  * Recalculates the stored day targets of the given calendar days after their workouts changed, and
  * of the days before them that carry their carb loading. Only days that have a nutrition row hold
@@ -33,7 +68,7 @@ export function upcomingFuelingDays(today: Date, offset = 0): Date[] {
  * given days get a row: the mobile app reads the targets of a day from it.
  *
  * Days before today are left alone, unless `includePast` says that completed workouts changed:
- * then the given days of the last month are refreshed too. Never throws.
+ * then the given days of the last month (or `pastDays`) are refreshed too. Never throws.
  */
 export async function refreshStoredFuelingPlans(
   userId: string,
@@ -42,17 +77,21 @@ export async function refreshStoredFuelingPlans(
   {
     includePast = false,
     createMissing = false,
-    alreadyCalculated
-  }: { includePast?: boolean; createMissing?: boolean; alreadyCalculated?: Date } = {}
+    alreadyCalculated,
+    pastDays = COMPLETED_REFRESH_DAYS
+  }: {
+    includePast?: boolean
+    createMissing?: boolean
+    alreadyCalculated?: Date
+    pastDays?: number
+  } = {}
 ) {
   try {
     if (dates.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
 
     const todayDate = getUserLocalDate(await getUserTimezone(userId))
     const today = formatDateUTC(todayDate)
-    const firstDay = includePast
-      ? formatDateUTC(addDays(todayDate, -COMPLETED_REFRESH_DAYS))
-      : today
+    const firstDay = includePast ? formatDateUTC(addDays(todayDate, -pastDays)) : today
     const changedDays = dates.flatMap((date) => (date ? [date] : []))
     const loadingDays = changedDays.flatMap((date) =>
       Array.from({ length: CARB_LOADING_DAYS }, (_, index) => addDays(date, -index - 1))
@@ -80,16 +119,8 @@ export async function refreshStoredFuelingPlans(
       rows.filter((row) => row.isManualLock).map((row) => formatDateUTC(row.date))
     )
 
-    for (const day of sorted) {
-      if (!storedDays.has(day) || lockedDays.has(day)) continue
-      try {
-        await metabolicService.calculateFuelingPlanForDate(userId, new Date(`${day}T00:00:00Z`), {
-          persist: true
-        })
-      } catch (err) {
-        console.error(`[${action}] Failed to refresh the fueling plan:`, err)
-      }
-    }
+    const daysToPlan = sorted.filter((day) => storedDays.has(day) && !lockedDays.has(day))
+    for (const range of splitIntoRanges(daysToPlan)) await planDays(userId, range, action)
 
     // The weekly meal plan also covers days without stored targets
     await nutritionPlanService.refreshPlannedDays(
@@ -164,7 +195,10 @@ export async function refreshFuelingAfterImport<T>(
   }
 }
 
-/** `refreshStoredFuelingPlans` for the local days of completed workouts. Never throws. */
+/**
+ * `refreshStoredFuelingPlans` for the local days of completed workouts, which also closes the ended
+ * days from the earliest of them on again. Never throws.
+ */
 export async function refreshCompletedDays(
   userId: string,
   instants: Date[],
@@ -175,6 +209,7 @@ export async function refreshCompletedDays(
     const timezone = await getUserTimezone(userId)
     const days = instants.map((instant) => getUserLocalDate(timezone, instant))
     await refreshStoredFuelingPlans(userId, days, action, { includePast: true, alreadyCalculated })
+    if (await isNutritionTrackingEnabled(userId)) await metabolicService.recloseDays(userId, days)
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }
@@ -187,6 +222,28 @@ export function withFuelingRefresh<P extends { userId: string }, A extends unkno
 ) {
   return (payload: P, ...rest: A): Promise<R> =>
     refreshFuelingAfterImport(payload.userId, action, () => runImport(payload, ...rest))
+}
+
+/**
+ * Refreshes the day of a planned workout that lost its recording, when the recording lies on
+ * another local day, as after a change of time zone. The recording's own day is the caller's.
+ */
+export async function refreshReopenedPlanDay(
+  userId: string,
+  plannedWorkoutId: string,
+  recordedAt: Date,
+  action: string
+) {
+  try {
+    const dates = await findPlannedWorkoutDates({ id: plannedWorkoutId, userId })
+    const recordedDay = getUserLocalDate(await getUserTimezone(userId), recordedAt)
+    await refreshStoredFuelingPlans(userId, dates, action, {
+      includePast: true,
+      alreadyCalculated: recordedDay
+    })
+  } catch (err) {
+    console.error(`[${action}] Failed to refresh the fueling plans:`, err)
+  }
 }
 
 /** The days of the matching planned workouts, read before a delete. Never throws. */

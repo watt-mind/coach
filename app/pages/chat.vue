@@ -10,6 +10,7 @@
     provide
   } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useIntervalFn, useNow } from '@vueuse/core'
   import { chatRoomName } from '~/utils/stored-texts'
   import { Chat } from '@ai-sdk/vue'
@@ -93,7 +94,7 @@
   let visualViewportListener: (() => void) | null = null
   let previousDocumentOverflow = ''
   let previousBodyOverflow = ''
-  let turnPollingTimer: ReturnType<typeof setInterval> | null = null
+  const turnPolling = useVisiblePolling()
   let turnPollingGraceUntil = 0
   let chatWs: WebSocket | null = null
   let hasConnectedChatWsOnce = false
@@ -102,7 +103,7 @@
   const slowTurnNoticeIds = new Set<string>()
   const queueReconcileTimersByRoom: Record<string, ReturnType<typeof setTimeout> | undefined> = {}
   const terminalSyncTimersByRoom: Record<string, ReturnType<typeof setTimeout> | undefined> = {}
-  const approvalSyncTimersByRoom: Record<string, ReturnType<typeof setInterval> | undefined> = {}
+  const approvalPolling = useVisiblePolling()
   let chatPageActive = true
   const loadMessagesInFlight: Record<string, boolean> = {}
   const loadMessagesPending: Record<string, boolean> = {}
@@ -401,12 +402,6 @@
     clearTimeout(timer)
     terminalSyncTimersByRoom[roomId] = undefined
   }
-  const clearApprovalSyncTimer = (roomId: string) => {
-    const timer = approvalSyncTimersByRoom[roomId]
-    if (!timer) return
-    clearInterval(timer)
-    approvalSyncTimersByRoom[roomId] = undefined
-  }
   const getLatestAssistantTurnTimestamp = () => {
     const latestAssistant = [...((chat.messages as any[]) || [])]
       .reverse()
@@ -424,16 +419,15 @@
   const startApprovalSync = (roomId: string, approvalSubmittedAtMs: number) => {
     if (!roomId || roomId !== currentRoomId.value) return
 
-    clearApprovalSyncTimer(roomId)
-
     const startedAtMs = Date.now()
-    approvalSyncTimersByRoom[roomId] = setInterval(async () => {
+    approvalPolling.start(async () => {
       if (!currentRoomId.value || roomId !== currentRoomId.value) {
-        clearApprovalSyncTimer(roomId)
+        approvalPolling.stop()
         return
       }
 
       await loadMessages(roomId, { silent: true })
+      if (roomId !== currentRoomId.value) return
 
       const latestAssistantTimestampMs = getLatestAssistantTurnTimestamp()
       const hasFreshAssistantMessage = latestAssistantTimestampMs > approvalSubmittedAtMs
@@ -441,12 +435,12 @@
         awaitingTurnStart.value || hasActiveChatTurn((chat.messages as any[]) || [])
 
       if (hasFreshAssistantMessage && !turnStillActive) {
-        clearApprovalSyncTimer(roomId)
+        approvalPolling.stop()
         return
       }
 
       if (Date.now() - startedAtMs >= 15000) {
-        clearApprovalSyncTimer(roomId)
+        approvalPolling.stop()
       }
     }, 1200)
   }
@@ -1052,11 +1046,11 @@
       visualViewportListener = null
     }
 
-    stopTurnPolling()
+    turnPolling.stop()
     cleanupChatWebSocket()
     clearFailedRetryTimer()
     Object.keys(queueReconcileTimersByRoom).forEach((roomId) => clearQueueReconcileTimer(roomId))
-    Object.keys(approvalSyncTimersByRoom).forEach((roomId) => clearApprovalSyncTimer(roomId))
+    approvalPolling.stop()
     Object.keys(terminalSyncTimersByRoom).forEach((roomId) => clearTerminalSyncTimer(roomId))
   })
 
@@ -1218,13 +1212,6 @@
     }
   }
 
-  function stopTurnPolling() {
-    if (turnPollingTimer) {
-      clearInterval(turnPollingTimer)
-      turnPollingTimer = null
-    }
-  }
-
   async function fetchRoomState(roomId: string) {
     return (await ($fetch as any)(`/api/chat/rooms/${roomId}/state`)) as ChatRoomStateSnapshot
   }
@@ -1235,7 +1222,7 @@
       turnPollingGraceUntil = Date.now() + options.forceForMs
     }
 
-    stopTurnPolling()
+    turnPolling.stop()
     const activeTurn = hasActiveChatTurn(chat.messages as any[])
     const hasAssistantMessage = (chat.messages as any[]).some(
       (message) => message?.role === 'assistant'
@@ -1249,12 +1236,16 @@
       return
     }
 
-    turnPollingTimer = setInterval(async () => {
+    turnPolling.start(async (resumed) => {
       if (!chatPageActive || !currentRoomId.value) {
-        stopTurnPolling()
+        turnPolling.stop()
         return
       }
 
+      if (resumed) {
+        if (!approvalPolling.isActive()) await loadMessages(currentRoomId.value, { silent: true })
+        return
+      }
       if (isRealtimeConnected.value && Date.now() - lastChatRealtimeEventAt.value < 5000) return
       if (awaitingTurnStart.value && Date.now() - awaitingTurnSince > 20000) {
         awaitingTurnStart.value = false
@@ -1302,7 +1293,7 @@
         !awaitingTurnStart.value &&
         (nextHasAssistantMessage || Date.now() >= turnPollingGraceUntil)
       ) {
-        stopTurnPolling()
+        turnPolling.stop()
         if (didReloadMessages) {
           clearQueueReconcileTimer(currentRoomId.value)
         }
@@ -1545,7 +1536,7 @@
 
   async function selectRoom(roomId: string, options?: { skipLoad?: boolean }) {
     if (currentRoomId.value && currentRoomId.value !== roomId) {
-      clearApprovalSyncTimer(currentRoomId.value)
+      approvalPolling.stop()
     }
     if (roomId !== currentRoomId.value) {
       chat.messages = []
@@ -1558,7 +1549,7 @@
       loadingMessages.value = false
       messagesLoadError.value = null
       setRoomStateSignature(roomId, serializeRoomState(buildRoomStateFromMessages([])))
-      stopTurnPolling()
+      turnPolling.stop()
     } else {
       await loadMessages(roomId)
     }
@@ -1624,7 +1615,8 @@
   async function deleteRoom(roomId: string) {
     try {
       await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        timeout: 60_000
       })
       setQueuedOutgoingMessages(roomId, [])
       const index = rooms.value.findIndex((r) => r.roomId === roomId)
@@ -1655,6 +1647,7 @@
         title: t.value('toast_room_deleted'),
         color: 'success'
       })
+      return true
     } catch (err: any) {
       console.error('Failed to delete room:', err)
       useToast().add({
@@ -1662,31 +1655,13 @@
         description: t.value('toast_room_delete_failed'),
         color: 'error'
       })
+      return false
     }
   }
 
-  async function renameRoom(roomId: string, newName: string) {
-    try {
-      await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
-        method: 'PATCH',
-        body: { name: newName }
-      })
-
-      // Update locally or refresh
-      await loadRooms(false)
-
-      useToast().add({
-        title: t.value('toast_room_renamed'),
-        color: 'success'
-      })
-    } catch (err: any) {
-      console.error('Failed to rename room:', err)
-      useToast().add({
-        title: t.value('common_error_title'),
-        description: t.value('toast_room_rename_failed'),
-        color: 'error'
-      })
-    }
+  function onRoomRenamed(roomId: string, newName: string) {
+    const room = rooms.value.find((entry) => entry.roomId === roomId)
+    if (room) room.roomName = newName
   }
 
   // Get current room info
@@ -1969,9 +1944,13 @@
     }
   }
 
+  // The forms are closed for input while saving: what is typed then would be lost.
+  const savingMemory = ref(false)
+
   const createMemory = async () => {
     const content = memoryDraft.value.content.trim()
-    if (!content) return
+    if (!content || savingMemory.value) return
+    savingMemory.value = true
 
     try {
       await $fetch<any, string & {}>('/api/chat/memory', {
@@ -1999,6 +1978,8 @@
         description: serverError(error) || t.value('memory_save_failed_desc'),
         color: 'error'
       })
+    } finally {
+      savingMemory.value = false
     }
   }
 
@@ -2014,8 +1995,9 @@
   }
 
   const saveEditedMemory = async () => {
-    if (!editingMemory.value?.id) return
+    if (!editingMemory.value?.id || savingMemory.value) return
     const editingMemoryId = editingMemory.value.id
+    savingMemory.value = true
 
     try {
       await $fetch<any, string & {}>(`/api/chat/memory/${editingMemory.value.id}`, {
@@ -2047,6 +2029,8 @@
         description: serverError(error) || t.value('memory_update_failed_desc'),
         color: 'error'
       })
+    } finally {
+      savingMemory.value = false
     }
   }
 
@@ -2413,9 +2397,9 @@
           :rooms="rooms"
           :current-room-id="currentRoomId"
           :loading="loadingRooms"
+          :delete-room="deleteRoom"
           @select="selectRoom"
-          @delete="deleteRoom"
-          @rename="renameRoom"
+          @rename="onRoomRenamed"
         />
 
         <!-- Chat Area -->
@@ -2664,6 +2648,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="editingMemory.content"
+                      :disabled="savingMemory"
                       :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="4"
                       autoresize
@@ -2672,12 +2657,14 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="editingMemory.category"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
                       />
                       <USelect
                         v-model="editingMemory.scope"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
@@ -2686,11 +2673,13 @@
                     <div class="flex flex-wrap items-center gap-3">
                       <USwitch
                         v-model="editingMemory.sensitive"
+                        :disabled="savingMemory"
                         :label="t('memory_sensitive')"
                         :description="t('memory_sensitive_help')"
                       />
                       <USwitch
                         v-model="editingMemory.pinned"
+                        :disabled="savingMemory"
                         :label="t('memory_pin_label')"
                         :description="t('memory_pin_help')"
                       />
@@ -2831,6 +2820,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="memoryDraft.content"
+                      :disabled="savingMemory"
                       :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="5"
                       autoresize
@@ -2840,12 +2830,14 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="memoryDraft.scope"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
                       />
                       <USelect
                         v-model="memoryDraft.category"
+                        :disabled="savingMemory"
                         :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
@@ -2854,11 +2846,13 @@
                     <div class="flex flex-wrap items-center gap-3">
                       <USwitch
                         v-model="memoryDraft.sensitive"
+                        :disabled="savingMemory"
                         :label="t('memory_sensitive')"
                         :description="t('memory_sensitive_help')"
                       />
                       <USwitch
                         v-model="memoryDraft.pinned"
+                        :disabled="savingMemory"
                         :label="t('memory_pin_label')"
                         :description="t('memory_pin_help')"
                       />
@@ -2884,6 +2878,7 @@
           >{{ t('action_cancel') }}</UButton
         >
         <UButton
+          :loading="savingMemory"
           @click="
             () => {
               void saveEditedMemory()
@@ -2894,6 +2889,7 @@
       </template>
       <UButton
         v-else
+        :loading="savingMemory"
         @click="
           () => {
             void createMemory()

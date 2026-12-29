@@ -216,3 +216,26 @@ describe('POST /api/chat/messages for an approval that is already saved (CW-1437
     expect(createTurnOnce).not.toHaveBeenCalled()
   })
 })
+
+describe('POST /api/chat/messages with an approval that is not clear (CW-1543)', () => {
+  const part = (approved: unknown, id = 'call-1') => ({
+    type: 'tool-approval-response',
+    toolCallId: id,
+    approved
+  })
+
+  it.each([
+    ['an unknown decision', [part('nem')]],
+    ['two decisions', [part(true), part(false, 'call-2')]]
+  ])('refuses %s before anything is stored', async (_label, parts) => {
+    vi.clearAllMocks()
+
+    await expect(send({ id: 'tool-1', role: 'tool', parts })).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining('Nothing was changed')
+    })
+
+    expect(saveUserMessage).not.toHaveBeenCalled()
+    expect(createTurnOnce).not.toHaveBeenCalled()
+  })
+})

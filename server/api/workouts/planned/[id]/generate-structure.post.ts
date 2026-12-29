@@ -1,3 +1,4 @@
+import { isPlannedNote } from '../../../../../shared/planned-note'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import {
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
       title: true,
       date: true,
       type: true,
+      category: true,
       user: {
         select: {
           isAdmin: true,
@@ -43,6 +45,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Access denied' })
   }
 
+  if (isPlannedNote(workout))
+    throw createError({ statusCode: 400, message: 'A note has no workout steps to generate' })
   if (workout.type === 'Rest') {
     throw createError({ statusCode: 400, message: 'A rest day has no workout steps to generate' })
   }

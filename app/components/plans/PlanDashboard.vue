@@ -384,6 +384,8 @@
     <div v-if="selectedWeek" class="rounded-xl border border-default bg-default">
       <WeeklyZoneSummary
         class="border-t-0"
+        :user-ftp="userFtp"
+        :can-generate="visibleWorkouts.some(canGenerateStructure)"
         :workouts="visibleWorkouts.filter((w: any) => w.completionStatus !== 'SKIPPED')"
         :loading="generatingAllStructures"
         @generate="generateAllStructureForWeek"
@@ -526,6 +528,22 @@
     }))
   )
 
+  // One at a time: saving the hours also rescales the TSS, which must not undo a TSS typed later.
+  let weekSaves: Promise<unknown> = Promise.resolve()
+
+  function patchWeek(weekId: string, body: object) {
+    const save = weekSaves.then(() =>
+      $fetch<any, string & {}>(`/api/plans/weeks/${weekId}`, {
+        method: 'PATCH',
+        body,
+        // One that is never answered must not hold up the next
+        timeout: 60_000
+      })
+    )
+    weekSaves = save.catch(() => {})
+    return save
+  }
+
   async function updateWeekFocus(value: string) {
     if (!selectedWeek.value) return
 
@@ -534,16 +552,12 @@
     if (!focus) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
+      await patchWeek(selectedWeek.value.id, {
+        focusKey: focus.value,
 
-        body: {
-          focusKey: focus.value,
+        focusLabel: focus.label,
 
-          focusLabel: focus.label,
-
-          isRecovery: focus.value === 'RECOVERY'
-        }
+        isRecovery: focus.value === 'RECOVERY'
       })
 
       emit('refresh')
@@ -598,11 +612,7 @@
     if (!selectedWeek.value) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { volumeTargetMinutes: minutes }
-      })
+      await patchWeek(selectedWeek.value.id, { volumeTargetMinutes: minutes })
 
       emit('refresh')
 
@@ -617,11 +627,7 @@
     if (!selectedWeek.value || tss === null) return
 
     try {
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { tssTarget: tss }
-      })
+      await patchWeek(selectedWeek.value.id, { tssTarget: tss })
 
       emit('refresh')
 
@@ -637,11 +643,7 @@
     try {
       const newState = !selectedWeek.value.isRecovery
 
-      await $fetch<any, string & {}>(`/api/plans/weeks/${selectedWeek.value.id}`, {
-        method: 'PATCH',
-
-        body: { isRecovery: newState }
-      })
+      await patchWeek(selectedWeek.value.id, { isRecovery: newState })
 
       emit('refresh')
 
@@ -1111,6 +1113,7 @@
         : [
             {
               label: t.value('dashboard_plan_with_ai'),
+              disabled: generatingWorkouts.value,
               icon: 'i-ph-sparkle-bold',
               onSelect: () => {
                 showAIPlanModal.value = true
@@ -1591,13 +1594,13 @@
   async function generatePlanWithAI(instructions?: string, anchorWorkoutIds?: string[]) {
     if (!selectedBlockId.value || !selectedWeekId.value) return
 
-    showAIPlanModal.value = false
     generatingWorkouts.value = true
 
     try {
       console.log('[Dashboard] Starting generate-ai-week', { weekId: selectedWeekId.value })
       await $fetch<any, string & {}>('/api/plans/generate-ai-week', {
         method: 'POST',
+        timeout: 60_000,
         body: {
           blockId: selectedBlockId.value,
           weekId: selectedWeekId.value,
@@ -1605,6 +1608,7 @@
           anchorWorkoutIds
         }
       })
+      showAIPlanModal.value = false
       refreshRuns()
 
       toast.add({
@@ -1624,6 +1628,7 @@
           t.value('dashboard_week_planning_upgrade')
         )
       ) {
+        showAIPlanModal.value = false
         generatingWorkouts.value = false
         return
       }

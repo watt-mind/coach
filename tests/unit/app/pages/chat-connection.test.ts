@@ -116,6 +116,37 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it.each(['turn', 'approval'])('resumes a hidden %s with the finished answer', async (kind) => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  try {
+    const question = { id: 'm', role: 'user', content: 'How was my ride?' }
+    const metadata = { turnId: 't', turnStatus: 'COMPLETED' }
+    history.a = [{ ...question, metadata: { ...metadata, turnStatus: 'RUNNING' } }]
+    const { vm } = await openPage()
+    if (kind === 'approval') vm.startApprovalSync('a', Date.now() - 1000)
+    api.mockClear()
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(api.mock.calls.filter(([url]) => url.startsWith('/api/chat/'))).toHaveLength(0)
+
+    history.a = [
+      { ...question, metadata },
+      { id: 'answer', role: 'assistant', content: 'Steady ride', updatedAt: new Date(), metadata }
+    ]
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(vm.chatMessages.some((message: any) => message.id === 'answer')).toBe(true)
+    api.mockClear()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(api.mock.calls.filter(([url]) => url.startsWith('/api/chat/'))).toHaveLength(0)
+  } finally {
+    hidden.mockRestore()
+  }
+})
+
 describe('a message on its way when the page is reloaded (CW-1428)', () => {
   async function sendAndReload() {
     const { vm } = await openPage()
@@ -439,4 +470,41 @@ it('moves the room of the latest message to the top with that message as its pre
   history.old[2].content = 'Rest today.'
   await vm.loadMessages('old', { silent: true })
   expect(vm.rooms[0].lastMessage.content).toBe('Rest today.')
+})
+
+it('takes no input in a chat memory while it is being saved', async () => {
+  const wrapper = await mountSuspended(Page, {
+    shallow: true,
+    global: {
+      stubs: {
+        ChatSidebar: true,
+        UDashboardPanel: true,
+        USlideover: { template: '<div><slot name="body" /><slot name="footer" /></div>' }
+      }
+    }
+  })
+  wrappers.push(wrapper)
+  await flushPromises()
+  const vm = wrapper.vm as any
+  const isLocked = () =>
+    wrapper.findAllComponents({ name: 'UTextarea' }).map((input) => input.props('disabled'))
+
+  let answer = (_: object) => {}
+  api.mockImplementation(
+    (url: string, options?: any) =>
+      new Promise((resolve) => (options?.method ? (answer = resolve) : resolve({})))
+  )
+  vm.startEditingMemory({ id: 'm1', content: 'My FTP is 250 W', scope: 'GLOBAL' })
+  await flushPromises()
+  expect(isLocked()).toEqual([false])
+
+  const saving = vm.saveEditedMemory()
+  await flushPromises()
+  expect(isLocked()).toEqual([true])
+
+  answer({})
+  await saving
+  vm.startEditingMemory({ id: 'm1', content: 'My FTP is 250 W', scope: 'GLOBAL' })
+  await flushPromises()
+  expect(isLocked()).toEqual([false])
 })

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_INTEGRATION_ERROR } from '../../../../server/utils/intervals-sync'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import {
   processQueuedRemovals,
@@ -147,12 +148,14 @@ describe('removeGeneratedPlannedWorkouts', () => {
     expect(db.queue.map((item) => item.entityId)).toEqual(['1'])
   })
 
-  it('queues nothing without a connection', async () => {
+  it('keeps the removals for the next connection', async () => {
     Object.assign(db, { settings: null, workouts: [workout('1')] })
 
-    expect(await remove()).toBe(0)
+    expect(await remove()).toBe(1)
     expect(keptIds()).toEqual([])
-    expect(db.queue).toEqual([])
+    expect(db.queue).toMatchObject([
+      { operation: 'DELETE', payload: { externalId: '101' }, error: NO_INTEGRATION_ERROR }
+    ])
   })
 
   it('removes published events also when planned workouts are not synchronized', async () => {

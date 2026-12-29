@@ -39,12 +39,14 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.in) return value.in.includes(row[key])
+      if (value?.notIn) return !value.notIn.includes(row[key])
       if (value && typeof value === 'object' && 'not' in value) return row[key] !== value.not
       return row[key] === value
     })
   const client: any = {
     $queryRaw: async () => [],
     plannedWorkout: {
+      findFirst: async ({ where }: any) => ({ id: where.id, type: 'Ride', title: 'Ride' }),
       update: async ({ where, data }: any) => {
         db.plans[where.id] = data.completionStatus
       },
@@ -237,5 +239,91 @@ describe('the plans of merged activities', () => {
 
     expect(row('manual').plannedWorkoutId).toBe('plan-visible')
     expect(db.plans['plan-visible']).toBe('COMPLETED')
+  })
+})
+
+describe('separating what a merge moved', () => {
+  beforeEach(() => {
+    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue({ isRebuilt: true })
+    vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    db.plans = {}
+    db.workouts = [
+      { ...copy('a', 'garmin'), tss: 40, trainingLoad: 40, manuallyEditedFields: [] },
+      {
+        ...copy('b', 'strava'),
+        tss: 70,
+        trainingLoad: 70,
+        plannedWorkoutId: 'plan-1',
+        manuallyEditedFields: ['tss', 'trainingLoad']
+      }
+    ]
+    const client = prisma as any
+    client.planAdherence = { deleteMany: async () => ({ count: 0 }) }
+    client.workout.updateManyAndReturn = async () => []
+  })
+
+  it('gives back the load, its marks and the planned workout', async () => {
+    await merge('a', 'b')
+    expect(row('a')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
+
+    await separate('b')
+
+    expect(row('a')).toMatchObject({
+      tss: 40,
+      trainingLoad: 40,
+      manuallyEditedFields: ['chosenCopy'],
+      plannedWorkoutId: null,
+      customMetrics: {}
+    })
+    expect(row('b')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
+  })
+
+  it('leaves a planned workout open that goes back to a hidden copy', async () => {
+    const movedByMerge = {
+      plan: {
+        from: 'b',
+        planId: 'plan-1',
+        manual: false,
+        wasManual: false,
+        autoLinkDisabledAt: null
+      }
+    }
+    Object.assign(row('a'), {
+      plannedWorkoutId: 'plan-1',
+      isDuplicate: true,
+      duplicateOf: 'c',
+      customMetrics: { movedByMerge }
+    })
+    Object.assign(row('b'), { isDuplicate: true, duplicateOf: 'c' })
+    db.workouts.push({ ...copy('c', 'whoop'), plannedWorkoutId: 'plan-2' })
+
+    await separate('a')
+
+    expect(row('a')).toMatchObject({ isDuplicate: false, plannedWorkoutId: null })
+    expect(db.plans).toEqual({})
+  })
+
+  it('gives back a planned workout that a promotion moved', async () => {
+    Object.assign(row('a'), { plannedWorkoutId: 'plan-1' })
+    Object.assign(row('b'), { plannedWorkoutId: null, isDuplicate: true, duplicateOf: 'a' })
+    await (promoteHandler as any)({ context: { params: { id: 'b' } } })
+    expect(row('b')).toMatchObject({ isDuplicate: false, plannedWorkoutId: 'plan-1' })
+
+    await separate('a')
+
+    expect(row('a')).toMatchObject({ plannedWorkoutId: 'plan-1' })
+    expect(row('b')).toMatchObject({ plannedWorkoutId: null })
+  })
+
+  it('leaves a load that was corrected again after the merge', async () => {
+    await merge('a', 'b')
+    Object.assign(row('a'), { tss: 90, trainingLoad: 90 })
+
+    await separate('b')
+
+    expect(row('a')).toMatchObject({
+      tss: 90,
+      manuallyEditedFields: ['tss', 'trainingLoad', 'chosenCopy']
+    })
   })
 })

@@ -3,6 +3,8 @@ import { normalizeFitSport } from './activity-mapping'
 import { findPauses, fitTime, toActiveTimes, withSessionStarts } from './fit-clock'
 import {
   coversWorkoutWithPower,
+  isFixedSlowRate,
+  isSlowRecording,
   MAX_COASTING_SEC,
   normalizeWattsStream,
   sampleSeconds,
@@ -806,8 +808,18 @@ export function completeFitSession(
   const recording = { ...streams, extrasMeta: { powerReadings } }
   if (!coversWorkoutWithPower(recording, completed.total_timer_time)) return completed
   const watts = measuredPower(recording)
-  const power = summarizePowerFromWatts(watts, streams.time)
-  const joules = normalizeWattsStream(watts, streams.time).reduce((sum, value) => sum + value, 0)
+  // Between samples a minute apart a pause does not stand out, but the timer tells it.
+  const times = isSlowRecording(streams.time)
+    ? toActiveTimes(streams.time, findPauses(fitData, completed.total_timer_time))
+    : streams.time
+  const power = summarizePowerFromWatts(watts, times)
+  const seconds = normalizeWattsStream(watts, times)
+  // The first of samples far apart stands for an interval before the recording, which is no work
+  const share =
+    isFixedSlowRate(streams.time) && completed.total_timer_time
+      ? Math.min(1, completed.total_timer_time / seconds.length)
+      : 1
+  const joules = Math.round(seconds.reduce((sum, value) => sum + value, 0) * share)
   return {
     ...completed,
     avg_power: session.avg_power || power?.averageWatts,

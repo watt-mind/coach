@@ -22,7 +22,6 @@ import { workoutSummaryText, type SummaryText } from './workout-summary-text'
 
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
 const WORKOUT_RECEIVED_COOLDOWN_MINUTES = 15
-const COPY_VARIANT_LOOKBACK = 20
 const WORKOUT_RECEIVED_ACTIVE_STATUSES = [
   'QUEUED',
   'SENDING',
@@ -32,15 +31,6 @@ const WORKOUT_RECEIVED_ACTIVE_STATUSES = [
   'CLICKED'
 ] as const
 const verboseWorkoutInsightEmailLogs = process.env.CW_VERBOSE_WORKOUT_EMAIL_LOGS === '1'
-
-const COPY_SLOTS = ['heroTitle', 'introLine', 'ctaLabel', 'nextStepMessage', 'subject'] as const
-type CopySlot = (typeof COPY_SLOTS)[number]
-
-type WorkoutReceivedCopyVariantIds = Record<CopySlot, string>
-type CopyVariant = {
-  id: string
-  text: string
-}
 
 type TriggerType = 'on-workout-received' | 'on-analysis-ready' | 'on-adherence-ready'
 
@@ -152,17 +142,13 @@ function buildQuickTake(options: {
     say
   } = options
 
-  let quickTakeLabel = 'Session logged'
   let quickTakeBody = say('quick_default')
 
   if (typeof tss === 'number' && tss >= 100) {
-    quickTakeLabel = 'Big Engine'
     quickTakeBody = say('quick_high')
   } else if (typeof tss === 'number' && tss >= 60) {
-    quickTakeLabel = 'Productive'
     quickTakeBody = say('quick_productive')
   } else if (typeof tss === 'number' && tss > 0) {
-    quickTakeLabel = 'Supportive'
     quickTakeBody = say('quick_supportive')
   }
 
@@ -203,9 +189,7 @@ function buildQuickTake(options: {
       ? say(`top_${sportCategory}`)
       : undefined
 
-  const cadenceUnit = sportCategory === 'ride' ? 'rpm' : 'spm'
-
-  return { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit }
+  return { quickTakeBody, efficiencyMessage, recoveryMessage }
 }
 
 const METERS_PER_MILE = 1609.344
@@ -225,88 +209,6 @@ export function formatEmailDistance(
   return { value, unitLabel, label: `${value.toFixed(1)} ${unitLabel}` }
 }
 
-function getFirstName(name?: string | null) {
-  if (!name) return 'Athlete'
-  return name.trim().split(/\s+/)[0] || 'Athlete'
-}
-
-export function normalizeSubjectSpacing(subject: string) {
-  if (!subject) return subject
-
-  let normalized = ''
-  for (let i = 0; i < subject.length; i += 1) {
-    const current = subject[i] as string
-    const next = subject[i + 1]
-
-    normalized += current
-
-    if (!next) continue
-    if (!/[,.!?;:]/.test(current)) continue
-    if (next === ' ') continue
-
-    // Keep numeric punctuation untouched (e.g., 66.7, 1,000).
-    const beforeToken = subject.slice(0, i).match(/([A-Za-z0-9]+)$/)?.[1] || ''
-    const afterToken = subject.slice(i + 1).match(/^([A-Za-z0-9]+)/)?.[1] || ''
-    const isNumericPunctuation =
-      (current === '.' || current === ',') && /^\d+$/.test(beforeToken) && /^\d+$/.test(afterToken)
-    if (isNumericPunctuation) continue
-
-    normalized += ' '
-  }
-
-  return normalized.replace(/\s{2,}/g, ' ').trim()
-}
-
-function hashString(input: string) {
-  let hash = 0
-  for (let i = 0; i < input.length; i += 1) {
-    hash = (hash * 31 + input.charCodeAt(i)) % 2147483647
-  }
-  return Math.abs(hash)
-}
-
-function pickVariant<T>(key: string, variants: T[]) {
-  if (!variants.length) {
-    throw new Error('pickVariant requires at least one variant')
-  }
-  return variants[hashString(key) % variants.length] as T
-}
-
-function pickCopyVariant(options: {
-  key: string
-  slot: CopySlot
-  variants: CopyVariant[]
-  recentVariantIds?: Partial<Record<CopySlot, Set<string>>>
-}) {
-  const { key, slot, variants, recentVariantIds } = options
-  const recentlyUsed = recentVariantIds?.[slot] || new Set<string>()
-  const available = variants.filter((variant) => !recentlyUsed.has(variant.id))
-  const pool = available.length > 0 ? available : variants
-  return pickVariant(key, pool)
-}
-
-function parseRecentCopyVariantIds(rows: Array<{ metadata: unknown }>) {
-  const recentBySlot: Partial<Record<CopySlot, Set<string>>> = {}
-  for (const slot of COPY_SLOTS) {
-    recentBySlot[slot] = new Set<string>()
-  }
-
-  for (const row of rows) {
-    const metadata = row.metadata as Record<string, unknown> | null
-    const ids = metadata?.copyVariantIds as Partial<Record<CopySlot, unknown>> | undefined
-    if (!ids || typeof ids !== 'object') continue
-
-    for (const slot of COPY_SLOTS) {
-      const value = ids[slot]
-      if (typeof value === 'string' && value) {
-        recentBySlot[slot]?.add(value)
-      }
-    }
-  }
-
-  return recentBySlot
-}
-
 function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d?: number) {
   if (
     typeof tss7d !== 'number' ||
@@ -314,7 +216,6 @@ function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d
     weeklyTssBaseline28d <= 0
   ) {
     return {
-      loadContextLabel: 'Load Context',
       loadContextBody: say('load_none'),
       loadDeltaPct: undefined as number | undefined
     }
@@ -324,7 +225,6 @@ function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d
 
   if (loadDeltaPct >= 20) {
     return {
-      loadContextLabel: 'Aggressive Load Week',
       loadContextBody: say('load_aggressive'),
       loadDeltaPct
     }
@@ -332,7 +232,6 @@ function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d
 
   if (loadDeltaPct >= 6) {
     return {
-      loadContextLabel: 'Progressive Week',
       loadContextBody: say('load_progressive'),
       loadDeltaPct
     }
@@ -340,14 +239,12 @@ function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d
 
   if (loadDeltaPct >= -10) {
     return {
-      loadContextLabel: 'Balanced Week',
       loadContextBody: say('load_balanced'),
       loadDeltaPct
     }
   }
 
   return {
-    loadContextLabel: 'Recovery-Leaning Week',
     loadContextBody: say('load_recovery'),
     loadDeltaPct
   }
@@ -379,24 +276,20 @@ function buildSportLens(options: {
       const ftpPct = Math.round((averageWatts / sportFtp) * 100)
       if (ftpPct < 75) {
         return {
-          sportLensLabel: 'Ride Lens',
           sportLensBody: say('ride_endurance', { pct: ftpPct })
         }
       }
       if (ftpPct <= 89) {
         return {
-          sportLensLabel: 'Ride Lens',
           sportLensBody: say('ride_tempo', { pct: ftpPct })
         }
       }
       if (ftpPct <= 105) {
         return {
-          sportLensLabel: 'Ride Lens',
           sportLensBody: say('ride_threshold', { pct: ftpPct })
         }
       }
       return {
-        sportLensLabel: 'Ride Lens',
         sportLensBody: say('ride_high', { pct: ftpPct })
       }
     }
@@ -404,13 +297,11 @@ function buildSportLens(options: {
     if (typeof averageCadence === 'number') {
       if (averageCadence >= 90) {
         return {
-          sportLensLabel: 'Ride Lens',
           sportLensBody: say('ride_cadence_high')
         }
       }
       if (averageCadence <= 75) {
         return {
-          sportLensLabel: 'Ride Lens',
           sportLensBody: say('ride_cadence_low')
         }
       }
@@ -422,32 +313,22 @@ function buildSportLens(options: {
       const lthrPct = Math.round((averageHr / sportLthr) * 100)
       if (lthrPct < 85) {
         return {
-          sportLensLabel: 'Run Lens',
           sportLensBody: say('run_aerobic', { pct: lthrPct })
         }
       }
       if (lthrPct <= 95) {
         return {
-          sportLensLabel: 'Run Lens',
           sportLensBody: say('run_steady', { pct: lthrPct })
         }
       }
       return {
-        sportLensLabel: 'Run Lens',
         sportLensBody: say('run_threshold', { pct: lthrPct })
       }
     }
 
     if (typeof averageCadence === 'number') {
-      if (averageCadence >= 165 && averageCadence <= 185) {
-        return {
-          sportLensLabel: 'Run Lens',
-          sportLensBody: say('run_cadence_good')
-        }
-      }
       if (averageCadence < 160) {
         return {
-          sportLensLabel: 'Run Lens',
           sportLensBody: say('run_cadence_low')
         }
       }
@@ -457,215 +338,12 @@ function buildSportLens(options: {
   if (typeof averageHr === 'number' && typeof sportMaxHr === 'number' && sportMaxHr > 0) {
     const maxHrPct = Math.round((averageHr / sportMaxHr) * 100)
     return {
-      sportLensLabel: 'Session Lens',
       sportLensBody: say('max_hr', { pct: maxHrPct })
     }
   }
 
   return {
-    sportLensLabel: 'Session Lens',
     sportLensBody: say('lens_default')
-  }
-}
-
-export function buildInterestingCopy(options: {
-  workoutId: string
-  sportCategory: 'run' | 'ride' | 'other'
-  workoutTitle: string
-  firstName: string
-  distanceLabel?: string | null
-  tss?: number
-  loadDeltaPct?: number
-  workoutsLast7Days?: number
-  recentVariantIds?: Partial<Record<CopySlot, Set<string>>>
-}) {
-  const {
-    workoutId,
-    sportCategory,
-    workoutTitle,
-    firstName,
-    distanceLabel,
-    tss,
-    loadDeltaPct,
-    workoutsLast7Days,
-    recentVariantIds
-  } = options
-  const key = `${workoutId}:${sportCategory}`
-
-  let heroVariant = pickCopyVariant({
-    key,
-    slot: 'heroTitle',
-    recentVariantIds,
-    variants: [
-      { id: 'hero_default_1', text: 'Workout synced and momentum building.' },
-      { id: 'hero_default_2', text: 'Session logged. Progress in motion.' },
-      { id: 'hero_default_3', text: 'Another strong brick in your training wall.' }
-    ]
-  })
-
-  if (typeof workoutsLast7Days === 'number' && workoutsLast7Days >= 4) {
-    heroVariant = pickCopyVariant({
-      key: `${key}:hero-consistency`,
-      slot: 'heroTitle',
-      recentVariantIds,
-      variants: [
-        {
-          id: 'hero_consistency_1',
-          text: `${workoutsLast7Days} sessions in 7 days. Your momentum is building.`
-        },
-        {
-          id: 'hero_consistency_2',
-          text: 'Consistency unlocked. Another solid brick in the wall.'
-        },
-        { id: 'hero_consistency_3', text: 'Showing up is half the battle. Session captured.' }
-      ]
-    })
-  } else if (typeof tss === 'number' && tss >= 100) {
-    heroVariant = pickCopyVariant({
-      key: `${key}:hero-load`,
-      slot: 'heroTitle',
-      recentVariantIds,
-      variants: [
-        { id: 'hero_load_1', text: `Big Engine session logged: ${Math.round(tss)} TSS.` },
-        { id: 'hero_load_2', text: 'Solid effort. Productive stress mapped.' },
-        { id: 'hero_load_3', text: 'Massive shift today. Recovery starts now.' }
-      ]
-    })
-  } else if (distanceLabel) {
-    heroVariant = pickCopyVariant({
-      key: `${key}:hero-distance`,
-      slot: 'heroTitle',
-      recentVariantIds,
-      variants: [
-        { id: 'hero_distance_1', text: `Great shift. ${distanceLabel} in the books.` },
-        { id: 'hero_distance_2', text: `Session secured. ${distanceLabel} completed.` },
-        { id: 'hero_distance_3', text: `That's ${distanceLabel} added to your timeline.` }
-      ]
-    })
-  } else if (typeof loadDeltaPct === 'number' && loadDeltaPct > 10) {
-    heroVariant = pickCopyVariant({
-      key: `${key}:hero-delta`,
-      slot: 'heroTitle',
-      recentVariantIds,
-      variants: [
-        {
-          id: 'hero_delta_1',
-          text: `Solid effort. Pushing ${loadDeltaPct}% above your recent baseline.`
-        },
-        { id: 'hero_delta_2', text: 'Progressive load secured. Pushing the baseline up.' },
-        { id: 'hero_delta_3', text: 'Productive stimulus logged. Great shift.' }
-      ]
-    })
-  }
-
-  const introVariant = pickCopyVariant({
-    key: `${key}:intro`,
-    slot: 'introLine',
-    recentVariantIds,
-    variants: [
-      {
-        id: 'intro_1',
-        text: `Solid work today. ${workoutTitle} is now on your timeline and ready to review.`
-      },
-      {
-        id: 'intro_2',
-        text: `Nice execution. ${workoutTitle} has been captured and added to your training history.`
-      },
-      {
-        id: 'intro_3',
-        text: `Strong session. ${workoutTitle} is in, and your trends just got sharper.`
-      }
-    ]
-  })
-
-  const ctaVariant = pickCopyVariant({
-    key: `${key}:cta`,
-    slot: 'ctaLabel',
-    recentVariantIds,
-    variants: [
-      { id: 'cta_1', text: 'View Full Analysis & Splits' },
-      { id: 'cta_2', text: 'Open Workout Details' },
-      { id: 'cta_3', text: 'Review This Session' }
-    ]
-  })
-
-  const nextVariant = pickCopyVariant({
-    key: `${key}:next`,
-    slot: 'nextStepMessage',
-    recentVariantIds,
-    variants: [
-      { id: 'next_1', text: 'See how this session impacted your Fitness vs Fatigue trend.' },
-      {
-        id: 'next_2',
-        text: 'Open your detail page to inspect execution patterns while the session is fresh.'
-      },
-      {
-        id: 'next_3',
-        text: 'Review your charts and timeline now to lock in learnings for the next workout.'
-      }
-    ]
-  })
-
-  const subjectVariant = distanceLabel
-    ? pickCopyVariant({
-        key: `${key}:subject-distance`,
-        slot: 'subject',
-        recentVariantIds,
-        variants: [
-          {
-            id: 'subject_distance_1',
-            text: `Great shift, ${firstName}. ${distanceLabel} in the books.`
-          },
-          {
-            id: 'subject_distance_2',
-            text: `${firstName}, ${distanceLabel} logged. Your trendline just moved.`
-          },
-          {
-            id: 'subject_distance_3',
-            text: `${distanceLabel} complete, ${firstName}. Session synced and ready.`
-          }
-        ]
-      })
-    : pickCopyVariant({
-        key: `${key}:subject-title`,
-        slot: 'subject',
-        recentVariantIds,
-        variants: [
-          {
-            id: 'subject_title_1',
-            text: `Great shift, ${firstName}. ${workoutTitle} is in the books.`
-          },
-          {
-            id: 'subject_title_2',
-            text: `${firstName}, ${workoutTitle} is synced and ready to review.`
-          },
-          {
-            id: 'subject_title_3',
-            text: `${workoutTitle} logged, ${firstName}. Momentum stays on.`
-          }
-        ]
-      })
-
-  const subject = normalizeSubjectSpacing(subjectVariant.text)
-
-  const previewLine = `${workoutTitle} is synced. Open for insights, load context, and sport-specific cues.`
-
-  const copyVariantIds: WorkoutReceivedCopyVariantIds = {
-    heroTitle: heroVariant.id,
-    introLine: introVariant.id,
-    ctaLabel: ctaVariant.id,
-    nextStepMessage: nextVariant.id,
-    subject: subjectVariant.id
-  }
-
-  return {
-    heroTitle: heroVariant.text,
-    introLine: introVariant.text,
-    ctaLabel: ctaVariant.text,
-    nextStepMessage: nextVariant.text,
-    subject,
-    previewLine,
-    copyVariantIds
   }
 }
 
@@ -773,7 +451,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   }
 
   // Without stored preferences nobody has seen this email's setting, so it stays off until then
-  const neverSetPreferences = !pref && triggerType === 'on-analysis-ready'
+  const neverSetPreferences = !pref && triggerType !== 'on-workout-received'
 
   if (neverSetPreferences || pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
     logWorkoutInsightSkip({
@@ -816,7 +494,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   const consistencyWindowStart = getStartOfDaysAgoUTC(timezone, 6, workout.date)
   const tssWindowStart = getStartOfDaysAgoUTC(timezone, 27, workout.date)
 
-  const [workoutsLast7Days, windowWorkouts, sportSettings, recentDeliveries] = await Promise.all([
+  const [workoutsLast7Days, windowWorkouts, sportSettings] = await Promise.all([
     prisma.workout.count({
       where: {
         userId: workout.userId,
@@ -841,18 +519,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
         ...WORKOUT_LOAD_SELECT
       }
     }),
-    sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
-    prisma.emailDelivery.findMany({
-      where: {
-        userId: workout.userId,
-        templateKey: 'WorkoutReceived'
-      },
-      orderBy: { createdAt: 'desc' },
-      take: COPY_VARIANT_LOOKBACK,
-      select: {
-        metadata: true
-      }
-    })
+    sportSettingsRepository.getForActivityType(workout.userId, workout.type || '')
   ])
 
   const say = workoutSummaryText(user.uiLanguage)
@@ -873,26 +540,25 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   const tss7d = lastWeek.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const hasWeekLoad = lastWeek.some((entry) => getEffectiveTss(entry) !== null)
   const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
-  const { loadContextLabel, loadContextBody, loadDeltaPct } = buildLoadContext(
+  const { loadContextBody, loadDeltaPct } = buildLoadContext(
     say,
     hasWeekLoad ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
   const averageCadence = workoutCadence(workout, workout.averageCadence) || undefined
-  const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
-    buildQuickTake({
-      sportCategory,
-      tss: emailTss,
-      averageCadence,
-      averageHr: workout.averageHr || undefined,
-      averageWatts: workout.averageWatts || undefined,
-      maxHr: workout.maxHr || undefined,
-      ftp,
-      lthr: sportSettings?.lthr || undefined,
-      userMaxHr: sportSettings?.maxHr || undefined,
-      say
-    })
-  const { sportLensLabel, sportLensBody } = buildSportLens({
+  const { quickTakeBody, efficiencyMessage, recoveryMessage } = buildQuickTake({
+    sportCategory,
+    tss: emailTss,
+    averageCadence,
+    averageHr: workout.averageHr || undefined,
+    averageWatts: workout.averageWatts || undefined,
+    maxHr: workout.maxHr || undefined,
+    ftp,
+    lthr: sportSettings?.lthr || undefined,
+    userMaxHr: sportSettings?.maxHr || undefined,
+    say
+  })
+  const { sportLensBody } = buildSportLens({
     sportCategory,
     averageCadence,
     averageHr: workout.averageHr || undefined,
@@ -925,21 +591,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       : undefined
   })
   const distanceDisplay = formatEmailDistance(workout.distanceMeters, user.distanceUnits)
-  const distanceLabel = distanceDisplay?.label ?? null
-  const firstName = getFirstName(user.name)
-  const recentVariantIds = parseRecentCopyVariantIds(recentDeliveries)
-  const { heroTitle, introLine, ctaLabel, nextStepMessage, subject, previewLine, copyVariantIds } =
-    buildInterestingCopy({
-      workoutId: workout.id,
-      sportCategory,
-      workoutTitle: workout.title || 'Workout',
-      firstName,
-      distanceLabel,
-      tss: emailTss,
-      loadDeltaPct,
-      workoutsLast7Days,
-      recentVariantIds
-    })
 
   const commonProps = {
     name: user.name || 'Athlete',
@@ -961,29 +612,18 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     calories: readWorkoutEnergy(workout).calories || undefined,
     tss7d: hasWeekLoad ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d,
-    loadContextLabel,
     loadContextBody,
     loadDeltaPct,
     workoutsLast7Days,
     consistencyMessage,
-    heroTitle,
-    introLine,
-    previewLine,
-    quickTakeLabel,
     quickTakeBody,
     efficiencyMessage,
     recoveryMessage,
-    sportLensLabel,
     sportLensBody,
-    cadenceUnit,
-    ctaLabel,
-    nextStepMessage,
-    copyVariantIds,
     streamInsightBullets: streamInsights.bullets.length > 0 ? streamInsights.bullets : undefined,
     streamInsightWhatItMeans: streamInsights.whatItMeans,
     streamInsightNextSuggestion: streamInsights.nextWorkoutSuggestion,
     workoutUrl: `${baseUrl}/workouts/${workout.id}`,
-    unsubscribeUrl: `${baseUrl}/profile/settings?tab=communication`,
     shareUrl: `${baseUrl}/workouts/${workout.id}?share=true`,
     chatUrl: `${baseUrl}/chat?workoutId=${workout.id}`
   }
@@ -1059,7 +699,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       templateKey: 'WorkoutReceived',
       eventKey: `WORKOUT_RECEIVED_${workout.id}`,
       idempotencyKey: workoutReceivedIdempotencyKey,
-      subject,
       props: {
         ...commonProps,
         activityFingerprint: workoutReceivedFingerprint
@@ -1095,7 +734,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     templateKey: 'WorkoutAnalysisReady',
     eventKey: `WORKOUT_INSIGHTS_READY_${workout.id}`,
     idempotencyKey: workoutAnalysisIdempotencyKey,
-    subject: `Excellent work: analysis ready for ${workout.title || 'your workout'}`,
     props: {
       ...commonProps,
       workoutAt: workout.date.toISOString(),
@@ -1113,6 +751,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
 export async function queueThresholdUpdateEmail(options: {
   userId: string
   workoutId: string
+  recommendationId?: string
   metric: 'LTHR' | 'FTP' | 'MAX_HR' | 'THRESHOLD_PACE'
   oldValue: number
   newValue: number
@@ -1177,9 +816,6 @@ export async function queueThresholdUpdateEmail(options: {
     templateKey: 'ThresholdUpdateDetected',
     eventKey: `THRESHOLD_UPDATE_${metric}_${workoutId}`,
     idempotencyKey: `threshold-update:${metric}:${workoutId}`,
-    subject: sportProfileName
-      ? `Level Up! New ${sportProfileName} ${metric} Detected`
-      : `Level Up! New ${metric} Detected`,
     props: {
       name: user.name || 'Athlete',
       workoutId,
@@ -1188,12 +824,16 @@ export async function queueThresholdUpdateEmail(options: {
       sportProfileName,
       oldValue: shownValue(oldValue),
       newValue: shownValue(newValue),
+      // Delivery checks that this is still what is recommended
+      thresholdValue: newValue,
       unit: isPace ? (user.distanceUnits === 'Miles' ? '/mi' : '/km') : unit,
       peakValue: shownValue(peakValue),
       peakDurationMinutes: options.peakDurationMinutes,
       percentIncrease,
       workoutUrl: `${baseUrl}/workouts/${workoutId}`,
-      unsubscribeUrl: `${baseUrl}/profile/settings?tab=communication`
+      ...(options.recommendationId && {
+        recommendationUrl: `${baseUrl}/recommendations/${options.recommendationId}`
+      })
     }
   })
 

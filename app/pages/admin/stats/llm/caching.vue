@@ -49,27 +49,7 @@
     }
   }
 
-  // Helper to generate consistent colors for models
-  const getModelColor = (model: string) => {
-    const colors: Record<string, string> = {
-      'gemini-2.0-flash-exp': '#3b82f6', // Blue
-      'gemini-1.5-flash': '#60a5fa', // Light Blue
-      'gemini-1.5-pro': '#8b5cf6', // Purple
-      'gpt-4o': '#10b981', // Emerald
-      'gpt-4o-mini': '#34d399', // Light Emerald
-      'claude-3-5-sonnet': '#f59e0b', // Amber
-      'gemini-2.0-flash-thinking-exp': '#ec4899' // Pink
-    }
-    if (!colors[model]) {
-      let hash = 0
-      for (let i = 0; i < model.length; i++) {
-        hash = model.charCodeAt(i) + ((hash << 5) - hash)
-      }
-      const c = (hash & 0x00ffffff).toString(16).toUpperCase()
-      return '#' + '00000'.substring(0, 6 - c.length) + c
-    }
-    return colors[model]
-  }
+  const getModelColor = createSeriesColors()
 
   const dailyCachedTokensChartData = computed(() => {
     if (!stats.value?.dailyCachedTokensByModel) return { labels: [], datasets: [] }
@@ -116,7 +96,7 @@
       datasets: [
         {
           label: 'Cached Tokens',
-          backgroundColor: '#10b981', // Emerald
+          backgroundColor: chartColors.green,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)
             return entry ? entry.cached : 0
@@ -124,7 +104,7 @@
         },
         {
           label: 'Uncached Input',
-          backgroundColor: '#3b82f6', // Blue
+          backgroundColor: chartColors.blue,
           data: dates.map((date) => {
             const entry = data.find((d) => d.date === date)
             return entry ? entry.uncached : 0
@@ -161,7 +141,7 @@
       datasets: [
         {
           label: 'Cached Tokens',
-          backgroundColor: '#10b981',
+          backgroundColor: chartColors.green,
           data: hours.map((hour) => {
             const entries = data.filter((d) => d.hour === hour)
             return entries.reduce((sum, e) => sum + e.cached, 0)
@@ -169,7 +149,7 @@
         },
         {
           label: 'Uncached Input',
-          backgroundColor: '#3b82f6',
+          backgroundColor: chartColors.blue,
           data: hours.map((hour) => {
             const entries = data.filter((d) => d.hour === hour)
             return entries.reduce((sum, e) => sum + e.uncached, 0)
@@ -217,33 +197,29 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
           <!-- Caching Overview Cards -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <UCard class="bg-blue-50/50 dark:bg-blue-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-blue-500 uppercase tracking-widest mb-1">
-                  Total Input Tokens
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Total Input Tokens</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals?.tokens?.prompt?.toLocaleString() ?? '0' }}
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-emerald-50/50 dark:bg-emerald-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-1">
-                  Cached Tokens
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Cached Tokens</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals?.tokens?.cached?.toLocaleString() || '0' }}
                 </div>
-                <div class="text-xs text-gray-500 mt-1">
+                <div class="text-xs text-muted mt-1">
                   {{
                     (
                       ((stats?.totals?.tokens?.cached || 0) /
@@ -254,12 +230,10 @@
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-indigo-50/50 dark:bg-indigo-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
-                  Uncached Input
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Uncached Input</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{
                     Math.max(
                       0,
@@ -295,7 +269,7 @@
           <!-- Hourly Trends -->
           <div class="space-y-6">
             <div class="flex items-center gap-2 mt-4">
-              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-gray-400" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-muted" />
               <h2 class="text-lg font-semibold">Hourly Caching Trends (Past 48 Hours)</h2>
             </div>
 

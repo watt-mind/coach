@@ -3,7 +3,9 @@ import { adaptStructuredWorkout } from '../../../shared/structured-workout-contr
 import { buildTemplateStructureWriteData } from '../canonical-planned-workout-write'
 import { isIntervalsEventId } from '../intervals'
 import { plannedStepsHash } from '../outdated-adherence'
-import { markHandSetLoad } from '../template-load'
+import { hasHandSetMark, markHandSetLoad } from '../template-load'
+import { getStructuredWorkoutStepDurationSec } from '../../../shared/planned-step-scaling'
+import { isStrengthRoutine, strengthSessionTss } from '../../../shared/strength-load'
 import { isMovedToOtherSport } from '../../../shared/workout-support-matrix'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 
@@ -27,6 +29,19 @@ const hasSameSteps = (stored: unknown, sent: unknown) =>
   Boolean(stored) &&
   plannedStepsHash(adaptStructuredWorkout(stored, { source: 'TEMPLATE' })) ===
     plannedStepsHash(sent)
+
+/** Whether the editor changed the load along with the duration, which it does within rounding. */
+const isScaledLoad = (stored: any, { tss, durationSec, structuredWorkout }: ArchitectWorkout) => {
+  if (!stored.tss || !tss || !durationSec || durationSec === stored.durationSec) return false
+  const fromSec =
+    stored.durationSec || getStructuredWorkoutStepDurationSec(stored.structuredWorkout)
+  if (fromSec && Math.abs((stored.tss * durationSec) / fromSec - tss) <= 1) return true
+  return (
+    isStrengthRoutine(structuredWorkout) &&
+    stored.tss === strengthSessionTss(stored.durationSec) &&
+    tss === strengthSessionTss(durationSec)
+  )
+}
 
 /**
  * What a save of the plan editor writes to a workout, new or `stored`. The editor sends every
@@ -81,23 +96,39 @@ export function architectWorkoutWrite(
   // 0 for a library session that has none, also when they repeat the save that calculated one. A
   // stored 0 stays.
   const keepsZero = sendsNullLoads || (stored?.tss === 0 && stored.structuredWorkout)
-  if ((tss ?? 0) > 0 || (tss === 0 && keepsZero)) data.tss = tss
-  // Later recalculations keep a 0 only with this mark, and an emptied load loses it.
+  const isEntered = (tss ?? 0) > 0 || (tss === 0 && keepsZero)
+  // A new session can only bring the mark of the one it was copied from.
+  const marksLoad =
+    (tss ?? 0) > 0 &&
+    (stored
+      ? !isSameLoad(tss, stored.tss) &&
+        !isScaledLoad(stored, sent) &&
+        ![data.tss, structuredWorkout.loadRating?.tss].includes(tss)
+      : hasHandSetMark(structuredWorkout))
+  if (isEntered) data.tss = tss
+  // Later recalculations keep an entered load by this mark, and an emptied load loses it.
   const marksZero = sendsNullLoads && tss === 0 && stored?.tss !== 0
   const unmarks = sendsNullLoads && tss === null && stored?.structuredWorkout?.isLoadHandSet
-  const isHandSet = marksZero ? true : unmarks ? false : null
+  const isHandSet = marksZero || marksLoad ? true : unmarks ? false : null
 
   if (hasSameSteps(stored?.structuredWorkout, structuredWorkout)) {
     const isSameSession =
       isSameValue(stored.type, type) && isSameValue(stored.durationSec, durationSec)
+    // A save of something else leaves a session without a load as it is.
+    const staysWithoutLoad = isSameSession && tss === null && stored.tss == null
+    const loadRating = data.structuredWorkout?.loadRating
+    // A newly calculated load comes with its rating.
+    const structure =
+      !isEntered && !staysWithoutLoad && loadRating
+        ? { ...stored.structuredWorkout, loadRating }
+        : stored.structuredWorkout
     return {
       fields: {
         ...fields,
-        ...(isHandSet !== null && {
-          structuredWorkout: markHandSetLoad(stored.structuredWorkout, isHandSet)
+        ...((isHandSet !== null || structure !== stored.structuredWorkout) && {
+          structuredWorkout: isHandSet === null ? structure : markHandSetLoad(structure, isHandSet)
         }),
-        // A save of something else leaves a session without a load as it is.
-        tss: isSameSession && tss === null && stored.tss == null ? null : data.tss,
+        tss: staysWithoutLoad ? null : data.tss,
         ...(isSameSession
           ? {}
           : {
@@ -114,8 +145,8 @@ export function architectWorkoutWrite(
     delete data.syncStatus
     delete data.syncError
   }
-  // New steps keep the mark of a stored 0.
-  const keepsMark = tss === 0 && stored?.structuredWorkout?.isLoadHandSet
+  // New steps keep the mark of an entered load.
+  const keepsMark = isEntered && stored?.structuredWorkout?.isLoadHandSet
   if (isHandSet !== null || keepsMark) {
     data.structuredWorkout = markHandSetLoad(data.structuredWorkout, isHandSet ?? true)
   }

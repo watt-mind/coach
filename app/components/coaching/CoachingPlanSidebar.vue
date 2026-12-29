@@ -222,9 +222,7 @@
                       {{ t('sidebar_week', { number: week.weekNumber }) }}
                     </span>
                   </div>
-                  <span class="text-2xs text-muted">{{
-                    week.focus || t('sidebar_focus_general')
-                  }}</span>
+                  <span class="text-2xs text-muted">{{ shownFocus(week) }}</span>
                 </div>
 
                 <!-- Workouts in Week -->
@@ -304,6 +302,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { weekFocus } from '~/utils/week-focus'
+  import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
 
@@ -325,6 +325,16 @@
   }>()
 
   const { t } = useTranslate('coaching')
+  const { t: tPlans } = useTranslate('plans')
+
+  function shownFocus(week: Parameters<typeof weekFocus>[0]) {
+    const focus = weekFocus(week)
+    if (!focus) return t.value('sidebar_focus_general')
+    return TRAINING_BLOCK_FOCUSES.some((option) => option.value === focus)
+      ? tPlans.value(`dashboard_focus_option_${focus.toLowerCase()}`)
+      : focus
+  }
+
   const { serverError } = useServerMessage()
   const toast = useToast()
 

@@ -248,7 +248,8 @@ export const analyzeLast7NutritionTask = task({
     const timezone = payload.timezone ?? (await getUserTimezone(userId))
 
     // Update report status to PROCESSING
-    if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+    const attempt = await startReportAttempt(reportId, context)
+    if (!attempt) return SUPERSEDED_RUN_RESULT
 
     try {
       // The days up to the request, also when the job starts after midnight
@@ -273,7 +274,7 @@ export const analyzeLast7NutritionTask = task({
         logger.warn('No nutrition data found for analysis', { userId, startDate })
 
         await prisma.report.update({
-          where: { id: reportId },
+          where: attempt.where,
           data: { status: 'FAILED' }
         })
 
@@ -318,6 +319,7 @@ export const analyzeLast7NutritionTask = task({
           userId,
           operation: 'unified_report_generation',
           entityType: 'Report',
+          onUsageLogged: attempt.onUsageLogged,
           entityId: reportId
         }
       )) as any
@@ -343,7 +345,7 @@ export const analyzeLast7NutritionTask = task({
       await prisma.$transaction(async (tx) => {
         // Update the report
         await tx.report.update({
-          where: { id: reportId },
+          where: attempt.where,
           data: {
             status: 'COMPLETED',
             markdown: markdownAnalysis,
@@ -378,9 +380,9 @@ export const analyzeLast7NutritionTask = task({
         sectionsCount: structuredAnalysis.sections?.length || 0
       }
     } catch (error) {
+      if (!(await failReportAttempt(reportId, error, context, attempt)))
+        return SUPERSEDED_RUN_RESULT
       logger.error('Error generating Last 7 Days Nutrition analysis', { error })
-
-      await failReportAttempt(reportId, error, context)
 
       throw error
     }

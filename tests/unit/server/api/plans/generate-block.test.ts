@@ -69,7 +69,7 @@ describe('POST /api/plans/generate-block (CW-1170)', () => {
       weeks: [],
       plan: { userId: 'user-1', status: 'ACTIVE', blocks: [] }
     })
-    const body = { blockId: 'block-1', anchorWorkoutIds: ['w1'] }
+    const body = { blockId: 'block-1', anchorWorkoutIds: ['w1'], leftOutWorkoutIds: ['w2'] }
     prisma.plannedWorkout.count.mockResolvedValueOnce(1)
     await expect(generate({ body })).rejects.toMatchObject({ statusCode: 400 })
     expect(dispatchTask).not.toHaveBeenCalled()
@@ -77,7 +77,7 @@ describe('POST /api/plans/generate-block (CW-1170)', () => {
     await generate({ body })
     expect(dispatchTask).toHaveBeenCalledWith(
       'generate-training-block',
-      expect.objectContaining({ anchorWorkoutIds: ['w1'] }),
+      expect.objectContaining({ anchorWorkoutIds: ['w1'], leftOutWorkoutIds: ['w2'] }),
       expect.anything()
     )
   })

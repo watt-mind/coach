@@ -106,7 +106,7 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 ## 3. Nutrition & Fueling
 
-Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay keeps the stored item and still applies any supplied daily totals. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
+Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence of an ID wins within one upload. A replay with unchanged values keeps the stored item, also when the athlete edited it in Coach Watts, and still applies any supplied daily totals. Sending an ID again with changed values corrects that item: only the values you changed since your last upload are applied, and day totals follow. Fields you leave out stay. Items uploaded by another app, or synced by a food provider, are not changed. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
 
 When you send daily totals, also send a `requestId`. Reuse it when you repeat the same upload after a timeout or an error: the upload is then applied only once, and totals that changed in between stay. A repeated upload is recognized for 7 days. Use a new `requestId` for each correction, also one with lower totals. Without a `requestId`, a repeated upload applies its totals again.
 
@@ -138,7 +138,7 @@ Instead of categorizing items into "Breakfast" or "Dinner," send a flat list of 
 | Field            | Type       | Description                                                     |
 | :--------------- | :--------- | :-------------------------------------------------------------- |
 | `name`           | **String** | (Optional) Name of the food/meal. Defaults to `Unknown item`.   |
-| `id`             | **String** | Optional UUID for retrying this item on the same athlete day.   |
+| `id`             | **String** | Optional UUID for retrying or correcting this item on its day.  |
 | `logged_at`      | **String** | **Required.** ISO 8601 timestamp of consumption.                |
 | `calories`       | **Number** | Energy content in kcal.                                         |
 | `carbs`          | **Number** | Carbohydrates in grams.                                         |
@@ -180,4 +180,4 @@ All sync endpoints use an **upsert** logic based on the `date` (for wellness/nut
 
 ### **3. Timezones**
 
-Always send timestamps in **ISO 8601 with timezone offsets** (e.g., `2026-02-15T08:00:00+01:00`). For daily aggregates (the `date` field), use the user's local calendar date.
+Always send timestamps in **ISO 8601 with timezone offsets** (e.g., `2026-02-15T08:00:00+01:00`). A food `logged_at` without an offset is read as the athlete's local time. For daily aggregates (the `date` field), use the user's local calendar date.

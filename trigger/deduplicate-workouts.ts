@@ -122,7 +122,8 @@ export const deduplicateWorkoutsTask = task({
       const duplicateGroups = await groupByRecording(prisma, workouts, (all) =>
         deduplicationService.findDuplicateGroups(all, {
           compareAgainSince: since,
-          automatic: !dryRun && !targetBestWorkoutIds && !reviewedGroups
+          automatic: !dryRun && !targetBestWorkoutIds && !reviewedGroups,
+          leaveSettled: Boolean(payload.automatic)
         })
       )
 
@@ -185,21 +186,20 @@ export const deduplicateWorkoutsTask = task({
 
       let deletedCount = 0
       let keptCount = 0
-      let groupsSkipped = 0
-      const processedPrimaryWorkoutIds = new Set<string>()
+      const skippedBestWorkoutIds: string[] = []
 
       if (reviewedGroups) {
         // Another run may have merged a group already. The others changed since the review.
         const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-        groupsSkipped = reviewedGroups.filter(
-          (reviewed) =>
-            !duplicateGroups.some((group) => isReviewed(group, reviewed)) &&
-            !reviewed.workoutIds.every((id) =>
-              id === reviewed.bestWorkoutId
-                ? workoutsById.has(id)
-                : workoutsById.get(id)?.duplicateOf === reviewed.bestWorkoutId
-            )
-        ).length
+        for (const reviewed of reviewedGroups) {
+          if (duplicateGroups.some((group) => isReviewed(group, reviewed))) continue
+          const alreadyMerged = reviewed.workoutIds.every((id) =>
+            id === reviewed.bestWorkoutId
+              ? workoutsById.has(id)
+              : workoutsById.get(id)?.duplicateOf === reviewed.bestWorkoutId
+          )
+          if (!alreadyMerged) skippedBestWorkoutIds.push(reviewed.bestWorkoutId)
+        }
       }
 
       for (const group of duplicateGroups) {
@@ -222,10 +222,9 @@ export const deduplicateWorkoutsTask = task({
         })
 
         const result = await deduplicationService.mergeDuplicateGroup(group)
-        if (result.skipped) groupsSkipped += 1
+        if (result.skipped) skippedBestWorkoutIds.push(group.bestWorkoutId)
         deletedCount += result.deletedCount
         keptCount += result.keptCount
-        processedPrimaryWorkoutIds.add(group.bestWorkoutId)
       }
 
       logger.log('Deduplication complete', {
@@ -259,7 +258,8 @@ export const deduplicateWorkoutsTask = task({
         duplicateGroups: duplicateGroups.length,
         workoutsDeleted: deletedCount,
         workoutsKept: keptCount,
-        groupsSkipped
+        groupsSkipped: skippedBestWorkoutIds.length,
+        ...(reviewedGroups && { skippedBestWorkoutIds })
       }
     } catch (error) {
       logger.error('Error deduplicating workouts', { error })

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runIngestStravaActivity } from '../../../trigger/ingest-strava-activity'
+import { fetchStravaActivityDetails } from '../../../server/utils/strava'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trigger-workout-deduplication'
 
 const h = vi.hoisted(() => ({
@@ -54,7 +55,7 @@ vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshCompletedDays: h.refreshDays
 }))
 vi.mock('../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: h.calculate }
+  metabolicService: { calculateFuelingPlanForDate: h.calculate, recloseDays: vi.fn() }
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -89,6 +90,18 @@ describe('single Strava activity ingestion', () => {
         newDay
       )
     }
+  })
+
+  it('skips an activity that Strava no longer has', async () => {
+    h.upsert.mockClear()
+    vi.mocked(fetchStravaActivityDetails).mockResolvedValueOnce(null)
+
+    await expect(runIngestStravaActivity({ userId: 'user-1', activityId: 7 })).resolves.toEqual({
+      success: true,
+      skipped: true,
+      reason: 'activity_not_found'
+    })
+    expect(h.upsert).not.toHaveBeenCalled()
   })
 
   it('starts workout deduplication at the end', async () => {

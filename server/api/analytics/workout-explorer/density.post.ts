@@ -9,6 +9,7 @@ import {
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { hasCrankTorque } from '../../../utils/analytics/virtual-streams'
 import { getCadenceStreamScale } from '../../../../shared/cadence'
+import { valueRange } from '../../../../shared/value-range'
 
 const schema = z.object({
   analysis: z.object({
@@ -90,7 +91,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Workout streams not found' })
   }
 
-  const xRaw = toNumberArray(
+  let xRaw = toNumberArray(
     workout.streams[
       analysis.xField === 'cadence'
         ? 'cadence'
@@ -143,14 +144,14 @@ export default defineEventHandler(async (event) => {
         nextY.push(yValues[index] ?? 0)
       })
 
-      xRaw.splice(0, xRaw.length, ...nextX)
+      xRaw = nextX
       yValues = nextY
     }
   }
 
   if (analysis.xField === 'cadence') {
     const scale = getCadenceStreamScale(workout.streams.cadence, workoutRecord!.type)
-    xRaw.forEach((value, i) => (xRaw[i] = value * scale))
+    xRaw = xRaw.map((value) => value * scale)
   }
 
   const xAllowsNonPositive = allowsNonPositive(analysis.xField)
@@ -161,14 +162,14 @@ export default defineEventHandler(async (event) => {
     : xRaw.filter((v) => v > 0)
   const validYValues = yValues.filter((v) => v > 0)
 
-  if (validXValues.length === 0 || validYValues.length === 0) {
+  const xBounds = valueRange(validXValues)
+  const yBounds = valueRange(validYValues)
+  if (!xBounds || !yBounds) {
     return { matrix: [], xLabels: [], yLabels: [], chartType: 'heatmap' }
   }
 
-  const xMin = Math.min(...validXValues)
-  const xMax = Math.max(...validXValues)
-  const yMin = Math.min(...validYValues)
-  const yMax = Math.max(...validYValues)
+  const { min: xMin, max: xMax } = xBounds
+  const { min: yMin, max: yMax } = yBounds
 
   const xStep = (xMax - xMin) / analysis.xBins || 1
   const yStep = (yMax - yMin) / analysis.yBins || 1
@@ -203,10 +204,12 @@ export default defineEventHandler(async (event) => {
     matrixMap.set(key, (matrixMap.get(key) || 0) + 1)
   }
 
-  // Convert index-keyed map to label-keyed matrix for the frontend
+  // With the indices, because bins of a narrow range share a rounded label
   const matrix = Array.from(matrixMap.entries()).map(([key, value]) => {
     const [xIdx, yIdx] = key.split('::').map(Number)
     return {
+      xIndex: xIdx!,
+      yIndex: yIdx!,
       x: xLabels[xIdx!] ?? String(xIdx),
       y: yLabels[yIdx!] ?? String(yIdx),
       value

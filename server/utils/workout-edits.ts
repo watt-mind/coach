@@ -11,7 +11,7 @@ export function transferredPlanEdits(fields: string[] = [], manual: boolean) {
 }
 
 /** Imported workout values the athlete can correct. A later sync leaves a corrected one alone. */
-const EDITABLE_FIELDS = [
+export const EDITABLE_FIELDS = [
   'title',
   'type',
   'date',
@@ -69,6 +69,9 @@ export function isEstimatedTSS(workout: {
  * is marked as an estimate with it, so that one which a provider sends since then is not replaced.
  */
 export const PENDING_LOAD = 'pendingLoad'
+
+/** Among the edited fields of a workout that the athlete chose to show instead of its copies. */
+export const CHOSEN_COPY = 'chosenCopy'
 
 /** Whether an edit was saved, but the calculation of the load that follows it never ended. */
 export function isLoadPending(

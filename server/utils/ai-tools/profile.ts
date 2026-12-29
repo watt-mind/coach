@@ -246,6 +246,9 @@ export const profileTools = (
         const { gender, sex, weight_unit, height_unit, effective_date, ...rest } = data
         const normalizedSex = sex ?? gender
         const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : { ...rest }
+        if (Object.values(payload).every((value) => value === undefined)) {
+          return refuseWrite({ error: 'No profile field given. Nothing was saved.' })
+        }
 
         for (const key of ['ftp', 'maxHr', 'restingHr', 'lthr'] as const) {
           if (typeof payload[key] === 'number' && Number.isFinite(payload[key])) {
@@ -343,6 +346,9 @@ export const profileTools = (
     execute: async ({ effective_date, ...data }, options) => {
       const refusal = isApproved(options) ? null : refuseOtherDay(effective_date, timezone)
       if (refusal) return refusal
+      if (Object.entries(data).every(([key, value]) => key === 'id' || value === undefined)) {
+        return refuseWrite({ error: 'No sport profile field given. Nothing was saved.' })
+      }
 
       try {
         const existing = data.id

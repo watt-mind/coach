@@ -58,7 +58,11 @@ async function loadSchedule(userId: string, firstDay: Date, today: Date, since: 
   const moves = proposals
     .flatMap(({ changes }) => changes as unknown as PlanChange[])
     .flatMap((change) =>
-      change.action === 'MOVE' && (inPeriod(change.date) || inPeriod(change.to)) ? [change] : []
+      change.action === 'MOVE' &&
+      change.isMade !== false &&
+      (inPeriod(change.date) || inPeriod(change.to))
+        ? [change]
+        : []
     )
   return { sessions, moves }
 }

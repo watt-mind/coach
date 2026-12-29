@@ -160,3 +160,16 @@ export function buildExportOptionsFromPlannedWorkout(
     distanceMeters: workout.distanceMeters
   }
 }
+
+export function workoutExportThresholds(input: Parameters<typeof resolveWorkoutExportContext>[0]) {
+  const { ftp, sportSettings: s } = resolveWorkoutExportContext(input)
+  return {
+    ftp,
+    lthr: s?.lthr ?? null,
+    maxHr: s?.maxHr ?? null,
+    thresholdPace: s?.thresholdPace ?? input.liveSportSettings?.thresholdPace ?? null,
+    powerZones: s?.powerZones,
+    hrZones: s?.hrZones,
+    paceZones: s?.paceZones
+  }
+}

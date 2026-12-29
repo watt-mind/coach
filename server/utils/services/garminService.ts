@@ -1893,13 +1893,18 @@ export const GarminService = {
     savedCounts?: Record<GarminBackfillType, number>
   }) {
     const { userId } = payload
+    const disconnected = {
+      success: false,
+      backfillTriggered: false,
+      counts: { dailies: 0, sleeps: 0, hrv: 0, bodyComps: 0, userMetrics: 0, activities: 0 }
+    }
 
     let integration = await prisma.integration.findUnique({
       where: { userId_provider: { userId, provider: 'garmin' } }
     })
 
     if (!integration) {
-      throw new Error(`Garmin integration not found for user ${userId}`)
+      return disconnected
     }
 
     integration = await refreshGarminIntegrationPermissions(integration)
@@ -1929,10 +1934,7 @@ export const GarminService = {
 
     const timeSlices = buildGarminTimeSlices(startTimestamp!, endTimestamp)
 
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) return disconnected
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
@@ -2048,23 +2050,21 @@ export const GarminService = {
         throw new Error(failures.join('; '))
       }
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: historyNotShared
-            ? undefined
-            : await unlessHistoryNotShared(
-                integration.id,
-                hadRefusal
-                  ? 'Garmin shared only some of the requested data.'
-                  : backfillTriggered
-                    ? 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
-                    : null
-              )
-        }
+      const recorded = await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: historyNotShared
+          ? undefined
+          : await unlessHistoryNotShared(
+              integration.id,
+              hadRefusal
+                ? 'Garmin shared only some of the requested data.'
+                : backfillTriggered
+                  ? 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                  : null
+            )
       })
+      if (!recorded) return disconnected
 
       return {
         success: true,
@@ -2072,16 +2072,18 @@ export const GarminService = {
         counts
       }
     } catch (error) {
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      const recorded = await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: await unlessHistoryNotShared(
             integration.id,
             error instanceof Error ? error.message : 'Unknown error'
           )
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
+      if (!recorded) return disconnected
       throw error
     }
   }

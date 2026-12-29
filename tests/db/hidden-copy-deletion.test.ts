@@ -172,6 +172,58 @@ describe('deleting an activity with copies (CW-1397)', () => {
     expect(await prisma.planAdherence.count({ where: { workoutId: 'visible-one' } })).toBe(count)
   })
 
+  it.each([0, 52])(
+    'keeps the athlete’s corrections, including a load of %i, on the surviving recording',
+    async (tss) => {
+      const edits = { title: 'Race day', distanceMeters: 4800, tss, trainingLoad: tss }
+      await add('visible', null, { ...edits, manuallyEditedFields: Object.keys(edits) })
+      await add('file', 'visible', {
+        source: 'fit_file',
+        description: 'From watch',
+        distanceMeters: 5000,
+        averageSpeed: 5000 / 1200,
+        tss: 24,
+        manuallyEditedFields: ['description']
+      })
+
+      await IntervalsService.deleteActivity(userId, 'visible')
+      const file = await prisma.workout.findUniqueOrThrow({ where: { id: 'file' } })
+      expect(file).toMatchObject({
+        ...edits,
+        description: 'From watch',
+        averageSpeed: 4,
+        isDuplicate: false,
+        manuallyEditedFields: expect.arrayContaining(['description', ...Object.keys(edits)])
+      })
+    }
+  )
+
+  it('keeps the duration and effort together and invalidates the earlier analysis', async () => {
+    await add('visible', null, {
+      durationSec: 1800,
+      rpe: 4,
+      manuallyEditedFields: ['durationSec', 'rpe']
+    })
+    await add('file', 'visible', { aiAnalysisStatus: 'COMPLETED', overallScore: 7 })
+    await IntervalsService.deleteActivity(userId, 'visible')
+    expect(await prisma.workout.findUniqueOrThrow({ where: { id: 'file' } })).toMatchObject({
+      durationSec: 1800,
+      rpe: 4,
+      sessionRpe: 120,
+      aiAnalysisStatus: 'OUTDATED',
+      overallScore: null
+    })
+  })
+
+  it('keeps a correction made on the surviving copy itself', async () => {
+    const manuallyEditedFields = ['title', 'tss', 'trainingLoad']
+    await add('visible', null, { title: 'Road', tss: 37, trainingLoad: 37, manuallyEditedFields })
+    const edits = { title: 'Gravel', tss: 0, trainingLoad: 0, manuallyEditedFields }
+    await add('file', 'visible', edits)
+    await IntervalsService.deleteActivity(userId, 'visible')
+    expect(await prisma.workout.findUniqueOrThrow({ where: { id: 'file' } })).toMatchObject(edits)
+  })
+
   it('shows the best copy of a visible one and links the others to it', async () => {
     await add('visible-one', null)
     await add('good', 'visible-one', {

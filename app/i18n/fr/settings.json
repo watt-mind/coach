@@ -350,6 +350,7 @@
   "usage_col_tokens": "Jetons",
   "usage_filter_placeholder": "Filtrer les opérations...",
   "usage_history_empty": "Aucune activité d'IA trouvée dans votre historique.",
+  "usage_history_error": "Impossible de charger votre historique d'utilisation de l'IA.",
   "usage_history_header": "Historique d'utilisation de l'IA",
   "usage_model_flash": "Flash",
   "usage_next": "Suivant",

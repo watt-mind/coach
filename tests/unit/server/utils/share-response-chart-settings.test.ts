@@ -20,7 +20,7 @@ const snapshot = {
 const workout = (steps: object[], extra: object = {}) => ({
   id: 'w',
   type: 'Ride',
-  structuredWorkout: { steps, zoneProfileSnapshot: snapshot },
+  structuredWorkout: { steps, zoneProfileSnapshot: snapshot, loadRating: { tss: 1, refs: {} } },
   ...extra
 })
 
@@ -51,6 +51,7 @@ describe('a public plan workout without the captured zones', () => {
     const shown = sanitizePublicPlanWorkout(source) as any
 
     expect(shown.structuredWorkout).not.toHaveProperty('zoneProfileSnapshot')
+    expect(shown.structuredWorkout).not.toHaveProperty('loadRating')
     expect(drawn(shown, shown.structuredWorkout, shown.chartThresholds, metric)).toEqual(
       drawn(shown, source.structuredWorkout, before, metric)
     )
@@ -66,6 +67,22 @@ describe('a public plan workout without the captured zones', () => {
     const shown = sanitizePublicPlanWorkout(workout([{ power: { value: 0.8 } }]))
 
     expect(shown).not.toHaveProperty('chartThresholds')
+  })
+
+  it('does not draw running power against a captured cycling FTP', () => {
+    const run = (profile: object, extra: object = {}) =>
+      sanitizePublicPlanWorkout(
+        workout([{ power: { value: 200, units: 'w' } }], {
+          type: 'Run',
+          lastGenerationSettingsSnapshot: { thresholds: { ftp: 250 }, profile },
+          ...extra
+        })
+      ) as any
+
+    expect(run({ isDefault: true, types: [] }).chartThresholds?.ftp).toBeUndefined()
+    const done = { completed: true }
+    expect(run({ isDefault: true, types: [] }, done).chartThresholds?.ftp).toBeUndefined()
+    expect(run({ isDefault: false, types: ['Run'] }).chartThresholds?.ftp).toBe(250)
   })
 
   it('sends them with a shared plan too', () => {

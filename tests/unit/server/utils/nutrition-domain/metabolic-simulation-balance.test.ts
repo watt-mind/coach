@@ -508,3 +508,28 @@ describe('a fueling window that asks for fluid alone (CW-1423)', () => {
     expect(drunk(500)).toBe(500)
   })
 })
+
+describe('sessions at the same time', () => {
+  const ride = (time: string, minutes: number) => ({
+    title: time,
+    type: 'Ride',
+    date: new Date(`${DATE}T${time}:00Z`),
+    durationSec: minutes * 60,
+    intensity: 0.7
+  })
+  // Where nothing is drunk, from 01:00 to 03:00
+  const lossOf = (workouts: any[]) => {
+    const points = timeline({}, workouts, {}, { sweatRate: 0.9 })
+    return points[12]!.fluidDeficit - points[4]!.fluidDeficit
+  }
+  const lossOfRides = (...workouts: any[]) => lossOf(workouts) - lossOf([ride('20:00', 10)])
+
+  it.each([
+    ['two of the same two minutes', [ride('01:00', 2), ride('01:00', 2)], 30],
+    ['one inside the other', [ride('01:05', 2), ride('01:00', 10)], 150],
+    ['one after the other', [ride('01:00', 2), ride('01:02', 2)], 60],
+    ['a long one with a part of another', [ride('01:00', 60), ride('01:50', 20)], 1050]
+  ])('counts each minute once for %s', (_name, workouts, ml) => {
+    expect(Math.abs(lossOfRides(...workouts) - ml)).toBeLessThanOrEqual(1)
+  })
+})

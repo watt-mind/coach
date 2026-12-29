@@ -89,8 +89,16 @@ export function fingerprintWorkouts(workouts: any[]): string[] {
 export function describesChangedWorkout(analysisData: unknown, workouts: any[]): boolean {
   const stored = (analysisData as { workoutFingerprints?: string[] } | null)?.workoutFingerprints
   if (!stored) return false
-  const current = new Set(fingerprintWorkouts(workouts))
-  return stored.some((fingerprint) => !current.has(fingerprint))
+  const remaining = new Map<string, number>()
+  for (const fingerprint of fingerprintWorkouts(workouts)) {
+    remaining.set(fingerprint, (remaining.get(fingerprint) ?? 0) + 1)
+  }
+  for (const fingerprint of stored) {
+    const count = remaining.get(fingerprint)
+    if (!count) return true
+    remaining.set(fingerprint, count - 1)
+  }
+  return false
 }
 
 /** Over the items that have the score, as the trend charts average it: a missing one is not 0. */

@@ -249,7 +249,11 @@ export async function getCalendarDataForUser(
             category: true,
             fuelingStrategy: true,
             startTime: true,
-            structuredWorkout: true
+            structuredWorkout: true,
+            completed: true,
+            completionStatus: true,
+            lastGenerationSettingsSnapshot: true,
+            createdFromSettingsSnapshot: true
           }
         }
       }
@@ -281,6 +285,8 @@ export async function getCalendarDataForUser(
         workIntensity: true,
         fuelingStrategy: true,
         structuredWorkout: true,
+        lastGenerationSettingsSnapshot: true,
+        createdFromSettingsSnapshot: true,
         completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     }),
@@ -390,13 +396,15 @@ export async function getCalendarDataForUser(
 
   const missingPlanDateKeys: string[] = []
   if (nutritionEnabled) {
-    const seenPlannedDates = new Set<string>()
-    for (const p of [...plannedWorkouts, ...raceSessions]) {
-      const dateKey = p.date.toISOString().split('T')[0] ?? ''
-      if (!dateKey || seenPlannedDates.has(dateKey)) continue
-      seenPlannedDates.add(dateKey)
+    const sessionDateKeys = [...plannedWorkouts, ...raceSessions].map(
+      (p) => p.date.toISOString().split('T')[0] ?? ''
+    )
+    // A day with a record but no plan, such as a rest day first logged in chat, needs targets too
+    for (const dateKey of new Set([...sessionDateKeys, ...existingNutritionByKey.keys()])) {
+      if (!dateKey) continue
       const existing = existingNutritionByKey.get(dateKey)
-      if (!existing || (!existing.fuelingPlan && !existing.isManualLock)) {
+      // As in the nutrition detail, which also estimates for a stored plan without windows
+      if (!existing || (!existing.fuelingPlan?.windows?.length && !existing.isManualLock)) {
         missingPlanDateKeys.push(dateKey)
       }
     }
@@ -746,7 +754,12 @@ export async function getCalendarDataForUser(
             tss: linkedPlan.tss,
             type: linkedPlan.type,
             category: linkedPlan.category,
-            structuredWorkout: linkedPlan.structuredWorkout
+            structuredWorkout: linkedPlan.structuredWorkout,
+            // What its targets were written for, as on a plan of its own
+            completed: linkedPlan.completed,
+            completionStatus: linkedPlan.completionStatus,
+            lastGenerationSettingsSnapshot: linkedPlan.lastGenerationSettingsSnapshot,
+            createdFromSettingsSnapshot: linkedPlan.createdFromSettingsSnapshot
           }
         : null,
       originalId: w.id
@@ -792,7 +805,9 @@ export async function getCalendarDataForUser(
       plannedDuration: p.durationSec,
       plannedDistance: p.distanceMeters,
       plannedTss: p.tss,
-      structuredWorkout: p.structuredWorkout
+      structuredWorkout: p.structuredWorkout,
+      lastGenerationSettingsSnapshot: p.lastGenerationSettingsSnapshot,
+      createdFromSettingsSnapshot: p.createdFromSettingsSnapshot
     })
   }
 

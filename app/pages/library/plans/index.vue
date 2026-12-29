@@ -83,6 +83,15 @@
           </div>
         </div>
 
+        <UAlert
+          v-if="folderError"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="folderError"
+          :actions="[{ label: t('retry'), onClick: refreshFolders }]"
+        />
+
         <PastPlans v-if="selectedTab === 'past'" :search="searchQuery" />
 
         <div v-else :class="showFolders && 'grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]'">
@@ -185,6 +194,7 @@
             >
               <UButton
                 v-if="selectedTab === 'my' && !searchQuery"
+                :loading="isCreating"
                 @click="
                   () => {
                     void createNewPlanTemplate()
@@ -341,8 +351,9 @@
 
   <PlanUseModal v-model:open="isUseModalOpen" :plan="planToUse" />
 
-  <UModal
+  <UiSaveModal
     v-model:open="isFolderModalOpen"
+    :saving="savingFolder"
     :title="folderModalMode === 'rename' ? tl('plans_rename_folder') : tl('plans_new_folder')"
   >
     <template #body>
@@ -377,10 +388,11 @@
         </UButton>
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal
+  <UiSaveModal
     v-model:open="isDeleteFolderModalOpen"
+    :saving="savingFolder"
     :title="tl('plans_delete_folder')"
     :description="tl('plans_delete_folder_desc')"
   >
@@ -409,9 +421,13 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
-  <UModal v-model:open="isMovePlansModalOpen" :title="tl('plans_move_to_folder_title')">
+  <UiSaveModal
+    v-model:open="isMovePlansModalOpen"
+    :saving="movingPlans"
+    :title="tl('plans_move_to_folder_title')"
+  >
     <template #body>
       <div>
         <TrainingPlanFolderSelector
@@ -450,7 +466,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <UModal v-model:open="showFolderModal" :title="tl('plans_folders')">
     <template #body>
@@ -477,8 +493,9 @@
 
   <PlanShareModal v-model:open="isShareModalOpen" :plan="activePlan" @updated="refresh" />
 
-  <UModal
+  <UiSaveModal
     v-model:open="isDeletePlanModalOpen"
+    :saving="deletingPlan"
     :title="t('library_plan_delete_title')"
     :description="deletePlanDescription"
   >
@@ -506,7 +523,7 @@
         >
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 </template>
 
 <script setup lang="ts">
@@ -557,6 +574,8 @@
 
   const {
     tree: folderTree,
+    flat: loadedFolders,
+    error: folderError,
     counts: folderCounts,
     selectedScope,
     selectedFolderLabel,
@@ -679,21 +698,28 @@
       : t.value('library_plan_delete_description', params)
   })
 
+  const createPlanOnce = createRepeatable()
+  watch(plans, (loaded) => createPlanOnce.forgetShown(loaded))
+
   async function createNewPlanTemplate() {
+    if (isCreating.value) return
     isCreating.value = true
     try {
-      const newPlan: any = await $fetch<any, string & {}>('/api/library/plans', {
-        method: 'POST',
-        body: {
-          name: tl.value('plans_default_blueprint_name'),
-          description: tl.value('plans_default_blueprint_description'),
-          ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
-          folderId:
-            canOrganize.value && selectedScope.value !== 'all' && selectedScope.value !== 'unfiled'
-              ? selectedScope.value
-              : null
-        }
-      })
+      const body = {
+        name: tl.value('plans_default_blueprint_name'),
+        description: tl.value('plans_default_blueprint_description'),
+        ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
+        folderId:
+          canOrganize.value && selectedScope.value !== 'all' && selectedScope.value !== 'unfiled'
+            ? selectedScope.value
+            : null
+      }
+      const newPlan: any = await createPlanOnce(`plan:${JSON.stringify(body)}`, (creationId) =>
+        $fetch<any, string & {}>('/api/library/plans', {
+          method: 'POST',
+          body: { ...body, creationId }
+        })
+      )
 
       toast.add({ title: tl.value('plans_toast_created'), color: 'success' })
       navigateTo(`/library/plans/${newPlan.id}/architect`)
@@ -823,11 +849,12 @@
     deletingPlan.value = true
     try {
       // Removes the template only: calendars and activated plans hold their own copies.
-      await $fetch<any, string & {}>(`/api/plans/${id}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/plans/${id}`, { timeout: 60_000, method: 'DELETE' })
       selectedPlanIds.value = selectedPlanIds.value.filter((selected) => selected !== id)
       isDeletePlanModalOpen.value = false
       toast.add({ title: t.value('library_plan_deleted'), color: 'success' })
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
     } catch (error: any) {
       toast.add({
         title: t.value('library_plan_delete_failed'),
@@ -881,26 +908,36 @@
     isDeleteFolderModalOpen.value = true
   }
 
+  const createFolderOnce = createRepeatable()
+  watch(loadedFolders, (loaded) => createFolderOnce.forgetShown(loaded))
+
   async function submitFolderForm() {
-    if (!folderFormName.value.trim()) return
+    if (savingFolder.value || !folderFormName.value.trim()) return
     savingFolder.value = true
     try {
       if (folderModalMode.value === 'create') {
-        await $fetch<any, string & {}>('/api/library/plan-folders', {
-          method: 'POST',
-          body: {
-            name: folderFormName.value.trim(),
-            parentId: folderParentId.value,
-            ownerScope: librarySource.value
-          }
-        })
+        const body = {
+          name: folderFormName.value.trim(),
+          parentId: folderParentId.value,
+          ownerScope: librarySource.value
+        }
+        await createFolderOnce(`folder:${JSON.stringify(body)}`, (creationId) =>
+          $fetch<any, string & {}>('/api/library/plan-folders', {
+            method: 'POST',
+            timeout: 60_000,
+            body: { ...body, creationId }
+          })
+        )
       } else {
         await $fetch<any, string & {}>(`/api/library/plan-folders/${activeFolder.value.id}`, {
           method: 'PATCH',
+          timeout: 60_000,
           body: { name: folderFormName.value.trim(), ownerScope: librarySource.value }
         })
       }
-      await refreshFolders()
+      // The plan cards name their folder.
+      void refresh()
+      void refreshFolders()
       isFolderModalOpen.value = false
     } catch (error) {
       console.error('Failed to save folder:', error)
@@ -911,14 +948,17 @@
   }
 
   async function deleteFolder() {
+    if (savingFolder.value) return
     if (!activeFolder.value) return
     savingFolder.value = true
     try {
       await $fetch<any, string & {}>(`/api/library/plan-folders/${activeFolder.value.id}`, {
+        timeout: 60_000,
         method: 'DELETE',
         query: { scope: librarySource.value }
       })
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
       isDeleteFolderModalOpen.value = false
     } catch (error) {
       console.error('Failed to delete folder:', error)
@@ -934,7 +974,7 @@
         method: 'PATCH',
         body: { ...payload, ownerScope: librarySource.value }
       })
-      await refreshFolders()
+      await Promise.all([refresh(), refreshFolders()])
     } catch (e) {
       toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
     }
@@ -972,10 +1012,12 @@
   }
 
   async function moveSelectedPlans() {
+    if (movingPlans.value) return
     if (movePlansTargetScope.value === 'all') return
     movingPlans.value = true
     try {
       await $fetch<any, string & {}>('/api/library/plans/bulk-move', {
+        timeout: 60_000,
         method: 'POST',
         body: {
           planIds: movePlanIds.value,
@@ -985,7 +1027,8 @@
       })
       selectedPlanIds.value = []
       isMovePlansModalOpen.value = false
-      await Promise.all([refresh(), refreshFolders()])
+      void refresh()
+      void refreshFolders()
     } catch (error) {
       console.error('Failed to move plans:', error)
       toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })

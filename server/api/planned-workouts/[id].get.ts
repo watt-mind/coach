@@ -1,3 +1,6 @@
+import { workoutExportThresholds } from '../../utils/workout-export-settings'
+import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
+import { prisma } from '../../utils/db'
 import { getRouterParam } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -79,7 +82,18 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    return workout
+    const [liveSportSettings, user] = await Promise.all([
+      sportSettingsRepository.getForActivityType(userId, workout.type || ''),
+      prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } })
+    ])
+    return {
+      ...workout,
+      exportThresholds: workoutExportThresholds({
+        workout,
+        liveSportSettings,
+        liveUserFtp: user?.ftp
+      })
+    }
   } catch (error: any) {
     if (error.statusCode) {
       throw error

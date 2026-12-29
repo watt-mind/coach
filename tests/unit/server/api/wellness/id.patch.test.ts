@@ -625,3 +625,28 @@ describe('PATCH /api/wellness/:id', () => {
     })
   })
 })
+
+describe('PATCH /api/wellness/:id with a new date', () => {
+  it.each([
+    ['2026-03-10T23:30:00-07:00', '2026-03-10'],
+    ['2026-03-10T00:00:00.000Z', '2026-03-10'],
+    ['2026-03-10', '2026-03-10']
+  ])("moves the entry dated %s to the athlete's day %s", async (date, day) => {
+    vi.mocked(requireAuth).mockResolvedValue({
+      id: 'user-1',
+      timezone: 'America/Los_Angeles'
+    } as any)
+    vi.mocked(prisma.wellness.update).mockClear()
+    const handler = await getHandler()
+
+    await handler({
+      context: {},
+      params: { id: '11111111-1111-4111-8111-111111111111' },
+      body: { date }
+    } as any)
+
+    expect(vi.mocked(prisma.wellness.update).mock.calls[0]![0].data.date).toEqual(
+      new Date(`${day}T00:00:00Z`)
+    )
+  })
+})

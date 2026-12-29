@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "es. Questa settimana 3 sessioni in palestra, niente nuoto martedì e un'uscita lunga domenica.",
   "ai_keep_workouts": "Mantenere gli allenamenti esistenti?",
   "ai_keep_hint": "Seleziona gli allenamenti da bloccare. L'IA pianificherà attorno a essi.",
+  "ai_workouts_load_failed": "Impossibile caricare gli allenamenti di questa settimana.",
   "ai_planning_for": "Pianificazione per",
   "activity_run": "Corsa",
   "activity_ride": "Bici",

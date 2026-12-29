@@ -187,3 +187,47 @@ it('distinguishes the same calendar date in different years on fitness charts', 
   ]
   expect(vm.chartDataByKey.weight.labels).toEqual(['Jan 1, 2025', 'Jan 1, 2026'])
 })
+
+it('draws the median of the shown readings', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: { fitnessCharts: { sleep: { showMedian: true } } }
+  } as any
+  vm.selectedPeriod = 3650
+  vm.allWellness = [6, 7, 10].map((sleepHours, i) => ({ date: day(i), sleepHours }))
+  const median = vm.chartDataByKey.sleep.datasets.at(-1)
+  expect(median.label).toBe('overview_median')
+  expect(median.data).toEqual([7, 7, 7])
+})
+
+it('applies the overlays and the axis minimum to both blood pressure readings', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: {
+      fitnessCharts: {
+        bp: {
+          show7dAvg: true,
+          show30dAvg: true,
+          showStdDev: true,
+          yScale: 'fixed',
+          yMin: 50,
+          showTarget: true,
+          targetValue: 115
+        }
+      }
+    }
+  } as any
+  vm.selectedPeriod = 3650
+  vm.allWellness = [
+    { date: day(0), systolic: 120, diastolic: 80 },
+    { date: day(1), systolic: 130, diastolic: 90 }
+  ]
+  const { datasets } = vm.chartDataByKey.bp
+  const last = (label: string) => datasets.find((d: any) => d.label === label).data.at(-1)
+  expect(last('overview_systolic: overview_avg_7d')).toBe(125)
+  expect(last('overview_diastolic: overview_avg_7d')).toBe(85)
+  expect(last('overview_diastolic: overview_avg_30d')).toBe(85)
+  expect(last('overview_systolic: overview_range_upper')).toBe(130)
+  expect(datasets.filter((d: any) => d.label === 'overview_target')).toHaveLength(1)
+  expect(vm.chartOptionsByKey.bp.scales.y.min).toBe(50)
+})

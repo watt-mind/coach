@@ -29,6 +29,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: {
+    getById: async () => ({ id: 'q' }),
     assertTrainingWeekOwned: async () => ({
       startDate: new Date('2026-03-16T00:00:00Z'),
       endDate: new Date('2026-03-22T00:00:00Z')
@@ -69,6 +70,12 @@ vi.mock('../../../../../server/utils/quotas/engine', () => ({
 }))
 vi.mock('../../../../../server/utils/planned-workout-structure-trigger', () => ({
   enqueuePlannedWorkoutStructureGeneration: h.enqueue
+}))
+
+// complete.post imports it, the other handlers take the global
+vi.mock('h3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('h3')>()),
+  getRouterParam: () => 'w'
 }))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
@@ -117,11 +124,40 @@ describe('guards of the plan week page', () => {
     await expect(call(path)).resolves.toEqual({ success: true })
   })
 
-  it('generates no steps for a rest day', async () => {
-    h.workout = { userId: 'user-1', type: 'Rest', user: {} }
-    await expect(
-      call('../../../../../server/api/workouts/planned/[id]/generate-structure.post')
-    ).rejects.toMatchObject({ statusCode: 400 })
-    expect(h.enqueue).not.toHaveBeenCalled()
+  it('does not replace a link that changed since the sender saw it', async () => {
+    const path = '../../../../../server/api/workouts/[id]/link.post'
+    h.workout = { id: 'w', plannedWorkoutId: 'other' }
+    h.body = { plannedWorkoutId: 'q', expectedPlannedWorkoutId: 'p' }
+    await expect(call(path)).rejects.toMatchObject({ statusCode: 409 })
+    expect(h.link).not.toHaveBeenCalled()
+
+    h.workout = { id: 'w', plannedWorkoutId: 'p' }
+    await expect(call(path)).resolves.toEqual({ success: true })
   })
+
+  it('does not complete with an activity whose link changed since it was picked', async () => {
+    const path = '../../../../../server/api/planned-workouts/[id]/complete.post'
+    h.workout = { id: 'w', plannedWorkoutId: 'b' }
+    for (const expected of [{ expectUnlinked: true }, { expectedPlannedWorkoutId: 'p' }]) {
+      h.body = { workoutId: 'w', ...expected }
+      await expect(call(path)).rejects.toMatchObject({ statusCode: 409 })
+    }
+    expect(h.link).not.toHaveBeenCalled()
+
+    // Clients that send no expectation behave as before
+    h.link.mockResolvedValueOnce({ workout: h.workout, plannedWorkout: { id: 'w' } })
+    h.body = { workoutId: 'w' }
+    await expect(call(path)).resolves.toMatchObject({ success: true })
+  })
+
+  it.each([{ type: 'Rest' }, { type: 'Other', category: 'Note' }, { type: 'Note' }])(
+    'generates no steps for %j',
+    async (entry) => {
+      h.workout = { userId: 'user-1', ...entry, user: {} }
+      await expect(
+        call('../../../../../server/api/workouts/planned/[id]/generate-structure.post')
+      ).rejects.toMatchObject({ statusCode: 400 })
+      expect(h.enqueue).not.toHaveBeenCalled()
+    }
+  )
 })

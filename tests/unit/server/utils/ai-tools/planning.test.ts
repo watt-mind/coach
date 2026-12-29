@@ -9,7 +9,10 @@ import { trainingWeekRepository } from '../../../../../server/utils/repositories
 import { trainingPlanRepository } from '../../../../../server/utils/repositories/trainingPlanRepository'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
-import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshReopenedPlanDay,
+  refreshStoredFuelingPlans
+} from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { planService } from '../../../../../server/utils/services/planService'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../server/utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../../server/utils/structure-generation-run'
@@ -19,10 +22,7 @@ import {
   buildPlannedWorkoutOperationalContext,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
-import {
-  updatePlannedWorkoutForUser,
-  takeOverPlannedWorkout
-} from '../../../../../server/utils/planned-workout-service'
+import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -51,6 +51,7 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  refreshReopenedPlanDay: vi.fn(),
   refreshStoredFuelingPlans: vi.fn()
 }))
 
@@ -60,7 +61,6 @@ vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => (
 
 vi.mock('../../../../../server/utils/planned-workout-service', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  takeOverPlannedWorkout: vi.fn(),
   updatePlannedWorkoutForUser: vi.fn()
 }))
 
@@ -1611,6 +1611,20 @@ describe('planningTools', () => {
       expect(result).toEqual({ success: true, message: 'Completed workout deleted.' })
       expect(recalculateStressAfterDate).toHaveBeenCalledWith(userId, date)
     })
+
+    it('refreshes the day of the plan that is open again', async () => {
+      const date = new Date('2026-02-19T23:30:00Z')
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce(null)
+      vi.mocked(workoutRepository.getById).mockResolvedValueOnce({ id: 'w-del', date } as any)
+      vi.mocked(workoutRepository.delete).mockResolvedValueOnce({ plannedWorkoutId: 'pw-1' } as any)
+
+      await tools.delete_workout.execute(
+        { workout_id: 'w-del' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(refreshReopenedPlanDay).toHaveBeenCalledWith(userId, 'pw-1', date, expect.any(String))
+    })
   })
 
   describe('delete_planned_workout', () => {
@@ -2061,7 +2075,6 @@ describe('changes from the chat (CW-1411)', () => {
             }
           }
         })
-        expect(takeOverPlannedWorkout).not.toHaveBeenCalled()
       }
     )
     it('returns the revision with the steps', async () => {
@@ -2376,7 +2389,15 @@ describe('changes from the chat (CW-1411)', () => {
       findPlan.mockReset().mockResolvedValue(null)
       vi.mocked(trainingPlanRepository.getActive).mockResolvedValueOnce({
         id: 'tp-1',
-        blocks: [{ id: 'block-1', name: 'Base', order: 1, durationWeeks: 4 }]
+        blocks: [
+          {
+            id: 'block-1',
+            name: 'Base',
+            order: 1,
+            startDate: day('2026-12-14'),
+            durationWeeks: 4
+          }
+        ]
       } as any)
 
       const result = await tools.get_current_plan.execute({}, call)
@@ -2386,6 +2407,67 @@ describe('changes from the chat (CW-1411)', () => {
         blocks: [{ id: 'block-1', duration_weeks: 4 }]
       })
       expect(result.message).toBe('No weekly plan found')
+    })
+
+    it('keeps the reason with a session that swapped days with one of the same title', async () => {
+      findPlan.mockReset().mockResolvedValueOnce({
+        ...plan,
+        planJson: {
+          days: [
+            { date: '2026-12-29', title: 'Ride', reasoningText: 'Recover' },
+            { date: '2027-01-02', title: 'Ride', reasoningText: 'Build' }
+          ],
+          generatedWorkouts: { short: '2026-12-29', long: '2027-01-02' }
+        }
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+        { id: 'long', date: day('2026-12-29'), title: 'Ride' },
+        { id: 'short', date: day('2027-01-02'), title: 'Ride' }
+      ] as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.plan.days.map((d: any) => [d.workout_id, d.reasoningText])).toEqual([
+        ['long', 'Build'],
+        ['short', 'Recover']
+      ])
+    })
+
+    it('reads the week of an active plan without a weekly plan, apart from its target', async () => {
+      findPlan.mockReset().mockResolvedValue(null)
+      vi.mocked(trainingPlanRepository.getActive).mockResolvedValueOnce({
+        id: 'tp-1',
+        blocks: [
+          {
+            id: 'block-1',
+            weeks: [
+              {
+                id: 'tw-1',
+                startDate: day('2026-12-28'),
+                endDate: day('2027-01-03'),
+                tssTarget: 150,
+                volumeTargetMinutes: 180
+              }
+            ]
+          }
+        ]
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+        { id: 'pw-1', date: day('2027-01-01'), type: 'Run', tss: 50, durationSec: 3600 },
+        { id: 'pw-2', date: day('2027-01-02'), type: 'Run', tss: 50, durationSec: 3600 }
+      ] as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.plan).toMatchObject({
+        week_id: 'tw-1',
+        week_start: '2026-12-28',
+        target_tss: 150,
+        target_minutes: 180,
+        total_tss: 100,
+        total_minutes: 120,
+        workout_count: 2
+      })
     })
 
     it('does not call an ended plan the current one', async () => {

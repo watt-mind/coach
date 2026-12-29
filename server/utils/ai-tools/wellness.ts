@@ -1,5 +1,6 @@
 import { toSleepHours } from '../../../shared/sleep-quality'
 import { tool } from 'ai'
+import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import {
@@ -25,8 +26,9 @@ export const wellnessTools = (userId: string, timezone: string) => ({
         .describe('End date in ISO format (YYYY-MM-DD). If not provided, defaults to start_date')
     }),
     execute: async ({ start_date, end_date }) => {
-      const start = new Date(`${start_date}T00:00:00Z`)
-      const end = end_date ? new Date(`${end_date}T00:00:00Z`) : start
+      const range = parseToolDateRange(start_date, end_date || start_date)
+      if ('error' in range) return range.error
+      const { start, end } = range
 
       const wellness = await prisma.wellness.findMany({
         where: {

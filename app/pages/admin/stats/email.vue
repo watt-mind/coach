@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import type { ChartColor } from '~/utils/chart-colors'
   import {
     Chart as ChartJS,
     ArcElement,
@@ -91,19 +92,22 @@
     }
   }
 
-  const statusColors: Record<string, string> = {
-    QUEUED: '#94a3b8', // Slate 400
-    SENDING: '#3b82f6', // Blue 500
-    SENT: '#0ea5e9', // Sky 500
-    DELIVERED: '#10b981', // Emerald 500
-    OPENED: '#6366f1', // Indigo 500
-    CLICKED: '#8b5cf6', // Purple 500
-    BOUNCED: '#f59e0b', // Amber 500
-    COMPLAINED: '#f97316', // Orange 500
-    UNSUBSCRIBED: '#64748b', // Slate 500
-    FAILED: '#ef4444', // Red 500
-    SUPPRESSED: '#475569' // Slate 600
+  const statusColors: Record<string, ChartColor> = {
+    SENDING: 'blue',
+    SENT: 'cyan',
+    DELIVERED: 'green',
+    OPENED: 'indigo',
+    CLICKED: 'purple',
+    BOUNCED: 'amber',
+    COMPLAINED: 'orange',
+    UNSUBSCRIBED: 'gray',
+    FAILED: 'red',
+    SUPPRESSED: 'pink'
   }
+
+  // Queued is a pale grey, because unsubscribed has the full one.
+  const statusColor = (status: string) =>
+    status === 'QUEUED' ? chartAlpha('gray', 0.45) : chartColors[statusColors[status] ?? 'gray']
 
   const deliverabilityTrendData = computed(() => {
     if (!stats.value?.dailyTrends) return { labels: [], datasets: [] }
@@ -124,7 +128,7 @@
       ),
       datasets: statuses.map((status) => ({
         label: status,
-        backgroundColor: statusColors[status] || '#cbd5e1',
+        backgroundColor: statusColor(status),
         data: dates.map((date) => {
           const match = trends.find(
             (t) =>
@@ -149,7 +153,7 @@
       datasets: [
         {
           data: labels.map((l) => (totals as any)[l] || 0) as number[],
-          backgroundColor: labels.map((l) => statusColors[l] || '#cbd5e1')
+          backgroundColor: labels.map(statusColor)
         }
       ]
     }
@@ -164,7 +168,7 @@
         {
           label: 'Volume',
           data: stats.value.templateUsage.map((t) => t.count),
-          backgroundColor: '#3b82f6',
+          backgroundColor: chartColors.blue,
           borderRadius: 4
         }
       ]
@@ -180,13 +184,13 @@
         {
           label: 'Open Rate (%)',
           data: stats.value.templatePerformance.map((t) => t.openRate),
-          backgroundColor: '#10b981',
+          backgroundColor: chartColors.green,
           borderRadius: 4
         },
         {
           label: 'Click Rate (%)',
           data: stats.value.templatePerformance.map((t) => t.clickRate),
-          backgroundColor: '#8b5cf6',
+          backgroundColor: chartColors.purple,
           borderRadius: 4
         }
       ]
@@ -201,7 +205,7 @@
       datasets: [
         {
           data: stats.value.audienceDistribution.map((a) => a.count),
-          backgroundColor: ['#3b82f6', '#10b981', '#f59e0b']
+          backgroundColor: [chartColors.blue, chartColors.green, chartColors.amber]
         }
       ]
     }
@@ -215,7 +219,7 @@
       datasets: [
         {
           data: stats.value.suppressions.map((s) => s.count),
-          backgroundColor: ['#ef4444', '#f97316', '#64748b', '#475569']
+          backgroundColor: [chartColors.red, chartColors.orange, chartColors.gray, chartColors.pink]
         }
       ]
     }
@@ -274,46 +278,38 @@
     </template>
 
     <template #body>
-      <div class="p-6 space-y-6">
+      <div class="space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-muted" />
         </div>
 
         <template v-else>
           <!-- Summary Cards -->
           <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <UCard class="bg-blue-50/50 dark:bg-blue-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-blue-500 uppercase tracking-widest mb-1">
-                  Total Emails
-                </div>
-                <div class="text-2xl font-bold font-mono">
+                <div class="text-xs font-medium text-muted mb-1">Total Emails</div>
+                <div class="text-2xl font-semibold font-mono">
                   {{ stats?.totals?.total?.toLocaleString() ?? '0' }}
                 </div>
               </div>
             </UCard>
-            <UCard class="bg-emerald-50/50 dark:bg-emerald-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-1">
-                  Delivery Rate
-                </div>
-                <div class="text-2xl font-bold font-mono">{{ deliveryRate.toFixed(1) }}%</div>
+                <div class="text-xs font-medium text-muted mb-1">Delivery Rate</div>
+                <div class="text-2xl font-semibold font-mono">{{ deliveryRate.toFixed(1) }}%</div>
               </div>
             </UCard>
-            <UCard class="bg-indigo-50/50 dark:bg-indigo-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
-                  Open Rate
-                </div>
-                <div class="text-2xl font-bold font-mono">{{ openRate.toFixed(1) }}%</div>
+                <div class="text-xs font-medium text-muted mb-1">Open Rate</div>
+                <div class="text-2xl font-semibold font-mono">{{ openRate.toFixed(1) }}%</div>
               </div>
             </UCard>
-            <UCard class="bg-purple-50/50 dark:bg-purple-900/10">
+            <UCard>
               <div class="text-center">
-                <div class="text-xs font-bold text-purple-500 uppercase tracking-widest mb-1">
-                  Click Rate
-                </div>
-                <div class="text-2xl font-bold font-mono">{{ clickRate.toFixed(1) }}%</div>
+                <div class="text-xs font-medium text-muted mb-1">Click Rate</div>
+                <div class="text-2xl font-semibold font-mono">{{ clickRate.toFixed(1) }}%</div>
               </div>
             </UCard>
           </div>
@@ -321,7 +317,7 @@
           <!-- Actionable Queue Stats -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <UCard
-              class="hover:border-primary-500 transition-colors cursor-pointer"
+              class="hover:border-accented transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/emails')
@@ -329,18 +325,18 @@
               "
             >
               <div class="flex items-center gap-4">
-                <div class="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
-                  <UIcon name="i-ph-clock-bold" class="w-6 h-6 text-amber-600" />
+                <div class="p-3 bg-warning/10 rounded-full">
+                  <UIcon name="i-ph-clock-bold" class="w-6 h-6 text-warning" />
                 </div>
                 <div>
-                  <div class="text-sm font-medium text-gray-500">Currently Queued</div>
-                  <div class="text-2xl font-bold">{{ stats?.queueTotal || 0 }}</div>
+                  <div class="text-sm font-medium text-muted">Currently Queued</div>
+                  <div class="text-2xl font-semibold">{{ stats?.queueTotal || 0 }}</div>
                 </div>
               </div>
             </UCard>
 
             <UCard
-              class="hover:border-primary-500 transition-colors cursor-pointer"
+              class="hover:border-accented transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/emails')
@@ -348,18 +344,18 @@
               "
             >
               <div class="flex items-center gap-4">
-                <div class="p-3 bg-red-100 dark:bg-red-900/30 rounded-full">
-                  <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-red-600" />
+                <div class="p-3 bg-error/10 rounded-full">
+                  <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-error" />
                 </div>
                 <div>
-                  <div class="text-sm font-medium text-gray-500">Stale (>24h)</div>
-                  <div class="text-2xl font-bold text-red-600">{{ stats?.staleQueue || 0 }}</div>
+                  <div class="text-sm font-medium text-muted">Stale (>24h)</div>
+                  <div class="text-2xl font-semibold text-error">{{ stats?.staleQueue || 0 }}</div>
                 </div>
               </div>
             </UCard>
 
             <UCard
-              class="hover:border-primary-500 transition-colors cursor-pointer"
+              class="hover:border-accented transition-colors cursor-pointer"
               @click="
                 () => {
                   void navigateTo('/admin/emails')
@@ -367,12 +363,12 @@
               "
             >
               <div class="flex items-center gap-4">
-                <div class="p-3 bg-rose-100 dark:bg-rose-900/30 rounded-full">
-                  <UIcon name="i-ph-x-circle-bold" class="w-6 h-6 text-rose-600" />
+                <div class="p-3 bg-error/10 rounded-full">
+                  <UIcon name="i-ph-x-circle-bold" class="w-6 h-6 text-error" />
                 </div>
                 <div>
-                  <div class="text-sm font-medium text-gray-500">Recent Failures (24h)</div>
-                  <div class="text-2xl font-bold text-rose-600">
+                  <div class="text-sm font-medium text-muted">Recent Failures (24h)</div>
+                  <div class="text-2xl font-semibold text-error">
                     {{ stats?.recentFailures || 0 }}
                   </div>
                 </div>
@@ -460,11 +456,9 @@
               <h3 class="font-semibold">Template Statistics Summary</h3>
             </template>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+              <table class="min-w-full divide-y divide-default text-sm">
                 <thead>
-                  <tr
-                    class="text-left text-xs uppercase text-gray-500 bg-gray-50 dark:bg-gray-900/50"
-                  >
+                  <tr class="text-left text-xs text-muted bg-muted">
                     <th class="py-3 px-4">Template</th>
                     <th class="py-3 px-4 text-right">Delivered</th>
                     <th class="py-3 px-4 text-right">Opened</th>
@@ -473,11 +467,11 @@
                     <th class="py-3 px-4 text-right">Click Rate</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                <tbody class="divide-y divide-default">
                   <tr
                     v-for="t in stats?.templatePerformance"
                     :key="t.template"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                    class="hover:bg-muted transition-colors"
                   >
                     <td class="py-2 px-4 font-medium">{{ t.template.replace(/_/g, ' ') }}</td>
                     <td class="py-2 px-4 text-right font-mono">
@@ -485,10 +479,10 @@
                     </td>
                     <td class="py-2 px-4 text-right font-mono">{{ t.opened.toLocaleString() }}</td>
                     <td class="py-2 px-4 text-right font-mono">{{ t.clicked.toLocaleString() }}</td>
-                    <td class="py-2 px-4 text-right font-mono text-emerald-600">
+                    <td class="py-2 px-4 text-right font-mono text-highlighted">
                       {{ t.openRate.toFixed(1) }}%
                     </td>
-                    <td class="py-2 px-4 text-right font-mono text-purple-600">
+                    <td class="py-2 px-4 text-right font-mono text-toned">
                       {{ t.clickRate.toFixed(1) }}%
                     </td>
                   </tr>

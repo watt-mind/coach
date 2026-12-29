@@ -10,6 +10,5 @@
   "decision_modify": "Modify workout",
   "decision_reduce": "Reduce intensity",
   "decision_rest": "Rest day",
-  "decision_optional": "Optional session",
-  "threshold_pace": "Threshold pace"
+  "decision_optional": "Optional session"
 }

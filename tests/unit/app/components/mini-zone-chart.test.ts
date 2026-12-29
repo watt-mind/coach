@@ -33,4 +33,9 @@ describe('mini zone chart', () => {
   it('leaves out sensor gaps', async () => {
     expect(await label({ heartrate: [0, 0, 160] })).toMatch(/^Hard: 100/)
   })
+
+  it('shows heart rate for a sport without power zones of its own', async () => {
+    const run = { watts: [250, 250], powerZoneTimes: [], heartrate: [120, 120] }
+    expect(await label(run)).toMatch(/^Easy: 100.*zone_suffix_hr/)
+  })
 })

@@ -41,6 +41,56 @@ describe('activity list filters', () => {
   }
   const ids = (rows: any[]) => rows.map((row) => row.id)
 
+  it('keeps the complete compact history in order across large pages', async () => {
+    const history = Array.from({ length: 6002 }, (_, index) =>
+      workout(String(index), 'Ride', '2025-01-01T10:00:00Z')
+    )
+    const pages: number[] = []
+    fetchMock.mockImplementation(async (url: string, options: any) => {
+      if (url !== '/api/workouts') return []
+      const { offset, limit, compact } = options.query
+      expect(compact).toBe(true)
+      pages.push(offset)
+      return history.slice(offset, offset + limit)
+    })
+
+    const vm = await mount()
+    vm.selectedPeriod = 3650
+    expect(pages).toEqual([0, 5999])
+    expect(ids(vm.allWorkouts)).toEqual(ids(history))
+    expect(vm.totalWorkouts).toBe(history.length)
+  })
+
+  it('uses each local day once across periods and both load charts', async () => {
+    const vm = await mount()
+    const date = vi.fn(() => '2025-01-02T10:00:00Z')
+    vm.allWorkouts = Array.from({ length: 100 }, (_, id) => ({
+      id,
+      get date() {
+        return date()
+      }
+    }))
+    vm.selectedPeriod = 3650
+    expect(vm.workoutsInCurrentPeriod).toHaveLength(100)
+    expect(vm.workoutsInPreviousPeriod).toHaveLength(0)
+    expect(vm.dailyLoadSeries.values).toHaveLength(30)
+    expect(vm.weeklyHistory).toHaveLength(11)
+    expect(date).toHaveBeenCalledTimes(100)
+  })
+
+  it('scans recorded sports once when building the filter choices', async () => {
+    const vm = await mount()
+    const type = vi.fn(() => 'Ride')
+    vm.allWorkouts = Array.from({ length: 100 }, (_, id) => ({
+      id,
+      get type() {
+        return type()
+      }
+    }))
+    expect(vm.activityTypeOptions.map((option: any) => option.value)).toContain('Ride')
+    expect(type).toHaveBeenCalledTimes(100)
+  })
+
   it('takes a sport with its variants, and everything else as Other', async () => {
     const vm = await mount()
 

@@ -73,9 +73,9 @@
               <span>{{ formatDay(planned.date) }}</span>
               <span>•</span>
               <span>{{ activityTypeLabel(planned.type) }}</span>
-              <template v-if="planned.tss || planned.plannedTss">
+              <template v-if="(planned.tss ?? planned.plannedTss) != null">
                 <span>•</span>
-                <span>{{ Math.round(planned.tss || planned.plannedTss) }} TSS</span>
+                <span>{{ Math.round(planned.tss ?? planned.plannedTss) }} TSS</span>
               </template>
             </div>
           </div>
@@ -149,7 +149,7 @@
 
   const selectedCompleted = ref<any>(null)
   const selectedPlanned = ref<any>(null)
-  const matching = ref(false)
+  const matching = defineModel<boolean>('matching', { default: false })
 
   /** Only plans of the same day can be linked, so a chosen workout leaves just those. */
   const linkablePlans = computed(() => {
@@ -182,6 +182,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/${selectedCompleted.value.id}/link`, {
         method: 'POST',
+        timeout: 60_000,
         // The matcher offers unlinked workouts only, so an existing link is news to it.
         body: { plannedWorkoutId: selectedPlanned.value.id, expectUnlinked: true }
       })

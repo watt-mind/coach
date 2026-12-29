@@ -180,12 +180,16 @@
               </div>
 
               <div
-                v-if="workout.plannedWorkout.tss || getEffectiveTss(workout) != null"
+                v-if="workout.plannedWorkout.tss != null || getEffectiveTss(workout) != null"
                 class="grid grid-cols-3 gap-4 items-center"
               >
                 <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
                 <span class="text-center text-xs font-semibold text-default tabular-nums">
-                  {{ workout.plannedWorkout.tss ? Math.round(workout.plannedWorkout.tss) : '—' }}
+                  {{
+                    workout.plannedWorkout.tss != null
+                      ? Math.round(workout.plannedWorkout.tss)
+                      : '—'
+                  }}
                 </span>
                 <span
                   class="text-right text-sm font-semibold tabular-nums"

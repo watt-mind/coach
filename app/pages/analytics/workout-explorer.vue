@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
+  import { createChartPinner } from '~/utils/saved-charts'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -68,10 +69,6 @@
   const toast = useToast()
   const comparisonStore = useWorkoutComparisonStore()
   const userStore = useUserStore()
-
-  const { data: dashboards, refresh: refreshDashboards } = await useFetch(
-    '/api/analytics/dashboards'
-  )
 
   const leftRailTab = ref<'workout' | 'library'>('workout')
   const workoutSearch = ref('')
@@ -492,7 +489,7 @@
         ],
         range: activeRange.value
       })),
-      watch: [selectedWorkoutId, activeRange]
+      enabled: () => Boolean(selectedWorkoutId.value && activeRange.value)
     }
   )
 
@@ -893,45 +890,22 @@
     })
   })
 
+  const pinChart = createChartPinner()
+
   async function pinToDashboard() {
+    if (saving.value) return
     if (!selectedWorkoutId.value || !previewConfig.value) {
       toast.add({ title: t.value('explorer_toast_select'), color: 'warning' })
       leftRailTab.value = 'workout'
       return
     }
 
+    // Copied now: another chart can be chosen while the dashboards load.
+    const config = JSON.parse(JSON.stringify(previewConfig.value ?? null))
     saving.value = true
 
     try {
-      await refreshDashboards()
-
-      let dashboard = dashboards.value?.[0] as any
-      if (!dashboard) {
-        dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
-          method: 'POST',
-          body: {
-            name: t.value('default_dashboard_name'),
-            layout: [],
-            scope: { target: 'self' }
-          }
-        })
-        await refreshDashboards()
-      }
-
-      const widget = {
-        ...previewConfig.value,
-        instanceId: crypto.randomUUID(),
-        scopeMode: 'override',
-        timeRangeMode: 'override'
-      }
-
-      await $fetch<any, string & {}>('/api/analytics/dashboards', {
-        method: 'POST',
-        body: {
-          id: dashboard.id,
-          addWidgets: [widget]
-        }
-      })
+      await pinChart(t.value('default_dashboard_name'), config)
 
       toast.add({ title: t.value('explorer_toast_dashboard'), color: 'success' })
     } catch (error) {

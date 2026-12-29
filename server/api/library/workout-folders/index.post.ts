@@ -1,3 +1,6 @@
+import { lockLibraryFolder } from '../../../utils/library-folder'
+import { USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
+import { createOnce } from '../../../utils/create-once'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { z } from 'zod/v3'
@@ -19,7 +22,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
 
-  const validation = createFolderSchema.safeParse(await readBody(event))
+  const body = await readBody(event)
+  const validation = createFolderSchema.safeParse(body)
   if (!validation.success) {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
@@ -28,28 +32,19 @@ export default defineEventHandler(async (event) => {
   const { name, parentId = null, ownerScope } = validation.data
   const ownerUserId = getWritableLibraryOwnerId(context, parseLibraryScope(ownerScope, 'coach'))
 
-  if (parentId) {
-    const parent = await (prisma as any).workoutTemplateFolder.findFirst({
-      where: { id: parentId, userId: ownerUserId }
-    })
-
-    if (!parent) {
-      throw createError({ statusCode: 404, message: 'Parent folder not found' })
-    }
-  }
-
-  const siblingCount = await (prisma as any).workoutTemplateFolder.count({
-    where: { userId: ownerUserId, parentId }
-  })
-
-  const folder = await (prisma as any).workoutTemplateFolder.create({
-    data: {
-      userId: ownerUserId,
-      name,
-      parentId,
-      order: siblingCount
-    }
-  })
-
-  return folder
+  return createOnce(
+    body?.creationId,
+    ownerUserId,
+    (id) => prisma.workoutTemplateFolder.findUnique({ where: { id } }),
+    (id) =>
+      prisma.$transaction(async (tx) => {
+        await lockLibraryFolder(tx, 'workout', ownerUserId, parentId, 'Parent folder not found')
+        const order = await tx.workoutTemplateFolder.count({
+          where: { userId: ownerUserId, parentId }
+        })
+        return tx.workoutTemplateFolder.create({
+          data: { id, userId: ownerUserId, name, parentId, order }
+        })
+      }, USER_LOCK_TRANSACTION)
+  )
 })

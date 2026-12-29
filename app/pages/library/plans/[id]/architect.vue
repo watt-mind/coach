@@ -865,14 +865,19 @@
     ].map((value) => ({ label: focusLabel(value), value }))
   })
 
+  const importPlanOnce = createRepeatable()
+
   async function importPlanToLibrary() {
     if (isImportingPlan.value) return
 
     isImportingPlan.value = true
     try {
-      const imported: any = await $fetch<any, string & {}>(`/api/library/plans/${planId}/import`, {
-        method: 'POST'
-      })
+      const imported: any = await importPlanOnce(`import:${planId}`, (creationId) =>
+        $fetch<any, string & {}>(`/api/library/plans/${planId}/import`, {
+          method: 'POST',
+          body: { creationId }
+        })
+      )
       toast.add({
         title: imported.imported
           ? t.value('architect_toast_added')

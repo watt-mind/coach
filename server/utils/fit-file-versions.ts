@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 
 /**
@@ -42,8 +43,12 @@ export function isCurrentFitFile(file: { createdAt: Date } | null | undefined): 
  * Makes a stored file the latest one. False when an import removed it or, given `workoutId`, has
  * begun to replace it.
  */
-export async function acceptFitFileAgain(id: string, workoutId?: string): Promise<boolean> {
-  const { count } = await prisma.fitFile.updateMany({
+export async function acceptFitFileAgain(
+  id: string,
+  workoutId?: string,
+  tx: Prisma.TransactionClient = prisma
+): Promise<boolean> {
+  const { count } = await tx.fitFile.updateMany({
     where: { id, ...(workoutId ? { workoutId, createdAt: { gt: BEING_REPLACED } } : {}) },
     data: { createdAt: new Date() }
   })

@@ -124,6 +124,16 @@ describe('usePlanArchitect Composable', () => {
     expect(draftPlan.value.blocks[0].weeks[0].workouts.map((w: any) => w.tss)).toEqual([0, 20])
   })
 
+  it('keeps a duration of zero and defaults a missing one', () => {
+    const { draftPlan, addWorkoutFromTemplate } = usePlanArchitect('plan-123')
+
+    addWorkoutFromTemplate('week-1', 0, { title: 'Rest walk', durationSec: 0 })
+    addWorkoutFromTemplate('week-1', 1, { title: 'Spin' })
+
+    const [zero, missing] = draftPlan.value.blocks[0].weeks[0].workouts
+    expect([zero.durationSec, missing.durationSec]).toEqual([0, 1800])
+  })
+
   it('appends a week to the end of a later block after a plan-wide renumber', async () => {
     const fetchMock = vi.fn().mockResolvedValue([])
     vi.stubGlobal('$fetch', fetchMock)
@@ -519,6 +529,18 @@ describe('usePlanArchitect saving new items', () => {
     expect(server.created).toEqual(['db-1', 'db-2'])
   })
 
+  it('keeps edits to one library insertion out of the other copies', () => {
+    const template = {
+      title: 'Intervals',
+      structuredWorkout: { steps: [{ reps: 2, steps: [{ name: 'Hard' }] }] }
+    }
+    const first = architect.addWorkoutFromTemplate('week-1', 0, template)!
+    const second = architect.addWorkoutFromTemplate('week-1', 1, template)!
+    first.structuredWorkout.steps[0].steps[0].name = 'Easy'
+    expect(second.structuredWorkout.steps[0].steps[0].name).toBe('Hard')
+    expect(template.structuredWorkout.steps[0]!.steps[0]!.name).toBe('Hard')
+  })
+
   it('names the library session of an added workout, but not in a copied week', async () => {
     architect.addWorkoutFromTemplate('week-1', 0, { id: 'template-1', title: 'Intervals' })
     architect.duplicateWeek('block-1', 'week-1')
@@ -686,6 +708,22 @@ describe('usePlanArchitect saving new items', () => {
     await architect.copyWorkoutToLibrary(weeks()[0].workouts[0])
     const [, request] = vi.mocked(globalThis.$fetch).mock.calls[0]! as any[]
     expect(request.body.tss).toBeUndefined()
+  })
+
+  it('retries a library copy without duplicating it or conflating two sessions', async () => {
+    const ids: string[] = []
+    vi.mocked(globalThis.$fetch).mockImplementation((async (url: string, opts: any) => {
+      if (url === '/api/library/workouts' && opts?.method === 'POST') {
+        ids.push(opts.body.creationId)
+        throw new Error('offline')
+      }
+      return []
+    }) as any)
+    for (const id of ['a', 'b', 'a'])
+      await architect.copyWorkoutToLibrary({ id, type: 'Ride', title: 'Ride' })
+    expect(ids[0]).toBeTruthy()
+    expect(ids[1]).not.toBe(ids[0])
+    expect(ids[2]).toBe(ids[0])
   })
 
   it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {

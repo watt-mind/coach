@@ -100,7 +100,10 @@ describe('plan page with blocks that were not generated (CW-1428)', () => {
     const request = vi.fn().mockResolvedValue({ jobId: 'job-2' })
     vi.stubGlobal('$fetch', request)
     const first = await mount([block('b1', generated), block('b2')])
-    first.onPlanCreated(h.data.value.plan, { anchorWorkoutIds: ['anchor'] })
+    first.onPlanCreated(h.data.value.plan, {
+      anchorWorkoutIds: ['anchor'],
+      leftOutWorkoutIds: ['left-out']
+    })
     await flushPromises()
 
     const reloaded = await mount([block('b1', generated), block('b2')])
@@ -108,7 +111,7 @@ describe('plan page with blocks that were not generated (CW-1428)', () => {
 
     expect(request).toHaveBeenLastCalledWith('/api/plans/generate-block', {
       method: 'POST',
-      body: { blockId: 'b2', anchorWorkoutIds: ['anchor'] }
+      body: { blockId: 'b2', anchorWorkoutIds: ['anchor'], leftOutWorkoutIds: ['left-out'] }
     })
   })
 

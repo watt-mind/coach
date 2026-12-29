@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { calculateNormalizedPower, resampleToSeconds } from '../../../../server/utils/power-metrics'
+import {
+  calculateNormalizedPower,
+  coversWorkoutWithPower,
+  resampleToSeconds,
+  sampleSeconds,
+  summarizePowerFromWatts
+} from '../../../../server/utils/power-metrics'
+import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 function legacyCalculateNormalizedPower(wattsArray: number[]): number {
   if (wattsArray.length < 30) {
@@ -56,6 +63,60 @@ describe('power-metrics parity (Finding 17)', () => {
     const gappedWatts = [180, 220, 250, 0, 300, 150, 200, 210, 230, 240]
     expect(resampleToSeconds(gappedWatts, gappedTime)).toEqual(
       legacyResampleToSeconds(gappedWatts, gappedTime)
+    )
+  })
+})
+
+describe('how long a sample stands', () => {
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+
+  it.each([20, 60, 120])('holds a reading until the next one, %i s later', (interval) => {
+    const time = Array.from({ length: 3600 / interval }, (_, i) => i * interval)
+    const watts = time.map((_, i) => (i % 2 ? 100 : 300))
+
+    expect(sum(sampleSeconds(time))).toBe(3600)
+    expect(resampleToSeconds(watts, time)).toHaveLength(3600)
+    expect(coversWorkoutWithPower({ watts, time }, 3600)).toBe(true)
+    expect(summarizePowerFromWatts(watts, time)!.averageWatts).toBe(200)
+  })
+
+  it('takes a much longer gap in a slow recording for a pause', () => {
+    const time = [0, 60, 120, 180, 1980, 2040, 2100, 2160]
+    expect(sampleSeconds(time)).toEqual(Array(8).fill(60))
+    expect(resampleToSeconds(Array(8).fill(200), time)).toHaveLength(480)
+  })
+
+  it('counts the last reading of a fixed-rate recording as much as the others', () => {
+    const time = [0, 60, 120, 180]
+    expect(summarizePowerFromWatts([100, 100, 100, 300], time)!.averageWatts).toBe(150)
+    expect(sampleSeconds(time)).toEqual(sampleCoverageSeconds(time))
+  })
+
+  it('leaves a recording at one reading per second as it was, also with a pause', () => {
+    const time = [...Array(40).keys(), ...Array.from({ length: 40 }, (_, i) => 600 + i)]
+    const watts = time.map((_, i) => 100 + i)
+    expect(resampleToSeconds(watts, time)).toBe(watts)
+    expect(sampleSeconds(time)).toEqual(Array(80).fill(1))
+  })
+
+  it('does not fill hours with one reading when the clock jumps', () => {
+    expect(sampleSeconds([0, 1.7e9])).toEqual([1, 1])
+    expect(resampleToSeconds([200, 200], [0, 1.7e9])).toEqual([200, 200])
+  })
+
+  it('leaves smart recordings as they were', () => {
+    // Mostly 1 to 14 seconds apart, with stops of 31 to 90 seconds
+    const time = [0]
+    for (let i = 1; i < 900; i++) {
+      time.push(time[i - 1]! + (i % 40 === 0 ? 31 + (i % 60) : 1 + ((i * 7) % 14)))
+    }
+    const watts = time.map((_, i) => 150 + (i % 9) * 10)
+    expect(resampleToSeconds(watts, time)).toEqual(legacyResampleToSeconds(watts, time))
+    expect(sampleSeconds(time)).toEqual(
+      time.map((at, i) => {
+        const seconds = (time[i + 1] ?? 0) - at
+        return seconds > 1 && seconds <= 60 ? seconds : 1
+      })
     )
   })
 })

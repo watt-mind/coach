@@ -43,6 +43,11 @@ it('shows the reason and sends one deletion per confirmation', async () => {
   await Promise.all([vm.confirmDelete(), vm.confirmDelete()])
   expect.soft(request).toHaveBeenCalledTimes(1)
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Plan in progress' }))
+  expect(vm.showDeleteModal).toBe(true)
+  expect(vm.goalToDelete).toBe('goal')
+  request.mockResolvedValueOnce({})
+  await vm.confirmDelete()
+  expect(vm.showDeleteModal).toBe(false)
 })
 it.each(['suggest', 'review'])(
   'ends %s when a run fails, times out or is canceled',

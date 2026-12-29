@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "e.g. I want 3 gym sessions this week, no swimming on Tuesday, and a long ride on Sunday.",
   "ai_keep_workouts": "Keep existing workouts?",
   "ai_keep_hint": "Select workouts to lock in place. The AI will plan around them.",
+  "ai_workouts_load_failed": "The workouts of this week could not be loaded.",
   "ai_planning_for": "Planning for",
   "activity_run": "Run",
   "activity_ride": "Ride",

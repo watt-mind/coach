@@ -1,8 +1,13 @@
 // @vitest-environment nuxt
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useNotificationStore } from '../../../../app/stores/notifications'
+
+const add = vi.hoisted(() => vi.fn())
+mockNuxtImport('useToast', () => () => ({ add }))
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 
 const item = (id: string) => ({ id, read: false }) as any
 
@@ -79,4 +84,48 @@ it('stays on the loaded page when another one can not be loaded', async () => {
   expect(store.error).toBeTruthy()
   expect(store.page).toBe(1)
   expect(store.notifications.map((n) => n.id)).toEqual(['a'])
+})
+
+it('retries the page that failed, not the one that is shown', async () => {
+  const fetch = vi.fn().mockResolvedValue({ notifications: [item('a')], total: 25 })
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(1, 20)
+  fetch.mockRejectedValueOnce(new Error('offline'))
+  await store.fetchNotifications(2, 20)
+  expect(store.page).toBe(1)
+
+  await store.retry()
+
+  expect(fetch.mock.lastCall![1].query).toEqual({ page: 2, limit: 20 })
+  expect(store.page).toBe(2)
+})
+
+it.each(['single', 'all'])('reports a failed %s read and allows retry', async (scope) => {
+  add.mockClear()
+  const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  const read = () => (scope === 'all' ? store.markAllAsRead() : store.markAsRead('a'))
+
+  await read()
+  expect(store.unreadCount).toBe(1)
+  expect(store.notifications[0]?.read).toBe(false)
+  expect(add).toHaveBeenCalledWith({ title: 'notifications_read_failed', color: 'error' })
+
+  await read()
+  expect(store.unreadCount).toBe(0)
+  expect(store.notifications[0]?.read).toBe(true)
+  expect(add).toHaveBeenCalledTimes(1)
+})
+
+it('sends one mark-all request for repeated presses while the first is pending', async () => {
+  const fetch = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  await Promise.all([store.markAllAsRead(), store.markAllAsRead()])
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(store.unreadCount).toBe(0)
 })

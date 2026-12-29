@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import deleteHandler from '../../../../../server/api/workouts/[id].delete'
-import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshCompletedDays,
+  refreshReopenedPlanDay
+} from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
@@ -38,7 +41,8 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
-  refreshCompletedDays: vi.fn()
+  refreshCompletedDays: vi.fn(),
+  refreshReopenedPlanDay: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
@@ -63,6 +67,7 @@ vi.mock('../../../../../server/utils/db', () => {
       update: vi.fn(async ({ data }) => Object.assign(db.user, data, { updatedAt: new Date() }))
     },
     fitFile: { deleteMany: vi.fn() },
+    userNotification: { deleteMany: vi.fn() },
     workoutStream: { findMany: vi.fn(async () => []) },
     workoutStreamV2: { findMany: vi.fn(async () => []) },
     workoutExercise: { findMany: vi.fn(async () => []) },
@@ -95,6 +100,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     },
     plannedWorkout: {
+      findFirst: vi.fn(async () => db.planned),
       update: vi.fn(async ({ data }) => {
         if (db.failPlanUpdate) throw new Error('write failed')
         return Object.assign(db.planned, data)
@@ -137,6 +143,18 @@ describe('DELETE /api/workouts/:id', () => {
     db.workouts = [workout('a', 'plan-1'), workout('copy', 'plan-1', true)]
   })
 
+  it('also refreshes the day of the reopened session', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+    await remove('a')
+
+    expect(refreshReopenedPlanDay).toHaveBeenCalledWith(
+      'user-1',
+      'plan-1',
+      new Date('2026-03-10T08:00:00.000Z'),
+      'WorkoutDelete'
+    )
+  })
+
   it('returns the plan to pending when its last linked activity is deleted', async () => {
     await remove('a')
 
@@ -155,6 +173,19 @@ describe('DELETE /api/workouts/:id', () => {
     await remove('a')
 
     expect(db.planned).toEqual(completed)
+  })
+
+  it('removes the notice of its analysis, which would open nothing (CW-1540)', async () => {
+    db.workouts = [workout('w1', null)]
+
+    await remove('w1')
+
+    expect(prisma.userNotification.deleteMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        link: { in: ['/activities/w1'] }
+      }
+    })
   })
 
   it('leaves plans alone for an unlinked activity', async () => {

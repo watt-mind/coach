@@ -148,6 +148,7 @@
 
   const props = defineProps<{
     forceUnlocked?: boolean
+    saving?: boolean
     settings: {
       aiPersona: string
       aiModelPreference: string
@@ -174,7 +175,6 @@
   }>()
 
   const { localSettings, changed } = useAiSettingsDraft(() => props.settings)
-  const saving = ref(false)
   const isVoiceSettingsOpen = ref(false)
   const userStore = useUserStore()
   const upgradeModal = useUpgradeModal()
@@ -244,11 +244,6 @@
   }
 
   async function saveSettings() {
-    saving.value = true
-    try {
-      emit('save', changed())
-    } finally {
-      saving.value = false
-    }
+    emit('save', changed())
   }
 </script>

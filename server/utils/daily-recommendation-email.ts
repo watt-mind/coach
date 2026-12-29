@@ -49,7 +49,7 @@ export async function queueDailyRecommendationEmail(
       eventKey,
       idempotencyKey: key,
       audience: 'ENGAGEMENT',
-      subject: `Today's Training: ${decision}`,
+      subject: `Today's training: ${decision}`,
       props: {
         name: name || '',
         localDay: today.toISOString().slice(0, 10),
@@ -60,7 +60,8 @@ export async function queueDailyRecommendationEmail(
       }
     },
     {
-      id: key,
+      // Not the key alone: the queue keeps a finished job, also one that sent nothing.
+      id: `${key}:${eventKey}`,
       tags: [`user:${userId}`],
       retry: { maxAttempts: 3 },
       ...(delay ? { delay } : {})

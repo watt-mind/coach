@@ -139,6 +139,55 @@ describe('pounds weight across Basic Settings save and remount', () => {
     expect(form.emitted('update:modelValue')).toEqual([[{ city: 'Porto' }]])
   })
 
+  it('sends a field set back after a save whose answer was lost (CW-1527)', async () => {
+    const form = await mountForm({ ...stored, city: 'Porto' })
+    const vm = form.vm as any
+
+    vm.saveProfile()
+    await form.setProps({ unconfirmed: ['city'] })
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')).toEqual([[{}], [{ city: 'Porto' }]])
+  })
+
+  it('shows and sends the unconfirmed values in a form opened again', async () => {
+    // The page still holds what the server had before the save
+    const form = await mountSuspended(BasicSettings, {
+      shallow: true,
+      props: {
+        modelValue: { ...stored, height: 180, city: 'Porto' },
+        email: 'a@example.com',
+        unconfirmed: ['height', 'heightUnits'],
+        unconfirmedValues: { height: 182, heightUnits: 'cm' }
+      }
+    })
+    const vm = form.vm as any
+    expect(vm.localProfile.height).toBe(182)
+
+    vm.localProfile.city = 'Lisbon'
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')).toEqual([
+      [{ height: 182, heightUnits: 'cm', city: 'Lisbon' }]
+    ])
+  })
+
+  it('keeps what is typed when another unconfirmed value is confirmed', async () => {
+    const form = await mountSuspended(BasicSettings, {
+      shallow: true,
+      props: {
+        modelValue: { ...stored, city: 'Porto' },
+        email: 'a@example.com',
+        unconfirmed: ['city', 'weight'],
+        unconfirmedValues: { city: 'Lisbon', weight: 150 }
+      }
+    })
+    const vm = form.vm as any
+    vm.localProfile.city = 'Madrid'
+    await form.setProps({ unconfirmed: ['city'], unconfirmedValues: { city: 'Lisbon' } })
+    expect(vm.localProfile.city).toBe('Madrid')
+    await form.setProps({ unconfirmedValues: { city: 'Faro' } })
+    expect(vm.localProfile.city).toBe('Faro')
+  })
+
   it('converts incoming props once, including unit changes and null', async () => {
     const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
     const vm = form.vm as any

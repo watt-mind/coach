@@ -509,7 +509,8 @@
     if (typeof value === 'number') {
       if (key.endsWith('Ratio')) return `${formatNumber(value * 100, 1, { trimZeros: true })}%`
       const number = formatNumber(value, Number.isInteger(value) ? 0 : 1)
-      return key.endsWith('Pct') ? `${number}%` : number
+      // Both kinds arrive as 0 to 100.
+      return key.endsWith('Pct') || key.endsWith('HitRate') ? `${number}%` : number
     }
     return enumLabel(String(value))
   }

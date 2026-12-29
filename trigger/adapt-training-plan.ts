@@ -5,14 +5,18 @@ import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { formatDateUTC, getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { dispatchTaskAndWait } from '../server/utils/task-dispatcher'
+import { getRunCreatedAt, type TaskAttemptContext } from '../server/utils/task-retry'
 
-export async function runAdaptTrainingPlan(payload: {
-  planId: string
-  userId: string
-  adaptationType: string
-  context?: string
-  requestedAt?: string
-}) {
+export async function runAdaptTrainingPlan(
+  payload: {
+    planId: string
+    userId: string
+    adaptationType: string
+    context?: string
+    requestedAt?: string
+  },
+  context?: TaskAttemptContext
+) {
   const { planId, userId, adaptationType } = payload
 
   logger.log('Adapting training plan', { planId, adaptationType })
@@ -67,7 +71,7 @@ export async function runAdaptTrainingPlan(payload: {
       preview: false,
       anchorWorkoutIds,
       planFromDate: firstDay,
-      requestedAt: payload.requestedAt,
+      requestedAt: payload.requestedAt ?? getRunCreatedAt(context),
       userInstructions: `Recalculate the remainder of this week. Only schedule workouts from ${firstDay} to ${lastDay}; do not add workouts on earlier days. Take missed and completed workouts into account, count an open workout of today as planned, and choose the best load for the remaining days.`
     }
   )

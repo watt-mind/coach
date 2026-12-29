@@ -272,6 +272,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
@@ -285,9 +287,38 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Publish the release
+        id: publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/deploy/github-release.ts "${GITHUB_SHA}"
+
+  # Its own job, so that it can run again without a second GitHub release.
+  discord-changelog:
+    name: Discord changelog
+    needs: github-release
+    if: ${{ !cancelled() && needs.github-release.outputs.published != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Post the notes
+        env:
+          DISCORD_WEBHOOK_CHANGELOG: ${{ secrets.DISCORD_WEBHOOK_CHANGELOG }}
+          TAG: ${{ needs.github-release.outputs.published }}
+        run: node scripts/deploy/discord-release.ts "${TAG}"
 
   notify:
     name: Notify

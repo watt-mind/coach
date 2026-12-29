@@ -1,9 +1,11 @@
 import { DEFAULT_TIMEZONE, getStartOfDayUTC, getUserLocalDate } from '../date'
 import { prisma } from '../db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
 import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
+import { dispatchTask } from '../task-dispatcher'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
@@ -239,13 +241,31 @@ export const profileUpdateService = {
     if (timezoneChanged && !isRecalculated) {
       await athleteMetricsService.updateFuelingPlans(userId, true)
     }
+    // Past days are not part of that
+    if (timezoneChanged) {
+      await dispatchTask(
+        'refresh-timezone-days',
+        {
+          userId,
+          oldTimezone: currentUser?.timezone || DEFAULT_TIMEZONE,
+          newTimezone: fields.timezone || DEFAULT_TIMEZONE
+        },
+        { concurrencyKey: userId, tags: [`user:${userId}`] }
+      ).catch((err) => {
+        console.error('[ProfileUpdate] Failed to queue the days moved by the time zone:', err)
+      })
+    }
   },
 
   /** Saves sport profiles the athlete edited or deleted, and follows up on changed thresholds. */
   async updateSportSettings(userId: string, settings: any[], deletedIds: string[] = []) {
-    const stored = await sportSettingsRepository.getByUserId(userId)
-    assertPossibleSportSettings(settings, stored)
-    const updated = await sportSettingsRepository.upsertSettings(userId, settings)
+    const { stored, updated } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const stored = await sportSettingsRepository.getByUserId(userId, tx)
+      assertPossibleSportSettings(settings, stored)
+      const updated = await sportSettingsRepository.upsertSettings(userId, settings, tx)
+      return { stored, updated }
+    }, USER_LOCK_TRANSACTION)
     // After the upsert, so that a deletion wins over a stale entry in the list
     if (deletedIds.length > 0) await sportSettingsRepository.deleteSettings(userId, deletedIds)
     await athleteMetricsService.applySportThresholdChanges(userId, stored, settings)

@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds,
@@ -20,16 +21,20 @@ export default defineEventHandler(async (event) => {
   const context = getLibraryAccessContext(session.user)
   const scope = parseLibraryScope(getQuery(event).scope, context.isCoaching ? 'all' : 'athlete')
 
-  const existing = await prisma.trainingPlanFolder.findFirst({
+  const owner = await prisma.trainingPlanFolder.findFirst({
     where: { id, userId: { in: getReadableLibraryOwnerIds(context, scope) } }
   })
 
-  if (!existing) {
+  if (!owner) {
     throw createError({ statusCode: 404, message: 'Folder not found' })
   }
 
-  const ownerUserId = existing.userId
+  const ownerUserId = owner.userId
   await prisma.$transaction(async (tx) => {
+    await lockUser(tx, ownerUserId)
+    const existing = await tx.trainingPlanFolder.findFirst({ where: { id, userId: ownerUserId } })
+    if (!existing) throw createError({ statusCode: 404, message: 'Folder not found' })
+
     await tx.trainingPlan.updateMany({
       where: { userId: ownerUserId, folderId: id },
       data: { folderId: null }
@@ -60,7 +65,7 @@ export default defineEventHandler(async (event) => {
         })
       )
     )
-  })
+  }, USER_LOCK_TRANSACTION)
 
   return { success: true }
 })

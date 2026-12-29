@@ -11,7 +11,7 @@ import {
   THRESHOLD_FIELDS
 } from './threshold-target'
 import { indoorFtpFor, isIndoorRide } from '../../shared/indoor-ftp'
-import { findSportProfile } from '../../shared/sport-family'
+import { findSportProfile, thresholdProfile } from '../../shared/sport-family'
 import { canDetectFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
@@ -127,12 +127,11 @@ export const athleteMetricsService = {
 
     // 3. Recalculate Zones
     // Only a changed threshold rebuilds calculated zones; custom zones are kept.
-    const thresholds = { ftp: metrics.ftp, lthr: metrics.lthr, maxHr: metrics.maxHr }
-    const withZones = (profile: any) => {
-      const zones = resolveZonesForUpdate(profile, thresholds)
+    const withZones = (profile: any, values = sportUpdateData) => {
+      const zones = resolveZonesForUpdate(profile, values)
       const zoneConfiguration = resolveZoneConfiguration(profile, {}, zones)
       return {
-        ...sportUpdateData,
+        ...values,
         ...(zoneConfiguration ? { zoneConfiguration } : {}),
         ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
         ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
@@ -206,11 +205,19 @@ export const athleteMetricsService = {
     const specificProfile = sportType
       ? await sportSettingsRepository.getForActivityType(userId, sportType)
       : null
+    const updates = new Map<any, Record<string, number | null>>()
     if (specificProfile) {
-      await prisma.sportSettings.update({
-        where: { id: specificProfile.id },
-        data: withZones(specificProfile)
-      })
+      for (const [field, value] of Object.entries(sportUpdateData)) {
+        const owner = thresholdProfile(specificProfile, field)
+        if (!updates.has(owner)) updates.set(owner, {})
+        updates.get(owner)![field] = value as number | null
+      }
+      for (const [owner, values] of updates) {
+        await prisma.sportSettings.update({
+          where: { id: owner.id },
+          data: withZones(owner, values)
+        })
+      }
     }
 
     // Update Default Sport Profile
@@ -280,8 +287,12 @@ export const athleteMetricsService = {
       maxHr: metrics.maxHr !== oldMetrics?.maxHr ? metrics.maxHr : undefined
     }
     await this.resolveThresholdRecommendations(userId, changed)
-    if (specificProfile && !specificProfile.isDefault) {
-      await this.resolveThresholdRecommendations(userId, changed, specificProfile)
+    for (const [owner, values] of updates) {
+      if (owner.isDefault) continue
+      const changes = Object.fromEntries(
+        Object.entries(changed).filter(([field]) => field in values)
+      )
+      await this.resolveThresholdRecommendations(userId, changes, owner)
     }
 
     // 7. REACTIVE: Update metabolic plan synchronously

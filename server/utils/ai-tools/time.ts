@@ -7,6 +7,7 @@ import {
   getUserLocalDate
 } from '../date'
 import { prisma } from '../db'
+import { NOT_NOTE_WHERE } from '../planned-sessions'
 
 export const timeTools = (userId: string, timezone: string) => ({
   get_current_time: tool({
@@ -34,7 +35,8 @@ export const timeTools = (userId: string, timezone: string) => ({
           userId,
           date: { gte: yesterdayDate, lte: todayDate },
           completed: false,
-          completionStatus: { not: 'SKIPPED' }
+          completionStatus: { not: 'SKIPPED' },
+          ...NOT_NOTE_WHERE
         },
         select: {
           id: true,

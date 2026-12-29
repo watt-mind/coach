@@ -261,6 +261,7 @@ export async function runIngestFitFile(payload: {
         : `fit-import:${userId}:${identity.source}:${identity.externalId}`,
       {
         waitMs: IMPORT_LOCK_WAIT_MS,
+        localFallback: true,
         busyError: () => new Error('Another file of this workout is still being imported.')
       }
     )

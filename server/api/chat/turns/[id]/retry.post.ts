@@ -1,6 +1,7 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { findActiveAttempt, lockAttempts } from '../../../../utils/chat/attempts'
+import { findKeptChanges, keepChanges } from '../../../../utils/chat/kept-changes'
 import { CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
 import { assertNoUncertainChatChange } from '../../../../utils/chat/uncertain-changes'
 import { chatService } from '../../../../utils/services/chatService'
@@ -56,6 +57,13 @@ export default defineEventHandler(async (event) => {
     const activeAttempt = await findActiveAttempt(tx, turn.lineageId)
     if (activeAttempt) return { ...activeAttempt, created: false }
 
+    // An adding tool can get other arguments this time, such as a new time, which hides the repeat.
+    const originalMetadata = keepChanges(
+      (originalMessage.metadata as any) || {},
+      await findKeptChanges(tx, { lineageId: turn.lineageId }),
+      []
+    )
+
     const clonedMessage = await tx.chatMessage.create({
       data: {
         content: originalMessage.content,
@@ -65,7 +73,7 @@ export default defineEventHandler(async (event) => {
         replyToId: originalMessage.replyToId,
         seen: { [userId]: new Date() },
         metadata: {
-          ...((originalMessage.metadata as any) || {}),
+          ...originalMetadata,
           retriedFromMessageId: originalMessage.id,
           turnStatus: CHAT_TURN_STATUS.QUEUED
         } as any
@@ -93,6 +101,8 @@ export default defineEventHandler(async (event) => {
         retryOfTurnId: turn.id,
         request: {
           ...requestSnapshot,
+          // The question may have been edited since
+          ...(requestSnapshot.content && { content: originalMessage.content }),
           messages: rebuiltMessages,
           lastMessageId: clonedMessage.id
         }

@@ -434,3 +434,29 @@ describe('running power in a developer field', () => {
     expect(extractFitStreams(records).watts).toEqual(watts)
   })
 })
+
+describe('a file with one sample a minute', () => {
+  const records = (seconds: number[]) => seconds.map((second) => record(second, { power: 200 }))
+  const minutes = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => (from + i) * 60)
+
+  it('works out all the work', () => {
+    const session = { start_time: at(0), total_timer_time: 3600, sport: 'cycling' }
+    expect(complete(file({ sessions: [session], records: records(minutes(0, 60)) }))).toMatchObject(
+      { kilojoules: 720, averageWatts: 200, normalizedPower: 200 }
+    )
+  })
+
+  it('counts no work in a pause that the timer tells', () => {
+    const session = { start_time: at(0), total_timer_time: 3480, sport: 'cycling' }
+    const seconds = [...minutes(0, 30), ...minutes(33, 60)]
+    const events = [
+      { event: 'timer', event_type: 'start', timestamp: at(0) },
+      { event: 'timer', event_type: 'stop_all', timestamp: at(1810) },
+      { event: 'timer', event_type: 'start', timestamp: at(1930) },
+      { event: 'timer', event_type: 'stop_all', timestamp: at(3600) }
+    ]
+    const workout = complete(file({ sessions: [session], records: records(seconds), events }))
+    expect(workout.kilojoules).toBe(696)
+  })
+})

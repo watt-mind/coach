@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reportRepository } from '../../server/utils/repositories/reportRepository'
 import { prisma } from '../../server/utils/db'
 import { sendExpoPushToUser } from '../../server/utils/expo-push'
 import { generateStructuredAnalysis } from '../../server/utils/gemini'
@@ -187,8 +188,8 @@ describe('weekly summaries (CW-1383)', () => {
     })
   })
 
-  const generate = async (userId: string, automatic: boolean) => {
-    const report = await prisma.report.create({
+  const weeklyReport = (userId: string) =>
+    prisma.report.create({
       data: {
         userId,
         type: 'WEEKLY_ANALYSIS',
@@ -197,12 +198,68 @@ describe('weekly summaries (CW-1383)', () => {
         dateRangeEnd: day('2026-11-08')
       }
     })
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
-      type: 'weekly',
-      executive_summary: 'Solid',
-      sections: [{ analysis_points: ['Steady'] }],
-      scores: {}
-    })
+
+  const analysis = (summary: string) => ({
+    type: 'weekly',
+    executive_summary: summary,
+    sections: [{ analysis_points: ['Steady'] }],
+    scores: {}
+  })
+
+  it.each([
+    'answers',
+    'fails',
+    'fails during restart',
+    'fails on request',
+    'answers after deletion'
+  ])('keeps one weekly result when a stalled worker %s', async (outcome) => {
+    const userId = await athlete('pro')
+    const { id: reportId } = await weeklyReport(userId)
+    const automatic = outcome !== 'fails on request'
+    const run = (isRestart: boolean) =>
+      (generateWeeklyReportTask as any).run(
+        { userId, reportId, automatic },
+        { ctx: { attempt: { number: 3, isRestart }, run: { maxAttempts: 3 } } }
+      )
+    const waiting = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    vi.mocked(generateStructuredAnalysis)
+      .mockImplementationOnce(async () => {
+        waiting.resolve(undefined)
+        await resume.promise
+        if (outcome.startsWith('fails')) throw new Error('Model timed out')
+        return analysis('Earlier attempt')
+      })
+      .mockImplementationOnce(async () => {
+        if (outcome === 'fails during restart') {
+          resume.resolve(undefined)
+          await stalled.catch(() => {})
+        }
+        return analysis('Restart')
+      })
+
+    const stalled: Promise<unknown> = run(false)
+    await waiting.promise
+    const deleted = outcome === 'answers after deletion'
+    if (deleted) await reportRepository.deleteNonProfileReports(userId)
+    else await run(true)
+    resume.resolve(undefined)
+    await expect(stalled).resolves.toMatchObject({ skipped: true })
+    const report = await prisma.report.findUnique({ where: { id: reportId } })
+    if (deleted) expect(report).toBeNull()
+    else
+      expect(report).toMatchObject({
+        status: 'COMPLETED',
+        analysisJson: { executive_summary: 'Restart' }
+      })
+    expect(await prisma.reportWorkout.count({ where: { reportId } })).toBe(deleted ? 0 : 1)
+    expect(await notified()).toEqual(deleted || !automatic ? [] : ['pro'])
+    expect(sendExpoPushToUser).toHaveBeenCalledTimes(deleted || !automatic ? 0 : 1)
+  })
+
+  const generate = async (userId: string, automatic: boolean) => {
+    const report = await weeklyReport(userId)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(analysis('Solid'))
     await (generateWeeklyReportTask as any).run({ userId, reportId: report.id, automatic }, {})
     return prisma.report.findUnique({ where: { id: report.id } })
   }
@@ -223,6 +280,69 @@ describe('weekly summaries (CW-1383)', () => {
     expect(sendExpoPushToUser).toHaveBeenCalledOnce()
   })
 
+  it('keeps a delivered summary if the athlete turns off future ones before a restart', async () => {
+    const userId = await athlete('pro')
+    const report = await generate(userId, true)
+    await prisma.user.update({ where: { id: userId }, data: { aiWeeklySummaryEnabled: false } })
+    await (generateWeeklyReportTask as any).run(
+      { userId, reportId: report!.id, automatic: true },
+      { ctx: { attempt: { number: 1, isRestart: true } } }
+    )
+    expect(await prisma.report.count({ where: { userId, status: 'COMPLETED' } })).toBe(1)
+    expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+  })
+
+  it('names what came in after a report once in the next one, also after a flight', async () => {
+    const userId = await athlete('pro', { timezone: 'America/Los_Angeles' })
+    const add = (title: string, date: string) =>
+      prisma.workout.create({
+        data: {
+          userId,
+          externalId: title,
+          source: 'garmin',
+          title,
+          type: 'Ride',
+          durationSec: 3600,
+          date: new Date(date),
+          createdAt: new Date()
+        }
+      })
+    const late = async (now: string, timezone: string) => {
+      vi.setSystemTime(new Date(now))
+      vi.mocked(generateStructuredAnalysis).mockReset().mockResolvedValue(analysis('Solid'))
+      const report = await prisma.report.create({
+        data: {
+          userId,
+          type: 'WEEKLY_ANALYSIS',
+          status: 'PENDING',
+          dateRangeStart: before(now, 7),
+          dateRangeEnd: new Date(now)
+        }
+      })
+      await (generateWeeklyReportTask as any).run(
+        { userId, reportId: report.id, automatic: true, timezone },
+        {}
+      )
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+      const section = prompt.split("AFTER LAST WEEK'S REPORT")[1]?.split('DAILY METRICS')[0] ?? ''
+      return ['Friday', 'Sunday night', 'New York'].filter((title) => section.includes(title))
+    }
+
+    // Sunday, 19:20 in Los Angeles
+    expect(await late('2026-11-09T03:20:00Z', 'America/Los_Angeles')).toEqual([])
+    vi.setSystemTime(new Date('2026-11-10T10:00:00Z'))
+    await add('Friday', '2026-11-06T17:00:00Z')
+    // Monday in UTC, and before the week begins in New York
+    await add('Sunday night', '2026-11-09T04:30:00Z')
+    await add('New York', '2026-11-12T12:00:00Z')
+    expect(await late('2026-11-16T00:20:00Z', 'America/New_York')).toEqual([
+      'Friday',
+      'Sunday night'
+    ])
+    await add('Next', '2026-11-18T12:00:00Z')
+    expect(await late('2026-11-23T00:20:00Z', 'America/New_York')).toEqual([])
+  })
+
   it('keeps the report when the notification fails', async () => {
     const userId = await athlete('pro')
     vi.mocked(sendExpoPushToUser).mockRejectedValueOnce(new Error('no network'))
@@ -231,15 +351,7 @@ describe('weekly summaries (CW-1383)', () => {
 
   it('leaves no failed report that nobody asked for', async () => {
     const userId = await athlete('pro')
-    const report = await prisma.report.create({
-      data: {
-        userId,
-        type: 'WEEKLY_ANALYSIS',
-        status: 'PENDING',
-        dateRangeStart: day('2026-11-02'),
-        dateRangeEnd: day('2026-11-08')
-      }
-    })
+    const report = await weeklyReport(userId)
     vi.mocked(generateStructuredAnalysis).mockRejectedValue(new Error('AI is down'))
     const attempt = (number: number) =>
       (generateWeeklyReportTask as any).run(

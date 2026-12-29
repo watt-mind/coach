@@ -350,6 +350,7 @@
   "usage_col_tokens": "Tokens",
   "usage_filter_placeholder": "Bewerkingen filteren...",
   "usage_history_empty": "Geen AI-activiteit gevonden in je geschiedenis.",
+  "usage_history_error": "Je AI-gebruiksgeschiedenis kon niet worden geladen.",
   "usage_history_header": "AI-gebruiksgeschiedenis",
   "usage_model_flash": "Flash",
   "usage_next": "Volgende",

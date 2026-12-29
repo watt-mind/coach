@@ -165,31 +165,42 @@
 
   // Filling the form is no change to save, so only what differs from it is sent
   let saved = JSON.stringify(settings.value)
+  // One save at a time, so that an earlier one cannot arrive after a later one
+  let saveQueue = Promise.resolve()
+  let waitingSaves = 0
+
+  function readStored() {
+    settings.value = resolveCalendarSettings(userStore.user?.dashboardSettings?.activityCalendar)
+    saved = JSON.stringify(settings.value)
+  }
 
   // Update local state when modal opens or user store changes
   watch(
     () => isOpen.value,
     (open) => {
-      if (open) {
-        settings.value = resolveCalendarSettings(
-          userStore.user?.dashboardSettings?.activityCalendar
-        )
-        saved = JSON.stringify(settings.value)
-      }
+      // While a save waits, the form is ahead of the store
+      if (open && !waitingSaves) readStored()
     }
   )
 
   // Auto-save changes
-  async function persist() {
+  function persist() {
     const current = JSON.stringify(settings.value)
     if (current === saved) return
     saved = current
-    await userStore
-      .updateDashboardSettings({
-        activityCalendar: settings.value
-      })
-      // The store tells the athlete and puts the old settings back
-      .catch(() => {})
+    waitingSaves++
+    const send = async () => {
+      let isStored = true
+      await userStore
+        .updateDashboardSettings({ activityCalendar: JSON.parse(current) })
+        // The store tells the athlete and puts the old settings back
+        .catch(() => (isStored = false))
+      // The form goes back with them, unless a later change is still to be saved
+      if (--waitingSaves === 0 && !isStored && JSON.stringify(settings.value) === current) {
+        readStored()
+      }
+    }
+    saveQueue = waitingSaves > 1 ? saveQueue.then(send) : send()
   }
 
   const saveSettings = useDebounceFn(persist, 500)
@@ -204,7 +215,7 @@
 
   // Reopening reads the store, so it must have the change by then
   watch(isOpen, (open) => {
-    if (!open) void persist()
+    if (!open) persist()
   })
 
   function resetDefaults() {

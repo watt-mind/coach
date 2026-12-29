@@ -17,6 +17,10 @@ vi.mock('../../../../../../server/utils/session', () => ({
 }))
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: async function (run: (tx: unknown) => Promise<unknown>) {
+      return run(this)
+    },
+    $queryRaw: vi.fn(),
     trainingPlanFolder: { findFirst: folderFindFirstMock },
     trainingPlan: { create: planCreateMock }
   }

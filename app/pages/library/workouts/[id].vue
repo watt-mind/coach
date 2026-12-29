@@ -147,10 +147,15 @@
   </UDashboardPanel>
 
   <!-- Editor Modal -->
-  <UModal v-model:open="isEditorOpen" :title="t('workout_edit_modal_title')">
+  <UiSaveModal
+    v-model:open="isEditorOpen"
+    :saving="savingTemplate"
+    :title="t('workout_edit_modal_title')"
+  >
     <template #body>
       <div>
         <WorkoutTemplateEditor
+          v-model:saving="savingTemplate"
           :template="template"
           :owner-scope="template?.ownerScope"
           @save="onTemplateSaved"
@@ -158,7 +163,7 @@
         />
       </div>
     </template>
-  </UModal>
+  </UiSaveModal>
 
   <!-- Technical View Modal -->
   <WorkoutTechnicalViewModal
@@ -280,6 +285,7 @@
   const generating = ref(false)
   const adjusting = ref(false)
   const isEditorOpen = ref(false)
+  const savingTemplate = ref(false)
   const activeStepsTab = ref<'view' | 'edit'>('view')
   const isPreviewModalOpen = ref(false)
   const showAdjustModal = ref(false)

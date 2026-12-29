@@ -109,4 +109,79 @@ describe('useZoneDistribution', () => {
     }
     expect(minutes({ type: 'Run', structuredWorkout })).toEqual({ Z2: 15, Z4: 1 })
   })
+
+  const spent = (workout: ZoneDistributionWorkout, athlete = {}) =>
+    Object.fromEntries(
+      useZoneDistribution([workout], athlete)
+        .filter((zone) => zone.duration > 0)
+        .map((zone) => [zone.name, zone.duration])
+    )
+
+  it('compares watts with the present FTP of the sport', () => {
+    const steps = [{ durationSeconds: 1200, power: { value: 250, units: 'w' } }]
+    const ride = { type: 'Ride', structuredWorkout: { steps } }
+    expect(spent(ride, { userFtp: 250 })).toEqual({ Z4: 1200 })
+    const sportSettings = [{ isDefault: true, types: [], ftp: 400 }]
+    expect(spent(ride, { sportSettings, userFtp: 250 })).toEqual({ Z2: 1200 })
+  })
+
+  it('gives the steps of a repeat the target of their set', () => {
+    const set = {
+      reps: 3,
+      power: { value: 100, units: '%' },
+      steps: [
+        { type: 'Active', durationSeconds: 300 },
+        { type: 'Rest', durationSeconds: 60 }
+      ]
+    }
+    expect(spent({ type: 'Ride', structuredWorkout: { steps: [set] } })).toEqual({
+      Z1: 180,
+      Z4: 900
+    })
+  })
+
+  it('adds a seventh zone only for athletes who have time in it', () => {
+    const sprint = { durationSeconds: 30, power: { value: 7, units: 'power_zone' } }
+    const ride = { type: 'Ride', structuredWorkout: { steps: [sprint] } }
+    expect(spent(ride)).toEqual({ Z7: 30 })
+    expect(useZoneDistribution([]).map((zone) => zone.name)).not.toContain('Z7')
+  })
+})
+
+it('counts strength sessions by their display names in the planned week', () => {
+  const workouts = ['Strength Training', 'Resistance Training'].map((type) => ({
+    type,
+    durationSec: 1800
+  }))
+  const zones = useZoneDistribution(workouts)
+  expect(zones.find((zone) => zone.name === 'Strength')?.duration).toBe(3600)
+})
+
+describe('planned heart rate zones', () => {
+  const hrZones = [120, 140, 150, 170, 200].map((max, i, all) => ({
+    min: i ? all[i - 1]! + 1 : 60,
+    max
+  }))
+  const athlete = { sportSettings: [{ isDefault: true, types: [], maxHr: 200, hrZones }] }
+  const run = (steps: any[]) => [{ type: 'Run', structuredWorkout: { steps } }]
+  const times = (...args: Parameters<typeof useZoneDistribution>) =>
+    useZoneDistribution(...args)
+      .filter((zone) => zone.duration > 0)
+      .map((zone) => [zone.name, zone.duration])
+
+  it('places a share of the maximum at its bpm without a threshold heart rate', () => {
+    const workouts = run([{ durationSeconds: 1200, heartRate: { value: 0.8, units: 'HR' } }])
+    expect(times(workouts, athlete)).toEqual([['Z4', 1200]])
+    expect(times(workouts, athlete, 'heartRate', hrZones)).toEqual([['Z4', 1200]])
+  })
+
+  it('counts only heart rate targets in heart rate rows', () => {
+    const workouts = run([
+      { durationSeconds: 600, pace: { value: 2, units: 'Zone' } },
+      { durationSeconds: 300 },
+      { durationSeconds: 120, heartRate: { value: 130, units: 'bpm' } }
+    ])
+    expect(times(workouts, athlete, 'heartRate', hrZones)).toEqual([['Z2', 120]])
+    expect(times(workouts, athlete).reduce((sum, [, s]) => sum + Number(s), 0)).toBe(1020)
+  })
 })

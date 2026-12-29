@@ -6,7 +6,7 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'exercise-1')
 
 const { model } = vi.hoisted(() => ({
-  model: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn() }
+  model: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), create: vi.fn() }
 }))
 
 vi.mock('../../../../../../server/utils/db', () => ({
@@ -112,4 +112,16 @@ describe('PATCH /api/library/strength-exercises/:id with partial bodies', () => 
       setRows: [{ value: '5' }, { value: '3' }]
     })
   })
+})
+
+it('returns the saved exercise on a repeated creation', async () => {
+  vi.clearAllMocks()
+  const body = { title: 'Squat', creationId: '6c444d14-61c8-41fc-b677-340c3e744220' }
+  model.findUnique
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ id: body.creationId, userId: 'user-1' })
+  model.create.mockImplementationOnce(({ data }) => data)
+  expect((await post({ body })).id).toBe(body.creationId)
+  expect((await post({ body })).id).toBe(body.creationId)
+  expect(model.create).toHaveBeenCalledTimes(1)
 })

@@ -8,6 +8,7 @@ import { z } from 'zod/v3'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import {
+  isPlainWater,
   normalizeFluidFields,
   recalculateTotalsAfterItemChange
 } from '../../../utils/nutrition/totals'
@@ -97,6 +98,30 @@ const PatchSchema = z.object({
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
+/**
+ * The food that an app which sends no ID means. Of equal ones it is the one of the sent time, else
+ * the last logged one.
+ */
+function findUnidentified(
+  items: any[],
+  wanted: { name: string; calories?: number; logged_at?: string }
+) {
+  const equal = items
+    .map((food, index) => ({ food, index }))
+    .filter(
+      ({ food }) =>
+        food.name === wanted.name && Math.abs((food.calories || 0) - (wanted.calories || 0)) < 1
+    )
+  const timeOf = (food: any) => Date.parse(food.logged_at) || 0
+  const ofSentTime = equal.find(
+    ({ food }) =>
+      wanted.logged_at &&
+      (food.logged_at === wanted.logged_at || timeOf(food) === Date.parse(wanted.logged_at))
+  )
+  const lastLogged = equal.sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
+  return (ofSentTime ?? lastLogged.at(-1))?.index ?? -1
+}
+
 function rejectAmount(): never {
   throw createError({ statusCode: 400, message: 'The amount must be greater than zero' })
 }
@@ -116,6 +141,41 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
+  if (parsed.action === 'add') assertPlausibleFood(parsed.item)
+
+  let nutrition
+  if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
+    const date = parseCalendarDate(id!)
+    if (!date) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+    }
+    nutrition = await nutritionRepository.getByDate(userId, date)
+    if (!nutrition && parsed.action === 'add') {
+      const created = await saveItems(userId, parsed, {
+        date,
+        breakfast: [],
+        lunch: [],
+        dinner: [],
+        snacks: []
+      })
+      if (created) return created
+      // Another device created the day with its first meal. Apply ours to that version.
+      nutrition = await nutritionRepository.getByDate(userId, date)
+    }
+  } else {
+    nutrition = await nutritionRepository.getById(id!, userId)
+  }
+
+  if (!nutrition) throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
+  const saved = await saveItems(userId, parsed, nutrition)
+  if (saved) return saved
+  throw createError({
+    statusCode: 409,
+    message: 'This nutrition entry was updated elsewhere. Please refresh and try again.'
+  })
+})
+
+async function saveItems(userId: string, parsed: any, nutrition: any) {
   const {
     action,
     item,
@@ -127,50 +187,19 @@ export default defineEventHandler(async (event) => {
     mealChosen
   } = parsed
   let mealType = parsed.mealType
-  // Before a day is created for it
-  if (action === 'add') assertPlausibleFood(item)
-
-  let nutrition: any
-  if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
-    const dateObj = parseCalendarDate(id!)
-    if (!dateObj) {
-      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
-    }
-    nutrition = await nutritionRepository.getByDate(userId, dateObj)
-  } else {
-    nutrition = await nutritionRepository.getById(id!, userId)
-  }
-
-  if (!nutrition) {
-    if (action === 'add' && /^\d{4}-\d{2}-\d{2}$/.test(id!)) {
-      const dateObj = new Date(`${id}T00:00:00Z`)
-      nutrition = await nutritionRepository.create({
-        userId,
-        date: dateObj,
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        fiber: 0,
-        sugar: 0,
-        waterMl: 0,
-        breakfast: [],
-        lunch: [],
-        dinner: [],
-        snacks: []
-      })
-    } else {
-      throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
-    }
-  }
-
   const mealsList = ['breakfast', 'lunch', 'dinner', 'snacks']
   const expectedUpdatedAt = nutrition.updatedAt
+  // With the food as it is stored now, the editor can keep what was typed and be saved again
   const rejectStaleEditor = (): never => {
+    const storedIn = mealsList.find((m) =>
+      ((nutrition[m] as any[]) || []).some((i) => i?.id === item?.id)
+    )
+    const stored =
+      item?.id && (nutrition[storedIn!] as any[] | undefined)?.find((i) => i?.id === item.id)
     throw createError({
       statusCode: 409,
       message: 'This nutrition entry was updated elsewhere. Please refresh and try again.',
-      data: { reload: true }
+      data: { reload: true, ...(stored ? { stored, mealType: storedIn } : {}) }
     })
   }
 
@@ -237,6 +266,8 @@ export default defineEventHandler(async (event) => {
       logged_at: loggedAt,
       id: item.id || crypto.randomUUID(),
       source: 'manual',
+      // Water logged here comes on top of what a food app reports
+      ...(isPlainWater(item) ? { addsToSyncedTotal: true } : {}),
       // Keeps the food in that meal, also when it was eaten around a session
       ...(mealChosen ? { mealChosen: true } : {})
     })
@@ -264,9 +295,7 @@ export default defineEventHandler(async (event) => {
     } else {
       // Fallback matching for items without IDs. A supplied ID is the identity, so
       // a same-named food in this meal must never stand in for it.
-      index = updatedItems.findIndex(
-        (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
-      )
+      index = findUnidentified(updatedItems, item)
     }
 
     // If still not found, search in other meals if ID is provided
@@ -331,15 +360,13 @@ export default defineEventHandler(async (event) => {
         message: 'itemId or item details are required for delete'
       })
 
-    if (itemId) {
+    const targetId = itemId || item?.id
+    if (targetId) {
       // Only this meal matters here: a delete never reaches into another one
-      if (countById(currentItems, itemId) > 1) await rejectAmbiguousId()
-      updatedItems = updatedItems.filter((i) => i.id !== itemId)
+      if (countById(currentItems, targetId) > 1) await rejectAmbiguousId()
+      updatedItems = updatedItems.filter((i) => i.id !== targetId)
     } else if (item) {
-      // Fallback matching for delete
-      const index = updatedItems.findIndex(
-        (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
-      )
+      const index = findUnidentified(updatedItems, item)
       if (index !== -1) {
         updatedItems.splice(index, 1)
       }
@@ -362,23 +389,14 @@ export default defineEventHandler(async (event) => {
 
   const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
-  const result = await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, {
-    ...mealChanges,
-    calories: totals.calories,
-    protein: totals.protein,
-    carbs: totals.carbs,
-    fat: totals.fat,
-    fiber: totals.fiber,
-    sugar: totals.sugar,
-    waterMl: totals.waterMl
-  })
-
-  if (result === CONCURRENT_UPDATE_CONFLICT) {
-    throw createError({
-      statusCode: 409,
-      message: 'This nutrition entry was updated elsewhere. Please refresh and try again.'
-    })
-  }
+  const data = { ...mealChanges, ...totals }
+  const result = nutrition.id
+    ? await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, data)
+    : await nutritionRepository.saveWithVersionCheck(userId, nutrition.date, null, {
+        ...nutrition,
+        ...data
+      })
+  if (result === CONCURRENT_UPDATE_CONFLICT) return null
 
   const updatedNutrition = result
 
@@ -393,4 +411,4 @@ export default defineEventHandler(async (event) => {
   }
 
   return { success: true, mealType, items: updatedItems }
-})
+}

@@ -64,6 +64,7 @@
           <div class="flex items-center gap-3">
             <UButton
               v-if="unreadCount > 0"
+              :loading="notificationStore.markingAll"
               :aria-label="tr('notifications_mark_all_read', 'Mark all as read')"
               color="neutral"
               variant="ghost"
@@ -119,7 +120,7 @@
               icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
-                  void notificationStore.fetchNotifications(page, limit)
+                  void notificationStore.retry()
                 }
               "
             >

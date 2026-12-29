@@ -171,7 +171,7 @@
               :loading="pending"
               @click="() => refresh()"
             />
-            <div class="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-md">
+            <div class="flex items-center gap-1 bg-elevated p-1 rounded-md">
               <UButton
                 v-if="viewMode === 'card'"
                 icon="i-ph-users-bold"
@@ -185,10 +185,7 @@
                   }
                 "
               />
-              <div
-                v-if="viewMode === 'card'"
-                class="w-px h-4 bg-gray-300 dark:bg-gray-700 mx-1"
-              ></div>
+              <div v-if="viewMode === 'card'" class="w-px h-4 bg-accented mx-1"></div>
               <UButton
                 aria-label="List view"
                 icon="i-ph-list-bullets-bold"
@@ -220,7 +217,7 @@
     </template>
 
     <template #body>
-      <div class="p-4 sm:p-6 space-y-6">
+      <div class="space-y-6">
         <div class="flex flex-col gap-2 sm:flex-row">
           <USelectMenu
             v-model="filterStatus"
@@ -255,51 +252,45 @@
         <div v-if="reports" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-error-50 dark:bg-error-900/20 rounded-lg">
-                <UIcon name="i-ph-warning-circle-bold" class="size-5 text-error-500" />
+              <div class="p-2 bg-error/10 rounded-lg">
+                <UIcon name="i-ph-warning-circle-bold" class="size-5 text-error" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">Open</p>
-                <p class="text-xl font-black">{{ reports.stats.open }}</p>
+                <p class="text-xs font-medium text-muted">Open</p>
+                <p class="text-xl font-semibold">{{ reports.stats.open }}</p>
               </div>
             </div>
           </UCard>
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
-                <UIcon name="i-ph-clock-bold" class="size-5 text-warning-500" />
+              <div class="p-2 bg-warning/10 rounded-lg">
+                <UIcon name="i-ph-clock-bold" class="size-5 text-warning" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Needs Info
-                </p>
-                <p class="text-xl font-black">{{ reports.stats.needMoreInfo }}</p>
+                <p class="text-xs font-medium text-muted">Needs Info</p>
+                <p class="text-xl font-semibold">{{ reports.stats.needMoreInfo }}</p>
               </div>
             </div>
           </UCard>
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
-                <UIcon name="i-ph-check-circle-bold" class="size-5 text-success-500" />
+              <div class="p-2 bg-success/10 rounded-lg">
+                <UIcon name="i-ph-check-circle-bold" class="size-5 text-success" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Resolved
-                </p>
-                <p class="text-xl font-black">{{ reports.stats.resolved }}</p>
+                <p class="text-xs font-medium text-muted">Resolved</p>
+                <p class="text-xl font-semibold">{{ reports.stats.resolved }}</p>
               </div>
             </div>
           </UCard>
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                <UIcon name="i-ph-funnel-bold" class="size-5 text-gray-500" />
+              <div class="p-2 bg-elevated rounded-lg">
+                <UIcon name="i-ph-funnel-bold" class="size-5 text-muted" />
               </div>
               <div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Filtered
-                </p>
-                <p class="text-xl font-black">{{ reports.count }}</p>
+                <p class="text-xs font-medium text-muted">Filtered</p>
+                <p class="text-xl font-semibold">{{ reports.count }}</p>
               </div>
             </div>
           </UCard>
@@ -307,7 +298,7 @@
 
         <div
           v-if="!reports?.reports?.length"
-          class="bg-white dark:bg-gray-800 rounded-lg shadow ring-1 ring-gray-200 dark:ring-gray-800 p-12 text-center text-sm text-gray-500"
+          class="bg-default rounded-xl border border-default p-12 text-center text-sm text-muted"
         >
           No issues found.
         </div>
@@ -315,74 +306,54 @@
         <template v-else>
           <div
             v-if="viewMode === 'table'"
-            class="bg-white dark:bg-gray-800 rounded-lg shadow ring-1 ring-gray-200 dark:ring-gray-800 overflow-hidden"
+            class="bg-default rounded-xl border border-default overflow-hidden"
           >
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead class="bg-gray-50 dark:bg-gray-800/50">
+              <table class="min-w-full divide-y divide-default">
+                <thead class="bg-muted">
                   <tr>
-                    <th
-                      scope="col"
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                       Status
                     </th>
-                    <th
-                      scope="col"
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                       Priority
                     </th>
-                    <th
-                      scope="col"
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                       Last Reply
                     </th>
-                    <th
-                      scope="col"
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                       Title
                     </th>
-                    <th
-                      scope="col"
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                       User
                     </th>
-                    <th
-                      scope="col"
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                       Created
                     </th>
-                    <th scope="col" class="relative px-6 py-3">
+                    <th scope="col" class="relative px-4 py-3">
                       <span class="sr-only">Actions</span>
                     </th>
                   </tr>
                 </thead>
-                <tbody
-                  class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-                >
+                <tbody class="bg-default divide-y divide-default">
                   <tr
                     v-for="report in reports?.reports"
                     :key="report.id"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                    class="hover:bg-muted transition-colors"
                   >
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-4 py-4 whitespace-nowrap text-sm">
                       <UBadge :color="getStatusColor(report.status)" variant="subtle">{{
                         report.status
                       }}</UBadge>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-4 py-4 whitespace-nowrap text-sm">
                       <UBadge
                         :color="getPriorityColor(report.priority || 'MEDIUM')"
                         variant="outline"
                         >{{ report.priority || 'MEDIUM' }}</UBadge
                       >
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <td class="px-4 py-4 whitespace-nowrap text-sm">
                       <template v-if="(report as any).comments?.length">
                         <UBadge
                           :color="(report as any).comments[0].isAdmin ? 'neutral' : 'primary'"
@@ -399,16 +370,16 @@
                           />
                           {{ (report as any).comments[0].isAdmin ? 'Support' : 'User' }}
                         </UBadge>
-                        <p class="text-[10px] text-gray-400 mt-1 italic">
+                        <p class="text-2xs text-muted mt-1">
                           {{ formatRelativeTime((report as any).comments[0].createdAt) }}
                         </p>
                       </template>
                       <template v-else>
-                        <span class="text-[10px] text-gray-400 italic">No replies</span>
+                        <span class="text-2xs text-muted">No replies</span>
                       </template>
                     </td>
                     <td
-                      class="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white max-w-[200px] sm:max-w-[400px]"
+                      class="px-4 py-4 text-sm font-medium text-highlighted min-w-56 max-w-[400px]"
                     >
                       <NuxtLink
                         :to="`/admin/issues/${report.id}`"
@@ -417,18 +388,14 @@
                       >
                         {{ report.title }}
                       </NuxtLink>
-                      <p
-                        class="mt-1 text-[10px] font-mono text-gray-500 dark:text-gray-400 break-all"
-                      >
+                      <p class="mt-1 text-2xs font-mono text-muted break-all">
                         {{ report.id }}
                       </p>
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                       <div class="flex flex-col">
                         <div class="flex items-center gap-1.5">
-                          <span class="text-gray-900 dark:text-white">{{ report.user.name }}</span>
+                          <span class="text-highlighted">{{ report.user.name }}</span>
                           <UBadge
                             :color="getSubscriptionTierColor(report.user.subscriptionTier)"
                             size="xs"
@@ -440,15 +407,13 @@
                         <span class="text-xs">{{ report.user.email }}</span>
                       </div>
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
-                    >
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-muted">
                       <p>{{ formatDateTime(report.createdAt) }}</p>
-                      <p class="text-[10px] italic mt-0.5">
+                      <p class="text-2xs mt-0.5">
                         {{ formatRelativeTime(report.createdAt) }}
                       </p>
                     </td>
-                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <UButton
                         aria-label="View"
                         color="neutral"
@@ -465,7 +430,7 @@
             <!-- Pagination inside table mode if needed -->
             <div
               v-if="reports && reports.totalPages > 1"
-              class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end"
+              class="px-6 py-4 border-t border-default flex justify-end"
             >
               <UPagination v-model:page="page" :items-per-page="limit" :total="reports.count" />
             </div>
@@ -475,9 +440,7 @@
             <template v-if="groupByUser">
               <div class="space-y-8">
                 <div v-for="group in groupedReports" :key="group.key" class="space-y-4">
-                  <div
-                    class="flex items-center gap-3 pb-2 border-b border-gray-100 dark:border-gray-800"
-                  >
+                  <div class="flex items-center gap-3 pb-2 border-b border-default">
                     <UAvatar
                       :src="group.user.image || undefined"
                       :alt="group.user.name || 'User'"
@@ -485,7 +448,7 @@
                     />
                     <div>
                       <div class="flex items-center gap-2">
-                        <h3 class="text-sm font-bold text-gray-900 dark:text-white">
+                        <h3 class="text-sm font-semibold text-highlighted">
                           {{ group.user.name || 'Unknown User' }}
                         </h3>
                         <div class="flex items-center gap-1">
@@ -511,7 +474,7 @@
                           </UBadge>
                         </div>
                       </div>
-                      <p class="text-xs text-gray-500">{{ group.user.email }}</p>
+                      <p class="text-xs text-muted">{{ group.user.email }}</p>
                     </div>
                     <UBadge color="neutral" variant="subtle" size="xs" class="ml-auto">
                       {{ group.reports.length }} ticket{{ group.reports.length !== 1 ? 's' : '' }}
@@ -544,33 +507,29 @@
                               >{{ report.priority || 'MEDIUM' }}</UBadge
                             >
                           </div>
-                          <p class="text-[10px] text-gray-400 italic">
+                          <p class="text-2xs text-muted">
                             {{ formatRelativeTime(report.createdAt) }}
                           </p>
                         </div>
                         <NuxtLink
                           :to="`/admin/issues/${report.id}`"
-                          class="text-base font-bold text-gray-900 dark:text-white hover:text-primary transition-colors line-clamp-2"
+                          class="text-base font-semibold text-highlighted hover:text-primary transition-colors line-clamp-2"
                           :title="report.title"
                         >
                           {{ report.title }}
                         </NuxtLink>
-                        <p
-                          class="mt-1 text-[10px] font-mono text-gray-500 dark:text-gray-400 break-all"
-                        >
+                        <p class="mt-1 text-2xs font-mono text-muted break-all">
                           ID: {{ report.id }}
                         </p>
                       </template>
 
                       <div class="flex-1">
-                        <p class="text-xs text-gray-600 dark:text-gray-300 line-clamp-3 mb-4">
+                        <p class="text-xs text-toned line-clamp-3 mb-4">
                           {{ report.description }}
                         </p>
                       </div>
 
-                      <div
-                        class="mt-auto pt-4 border-t border-gray-100 dark:border-gray-800 space-y-3"
-                      >
+                      <div class="mt-auto pt-4 border-t border-default space-y-3">
                         <div class="flex items-center justify-between">
                           <div class="flex items-center gap-2">
                             <UAvatar
@@ -581,7 +540,7 @@
                             <div class="flex flex-col">
                               <div class="flex items-center gap-1.5">
                                 <span
-                                  class="text-xs font-medium text-gray-900 dark:text-white truncate max-w-[120px]"
+                                  class="text-xs font-medium text-highlighted truncate max-w-[120px]"
                                   >{{ report.user.name }}</span
                                 >
                                 <UBadge
@@ -592,7 +551,7 @@
                                   {{ report.user.subscriptionTier || 'FREE' }}
                                 </UBadge>
                               </div>
-                              <span class="text-[10px] text-gray-500 truncate max-w-[120px]">{{
+                              <span class="text-2xs text-muted truncate max-w-[120px]">{{
                                 report.user.email
                               }}</span>
                             </div>
@@ -614,14 +573,12 @@
                                 />
                                 {{ (report as any).comments[0].isAdmin ? 'Support' : 'User' }}
                               </UBadge>
-                              <p class="text-[10px] text-gray-400 mt-0.5 italic">
+                              <p class="text-2xs text-muted mt-0.5">
                                 {{ formatRelativeTime((report as any).comments[0].createdAt) }}
                               </p>
                             </template>
                             <template v-else>
-                              <span class="text-[10px] text-gray-400 italic block mt-1"
-                                >No replies</span
-                              >
+                              <span class="text-2xs text-muted block mt-1">No replies</span>
                             </template>
                           </div>
                         </div>
@@ -655,31 +612,27 @@
                           >{{ report.priority || 'MEDIUM' }}</UBadge
                         >
                       </div>
-                      <p class="text-[10px] text-gray-400 italic">
+                      <p class="text-2xs text-muted">
                         {{ formatRelativeTime(report.createdAt) }}
                       </p>
                     </div>
                     <NuxtLink
                       :to="`/admin/issues/${report.id}`"
-                      class="text-base font-bold text-gray-900 dark:text-white hover:text-primary transition-colors line-clamp-2"
+                      class="text-base font-semibold text-highlighted hover:text-primary transition-colors line-clamp-2"
                       :title="report.title"
                     >
                       {{ report.title }}
                     </NuxtLink>
-                    <p
-                      class="mt-1 text-[10px] font-mono text-gray-500 dark:text-gray-400 break-all"
-                    >
-                      ID: {{ report.id }}
-                    </p>
+                    <p class="mt-1 text-2xs font-mono text-muted break-all">ID: {{ report.id }}</p>
                   </template>
 
                   <div class="flex-1">
-                    <p class="text-xs text-gray-600 dark:text-gray-300 line-clamp-3 mb-4">
+                    <p class="text-xs text-toned line-clamp-3 mb-4">
                       {{ report.description }}
                     </p>
                   </div>
 
-                  <div class="mt-auto pt-4 border-t border-gray-100 dark:border-gray-800 space-y-3">
+                  <div class="mt-auto pt-4 border-t border-default space-y-3">
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-2">
                         <UAvatar
@@ -690,7 +643,7 @@
                         <div class="flex flex-col">
                           <div class="flex items-center gap-1.5">
                             <span
-                              class="text-xs font-medium text-gray-900 dark:text-white truncate max-w-[120px]"
+                              class="text-xs font-medium text-highlighted truncate max-w-[120px]"
                               >{{ report.user.name }}</span
                             >
                             <UBadge
@@ -701,7 +654,7 @@
                               {{ report.user.subscriptionTier || 'FREE' }}
                             </UBadge>
                           </div>
-                          <span class="text-[10px] text-gray-500 truncate max-w-[120px]">{{
+                          <span class="text-2xs text-muted truncate max-w-[120px]">{{
                             report.user.email
                           }}</span>
                         </div>
@@ -723,14 +676,12 @@
                             />
                             {{ (report as any).comments[0].isAdmin ? 'Support' : 'User' }}
                           </UBadge>
-                          <p class="text-[10px] text-gray-400 mt-0.5 italic">
+                          <p class="text-2xs text-muted mt-0.5">
                             {{ formatRelativeTime((report as any).comments[0].createdAt) }}
                           </p>
                         </template>
                         <template v-else>
-                          <span class="text-[10px] text-gray-400 italic block mt-1"
-                            >No replies</span
-                          >
+                          <span class="text-2xs text-muted block mt-1">No replies</span>
                         </template>
                       </div>
                     </div>

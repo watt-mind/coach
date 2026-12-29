@@ -1,3 +1,4 @@
+import { writeSyncStatus } from '../integration-sync-status'
 import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import type { Integration } from '@prisma/client'
@@ -25,6 +26,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 
 export const polarService = {
   async syncUser(userId: string) {
+    const results = { exercises: 0, sleeps: 0, recharges: 0 }
     const integration = await prisma.integration.findFirst({
       where: { userId, provider: 'polar' }
     })
@@ -36,16 +38,8 @@ export const polarService = {
     // Ensure valid token
     const validIntegration = await ensureValidToken(integration)
 
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) return results
 
-    const results = {
-      exercises: 0,
-      sleeps: 0,
-      recharges: 0
-    }
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
 
@@ -87,23 +81,22 @@ export const polarService = {
       }
 
       // Update sync status
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          lastSyncAt: new Date(),
-          syncStatus: 'SUCCESS',
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        lastSyncAt: new Date(),
+        syncStatus: 'SUCCESS',
+        errorMessage: null
       })
     } catch (error) {
       console.error('Polar sync error:', error)
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      const recorded = await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: error instanceof Error ? error.message : 'Unknown error'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
+      if (!recorded) return results
       throw error
     }
 
