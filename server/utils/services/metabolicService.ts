@@ -3475,10 +3475,18 @@ export const metabolicService = {
     const needsFuel = (
       workout: Pick<
         PlannedWorkout,
-        'completed' | 'completionStatus' | 'startTime' | 'workIntensity' | 'durationSec'
-      >
+        | 'type'
+        | 'category'
+        | 'completed'
+        | 'completionStatus'
+        | 'startTime'
+        | 'workIntensity'
+        | 'durationSec'
+      > & { completedWorkouts?: unknown[] }
     ) =>
-      !workout.completed &&
+      isExercise(workout) &&
+      !isMarkedDone(workout) &&
+      !workout.completedWorkouts?.length &&
       workout.completionStatus !== 'SKIPPED' &&
       (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
       (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
@@ -3520,9 +3528,12 @@ export const metabolicService = {
         where: { id: morningHardWorkout.id, userId, date },
         select: {
           title: true,
+          type: true,
+          category: true,
           startTime: true,
           completed: true,
           completionStatus: true,
+          completedWorkouts: METABOLIC_PLANNED_SELECT.completedWorkouts,
           workIntensity: true,
           durationSec: true
         }
