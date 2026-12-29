@@ -68,17 +68,31 @@ export async function saveWellnessDay(
   Object.assign(data, Object.fromEntries(impossible.map((field) => [field, undefined])))
 
   const save = async () => {
+    let previousCtl: number | null = null
+    let previousAtl: number | null = null
     const { record } = await wellnessRepository.upsert(
       userId,
       day,
       { ...data, userId, date: day, rawJson: rawJson || null },
       { ...data, rawJson: rawJson || null },
       source,
-      { ...(athleteEntry ? { athleteEntry } : {}), rejectImpossible: isAthlete, assertCurrent }
+      {
+        ...(athleteEntry ? { athleteEntry } : {}),
+        rejectImpossible: isAthlete,
+        assertCurrent(existing) {
+          assertCurrent?.(existing)
+          // On a retry, compare with the row this write actually replaced.
+          previousCtl = existing?.ctl ?? null
+          previousAtl = existing?.atl ?? null
+        }
+      }
     )
 
     // The day is already saved even if the separate measurement write fails.
-    if (data.ctl !== undefined || data.atl !== undefined) {
+    if (
+      (data.ctl !== undefined && record.ctl !== previousCtl) ||
+      (data.atl !== undefined && record.atl !== previousAtl)
+    ) {
       await scheduleStressRecalculation(userId, day)
     }
 
