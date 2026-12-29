@@ -309,32 +309,26 @@ export const namesRest = (name: string) =>
   name.search(UNREAD_REST) >= 0 || name.search(REST_PART) >= 0
 
 /**
- * Whether the length of the rest cannot be told from that of the work, because the hard target
- * stands in front of the second one: "8m recovery 95% 2m", "8m 2m 95% easy recovery".
+ * Whether a line that names a rest has two lengths that would be read as one, because the hard
+ * target stands between them: "8m 2m 95% easy recovery". Amounts such as "15 min" and "3x5m" do
+ * not count: next to a length they are words of the name, also in the text of a stored step.
  */
-function isMixedWithRest(text: string, { steps, work, rest }: StepLine) {
-  const [step, pause] = steps
-  if (!rest) {
-    const plain = text.replace(SET_PREFIX, '')
-    return (
-      new RegExp(String.raw`\b${REST_WORD}`, 'i').test(plain) &&
-      (hasUnclearLength(plain) || /\dm\s+\d+\s*m(?!\w)/i.test(plain.replace(/(\d)\s+m\b/gi, '$1m')))
-    )
-  }
-  const isRestFirst = /^\s*\|/.test(work)
-  if (!isRestFirst || !step || !pause) return false
-  const lengthAt = work.replace(TARGET, (target) => ' '.repeat(target.length)).search(LENGTH)
-  return (
-    hasHardTarget(work.slice(0, lengthAt)) &&
-    ((pause.durationSeconds ?? 0) > (step.durationSeconds ?? Infinity) ||
-      (pause.distance ?? 0) > (step.distance ?? Infinity))
-  )
+function hidesRest(text: string) {
+  const plain = text
+    .replace(SET_PREFIX, '')
+    .replace(SWIM_FIELD, '')
+    .replace(TARGET, ' | ')
+    .replace(/(\d)\s+([hms])\b/gi, '$1$2')
+    // "1h 30m" is one length
+    .replace(/(\dh)\s+(?=\d+m\b)|(\dm)\s+(?=[0-5]?\ds\b)/gi, '$1$2')
+  const lengths = plain.match(new RegExp(LENGTH.source, 'gi')) || []
+  return lengths.length > 1 && new RegExp(String.raw`\b${REST_WORD}`, 'i').test(plain)
 }
 
 /** Whether a line has more in it than the length of its work, a rest and a send-off. */
 function isUnclearLine(text: string, { steps, work, rest }: StepLine, isSwim: boolean) {
   const [step, pause] = steps
-  if (hasHardTarget(text) && isMixedWithRest(text, { steps, work, rest })) return true
+  if (!rest && hasHardTarget(text) && hidesRest(text)) return true
   if (SET_PREFIX.test(text)) {
     if (step!.durationSeconds && step!.distance) return true
     if (hasUnclearLength(work)) return true
@@ -835,6 +829,7 @@ export const WorkoutParser = {
         keepsCue ||
         RECOVERY_CUE.test(cue) ||
         (targets.length > 0 &&
+          (hasTargets(first) || !hasHardTarget(own)) &&
           (cues.some((words) => MOVING_CUE_IN_CLAUSE.test(words)) ||
             MOVING_CUE.test(cueText(withoutTargets(own))))) ||
         (ownsTarget && first.type !== 'Rest' && read(`1m ${cue}`).type === 'Rest') ||

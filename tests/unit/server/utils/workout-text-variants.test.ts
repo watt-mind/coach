@@ -156,7 +156,11 @@ const hardTargets = (
 )
 
 it.each(
-  hardTargets.filter(({ isRead }) => !isRead).flatMap(({ type, line }) => placedIn(type, line))
+  hardTargets
+    .filter(({ isRead }) => !isRead)
+    .flatMap(({ type, line }) => placedIn(type, line))
+    // In a set, "8m recovery 95% 2m" is a rest in front of its work
+    .filter(([, text]) => !/^- 4x \d+m recovery/.test(text))
 )('refuses a hard target between the words of the recovery, %s %j', (type, text) => {
   expect(WorkoutParser.findUnreadIntervalLines(text, { workoutType: type })).toHaveLength(1)
 })
@@ -178,7 +182,32 @@ it('still reads a rest in front of its work, and a recovery ride with a target',
     WorkoutParser.findUnreadIntervalLines(text, { workoutType: 'Ride' })
   expect(unread('- 4x 90s rest 110% 4m')).toEqual([])
   expect(unread('- 4x 2m rest easy 30s 150%')).toEqual([])
+  expect(unread('- 4x 2m rest 150% 30s')).toEqual([])
   expect(unread('- 1h 30m recovery 95%')).toEqual([])
+})
+
+it('reads the text of a hard step whose name tells of a rest (CW-1633)', () => {
+  for (const name of [
+    'Recovery after 15 min',
+    '15 min rest day',
+    'Recover for 2h',
+    'No rest, 3x5m surge',
+    'Rest 1h30 between'
+  ]) {
+    for (const target of [
+      { value: 0.95, units: '%' },
+      { value: 4, units: 'power_zone' }
+    ]) {
+      const text = write('Ride', [{ type: 'Active', name, durationSeconds: 300, power: target }])
+      expect(WorkoutParser.findUnreadIntervalLines(text, { workoutType: 'Ride' }), text).toEqual([])
+      expect(parse('Ride', text), text).toMatchObject([{ durationSeconds: 300, power: target }])
+    }
+  }
+})
+
+it('leaves the easy target of a recovery with a hard one behind it (CW-1633)', () => {
+  const [work] = parse('Ride', '- 4x 8m 2m easy recovery 95% 50%')[0].steps
+  expect(work.power).toMatchObject({ value: 0.95 })
 })
 
 /** With the target in front of the length, the line is refused rather than guessed at. */
