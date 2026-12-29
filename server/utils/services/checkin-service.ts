@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
@@ -49,6 +50,7 @@ import {
 } from '../recommendation-guardrails'
 import { registerTaskHandler } from '../task-registry'
 import { dispatchTask } from '../task-dispatcher'
+import { runDayTag } from '../run-day-tag'
 import { userAllowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
@@ -137,7 +139,7 @@ export async function triggerDailyCheckinIfNeeded(userId: string) {
       },
       {
         concurrencyKey: userId,
-        tags: [`user:${userId}`]
+        tags: [`user:${userId}`, runDayTag(dateIsoStr)]
       }
     )
 
@@ -648,9 +650,11 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     )
 
     // A check-in without questions can't be answered. Failed, it can be asked for again.
-    // Answers are stored by question id, so the model does not choose them.
+    // Answers are stored by question id, so the model does not choose them. Each generation has its
+    // own ids, so that an answer to a replaced question fits none of the new ones.
+    const generation = randomUUID().slice(0, 8)
     const questions = (analysis.questions?.filter((question) => question?.text?.trim()) ?? []).map(
-      (question, index) => ({ ...question, id: `q${index + 1}` })
+      (question, index) => ({ ...question, id: `q${index + 1}-${generation}` })
     )
     if (!questions.length) throw new Error('The check-in came back without questions')
 

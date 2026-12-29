@@ -14,7 +14,7 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   getTaskRun: vi.fn()
 }))
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
-  activityRecommendationRepository: { failUnfinished: vi.fn() }
+  activityRecommendationRepository: { failUnfinished: vi.fn().mockResolvedValue({ count: 0 }) }
 }))
 
 const remove = async () => {

@@ -4,7 +4,7 @@ import { checkQuota } from '../../../../../server/utils/quotas/engine'
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
-  fail: vi.fn(),
+  fail: vi.fn().mockResolvedValue({ count: 0 }),
   dispatch: vi.fn(),
   keys: new Map<string, string>(),
   redisDown: false,

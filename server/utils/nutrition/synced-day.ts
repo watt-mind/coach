@@ -1,5 +1,11 @@
 /** What a sync keeps of a stored day, shared by the providers that import food. */
-import { isStated, recalculateNutritionTotals, type StatedTotals } from './totals'
+import {
+  hasOlderNotes,
+  isStated,
+  recalculateNutritionTotals,
+  withoutDeletedFoods,
+  type StatedTotals
+} from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 const NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const
@@ -31,12 +37,12 @@ export const deletedEntries = (rawJson: unknown) => idsIn(rawJson, 'deletedEntri
 /**
  * The `rawJson` to save with meals from which food was deleted. It names the foods that are gone, so
  * that neither the next sync nor a late retry of the request that added one brings them back. Empty
- * when no food with an ID is gone.
+ * when no food with an ID is gone, unless what apps stated is still noted in an older form.
  */
 export function withDeletions(day: Day, mealChanges: Day): { rawJson?: any } {
   const left = new Set(itemsOf({ ...day, ...mealChanges }).map((item) => item?.id))
   const gone = itemsOf(day).filter((item) => typeof item?.id === 'string' && !left.has(item.id))
-  if (!gone.length) return {}
+  if (!gone.length && !hasOlderNotes(day.rawJson)) return {}
   const idsOf = (items: any[]) => items.map((item) => item.id as string)
 
   const rawJson =
@@ -47,7 +53,7 @@ export function withDeletions(day: Day, mealChanges: Day): { rawJson?: any } {
   const entries = idsOf(gone.filter((item) => !isFromProvider(item)))
   return {
     rawJson: {
-      ...rawJson,
+      ...withStatedTotals(rawJson, withoutDeletedFoods(day, gone)),
       ...(imports.size ? { deletedImports: [...imports] } : {}),
       ...(entries.length
         ? {
@@ -183,22 +189,33 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
 }
 
 /** Notes in `rawJson` what apps stated for the day. An upload can't bring notes of its own. */
-export function withStatedTotals(rawJson: unknown, { apps, floors }: StatedTotals) {
+export function withStatedTotals(
+  rawJson: unknown,
+  { apps, floors, gone }: StatedTotals
+): Day | null {
   const metadata: Day | null =
     rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
-  const noted = [apps, floors].map((ofApps) =>
+  const noted = [apps, floors, gone].map((ofApps) =>
     Object.fromEntries(
       Object.entries(ofApps).filter(([, totals]) => Object.keys(totals).length > 0)
     )
   )
   if (noted.every((ofApps) => Object.keys(ofApps).length === 0)) {
-    if (!metadata || !('statedTotals' in metadata)) return rawJson
+    if (!metadata || !('statedTotals' in metadata)) return rawJson as Day | null
     const { statedTotals: _none, ...others } = metadata
     return others
   }
-  return { ...metadata, statedTotals: { apps: noted[0], floors: noted[1] } }
+  const [notedApps, notedFloors, notedGone] = noted
+  return {
+    ...metadata,
+    statedTotals: {
+      apps: notedApps,
+      floors: notedFloors,
+      ...(Object.keys(notedGone!).length ? { gone: notedGone } : {})
+    }
+  }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>

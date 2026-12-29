@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { runs, tasks } from '@trigger.dev/sdk/v3'
 import type { Job, JobsOptions } from 'bullmq'
 import { getRedisConnection, mainTaskQueue } from './queue'
+import { runDayTag } from './run-day-tag'
 import { executeRegisteredTask, getCurrentTaskExecution, hasTaskHandler } from './task-registry'
 import { isRunFresh, safeTriggerTask } from './trigger-check'
 import { getRetryDelayMs, isAbortTaskError, runWithDeadline } from './task-retry'
@@ -1059,13 +1060,20 @@ async function listActiveRedisRuns(
 const TASK_RUNNING_CHECK_MAX_ATTEMPTS = 3
 const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
 
-/** Reports whether a task is currently running for a user, under the rules of listActiveTaskRuns. */
+/**
+ * Reports whether a task is currently running for a user, under the rules of listActiveTaskRuns.
+ * With `day`, a run for another calendar day does not count. One that names no day does.
+ */
 export async function isTaskRunningForUser(
   taskIdentifier: string,
   userId: string,
-  requestedId?: string
+  requestedId?: string,
+  day?: Date
 ): Promise<boolean> {
-  return (await listActiveTaskRuns(taskIdentifier, userId, requestedId)).length > 0
+  const runs = await listActiveTaskRuns(taskIdentifier, userId, requestedId)
+  if (!day) return runs.length > 0
+  const own = runDayTag(day)
+  return runs.some(({ tags }) => tags.every((tag) => !tag.startsWith('day:') || tag === own))
 }
 
 /**

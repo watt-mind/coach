@@ -308,6 +308,30 @@ describe('Task Dispatcher Framework', () => {
       expect(runs.list).toHaveBeenCalledTimes(3)
     })
 
+    it.each([
+      [['user:u1', 'day:2026-03-14'], false],
+      [['user:u1', 'day:2026-03-15'], true],
+      [['user:u1'], true]
+    ])('counts a run tagged %j as one of 15 March: %s', async (tags, expected) => {
+      process.env.TASK_QUEUE_DRIVER = 'trigger'
+      vi.mocked(runs.list).mockResolvedValueOnce({
+        data: [
+          {
+            id: 'run_1',
+            taskIdentifier: 'generate-daily-checkin',
+            status: 'EXECUTING',
+            createdAt: new Date(),
+            tags
+          }
+        ]
+      } as any)
+
+      const day = new Date('2026-03-15T00:00:00Z')
+      await expect(
+        isTaskRunningForUser('generate-daily-checkin', 'u1', undefined, day)
+      ).resolves.toBe(expected)
+    })
+
     it('resolves false once the API confirms cleanly that nothing is running', async () => {
       process.env.TASK_QUEUE_DRIVER = 'trigger'
       vi.mocked(runs.list).mockResolvedValueOnce({ data: [] } as any)

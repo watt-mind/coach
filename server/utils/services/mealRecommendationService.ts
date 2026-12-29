@@ -439,6 +439,8 @@ export const mealRecommendationService = {
       const windowKey: string | undefined = found?.windowKey
       const plannedWorkoutIds = windowWorkoutIds(found)
       const offeredWindow = {
+        // The plan day that the window is of, which is not always the day asked for
+        date: date.toISOString().slice(0, 10),
         windowKey,
         // The key can pass to another session before a meal is saved
         ...(plannedWorkoutIds.length > 0 && { plannedWorkoutIds })
@@ -519,7 +521,8 @@ export const mealRecommendationService = {
         })
 
         if (catalogOptions.length >= 1) {
-          const result = buildRecommendationResult('catalog', catalogOptions)
+          // Stored with the window, so that a later read says which sessions it was for
+          const result = buildRecommendationResult('catalog', catalogOptions, offeredWindow)
 
           await prisma.nutritionRecommendation.update({
             where: { id: recommendation.id },
@@ -529,12 +532,7 @@ export const mealRecommendationService = {
             }
           })
 
-          return {
-            recommendationId: recommendation.id,
-            runId: runId || null,
-            ...offeredWindow,
-            ...result
-          }
+          return { recommendationId: recommendation.id, runId: runId || null, ...result }
         }
       }
 
@@ -548,7 +546,7 @@ export const mealRecommendationService = {
         where: { id: recommendation.id },
         data: {
           status: llmResult.status === 'ready' ? 'COMPLETED' : 'FAILED',
-          resultJson: llmResult as any,
+          resultJson: { ...offeredWindow, ...llmResult } as any,
           runId: runId || undefined
         }
       })

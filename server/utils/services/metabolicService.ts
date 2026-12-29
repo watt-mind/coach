@@ -87,7 +87,7 @@ import {
   needsCalculatedPlan,
   withLockedTargets
 } from '../nutrition/canonical-targets'
-import { holdsMoreThanStated, withStatedAmounts } from '../nutrition/totals'
+import { canCountDifferently, withStatedAmounts } from '../nutrition/totals'
 import { bodyMetricResolver } from './bodyMetricResolver'
 // The two services use each other, only inside their functions
 import { nutritionPlanService } from './nutritionPlanService'
@@ -202,6 +202,7 @@ const METABOLIC_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  manuallyEditedFields: true,
   avgTemp: true,
   plannedWorkoutId: true,
   plannedWorkout: {
@@ -225,6 +226,7 @@ const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  manuallyEditedFields: true,
   avgTemp: true,
   plannedWorkoutId: true
 } as const
@@ -766,10 +768,10 @@ export const metabolicService = {
 
   /**
    * A day with the amounts of its food that its totals count. The notes about them are part of
-   * `rawJson`, which is large, so it is only read for a day whose totals say less than its food.
+   * `rawJson`, which is large, so it is only read for a day where they can change something.
    */
-  async withFoodAsStated(dayNutrition: any) {
-    if (!dayNutrition || !holdsMoreThanStated(dayNutrition)) return dayNutrition
+  async withFoodAsStated(dayNutrition: any): Promise<any> {
+    if (!dayNutrition || !canCountDifferently(dayNutrition)) return dayNutrition
     const { rawJson } =
       dayNutrition.rawJson !== undefined || !dayNutrition.id
         ? dayNutrition
@@ -1222,8 +1224,9 @@ export const metabolicService = {
       : []
     const shownWindows = [...windows, ...reachingDays.flatMap(({ reaching }) => reaching)]
 
-    const readItems = (nutrition: any, day: Date) =>
-      meals.flatMap((meal) => {
+    const readItems = async (stored: any, day: Date) => {
+      const nutrition = await this.withFoodAsStated(stored)
+      return meals.flatMap((meal) => {
         const mealItems = Array.isArray(nutrition?.[meal]) ? nutrition[meal] : []
         return mealItems.map((item: any) => {
           const at = loggedAtOnDay(item, timezone, day)
@@ -1234,11 +1237,15 @@ export const metabolicService = {
           }
         })
       })
+    }
+    const itemsNearby = await Promise.all(
+      nearbyDays.map(({ nutrition, date: day }) => readItems(nutrition, day))
+    )
     const loggedItems = [
-      ...readItems(dayNutrition, date),
+      ...(await readItems(dayNutrition, date)),
       // Of another day only what was eaten around a session of this one
-      ...nearbyDays
-        .flatMap(({ nutrition, date: day }) => readItems(nutrition, day))
+      ...itemsNearby
+        .flat()
         .filter(
           ({ creditedWindow }) =>
             creditedWindow &&
@@ -2547,6 +2554,8 @@ export const metabolicService = {
         tss: completed.tss,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
+        // Calories that the athlete cleared stay empty
+        manuallyEditedFields: completed.manuallyEditedFields,
         avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
         isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category),

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeStructuredWorkoutForPersistence } from '../../../../server/utils/structured-workout-persistence'
+import {
+  computeStructuredWorkoutMetrics,
+  normalizeStructuredWorkoutForPersistence
+} from '../../../../server/utils/structured-workout-persistence'
 import { normalizeTargetFormatPolicy } from '../../../../server/utils/workout-target-format-policy'
 
 describe('the duration of a step with two duration fields', () => {
@@ -21,5 +24,27 @@ describe('the duration of a step with two duration fields', () => {
 
     expect(saved.steps[0].durationSeconds).toBe(seconds)
     expect(saved.steps[0]).not.toHaveProperty('durationSec')
+  })
+})
+
+describe('repeats of a distance that takes a part of a second', () => {
+  const split = { type: 'Active', distance: 22.86, targetSplit: '1:30/100yd' }
+  const durationOf = (step: object) =>
+    computeStructuredWorkoutMetrics(
+      { steps: [{ reps: 40, steps: [step] }] },
+      {
+        workoutType: 'Swim',
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 1 },
+        fallbackOrder: ['pace']
+      }
+    ).durationSec
+
+  it('rounds the total, not each repeat', () => {
+    // 40 x 25 yd at 1:30 per 100 yd
+    expect(durationOf(split)).toBe(900)
+  })
+
+  it('keeps the send-off of a swim that has one', () => {
+    expect(durationOf({ ...split, sendoffSeconds: 40 })).toBe(1600)
   })
 })

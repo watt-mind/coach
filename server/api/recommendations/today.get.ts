@@ -2,6 +2,7 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { prisma } from '../../utils/db'
+import { failRecommendation } from '../../utils/recommendation-failure'
 import { isTodaysAdviceObsolete } from '../../utils/recommendation-inputs'
 import {
   buildAcceptedWorkoutFields,
@@ -80,7 +81,7 @@ export default defineEventHandler(async (event) => {
   // Find most recent recommendation for today
   let recommendation = await activityRecommendationRepository.findToday(userId, today)
   if (recommendation && (await hasLostItsRun(recommendation, userId))) {
-    await activityRecommendationRepository.failUnfinished(recommendation.id, userId)
+    await failRecommendation(userId, recommendation.id, today)
     recommendation = await activityRecommendationRepository.findToday(userId, today)
   }
 

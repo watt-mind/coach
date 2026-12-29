@@ -12,9 +12,12 @@ import {
   hydrationFactorOf,
   isDrinkEntry,
   isPlainWater,
+  isUnnamedUpload,
   isUploadSource,
-  normalizeFluidFields
+  normalizeFluidFields,
+  statedTotalsOf
 } from './totals'
+import { withStatedTotals } from './synced-day'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -416,58 +419,71 @@ export function uploadBaseline(stored: Record<string, any>): Record<string, any>
   return Object.keys(sent).every((field) => UPLOADED_FIELDS.includes(field)) ? sent : null
 }
 
-/**
- * Whether an upload stored this item as `manual`, as all but those of OAuth apps did before API keys
- * had a source of their own. Food logged by hand has that source too, but it has always held an
- * amount or fluid fields, and never the meal as an app names it. An uploaded item that was edited
- * here can look the same: then it stays, as food of the athlete.
- */
-export function isUnnamedUpload(item: any): boolean {
-  if (item?.source !== 'manual') return false
-  if (item.uploadedAs || 'meal' in item) return true
-  return !['fluidMl', 'amount', 'unit'].some((field) => field in item)
+/** Whether a stored upload is the food that is sent now, by all that the app tells about it. */
+const isSameUpload = (stored: any, sent: Record<string, any>) =>
+  UPLOAD_NUTRIENTS.every((field) => stored[field] === sent[field]) &&
+  String(stored.name) === String(sent.name) &&
+  Date.parse(stored.logged_at) === Date.parse(sent.logged_at)
+
+/** Whether the day holds uploads or totals from before API keys had a source of their own. */
+export function hasUnnamedUploads(day: Record<string, any>): boolean {
+  const { apps, floors, day: firstFloors } = day.rawJson?.statedTotals ?? {}
+  return (
+    MEALS.some((meal) => Array.isArray(day[meal]) && day[meal].some(isUnnamedUpload)) ||
+    Boolean(apps?.manual || floors?.manual) ||
+    Object.values(firstFloors ?? {}).some((note: any) => note?.source === 'manual')
+  )
 }
 
 /**
  * The day with the uploads of before as food of this API key, so that its next upload replaces and
- * corrects them, and what it stated for them.
+ * corrects them, and what was stated for them. Where another key can have uploaded them, only the
+ * foods that this key sends again are known to be its own. The rest stays as it is.
  */
-export function withUploadsOf<T extends Record<string, any>>(day: T, source: string): T {
-  const adopt = (item: any) => (isUnnamedUpload(item) ? { ...item, source } : item)
-  const meals = MEALS.filter((meal) => Array.isArray(day[meal]) && day[meal].some(isUnnamedUpload))
-  // A sync since then has brought the first form of the notes, in `day`, to the one with `floors`
-  const { apps, floors, day: firstFloors } = day.rawJson?.statedTotals ?? {}
-  const isStated =
-    apps?.manual ||
-    floors?.manual ||
-    Object.values(firstFloors ?? {}).some((note: any) => note?.source === 'manual')
-  if (!meals.length && !isStated) return day
+export function withUploadsOf<T extends Record<string, any>>(
+  day: T,
+  source: string,
+  { isOnlyKey, sent }: { isOnlyKey: boolean; sent: Array<Record<string, any>> }
+): T {
+  if (!hasUnnamedUploads(day)) return day
+  const isTheirs = (item: any) =>
+    isUnnamedUpload(item) &&
+    (isOnlyKey || sent.some((food) => food.id === item.id || isSameUpload(item, food)))
+  const items = MEALS.flatMap((meal) => (Array.isArray(day[meal]) ? day[meal] : []))
+  const adopted = new Set(items.filter(isTheirs).map((item) => item.id))
+  if (!isOnlyKey && !adopted.size) return day
 
-  const adoptNotes = (notes: Record<string, any> | null | undefined) => {
-    const { manual, ...others } = notes ?? {}
-    return { ...others, ...(manual ? { [source]: { ...manual, ...others[source] } } : {}) }
-  }
+  const stated = statedTotalsOf(day)
+  const { manual: ofFoods = {}, ...apps } = stated.apps
+  const { manual: ofDay, ...floors } = stated.floors
+  const { manual: ofGone, ...gone } = stated.gone
+  const split = (isAdopted: boolean) =>
+    Object.fromEntries(
+      Object.entries(ofFoods).flatMap(([key, note]) => {
+        if (!('foods' in note)) return []
+        const all = Object.entries(note.foods)
+        const foods = all.filter(([id]) => adopted.has(id) === isAdopted)
+        // Water beyond the foods goes with the ones that are sent again
+        const isBeyondHere = (isOnlyKey || all.some(([id]) => adopted.has(id))) === isAdopted
+        const beyond = isBeyondHere && note.beyond ? { beyond: note.beyond } : {}
+        return foods.length || 'beyond' in beyond
+          ? [[key, { foods: Object.fromEntries(foods), ...beyond }]]
+          : []
+      })
+    )
   return {
     ...day,
-    ...Object.fromEntries(meals.map((meal) => [meal, day[meal].map(adopt)])),
-    ...(isStated
-      ? {
-          rawJson: {
-            ...day.rawJson,
-            statedTotals: {
-              ...day.rawJson.statedTotals,
-              apps: adoptNotes(apps),
-              floors: adoptNotes(floors),
-              day: Object.fromEntries(
-                Object.entries(firstFloors ?? {}).map(([key, note]: [string, any]) => [
-                  key,
-                  note?.source === 'manual' ? { ...note, source } : note
-                ])
-              )
-            }
-          }
-        }
-      : {})
+    ...Object.fromEntries(
+      MEALS.filter((meal) => Array.isArray(day[meal])).map((meal) => [
+        meal,
+        day[meal].map((item: any) => (isTheirs(item) ? { ...item, source } : item))
+      ])
+    ),
+    rawJson: withStatedTotals(day.rawJson, {
+      apps: { ...apps, manual: split(false), [source]: { ...split(true), ...apps[source] } },
+      floors: isOnlyKey ? { ...floors, [source]: { ...ofDay, ...floors[source] } } : stated.floors,
+      gone: isOnlyKey ? { ...gone, [source]: { ...ofGone, ...gone[source] } } : stated.gone
+    })
   }
 }
 
@@ -509,8 +525,18 @@ export function applyUploadCorrection(stored: Record<string, any>, sent: Record<
   const edit = Object.fromEntries(
     changed.filter((field) => field !== 'meal').map((field) => [field, sent[field]])
   )
-  // A field that was left out this time keeps what was sent for it before
-  return { ...applyItemEdit(stored, edit, { fromApp: true }), uploadedAs: { ...before, ...now } }
+  // A field that was left out this time keeps what was sent for it before, for the portion of now
+  const scaled = applyItemEdit(before, edit, { fromApp: true })
+  const portion = Object.fromEntries(
+    UPLOAD_NUTRIENTS.filter((field) => before[field] !== undefined).map((field) => [
+      field,
+      scaled[field]
+    ])
+  )
+  return {
+    ...applyItemEdit(stored, edit, { fromApp: true }),
+    uploadedAs: { ...before, ...portion, ...now }
+  }
 }
 
 const EDITABLE_NUMBERS = [

@@ -193,19 +193,50 @@ describe('the food of a simulated day (CW-1602)', () => {
     )
     findDay.mockResolvedValue({ rawJson: { statedTotals } })
     const corrected = await ending({ carbs: 80, calories: 400, lunch: [item] })
-    expect(findDay).toHaveBeenCalledOnce()
-
     const plain = await ending({
       carbs: 80,
       calories: 400,
       lunch: [lunch({ carbs: 80, calories: 400 })]
     })
-    const uncorrected = await ending({ carbs: 100, calories: 500, lunch: [item] })
-    // Only a day whose totals say less than its food needs its notes
     expect(findDay).toHaveBeenCalledOnce()
+    findDay.mockResolvedValue({ rawJson: null })
+    const uncorrected = await ending({ carbs: 100, calories: 500, lunch: [item] })
+    // Notes can be about the food of apps, and are not read for a day without any
+    expect(findDay).toHaveBeenCalledTimes(2)
     expect(corrected).toEqual(plain)
     expect(uncorrected.carbBalance - corrected.carbBalance).toBe(20)
     expect(uncorrected.kcalBalance - corrected.kcalBalance).toBe(100)
+  })
+
+  it('keeps calories at what the app states, also at zero and for macros alone (CW-1612)', async () => {
+    const carbs = 80
+    const kcalOf = async (item: any, calories: number) => {
+      const statedTotals = withUploadedTotals(null, { lunch: [item] }, { calories }, 'oauth:app')
+      return (await ending({ carbs, calories, lunch: [item], rawJson: { statedTotals } }))
+        .kcalBalance
+    }
+    const food = lunch({ source: 'oauth:app', carbs, calories: 400 })
+    const { calories: _none, ...macros } = food
+    const nothing = await kcalOf(food, 0)
+    expect((await kcalOf(food, 400)) - nothing).toBe(400)
+    expect(await kcalOf(macros, 0)).toBe(nothing)
+    expect((await kcalOf(macros, 200)) - nothing).toBe(200)
+  })
+
+  it('counts two corrections that leave the day as it was, each at its meal (CW-1612)', async () => {
+    const meals = {
+      lunch: [lunch({ source: 'oauth:a', carbs: 100, calories: 500 })],
+      dinner: [lunch({ id: 'd', source: 'oauth:b', carbs: 20, calories: 100, logged_at: '19:00' })]
+    }
+    const total = { calories: 300, carbs: 60 }
+    const ofLunch = withUploadedTotals(null, { lunch: meals.lunch }, total, 'oauth:a')
+    const stored = { lunch: meals.lunch, ...total, rawJson: { statedTotals: ofLunch } }
+    const statedTotals = withUploadedTotals(stored, meals, total, 'oauth:b')
+    store('2026-07-19', { ...meals, calories: 600, carbs: 120, rawJson: { statedTotals } })
+    const { points } = await metabolicService.getDailyTimeline(userId, day('2026-07-19'), 60, 0)
+    const eaten = points.filter((point) => point.eventType === 'meal').map((p) => p.eventCarbs)
+    // Before them comes the breakfast that nobody logged
+    expect(eaten.slice(-2)).toEqual([60, 60])
   })
 
   it('counts copied food on the day it is stored in, at its clock time', async () => {
@@ -264,5 +295,20 @@ describe('the target of the live feed (CW-1602)', () => {
 
   it('stays as the athlete set it', async () => {
     expect(await target({ isManualLock: true })).toMatchObject({ target: 200, reached: true })
+  })
+})
+
+describe('the open meals of a day (CW-1612)', () => {
+  it('credits what the app states for its food', async () => {
+    const item = lunch({ id: 'b', source: 'oauth:app', carbs: 80, calories: 400 })
+    const breakfast = [{ ...item, logged_at: '2026-07-21T07:00:00.000Z' }]
+    const statedTotals = withUploadedTotals(null, { breakfast }, { carbs: 40 }, 'oauth:app')
+    const carbsIn = async (carbs: number, rawJson: object | null) => {
+      store('2026-07-21', { breakfast, carbs, calories: 400, rawJson })
+      const context = await metabolicService.getMealTargetContext(userId, day('2026-07-21'))
+      return context.windowProgress.reduce((sum: number, w: any) => sum + w.actualCarbs, 0)
+    }
+    expect(await carbsIn(80, null)).toBe(80)
+    expect(await carbsIn(40, { statedTotals })).toBe(40)
   })
 })

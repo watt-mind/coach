@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
-import { withDeletions } from '../../../../../server/utils/nutrition/synced-day'
+import { deletedEntries, withDeletions } from '../../../../../server/utils/nutrition/synced-day'
 import {
   assumedMealWater,
   recalculateNutritionTotals,
@@ -20,6 +20,8 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
   nutritionRepository: { getByDate: vi.fn(), getForUser: vi.fn(), saveWithVersionCheck: vi.fn() }
 }))
+const { countKeys } = vi.hoisted(() => ({ countKeys: vi.fn() }))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: { apiKey: { count: countKeys } } }))
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn(async () => ({ mealPattern: [] }))
 }))
@@ -46,6 +48,7 @@ let day: any = null
 
 beforeEach(() => {
   day = null
+  countKeys.mockReset().mockResolvedValue(0)
   vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => day)
   vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
     (async (...args: any[]) => (day = { ...day, ...args[3] })) as any
@@ -91,10 +94,10 @@ const remove =
     change({ [meal]: day[meal].filter((item: any) => item.name !== name) })
   }
 const sync =
-  (foods: Record<string, number>): Step =>
+  (foods: Record<string, number>, reported?: number): Step =>
   () => {
     const synced = normalizeYazioData(
-      {},
+      reported ? { meals: { dinner: { nutrients: { 'energy.energy': reported } } } } : {},
       {
         products: [],
         recipe_portions: [],
@@ -110,7 +113,10 @@ const sync =
       'user-1',
       DAY
     )
+    // As `saveImportedNutritionDay` stores it
+    const deleted = deletedEntries(day?.rawJson)
     day = mergeYazioNutritionWithExisting(synced, day)
+    if (deleted.length) day.rawJson = { ...day.rawJson, deletedEntries: deleted }
   }
 
 const rice = (calories?: number): Step => {
@@ -572,5 +578,420 @@ describe('uploads with an API key (CW-1602)', () => {
     await key({ items: [{ ...food, id, calories: 450 }] })
     expect(day.calories).toBe(750)
     expect(day.lunch).toHaveLength(2)
+  })
+
+  describe('where another key can have uploaded the food of before (CW-1612)', () => {
+    const former = { ...food, id: 'u', source: 'manual', absorptionType: 'BALANCED' }
+    const pasta = { ...food, name: 'Pasta', calories: 250 }
+    beforeEach(() => {
+      day = { lunch: [byHand, former], calories: 800, createdAt: new Date(5) }
+      countKeys.mockResolvedValue(1)
+    })
+
+    it('leave it', async () => {
+      await key({ items: [pasta] }, 'k2')
+      expect(names()).toEqual(['Lunch', 'Rice', 'Pasta'])
+      expect(day.calories).toBe(1050)
+      // Only a key that was used since the day was saved can have uploaded its food
+      expect(countKeys).toHaveBeenCalledWith({
+        where: { userId: 'user-1', id: { not: 'k2' }, lastUsedAt: { gte: new Date(5) } }
+      })
+    })
+
+    it('take over what they send again, with what was stated for it', async () => {
+      day.lunch[1].uploadedAs = food
+      day.calories = 700
+      const note = { total: 400, food: 500, covers: ['u'] }
+      day.rawJson = { statedTotals: { apps: { manual: { calories: note } }, floors: {} } }
+      await key({ items: [food, pasta] })
+      expect(names()).toEqual(['Lunch', 'Rice', 'Pasta'])
+      expect(day.lunch[1].source).toBe('api_key:k1')
+      expect(day.calories).toBe(1050)
+    })
+  })
+
+  it('send requests of the same ID apart, and each only once (CW-1612)', async () => {
+    const request = { requestId: 'export-1', items: [food] }
+    for (const id of ['k1', 'k2', 'k1', 'k2']) await key(request, id)
+    expect(day.calories).toBe(1000)
+  })
+
+  it.each([
+    [0, 0],
+    [1, 500]
+  ])('know a request of before, with %i other keys in use (CW-1612)', async (others, calories) => {
+    countKeys.mockResolvedValue(others)
+    const request = { requestId: 'export-1', items: [food] }
+    // As a session still notes it, and as keys did
+    await post({}, request)
+    change({ lunch: [] })
+    day.rawJson = { appliedUploads: day.rawJson.appliedUploads }
+    await key(request)
+    expect(day.calories).toBe(calories)
+  })
+
+  it('replace the food of a meal only, and nothing that was said about the rest (CW-1612)', async () => {
+    await key({ items: [food], calories: 450 })
+    await key({ items: [{ ...food, name: 'Stew', meal: 'DINNER', calories: 200 }] })
+    expect(day.calories).toBe(650)
+
+    day = null
+    await key({ calories: 1000 })
+    for (let i = 0; i < 2; i++) await key({ items: [{ ...food, calories: 300 }] })
+    expect(day.calories).toBe(1300)
+
+    day = null
+    sync({ Soup: 750 }, 800)()
+    for (let i = 0; i < 2; i++) await key({ items: [{ ...food, calories: 100 }] })
+    expect(day.calories).toBe(900)
+  })
+
+  it('keep a changed food within the total that included it (CW-1612)', async () => {
+    await key({ items: [food] })
+    await total(1000)()
+    await key({ items: [{ ...food, calories: 520 }] })
+    expect(day.calories).toBe(1000)
+  })
+})
+
+describe('an app and the athlete change the same food (CW-1612)', () => {
+  const item = {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'Rice',
+    calories: 500,
+    quantity: '100 g',
+    meal: 'LUNCH',
+    logged_at: `${DAY}T12:00:00Z`
+  }
+
+  it('takes the total for a new portion as it is', async () => {
+    await upload('diary', { items: [item], calories: 450 })
+    const { calories: _none, ...portion } = { ...item, quantity: '200 g' }
+    await upload('diary', { items: [portion] })
+    await total(950, 'diary')()
+    expect(day.calories).toBe(950)
+  })
+
+  it('does not bring deleted food back with a late retry', async () => {
+    await rice(450)()
+    edit('Rice', { calories: 650 })()
+    for (let i = 0; i < 2; i++) sync({ Soup: 200 })()
+    remove('Rice')()
+    for (const again of [rice(), rice(450), total(450, 'diary'), rice(450)]) {
+      await again()
+      expect(day.calories).toBe(200)
+      sync({ Soup: 200 })()
+      expect(day.calories).toBe(200)
+    }
+  })
+
+  it('takes a total without the deleted food as it is', async () => {
+    await rice()()
+    await snack(200, 'diary', { calories: 700 })()
+    remove('Rice')()
+    await total(700, 'diary')()
+    expect(day.calories).toBe(200)
+    await total(190, 'diary')()
+    expect(day.calories).toBe(190)
+  })
+
+  it('never goes below the total of another app', async () => {
+    await rice(450)()
+    await total(1000)()
+    await snack(20, 'diary', { calories: 470 })()
+    expect(day.calories).toBe(1020)
+  })
+
+  it('does not correct later food by a total in an older form', async () => {
+    const food = { id: 'r', name: 'Rice', calories: 500, source: 'oauth:diary' }
+    const statedTotals = { apps: { 'oauth:diary': { calories: { total: 450, food: 500 } } } }
+    day = { calories: 450, lunch: [food], rawJson: { statedTotals } }
+    remove('Rice')()
+    await snack(100)()
+    expect(day.calories).toBe(100)
+  })
+
+  it('keeps a total in an older form as it was after an edit', async () => {
+    const stored = () => {
+      const foods = [
+        { ...item, id: 'r', source: 'oauth:diary', calories: 200, uploadedValues: item },
+        { ...item, id: 's', source: 'oauth:diary', name: 'Stew' }
+      ]
+      const statedTotals = {
+        apps: { 'oauth:diary': { calories: { total: 1500, food: 1000, covers: ['r', 's'] } } },
+        floors: {}
+      }
+      // The app stated 500 more than its foods held, and the athlete made the rice 300 less
+      day = { calories: 1200, lunch: foods, rawJson: { statedTotals } }
+    }
+    stored()
+    sync({ Soup: 100 })()
+    expect(day.calories).toBe(1300)
+
+    stored()
+    edit('Rice', { calories: 100 })()
+    const edited = day.calories
+    sync({ Soup: 100 })()
+    expect(day.calories).toBe(edited + 100)
+    sync({ Soup: 300 })()
+    expect(day.calories).toBe(edited + 300)
+  })
+
+  it('keeps the water that an app states beyond its food when one is deleted', async () => {
+    const coffee = { ...item, id: item.id.replace(/^1/, '2'), name: 'Coffee', quantity: '200 ml' }
+    const send = () => upload('diary', { items: [item, coffee], waterMl: 1500 })
+    await send()
+    expect(day.waterMl).toBe(1500)
+    remove('Coffee')()
+    expect(day.waterMl).toBe(1320)
+    await send()
+    expect(day.waterMl).toBe(1320)
+    remove('Rice')()
+    expect(day.waterMl).toBe(1320)
+    await upload('diary', { waterMl: 2000 })
+    expect(day.waterMl).toBe(1820)
+  })
+
+  it('assumes the water of a meal once beside a total', async () => {
+    const drink = { id: 'd', name: 'Water', water_ml: 300, entryType: 'HYDRATION' }
+    change({ lunch: [{ ...drink, withMeal: 'lunch', source: 'manual' }] })
+    await upload('scale', { waterMl: 2000 })
+    change({ lunch: [...day.lunch, { id: 'p', name: 'Pasta', calories: 500, source: 'manual' }] })
+    expect(day.waterMl).toBe(2100)
+  })
+})
+
+/**
+ * What holds for every day, whatever was done to it:
+ * (a) Its total is the sum of what the simulation counts of each food and of what the food provider
+ *     reports beyond its foods, unless a floor is higher.
+ * (b) It is never below the floor of an app with the food entered after it.
+ * (c) The order of operations on different sources does not matter.
+ * (d) A repeated request changes nothing, also after edits and deletions.
+ * (e) Deleted food and its correction do not come back.
+ * (f) An operation on one source leaves what counts of the food of another.
+ */
+describe('what holds for every day (CW-1612)', () => {
+  const NO_ID = { authType: 'api_key', apiKeyId: 'k1' }
+  const NAMES = ['Rice', 'Stew', 'Bread']
+  type Op = { source: string; run: Step; isRequest?: boolean; floor?: number; isDelete?: boolean }
+
+  const randomOf = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const itemsIn = (of: any): any[] => MEALS.flatMap((meal) => of?.[meal] ?? [])
+  const isOf = (source: string) => (item: any) => item.source === source
+  /** The food of a source that the day holds, changed as the athlete does it. */
+  const changeFood = (source: string, index: number, to: (item: any) => any[]) => {
+    const items = itemsIn(day).filter(isOf(source))
+    const chosen = items[index % Math.max(1, items.length)]
+    if (!chosen) return
+    const meal = MEALS.find((key) => day[key]?.includes(chosen))!
+    change({ [meal]: day[meal].flatMap((item: any) => (item === chosen ? to(item) : [item])) })
+  }
+
+  function generator(seed: number, hasFloors: boolean) {
+    const random = randomOf(seed)
+    const int = (max: number) => Math.floor(random() * max)
+    const pick = <T>(from: T[]): T => from[int(from.length)]!
+    const amount = () => (1 + int(12)) * 50
+    const reported = random() < 0.3 ? 60 : 0
+    let count = 0
+
+    /** The totals that an app sends with its food, or none. */
+    const totals = () => ({
+      ...(random() < 0.5 ? { calories: pick([0, 0.8, 1, 1.3]) * amount() } : {}),
+      ...(random() < 0.3 ? { carbs: int(100) } : {}),
+      ...(random() < 0.3 ? { waterMl: int(4) * 250 } : {})
+    })
+    const food = (app: string) => {
+      const index = int(3)
+      const id = `${app === 'a' ? 1 : 2}${index}111111-1111-4111-8111-111111111111`
+      const portion = 1 + int(2)
+      return {
+        ...(app === 'k1' ? {} : { id }),
+        name: NAMES[index],
+        meal: ['LUNCH', 'LUNCH', 'DINNER'][index],
+        logged_at: `${DAY}T12:0${index}:00Z`,
+        quantity: `${portion}00 g`,
+        carbs: 40 * portion,
+        // Some apps send macros alone, or a new portion without its values
+        ...(random() < 0.7 ? { calories: amount() } : {})
+      }
+    }
+    const water = (app: string) => ({
+      ...(app === 'k1' ? {} : { id: `${app === 'a' ? 3 : 4}1111111-1111-4111-8111-111111111111` }),
+      name: 'Water',
+      quantity: '500 ml',
+      meal: 'SNACK',
+      logged_at: `${DAY}T16:00:00Z`
+    })
+    const upload = (app: string): Op => {
+      const items = [food(app), ...(random() < 0.4 ? [water(app)] : [])]
+      if (random() < 0.4) items.push(food(app))
+      const names = items.map((item) => item.name)
+      const body = { items: items.filter((item, i) => names.indexOf(item.name) === i), ...totals() }
+      const context = app === 'k1' ? NO_ID : { authType: 'oauth', oauthAppId: app }
+      const source = app === 'k1' ? 'api_key:k1' : `oauth:${app}`
+      return { source, run: () => post(context, body), isRequest: true }
+    }
+    const byApp = (app: string): Op => {
+      const source = app === 'k1' ? 'api_key:k1' : `oauth:${app}`
+      const index = int(3)
+      const value = amount()
+      const kind = random()
+      if (kind < 0.55) return upload(app)
+      if (kind < 0.65) {
+        const body = { calories: value, waterMl: 500 }
+        const context = app === 'k1' ? NO_ID : { authType: 'oauth', oauthAppId: app }
+        // Without food of the app this would be a floor
+        let isSent = false
+        const run = () => {
+          isSent ||= itemsIn(day).some((item) => isOf(source)(item) && item.name !== 'Water')
+          return isSent && post(context, body)
+        }
+        return { source, run, isRequest: true }
+      }
+      if (kind < 0.85) {
+        const run = () =>
+          changeFood(source, index, (item) => [applyItemEdit(item, { calories: value })])
+        return { source, run }
+      }
+      return { source, run: () => changeFood(source, index, () => []), isDelete: true }
+    }
+    const byHand = (): Op => {
+      const id = `hand-${count++}`
+      const [value, index] = [amount(), int(3)]
+      const kind = random()
+      const run = () => {
+        const add = (item: object) =>
+          change({ breakfast: [...(day?.breakfast ?? []), { id, source: 'manual', ...item }] })
+        if (kind < 0.5) add({ name: 'Oats', calories: value, carbs: 30, fluidMl: 0 })
+        else if (kind < 0.7) {
+          const water = { water_ml: 250, fluidMl: 250, addsToSyncedTotal: true }
+          add({ name: 'Water', entryType: 'HYDRATION', ...water })
+        } else if (kind < 0.85) {
+          changeFood('manual', index, (item) => [applyItemEdit(item, { calories: value })])
+        } else changeFood('manual', index, () => [])
+      }
+      return { source: 'manual', run }
+    }
+    const bySync = (): Op => {
+      const foods = Object.fromEntries(['Soup', 'Toast'].slice(int(2)).map((n) => [n, amount()]))
+      const sum = Object.values(foods).reduce((a, b) => a + b, 0)
+      return { source: 'yazio', run: sync(foods, reported && sum + reported), isRequest: true }
+    }
+    const floor = (): Op => {
+      const app = pick(['one', 'two'])
+      const calories = amount() * 3
+      const run = () => post({ authType: 'oauth', oauthAppId: app }, { calories, waterMl: 2000 })
+      return { source: `oauth:${app}`, run, isRequest: true, floor: calories }
+    }
+    const next = () =>
+      pick([
+        () => byApp('a'),
+        () => byApp('b'),
+        () => byApp('k1'),
+        byHand,
+        bySync,
+        ...(hasFloors ? [floor] : [])
+      ])()
+    return { next, int, reported }
+  }
+
+  /** What counts of each food, by its ID. */
+  const countedOf = (source?: string, isOther = false) =>
+    itemsIn(withStatedAmounts(day ?? {}))
+      .filter((item) => !source || isOf(source)(item) !== isOther)
+      .map((item) => [
+        item.id,
+        Math.round(item.calories ?? 0),
+        Math.round(item.carbs ?? 0),
+        Math.round(recalculateNutritionTotals({ snacks: [item] }, () => true).waterMl)
+      ])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+  const totalsOf = () => ['calories', 'carbs', 'waterMl'].map((key) => Math.round(day?.[key] ?? 0))
+
+  it('counts what its foods and its floors give, and repeats change nothing', async () => {
+    for (let seed = 1; seed <= 120; seed++) {
+      day = null
+      const { next, reported } = generator(seed, true)
+      const last = new Map<string, Step>()
+      const floors = new Map<string, { total: number; within: Set<string> }>()
+      const deleted = new Set<string>()
+      let hasSynced = false
+
+      for (let i = 0; i < 9; i++) {
+        const at = `seed ${seed}, step ${i}`
+        const { source, run, isRequest, floor, isDelete } = next()
+        const others = countedOf(source, true)
+        const before = itemsIn(day)
+        const isSent = (await run()) !== false
+
+        const items = itemsIn(day)
+        if (isRequest && isSent) last.set(source, run)
+        if (source === 'yazio') hasSynced = true
+        if (isDelete) {
+          for (const { id } of before) if (!items.some((item) => item.id === id)) deleted.add(id)
+        }
+        if (floor !== undefined) {
+          const own = items.filter((item) => item.source !== 'yazio').map((item) => item.id)
+          const within = floors.get(source)?.within ?? new Set(own)
+          floors.set(source, { total: floor, within })
+        }
+        // A food that the key sends anew under the same name takes the place of the former one
+        const former = (item: any) =>
+          before.filter((other) => other.name === item.name && isOf(source)(other))
+        for (const { within } of source === 'api_key:k1' ? floors.values() : []) {
+          for (const item of items.filter(isOf(source))) {
+            if (former(item).some(({ id }) => within.has(id))) within.add(item.id)
+          }
+        }
+        expect(countedOf(source, true), `(f) ${at}`).toEqual(others)
+        expect(
+          items.filter((item) => deleted.has(item.id)),
+          `(e) ${at}`
+        ).toEqual([])
+
+        const counted = itemsIn(withStatedAmounts(day ?? {}))
+        const sum = (of: any[]) => of.reduce((all, item) => all + (item.calories ?? 0), 0)
+        let expected = sum(counted) + (hasSynced ? reported : 0)
+        for (const { total, within } of floors.values()) {
+          const beyond = counted.filter((item) => item.source !== 'yazio' && !within.has(item.id))
+          expected = Math.max(expected, total + sum(beyond))
+        }
+        expect(Math.abs((day?.calories ?? 0) - expected), `(a, b) ${at}`).toBeLessThanOrEqual(1)
+        if (floors.size) expect(day.waterMl, `(b) ${at}`).toBeGreaterThanOrEqual(2000)
+
+        const [totals, foods] = [totalsOf(), countedOf()]
+        for (const again of last.values()) {
+          await again()
+          expect([totalsOf(), countedOf()], `(d) ${at}`).toEqual([totals, foods])
+        }
+      }
+    }
+  })
+
+  it('is the same in whatever order the sources come', async () => {
+    for (let seed = 1; seed <= 80; seed++) {
+      const { next, int } = generator(seed, false)
+      const ops = Array.from({ length: 8 }, next)
+      const chains = Object.values(Object.groupBy(ops, ({ source }) => source)) as Op[][]
+      const results: unknown[] = []
+      for (let order = 0; order < 3; order++) {
+        day = null
+        const left = chains.map((chain) => [...chain])
+        while (left.some((chain) => chain.length)) {
+          const open = left.filter((chain) => chain.length)
+          const op = open[int(open.length)]!.shift()!
+          await op.run()
+        }
+        results.push([totalsOf(), countedOf()])
+      }
+      for (const result of results) expect(result, `seed ${seed}`).toEqual(results[0])
+    }
   })
 })

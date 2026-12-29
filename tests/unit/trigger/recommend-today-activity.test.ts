@@ -59,7 +59,7 @@ vi.mock('../../../server/utils/db', () => ({
 vi.mock('../../../server/utils/repositories/activityRecommendationRepository', () => ({
   RECOMMENDATION_FAILED_REASONING: 'We could not generate your recommendation. Please try again.',
   activityRecommendationRepository: {
-    failUnfinished: vi.fn(),
+    failUnfinished: vi.fn(async () => ({ count: 1 })),
     update: activityRecommendationUpdate,
     create: activityRecommendationCreate,
     findById: activityRecommendationFindById
@@ -326,10 +326,9 @@ describe('recommendTodayActivityTask', () => {
       })
     ).rejects.toThrow('Gemini unavailable')
 
-    expect(activityRecommendationUpdate).toHaveBeenCalledWith('rec-1', 'user-1', {
-      status: 'FAILED',
-      reasoning: 'We could not generate your recommendation. Please try again.'
-    })
+    const { activityRecommendationRepository } =
+      await import('../../../server/utils/repositories/activityRecommendationRepository')
+    expect(activityRecommendationRepository.failUnfinished).toHaveBeenCalledWith('rec-1', 'user-1')
   })
 
   it("reads recent workouts up to the end of the athlete's local day west of UTC", async () => {
