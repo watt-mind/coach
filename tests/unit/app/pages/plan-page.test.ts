@@ -65,6 +65,16 @@ describe('plan page with blocks that were not generated (CW-1428)', () => {
     vi.unstubAllGlobals()
   })
 
+  it('stops announcing generation once all empty blocks need a retry', async () => {
+    const vm = await mount([block('b1')])
+    vi.useFakeTimers()
+    vm.onPlanCreated(h.data.value.plan, { blockJobs: [{ blockId: 'b1', jobId: 'run-b1' }] })
+    h.runs.value = [run('b1', 'FAILED')]
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(ids(vm)).toEqual(['b1'])
+    expect(vm.isPolling).toBe(false)
+  })
+
   it('offers only blocks without workouts and without a job', async () => {
     h.runs.value = [run('b2', 'QUEUED'), run('b3', 'FAILED')]
     const vm = await mount([block('b1', generated), block('b2'), block('b3'), block('b4')])
