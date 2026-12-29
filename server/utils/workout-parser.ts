@@ -273,8 +273,16 @@ export function protectNameTargets(name: string, withLabels: boolean) {
     .replace(new RegExp(String.raw`${NAME_ZONE}(?=\s*\d)`, 'gi'), '$1-')
 }
 
-const replaceProtected = (text: string, replacement: string) =>
+/** For a name behind the length, where "rest 1:30" would be read as the rest of the step. */
+export const protectNameRests = (name: string) =>
+  name
+    .replace(/\b(rest|recover(?:y)?)\s*:?\s*(?=\d)/gi, '$1-')
+    .replace(/(\d:\d{2})\s*(?=(?:rest|recover(?:y)?)\b)/gi, '$1-')
+
+const replaceProtected = (text: string, replacement: '$1' | 'x') =>
   text
+    .replace(/\b(rest|recover(?:y)?)-(?=\d)/gi, replacement === 'x' ? 'x' : '$1 ')
+    .replace(/(\d:\d{2})-(?=(?:rest|recover(?:y)?)\b)/gi, replacement === 'x' ? 'x' : '$1 ')
     .replace(new RegExp(String.raw`(\d)-${NAME_UNIT}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`(\d:\d{2}(?:[.,]\d+)?)-${NAME_PER_DISTANCE}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`${NAME_ZONE}-(?=\s*\d)`, 'gi'), replacement)
@@ -566,7 +574,12 @@ export const WorkoutParser = {
       // Outside a set the words can be part of a name, unless they are the end of the line.
       const match = set ? matches[0] : matches.at(-1)
       const end = match ? match.index + match[0].length : 0
-      if (match && (set || (match.index > 0 && !work.slice(end).trim()))) {
+      const isEnd = !work
+        .slice(end)
+        .replace(REST_PART, '')
+        .replace(/^\s*\)/, '')
+        .trim()
+      if (match && (set || (match.index > 0 && isEnd))) {
         sendoff = clockSeconds((match[1] || match[2])!)
         written = work.replace(match[0], () => ' | ')
         work = `${work.slice(0, match.index)} ${work.slice(end)}`.trim()
@@ -579,6 +592,11 @@ export const WorkoutParser = {
     for (const match of work.matchAll(REST_PART)) {
       const before = work.slice(0, match.index).trim()
       const first = read(before)
+      const words = work.slice(match.index + match[0].length)
+      // "4x 5m recovery jog" repeats the jog itself, where nothing else has a length.
+      const isNamedRecovery =
+        set && !before && /recover\w*$/i.test(match[0]) && /^\s+\p{L}/u.test(words)
+      if (isNamedRecovery && !hasLength(read(words))) continue
       if (!set) {
         if (!before || !hasLength(first)) continue
         if (!isSwim && match[2] && SPLIT_TIME.test(`${before} ${match[2]}`)) continue

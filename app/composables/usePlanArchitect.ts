@@ -16,11 +16,7 @@ import {
 import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
 import { missingPublicationText } from '~/utils/plan-publication'
 import { getSportSettingsForActivity } from '~/utils/sportSettings'
-import {
-  convertStepsToType,
-  plansByDistance,
-  structureKeysDroppedBySport
-} from '~/utils/template-steps'
+import { convertStepsToType, structureKeysDroppedBySport } from '~/utils/template-steps'
 import { useUserStore } from '~/stores/user'
 
 export type ViewMode = 'board' | 'table'
@@ -723,7 +719,8 @@ export function usePlanArchitect(planId: string) {
     convertStepsToType(converted.steps, from, to, thresholdsFor(to), thresholdsFor(from))
     const hasDistance = (steps: any[]): boolean =>
       steps.some((step) => (step.steps?.length ? hasDistance(step.steps) : step.distance > 0))
-    const retimed = !plansByDistance(to) && hasDistance(structure.steps)
+    // Between two kinds of ride the distances stay as they are
+    const retimed = hasDistance(structure.steps) && !hasDistance(converted.steps)
     return {
       structure: converted,
       durationSec: retimed ? getStructuredWorkoutStepDurationSec(converted) || null : null

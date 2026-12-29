@@ -20,7 +20,7 @@ import { readPlannedSteps, stepIntensity } from '../../shared/planned-step-readi
 import { MULTISPORT } from '../../shared/multisport'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
-import { namesRest, protectNameTargets, WorkoutParser } from './workout-parser'
+import { namesRest, protectNameRests, protectNameTargets, WorkoutParser } from './workout-parser'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -1653,7 +1653,7 @@ export const WorkoutConverter = {
 
         let nameHasLength = false
         // Behind the length, the editor would read the rest that a name tells as one more step.
-        const keepsLengthApart = Boolean(workout.exactTargets) && !isSwim && namesRest(name)
+        const keepsLengthApart = Boolean(workout.exactTargets) && namesRest(name)
         // At the start of a line, "8x 100m" would be read as a set, so the length goes there.
         const isSetName =
           Boolean(distanceStr || durationStr) &&
@@ -1713,6 +1713,7 @@ export const WorkoutConverter = {
             name,
             !intensityStr || nameHasLength || isLengthFirst || isSwim || /\brpe\b/i.test(name)
           )
+          if (isLengthFirst && lengthStr) name = protectNameRests(name)
         }
         const cue = getRpeStr()
         if (

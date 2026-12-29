@@ -130,6 +130,30 @@ describe('a rest on the line of its work', () => {
     ])
   })
 
+  it.each([
+    ['Ride', '- 4x 1h recovery ride 55%', { name: 'recovery ride', durationSeconds: 3600 }],
+    ['Run', '- 3x 5km recovery run 6:00/km', { name: 'recovery run', distance: 5000 }],
+    ['Run', '- 6x 200m recovery jog', { name: 'recovery jog', distance: 200 }]
+  ])('is not made of the name of a repeated recovery, %s: %s', (type, text, step) => {
+    expect(unread(type, text)).toEqual([])
+    expect(parse(type, text)[0].steps).toEqual([expect.objectContaining(step)])
+  })
+
+  it.each([
+    ['Ride', '4x 400 rest 90s', { durationSeconds: 1200 }],
+    ['Run', '4x 400 rest 1:30', { durationSeconds: 1200 }],
+    ['Swim', 'Main set rest 1:00', { distance: 50 }],
+    ['Swim', 'Main set 0:45 recovery', { distance: 50 }]
+  ])('is not made of a name behind the length, %s: %s', (type, name, length) => {
+    const refs = type === 'Swim' ? swimmer : sport
+    const text = write(type, { steps: [{ type: 'Active', name, ...length }] }, true, refs)
+    expect(unread(type, text)).toEqual([])
+    const steps = parse(type, text)
+    expect(steps).toEqual([expect.objectContaining(length)])
+    expect(steps[0].name).toBe(name.replace('90s', '90 sec'))
+    expect(write(type, { steps }, true, refs)).toBe(text)
+  })
+
   it('is not made of a stored name', () => {
     const step = {
       type: 'Active',
@@ -172,6 +196,13 @@ describe('the send-off of a swim', () => {
     )
     expect(steps[0].steps[0]).toMatchObject({ name: swim.name, distance: 100 })
     expect(time(steps)).toBe(480)
+  })
+
+  it('is read in front of a rest too', () => {
+    expect(parse('Swim', '- 100m 1:40/100m on 2:00 rest 10s')).toMatchObject([
+      { distance: 100, sendoffSeconds: 120 },
+      { type: 'Rest', durationSeconds: 10 }
+    ])
   })
 
   it('takes the time of a swim from the pace of its set', () => {

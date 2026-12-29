@@ -1342,7 +1342,7 @@ describe('movePlannedWorkoutForUser sync', () => {
 describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   const create = async (
     body: Record<string, unknown>,
-    options?: { publish?: boolean; keepTss?: boolean }
+    options?: { publish?: boolean; keepTss?: boolean; isFromTemplate?: boolean }
   ) => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
@@ -1584,6 +1584,12 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
       )
     expect((await schedule(313)).durationSec).toBe(250)
     expect((await schedule(600)).durationSec).toBe(600)
+
+    // An applied plan does the same. A session of one's own keeps the duration it is sent with.
+    const session = { type: 'Run', durationSec: 313, structuredWorkout }
+    const applied = await create(session, { publish: false, isFromTemplate: true })
+    expect(applied.durationSec).toBe(250)
+    expect((await create(session, { publish: false })).durationSec).toBe(313)
   })
 
   it('keeps a copied distance unless the steps prescribe their own', async () => {

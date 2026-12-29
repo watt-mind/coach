@@ -205,7 +205,7 @@ async function getPlannedWorkoutSyncSettings(
 }
 
 /** The checked structure fields of a new workout. Throws when its structure cannot be saved. */
-async function buildNewStructureWrite(userId: string, body: any) {
+async function buildNewStructureWrite(userId: string, body: any, isFromTemplate: boolean) {
   const structureSettings = body.structuredWorkout
     ? withIndoorFtp(
         await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride'),
@@ -222,7 +222,7 @@ async function buildNewStructureWrite(userId: string, body: any) {
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         ...resolveSportLoadTargeting(structureSettings),
-        preservePlannedDuration: body.libraryTemplateId
+        preservePlannedDuration: isFromTemplate
           ? scheduledDurationSec({
               saved: body.structuredWorkout,
               scheduled,
@@ -266,6 +266,8 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
 }
 
 type NewPlannedWorkoutOptions = {
+  /** A session of a plan template: a duration that came from the author's paces is not kept. */
+  isFromTemplate?: boolean
   publish?: boolean
   keepTss?: boolean
   /** The load of the copied session, where an athlete gave it and there are no steps to mark. */
@@ -297,7 +299,11 @@ export async function preparePlannedWorkoutForUser(
   }
   const defaultStartTime = body.startTime ? null : await getDefaultWorkoutStartTime(userId)
   const startTime = resolveNewWorkoutStartTime(body.startTime, body.type, defaultStartTime)
-  const structureWrite = await buildNewStructureWrite(userId, body)
+  const structureWrite = await buildNewStructureWrite(
+    userId,
+    body,
+    Boolean(options.isFromTemplate || body.libraryTemplateId)
+  )
   // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
   // of a library session is calculated again with the athlete's thresholds.
   if (
