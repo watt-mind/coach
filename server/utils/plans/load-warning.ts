@@ -5,6 +5,7 @@ import { prisma } from '../db'
 import { NOT_COMPLETED } from '../plan-logic'
 import { NOT_NOTE_WHERE, NOT_TEMPLATE_WHERE, RACE_CATEGORIES } from '../planned-sessions'
 import { VOLUME_TOLERANCE, TSS_TOLERANCE } from './block-volume'
+import { weeksOn } from './plan-of-day'
 import { sessionLoad } from './session-load'
 import { generatedWeekLimits, loadRecentTraining, weeksAhead } from './training-limits'
 
@@ -153,10 +154,10 @@ export function sessionLoadWarning(
       }),
       prisma.trainingWeek.findFirst({
         where: {
-          startDate: { lte: session.date },
-          endDate: { gte: session.date },
+          ...weeksOn(session.date),
           block: { plan: { userId, status: 'ACTIVE', isTemplate: false } }
         },
+        orderBy: { startDate: 'desc' },
         select: { volumeTargetMinutes: true, tssTarget: true }
       })
     ])

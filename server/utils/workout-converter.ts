@@ -20,7 +20,13 @@ import { readPlannedSteps, stepIntensity } from '../../shared/planned-step-readi
 import { MULTISPORT } from '../../shared/multisport'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
-import { namesRest, protectNameRests, protectNameTargets, WorkoutParser } from './workout-parser'
+import {
+  namesRest,
+  protectNameRests,
+  protectNameSendoffs,
+  protectNameTargets,
+  WorkoutParser
+} from './workout-parser'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -1714,6 +1720,7 @@ export const WorkoutConverter = {
             !intensityStr || nameHasLength || isLengthFirst || isSwim || /\brpe\b/i.test(name)
           )
           if (isLengthFirst && lengthStr) name = protectNameRests(name)
+          if (isSwim) name = protectNameSendoffs(name)
         }
         const cue = getRpeStr()
         if (

@@ -1,4 +1,5 @@
 import { findVolumes, parseQuantity, volumeOfUnit } from '../../../shared/food-portion'
+import { calculateMacroTargetCalories } from '../nutrition-domain/energy'
 import {
   ALCOHOL_WORDS,
   COFFEE_TEA_WORDS,
@@ -304,6 +305,8 @@ interface StatedFoods {
   foods: Record<string, [uploaded: number, stated: number]>
   /** Water beyond what the foods hold. It was drunk beside them and stays when one is deleted. */
   beyond?: number
+  /** The sources whose floors, by rule 3, include the water beyond. Missing in older notes. */
+  within?: string[]
 }
 
 type PerSource<T> = Record<string, Partial<Record<TotalKey, T>>>
@@ -319,6 +322,9 @@ type PerSource<T> = Record<string, Partial<Record<TotalKey, T>>>
  * 3. A total that an app states without any food of its own is a floor for the day. The food of
  *    that moment and imported food may be the same, so they count within the floor. Food logged or
  *    uploaded later comes on top. Each app has its own floor, and the highest one counts.
+ *
+ * Water that an app states beyond its foods counts within a floor, or on top of it, as those foods do.
+ * That stays so when they are deleted.
  *
  * Water is assumed once with a meal, and not where an app stated the water of food in it.
  *
@@ -388,12 +394,28 @@ const sumOf = (amounts: number[]) => amounts.reduce((sum, amount) => sum + amoun
 /** The mark that `withStatedAmounts` gives food whose energy an app stated. It is never stored. */
 const hasStatedCalories = (item: any): boolean => item?.hasStatedCalories === true
 
+/** Importers write 0 for a figure that their service leaves out. Elsewhere a zero is one. */
+const statesCalories = (item: any): boolean =>
+  hasStatedCalories(item) ||
+  toNumber(item?.calories) !== 0 ||
+  (item?.calories != null && !isProviderSource(item.source ?? null))
+
 /** The energy of a logged item, from its macros where nobody states any. */
 export const itemKcal = (item: any): number =>
-  toNumber(item?.calories) ||
-  (hasStatedCalories(item)
-    ? 0
-    : toNumber(item?.carbs) * 4 + toNumber(item?.protein) * 4 + toNumber(item?.fat) * 9)
+  statesCalories(item)
+    ? toNumber(item.calories)
+    : calculateMacroTargetCalories(
+        toNumber(item?.carbs),
+        toNumber(item?.protein),
+        toNumber(item?.fat)
+      )
+
+/** A food as it is stored when an app sends it: with the energy of its macros if it states none. */
+export function withDerivedCalories<T extends Record<string, any>>(item: T): T {
+  if (item.calories != null) return item
+  const calories = itemKcal(item)
+  return calories > 0 ? { ...item, calories } : item
+}
 
 const explicitAmount = (item: any, key: TotalKey): number =>
   key === 'waterMl' ? getItemHydrationContributionMl(item || {}) : toNumber(item?.[key])
@@ -546,6 +568,13 @@ function amountOf(stated: StatedTotals, item: any, key: TotalKey): number {
   return pair ? countedAmount(heldAmount(item, key), pair) : explicitAmount(item, key)
 }
 
+/** Whether water that an app stated beyond its foods comes on top of the floor of this source. */
+function isBesideFloor(water: StatedFoods, source: string, floor: StatedTotal): boolean {
+  if (water.within) return !water.within.includes(source)
+  const foods = Object.keys(water.foods)
+  return foods.length > 0 && !foods.some((food) => floor.covers?.includes(food))
+}
+
 /** The totals of a day from its foods and from what apps stated for it. */
 export function dayTotals(day: Record<string, any>, stated = parseStatedTotals(day)): DayTotals {
   const items = itemsOf(day)
@@ -571,7 +600,7 @@ export function dayTotals(day: Record<string, any>, stated = parseStatedTotals(d
   const syncedMl = lastSyncedWaterMl(day.rawJson)
   if (syncedMl > 0) all.waterMl = Math.max(all.waterMl, syncedMl + waterAddedToSync(items))
 
-  for (const notes of Object.values(stated.floors)) {
+  for (const [source, notes] of Object.entries(stated.floors)) {
     for (const [key, note] of Object.entries(notes) as Array<[TotalKey, StatedTotal]>) {
       const isBeyond = (food: string) => !note.covers?.includes(food)
       const beyond =
@@ -586,8 +615,7 @@ export function dayTotals(day: Record<string, any>, stated = parseStatedTotals(d
       const besideFoods = Object.values(stated.apps).map((ofApp) => {
         const water = ofApp[key]
         if (!isStatedFoods(water) || !water.beyond) return 0
-        const foods = Object.keys(water.foods)
-        return foods.length && foods.every(isBeyond) ? water.beyond : 0
+        return isBesideFloor(water, source, note) ? water.beyond : 0
       })
       const within = note.covers ? 0 : (note.food ?? 0)
       all[key] = Math.max(all[key], note.total + Math.max(0, beyond + sumOf(besideFoods) - within))
@@ -768,6 +796,22 @@ function withoutGoneFoods(
   return Math.max(0, left > held + others / 2 ? left - others : left)
 }
 
+/** The notes of apps, with the water that they state beyond their foods within a new floor. */
+const withinFloor = (apps: StatedTotals['apps'], ofKey: TotalKey, source: string) =>
+  mapNotes(apps, (note: StatedFoods | StatedTotal, key) =>
+    key === ofKey && isStatedFoods(note) && note.beyond && note.within
+      ? { ...note, within: [...new Set([...note.within, source])] }
+      : note
+  )
+
+/** The notes of apps after the floor of a source went over to another one. */
+export const withRenamedFloor = (apps: StatedTotals['apps'], from: string, to: string) =>
+  mapNotes(apps, (note: StatedFoods | StatedTotal) =>
+    isStatedFoods(note) && note.within
+      ? { ...note, within: note.within.map((source) => (source === from ? to : source)) }
+      : note
+  )
+
 /** The notes of a day after the upload of `source`, whose food is in `meals` already. */
 export function withUploadedTotals(
   stored: Record<string, any> | null,
@@ -819,7 +863,14 @@ export function withUploadedTotals(
     stated.floors[source] = floorsOfApp
     if (foods.length > 0 || (isStatedFoods(before) && before.beyond)) {
       const held = foods.map((item) => heldAmount(asUploaded(item), key))
-      ofApp[key] = statedFoods(foods, key, left, held, said)
+      const note = statedFoods(foods, key, left, held, said)
+      ofApp[key] = note
+      if (note.beyond) {
+        const former = isStatedFoods(before) && before.beyond ? before : note
+        note.within = Object.entries(stated.floors)
+          .filter(([other, floors]) => floors[key] && !isBesideFloor(former, other, floors[key]))
+          .map(([other]) => other)
+      }
     } else if (left < 1e-6 && total > 0) {
       // All of it was about food that the athlete deleted
     } else if (floor?.covers) {
@@ -831,6 +882,7 @@ export function withUploadedTotals(
       floorsOfApp[key] = floor
         ? { total: left, food: Math.min(floor.food ?? 0, held + sumOf(Object.values(assumed))) }
         : { total: left, covers: [...itemsOf(own).map(foodKeyOf), ...Object.keys(assumed)] }
+      if (!floor) stated.apps = withinFloor(stated.apps, key, source)
     }
   }
   return { ...stated, apps: sharesOnDay(meals, stated.apps) }

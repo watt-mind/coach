@@ -15,7 +15,10 @@ import {
   isUnnamedUpload,
   isUploadSource,
   normalizeFluidFields,
-  statedTotalsOf
+  itemKcal,
+  statedTotalsOf,
+  withDerivedCalories,
+  withRenamedFloor
 } from './totals'
 import { withStatedTotals } from './synced-day'
 
@@ -421,7 +424,10 @@ export function uploadBaseline(stored: Record<string, any>): Record<string, any>
 
 /** Whether a stored upload is the food that is sent now, by all that the app tells about it. */
 const isSameUpload = (stored: any, sent: Record<string, any>) =>
-  UPLOAD_NUTRIENTS.every((field) => stored[field] === sent[field]) &&
+  // Calories that the app leaves out are stored since CW-1627
+  UPLOAD_NUTRIENTS.every(
+    (field) => withDerivedCalories(stored)[field] === withDerivedCalories(sent)[field]
+  ) &&
   String(stored.name) === String(sent.name) &&
   Date.parse(stored.logged_at) === Date.parse(sent.logged_at)
 
@@ -465,12 +471,20 @@ export function withUploadsOf<T extends Record<string, any>>(
         const foods = all.filter(([id]) => adopted.has(id) === isAdopted)
         // Water beyond the foods goes with the ones that are sent again
         const isBeyondHere = (isOnlyKey || all.some(([id]) => adopted.has(id))) === isAdopted
-        const beyond = isBeyondHere && note.beyond ? { beyond: note.beyond } : {}
+        const beyond =
+          isBeyondHere && note.beyond
+            ? { beyond: note.beyond, ...(note.within && { within: note.within }) }
+            : {}
         return foods.length || 'beyond' in beyond
           ? [[key, { foods: Object.fromEntries(foods), ...beyond }]]
           : []
       })
     )
+  const appsOfKeys = {
+    ...apps,
+    manual: split(false),
+    [source]: { ...split(true), ...apps[source] }
+  }
   return {
     ...day,
     ...Object.fromEntries(
@@ -480,7 +494,7 @@ export function withUploadsOf<T extends Record<string, any>>(
       ])
     ),
     rawJson: withStatedTotals(day.rawJson, {
-      apps: { ...apps, manual: split(false), [source]: { ...split(true), ...apps[source] } },
+      apps: isOnlyKey ? withRenamedFloor(appsOfKeys, 'manual', source) : appsOfKeys,
       floors: isOnlyKey ? { ...floors, [source]: { ...ofDay, ...floors[source] } } : stated.floors,
       gone: isOnlyKey ? { ...gone, [source]: { ...ofGone, ...gone[source] } } : stated.gone
     })
@@ -533,8 +547,14 @@ export function applyUploadCorrection(stored: Record<string, any>, sent: Record<
       scaled[field]
     ])
   )
+  const corrected = applyItemEdit(stored, edit, { fromApp: true })
+  // Calories that were worked out from the macros follow them, unless the athlete changed them
+  const isDerived =
+    before.calories === undefined &&
+    now.calories === undefined &&
+    (stored.calories === undefined || stored.calories === itemKcal(before))
   return {
-    ...applyItemEdit(stored, edit, { fromApp: true }),
+    ...(isDerived ? withDerivedCalories({ ...corrected, calories: undefined }) : corrected),
     uploadedAs: { ...before, ...portion, ...now }
   }
 }

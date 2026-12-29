@@ -91,6 +91,7 @@ export async function readLiveWeek(
       type: true,
       category: true,
       durationSec: true,
+      distanceMeters: true,
       tss: true,
       description: true,
       ...COMPLETION_FIELDS
@@ -121,6 +122,7 @@ export async function readLiveWeek(
       title: session.title,
       description: session.description,
       durationMinutes: Math.round((session.durationSec || 0) / 60),
+      distanceMeters: session.distanceMeters,
       targetTSS: session.tss,
       reasoningText: reasons.get(session.id),
       ...completionField(session)

@@ -67,7 +67,7 @@
   const { t } = useTranslate('plans')
   const { t: tEvents } = useTranslate('events')
   const { timezone } = useFormat()
-  const { today } = useLocalDay()
+  const { dayKey: today } = useAthleteDay()
 
   const DAY = 24 * 3600 * 1000
 
