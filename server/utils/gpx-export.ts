@@ -1,3 +1,5 @@
+import { estimatePauseGapSeconds } from '../../shared/sample-clock'
+
 /**
  * Utility for exporting workout data to GPX format
  */
@@ -44,6 +46,8 @@ export function generateGPX(
     <trkseg>`
 
   // Track Points
+  const pauseThreshold = estimatePauseGapSeconds(timeStream ?? [])
+  let previousTime: number | undefined
   let missing = 0
   let segmentHasPoints = false
   for (let i = 0; i < latlngs.length; i++) {
@@ -65,9 +69,16 @@ export function generateGPX(
       continue
     }
 
+    const sample = gpsSampleIndices?.[i] ?? i
+    const elapsedSec = timeStream?.[sample]
+    const hasTime = typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
+    const paused =
+      hasTime && previousTime !== undefined && elapsedSec - previousTime > pauseThreshold
+    previousTime = hasTime ? elapsedSec : undefined
+
     // A new segment, so that no reader draws a line across the gap. A single lost point is none:
     // recordings with a position in every other sample would fall apart into single points.
-    if (missing > 1 && segmentHasPoints) {
+    if ((missing > 1 || paused) && segmentHasPoints) {
       gpx += `
     </trkseg>
     <trkseg>`
@@ -75,9 +86,6 @@ export function generateGPX(
     missing = 0
     segmentHasPoints = true
 
-    const sample = gpsSampleIndices?.[i] ?? i
-    const elapsedSec = timeStream?.[sample]
-    const hasTime = typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
     const ele = altitudes?.[sample]
     const hasEle = typeof ele === 'number' && Number.isFinite(ele)
     const hr = heartrates?.[sample]
