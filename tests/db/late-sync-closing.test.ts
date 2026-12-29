@@ -86,7 +86,7 @@ it('closes each day once for an import of years of activities', async () => {
     rides(Array.from({ length: 499 }, (_, i) => new Date(start + i * 86_400_000).toISOString()))
   )
   expect(finalize.mock.calls.map(([, date]) => date)).toEqual(
-    ['2026-06-11', '2026-06-12', '2026-06-14'].map(day)
+    ['2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14'].map(day)
   )
 })
 
@@ -121,4 +121,31 @@ it('closes the days from a food that the chat logged later on again (CW-1588)', 
   expect(after['2026-06-12']).not.toBe(before['2026-06-12'])
   expect(after['2026-06-11']).toBe(before['2026-06-11'])
   expect([after['2026-06-13'], after['2026-06-15']]).toEqual([null, null])
+})
+
+it('closes a day whose food came in after the next day was closed (CW-1596)', async () => {
+  await prisma.nutrition.updateMany({
+    where: { userId, date: { in: [day('2026-06-11'), day('2026-06-12')] } },
+    data: { endingGlycogenPercentage: null, endingFluidDeficit: null }
+  })
+  const before = await endings()
+  const finalize = vi.spyOn(metabolicService, 'finalizeDay')
+
+  await metabolicService.recloseDays(userId, [day('2026-06-10')])
+  // The 10th has no log
+  expect((await endings())['2026-06-13']).toBeNull()
+  finalize.mockClear()
+
+  await metabolicService.recloseDays(userId, [day('2026-06-12')])
+  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(
+    ['2026-06-12', '2026-06-13', '2026-06-14'].map(day)
+  )
+  const after = await endings()
+  expect(after['2026-06-11']).toBeNull()
+  expect(after['2026-06-13']).not.toBeNull()
+  expect(after['2026-06-14']).not.toBe(before['2026-06-14'])
+
+  finalize.mockClear()
+  await metabolicService.recloseDays(userId, [day('2026-06-14'), day('2026-06-15')])
+  expect(finalize).toHaveBeenCalledOnce()
 })

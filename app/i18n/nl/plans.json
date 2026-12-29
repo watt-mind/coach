@@ -223,6 +223,7 @@
   "dashboard_block_failed_description": "Trainingsblok genereren mislukt",
   "dashboard_nothing_generated": "Geen trainingen gegenereerd",
   "dashboard_nothing_generated_description": "Het plan is beëindigd of dit deel ervan bestaat niet meer.",
+  "dashboard_plan_changed_description": "Het plan is gewijzigd nadat je dit startte. Je kalender blijft zoals hij was. Genereer de trainingen opnieuw.",
   "dashboard_bullet_weekly_plans": "5 AI-weekplannen per week met Pro",
   "dashboard_bullet_blocks": "Geavanceerde trainingsblokken genereren",
   "dashboard_bullet_analysis": "Uitgebreide prestatieanalyse",

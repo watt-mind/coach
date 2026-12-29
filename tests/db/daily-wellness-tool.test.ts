@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 import { wellnessTools } from '../../server/utils/ai-tools/wellness'
+import { pinApprovalTargets, refuseChangedRecord } from '../../server/utils/chat/approval-pins'
 import { prisma } from '../../server/utils/db'
 import { wellnessRepository } from '../../server/utils/repositories/wellnessRepository'
 import { recordedSleepHours } from '../../server/utils/wellness-edits'
@@ -42,4 +43,24 @@ it('refuses values that cannot be right', async () => {
     error: expect.stringContaining('Nothing was saved')
   })
   expect(await stored()).toMatchObject({ sleepHours: 7, mood: null })
+})
+
+it('keeps a value that was saved after the check of the approval (CW-1596)', async () => {
+  await save({ mood: 4 })
+  const args = { date, mood: 6 }
+  const toolName = 'update_daily_wellness'
+  const [approval] = await pinApprovalTargets(userId, [{ toolName, args }])
+  const approve = () =>
+    wellnessTools(userId, 'UTC', { aiRequireToolApproval: true }).update_daily_wellness.execute!(
+      args,
+      { context: { refuseIfChanged: (row: unknown) => refuseChangedRecord(approval!, row) } } as any
+    )
+
+  await save({ mood: 8 })
+  expect(await approve()).toMatchObject({ success: false })
+  expect((await stored()).mood).toBe(8)
+
+  await save({ mood: 4, stress: 3 })
+  expect(await approve()).toMatchObject({ success: true })
+  expect(await stored()).toMatchObject({ mood: 6, stress: 3 })
 })

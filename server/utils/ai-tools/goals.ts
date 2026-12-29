@@ -1,8 +1,10 @@
-import type { Event, Goal } from '@prisma/client'
+import type { Event, Goal, Prisma } from '@prisma/client'
 import { tool } from 'ai'
+import { createError } from 'h3'
 import { z } from 'zod/v3'
 import { getGoalLiveMetric, resolveGoalCurrentValue } from '../../../shared/goal-current-value'
-import { RACE_TYPES, sportForRaceType } from '../../../shared/race-types'
+import { eventDays, movedEventEnd, type EventDates } from '../../../shared/event-dates'
+import { NO_RACE_TYPE, RACE_TYPES, sportForRaceType } from '../../../shared/race-types'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
   buildInvalidCalendarDateResult,
@@ -12,11 +14,18 @@ import {
   parseCalendarDate
 } from '../date'
 import { prisma } from '../db'
-import { notEndedEventWhere, parseEventEndDate, parseEventStartTime } from '../event-schedule'
+import {
+  describeEventDates,
+  isRacing,
+  notEndedEventWhere,
+  parseEventEndDate,
+  parseEventStartTime
+} from '../event-schedule'
 import { createEventForUser, updateEventForUser } from '../event-service'
+import { eventDeadlineTest, loadEventWithDeadlines } from '../goal-deadlines'
 import { loadGoalProfile, loadGoalWeek } from '../goal-live-values'
 import { createGoalForUser, updateGoalForUser } from '../goal-service'
-import { assertSameTitle } from './shown-title'
+import { assertSameTitle, SHOWN_TITLE } from './shown-title'
 import { refuseWrite } from './write-refusal'
 
 /** The metrics of the goal form, so that the page and the progress of the goal know them. */
@@ -41,9 +50,11 @@ const METRICS_BY_TYPE: Record<string, readonly string[]> = {
 const day = () => z.string().describe('YYYY-MM-DD')
 const raceDetails = {
   race_type: z
-    .enum(RACE_TYPES as [string, ...string[]])
+    .enum([NO_RACE_TYPE, ...RACE_TYPES])
     .optional()
-    .describe('Kind of race. Leave it out for a camp, a holiday or another event.'),
+    .describe(
+      'Kind of race. "Other" is for a camp, a holiday or another event: without a priority it is no race, and training goes on during it.'
+    ),
   distance_km: z.number().positive().optional(),
   elevation_m: z.number().int().min(0).optional().describe('Climbing in meters'),
   expected_hours: z
@@ -53,13 +64,18 @@ const raceDetails = {
     .describe('Expected finish time in decimal hours: 2:45 h is 2.75'),
   terrain: z.string().optional()
 }
-const priority = z.enum(['A', 'B', 'C']).describe('A is the main race of the season')
+const priority = z
+  .enum(['A', 'B', 'C'])
+  .describe('Only for a race. A is the main one of the season')
 const startTime = z.string().describe('Local start time as HH:MM')
 
 type RaceDetails = { [field in keyof typeof raceDetails]?: z.infer<(typeof raceDetails)[field]> }
 
 const raceFields = (args: RaceDetails) => ({
-  ...(args.race_type && { type: sportForRaceType(args.race_type), subType: args.race_type }),
+  ...(args.race_type && {
+    type: sportForRaceType(args.race_type) ?? NO_RACE_TYPE,
+    subType: args.race_type
+  }),
   distance: args.distance_km,
   elevation: args.elevation_m,
   expectedDuration: args.expected_hours,
@@ -73,6 +89,7 @@ const describeEvent = (event: Event) => ({
   end_date: event.endDate && formatDateUTC(event.endDate),
   start_time: event.startTime,
   priority: event.priority,
+  is_race: isRacing(event),
   sport: event.type,
   race_type: event.subType,
   distance_km: event.distance,
@@ -107,7 +124,9 @@ async function save<T extends object>(run: () => Promise<T>) {
     return { success: true, ...(await run()) }
   } catch (error: any) {
     const failure = { success: false, error: error?.message || 'Saving failed.' }
-    return error?.statusCode < 500 ? refuseWrite(failure) : failure
+    if (!(error?.statusCode < 500)) return failure
+    const existing_events = error.data?.existing_events
+    return refuseWrite({ ...failure, ...(existing_events && { existing_events }) })
   }
 }
 
@@ -124,6 +143,11 @@ const withoutBlanks = <T extends object>(change: T) =>
     Object.entries(change).filter(([, value]) => typeof value !== 'string' || value.trim())
   ) as T
 
+const ALLOW_SAME_DAY =
+  'Only after this tool named another event on these days and the athlete said that both are right.'
+
+type EventReader = Pick<Prisma.TransactionClient, 'event'>
+
 const INVALID_START_TIME = 'Enter the start time as HH:MM, for example 07:30. Nothing was saved.'
 
 export const goalTools = (userId: string, timezone: string) => {
@@ -135,22 +159,37 @@ export const goalTools = (userId: string, timezone: string) => {
     priority: goal.priority
   })
 
-  /** The event of that day, often an imported one, which a new entry would double. */
-  const findEventOfDay = async (date: string, ownId?: string) => {
-    const from = parseCalendarDate(date)!
-    // Some events are stored at noon of their day.
-    const until = new Date(from.getTime() + 24 * 60 * 60 * 1000)
-    const event = await prisma.event.findFirst({
-      where: { userId, date: { gte: from, lt: until }, ...(ownId && { id: { not: ownId } }) }
+  /**
+   * Refuses days on which there is another event, often an imported one that a new entry would
+   * double. `own` is the event itself, whose days now are no news to the athlete.
+   */
+  const assertDaysFree = async (
+    db: EventReader,
+    days: EventDates,
+    isConfirmed: boolean | undefined,
+    own: { id?: string } & Partial<EventDates>
+  ) => {
+    if (isConfirmed) return
+    const wanted = eventDays(days)
+    const known = new Set(own.date ? eventDays({ ...own, date: own.date }) : [])
+    const others = await db.event.findMany({
+      where: {
+        userId,
+        ...notEndedEventWhere(new Date(wanted[0]!)),
+        // Some events are stored at noon of their day.
+        date: { lt: new Date(new Date(wanted.at(-1)!).getTime() + 24 * 60 * 60 * 1000) },
+        ...(own.id && { id: { not: own.id } })
+      },
+      orderBy: { date: 'asc' }
     })
-    return (
-      event &&
-      refuseWrite({
-        success: false,
-        error: `"${event.title}" is already on ${date}. Nothing was saved. Use that event, or ask the athlete whether this is another one, and only then call the tool again with allow_same_day.`,
-        existing_event: describeEvent(event)
-      })
-    )
+    const found = others.filter((event) => !eventDays(event).some((date) => known.has(date)))
+    if (found.length === 0) return
+    const names = found.map((event) => `"${event.title}" (${describeEventDates(event)})`)
+    throw createError({
+      statusCode: 409,
+      message: `There is already an event on these days: ${names.join(', ')}. Nothing was saved. If it is the same one, use that event. Otherwise ask the athlete whether both should be there, and only then call the tool again with allow_same_day.`,
+      data: { existing_events: found.map(describeEvent) }
+    })
   }
 
   return {
@@ -290,7 +329,7 @@ export const goalTools = (userId: string, timezone: string) => {
       inputSchema: z
         .object({
           goal_id: z.string().describe('From get_goals_and_events'),
-          goal_title: z.string().describe('Its title now, shown to the athlete'),
+          goal_title: z.string().describe(`Its title now, shown to the athlete: ${SHOWN_TITLE}`),
           title: z.string().trim().min(1).optional().describe('New title'),
           target_value: z
             .number()
@@ -316,12 +355,14 @@ export const goalTools = (userId: string, timezone: string) => {
         }
         const goal = await prisma.goal.findFirst({
           where: { id: goal_id, userId },
-          include: { events: { where: { userId }, select: { title: true } } }
+          include: { events: { where: { userId }, select: { date: true, endDate: true } } }
         })
         if (!goal) return refuse('Goal not found. Nothing was saved.')
         const refusal = contextOf(options).refuseIfChanged?.(goal)
         if (refusal) return refuseWrite(refusal)
-        if (change.target_date !== undefined && goal.events.length > 0) {
+        const followsRace =
+          goal.type === 'EVENT' || eventDeadlineTest(goal.events, timezone)(goal.targetDate)
+        if (change.target_date !== undefined && goal.events.length > 0 && followsRace) {
           return refuse(
             'The deadline of this goal follows its race. Nothing was saved. Move the race with update_event instead.'
           )
@@ -354,7 +395,7 @@ export const goalTools = (userId: string, timezone: string) => {
 
     create_event: tool({
       description:
-        'Save a race or another event, such as a camp, on the Events page and in the calendar. Planned sessions on the day of a race are cleared as on the page.',
+        'Save a race or another event, such as a camp, on the Events page and in the calendar. Planned sessions on the days of a race are cleared as on the page. An event without race_type and priority is no race and keeps them.',
       inputSchema: z
         .object({
           title: z.string().trim().min(1),
@@ -368,12 +409,7 @@ export const goalTools = (userId: string, timezone: string) => {
           location: z.string().optional(),
           description: z.string().optional(),
           goal_ids: z.array(z.string()).optional().describe('Saved goals that this event is for'),
-          allow_same_day: z
-            .boolean()
-            .optional()
-            .describe(
-              'Only after this tool named another event of that day and the athlete said this is a second one.'
-            )
+          allow_same_day: z.boolean().optional().describe(ALLOW_SAME_DAY)
         })
         .strict(),
       needsApproval: async () => true,
@@ -383,26 +419,30 @@ export const goalTools = (userId: string, timezone: string) => {
         const time = args.start_time && parseEventStartTime(args.start_time)
         if (time === null) return refuse(INVALID_START_TIME)
         const id = newRecordId(options, 'create_event', args)
-        const sameDay = !args.allow_same_day && (await findEventOfDay(args.date, id))
-        if (sameDay) return sameDay
+        // A race can go without a type that fits, but not without a priority as well.
+        const race_type = args.race_type ?? (args.priority ? undefined : NO_RACE_TYPE)
 
         return save(async () => {
           const date = parseCalendarDate(args.date)!
+          const endDate = parseEventEndDate(date, args.end_date && parseCalendarDate(args.end_date))
+          const check = (db: EventReader) =>
+            assertDaysFree(db, { date, endDate }, args.allow_same_day, { id })
           const event = await createEventForUser(
             userId,
             {
               title: args.title,
               date,
-              endDate: parseEventEndDate(date, args.end_date && parseCalendarDate(args.end_date)),
+              endDate,
               startTime: time || undefined,
               // As the form of the page starts a race
-              priority: args.priority ?? (args.race_type ? 'B' : null),
-              ...raceFields(args),
+              priority: args.priority ?? (race_type && race_type !== NO_RACE_TYPE ? 'B' : null),
+              ...raceFields({ ...args, race_type }),
               location: args.location,
               description: args.description,
               goalIds: args.goal_ids
             },
-            id
+            id,
+            check
           )
           return { message: 'The event is saved.', ...describeSavedEvent(event) }
         })
@@ -415,7 +455,7 @@ export const goalTools = (userId: string, timezone: string) => {
       inputSchema: z
         .object({
           event_id: z.string().describe('From get_goals_and_events'),
-          event_title: z.string().describe('Its title now, shown to the athlete'),
+          event_title: z.string().describe(`Its title now, shown to the athlete: ${SHOWN_TITLE}`),
           title: z.string().trim().min(1).optional().describe('New title'),
           date: day()
             .optional()
@@ -428,11 +468,12 @@ export const goalTools = (userId: string, timezone: string) => {
           priority: priority.nullable().optional(),
           ...raceDetails,
           location: z.string().optional(),
-          description: z.string().optional()
+          description: z.string().optional(),
+          allow_same_day: z.boolean().optional().describe(ALLOW_SAME_DAY)
         })
         .strict(),
       needsApproval: async () => true,
-      execute: async ({ event_id, event_title, ...given }, options) => {
+      execute: async ({ event_id, event_title, allow_same_day, ...given }, options) => {
         const change = withoutBlanks(given)
         const invalid = invalidDay(change, 'date', 'end_date')
         if (invalid) return invalid
@@ -441,14 +482,29 @@ export const goalTools = (userId: string, timezone: string) => {
         }
         const time = change.start_time && parseEventStartTime(change.start_time)
         if (time === null) return refuse(INVALID_START_TIME)
-        const event = await prisma.event.findFirst({ where: { id: event_id, userId } })
-        if (!event) return refuse('Event not found. Nothing was saved.')
-        const refusal = contextOf(options).refuseIfChanged?.(event)
-        if (refusal) return refuseWrite(refusal)
+        const date = change.date ? parseCalendarDate(change.date)! : undefined
+        /** Also runs under the lock of the change, where nothing can change any more. */
+        const readChecked = async (db: EventReader) => {
+          const event = await loadEventWithDeadlines(db, userId, event_id)
+          if (!event) {
+            throw createError({ statusCode: 404, message: 'Event not found. Nothing was saved.' })
+          }
+          const refusal = contextOf(options).refuseIfChanged?.(event)
+          if (refusal) throw createError({ statusCode: 409, message: refusal.error })
+          assertSameTitle(event.title, event_title)
+          if (date || change.end_date !== undefined) {
+            const first = date ?? event.date
+            const endDate =
+              change.end_date === undefined
+                ? movedEventEnd(event, first)
+                : parseEventEndDate(first, change.end_date && parseCalendarDate(change.end_date))
+            await assertDaysFree(db, { date: first, endDate }, allow_same_day, event)
+          }
+          return event
+        }
 
         return save(async () => {
-          assertSameTitle(event.title, event_title)
-          const date = change.date ? parseCalendarDate(change.date)! : undefined
+          const event = await readChecked(prisma)
           const lastDay = change.end_date && parseCalendarDate(change.end_date)
           const fields = {
             title: change.title,
@@ -469,7 +525,8 @@ export const goalTools = (userId: string, timezone: string) => {
             Object.fromEntries(
               Object.entries(fields).filter(([, value]) => value !== undefined)
             ) as typeof fields,
-            event.updatedAt
+            event.updatedAt,
+            { check: readChecked }
           )
           return { message: 'The event is changed.', ...describeSavedEvent(updated) }
         })

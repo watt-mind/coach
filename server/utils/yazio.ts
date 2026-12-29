@@ -12,13 +12,17 @@ import {
   deletedImports,
   isImportReplaced,
   keepIndependentTotals,
-  withoutReplacedFoods
+  withoutReplacedFoods,
+  withStatedTotals
 } from './nutrition/synced-day'
 import {
+  dayTotals,
   hasAssumedWater,
   isHydrationLikeItem,
+  isStated,
   mergeSyncedWaterMl,
-  recalculateNutritionTotals
+  recalculateNutritionTotals,
+  statedTotalsOf
 } from './nutrition/totals'
 import { roundOptionalInt } from './number'
 
@@ -485,6 +489,7 @@ export function mergeYazioNutritionWithExisting(
     ...mergedMeals
   }
   const totals = recalculateNutritionTotals(mergedNutrition)
+  const ofItems = { ...totals }
 
   // Without a product's nutrients the items add up to too little: take Yazio's own figures for
   // its part of the day.
@@ -503,35 +508,51 @@ export function mergeYazioNutritionWithExisting(
     }
   }
 
+  // What Yazio reported beyond its items last time is worked out anew
+  const { yazio: _last, ...apps } = statedTotalsOf(existingNutrition).apps
+  const stated = { apps, day: statedTotalsOf(existingNutrition).day }
   const independent = keepIndependentTotals(totals, {
     stored: existingNutrition,
     merged: mergedMeals,
     lastSync,
+    stated,
     isSynced: (item) => isLikelyYazioItem(item, incomingIdentities),
     identityOf: getYazioIdentity
   })
   Object.assign(totals, independent.kept)
 
   const deleted = deletedImports(existingNutrition.rawJson)
+  const waterMl = mergeWaterMl(incomingNutrition.waterMl ?? null, mergedMeals)
+
+  const beyondItems = Object.fromEntries(
+    (Object.keys(emptyMacroTotals()) as (keyof MacroTotals)[])
+      .filter((key) => totals[key] > ofItems[key] && isStated(stated, key))
+      .map((key) => [key, { total: totals[key] - ofItems[key], food: 0 }])
+  )
+  const notes = { apps: { ...apps, yazio: beyondItems }, day: stated.day }
+  const rawJson = withStatedTotals(
+    {
+      ...incomingNutrition.rawJson,
+      ...(independent.record ? { independentTotals: independent.record } : {}),
+      ...(deleted.length ? { deletedImports: deleted } : {})
+    },
+    notes
+  )
+  const noted = dayTotals({ ...mergedMeals, rawJson }, notes)
+  for (const key of Object.keys(emptyMacroTotals()) as (keyof MacroTotals)[]) {
+    if (isStated(notes, key)) totals[key] = noted[key]
+  }
 
   return {
     ...mergedNutrition,
-    ...(independent.record || deleted.length
-      ? {
-          rawJson: {
-            ...incomingNutrition.rawJson,
-            ...(independent.record ? { independentTotals: independent.record } : {}),
-            ...(deleted.length ? { deletedImports: deleted } : {})
-          }
-        }
-      : {}),
+    rawJson,
     calories: roundOptionalInt(totals.calories),
     protein: totals.protein,
     carbs: totals.carbs,
     fat: totals.fat,
     fiber: totals.fiber,
     sugar: totals.sugar,
-    waterMl: mergeWaterMl(incomingNutrition.waterMl ?? null, mergedMeals)
+    waterMl: isStated(notes, 'waterMl') ? noted.waterMl : waterMl
   }
 }
 

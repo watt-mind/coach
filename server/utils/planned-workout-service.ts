@@ -646,7 +646,7 @@ async function updateRaceOfWorkout(
 ): Promise<Date[]> {
   const race = await tx.event.findUnique({
     where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
-    select: { id: true, date: true, endDate: true, priority: true }
+    select: { id: true, date: true, endDate: true, priority: true, subType: true }
   })
   if (!race) return []
   const { date, ...rest } = changes

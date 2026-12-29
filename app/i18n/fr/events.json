@@ -58,6 +58,7 @@
   "form_distance": "Distance ({unit})",
   "form_duration": "Durée (h)",
   "form_priority": "Priorité de course",
+  "form_priority_other_help": "Laissez un stage ou des vacances sans priorité : ce n'est alors pas une course, et l'entraînement prévu ces jours-là est conservé.",
   "form_priority_none": "Aucune",
   "form_priority_a": "Course A (objectif principal)",
   "form_priority_b": "Course B (préparation)",

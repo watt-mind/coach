@@ -56,6 +56,25 @@ describe('wellnessRepository', () => {
       )
     })
 
+    it('checks the row again when another write got in between', async () => {
+      const row = { id: '1', userId, date, updatedAt: date, mood: 4, history: [] }
+      vi.mocked(prisma.wellness.findUnique)
+        .mockResolvedValueOnce(row as any)
+        .mockResolvedValueOnce({ ...row, mood: 8 } as any)
+      vi.mocked(prisma.wellness.update).mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('gone', { code: 'P2025', clientVersion: 'x' })
+      )
+      const assertCurrent = (existing: any) => {
+        if (existing.mood !== 4) throw new Error('changed')
+      }
+      await expect(
+        wellnessRepository.upsert(userId, date, { userId, date, mood: 6 }, { mood: 6 }, 'manual', {
+          assertCurrent
+        })
+      ).rejects.toThrow('changed')
+      expect(prisma.wellness.update).toHaveBeenCalledOnce()
+    })
+
     it('tells whether a value the coach reads changed (CW-1349)', async () => {
       const row = { id: '1', userId, date, updatedAt: date, hrv: null, ctl: 50, history: [] }
       vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)

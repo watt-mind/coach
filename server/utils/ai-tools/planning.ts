@@ -308,7 +308,7 @@ function getMovedMeanwhileResult(
   workout: { date: Date; startTime: string | null },
   args: { current_date?: string; current_time_of_day?: string | null }
 ) {
-  // MCP clients can send null for no start time: only the chat applies the transform of the schema.
+  // Null means no start time as well.
   const seenTime = args.current_time_of_day === null ? '' : args.current_time_of_day
   const refuse = (now: string, seen: string) =>
     refuseWrite({

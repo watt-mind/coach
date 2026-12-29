@@ -470,6 +470,32 @@ describe('analysisTools', () => {
         })
         expect(given.predictions).toEqual(rest.predictions)
       })
+      it.each([
+        ['an empty list', []],
+        ['a rest entry for today', [{ date: '2026-03-03', tss: 0 }]],
+        ['a session tomorrow only', [{ date: '2026-03-04', tss: 50 }]]
+      ])('leaves out the open session in provider loads for %s (CW-1596)', async (_, given) => {
+        vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+          dashboardSettings: { trainingLoad: { displayMode: 'intervals' } }
+        } as any)
+        vi.mocked(getCurrentFitnessSummary).mockImplementationOnce((async (
+          _user: string,
+          _client: unknown,
+          options: any
+        ) => ({
+          ...(options.adjustForTodayUncompletedPlannedTSS
+            ? { ctl: 41, atl: 36 }
+            : { ctl: 43, atl: 48 }),
+          day: new Date('2026-03-03T00:00:00Z')
+        })) as any)
+
+        const result = await forecast({
+          start_date: '2026-03-03',
+          end_date: '2026-03-04',
+          planned_workouts: given
+        })
+        expect(result.predictions[0]).toMatchObject({ ctl: 41, atl: 36 })
+      })
       it('simulates rest for an empty schedule', async () => {
         const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
         const calendar = await forecast(range)

@@ -223,6 +223,7 @@
   "dashboard_block_failed_description": "トレーニングブロックを生成できませんでした",
   "dashboard_nothing_generated": "ワークアウトは生成されませんでした",
   "dashboard_nothing_generated_description": "プランが終了したか、この部分はすでに存在しません。",
+  "dashboard_plan_changed_description": "開始後にプランが変更されました。カレンダーはそのままです。もう一度ワークアウトを生成してください。",
   "dashboard_bullet_weekly_plans": "ProならAI週間プランが週5回",
   "dashboard_bullet_blocks": "高度なトレーニングブロック生成",
   "dashboard_bullet_analysis": "詳しいパフォーマンス分析",

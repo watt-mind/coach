@@ -58,6 +58,7 @@
   "form_distance": "距离 ({unit})",
   "form_duration": "时长 (h)",
   "form_priority": "比赛优先级",
+  "form_priority_other_help": "训练营或假期请不要设置优先级：这样它就不算比赛，这些天已安排的训练会保留。",
   "form_priority_none": "无",
   "form_priority_a": "A 类赛事（主要目标）",
   "form_priority_b": "B 类赛事（备战）",

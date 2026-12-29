@@ -329,8 +329,10 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const current =
         endDate >= todayDate
           ? await getCurrentFitnessSummary(userId, undefined, {
-              // With a session still to come, today's load is added here and must not be counted twice.
-              adjustForTodayUncompletedPlannedTSS: !exactProviderLoads || openToday.length > 0,
+              // Provider loads can include the open sessions of today. They must not count when a
+              // session still to come is added here, or when a given schedule replaces today.
+              adjustForTodayUncompletedPlannedTSS:
+                !exactProviderLoads || openToday.length > 0 || calendarEnd < todayDate,
               ...loadOptions
             })
           : null

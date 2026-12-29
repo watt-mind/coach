@@ -5,10 +5,11 @@ import { recommendationRepository } from '../repositories/recommendationReposito
 import { nutritionPlanService, windowOfSessions } from '../services/nutritionPlanService'
 import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
-import { readReplacedWellness } from '../ai-tools/wellness'
+import { describeReplacedWellness, readWellnessDay } from '../ai-tools/wellness'
 import { formatDateUTC, parseCalendarDate } from '../date'
 import { describeTrainingWeek, TRAINING_WEEK_IDENTITY } from '../plans/week-identity'
 import { formatErrorForLog } from '../errorFormatter'
+import { loadEventWithDeadlines } from '../goal-deadlines'
 import { normalizeTagList } from '../workout-tags'
 import { noteText } from '../../../shared/analysis-status'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -115,8 +116,6 @@ const TARGET_READERS: Record<string, ReadTarget> = {
   dismiss_recommendation: (userId, { recommendation_id, source = 'profile' }) =>
     readRecommendation(userId, recommendation_id, source),
 
-  update_daily_wellness: readReplacedWellness,
-
   reschedule_planned_workout: async (userId, args) => {
     const current = !args.workout_id && parseCalendarDate(String(args.current_date))
     if (!current) return undefined
@@ -158,13 +157,21 @@ const describePlannedWorkout = (_args: any, workout: any) =>
 const readPlannedOrCompletedWorkout: ReadTarget = async (userId, args) =>
   (await readPlannedWorkout(userId, args)) ??
   (await workoutRepository.getById(args.workout_id, userId, {
-    select: { date: true, isDuplicate: true, duplicateOf: true }
+    select: { date: true, isDuplicate: true, duplicateOf: true, plannedWorkoutId: true }
   }))
 
-/** Deleting a hidden copy keeps the activity. Deleting the recording it stands for does not. */
+/**
+ * Deleting a hidden copy keeps the activity. Deleting the recording it stands for does not, and opens
+ * the session that it is linked to again.
+ */
 const describeDeletedWorkout = (args: any, workout: any) =>
   workout && 'isDuplicate' in workout
-    ? [workout.date.toISOString(), workout.isDuplicate, workout.duplicateOf ?? null]
+    ? [
+        workout.date.toISOString(),
+        workout.isDuplicate,
+        workout.duplicateOf ?? null,
+        workout.plannedWorkoutId ?? null
+      ]
     : describePlannedWorkout(args, workout)
 
 /** A note goes to the finished activity, or to the description of a planned session. */
@@ -236,7 +243,7 @@ const GOAL_FIELDS = {
 } as const
 
 const readEvent: ReadTarget = (userId, { event_id }) =>
-  prisma.event.findFirst({ where: { id: event_id, userId }, select: EVENT_FIELDS })
+  loadEventWithDeadlines(prisma, userId, event_id)
 
 const readGoal: ReadTarget = (userId, { goal_id }) =>
   prisma.goal.findFirst({ where: { id: goal_id, userId }, select: GOAL_FIELDS })
@@ -247,6 +254,19 @@ const describeFields = (fields: object) => (_args: any, record: any) =>
     const value = record[field]
     return value instanceof Date ? value.toISOString() : (value ?? null)
   })
+
+/** A new date also moves the deadlines that follow the event. */
+const describeChangedEvent = (args: any, event: any) => {
+  // A published event comes back from Intervals.icu with an empty text and midnight for no time
+  const shown = event && {
+    ...event,
+    description: event.description || null,
+    startTime: event.startTime === '00:00' ? null : event.startTime || null
+  }
+  const fields = describeFields(EVENT_FIELDS)(args, shown)
+  const isMoved = args.date || args.end_date || args.end_date === null
+  return isMoved && event?.deadlines?.length ? [...fields, event.deadlines] : fields
+}
 
 const describeUncompletedWorkout = (workout: any) => [
   formatDateUTC(workout.date),
@@ -305,6 +325,7 @@ const RECORD_READERS: Record<
     return { meals: plan?.meals ?? [], windows }
   },
   update_training_week: readTrainingWeek,
+  update_daily_wellness: readWellnessDay,
   delete_planned_workout: readPlannedWorkout,
   delete_workout: readPlannedOrCompletedWorkout,
   update_workout_notes: readNoted,
@@ -384,11 +405,12 @@ const TARGETS_IN_RECORD: Record<
 
   update_training_week: (_args, week) => week && describeTrainingWeek(week),
 
+  update_daily_wellness: describeReplacedWellness,
   delete_planned_workout: describePlannedWorkout,
   delete_workout: describeDeletedWorkout,
   update_workout_notes: describeReplacedNote,
   update_workout_plan_link: describeWorkoutLink,
-  update_event: describeFields(EVENT_FIELDS),
+  update_event: describeChangedEvent,
   update_goal: describeFields(GOAL_FIELDS),
   update_workout_tags: describeReplacedTags,
   skip_planned_workout: describePlannedWorkout,

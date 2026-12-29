@@ -7,11 +7,10 @@ const h = vi.hoisted(() => ({
     goal: { id: data.id ?? 'goal-new', title: data.title }
   })),
   updateGoal: vi.fn(),
-  createEvent: vi.fn(async (_userId: string, input: any, id?: string) => ({
-    ...input,
-    id: id ?? 'event-new',
-    syncStatus: 'PENDING'
-  })),
+  createEvent: vi.fn(async (_userId: string, input: any, id?: string, check?: any) => {
+    await check?.((await import('../../../../../server/utils/db')).prisma)
+    return { ...input, id: id ?? 'event-new', syncStatus: 'PENDING' }
+  }),
   updateEvent: vi.fn()
 }))
 
@@ -22,15 +21,15 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: async () => db.goals
     },
     event: {
-      findFirst: async ({ where }: any) =>
-        db.events.find((event) =>
-          typeof where.id === 'string'
-            ? event.id === where.id
-            : event.id !== where.id?.not &&
-              event.date >= where.date.gte &&
-              event.date < where.date.lt
-        ) ?? null,
-      findMany: async () => db.events
+      findFirst: async ({ where }: any) => db.events.find(({ id }) => id === where.id) ?? null,
+      findMany: async ({ where }: any) =>
+        db.events.filter(
+          (event) =>
+            !where.date ||
+            (event.id !== where.id?.not &&
+              event.date < where.date.lt &&
+              (event.endDate ?? event.date) >= where.OR[0].date.gte)
+        )
     }
   }
 }))
@@ -118,7 +117,8 @@ describe('moving a race', () => {
       'user-1',
       'event-1',
       { date: new Date('2026-10-04') },
-      updatedAt
+      updatedAt,
+      { check: expect.any(Function) }
     )
   })
 
@@ -147,6 +147,7 @@ describe('moving a race', () => {
 
   it.each([
     [{ ...move, event_title: 'Vienna Half' }],
+    [{ ...move, event_title: 'Marathon' }],
     [{ ...move, date: '2026-02-30' }],
     [{ ...move, end_date: '2026-10-01' }],
     [{ ...move, start_time: 'noon' }],
@@ -188,12 +189,66 @@ describe('a new race', () => {
     const sameDay = { ...race, date: '2026-09-27' }
     await expect(run('create_event', sameDay)).resolves.toMatchObject({
       success: false,
-      existing_event: { event_id: 'event-1' }
+      existing_events: [{ event_id: 'event-1' }]
     })
     await expect(run('create_event', { ...sameDay, allow_same_day: true })).resolves.toMatchObject({
       success: true
     })
-    expect(h.createEvent).toHaveBeenCalledOnce()
+  })
+
+  it('is refused on a later day of an event over several days', async () => {
+    db.events[0].endDate = new Date('2026-09-29')
+    const result = await run('create_event', { ...race, date: '2026-09-28' })
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(result).toMatchObject({ existing_events: [{ title: 'Berlin Marathon' }] })
+  })
+
+  it('is no race for a camp, so that its days keep their training', async () => {
+    const camp = { title: 'Mallorca', date: '2026-03-02', end_date: '2026-03-06' }
+    const other = { type: 'Other', subType: 'Other', priority: null }
+    for (const args of [camp, { ...camp, race_type: 'Other' }]) {
+      await expect(run('create_event', args)).resolves.toMatchObject({ event: { is_race: false } })
+      expect(h.createEvent.mock.lastCall![1]).toMatchObject(other)
+    }
+    await expect(run('create_event', { ...camp, race_type: 'Road Race' })).resolves.toMatchObject({
+      event: { is_race: true, priority: 'B' }
+    })
+    await expect(run('create_event', { ...camp, priority: 'C' })).resolves.toMatchObject({
+      event: { is_race: true, priority: 'C' }
+    })
+  })
+})
+
+describe('moving an event onto another one', () => {
+  const move = { event_id: 'event-2', event_title: 'Tour' }
+  beforeEach(() => {
+    db.events.push({
+      ...db.events[0],
+      id: 'event-2',
+      title: 'Tour',
+      date: new Date('2026-09-20'),
+      endDate: new Date('2026-09-22')
+    })
+  })
+
+  it.each([{ date: '2026-09-25' }, { end_date: '2026-09-27' }])(
+    'needs a confirmation for %j',
+    async (change) => {
+      await expect(run('update_event', { ...move, ...change })).resolves.toMatchObject({
+        success: false,
+        existing_events: [{ event_id: 'event-1' }]
+      })
+      await expect(
+        run('update_event', { ...move, ...change, allow_same_day: true })
+      ).resolves.toMatchObject({ success: true })
+    }
+  )
+
+  it('does not ask again about an event that it already shares days with', async () => {
+    db.events[1].endDate = new Date('2026-09-28')
+    await expect(run('update_event', { ...move, end_date: '2026-09-29' })).resolves.toMatchObject({
+      success: true
+    })
   })
 })
 
@@ -243,7 +298,7 @@ describe('goals', () => {
   })
 
   it('leaves the deadline of a race goal to its race', async () => {
-    db.goals[0].events = [{ title: 'Berlin Marathon' }]
+    db.goals[0].events = [{ date: new Date('2026-10-01'), endDate: null }]
     const result = await run('update_goal', {
       goal_id: 'goal-1',
       goal_title: 'Stronger',
@@ -251,6 +306,14 @@ describe('goals', () => {
     })
     expect(result).toMatchObject({ error: expect.stringContaining('update_event') })
     expect(h.updateGoal).not.toHaveBeenCalled()
+  })
+
+  it('moves a deadline that is on no day of the linked race, but not that of a race goal', async () => {
+    db.goals[0].events = [{ date: new Date('2026-09-27'), endDate: null }]
+    const change = { goal_id: 'goal-1', goal_title: 'Stronger', target_date: '2026-11-01' }
+    await expect(run('update_goal', change)).resolves.toMatchObject({ success: true })
+    db.goals[0].type = 'EVENT'
+    await expect(run('update_goal', change)).resolves.toMatchObject({ success: false })
   })
 
   it('passes on why the service refused, and hides no failure as a refusal', async () => {

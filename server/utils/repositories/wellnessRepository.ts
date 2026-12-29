@@ -51,7 +51,7 @@ function isWriteConflict(error: unknown) {
   )
 }
 
-interface WellnessUpsertOptions {
+export interface WellnessUpsertOptions {
   /** Set to null when the provider's last record had a value and this one has none. */
   clearFields?: string[]
   initialRecord?: Wellness | null
@@ -66,6 +66,8 @@ interface WellnessUpsertOptions {
    * another write left behind. Null means that nothing is left to store.
    */
   rebuild?: (existing: Wellness | null) => Record<string, any> | null
+  /** Gets the row that is about to be changed, on every attempt. When it throws, nothing is saved. */
+  assertCurrent?: (existing: Wellness | null) => void
 }
 
 const PRESSURE_FIELDS = ['systolic', 'diastolic'] as const
@@ -525,6 +527,7 @@ export const wellnessRepository = {
           : await prisma.wellness.findUnique({
               where: { userId_date: { userId, date } }
             })
+      options.assertCurrent?.(existing)
       if (attempt > 1 && options.rebuild) {
         const rebuilt = options.rebuild(existing)
         if (!rebuilt && existing) {

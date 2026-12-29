@@ -58,6 +58,7 @@
   "form_distance": "Distanza ({unit})",
   "form_duration": "Durata (h)",
   "form_priority": "Priorità gara",
+  "form_priority_other_help": "Lascia un ritiro o una vacanza senza priorità: così non conta come gara e gli allenamenti previsti in quei giorni restano.",
   "form_priority_none": "Nessuna",
   "form_priority_a": "Gara A (obiettivo principale)",
   "form_priority_b": "Gara B (preparazione)",

@@ -58,6 +58,7 @@
   "form_distance": "Táv ({unit})",
   "form_duration": "Időtartam (óra)",
   "form_priority": "Verseny prioritása",
+  "form_priority_other_help": "Edzőtábornál vagy nyaralásnál ne adj meg prioritást: így nem számít versenynek, és a tervezett edzések megmaradnak ezeken a napokon.",
   "form_priority_none": "Nincs",
   "form_priority_a": "A-verseny (fő cél)",
   "form_priority_b": "B-verseny (felkészülés)",

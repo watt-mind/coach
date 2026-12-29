@@ -1,4 +1,4 @@
-import { expandSportTypes } from '../shared/sport-family'
+import { performanceSportTypes } from '../shared/sport-family'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -175,7 +175,7 @@ export const analyzeLast3WorkoutsTask = task({
       const timezone = await getUserTimezone(userId)
       const recentWorkouts = await workoutRepository.getForUser(userId, {
         limit: 3,
-        where: { type: { in: expandSportTypes(['Ride', 'Cycling']) }, durationSec: { gt: 0 } },
+        where: { type: { in: performanceSportTypes('Ride') }, durationSec: { gt: 0 } },
         orderBy: { date: 'desc' },
         includeDuplicates: false,
         include: {

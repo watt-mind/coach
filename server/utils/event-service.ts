@@ -16,6 +16,9 @@ type EventInput = Omit<Prisma.EventUncheckedCreateInput, 'id' | 'userId' | 'goal
   goalIds?: string[]
 }
 
+/** Runs with the athlete locked, before the write. When it throws, nothing is saved. */
+type WriteCheck = (tx: Prisma.TransactionClient) => Promise<unknown>
+
 async function hasIntervals(userId: string, db: Prisma.TransactionClient = prisma) {
   return Boolean(await db.integration.findFirst({ where: { userId, provider: 'intervals' } }))
 }
@@ -85,17 +88,25 @@ async function repeatCreation(userId: string, id: string, input: EventInput) {
  * Creates an event. With an `id` chosen by the form, sending it again after a lost answer finds
  * the event that was already created instead of adding another one.
  */
-export async function createEventForUser(userId: string, input: EventInput, id?: string) {
+export async function createEventForUser(
+  userId: string,
+  input: EventInput,
+  id?: string,
+  check?: WriteCheck
+) {
   if (id && (await prisma.event.findUnique({ where: { id }, select: { id: true } }))) {
     return repeatCreation(userId, id, input)
   }
 
   let creation: Awaited<ReturnType<typeof createEventInTransaction>>
   try {
-    creation = await prisma.$transaction(
-      (tx) => createEventInTransaction(tx, userId, input, id),
-      USER_LOCK_TRANSACTION
-    )
+    creation = await prisma.$transaction(async (tx) => {
+      if (check) {
+        await lockUser(tx, userId)
+        await check(tx)
+      }
+      return createEventInTransaction(tx, userId, input, id)
+    }, USER_LOCK_TRANSACTION)
   } catch (error: any) {
     // The same request arrived twice at once.
     if (!id || error?.code !== 'P2002') throw error
@@ -134,7 +145,7 @@ export async function createEventInTransaction(
   }
 }
 
-type UpdateOptions = { publish?: boolean }
+type UpdateOptions = { publish?: boolean; check?: WriteCheck }
 
 /**
  * Changes an event together with everything that follows it: the goal and plan deadlines, and the
@@ -165,11 +176,12 @@ export async function updateEventInTransaction(
   id: string,
   input: Partial<EventInput>,
   seenAt?: Date,
-  { publish = true }: UpdateOptions = {}
+  { publish = true, check }: UpdateOptions = {}
 ) {
   const isConnected = await hasIntervals(userId, tx)
   await lockUser(tx, userId)
   await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
+  await check?.(tx)
   // Read after the lock, which may have waited for another change of the race.
   const before = await tx.event.findUnique({ where: { id } })
   // A race from another source, such as the public catalog, keeps its identity there. One from

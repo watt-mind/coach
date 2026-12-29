@@ -1,5 +1,5 @@
 /** What a sync keeps of a stored day, shared by the providers that import food. */
-import { recalculateNutritionTotals } from './totals'
+import { isStated, recalculateNutritionTotals, type StatedTotals } from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 const NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const
@@ -86,7 +86,8 @@ const PROVIDER_KEYS = [
   'independentTotals',
   'appliedUploads',
   'deletedImports',
-  'belowItems'
+  'belowItems',
+  'statedTotals'
 ]
 
 /**
@@ -160,21 +161,21 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
   return { ...metadata, appliedUploads: withoutExpired(entries) }
 }
 
-/** Notes in `rawJson` what `uploadedBelowItems` found. A new total replaces the note of its field. */
-export function withBelowItems(
-  rawJson: unknown,
-  below: Record<string, number>,
-  uploadedKeys: string[]
-) {
-  const stored = (rawJson as Day | null)?.belowItems ?? {}
-  const kept = Object.entries(stored).filter(([key]) => !uploadedKeys.includes(key))
-  const belowItems = { ...Object.fromEntries(kept), ...below }
-  if (Object.keys(belowItems).length === 0 && Object.keys(stored).length === 0) return rawJson
-  const metadata =
+/** Notes in `rawJson` what apps stated for the day. An upload can't bring notes of its own. */
+export function withStatedTotals(rawJson: unknown, { apps, day }: StatedTotals) {
+  const metadata: Day | null =
     rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
-  return { ...metadata, belowItems }
+  const noted = Object.fromEntries(
+    Object.entries(apps).filter(([, totals]) => Object.keys(totals).length > 0)
+  )
+  if (Object.keys(noted).length === 0 && Object.keys(day).length === 0) {
+    if (!metadata || !('statedTotals' in metadata)) return rawJson
+    const { statedTotals: _none, ...others } = metadata
+    return others
+  }
+  return { ...metadata, statedTotals: { apps: noted, day } }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>
@@ -197,6 +198,7 @@ export function keepIndependentTotals(
     stored,
     merged,
     lastSync,
+    stated,
     isSynced,
     identityOf
   }: {
@@ -205,6 +207,8 @@ export function keepIndependentTotals(
     merged: Day
     /** The provider's last import of the day, as normalized then. */
     lastSync: Day | null
+    /** Notes say what these totals are made of, so there is nothing to find out. */
+    stated: StatedTotals
     isSynced: (item: any) => boolean
     identityOf: (item: any) => string | null
   }
@@ -245,6 +249,7 @@ export function keepIndependentTotals(
   const record: IndependentTotals = { kept: {}, surplus: {}, own: {} }
 
   for (const key of NUTRIENTS) {
+    if (isStated(stated, key)) continue
     const beyondItems = Math.max(0, Number(lastSync?.[key] ?? 0) - ofLastItems[key])
     const total = Number(stored[key] ?? 0)
     let independent: number | undefined

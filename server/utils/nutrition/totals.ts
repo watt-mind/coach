@@ -272,53 +272,215 @@ export function fluidsInFood(day: Record<string, any>): number[] {
     .filter((ml) => ml > 0)
 }
 
-const UPLOADED_TOTALS = ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const
+type DayTotals = ReturnType<typeof recalculateNutritionTotals>
+type TotalKey = keyof DayTotals
 
-/**
- * How far each uploaded total lies below the food of that upload's own app, on a day that holds
- * other food as well. The app does not know the other food, so its total says nothing against it.
- */
-export function uploadedBelowItems(
-  uploaded: Partial<Record<(typeof UPLOADED_TOTALS)[number], number>>,
-  day: Record<string, any>,
-  source: string
-): Record<string, number> {
-  const ofApp = Object.fromEntries(
-    MEAL_KEYS.map((meal) => [
-      meal,
-      ((day[meal] as any[]) || []).filter((item) => item?.source === source)
-    ])
-  )
-  if (MEAL_KEYS.every((meal) => ofApp[meal]!.length === ((day[meal] as any[]) || []).length)) {
-    return {}
-  }
-  const known = recalculateNutritionTotals(ofApp)
-  return Object.fromEntries(
-    UPLOADED_TOTALS.flatMap((key) => {
-      const total = uploaded[key]
-      return total === undefined ? [] : [[key, Math.max(0, known[key] - total)]]
-    })
-  )
+/** A total an app stated for a day, and what it was about. */
+interface StatedTotal {
+  total: number
+  /** What the food it was about held when it was stated. */
+  food: number
 }
 
 /**
- * Day totals after logged items were added, edited or deleted. A stored total can hold more than
- * its items (a sync or an API upload without items), or less (an uploaded total that corrects
- * them); that difference is kept, per field. See `uploadedBelowItems` for its limit.
+ * What the totals of a day follow from, noted in `rawJson.statedTotals`:
+ *
+ * 1. Every food counts with its own values.
+ * 2. A total that an app states along with food of its own corrects that food, and nothing else.
+ *    The app does not know the other food of the day.
+ * 3. A total that an app states without any food of its own is a floor for the day. Imported food
+ *    may be the same, so it counts within the floor. Food logged or uploaded later comes on top.
+ *
+ * `dayTotals` works out the result from the foods and these notes alone, so the order of uploads,
+ * syncs and edits does not matter. A stored total that differs from it (a day without notes, or
+ * a total written since) is carried along as before.
+ */
+export interface StatedTotals {
+  /** Per source of food, rule 2. */
+  apps: Record<string, Partial<Record<TotalKey, StatedTotal>>>
+  /** Rule 3. */
+  day: Partial<Record<TotalKey, StatedTotal & { source: string }>>
+}
+
+/** Whose food an item is. A food put in the place of an imported one is not the provider's. */
+const sourceOf = (item: any): string | null =>
+  item?.importReplaced === true ? null : (item?.source ?? null)
+
+const mealsWith = (day: Record<string, any>, isIncluded: (item: any) => boolean) =>
+  Object.fromEntries(
+    MEAL_KEYS.map((meal) => [
+      meal,
+      (Array.isArray(day[meal]) ? (day[meal] as any[]) : []).filter(isIncluded)
+    ])
+  )
+
+const isProviderSource = (source: string | null) => source === 'yazio' || source === 'fitbit'
+
+const notedTotals = (value: unknown): Record<string, any> =>
+  Object.fromEntries(
+    Object.entries(value && typeof value === 'object' ? value : {}).filter(
+      ([, note]) => Number.isFinite(note?.total) && Number.isFinite(note?.food)
+    )
+  )
+
+function parseStatedTotals(rawJson: any): StatedTotals {
+  const { apps, day } = rawJson?.statedTotals ?? {}
+  return {
+    apps: Object.fromEntries(
+      Object.entries(apps && typeof apps === 'object' ? apps : {}).map(([source, totals]) => [
+        source,
+        notedTotals(totals)
+      ])
+    ),
+    day: notedTotals(day)
+  }
+}
+
+/** `own` is the part of the day without imported food and what the athlete put in its place. */
+function partsOfDay(day: Record<string, any>, stated: StatedTotals) {
+  const all = recalculateNutritionTotals(day)
+  const own = recalculateNutritionTotals(
+    mealsWith(day, (item) => !isProviderSource(item?.source ?? null))
+  )
+  const syncedMl = lastSyncedWaterMl(day.rawJson)
+  if (syncedMl > 0) all.waterMl = mergeSyncedWaterMl(syncedMl, day)
+
+  for (const [source, totals] of Object.entries(stated.apps)) {
+    const foods = recalculateNutritionTotals(mealsWith(day, (item) => sourceOf(item) === source))
+    for (const [key, { total, food }] of Object.entries(totals) as Array<[TotalKey, StatedTotal]>) {
+      const correction = total - food
+      // One as large as the food that is left was about the food that is gone
+      if (foods[key] < food && foods[key] + correction <= 0) continue
+      all[key] += correction
+      if (!isProviderSource(source)) own[key] += correction
+    }
+  }
+  return { all, own }
+}
+
+/** The totals of a day from its foods and from what apps stated for it. */
+export function dayTotals(
+  day: Record<string, any>,
+  stated = parseStatedTotals(day.rawJson)
+): DayTotals {
+  const { all, own } = partsOfDay(day, stated)
+  for (const [key, { total, food }] of Object.entries(stated.day) as Array<
+    [TotalKey, StatedTotal]
+  >) {
+    all[key] = Math.max(all[key], total + own[key] - food)
+  }
+  // Water set by hand is the whole amount of the day
+  const isWaterSet = MEAL_KEYS.some((meal) =>
+    ((day[meal] as any[]) || []).some((item) => item?.setsHydrationTotal)
+  )
+  if (isWaterSet) all.waterMl = recalculateNutritionTotals(day).waterMl
+  // Int columns
+  all.calories = Math.round(all.calories)
+  all.waterMl = Math.round(all.waterMl)
+  return all
+}
+
+/**
+ * The notes of a stored day that still explain its totals. Another total written since, such as
+ * cleared water, replaces the note of its field.
+ */
+export function statedTotalsOf(day: Record<string, any> | null | undefined): StatedTotals {
+  const stated = parseStatedTotals(day?.rawJson)
+  if (!day) return stated
+  const totals = dayTotals(day, stated)
+  const isCurrent = ([key]: [string, unknown]) =>
+    Math.abs(toNumber(day[key]) - totals[key as TotalKey]) <= 1
+  return {
+    apps: Object.fromEntries(
+      Object.entries(stated.apps).map(([source, notes]) => [
+        source,
+        Object.fromEntries(Object.entries(notes).filter(isCurrent))
+      ])
+    ),
+    day: Object.fromEntries(Object.entries(stated.day).filter(isCurrent))
+  }
+}
+
+export const isStated = (stated: StatedTotals, key: string) =>
+  key in stated.day || Object.values(stated.apps).some((totals) => key in totals)
+
+/**
+ * While a product could not be looked up, a synced day holds the total that Yazio reports, which is
+ * more than the values of its foods.
+ */
+function reportedBeyondFoods(stored: Record<string, any> | null): Partial<DayTotals> {
+  const isIncomplete = MEAL_KEYS.some((meal) =>
+    ((stored?.[meal] as any[]) || []).some((item) => item?.unresolved_product)
+  )
+  if (!stored || !isIncomplete) return {}
+  const known = dayTotals(stored, statedTotalsOf(stored))
+  const { waterMl: _water, ...nutrients } = known
+  return Object.fromEntries(
+    Object.entries(nutrients).map(([key, value]) => [key, toNumber(stored[key]) - value])
+  )
+}
+
+/** The notes of a day after the upload of `source`, whose food is in `meals` already. */
+export function withUploadedTotals(
+  stored: Record<string, any> | null,
+  meals: Record<string, any>,
+  uploaded: Partial<Record<TotalKey, number>>,
+  source: string,
+  // Its former food is gone, and so is what it stated for it
+  replacesFood = false
+): StatedTotals {
+  const isGiven = (key: string) => uploaded[key as TotalKey] !== undefined
+  const { apps, day: before } = statedTotalsOf(stored)
+  const beyondFoods = reportedBeyondFoods(stored)
+  if (replacesFood) apps[source] = {}
+  // A total for the day gives way to a new one, and to one that its app states for its own food
+  const day: StatedTotals['day'] = Object.fromEntries(
+    Object.entries(before).filter(
+      ([key, note]) => note.source !== source || !(replacesFood || isGiven(key))
+    )
+  )
+
+  const foods = mealsWith(meals, (item) => sourceOf(item) === source)
+  const hasFood = MEAL_KEYS.some((meal) => foods[meal]!.length > 0)
+  const ofFoods = recalculateNutritionTotals(foods)
+  for (const [key, total] of Object.entries(uploaded) as Array<[TotalKey, number | undefined]>) {
+    if (total === undefined) continue
+    const beyond = beyondFoods[key] ?? 0
+    if (beyond > 1) apps.yazio = { ...apps.yazio, [key]: { total: beyond, food: 0 } }
+    if (hasFood) {
+      apps[source] = { ...apps[source], [key]: { total, food: ofFoods[key] } }
+    } else {
+      const { [key]: _former, ...others } = apps[source] ?? {}
+      apps[source] = others
+      const { own } = partsOfDay({ ...meals, rawJson: stored?.rawJson }, { apps, day })
+      const former = before[key]
+      // The app sends its growing total again, and still does not know what was logged since the first
+      const food = former?.source === source ? Math.min(former.food, own[key]) : own[key]
+      day[key] = { total, food, source }
+    }
+  }
+  return { apps, day }
+}
+
+/**
+ * Day totals after logged items were added, edited or deleted. Where nothing is noted, a stored
+ * total can hold more than its items (a sync or an API upload without items), or less (an uploaded
+ * total that corrects them); that difference is kept, per field.
  */
 export function recalculateTotalsAfterItemChange(
   stored: Record<string, any>,
   mealChanges: Partial<Record<MealKey, any[]>>
-): ReturnType<typeof recalculateNutritionTotals> {
+): DayTotals {
   const before = recalculateNutritionTotals(stored)
   const totals = recalculateNutritionTotals({ ...stored, ...mealChanges })
   // Int columns: stored rounded, so their rounding is no surplus
   before.calories = Math.round(before.calories)
   before.waterMl = Math.round(before.waterMl)
 
-  for (const key of Object.keys(totals) as Array<keyof typeof totals>) {
+  for (const key of Object.keys(totals) as TotalKey[]) {
     // Nothing stored is no total that says less than the items
     if (!(toNumber(stored[key]) > 0)) continue
+    // An earlier form of the notes
     const below = stored.rawJson?.belowItems?.[key]
     const difference = Math.max(
       toNumber(stored[key]) - before[key],
@@ -339,5 +501,10 @@ export function recalculateTotalsAfterItemChange(
     }
   }
 
+  const stated = statedTotalsOf(stored)
+  const noted = dayTotals({ ...stored, ...mealChanges }, stated)
+  for (const key of Object.keys(totals) as TotalKey[]) {
+    if (isStated(stated, key)) totals[key] = noted[key]
+  }
   return totals
 }

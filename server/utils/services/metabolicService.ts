@@ -90,6 +90,8 @@ import { nutritionPlanService } from './nutritionPlanService'
 
 /** How far back a changed workout closes days again. */
 const RECLOSE_DAYS = 30
+/** How many days may lie between a changed day that was never closed and the next closed one. */
+const MAX_UNCLOSED_DAYS = 7
 /** Glycogen in percent and fluid in ml. */
 const SAME_ENDING = 0.01
 
@@ -1977,10 +1979,11 @@ export const metabolicService = {
   },
 
   /**
-   * Closes ended days again after completed workouts changed on the given calendar days: from the
-   * earliest of them through yesterday, oldest first, because each day starts from the one before.
-   * Only days that were closed already; the nightly run closes the others. A change from longer ago
-   * than `RECLOSE_DAYS` is left alone: hardly anything of it is left in the days that count now.
+   * Closes ended days again after food or completed workouts changed on the given calendar days: from
+   * the earliest of them through yesterday, oldest first, because each day starts from the one
+   * before. Only days that were closed already, and a changed day with a log shortly before one of
+   * them, with the days in between: the nightly run closes those after the last closed day only. A
+   * change from longer ago than `RECLOSE_DAYS` is left alone: hardly anything of it is left in the days that count now.
    * Never throws.
    */
   async recloseDays(userId: string, changedDays: Date[]) {
@@ -2001,14 +2004,27 @@ export const metabolicService = {
         const closed = rows
           .filter((row) => row.endingGlycogenPercentage != null)
           .sort((a, b) => a.date.getTime() - b.date.getTime())
-        for (const row of closed) {
-          const ending = await this.finalizeDay(userId, row.date)
+        const endings = new Map(closed.map((row) => [row.date.getTime(), row]))
+        const logged = new Set(rows.map((row) => row.date.getTime()))
+        const toClose = new Set(endings.keys())
+        for (const day of ended) {
+          const next = closed.find((row) => row.date > day)
+          if (!next || endings.has(day.getTime()) || !logged.has(day.getTime())) continue
+          if (next.date > addDays(day, MAX_UNCLOSED_DAYS)) continue
+          for (let date = day; date < next.date; date = addDays(date, 1)) {
+            toClose.add(date.getTime())
+          }
+        }
+        for (const time of [...toClose].sort((a, b) => a - b)) {
+          const ending = await this.finalizeDay(userId, new Date(time))
+          const row = endings.get(time)
           const isSame =
             ending &&
+            row &&
             Math.abs(ending.level - row.endingGlycogenPercentage!) < SAME_ENDING &&
             Math.abs(ending.fluidDeficit - (row.endingFluidDeficit ?? 0)) < SAME_ENDING
           // The days after it start as before.
-          if (isSame && row.date.getTime() >= lastChanged) break
+          if (isSame && time >= lastChanged) break
         }
       })
     } catch (error) {

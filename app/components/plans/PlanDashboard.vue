@@ -806,10 +806,13 @@
     }
   }
 
-  const showNothingGenerated = () => {
+  const showNothingGenerated = (reason?: string) => {
     toast.add({
       title: t.value('dashboard_nothing_generated'),
-      description: t.value('dashboard_nothing_generated_description'),
+      description:
+        reason === 'PLAN_CHANGED'
+          ? t.value('dashboard_plan_changed_description')
+          : t.value('dashboard_nothing_generated_description'),
       color: 'neutral'
     })
   }
@@ -947,7 +950,7 @@
     if (run.resultUnknown || run.output?.reason === 'SUPERSEDED') return
 
     if (run.output?.skipped) {
-      showNothingGenerated()
+      showNothingGenerated(run.output.reason)
       return
     }
 

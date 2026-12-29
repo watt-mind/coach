@@ -1,5 +1,8 @@
 import { athleteEditedFields, recordedSleepHours } from '../wellness-edits'
+import type { Wellness } from '@prisma/client'
+import { createError } from 'h3'
 import type { AiSettings } from '../ai-user-settings'
+import type { ChatToolExecutionContext } from '../chat/turns'
 import { saveWellnessDay, type WellnessDayValues } from '../services/wellnessDayService'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
@@ -42,14 +45,17 @@ const givenWellness = (input: DailyWellnessInput) =>
     return value === undefined ? [] : [{ key, field, value }]
   })
 
+export async function readWellnessDay(userId: string, input: DailyWellnessInput) {
+  const date = parseCalendarDate(String(input.date))
+  return date && prisma.wellness.findUnique({ where: { userId_date: { userId, date } } })
+}
+
 /**
  * What an approved change of a day would replace of the athlete's own values. The value of a device
  * is left out, since a sync can bring a new one while the approval waits.
  */
-export async function readReplacedWellness(userId: string, input: DailyWellnessInput) {
-  const date = parseCalendarDate(String(input.date))
-  if (!date) return undefined
-  const stored = await prisma.wellness.findUnique({ where: { userId_date: { userId, date } } })
+export function describeReplacedWellness(input: DailyWellnessInput, stored: Wellness | null) {
+  if (!parseCalendarDate(String(input.date))) return undefined
   const edited = athleteEditedFields(stored?.history, stored)
   return givenWellness(input).map(({ field }) => [
     field,
@@ -198,7 +204,8 @@ export const wellnessTools = (
       })),
     needsApproval: async (input) =>
       !refuseDailyWellness(input, timezone) && aiSettings.aiRequireToolApproval,
-    execute: async (input) => {
+    execute: async (input, options) => {
+      const { refuseIfChanged } = (options?.context || {}) as Partial<ChatToolExecutionContext>
       const refusal = refuseDailyWellness(input, timezone)
       if (refusal) return refuseWrite({ success: false, error: refusal })
 
@@ -208,9 +215,19 @@ export const wellnessTools = (
           userId,
           parseCalendarDate(input.date)!,
           Object.fromEntries(given.map(({ field, value }) => [field, value])) as WellnessDayValues,
-          { source: 'manual', isAthlete: true }
+          {
+            source: 'manual',
+            isAthlete: true,
+            assertCurrent:
+              refuseIfChanged &&
+              ((stored) => {
+                const changed = refuseIfChanged(stored)
+                if (changed) throw createError({ statusCode: 409, message: changed.error })
+              })
+          }
         )
       } catch (error: any) {
+        if (error?.statusCode === 409) return refuseWrite({ success: false, error: error.message })
         if (error?.statusCode !== 400) throw error
         return refuseWrite({
           success: false,

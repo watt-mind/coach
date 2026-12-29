@@ -17,9 +17,9 @@ import {
   toStoredDay
 } from '../../utils/date'
 import {
-  recalculateNutritionTotals,
+  dayTotals,
   recalculateTotalsAfterItemChange,
-  uploadedBelowItems
+  withUploadedTotals
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
@@ -33,8 +33,8 @@ import {
   appliedUploads,
   findAppliedUpload,
   withAppliedUploads,
-  withBelowItems,
-  withProviderSnapshot
+  withProviderSnapshot,
+  withStatedTotals
 } from '../../utils/nutrition/synced-day'
 
 const foodItemSchema = z.object({
@@ -174,10 +174,26 @@ defineRouteMeta({
                   'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again within 7 days after an error: it is then applied only once. Use a new ID for each correction. Items are corrected by their own `id`.'
               },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
-              calories: { type: 'integer', description: 'Optional override for daily total' },
-              carbs: { type: 'number', description: 'Optional override for daily total' },
-              protein: { type: 'number', description: 'Optional override for daily total' },
-              fat: { type: 'number', description: 'Optional override for daily total' },
+              calories: {
+                type: 'integer',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
+              carbs: {
+                type: 'number',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
+              protein: {
+                type: 'number',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
+              fat: {
+                type: 'number',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
               waterMl: { type: 'integer' },
               rawJson: {
                 type: 'object',
@@ -480,30 +496,35 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const stated = withUploadedTotals(
+      existing,
+      finalMeals,
+      totals,
+      source,
+      !append && items.length > 0
+    )
     const finalData: any = {
       ...finalMeals,
-      rawJson: withBelowItems(
+      rawJson: withStatedTotals(
         withAppliedUploads(withProviderSnapshot(rawJson, existing?.rawJson), noted),
-        uploadedBelowItems(totals, finalMeals, source),
-        Object.keys(totals)
+        stated
       )
     }
+    const statedTotals = dayTotals(finalData, stated)
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of
     // daily totals). A replacing upload counts the items of the merged day.
     const mergedTotals: Record<string, any> = append
       ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
-      : recalculateNutritionTotals(finalData)
-    mergedTotals.calories = Math.round(mergedTotals.calories)
+      : statedTotals
 
     // Without new items the food of the day stays as it is, and so do its stored totals, which can
     // hold more than the items.
     const baseTotals: Record<string, any> =
       (items.length === 0 || replay) && existing ? existing : mergedTotals
 
-    // Explicit values override the totals of the merged day.
     for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {
-      finalData[key] = totals[key] ?? baseTotals[key]
+      finalData[key] = totals[key] === undefined ? baseTotals[key] : statedTotals[key]
     }
     finalData.fiber = baseTotals.fiber
     finalData.sugar = baseTotals.sugar

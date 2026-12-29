@@ -58,6 +58,7 @@
   "form_distance": "Afstand ({unit})",
   "form_duration": "Duur (u)",
   "form_priority": "Wedstrijdprioriteit",
+  "form_priority_other_help": "Laat een trainingskamp of vakantie zonder prioriteit: dan telt het niet als wedstrijd en blijft de geplande training op die dagen staan.",
   "form_priority_none": "Geen",
   "form_priority_a": "A-wedstrijd (hoofddoel)",
   "form_priority_b": "B-wedstrijd (voorbereiding)",
