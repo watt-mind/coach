@@ -24,6 +24,19 @@ const fit = (steps: any[], minutes: number, type = 'Run') => {
 const minutesOf = (structure: any) => structure.steps.map((s: any) => s.durationSeconds / 60)
 
 describe('steps that older imports stored', () => {
+  it.each([
+    { distance: 100, durationSec: 130 },
+    {
+      steps: [
+        { distance: 50, durationSec: 70 },
+        { distance: 50, durationSec: 70 }
+      ]
+    }
+  ])('fits an estimated swim into its two-minute send-off: %o', (swim) => {
+    const structure = { steps: [{ ...swim, reps: 4, sendoffSeconds: 120 }] }
+    expect(getStructuredWorkoutStepDurationSec(structure)).toBe(480)
+  })
+
   it.each(['durationSec', 'duration_s', 'elapsed_time'])(
     'counts repeated lengths stored in %s',
     (key) => {
