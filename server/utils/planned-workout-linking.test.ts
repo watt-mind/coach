@@ -1288,6 +1288,26 @@ describe('planned workout linking', () => {
       expect(match?.id ?? null).toBe(matches ? 'race' : null)
     })
 
+    it.each([
+      ['Brick: bike and run', 'Multisport', true],
+      ['Duathlon', 'Duathlon', true],
+      ['Duathlon', 'Triathlon', false],
+      ['Brick: bike and run', 'Other', false],
+      ['Brick: bike and run', 'Ride', false]
+    ] as const)(
+      'checks a plan titled %s against one %s recording',
+      async (title, type, matches) => {
+        const plan = race({ title, type: 'Other', category: 'WORKOUT' })
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([plan] as any)
+        const match = await findMatchingPlannedWorkoutForWorkout({
+          ...workout,
+          type,
+          autoLinkDisabledAt: null
+        })
+        expect(match?.id ?? null).toBe(matches ? 'race' : null)
+      }
+    )
+
     it('matches one recording of the whole with the triathlon', async () => {
       vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([race()] as any)
       const whole = { ...workout, type: 'Multisport', autoLinkDisabledAt: null }

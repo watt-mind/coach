@@ -222,6 +222,13 @@ export async function findMatchingPlannedWorkoutForWorkout(
   const plannedDate = new Date(`${workoutDateKey}T00:00:00Z`)
   const workoutType = (workout.type || '').toLowerCase()
 
+  const matchesSport = (plan: Pick<PlannedWorkout, 'type' | 'title'>) => {
+    const type = isMultisportPlan(plan)
+      ? (raceFormat(plan.type) ?? raceFormat(plan.title) ?? 'multisport')
+      : (plan.type || '').toLowerCase()
+    return workoutTypeMatchesPlan(workoutType, type)
+  }
+
   const findCandidates = (where: Prisma.PlannedWorkoutWhereInput) =>
     prisma.plannedWorkout.findMany({
       where: {
@@ -253,7 +260,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
             date: new Date(`${venueDateKey}T00:00:00Z`),
             category: { in: RACE_CATEGORIES }
           })
-        ).filter((plan) => workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase()))
+        ).filter(matchesSport)
       : []
   // A race starts by the clock of its venue, also when that shows the same day as the one at home.
   const isAtVenue = (plan: { date: Date; category: string | null }) =>
@@ -279,11 +286,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
   }
 
   const matches = candidates
-    .filter(
-      (plan) =>
-        plan.completed !== null &&
-        workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
-    )
+    .filter((plan) => plan.completed !== null && matchesSport(plan))
     .map((plan) => {
       const start = plan.startTime
         ? isAtVenue(plan)
@@ -565,6 +568,7 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
         date: plannedWorkout.date,
         // What it was chosen by: after an edit, another session may be the right one.
         type: plannedWorkout.type,
+        ...(isMultisportPlan(plannedWorkout) && { title: plannedWorkout.title }),
         durationSec: plannedWorkout.durationSec,
         startTime: plannedWorkout.startTime,
         ...(plannedWorkout.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),
