@@ -38,3 +38,30 @@ it.each([true, false])(
     card.unmount()
   }
 )
+
+it.each(['note', 'event'] as const)(
+  'opens the full %s text without treating it as training',
+  async (source) => {
+    const entry = {
+      id: 'entry',
+      title: 'Sunday',
+      description: 'Meet by the lake at dawn',
+      date: '2026-03-08',
+      source,
+      status: source === 'note' ? ('note' as const) : ('active' as const)
+    }
+    const card = await mountSuspended(CoachCalendarDayCard, {
+      shallow: true,
+      props: { athleteId: 'a', date: new Date(entry.date), activities: [entry] },
+      global: {
+        stubs: {
+          UModal: { props: ['open'], template: '<div v-if="open"><slot name="body" /></div>' }
+        }
+      }
+    })
+    expect(card.find('[role="img"]').attributes('aria-label')).not.toBe('compliance_completed')
+    await card.get('[data-mouse-shortcut]').trigger('click')
+    expect(card.text()).toContain(entry.description)
+    card.unmount()
+  }
+)

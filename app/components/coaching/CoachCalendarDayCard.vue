@@ -54,11 +54,7 @@
         class="group relative w-full cursor-pointer rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default"
         :class="activityClass(activity)"
         :draggable="activity.source === 'planned'"
-        @click="
-          () => {
-            void $emit('activity-click', activity)
-          }
-        "
+        @click="openActivity(activity)"
         @dragstart="onActivityDragStart($event, activity)"
       >
         <div
@@ -109,7 +105,12 @@
               {{ activity.title }}
             </div>
             <div class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-muted">
-              <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
+              <span v-if="activity.source === 'note' || activity.source === 'event'">
+                {{ activityStatusText(activity) }}
+              </span>
+              <span v-else>{{
+                activityTypeLabel(activity.type) || t('preview_workout_fallback')
+              }}</span>
               <template v-if="loadText(activity)">
                 <span class="opacity-50">•</span>
                 <span class="whitespace-nowrap">{{ loadText(activity) }}</span>
@@ -156,6 +157,24 @@
         <span class="sr-only">{{ t('calendar_day_empty') }}</span>
       </div>
     </div>
+    <UModal
+      v-if="entry"
+      :open="true"
+      :title="entry.title || activityStatusText(entry)"
+      :description="
+        formatLocalizedDateRange(entry.date, entry.displayEndDate, {
+          dateStyle: 'medium',
+          timeZone: 'UTC'
+        })
+      "
+      @update:open="entry = null"
+    >
+      <template #body>
+        <p class="whitespace-pre-wrap break-words">
+          {{ entry.description || activityStatusText(entry) }}
+        </p>
+      </template>
+    </UModal>
   </div>
 </template>
 
@@ -190,8 +209,18 @@
   }>()
 
   const { formatDateUTC } = useFormat()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { t } = useTranslate('coaching')
+  const { t: tGoals } = useTranslate('goals')
+  const entry = ref<CalendarActivity | null>(null)
+
+  function openActivity(activity: CalendarActivity) {
+    if (activity.source === 'note' || activity.source === 'event') {
+      entry.value = activity
+      return
+    }
+    emit('activity-click', activity)
+  }
 
   const expanded = ref(false)
   const visibleActivities = computed(() =>
@@ -247,6 +276,7 @@
   }
 
   function activityStatusText(activity: CalendarActivity) {
+    if (activity.source === 'event') return tGoals.value('enum_type_event')
     if (activity.status === 'note') return t.value('calendar_day_note')
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
