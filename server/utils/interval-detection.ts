@@ -2361,6 +2361,78 @@ function removeSegment(segments: PlannedSegment[], removed: PlannedSegment): Pla
     .filter((_, other) => other !== index)
 }
 
+/** The last interval counts up to where it was stopped when at least this share of it was done. */
+const LAST_EFFORT_MIN_SHARE = 0.75
+/** A shorter easy end, in seconds, changes little and can be the end of any interval. */
+const LAST_EFFORT_MIN_REST_SEC = 30
+/** How far above the easy riding, as a share of the way up to the effort, a rest can be. */
+const LAST_EFFORT_MAX_REST_LEVEL = 1 / 3
+
+/**
+ * End the last interval where the athlete stopped it, when that was somewhat earlier than planned
+ * and only easy riding followed. Otherwise that riding would lower its average (CW-1584). Earlier
+ * intervals keep their planned length, and so does one that only got weaker.
+ */
+function endLastEffortWhereItStopped(
+  { times, values, secondsPerSample }: PlannedPlacementContext,
+  segments: PlannedSegment[]
+): PlannedSegment[] {
+  const index = segments.findLastIndex(({ step }) => step.type === 'WORK')
+  const segment = segments[index]
+  if (!segment) return segments
+  const { start, end, step } = segment
+  const meanOf = (from: number, to: number) => computeSegmentAverage(values, from, to) ?? 0
+
+  const required = findLastIndexBeforeTime(
+    times,
+    times[start]! + step.durationSeconds * LAST_EFFORT_MIN_SHARE,
+    start
+  )
+  if (required >= end) return segments
+  const after = segments[index + 1]
+  const easy = after ? [after] : segments.filter((other) => other.step.type !== 'WORK')
+  if (easy.length === 0) return segments
+  const easyLevel = medianOfNumbers(easy.map((other) => meanOf(other.start, other.end)))
+  const effortLevel = meanOf(start, required)
+  if (effortLevel - easyLevel < effortLevel * ALIGN_MIN_CONTRAST) return segments
+
+  const middle = (effortLevel + easyLevel) / 2
+  const window = Math.max(1, Math.round(ATTEMPT_WINDOW_SEC / secondsPerSample))
+  const smoothed = smoothData(values.slice(start, end + 1), window)
+  const lastHard = start + smoothed.findLastIndex((value) => value >= middle)
+  if (lastHard < required) return segments
+  const stop = refineStepEdge(values, lastHard + 1, start, end, { direction: -1 }) - 1
+  if (stop < required || times[end]! - times[stop]! < LAST_EFFORT_MIN_REST_SEC) return segments
+
+  // Weaker is not stopped, and a planned ramp down ends easier too
+  const restLevel = easyLevel + (effortLevel - easyLevel) * LAST_EFFORT_MAX_REST_LEVEL
+  if (meanOf(stop + 1, end) > restLevel) return segments
+
+  const rest: PlannedSegment = after
+    ? { ...after, start: stop + 1 }
+    : {
+        // Not a step of the plan, so without an id and a target
+        step: {
+          id: '',
+          type: 'COOLDOWN',
+          durationSeconds: times[end]! - times[stop]!,
+          metricTarget: null,
+          metricUnits: '',
+          cadence: null,
+          ramp: false
+        },
+        start: stop + 1,
+        end,
+        confidence: segment.confidence
+      }
+  return [
+    ...segments.slice(0, index),
+    { ...segment, end: stop },
+    rest,
+    ...segments.slice(index + 2)
+  ]
+}
+
 function detectIntervalsFromPlannedSteps(
   times: number[],
   values: number[],
@@ -2460,7 +2532,7 @@ function detectIntervalsFromPlannedSteps(
         }
       }
     }
-    segments = absent.reduce(removeSegment, segments)
+    segments = endLastEffortWhereItStopped(context, absent.reduce(removeSegment, segments))
   } else {
     segments = locatePlannedSegments(context, planEndTimes)
   }
@@ -2492,7 +2564,7 @@ function detectIntervalsFromPlannedSteps(
             : Math.max(onRecord, Math.min(elapsed, step.durationSeconds) - secondsPerSample)
       }
       interval.label = step.name
-      interval.planned_step_id = step.id
+      interval.planned_step_id = step.id || undefined
       interval.match_score = Math.max(
         0,
         Math.min(
