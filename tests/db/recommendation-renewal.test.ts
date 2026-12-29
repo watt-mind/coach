@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import {
   acceptActivityRecommendation,
@@ -22,6 +23,7 @@ import {
   resumeOvertakenRun,
   type AutomaticRun
 } from '../../server/utils/recommendation-renewal'
+import { triggerReadinessCheckIfNeeded } from '../../server/utils/services/wellness-analysis'
 import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
 import { dispatchTask, isTaskRunningForUser } from '../../server/utils/task-dispatcher'
 
@@ -119,6 +121,85 @@ afterEach(() => {
 afterAll(async () => {
   await clean()
   await prisma.$disconnect()
+})
+
+describe("renewing today's recommendation after a webhook (CW-1557)", () => {
+  const receive = async (hrv: number) => {
+    vi.setSystemTime(Date.now() + 60_000)
+    vi.mocked(dispatchTask).mockClear()
+    await setHrv(hrv)
+    await triggerReadinessCheckIfNeeded(userId)
+    const isStarted = vi.mocked(dispatchTask).mock.calls.length > 0
+    if (isStarted) await advise()
+    return isStarted
+  }
+  const setAutomatic = (aiAutoAnalyzeReadiness: boolean) =>
+    prisma.user.update({
+      where: { id: userId },
+      data: { aiAutoAnalyzeReadiness, aiConsentGranted: true }
+    })
+  const change = (data: Prisma.ActivityRecommendationUpdateManyMutationInput) =>
+    prisma.activityRecommendation.updateMany({ where: { userId }, data })
+  const train = (date: string) =>
+    prisma.workout.updateMany({ where: { userId }, data: { date: new Date(date) } })
+
+  beforeEach(() => setAutomatic(true))
+
+  it('renews advice made before the night was measured, and leaves one renewal over', async () => {
+    await sync()
+    expect(await receive(60)).toBe(false)
+    expect(await receive(45)).toBe(true)
+    expect(await receive(55)).toBe(true)
+    expect(await receive(65)).toBe(false)
+    expect(await sync(false)).toBe('started')
+    await setHrv(75)
+    expect(await sync(false)).toBe('limit-reached')
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['the athlete dismissed it', () => change({ status: 'DISMISSED' })],
+    ['the athlete accepted it', () => change({ userAccepted: true })],
+    ['the athlete trained', () => train('2026-11-09T08:00:00Z')],
+    ['the athlete asked for it', ask],
+    ['automatic readiness is off', () => setAutomatic(false)]
+  ])('leaves the advice when %s', async (_name, happen) => {
+    await sync()
+    await happen()
+    if (happen === ask) await advise()
+    expect(await receive(45)).toBe(false)
+  })
+
+  it('waits for the night when the day starts with a weight or a pulse', async () => {
+    await prisma.wellness.deleteMany({ where: { userId } })
+    await sync()
+    vi.mocked(dispatchTask).mockClear()
+    await prisma.wellness.create({ data: { userId, date: today, weight: 70, restingHr: 50 } })
+    await triggerReadinessCheckIfNeeded(userId)
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(await receive(45)).toBe(true)
+  })
+
+  it('leaves advice the athlete asked for when a later renewal failed', async () => {
+    await ask()
+    await advise()
+    await setHrv(50)
+    expect(await start(true)).toBe('started')
+    expect(await receive(45)).toBe(false)
+  })
+
+  it('does not renew for other changes, or without advice today', async () => {
+    expect(await receive(45)).toBe(false)
+    await sync()
+    await train('2026-11-07T10:00:00Z')
+    await prisma.wellness.update({ ...day, data: { soreness: 8 } })
+    expect(await receive(45)).toBe(false)
+  })
+
+  it('does not fail the import', async () => {
+    await sync()
+    vi.mocked(isTaskRunningForUser).mockRejectedValueOnce(new Error('No queue'))
+    expect(await receive(45)).toBe(false)
+  })
 })
 
 describe("renewing today's recommendation after a sync (CW-1349)", () => {

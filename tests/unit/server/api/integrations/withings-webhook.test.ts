@@ -59,7 +59,8 @@ describe('POST /api/integrations/withings/webhook', () => {
     expect(add.mock.calls[0]![1].payload).toEqual({
       userId: 'user-11',
       startDate: '2026-03-09T00:00:00.000Z',
-      endDate: '2026-03-12T00:00:00.000Z'
+      endDate: '2026-03-12T00:00:00.000Z',
+      fromWebhook: true
     })
     expect(add.mock.calls[0]![2]).toMatchObject({ delay: 60_000, deduplication: { ttl: 60_000 } })
     expect(keyOf(1)).toBe(keyOf(0))

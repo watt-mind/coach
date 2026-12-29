@@ -7,8 +7,10 @@ import {
   AUTO_RUN_ACTION,
   findTodaysRecommendationRun,
   FOLLOW_UP_SOURCE,
+  MANUAL_SOURCE,
   recommendationInputs,
   SYNC_SOURCE,
+  WEBHOOK_SOURCE,
   type RecommendationInputs
 } from './recommendation-inputs'
 import { runDayTag } from './run-day-tag'
@@ -149,6 +151,28 @@ export async function renewRecommendationAfterSync(
   return 'started'
 }
 
+/**
+ * Renews today's automatic advice after a webhook, when nobody may be looking: only for recovery and
+ * sleep measured since, before the day's training, and not once the athlete accepted or dismissed
+ * it. The last renewal of the day is left for a sync or a withheld email. Returns whether it started.
+ */
+export async function renewRecommendationAfterWebhook(userId: string, timezone: string) {
+  const today = getUserLocalDate(timezone, new Date())
+  const { current, lastRunId, isOpenWithNewMeasurements, syncRenewals } =
+    await findTodaysRecommendationRun(userId, today)
+  if (!isOpenWithNewMeasurements || syncRenewals >= MAX_SYNC_RENEWALS - 1) return false
+  if (await isTaskRunningForUser('recommend-today-activity', userId, undefined, today)) return false
+  await startAutomaticRun({
+    userId,
+    day: today.toISOString().slice(0, 10),
+    lastRunId,
+    source: WEBHOOK_SOURCE,
+    inputs: current,
+    isRenewal: true
+  })
+  return true
+}
+
 /** What a run was started for, apart from its day and its source. */
 type RunPurpose = { isRenewal?: boolean; emailForDay?: string; userFeedback?: string }
 
@@ -236,7 +260,7 @@ export async function noteManualRunInputs(userId: string, recommendationId: stri
       data: {
         metadata: {
           day: day.toISOString().slice(0, 10),
-          source: 'manual',
+          source: MANUAL_SOURCE,
           ...(await recommendationInputs(userId, day))
         }
       }
