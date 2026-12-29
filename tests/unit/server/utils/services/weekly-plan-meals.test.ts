@@ -1087,6 +1087,19 @@ describe('food that was eaten before a meal is picked', () => {
     })
   })
 
+  it('counts food corrected before a new pick as eaten before it (CW-1633)', async () => {
+    eaten(20, [lunch])
+    await draft([lunch])
+    state.meals[0].status = 'SKIPPED'
+    state.nutrition.lunch[0].carbs = state.nutrition.carbs = 50
+    const meal = { title: 'Rest', totals: { carbs: 30 } }
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    expect(state.meals[0]).toMatchObject({
+      status: 'PLANNED',
+      mealJson: { title: 'Rest', earlierItemIds: ['rice'], earlierItemCarbs: { rice: 50 } }
+    })
+  })
+
   it.each([
     [
       30,

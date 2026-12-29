@@ -1216,13 +1216,10 @@ export const nutritionPlanService = {
       // A meal that only needs to cover the rest is not the one that was eaten already.
       const { food, open } = coverage[index]!
       if (!isSameMeal && food.length > 0 && !exceedsCarbTarget(totals.carbs, open)) {
-        // Here the food has its whole amount, also what was noted of it before.
+        // Here the food has its whole amount, which takes the place of what was noted before.
         const { earlierItemIds, earlierItemCarbs } = mealJson
-        const isNew = ({ id }: any) => !earlierItemIds?.includes(id)
-        Object.assign(
-          mealJson,
-          withEarlierFood({ earlierItemIds, earlierItemCarbs }, food.filter(isNew))
-        )
+        const noted = { ...earlierItemCarbs, ...Object.fromEntries(food.map(({ id }) => [id, 0])) }
+        Object.assign(mealJson, withEarlierFood({ earlierItemIds, earlierItemCarbs: noted }, food))
       }
       const windowType = saved
         ? saved.windowType
