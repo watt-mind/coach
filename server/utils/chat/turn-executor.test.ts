@@ -1010,6 +1010,49 @@ describe('write repair prompt helpers', () => {
       expect(text(failed, edit({ time_of_day: '18:00' }))).toBe('Saved.')
     })
 
+    const meal = (items: any[], success: boolean) =>
+      change('log_nutrition_meal', { ...DAY, meal_type: 'snacks', items }, success)
+    const banana = { name: 'Banana' }
+
+    it.each<[any[], any[]]>([
+      [[banana, banana], [banana]],
+      [
+        [
+          { ...banana, logged_at: '09:00' },
+          { ...banana, logged_at: '14:00' }
+        ],
+        [{ ...banana, logged_at: '09:00' }]
+      ],
+      [[{ ...banana, logged_at: '14:00' }], [{ ...banana, logged_at: '09:00' }]],
+      [[{ name: 'Milk' }, { name: 'Chocolate milk' }], [{ name: 'Chocolate milk' }]]
+    ])('still names the food of %j that %j leaves out (CW-1588)', (failed, saved) => {
+      expect(text(meal(failed, false), meal(saved, true))).toContain('reported an error')
+    })
+
+    it.each<[any[], any[][]]>([
+      [
+        [banana, banana],
+        [[banana], [banana]]
+      ],
+      [
+        [
+          { ...banana, logged_at: '09:00' },
+          { ...banana, logged_at: '14:00' }
+        ],
+        [[{ ...banana, logged_at: '14:00' }], [{ ...banana, logged_at: '09:00' }]]
+      ],
+      [[{ ...banana, quantity: '0 g' }], [[{ ...banana, quantity: '120 g' }]]],
+      [[{ ...banana, logged_at: '09:00' }], [[{ ...banana, logged_at: '2026-01-06T08:00:00Z' }]]],
+      [
+        [{ name: 'Milk' }, { name: 'Chocolate milk' }],
+        [[{ name: 'Chocolate milk' }, { name: 'Milk' }]]
+      ]
+    ])('does not name the food of %j that %j saved', (failed, saved) => {
+      expect(text(meal(failed, false), ...saved.map((items) => meal(items, true)))).not.toContain(
+        'reported an error'
+      )
+    })
+
     it('does not name a change that was repaired in two calls', () => {
       const profile = (args: any, success: boolean) => change('update_user_profile', args, success)
       const failed = profile({ ftp: 250, weight: 70 }, false)
