@@ -52,6 +52,7 @@ vi.mock('../../../server/utils/db', () => ({
 vi.mock('../../../server/utils/repositories/activityRecommendationRepository', () => ({
   RECOMMENDATION_FAILED_REASONING: 'We could not generate your recommendation. Please try again.',
   activityRecommendationRepository: {
+    failUnfinished: vi.fn(),
     update: activityRecommendationUpdate,
     create: activityRecommendationCreate,
     findById: activityRecommendationFindById
@@ -209,6 +210,26 @@ describe('recommendTodayActivityTask', () => {
     const prompt = generateStructuredAnalysis.mock.lastCall![0] as string
     expect(prompt).toContain(examples)
     expect(prompt.includes('Allergies: MILK')).toBe(Boolean(settings))
+  })
+
+  it("does not apply yesterday's feedback or spend today's allowance after a queue delay", async () => {
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    const { activityRecommendationRepository } =
+      await import('../../../server/utils/repositories/activityRecommendationRepository')
+    const { prisma } = await import('../../../server/utils/db')
+
+    await expect(
+      (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: '2026-03-09T00:00:00.000Z',
+        recommendationId: 'rec-1',
+        userFeedback: 'I can only train for 15 minutes today'
+      })
+    ).resolves.toMatchObject({ skipped: true, reason: 'DAY_OVER' })
+
+    expect(activityRecommendationRepository.failUnfinished).toHaveBeenCalledWith('rec-1', 'user-1')
+    expect(prisma.activityRecommendation.update).not.toHaveBeenCalled()
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
   it('skips an automatic run after the AI permission was withdrawn', async () => {

@@ -913,7 +913,9 @@
   useHead({ title: () => team.value?.name || t.value('nav_team') })
 
   const roster = ref<any[]>([])
-  const invites = ref<any[]>([])
+  const isActiveInvite = useInviteExpiry()
+  const loadedInvites = ref<any[]>([])
+  const invites = computed(() => loadedInvites.value.filter(isActiveInvite))
   const rosterError = ref(false)
   const invitesError = ref(false)
   const retryingRoster = ref(false)
@@ -1189,11 +1191,11 @@
     const teamId = route.params.id as string
     try {
       const data = await $fetch<any, string & {}>(`/api/coaching/teams/${teamId}/invites`)
-      invites.value = (data as any[]) || []
+      loadedInvites.value = (data as any[]) || []
       invitesError.value = false
       return true
     } catch (e: any) {
-      invites.value = []
+      loadedInvites.value = []
       // Invite codes are withheld while acting as an athlete, so there is nothing to retry.
       if (e?.statusCode === 403) {
         invitesError.value = false
