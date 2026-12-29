@@ -128,6 +128,14 @@ export function getWorkoutDate(workout: any, timezone: string): number {
   }
 }
 
+/**
+ * Gut training is meant for a session and needs carbohydrate during it. The fuel state is that of
+ * the day and says nothing about it.
+ */
+export function isGutTrainingSession(workout: any, intraCarbs: number) {
+  return ['HIGH_CARB', 'HIGH_CARB_TEST'].includes(workout?.fuelingStrategy) && intraCarbs > 0
+}
+
 /** A workout the athlete skipped needs no fuel. */
 export function isSkippedWorkout(workout: any): boolean {
   return workout.status === 'skipped' || workout.completionStatus === 'SKIPPED'

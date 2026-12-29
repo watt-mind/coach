@@ -141,3 +141,53 @@ export function tickedOffBefore(planMeal: any, food: any[]) {
   const planned = isSkipped ? 0 : carbsOf(planMeal.mealJson.totals?.carbs)
   return Math.max(0, eaten - Math.max(0, sumCarbs(food) - planned))
 }
+
+/** Up to this many grams under its target a window needs no food any more. */
+const COVERED_CARBS_G = 5
+
+/** Whether nothing is left to eat for a window that had carbohydrate to be eaten. */
+export function isCarbTargetCovered(target: number, open: number) {
+  return target > COVERED_CARBS_G && open <= COVERED_CARBS_G
+}
+
+/**
+ * Carbohydrate that counts as eaten without a logged food: of meals that were only ticked off,
+ * and of those whose place another one took.
+ */
+export function carbsTickedOff(
+  meals: any[],
+  windowOf: (meal: any) => any,
+  items: any[],
+  windows: any[],
+  nearbyWindows: any[] = windows
+) {
+  // Food that is linked to a saved meal is the food of that meal only.
+  const linkedIds = new Set(meals.flatMap((meal) => meal.actualNutritionItemId || []))
+  const unlinked = items.filter((item) => !linkedIds.has(item?.id))
+  return meals.reduce((sum, meal) => {
+    const window = windowOf(meal)
+    const foodAmong = (among: any[]) =>
+      window ? foodOfPlannedMeal(meal, window, among, windows, nearbyWindows) : []
+    const before = tickedOffBefore(meal, foodAmong(items))
+    const isTickedOff =
+      String(meal.status || '').toUpperCase() === 'DONE' &&
+      !meal.actualNutritionItemId &&
+      !meal.mealJson?.isLogged
+    if (!isTickedOff) return sum + before
+    // Its food may have been imported too.
+    const open = carbsOf(meal.mealJson?.totals?.carbs) - sumCarbs(foodAmong(unlinked))
+    return sum + before + Math.max(0, open)
+  }, 0)
+}
+
+/** Carbohydrate of the logged food that counts for a window. */
+export function carbsLoggedFor(
+  window: any,
+  items: any[],
+  windows: any[],
+  nearbyWindows: any[] = windows
+) {
+  return sumCarbs(
+    items.filter((item) => creditedWindowOfItem(windows, item, nearbyWindows) === window)
+  )
+}

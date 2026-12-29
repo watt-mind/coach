@@ -1,4 +1,5 @@
 import {
+  averagedDays,
   describeTss,
   WORKOUT_LOAD_SELECT,
   getEffectiveTss,
@@ -656,11 +657,19 @@ export async function generateTrainingContext(
   const currentTSB = calculateTSB(currentCTL, currentATL)
 
   // Calculate weekly TSS average
+  const first = workouts.length
+    ? await prismaClient.workout.findFirst({
+        where: { userId, isDuplicate: false },
+        orderBy: { date: 'asc' },
+        select: { date: true }
+      })
+    : null
   // Whole days: a period with a clock change is an hour short or long of them.
-  const daysDiff = Math.max(
+  const periodDays = Math.max(
     1,
     Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
   )
+  const daysDiff = averagedDays(first?.date, endDate, periodDays)
   const totalLoad = workouts.reduce((sum, w) => sum + calculateTSS(w), 0)
   const weeklyTSSAvg = (totalLoad / daysDiff) * 7
 

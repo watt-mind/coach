@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Si cette séance est liée à une séance planifiée.",
   "detail_fact_tip_targetOvershootPct": "Dépassement moyen de la cible quand l'athlète a trop forcé.",
   "detail_fact_tip_targetUndershootPct": "Écart moyen sous la cible quand l'athlète n'a pas assez forcé.",
-  "detail_fact_tip_timeAboveThresholdPct": "Part de la séance au-dessus des intensités proches du seuil.",
+  "detail_fact_tip_timeAboveThresholdPct": "Part du temps de la séance au-dessus de votre seuil (FTP, sinon fréquence cardiaque au seuil).",
   "detail_fact_tip_torqueProfile": "Caractérisation simple du style de pédalage selon la cadence.",
   "detail_fact_tip_warmupExcludedMinutes": "Minutes exclues du calcul du découplage pour éviter les faux positifs dus à l'échauffement.",
   "detail_fact_tip_workIntervalHitRate": "Part des intervalles d'effort prévus proches de leur cible.",

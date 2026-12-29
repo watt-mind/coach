@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Kapcsolódik-e az edzés egy tervezett edzéshez.",
   "detail_fact_tip_targetOvershootPct": "Átlagos céltúllépés, amikor a sportoló túl keményen ment.",
   "detail_fact_tip_targetUndershootPct": "Átlagos elmaradás a céltól, amikor a sportoló túl könnyen ment.",
-  "detail_fact_tip_timeAboveThresholdPct": "Az edzés küszöb feletti intenzitással töltött hányada.",
+  "detail_fact_tip_timeAboveThresholdPct": "Az edzésidőnek a küszöböd felett töltött hányada (FTP, ennek hiányában küszöbpulzus).",
   "detail_fact_tip_torqueProfile": "A pedálozási stílus egyszerű, pedálfordulat-alapú jellemzése kerékpáros edzéseknél.",
   "detail_fact_tip_warmupExcludedMinutes": "A szétválás számításából kihagyott percek, hogy a bemelegítés ne okozzon téves jelzést.",
   "detail_fact_tip_workIntervalHitRate": "A tervezett terheléses intervallumok hány százaléka esett a cél közelébe.",

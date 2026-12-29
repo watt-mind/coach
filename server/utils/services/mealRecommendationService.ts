@@ -5,6 +5,7 @@ import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
 import { windowWorkoutIds } from '../../../shared/window-keys'
 import { dietaryConstraintValues, mealNamesExcludedFood } from '../nutrition/dietary-constraints'
+import { isCarbTargetCovered } from '../nutrition/logged-window'
 
 export interface MealRecommendationOptions {
   scope: 'MEAL' | 'DAY'
@@ -493,9 +494,10 @@ export const mealRecommendationService = {
       // What the meals are sized for, which a client can show
       const sizedFor = found ? { targetCarbs: resolveTargetCarbs(targetContext, found, carbs) } : {}
       // Several windows that start together count with what is open in all of them.
-      const isCovered =
-        found?.targetCarbs > MIN_CARB_TOLERANCE_G &&
-        Math.max(found.openCarbs ?? Infinity, carbs ?? 0) <= MIN_CARB_TOLERANCE_G
+      const isCovered = isCarbTargetCovered(
+        Number(found?.targetCarbs || 0),
+        Math.max(found?.openCarbs ?? Infinity, carbs ?? 0)
+      )
       // The other nutrients of a partly eaten window shrink along with its carbohydrate.
       const openShare = carbs && targetCarbs && !isCovered ? carbs / targetCarbs : 1
       const targets = {

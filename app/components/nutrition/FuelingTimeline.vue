@@ -11,6 +11,7 @@
           :workout="workout"
           :start-time="window.startTime"
           :fuel-state="fuelState"
+          :is-gut-session="isGutEvent(workout)"
           :compact="compact"
         />
       </template>
@@ -33,6 +34,7 @@
         :is-locked="isLocked"
         :compact="compact"
         :fuel-state="fuelState"
+        :is-gut-session="isGutWindow(window)"
         :settings="chartSettings"
         :dietary-constraints="dietaryConstraints ?? null"
         @add="$emit('add', { ...$event, startTime: slotStart(window) })"
@@ -46,6 +48,7 @@
 <script setup lang="ts">
   import {
     hasMissingPlannedWorkoutStartTime,
+    isGutTrainingSession,
     type FuelingTimelineWindow
   } from '~/utils/nutrition-timeline'
 
@@ -101,6 +104,21 @@
       return (a.startTime.getTime() - b.startTime.getTime()) * direction
     })
   })
+
+  function isGutWindow(window: FuelingTimelineWindow) {
+    return (window.workouts ?? []).some((workout) =>
+      isGutTrainingSession(workout, window.targetCarbs)
+    )
+  }
+
+  function isGutEvent(workout: any) {
+    return props.windows.some(
+      (window) =>
+        window.type === 'INTRA_WORKOUT' &&
+        window.workouts?.some(({ id }) => id === workout.id) &&
+        isGutTrainingSession(workout, window.targetCarbs)
+    )
+  }
 
   function isUntimed(window: any): boolean {
     return (

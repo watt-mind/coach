@@ -245,6 +245,8 @@
     /** Name, time, amount and what was logged; the day page shows the rest. */
     compact?: boolean
     fuelState?: number
+    /** Its session is for gut training, which the fuel state of the day does not say. */
+    isGutSession?: boolean
     settings?: any
     /**
      * The athlete's dietary constraints, so the fallback suggestion cannot name a food they told
@@ -333,11 +335,10 @@
 
   const strategyLabel = computed(() => {
     if (props.type !== 'INTRA_WORKOUT') return null
-    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (props.isGutSession) return t.value('gut_training_active')
+    if (props.fuelState === 3) return t.value('state_performance')
     if (props.fuelState === 2) return t.value('steady_fueling')
     if (props.fuelState === 1) return t.value('low_intensity')
-    // Fallback based on carbs if prop not passed
-    if (props.targetCarbs >= 80) return t.value('gut_training_active')
     return null
   })
 

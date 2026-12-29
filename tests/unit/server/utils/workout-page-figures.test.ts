@@ -64,7 +64,7 @@ describe('time in zones of the analysis (CW-1463)', () => {
           extrasMeta: { powerReadings: { gaps: [[400, 1199]] } }
         }
       },
-      { powerZones }
+      { powerZones, ftp: 200 }
     ).performanceSignals
     expect(zones).toMatchObject({ dominantPowerZone: 'Z4', timeAboveThresholdPct: 100 })
   })
@@ -72,7 +72,10 @@ describe('time in zones of the analysis (CW-1463)', () => {
   it('weighs each reading by the seconds it covers', () => {
     const time = [...seconds(60), ...Array.from({ length: 40 }, (_, i) => 64 + i * 5)]
     const watts = [...fill(60, 100), ...fill(40, 300)]
-    const { zones } = factsOf({ streams: { time, watts } }, { powerZones }).performanceSignals
+    const { zones } = factsOf(
+      { streams: { time, watts } },
+      { powerZones, ftp: 200 }
+    ).performanceSignals
     expect(zones).toMatchObject({ dominantPowerZone: 'Z4', timeAboveThresholdPct: 76.9 })
   })
 })
