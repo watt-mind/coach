@@ -252,6 +252,24 @@ describe('Wahoo FIT ownership', () => {
     )
   }
 
+  it('discards the fetched history if the connection was replaced during the request', async () => {
+    vi.mocked(fetchWahooWorkouts).mockImplementationOnce(async () => {
+      vi.mocked(prisma.integration.findUnique).mockResolvedValue(null)
+      return { workouts: [workout], total: 1 }
+    })
+
+    const result = await (ingestWahooTask as any).run(payload)
+
+    expect(result.success).toBe(false)
+    expect(result.message).toContain('disconnected')
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(prisma.integration.findUnique).toHaveBeenLastCalledWith({
+      where: { id: 'integration-b' },
+      select: { id: true }
+    })
+  })
+
   it('includes workouts started during webhook deduplication and preserves explicit ends', async () => {
     vi.useFakeTimers({ now: new Date('2026-01-01T00:01:00Z') })
     try {

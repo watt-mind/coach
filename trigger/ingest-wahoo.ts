@@ -137,6 +137,12 @@ export const ingestWahooTask = task({
         new Date(endDate)
       )
 
+      const connection = await prisma.integration.findUnique({
+        where: { id: integration.id },
+        select: { id: true }
+      })
+      if (!connection) return integrationDisconnectedResult('Wahoo', { userId, startDate, endDate })
+
       let workoutsUpserted = 0
       let workoutsSkipped = 0
       let fitFilesTriggered = 0
