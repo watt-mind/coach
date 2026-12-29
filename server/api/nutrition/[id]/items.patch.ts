@@ -24,7 +24,8 @@ import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
 import {
   buildZonedDateTimeFromUtcDate,
   getUserTimezone,
-  parseCalendarDate
+  parseCalendarDate,
+  parseDateTimeInTimezone
 } from '../../../utils/date'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
@@ -98,13 +99,30 @@ const PatchSchema = z.object({
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** Whether two times name the same moment, as exactly as the sent one is written. */
+function isSameTime(stored: unknown, sent: string, day: Date, timezone: string) {
+  if (stored === sent) return true
+  if (typeof stored !== 'string' || DAY_ONLY.test(sent)) return false
+  const storedAt = parseDateTimeInTimezone(stored, timezone, day)
+  const sentAt = parseDateTimeInTimezone(sent, timezone, day)
+  if (!storedAt || !sentAt) return false
+  const [, seconds, fraction] = /\d:\d{2}(:\d{2}(\.\d+)?)?/.exec(sent) ?? []
+  const precision = fraction && Number(fraction) ? 1 : seconds ? 1000 : 60_000
+  return Math.floor(storedAt.getTime() / precision) === Math.floor(sentAt.getTime() / precision)
+}
+
 /**
  * The food that an app which sends no ID means. Of equal ones it is the one of the sent time, else
- * the last logged one.
+ * the last logged one, unless the time must match.
  */
 function findUnidentified(
   items: any[],
-  wanted: { name: string; calories?: number; logged_at?: string }
+  wanted: { name: string; calories?: number; logged_at?: string },
+  day: Date,
+  timezone: string,
+  { timeMustMatch = false } = {}
 ) {
   const equal = items
     .map((food, index) => ({ food, index }))
@@ -112,14 +130,20 @@ function findUnidentified(
       ({ food }) =>
         food.name === wanted.name && Math.abs((food.calories || 0) - (wanted.calories || 0)) < 1
     )
-  const timeOf = (food: any) => Date.parse(food.logged_at) || 0
+  const sent = wanted.logged_at?.trim()
+  // Foods of older imports have their time in `date`
   const ofSentTime = equal.find(
-    ({ food }) =>
-      wanted.logged_at &&
-      (food.logged_at === wanted.logged_at || timeOf(food) === Date.parse(wanted.logged_at))
+    ({ food }) => sent && isSameTime(food.logged_at ?? food.date, sent, day, timezone)
   )
+  if (ofSentTime) return ofSentTime.index
+  // A day alone, or what is no time at all, names no serving
+  const namesTime =
+    sent && !DAY_ONLY.test(sent) && Boolean(parseDateTimeInTimezone(sent, timezone, day))
+  // A repeated request must not take another serving once the one it named is gone
+  if (namesTime && timeMustMatch) return -1
+  const timeOf = (food: any) => Date.parse(food.logged_at) || 0
   const lastLogged = equal.sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
-  return (ofSentTime ?? lastLogged.at(-1))?.index ?? -1
+  return lastLogged.at(-1)?.index ?? -1
 }
 
 function rejectAmount(): never {
@@ -295,7 +319,8 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
     } else {
       // Fallback matching for items without IDs. A supplied ID is the identity, so
       // a same-named food in this meal must never stand in for it.
-      index = findUnidentified(updatedItems, item)
+      // The sent time may be the new one of this edit
+      index = findUnidentified(updatedItems, item, nutrition.date, await getUserTimezone(userId))
     }
 
     // If still not found, search in other meals if ID is provided
@@ -366,7 +391,10 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       if (countById(currentItems, targetId) > 1) await rejectAmbiguousId()
       updatedItems = updatedItems.filter((i) => i.id !== targetId)
     } else if (item) {
-      const index = findUnidentified(updatedItems, item)
+      const timezone = await getUserTimezone(userId)
+      const index = findUnidentified(updatedItems, item, nutrition.date, timezone, {
+        timeMustMatch: true
+      })
       if (index !== -1) {
         updatedItems.splice(index, 1)
       }

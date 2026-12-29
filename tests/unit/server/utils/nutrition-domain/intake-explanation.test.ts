@@ -165,4 +165,16 @@ describe('the explanation of the tank level', () => {
     expect(logged.value).toBe(10)
     expect(logged.notLogged).toBeGreaterThan(5)
   })
+
+  it('explains the carbohydrate assumed for an upload of calories alone as not logged', () => {
+    const record = day('2026-07-21', { calories: 1600 })
+    const { points, explain } = simulate('2026-07-21', 'UTC', record)
+    const { midnightBaseline, replenishment, restingMetabolism } = explain(64)
+
+    expect(replenishment).toMatchObject({ value: 0, actualCarbs: 0 })
+    expect(replenishment.notLogged).toBeGreaterThan(10)
+    // The assumed carbohydrate still fills the tank
+    const total = midnightBaseline + replenishment.notLogged - restingMetabolism!
+    expect(Math.abs(total - points[64]!.level)).toBeLessThanOrEqual(1)
+  })
 })

@@ -25,7 +25,10 @@ import {
 } from './plan-proposal-rules'
 import { findUpcomingPlanStart } from './plans/plan-of-day'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
-import { buildStructureEditFields } from './planned-workout-structure-sync'
+import {
+  buildStructureEditFields,
+  hasStructuredWorkoutContent
+} from './planned-workout-structure-sync'
 import {
   movePlannedWorkoutForUser,
   resumeHeldPublications,
@@ -402,7 +405,12 @@ function isAsAccepted(
   if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
   if (!session) return true
   // Steps that were only generated since, with their own load, are not an edit.
-  if (!session.structuredWorkout && workout.lastStructureEditSource === 'AI') {
+  // Removing the steps for another sport also counts as an edit by the AI, so they have to be there.
+  if (
+    !session.structuredWorkout &&
+    hasStructuredWorkoutContent(workout.structuredWorkout) &&
+    workout.lastStructureEditSource === 'AI'
+  ) {
     return !hasEnteredLoad(workout)
   }
   // Not noted by an older version that was cut off: only the load can tell of an edit
@@ -423,21 +431,23 @@ function undoableChanges(
 }
 
 /**
- * Whether both change the same sessions in the same way, whatever their load is now. The start
+ * Whether both change the same sessions in the same way, whatever their load is now. A session with
+ * another title or sport is no longer the one that the athlete was shown. The start
  * time of a moved session depends on the hour at which the offer is made.
  */
 function isSameOffer(
   offered: PlanChange[],
   current: PlanChange[],
-  { ignoreTimes = false }: { ignoreTimes?: boolean } = {}
+  { sameSessionsOnly = false }: { sameSessionsOnly?: boolean } = {}
 ) {
   const key = (change: PlanChange) =>
     [
       change.workoutId,
+      ...(sameSessionsOnly ? [] : [change.title, change.type]),
       change.action,
       change.date,
       ...(change.action === 'MOVE' ? [change.to] : []),
-      ...(change.action === 'MOVE' && !ignoreTimes ? [change.fromTime, change.startTime] : []),
+      ...(change.action === 'MOVE' && !sameSessionsOnly ? [change.fromTime, change.startTime] : []),
       ...(change.action === 'SHORTEN' ? [change.fromSec, change.toSec] : [])
     ].join()
   const keys = new Set(current.map(key))
@@ -465,7 +475,10 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
   if (isUnwell(inputs)) return null
   const current = proposalFor(inputs)
   if (current?.kind !== proposal.kind) return null
-  if (proposal.kind === 'MISSED' && !isSameOffer(changes, current.changes, { ignoreTimes: true })) {
+  if (
+    proposal.kind === 'MISSED' &&
+    !isSameOffer(changes, current.changes, { sameSessionsOnly: true })
+  ) {
     return null
   }
   return current.changes

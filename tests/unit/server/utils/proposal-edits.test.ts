@@ -47,7 +47,16 @@ const proposal = {
   status: 'OPEN',
   createdAt: new Date('2099-12-23T07:00Z'),
   changes: [
-    { workoutId: 'p', date, action: 'SHORTEN', fromSec: 3600, toSec: 2100, fromTss: 60, toTss: 35 }
+    {
+      workoutId: 'p',
+      type: 'Ride',
+      date,
+      action: 'SHORTEN',
+      fromSec: 3600,
+      toSec: 2100,
+      fromTss: 60,
+      toTss: 35
+    }
   ]
 }
 beforeEach(() => {

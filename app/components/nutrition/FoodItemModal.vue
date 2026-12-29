@@ -517,7 +517,14 @@
           mealType: original.meal || original.mealType || state.value.mealType,
           ...(currentItemId.value
             ? { itemId: currentItemId.value }
-            : { item: { name: original.name, calories: original.calories } })
+            : {
+                item: {
+                  name: original.name,
+                  calories: original.calories,
+                  // Names the serving among equal ones, also when the request is repeated
+                  ...(original.logged_at ? { logged_at: original.logged_at } : {})
+                }
+              })
         }
       })
       if (isSameDialog()) isOpen.value = false

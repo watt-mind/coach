@@ -11,6 +11,7 @@ import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { findCorrectedLoad } from '../../utils/services/deduplicationService'
+import { hasEditedTss } from '../../../shared/training-load'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { thresholdDetectionService } from '../../utils/services/thresholdDetectionService'
@@ -171,10 +172,7 @@ export default defineEventHandler(async (event) => {
         },
         {
           load: others.find(
-            (w) =>
-              !w.isDuplicate &&
-              w.tss === correctedLoad?.tss &&
-              w.manuallyEditedFields?.includes('tss')
+            (w) => !w.isDuplicate && w.tss === correctedLoad?.tss && hasEditedTss(w)
           ),
           plan: copiesPlan ? donor : undefined,
           entries: ownEntries.donors
