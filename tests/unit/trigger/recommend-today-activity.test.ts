@@ -26,7 +26,8 @@ const {
     noteManualRunInputs: vi.fn(),
     isOvertakenInQueue: vi.fn(),
     followUpManualRun: vi.fn(),
-    renewIfChangedDuringRun: vi.fn()
+    renewIfChangedDuringRun: vi.fn(),
+    resumeOvertakenRun: vi.fn()
   }
 }))
 
@@ -996,6 +997,16 @@ describe('recommendTodayActivityTask', () => {
       await run()
       expect(renewal.noteManualRunInputs).toHaveBeenCalledBefore(generateStructuredAnalysis)
       expect(renewal.followUpManualRun).toHaveBeenCalledTimes(isNoted ? 1 : 0)
+    })
+
+    it('makes way for the automatic run that it overtook, once it has failed for good', async () => {
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockRejectedValueOnce(new Error('down')).mockResolvedValue({})
+      await expect(run(1)).rejects.toThrow('down')
+      expect(renewal.resumeOvertakenRun).not.toHaveBeenCalled()
+      activityRecommendationUpdate.mockRejectedValueOnce(new Error('down')).mockResolvedValue({})
+      await expect(run(3)).rejects.toThrow('down')
+      expect(renewal.resumeOvertakenRun).toHaveBeenCalledWith('user-1', 'rec-1', expect.any(Date))
     })
 
     it('is given back when saving fails, before the next attempt checks it', async () => {

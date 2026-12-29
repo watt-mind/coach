@@ -56,6 +56,9 @@ const WELLNESS_SELECT = {
   history: true
 } as const
 
+/** The part of it that tells of an illness and the like. */
+const EVENT_SELECT = { date: true, tags: true, injury: true, comments: true } as const
+
 /** The events logged on a day, in one order and spelling. */
 const loggedEvents = (tags: string | null) =>
   (tags ?? '')
@@ -170,9 +173,16 @@ type PlanInputs = {
 /** `load` counts the minutes of an activity without a known load. */
 type Trained = { minutes: number; load: number }
 
-/** Whether so much training was recorded since that a session proposed before it may be too much. */
-const isMoreTraining = (before: Trained, now: Trained) =>
-  now.minutes - before.minutes >= 10 && now.load - before.load >= 15
+type Proposal = { new_duration_min?: number | null; new_tss?: number | null }
+
+/**
+ * Whether so much training was recorded since that a session proposed before it may be too much. A
+ * commute or a warm-up is little next to a long session, but not next to a short one.
+ */
+const isMoreTraining = (before: Trained, now: Trained, proposed: Proposal) =>
+  now.minutes - before.minutes >= 10 &&
+  now.load - before.load >=
+    Math.min(40, Math.max(15, (proposed.new_tss ?? proposed.new_duration_min ?? 0) / 2))
 
 /** What a recommendation is made from. `inputs` is a hash of all but the plan and the races. */
 export type RecommendationInputs = {
@@ -195,21 +205,31 @@ export type RecommendationInputs = {
 /**
  * Tells whether new data arrived since a recommendation was started. A sync writes the same rows
  * again, so neither its counts nor `updatedAt` tell that. Every difference can cost an AI call, so
- * only what changes the advice belongs here. `today` is a stored day.
+ * only what changes the advice belongs here. `today` is a stored day. With `forObsoleteOnly`, only what
+ * `isObsolete` depends on is read: pages ask for that often. The other values are then incomplete.
  */
-async function readInputs(userId: string, today: Date) {
+async function readInputs(userId: string, today: Date, forObsoleteOnly = false) {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
   // The advice reads illness, injury and the like further back than everything else.
   const eventsFrom = new Date(today.getTime() - 14 * DAY_MS)
   const [wellness, workouts, planned, races, notes, checkins, user, nutrition, availability, log] =
     await Promise.all([
       prisma.wellness.findMany({
-        where: { userId, date: { gte: eventsFrom } },
+        where: {
+          userId,
+          date: { gte: eventsFrom },
+          ...(forObsoleteOnly && { OR: [{ tags: { not: null } }, { injury: { not: null } }] })
+        },
         orderBy: { date: 'asc' },
-        select: WELLNESS_SELECT
+        select: (forObsoleteOnly ? EVENT_SELECT : WELLNESS_SELECT) as typeof WELLNESS_SELECT
       }),
       prisma.workout.findMany({
-        where: { userId, date, isDuplicate: false },
+        // A day wider than needed: today's local day is cut out below.
+        where: {
+          userId,
+          date: forObsoleteOnly ? { gte: new Date(today.getTime() - DAY_MS) } : date,
+          isDuplicate: false
+        },
         orderBy: [{ date: 'asc' }, { id: 'asc' }],
         select: {
           date: true,
@@ -226,7 +246,9 @@ async function readInputs(userId: string, today: Date) {
       prisma.plannedWorkout.findMany({
         where: {
           userId,
-          date: { gte: today, lte: new Date(today.getTime() + 14 * DAY_MS) },
+          date: forObsoleteOnly
+            ? today
+            : { gte: today, lte: new Date(today.getTime() + 14 * DAY_MS) },
           ...OPEN_PLANNED_WORKOUT_WHERE
         },
         orderBy: { id: 'asc' },
@@ -303,25 +325,29 @@ async function readInputs(userId: string, today: Date) {
         where: { id: userId },
         select: { nutritionTrackingEnabled: true, timezone: true }
       }),
-      prisma.nutrition.findUnique({
-        where: { userId_date: { userId, date: today } },
-        select: { carbs: true }
-      }),
+      forObsoleteOnly
+        ? null
+        : prisma.nutrition.findUnique({
+            where: { userId_date: { userId, date: today } },
+            select: { carbs: true }
+          }),
       // Saving a schedule writes new rows, so only what they say counts
-      prisma.trainingAvailability.findFirst({
-        where: { userId, dayOfWeek: today.getUTCDay() },
-        select: {
-          morning: true,
-          afternoon: true,
-          evening: true,
-          indoorOnly: true,
-          outdoorOnly: true,
-          gymAccess: true,
-          bikeAccess: true,
-          slots: true,
-          notes: true
-        }
-      }),
+      forObsoleteOnly
+        ? null
+        : prisma.trainingAvailability.findFirst({
+            where: { userId, dayOfWeek: today.getUTCDay() },
+            select: {
+              morning: true,
+              afternoon: true,
+              evening: true,
+              indoorOnly: true,
+              outdoorOnly: true,
+              gymAccess: true,
+              bikeAccess: true,
+              slots: true,
+              notes: true
+            }
+          }),
       prisma.athleteJourneyEvent.findMany({
         // A day wider than needed: the athlete's local days are cut out below.
         where: { userId, timestamp: { gte: new Date(eventsFrom.getTime() - DAY_MS) } },
@@ -363,7 +389,7 @@ async function readInputs(userId: string, today: Date) {
   })
   const athlete = (dayOf: (date: Date) => string) =>
     hash([
-      recentWellness.map(wellnessInputs),
+      forObsoleteOnly ? [] : recentWellness.map(wellnessInputs),
       workouts.map(({ date, type, durationSec, rpe, sessionRpe, feel, ...load }) => ({
         day: dayOf(date),
         type,
@@ -521,6 +547,20 @@ type RunMetadata = {
   checkins?: string[]
 }
 
+/** Whether a session was done no longer or harder than proposed, give or take a quarter. */
+function isWithinProposal(
+  recordings: (Parameters<typeof getEffectiveTss>[0] & { durationSec: number | null })[],
+  { new_duration_min, new_tss }: Proposal
+) {
+  const minutes = recordings.reduce((sum, { durationSec }) => sum + (durationSec ?? 0), 0) / 60
+  const load = recordings.reduce((sum, recording) => sum + (getEffectiveTss(recording) ?? 0), 0)
+  const checks = [
+    [minutes, new_duration_min],
+    [load, new_tss]
+  ].filter(([done, proposed]) => done && proposed) as [number, number][]
+  return checks.length > 0 && checks.every(([done, proposed]) => done <= proposed * 1.25)
+}
+
 /** Whether the session that the advice is about is no longer to be done, and why. */
 async function findTargetEnd(userId: string, analysisJson: unknown) {
   const id = (analysisJson as any)?.guardrails?.targetPlannedWorkout?.id
@@ -530,11 +570,19 @@ async function findTargetEnd(userId: string, analysisJson: unknown) {
     select: {
       completed: true,
       completionStatus: true,
-      completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+      completedWorkouts: {
+        where: { isDuplicate: false },
+        select: { durationSec: true, ...WORKOUT_LOAD_SELECT }
+      }
     }
   })
   if (!target) return null
-  if (target.completed || target.completedWorkouts.length > 0) return 'done' as const
+  if (target.completed || target.completedWorkouts.length > 0) {
+    const proposed = (analysisJson as any)?.suggested_modifications as Proposal | undefined
+    return proposed && isWithinProposal(target.completedWorkouts, proposed)
+      ? ('done-as-proposed' as const)
+      : ('done' as const)
+  }
   return target.completionStatus === 'SKIPPED' ? ('skipped' as const) : null
 }
 
@@ -575,26 +623,28 @@ async function hasLostSessions(userId: string, today: Date, run: PlanInputs, now
  * athlete has trained since.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
-  const { current, legacy, concerns, nearRaces, trainedBesides } = await readInputs(userId, today)
-  const entries = await prisma.auditLog.findMany({
+  return evaluateLastRun(userId, today)
+}
+
+/** `isObsolete` of `findTodaysRecommendationRun`, with fewer reads. */
+export async function isTodaysAdviceObsolete(userId: string, today: Date) {
+  return (await evaluateLastRun(userId, today, true)).isObsolete
+}
+
+async function evaluateLastRun(userId: string, today: Date, forObsoleteOnly = false) {
+  const readsInputs = readInputs(userId, today, forObsoleteOnly)
+  const readsEntries = prisma.auditLog.findMany({
     where: {
       userId,
       action: AUTO_RUN_ACTION,
+      // Wide enough for each timezone. The index covers it, unlike the day in the metadata.
+      createdAt: { gte: new Date(today.getTime() - 2 * DAY_MS) },
       metadata: { path: ['day'], equals: today.toISOString().slice(0, 10) }
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, createdAt: true, metadata: true }
   })
-  // Syncs at the same time each log the one job that they started.
-  const jobs = new Set<string>()
-  const runs = entries.flatMap(({ metadata, ...entry }) => {
-    const run = { ...entry, ...(metadata as RunMetadata), id: entry.id }
-    const job = run.job ?? run.id
-    if (jobs.has(job)) return []
-    jobs.add(job)
-    return [run]
-  })
-  const recommendations = await prisma.activityRecommendation.findMany({
+  const readsRecommendations = prisma.activityRecommendation.findMany({
     where: { userId, date: today },
     orderBy: { createdAt: 'asc' },
     select: {
@@ -605,6 +655,21 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
       analysisJson: true
     }
   })
+  const [inputs, entries, recommendations] = await Promise.all([
+    readsInputs,
+    readsEntries,
+    readsRecommendations
+  ])
+  const { current, legacy, concerns, nearRaces, trainedBesides } = inputs
+  // Syncs at the same time each log the one job that they started.
+  const jobs = new Set<string>()
+  const runs = entries.flatMap(({ metadata, ...entry }) => {
+    const run = { ...entry, ...(metadata as RunMetadata), id: entry.id }
+    const job = run.job ?? run.id
+    if (jobs.has(job)) return []
+    jobs.add(job)
+    return [run]
+  })
   // The athlete has seen what they dismissed, so it is a result too.
   const finished = recommendations.filter(({ status }) => FINISHED_STATUSES.includes(status))
   const latestAdvice = finished.at(-1)
@@ -614,7 +679,9 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const isFollowed =
     targetEnd === 'skipped'
       ? isRest
-      : !!latestAdvice?.userAccepted || latestAdvice?.recommendation === 'proceed'
+      : targetEnd === 'done-as-proposed' ||
+        !!latestAdvice?.userAccepted ||
+        latestAdvice?.recommendation === 'proceed'
   const run = runs.at(-1)
   if (!run) {
     return {
@@ -675,10 +742,9 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const hasLostPlan =
     !!comparedPlan && (await hasLostSessions(userId, today, comparedPlan, current.plan))
   const isMisleading = isDone || hasOtherData || hasNewConcern || hasOtherPlan || hasLostPlan
-  const proposesSession =
-    !isRest &&
-    !latestAdvice?.userAccepted &&
-    !!(latestAdvice?.analysisJson as any)?.suggested_modifications
+  const proposed = (latestAdvice?.analysisJson as any)?.suggested_modifications as
+    Proposal | undefined
+  const proposesSession = !isRest && !isDone && !latestAdvice?.userAccepted && !!proposed
   const isObsolete =
     (isDone && !isFollowed) ||
     hasOtherData ||
@@ -687,7 +753,11 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
     (!isRest && (hasNewConcern || hasLostPlan)) ||
     (proposesSession &&
       !!advised.trained &&
-      isMoreTraining(advised.trained, trainedBesides(Object.keys(advised.plan?.today ?? {}))))
+      isMoreTraining(
+        advised.trained,
+        trainedBesides(Object.keys(advised.plan?.today ?? {})),
+        proposed
+      ))
   return {
     current,
     lastRunId: run.id,

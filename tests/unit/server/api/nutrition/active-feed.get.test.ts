@@ -68,6 +68,21 @@ describe('GET /api/nutrition/active-feed', () => {
     expect(Boolean(result.mealRecommendation)).toBe(kept)
   })
 
+  it('takes no meal from dismissed advice, nor from the one before it', async () => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    const analysisJson = { meal_recommendation: { item: 'Toast' } }
+    const find = vi.fn(async ({ where }: any) =>
+      where.status.in.includes('DISMISSED')
+        ? { status: 'DISMISSED', analysisJson }
+        : { status: 'COMPLETED', analysisJson }
+    )
+    const { findFirst } = (globalThis as any).prisma.activityRecommendation
+    ;(globalThis as any).prisma.activityRecommendation.findFirst = find
+    const result: any = await (handler as any)({})
+    ;(globalThis as any).prisma.activityRecommendation.findFirst = findFirst
+    expect(result.mealRecommendation).toBe(null)
+  })
+
   it.each([
     [['ride'], ['run'], false],
     [['ride', 'run'], ['run'], false],

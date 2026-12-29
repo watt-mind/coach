@@ -5,6 +5,7 @@ import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import { describePlanOfDay, readPlanOfDay } from '../plans/plan-of-day'
 import type { Prisma } from '@prisma/client'
+import { CHECKIN_RUN_LIMIT_MS } from '../checkin-run'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
@@ -242,7 +243,8 @@ export async function runGenerateDailyCheckin(
       if (existing && !payload.force && !isRetryAttempt(context)) {
         const isHandled =
           existing.status === 'COMPLETED' ||
-          (existing.status === 'PROCESSING' && Date.now() - existing.updatedAt.getTime() < 60_000)
+          (existing.status === 'PROCESSING' &&
+            Date.now() - existing.updatedAt.getTime() <= CHECKIN_RUN_LIMIT_MS)
         if (isHandled) return { success: true, skipped: true, reason: 'ALREADY_GENERATED' }
       }
     }

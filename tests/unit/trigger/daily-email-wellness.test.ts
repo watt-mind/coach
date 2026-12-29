@@ -22,6 +22,7 @@ vi.mock('../../../server/utils/db', () => {
 vi.mock('../../../server/utils/recommendation-inputs', () => ({
   AUDIT_SOURCE: 'daily-recommendation-email',
   AUTO_RUN_ACTION: 'AUTO_ANALYZE_READINESS',
+  FINISHED_STATUSES: ['COMPLETED', 'DISMISSED'],
   findTodaysRecommendationRun: async () => ({})
 }))
 vi.mock('../../../server/utils/recommendation-renewal', () => ({ startAutomaticRun: start }))

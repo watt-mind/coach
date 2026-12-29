@@ -146,14 +146,22 @@ export async function renewRecommendationAfterSync(
   return 'started'
 }
 
+/** What a run was started for, apart from its day and its source. */
+type RunPurpose = { isRenewal?: boolean; emailForDay?: string; userFeedback?: string }
+
 /**
  * Whether the athlete got or asked for advice after this run was put in the queue, where it can wait
- * for long. That advice knows as much, and the wishes of the athlete too.
+ * for long. That advice knows as much, and the wishes of the athlete too. While it is on its way it
+ * can still fail, so `purpose` is noted for `resumeOvertakenRun`.
  */
-export async function isOvertakenInQueue(userId: string, run: AutomaticRun) {
+export async function isOvertakenInQueue(
+  userId: string,
+  run: AutomaticRun,
+  purpose: RunPurpose = {}
+): Promise<boolean> {
   const entry = await prisma.auditLog.findUnique({
     where: { id: run.id },
-    select: { createdAt: true }
+    select: { createdAt: true, metadata: true }
   })
   if (!entry) return false
   const newer = await prisma.activityRecommendation.findFirst({
@@ -164,9 +172,57 @@ export async function isOvertakenInQueue(userId: string, run: AutomaticRun) {
       createdAt: { gt: entry.createdAt },
       status: { not: 'FAILED' }
     },
-    select: { id: true }
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, status: true }
   })
-  return !!newer
+  if (newer?.status !== 'PROCESSING') return !!newer
+
+  await prisma.auditLog.update({
+    where: { id: run.id },
+    data: {
+      metadata: { ...(entry.metadata as object), overtaken: { by: newer.id, ...purpose } }
+    }
+  })
+  // One that failed before the note was there did not find it.
+  const { status } =
+    (await prisma.activityRecommendation.findUnique({
+      where: { id: newer.id },
+      select: { status: true }
+    })) ?? {}
+  return status && status !== 'FAILED' ? true : isOvertakenInQueue(userId, run, purpose)
+}
+
+/**
+ * Starts the automatic run again that stopped for a request of the athlete which has now failed, so
+ * that the day still gets its advice and email. Returns whether there was one.
+ */
+export async function resumeOvertakenRun(userId: string, recommendationId: string, day: Date) {
+  const stopped = await prisma.auditLog.findFirst({
+    where: {
+      userId,
+      action: AUTO_RUN_ACTION,
+      createdAt: { gte: new Date(day.getTime() - 2 * 24 * 60 * 60 * 1000) },
+      metadata: { path: ['overtaken', 'by'], equals: recommendationId }
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { metadata: true }
+  })
+  if (!stopped) return false
+  const run = { id: recommendationId, day: day.toISOString().slice(0, 10) }
+  if (await isSuperseded(userId, run)) return false
+  const { source, overtaken } = stopped.metadata as { source: string; overtaken: RunPurpose }
+  const { current, lastRunId } = await findTodaysRecommendationRun(userId, day)
+  await startAutomaticRun({
+    userId,
+    day: run.day,
+    lastRunId,
+    source,
+    inputs: current,
+    isRenewal: !!overtaken.isRenewal,
+    emailForDay: overtaken.emailForDay,
+    userFeedback: overtaken.userFeedback
+  })
+  return true
 }
 
 /** Notes what a manual run reads now: it may have waited since the athlete asked. */

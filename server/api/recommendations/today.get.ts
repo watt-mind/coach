@@ -2,7 +2,7 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { prisma } from '../../utils/db'
-import { findTodaysRecommendationRun } from '../../utils/recommendation-inputs'
+import { isTodaysAdviceObsolete } from '../../utils/recommendation-inputs'
 import {
   buildAcceptedWorkoutFields,
   hasSuggestedChanges,
@@ -86,10 +86,7 @@ export default defineEventHandler(async (event) => {
 
   // Clients take any other status for an analysis that runs or failed.
   if (!recommendation || recommendation.status === 'DISMISSED') return null
-  if (
-    recommendation.status === 'COMPLETED' &&
-    (await findTodaysRecommendationRun(userId, today)).isObsolete
-  ) {
+  if (recommendation.status === 'COMPLETED' && (await isTodaysAdviceObsolete(userId, today))) {
     return null
   }
 
@@ -133,8 +130,11 @@ export default defineEventHandler(async (event) => {
         activeWorkoutCountForDate,
         plannedWorkoutCandidateCount: analysis.guardrails?.plannedWorkoutCandidateCount
       }).ok
-    // The app offers to accept whatever has changes, also rest whose session was skipped or moved.
-    offersChanges = hasChanges && (canAccept || recommendation.recommendation !== 'rest')
+    // The app offers to accept whatever has changes, also when the session is done, or rest whose
+    // session was skipped or moved.
+    const isDone = !!currentWorkout?.completed || !!currentWorkout?.completedWorkouts?.length
+    offersChanges =
+      hasChanges && (canAccept || (recommendation.recommendation !== 'rest' && !isDone))
   }
   // Find associated LLM usage
   const llmUsage = await prisma.llmUsage.findFirst({

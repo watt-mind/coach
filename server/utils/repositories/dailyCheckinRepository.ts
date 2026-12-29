@@ -1,22 +1,56 @@
 import { prisma } from '../db'
-import type { Prisma } from '@prisma/client'
+import type { DailyCheckin, Prisma } from '@prisma/client'
+
+/** The questions with an id for each, or null when they have one already. */
+function withOwnIds(questions: Prisma.JsonValue) {
+  if (!Array.isArray(questions)) return null
+  const taken = new Set(questions.map((question: any) => question?.id))
+  if (taken.size === questions.length && !taken.has(undefined)) return null
+  const seen = new Set<string>()
+  return questions.map((question: any) => {
+    let id = question?.id
+    for (let i = 1; !id || seen.has(id); i++) if (!taken.has(`q${i}`)) id = `q${i}`
+    seen.add(id)
+    return { ...question, id }
+  })
+}
+
+/**
+ * The model used to choose the ids, also the same one twice. Answers are stored by id, so such a
+ * check-in could not be answered. It gets other ids when it is read.
+ */
+async function repairIds<T extends DailyCheckin | null>(checkin: T): Promise<T> {
+  const questions = checkin && withOwnIds(checkin.questions)
+  if (!questions) return checkin
+  const { count } = await prisma.dailyCheckin.updateMany({
+    where: { id: checkin.id, questions: { equals: checkin.questions as Prisma.InputJsonValue } },
+    data: { questions, updatedAt: checkin.updatedAt }
+  })
+  return count
+    ? { ...checkin, questions }
+    : ((await prisma.dailyCheckin.findUnique({ where: { id: checkin.id } })) as T)
+}
 
 export const dailyCheckinRepository = {
   async getByDate(userId: string, date: Date) {
-    return prisma.dailyCheckin.findUnique({
-      where: {
-        userId_date: {
-          userId,
-          date
+    return repairIds(
+      await prisma.dailyCheckin.findUnique({
+        where: {
+          userId_date: {
+            userId,
+            date
+          }
         }
-      }
-    })
+      })
+    )
   },
 
   async findById(id: string) {
-    return prisma.dailyCheckin.findUnique({
-      where: { id }
-    })
+    return repairIds(
+      await prisma.dailyCheckin.findUnique({
+        where: { id }
+      })
+    )
   },
 
   async getHistory(userId: string, startDate: Date, endDate: Date) {
@@ -39,7 +73,7 @@ export const dailyCheckinRepository = {
   },
 
   async getHistoryDetailed(userId: string, startDate: Date, endDate: Date) {
-    return prisma.dailyCheckin.findMany({
+    const checkins = await prisma.dailyCheckin.findMany({
       where: {
         userId,
         date: {
@@ -50,6 +84,7 @@ export const dailyCheckinRepository = {
       },
       orderBy: { date: 'desc' }
     })
+    return Promise.all(checkins.map(repairIds))
   },
 
   async getRecent(userId: string, limit: number = 7) {

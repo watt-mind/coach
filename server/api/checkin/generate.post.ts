@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { dailyCheckinRepository } from '../../utils/repositories/dailyCheckinRepository'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
-import { dispatchTask } from '../../utils/task-dispatcher'
+import { dispatchTask, isTaskRunningForUser } from '../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
@@ -29,6 +29,13 @@ export default defineEventHandler(async (event) => {
 
   if (checkin && !force && !isStuckPending) {
     return checkin
+  }
+
+  // Asked for again while a job is queued or running: that one brings the questions.
+  if (await isTaskRunningForUser('generate-daily-checkin', userId).catch(() => false)) {
+    return checkin
+      ? { ...checkin, status: 'PENDING' }
+      : { status: 'PENDING', date: today, questions: [] }
   }
 
   // Trigger the task (without creating a DB record first)

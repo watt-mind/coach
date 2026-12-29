@@ -7,6 +7,7 @@ import {
 } from '../../server/utils/recommendation-actions'
 import {
   findTodaysRecommendationRun,
+  isTodaysAdviceObsolete,
   FOLLOW_UP_SOURCE,
   logManualRecommendation,
   recommendationInputs
@@ -18,6 +19,7 @@ import {
   noteRunInputs,
   renewIfChangedDuringRun,
   renewRecommendationAfterSync,
+  resumeOvertakenRun,
   type AutomaticRun
 } from '../../server/utils/recommendation-renewal'
 import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
@@ -767,7 +769,12 @@ describe('runs and days (CW-1353)', () => {
 })
 
 describe('advice that the athlete still sees or accepts', () => {
-  const isObsolete = async () => (await findTodaysRecommendationRun(userId, today)).isObsolete
+  const isObsolete = async () => {
+    const { isObsolete } = await findTodaysRecommendationRun(userId, today)
+    // The pages ask for it with fewer reads.
+    expect(await isTodaysAdviceObsolete(userId, today)).toBe(isObsolete)
+    return isObsolete
+  }
   const planned = () => prisma.plannedWorkout.findFirstOrThrow({ where: { userId } })
   const plan = (data: object) => prisma.plannedWorkout.updateMany({ where: { userId }, data })
   /** Advice on the session of today, made from the data as it is now. */
@@ -852,6 +859,30 @@ describe('advice that the athlete still sees or accepts', () => {
       error: expect.stringContaining('Get new advice')
     })
     expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
+  })
+
+  it('keeps it after a commute that is little next to the proposed session', async () => {
+    await adviseOn('modify', 'Ride', {
+      analysisJson: { suggested_modifications: { new_type: 'Ride', new_tss: 60 } }
+    })
+    await train({ type: 'Ride', title: 'Commute', durationSec: 1500, tss: 20 })
+    expect(await isObsolete()).toBe(false)
+    await train({ type: 'Ride', title: 'Commute', durationSec: 1500, tss: 20 })
+    expect(await isObsolete()).toBe(true)
+  })
+
+  it.each([
+    [50 * 60, 40, false],
+    [120 * 60, 90, true]
+  ])('keeps a change that was followed without accepting it (%i s)', async (sec, tss, expected) => {
+    await adviseOn('reduce_intensity', 'Ride')
+    // Synced first, matched with the plan later
+    const { id } = await train({ type: 'Ride', durationSec: sec, tss })
+    await prisma.workout.update({
+      where: { id },
+      data: { plannedWorkoutId: (await planned()).id }
+    })
+    expect(await isObsolete()).toBe(expected)
   })
 
   it('refuses it while newer advice is on its way', async () => {
@@ -979,5 +1010,33 @@ describe('what the athlete asks for next to automatic runs', () => {
     expect(await isOvertakenInQueue(userId, run)).toBe(true)
     await activityRecommendationRepository.failUnfinished(id, userId)
     expect(await isOvertakenInQueue(userId, run)).toBe(false)
+  })
+
+  it('starts the stopped run again when the request of the athlete fails', async () => {
+    await start(true)
+    const run = vi.mocked(dispatchTask).mock.lastCall![1].run as AutomaticRun
+    const request = async () => {
+      vi.setSystemTime(Date.now() + 60_000)
+      const id = randomUUID()
+      await logManualRecommendation(userId, today, id)
+      await activityRecommendationRepository.createProcessingPlaceholder(userId, today, id)
+      return id
+    }
+    const first = await request()
+    const purpose = { isRenewal: false, emailForDay: '2026-11-09' }
+    expect(await isOvertakenInQueue(userId, run, purpose)).toBe(true)
+
+    await activityRecommendationRepository.failUnfinished(first, userId)
+    expect(await resumeOvertakenRun(userId, first, today)).toBe(true)
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
+    const [, payload] = vi.mocked(dispatchTask).mock.lastCall!
+    expect(payload).toMatchObject({ ...purpose, run: { source: run.source } })
+    expect(await isOvertakenInQueue(userId, payload.run)).toBe(false)
+
+    // One that had nothing to overtake costs nothing more.
+    const second = await request()
+    await activityRecommendationRepository.failUnfinished(second, userId)
+    expect(await resumeOvertakenRun(userId, second, today)).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
   })
 })

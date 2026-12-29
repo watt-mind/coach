@@ -23,7 +23,7 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({ isTaskRunningFor
 
 const run = vi.hoisted(() => ({ isObsolete: false }))
 vi.mock('../../../../../server/utils/recommendation-inputs', () => ({
-  findTodaysRecommendationRun: async () => run
+  isTodaysAdviceObsolete: async () => run.isObsolete
 }))
 
 describe('GET /api/recommendations/today', () => {
@@ -122,6 +122,21 @@ describe('advice that no longer holds', () => {
     } finally {
       run.isObsolete = false
     }
+  })
+
+  it('offers no change of a session that is done', async () => {
+    ;(prisma.plannedWorkout as any).findFirst = vi.fn(async () => ({
+      id: 'ride',
+      completedWorkouts: [{ id: 'recording' }]
+    }))
+    const shown = await show({
+      analysisJson: {
+        suggested_modifications: { new_duration_min: 45 },
+        guardrails: { targetPlannedWorkout: { id: 'ride' } }
+      }
+    })
+    expect(shown.canAccept).toBe(false)
+    expect(shown.analysisJson.suggested_modifications).toBeUndefined()
   })
 
   it('is left out once it is dismissed', async () => {

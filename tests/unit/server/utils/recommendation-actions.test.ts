@@ -53,7 +53,7 @@ vi.mock('../../../../server/utils/intervals-sync', () => ({
 const run = vi.hoisted(() => ({ isObsolete: false }))
 vi.mock('../../../../server/utils/recommendation-inputs', async (original) => ({
   ...(await original<object>()),
-  findTodaysRecommendationRun: async () => run
+  isTodaysAdviceObsolete: async () => run.isObsolete
 }))
 
 const DAY = new Date('2026-03-12T00:00:00Z')

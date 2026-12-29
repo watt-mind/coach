@@ -94,6 +94,40 @@ describe('a check-in that seems stuck', () => {
   )
 })
 
+describe('check-ins stored by earlier releases', () => {
+  const updatedAt = new Date()
+  const row = { id: 'c1', status: 'COMPLETED', updatedAt }
+
+  it('shows answers that a failed regeneration had hidden', async () => {
+    const questions = [{ id: 'q1', text: 'Rested?', answer: 'YES' }]
+    const failed = { ...row, status: 'FAILED', questions }
+    mocks.findUnique.mockResolvedValueOnce(failed).mockResolvedValueOnce({ ...row, questions })
+    await expect(today({})).resolves.toMatchObject({ status: 'COMPLETED' })
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', status: 'FAILED', updatedAt },
+      data: { status: 'COMPLETED' }
+    })
+  })
+
+  it('gives questions with the same id one of their own', async () => {
+    const questions = [
+      { id: 'q1', text: 'Rested?', answer: 'YES' },
+      { id: 'q1', text: 'Sore?' },
+      { id: 'q2', text: 'Ill?' },
+      { text: 'Hungry?' }
+    ]
+    mocks.findUnique.mockResolvedValue({ ...row, questions })
+    mocks.updateMany.mockResolvedValue({ count: 1 })
+    const shown = await today({})
+    expect(shown.questions.map((question: any) => question.id)).toEqual(['q1', 'q3', 'q2', 'q4'])
+    expect(shown.questions[0]).toEqual(questions[0])
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', questions: { equals: questions } },
+      data: { questions: shown.questions, updatedAt }
+    })
+  })
+})
+
 describe('check-in history', () => {
   it.each([
     [undefined, '2026-12-14'],

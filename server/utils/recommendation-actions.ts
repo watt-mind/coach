@@ -27,7 +27,7 @@ import {
   validateAdviceSchedule
 } from './recommendation-guardrails'
 import {
-  findTodaysRecommendationRun,
+  isTodaysAdviceObsolete,
   plannedSession,
   type RecommendationAcceptance
 } from './recommendation-inputs'
@@ -135,7 +135,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   // Read before the locks are taken, because it takes many queries.
   const isObsolete =
     recommendation.status === 'COMPLETED' &&
-    (await findTodaysRecommendationRun(userId, recommendation.date)).isObsolete
+    (await isTodaysAdviceObsolete(userId, recommendation.date))
   // Only the request that claims the recommendation changes the workout and starts the work after it.
   let updatedWorkout: PlannedWorkout | null
   try {

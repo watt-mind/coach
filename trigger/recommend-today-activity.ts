@@ -109,6 +109,7 @@ import {
   noteManualRunInputs,
   noteRunInputs,
   renewIfChangedDuringRun,
+  resumeOvertakenRun,
   type AutomaticRun
 } from '../server/utils/recommendation-renewal'
 
@@ -520,7 +521,7 @@ export async function runRecommendTodayActivity(
       return SUPERSEDED_RUN_RESULT
     }
 
-    if (run && (await isOvertakenInQueue(userId, run))) {
+    if (run && (await isOvertakenInQueue(userId, run, { isRenewal, emailForDay, userFeedback }))) {
       logger.log('EXIT: The athlete has newer advice.', { userId })
       return { success: true, skipped: true, reason: 'NEWER_ADVICE' }
     }
@@ -1481,6 +1482,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           status: 'FAILED',
           reasoning: RECOMMENDATION_FAILED_REASONING
         })
+        await resumeOvertakenRun(userId, recommendationId, new Date(payloadDate))
       } catch (updateError) {
         logger.error('Failed to mark recommendation as FAILED', {
           recommendationId,

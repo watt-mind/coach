@@ -270,6 +270,17 @@ describe('a second generation request for the same day', () => {
     expect(result).toMatchObject({ skipped: true, reason: 'ALREADY_GENERATED' })
     expect(dailyCheckinRepository.update).not.toHaveBeenCalled()
   })
+
+  it('leaves a slow first job alone for as long as it may run', async () => {
+    vi.clearAllMocks()
+    vi.mocked(dailyCheckinRepository.getByDate).mockResolvedValue({
+      id: 'c1',
+      status: 'PROCESSING',
+      updatedAt: new Date(Date.now() - 4 * 60_000)
+    } as any)
+    const result = await runGenerateDailyCheckin({ userId: 'u123', date: '2026-03-15' })
+    expect(result).toMatchObject({ skipped: true, reason: 'ALREADY_GENERATED' })
+  })
 })
 
 describe('logged symptoms in the check-in prompt', () => {
