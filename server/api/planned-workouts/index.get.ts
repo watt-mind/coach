@@ -51,6 +51,7 @@ defineRouteMeta({
                   title: { type: 'string' },
                   date: { type: 'string', format: 'date-time' },
                   type: { type: 'string' },
+                  isNote: { type: 'boolean' },
                   description: { type: 'string', nullable: true },
                   durationSec: { type: 'integer', nullable: true },
                   tss: { type: 'number', nullable: true },

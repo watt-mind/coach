@@ -1,8 +1,9 @@
-import { assertSessionAction } from '../../../utils/planned-session-action'
 import { getRouterParam } from 'h3'
+
 import { requireAuth } from '../../../utils/auth-guard'
-import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import { assertSessionAction } from '../../../utils/planned-session-action'
+import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 
 defineRouteMeta({
   openAPI: {
@@ -19,6 +20,13 @@ defineRouteMeta({
         schema: { type: 'string' }
       }
     ],
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: { type: 'object', properties: { sourceDate: { type: 'string', format: 'date' } } }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -37,7 +45,7 @@ defineRouteMeta({
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
       404: { description: 'Workout not found' },
-      409: { description: 'A recorded activity is linked to the planned workout' }
+      409: { description: 'The session changed, is a note or has a linked activity' }
     }
   }
 })
