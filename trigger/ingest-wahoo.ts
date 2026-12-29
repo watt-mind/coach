@@ -67,6 +67,9 @@ export async function fetchAllWahooWorkouts(
       }
       allWorkouts.push(workout)
     }
+    if (!workouts.length && fetched < total) {
+      throw new Error(`Wahoo returned only ${fetched} of ${total} workouts`)
+    }
     if (!workouts.length || fetched >= total || (start && descending && previous < start.getTime()))
       break
     page++
