@@ -16,6 +16,9 @@ const {
   readBodyMock: vi.fn()
 }))
 
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: vi.fn().mockResolvedValue([]) }
+}))
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { update: vi.fn() }
 }))

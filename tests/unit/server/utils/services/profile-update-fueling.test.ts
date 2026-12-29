@@ -9,6 +9,16 @@ const { findUnique, update, updateFuelingPlans, follow, dispatchTask } = vi.hois
   follow: vi.fn(async (_userId: string, write: () => Promise<unknown>) => write())
 }))
 
+const { getForUser, scheduleStressRecalculation } = vi.hoisted(() => ({
+  getForUser: vi.fn(),
+  scheduleStressRecalculation: vi.fn()
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser }
+}))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  scheduleStressRecalculation
+}))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
 vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique } } }))
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
@@ -28,6 +38,7 @@ vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
 describe('profile updates that move fueling plans', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    getForUser.mockResolvedValue([])
     dispatchTask.mockResolvedValue({ id: 'run' })
     findUnique.mockResolvedValue({ timezone: 'Pacific/Auckland', weightSourceMode: 'AUTO' })
   })
@@ -77,5 +88,39 @@ describe('profile updates that move fueling plans', () => {
     await profileUpdateService.updateProfile('user-1', { weightSourceMode: 'PROFILE_LOCK' })
     expect(follow).toHaveBeenCalledWith('user-1', expect.any(Function))
     expect(update).toHaveBeenCalled()
+  })
+})
+
+describe('stored fitness and fatigue after travel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    dispatchTask.mockResolvedValue({ id: 'run' })
+    findUnique.mockResolvedValue({ timezone: 'UTC' })
+    getForUser.mockResolvedValue([{ date: new Date('2013-01-02T03:00:00Z') }])
+  })
+
+  it('rebuilds from the first workout even if another part of the save later fails', async () => {
+    updateFuelingPlans.mockRejectedValueOnce(new Error('later failure'))
+    await expect(
+      profileUpdateService.updateProfile('u', { timezone: 'America/New_York' })
+    ).rejects.toThrow('later failure')
+    expect(getForUser).toHaveBeenCalledWith('u', {
+      orderBy: { date: 'asc' },
+      select: { date: true },
+      limit: 1
+    })
+    expect(scheduleStressRecalculation).toHaveBeenCalledExactlyOnceWith(
+      'u',
+      new Date('2013-01-02T03:00:00Z')
+    )
+    expect(update).toHaveBeenCalledBefore(scheduleStressRecalculation)
+  })
+
+  it('does no work for an unchanged zone or an empty history', async () => {
+    await profileUpdateService.updateProfile('u', { timezone: 'UTC' })
+    expect(getForUser).not.toHaveBeenCalled()
+    getForUser.mockResolvedValue([])
+    await profileUpdateService.updateProfile('u', { timezone: 'Asia/Tokyo' })
+    expect(scheduleStressRecalculation).not.toHaveBeenCalled()
   })
 })
