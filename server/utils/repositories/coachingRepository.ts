@@ -161,11 +161,11 @@ function getReadinessRows(rows: { userId: string; date: Date }[]) {
   })
 }
 
-/** The advice for today, or yesterday's where there is none yet. */
-function getCurrentRecommendations(days: AthleteDay[]) {
-  return prisma.activityRecommendation.findMany({
+/** The advice for today, or yesterday's where there is none yet. Not what a dismissed one replaced. */
+async function getCurrentRecommendations(days: AthleteDay[]) {
+  const latest = await prisma.activityRecommendation.findMany({
     where: {
-      status: 'COMPLETED',
+      status: { in: ['COMPLETED', 'DISMISSED'] },
       OR: days.map(({ userId, today }) => ({
         userId,
         date: { gte: addDays(today, -1), lte: today }
@@ -173,8 +173,11 @@ function getCurrentRecommendations(days: AthleteDay[]) {
     },
     distinct: ['userId'],
     orderBy: [{ userId: 'asc' }, { date: 'desc' }, { createdAt: 'desc' }],
-    select: { id: true, userId: true, date: true, recommendation: true }
+    select: { id: true, userId: true, date: true, recommendation: true, status: true }
   })
+  return latest
+    .filter(({ status }) => status !== 'DISMISSED')
+    .map(({ status: _status, ...advice }) => advice)
 }
 
 const ACTIVE_STAFF = {

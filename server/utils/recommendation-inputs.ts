@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import type { PlannedWorkout, Prisma } from '@prisma/client'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { getEffectiveTss, getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { calendarNotesBetween, isNoteSince } from './calendar-notes'
 import { getTimestampDateKey } from './date'
 import { prisma } from './db'
 import { isConcerningAnswer, isConcerningNote } from './checkin-concerns'
-import { isRaceNear, notEndedEventWhere } from './event-schedule'
+import { isRaceNear, notEndedEventWhere, parseEventStartTime } from './event-schedule'
 import { normalizeIntervalsSportType } from './intervals'
 import { isInjured } from './proactive-alerts'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
@@ -21,6 +21,12 @@ export const AUTO_RUN_ACTION = 'AUTO_ANALYZE_READINESS'
 export const AUDIT_SOURCE = 'daily-recommendation-email'
 /** Marks the runs that a sync started. */
 export const SYNC_SOURCE = 'ingest-all'
+/** Marks the run that replaces advice whose data changed while the athlete waited for it. */
+export const FOLLOW_UP_SOURCE = 'manual-follow-up'
+/** Runs that count towards the daily limit of renewals. */
+const RENEWAL_SOURCES = [SYNC_SOURCE, FOLLOW_UP_SOURCE]
+/** Statuses of advice that the athlete got. */
+export const FINISHED_STATUSES = ['COMPLETED', 'DISMISSED']
 
 /** Rounds to whole steps, so that a small change of a value is not new data. */
 const inSteps = (value: number | null, step: number) =>
@@ -44,6 +50,7 @@ const WELLNESS_SELECT = {
   hydration: true,
   injury: true,
   tags: true,
+  comments: true,
   lastSource: true,
   rawJson: true,
   history: true
@@ -73,6 +80,7 @@ function wellnessInputs({
   sleepSecs,
   sleepHours,
   tags,
+  comments: _comments,
   ...day
 }: Prisma.WellnessGetPayload<{ select: typeof WELLNESS_SELECT }>) {
   // Garmin's scores follow what the day used up so far. The raw data can be that of another source.
@@ -159,6 +167,13 @@ type PlanInputs = {
   availability?: string
 }
 
+/** `load` counts the minutes of an activity without a known load. */
+type Trained = { minutes: number; load: number }
+
+/** Whether so much training was recorded since that a session proposed before it may be too much. */
+const isMoreTraining = (before: Trained, now: Trained) =>
+  now.minutes - before.minutes >= 10 && now.load - before.load >= 15
+
 /** What a recommendation is made from. `inputs` is a hash of all but the plan and the races. */
 export type RecommendationInputs = {
   inputs: string
@@ -167,6 +182,12 @@ export type RecommendationInputs = {
   races: Record<string, string>
   /** Hash of illness, injury and the like, which `inputs` covers too. Missing in older runs. */
   health?: string
+  /** Hash of what the athlete wrote on the days of an illness and the like. Missing in older runs. */
+  eventComments?: string
+  /** Hash of the expected time, distance and start of each race in `races`. Missing in older runs. */
+  raceForecasts?: Record<string, string>
+  /** Today's recorded training. Missing in older runs. */
+  trained?: Trained
   /** Hash of each check-in answer and note, which `inputs` covers too. Missing in older runs. */
   checkins?: string[]
 }
@@ -197,6 +218,7 @@ async function readInputs(userId: string, today: Date) {
           rpe: true,
           sessionRpe: true,
           feel: true,
+          plannedWorkoutId: true,
           ...WORKOUT_LOAD_SELECT
         }
       }),
@@ -234,7 +256,10 @@ async function readInputs(userId: string, today: Date) {
           endDate: true,
           type: true,
           subType: true,
-          priority: true
+          priority: true,
+          expectedDuration: true,
+          distance: true,
+          startTime: true
         }
       }),
       // Illness, injury and holidays, the same ones as in the recommendation
@@ -317,6 +342,21 @@ async function readInputs(userId: string, today: Date) {
   const olderEvents = wellness
     .filter((day) => day.date < date.gte && (day.tags || isInjured(day.injury)))
     .map(({ date, tags, injury }) => ({ date, tags, injury }))
+  /** What was recorded today, apart from the planned sessions with these IDs. */
+  const trainedBesides = (plannedIds: string[]) => {
+    const recorded = workouts.filter(
+      (workout) =>
+        getTimestampDateKey(workout.date, timezone) === today.toISOString().slice(0, 10) &&
+        !plannedIds.includes(workout.plannedWorkoutId ?? '')
+    )
+    const minutes = (workout: (typeof workouts)[number]) => (workout.durationSec ?? 0) / 60
+    return {
+      minutes: Math.round(recorded.reduce((sum, workout) => sum + minutes(workout), 0)),
+      load: Math.round(
+        recorded.reduce((sum, workout) => sum + (getEffectiveTss(workout) ?? minutes(workout)), 0)
+      )
+    }
+  }
   const journey = log.filter(({ timestamp }) => {
     const day = new Date(getTimestampDateKey(timestamp, timezone))
     return day >= eventsFrom && day <= today
@@ -374,7 +414,26 @@ async function readInputs(userId: string, today: Date) {
         }
       )
     },
-    races: Object.fromEntries(races.map(({ id, ...race }) => [id, hash(race)])),
+    races: Object.fromEntries(
+      races.map(
+        ({ id, expectedDuration: _duration, distance: _distance, startTime: _start, ...race }) => [
+          id,
+          hash(race)
+        ]
+      )
+    ),
+    raceForecasts: Object.fromEntries(
+      races.map(({ id, expectedDuration, distance, startTime }) => [
+        id,
+        hash([expectedDuration, distance, parseEventStartTime(startTime ?? '') || null])
+      ])
+    ),
+    trained: trainedBesides([]),
+    eventComments: hash(
+      wellness
+        .filter((day) => day.comments?.trim() && (day.tags || isInjured(day.injury)))
+        .map(({ date, comments }) => [date, comments!.trim().replace(/\s+/g, ' ')])
+    ),
     health: hash([
       wellness
         .filter((day) => day.tags || isInjured(day.injury))
@@ -392,6 +451,7 @@ async function readInputs(userId: string, today: Date) {
   return {
     current,
     legacy,
+    trainedBesides,
     concerns: feedback.filter((entry) => entry.isConcerning).map((entry) => entry.hash),
     nearRaces: races.filter((race) => isRaceNear(race, today)).map(({ id }) => id)
   }
@@ -426,11 +486,13 @@ function hasSamePlan(run: PlanInputs, now: PlanInputs, acceptances: Recommendati
 
 /**
  * Notes what a recommendation that the athlete asks for is made from, so that a sync does not replace
- * it without new data. Call it before the recommendation is stored.
+ * it without new data. Call it before the recommendation is stored. With `id`, that of the
+ * recommendation, the run can note later what it really read.
  */
-export async function logManualRecommendation(userId: string, today: Date) {
+export async function logManualRecommendation(userId: string, today: Date, id?: string) {
   try {
     await auditLogRepository.log({
+      id,
       userId,
       action: AUTO_RUN_ACTION,
       resourceType: 'ActivityRecommendation',
@@ -449,6 +511,9 @@ type RunMetadata = {
   source?: string
   job?: string
   inputs?: string
+  eventComments?: string
+  raceForecasts?: Record<string, string>
+  trained?: Trained
   plan?: PlanInputs
   /** Missing in runs from before CW-1451 */
   races?: Record<string, string>
@@ -456,40 +521,40 @@ type RunMetadata = {
   checkins?: string[]
 }
 
-/** Whether the session that the advice is about is no longer to be done. */
-async function isTargetClosed(userId: string, analysisJson: unknown) {
+/** Whether the session that the advice is about is no longer to be done, and why. */
+async function findTargetEnd(userId: string, analysisJson: unknown) {
   const id = (analysisJson as any)?.guardrails?.targetPlannedWorkout?.id
-  if (!id) return false
-  const closed = await prisma.plannedWorkout.count({
-    where: {
-      id,
-      userId,
-      OR: [
-        { completed: true },
-        { completionStatus: 'SKIPPED' },
-        { completedWorkouts: { some: { isDuplicate: false } } }
-      ]
+  if (!id) return null
+  const target = await prisma.plannedWorkout.findFirst({
+    where: { id, userId },
+    select: {
+      completed: true,
+      completionStatus: true,
+      completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
     }
   })
-  return closed > 0
+  if (!target) return null
+  if (target.completed || target.completedWorkouts.length > 0) return 'done' as const
+  return target.completionStatus === 'SKIPPED' ? ('skipped' as const) : null
 }
 
-/** Whether a session that the advice was made for left today or became another one, or one came. */
-async function hasOtherSessions(
-  userId: string,
-  today: Date,
+/** Whether a session of today became another one since the advice, or one came. */
+function hasOtherSessions(
   run: PlanInputs,
   now: PlanInputs,
   acceptances: RecommendationAcceptance[]
 ) {
-  const isOther = Object.entries(now.today).some(([id, after]) => {
+  return Object.entries(now.today).some(([id, after]) => {
     const before = run.today[id]
     if (before ? isSameSession(before, after) : after.type === 'Rest') return false
     return !acceptances.some(
       (accepted) => accepted.plannedWorkoutId === id && isSameSession(accepted.after, after)
     )
   })
-  if (isOther) return true
+}
+
+/** Whether a session that the advice was made for left today without being done. */
+async function hasLostSessions(userId: string, today: Date, run: PlanInputs, now: PlanInputs) {
   const missing = Object.keys(run.today).filter((id) => !now.today[id])
   if (missing.length === 0) return false
   // One that is done was still advised on rightly.
@@ -505,9 +570,12 @@ async function hasOtherSessions(
  * advice should no longer be sent, also when a newer run has not finished: a race or a session that it
  * was made for is gone or changed, a session was added, its session is done, a race within its taper was added, an illness or
  * injury was entered or removed, or the athlete told of one or of fatigue in a check-in since.
+ * `isObsolete` tells whether the athlete should no longer see or accept it: advice that was followed
+ * stays, and so does rest while there is only more reason for it. A proposed session goes when the
+ * athlete has trained since.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
-  const { current, legacy, concerns, nearRaces } = await readInputs(userId, today)
+  const { current, legacy, concerns, nearRaces, trainedBesides } = await readInputs(userId, today)
   const entries = await prisma.auditLog.findMany({
     where: {
       userId,
@@ -529,10 +597,24 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const recommendations = await prisma.activityRecommendation.findMany({
     where: { userId, date: today },
     orderBy: { createdAt: 'asc' },
-    select: { status: true, createdAt: true, userAccepted: true, analysisJson: true }
+    select: {
+      status: true,
+      createdAt: true,
+      userAccepted: true,
+      recommendation: true,
+      analysisJson: true
+    }
   })
-  const latestAdvice = recommendations.filter(({ status }) => status === 'COMPLETED').at(-1)
-  const isDone = await isTargetClosed(userId, latestAdvice?.analysisJson)
+  // The athlete has seen what they dismissed, so it is a result too.
+  const finished = recommendations.filter(({ status }) => FINISHED_STATUSES.includes(status))
+  const latestAdvice = finished.at(-1)
+  const targetEnd = await findTargetEnd(userId, latestAdvice?.analysisJson)
+  const isDone = targetEnd !== null
+  const isRest = latestAdvice?.recommendation === 'rest'
+  const isFollowed =
+    targetEnd === 'skipped'
+      ? isRest
+      : !!latestAdvice?.userAccepted || latestAdvice?.recommendation === 'proceed'
   const run = runs.at(-1)
   if (!run) {
     return {
@@ -541,15 +623,21 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
       lastRunAt: null,
       isCurrent: false,
       isMisleading: isDone,
+      isObsolete: isDone && !isFollowed,
       syncRenewals: 0
     }
   }
 
-  const isRaceChanged = ({ races = current.races }: RunMetadata) =>
-    Object.entries(races).some(([id, race]) => current.races[id] !== race)
+  const isRaceChanged = ({ races = {}, raceForecasts = {} }: RunMetadata) =>
+    Object.entries(races).some(([id, race]) => current.races[id] !== race) ||
+    Object.entries(raceForecasts).some(([id, race]) => current.raceForecasts![id] !== race)
+  const hasNewComments = ({ eventComments }: RunMetadata) =>
+    !!eventComments && eventComments !== current.eventComments
   const hasNewRace = Object.keys(current.races).some((id) => !(id in (run.races ?? current.races)))
 
-  const syncRenewals = runs.slice(1).filter(({ source }) => source === SYNC_SOURCE).length
+  const syncRenewals = runs
+    .slice(1)
+    .filter(({ source }) => RENEWAL_SOURCES.includes(source!)).length
   const acceptances = recommendations.flatMap(({ analysisJson }) => {
     const { acceptance } = (analysisJson ?? {}) as { acceptance?: RecommendationAcceptance }
     return acceptance ? [acceptance] : []
@@ -569,34 +657,44 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
     hasSameData &&
     !isRaceChanged(run) &&
     !hasNewRace &&
-    recommendations.some(
-      ({ status, createdAt }) => status === 'COMPLETED' && createdAt >= run.createdAt
-    )
-  const finishedAt = Math.max(
-    ...recommendations
-      .filter(({ status }) => status === 'COMPLETED')
-      .map(({ createdAt }) => createdAt.getTime())
-  )
+    !hasNewComments(run) &&
+    finished.some(({ createdAt }) => createdAt >= run.createdAt)
+  const finishedAt = Math.max(...finished.map(({ createdAt }) => createdAt.getTime()))
   const finishedRun = runs.filter(({ createdAt }) => createdAt.getTime() <= finishedAt).at(-1)
   const advised = finishedRun ?? run
   const hasNewConcern =
     !!advised.checkins && concerns.some((entry) => !advised.checkins!.includes(entry))
   const hasNewNearRace = !!advised.races && nearRaces.some((id) => !(id in advised.races!))
-  const isMisleading =
-    isDone ||
+  const hasOtherData =
     isRaceChanged(advised) ||
     hasNewNearRace ||
-    hasNewConcern ||
-    (!!advised.health && advised.health !== current.health) ||
-    (!!advised.plan &&
-      !hasUnknownChange &&
-      (await hasOtherSessions(userId, today, advised.plan, current.plan, acceptances)))
+    hasNewComments(advised) ||
+    (!!advised.health && advised.health !== current.health)
+  const comparedPlan = hasUnknownChange ? undefined : advised.plan
+  const hasOtherPlan = !!comparedPlan && hasOtherSessions(comparedPlan, current.plan, acceptances)
+  const hasLostPlan =
+    !!comparedPlan && (await hasLostSessions(userId, today, comparedPlan, current.plan))
+  const isMisleading = isDone || hasOtherData || hasNewConcern || hasOtherPlan || hasLostPlan
+  const proposesSession =
+    !isRest &&
+    !latestAdvice?.userAccepted &&
+    !!(latestAdvice?.analysisJson as any)?.suggested_modifications
+  const isObsolete =
+    (isDone && !isFollowed) ||
+    hasOtherData ||
+    hasOtherPlan ||
+    // Whoever skips or moves the session on the advice to rest has followed it.
+    (!isRest && (hasNewConcern || hasLostPlan)) ||
+    (proposesSession &&
+      !!advised.trained &&
+      isMoreTraining(advised.trained, trainedBesides(Object.keys(advised.plan?.today ?? {}))))
   return {
     current,
     lastRunId: run.id,
     lastRunAt: run.createdAt,
     isCurrent,
     isMisleading,
+    isObsolete,
     syncRenewals
   }
 }

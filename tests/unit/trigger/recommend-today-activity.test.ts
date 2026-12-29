@@ -21,7 +21,13 @@ const {
   createUserNotification: vi.fn(),
   updateUnreadNotification: vi.fn(),
   sendExpoPushToUser: vi.fn(),
-  renewal: { noteRunInputs: vi.fn(), renewIfChangedDuringRun: vi.fn() }
+  renewal: {
+    noteRunInputs: vi.fn(),
+    noteManualRunInputs: vi.fn(),
+    isOvertakenInQueue: vi.fn(),
+    followUpManualRun: vi.fn(),
+    renewIfChangedDuringRun: vi.fn()
+  }
 }))
 
 vi.mock('../../../server/utils/recommendation-renewal', () => renewal)
@@ -230,6 +236,21 @@ describe('recommendTodayActivityTask', () => {
     expect(activityRecommendationRepository.failUnfinished).toHaveBeenCalledWith('rec-1', 'user-1')
     expect(prisma.activityRecommendation.update).not.toHaveBeenCalled()
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+  })
+
+  it('tells the model of training that was marked as done without a recording', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      where.completed === true
+        ? [{ title: 'Morning strength', type: 'Gym', durationSec: 2700, tss: null }]
+        : []) as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any)
+      .run({ userId: 'user-1', date: new Date('2026-03-10T00:00:00.000Z') })
+      .catch(() => {})
+    const prompt = generateStructuredAnalysis.mock.lastCall![0] as string
+    expect(prompt).toContain('- Morning strength (Gym, 45 minutes planned)')
+    expect(prompt).not.toContain('None so far')
   })
 
   it('skips an automatic run after the AI permission was withdrawn', async () => {
@@ -860,6 +881,13 @@ describe('recommendTodayActivityTask', () => {
       expect(sendExpoPushToUser).not.toHaveBeenCalled()
     })
 
+    it('does not start when the athlete got advice while it waited', async () => {
+      renewal.isOvertakenInQueue.mockResolvedValueOnce(true)
+      await expect(start()).resolves.toMatchObject({ skipped: true, reason: 'NEWER_ADVICE' })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      expect(renewal.noteRunInputs).not.toHaveBeenCalled()
+    })
+
     it('does not start once its day is over', async () => {
       await expect(start({ run: { ...run, day: '2026-03-09' } })).resolves.toMatchObject({
         reason: 'DAY_OVER'
@@ -918,6 +946,15 @@ describe('recommendTodayActivityTask', () => {
         { ctx: { attempt: { number: attemptNumber }, run: { maxAttempts: 3 } } }
       )
     }
+
+    it.each([true, false])('looks for changes after a manual run: noted %s', async (isNoted) => {
+      renewal.noteManualRunInputs.mockResolvedValueOnce(isNoted)
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockResolvedValue({ id: 'rec-1' })
+      await run()
+      expect(renewal.noteManualRunInputs).toHaveBeenCalledBefore(generateStructuredAnalysis)
+      expect(renewal.followUpManualRun).toHaveBeenCalledTimes(isNoted ? 1 : 0)
+    })
 
     it('is given back when saving fails, before the next attempt checks it', async () => {
       activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })

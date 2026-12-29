@@ -1,6 +1,13 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { getTaskStatus, isTaskRunningForUser } from '../../utils/task-dispatcher'
 
+/** The jobs behind recommendations, and what clients call them. The analysis comes first. */
+const TASKS = [
+  ['generate-score-explanations', 'analysis'],
+  ['generate-recommendations', 'recommendation'],
+  ['recommend-today-activity', 'recommendation']
+] as const
+
 defineRouteMeta({
   openAPI: {
     tags: ['Recommendations'],
@@ -23,7 +30,12 @@ defineRouteMeta({
               type: 'object',
               properties: {
                 isRunning: { type: 'boolean' },
-                task: { type: 'string', nullable: true } // 'analysis' or 'recommendation'
+                task: { type: 'string', nullable: true }, // 'analysis' or 'recommendation'
+                status: {
+                  type: 'string',
+                  description:
+                    'With jobId: how the job stands, such as EXECUTING, COMPLETED, FAILED, CANCELED or NOT_FOUND. UNKNOWN when it could not be checked.'
+                }
               }
             }
           }
@@ -41,29 +53,18 @@ export default defineEventHandler(async (event) => {
   const jobId = query.jobId as string
 
   if (jobId) {
-    const status = await getTaskStatus('recommend-today-activity', jobId, user.id)
-    return {
-      isRunning: status.isRunning,
-      task: status.isRunning ? 'recommendation' : null
+    let status = 'NOT_FOUND'
+    for (const [identifier, task] of TASKS) {
+      const run = await getTaskStatus(identifier, jobId, user.id)
+      status = run.status ?? status
+      if (run.isRunning) return { isRunning: true, task, status }
+      if (status !== 'NOT_FOUND') break
     }
+    return { isRunning: false, task: null, status }
   }
 
-  // Check analysis task first (since it runs first in the chain)
-  const isAnalysisRunning = await isTaskRunningForUser('generate-score-explanations', user.id)
-  if (isAnalysisRunning) {
-    return {
-      isRunning: true,
-      task: 'analysis'
-    }
-  }
-
-  // Check recommendation task
-  const isRecommendationRunning = await isTaskRunningForUser('generate-recommendations', user.id)
-  if (isRecommendationRunning) {
-    return {
-      isRunning: true,
-      task: 'recommendation'
-    }
+  for (const [identifier, task] of TASKS) {
+    if (await isTaskRunningForUser(identifier, user.id)) return { isRunning: true, task }
   }
 
   return {

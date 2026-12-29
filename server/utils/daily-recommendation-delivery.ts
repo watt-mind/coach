@@ -2,7 +2,7 @@ import { allowsAutomaticAi } from './ai-consent'
 import { getDecisionLabel } from './daily-recommendation-email'
 import { formatDateUTC, getUserLocalDate } from './date'
 import { prisma } from './db'
-import { findTodaysRecommendationRun } from './recommendation-inputs'
+import { findTodaysRecommendationRun, FINISHED_STATUSES } from './recommendation-inputs'
 import { renewRecommendationAfterSync } from './recommendation-renewal'
 
 type Athlete = {
@@ -48,11 +48,12 @@ export async function findAdviceToSend(athlete: Athlete, eventKey: string) {
     return { withheld: 'Daily recommendation expired' }
   }
   const latest = await prisma.activityRecommendation.findFirst({
-    where: { userId: athlete.id, date: queued.date, status: 'COMPLETED' },
+    where: { userId: athlete.id, date: queued.date, status: { in: FINISHED_STATUSES } },
     orderBy: { createdAt: 'desc' },
-    select: { id: true, recommendation: true, reasoning: true, analysisJson: true }
+    select: { id: true, status: true, recommendation: true, reasoning: true, analysisJson: true }
   })
   if (!latest) return { withheld: 'Daily recommendation was deleted' }
+  if (latest.status === 'DISMISSED') return { withheld: 'Daily recommendation was dismissed' }
   if (await withholdMisleadingAdvice(athlete, today)) {
     return { withheld: 'Daily recommendation is out of date' }
   }
