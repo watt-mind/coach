@@ -168,6 +168,8 @@ const CUE_BEFORE_CLAUSE = new RegExp(
   String.raw`\s(?:(?:${MOVING_WORDS})\s+)*(?:${MOVING_WORDS})$`,
   'i'
 )
+/** From 85% or zone 3 on, a target is that of the work: "4x 8m with 2m easy recovery at 95%". */
+const HARD_TARGET = /(?<![\d.,])(?:8[5-9]|9\d|1\d\d)(?:[.,]\d+)?\s*%|\bz(?:one\s*)?[3-9]/i
 /** "1h 30m recovery" is one time with a name, not an hour and a rest. */
 const SPLIT_TIME = /(?:\d\s*h\s+\d+\s*m|\d\s*m\s+[0-5]?\d\s*s)$/i
 const SENDOFF = new RegExp(
@@ -768,6 +770,7 @@ export const WorkoutParser = {
         isInBrackets ||
         RECOVERY_CUE.test(cue) ||
         (targets.length > 0 &&
+          (hasTargets(first) || !targets.some((target) => HARD_TARGET.test(target))) &&
           (cues.some((words) => MOVING_CUE_IN_CLAUSE.test(words)) ||
             MOVING_CUE.test(cueText(withoutTargets(own))))) ||
         (ownsTarget && first.type !== 'Rest' && read(`1m ${cue}`).type === 'Rest') ||
