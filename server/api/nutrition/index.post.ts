@@ -280,14 +280,13 @@ export default defineEventHandler(async (event) => {
 
   // With its content, so that a correction under the same ID still counts, and the app that sent it.
   const app = isOAuth ? String(event.context.oauthAppId).slice(0, 8) : ''
-  const contentKeyOf = (content: unknown[]) =>
-    app + hashOf(content).digest('base64url').slice(0, 14)
+  const fingerprint = hashOf([requestId, items, totals]).digest('base64url').slice(0, 14)
   // The date as sent finds it on another day: the day it stands for changes with the time zone. On
   // the same day it doesn't count, because a retry can send its own time.
   const withDate = (key: string) => `${key}.${hashOf(date).digest('base64url').slice(0, 5)}`
-  const formerContentKey = contentKeyOf([requestId, items, totals])
+  const formerContentKey = app + fingerprint
   const contentKey =
-    requestId && (isApiKey ? contentKeyOf([source, requestId, items, totals]) : formerContentKey)
+    requestId && (isApiKey ? String(apiKeyId).slice(0, 8) + fingerprint : formerContentKey)
   const uploadKey = contentKey && withDate(contentKey)
 
   // Uploads of apps and of identified items add to the day. An item without an ID gets one that a
