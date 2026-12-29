@@ -408,10 +408,15 @@
                           )"
                           :key="activity.id"
                           data-mouse-shortcut
+                          :draggable="activity.source === 'completed'"
                           class="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-default bg-default py-2 pl-3 pr-1"
                           :class="{
                             'opacity-50': mobileDraggingActivity?.id === activity.id
                           }"
+                          @dragstart="draggedRecording = activity"
+                          @dragend="draggedRecording = null"
+                          @dragover.prevent
+                          @drop="dropRecording(activity, day.activities)"
                           @click="
                             () => {
                               void openActivity(activity)
@@ -1801,6 +1806,17 @@
 
   function getDateKey(date: Date | string): string {
     return formatDateUTC(date, 'yyyy-MM-dd')
+  }
+
+  const draggedRecording = shallowRef<CalendarActivity | null>(null)
+
+  function dropRecording(planned: CalendarActivity, activities: CalendarActivity[]) {
+    const completed = draggedRecording.value
+    draggedRecording.value = null
+    if (!isMobileDraggableActivity(planned) || completed?.source !== 'completed') return
+    if (activities.some((activity) => activity.id === completed.id)) {
+      onLinkActivity({ planned, completed })
+    }
   }
 
   function isMobileDraggableActivity(activity: CalendarActivity): boolean {

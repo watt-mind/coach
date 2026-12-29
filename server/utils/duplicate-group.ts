@@ -19,6 +19,7 @@ export async function findDuplicateGroup(
       where: { userId, OR: [{ id: { in: known } }, { duplicateOf: { in: known } }] },
       select: {
         id: true,
+        createdAt: true,
         date: true,
         isDuplicate: true,
         duplicateOf: true,

@@ -40,6 +40,20 @@ describe('PlanDashboard generation results', () => {
     })
   })
 
+  it('shows the translated training focus of the selected block', async () => {
+    const week = { id: 'w', startDate: '2026-12-21', endDate: '2026-12-27', workouts: [] }
+    const block = { id: 'b', primaryFocus: 'SWEET_SPOT', weeks: [week] }
+    const wrapper = await mountSuspended(PlanDashboard, {
+      shallow: true,
+      props: { plan: { id: 'p', blocks: [block] } }
+    })
+    const vm = wrapper.vm as any
+    vm.selectedBlockId = block.id
+    vm.selectedWeekId = week.id
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Sweet spot')
+  })
+
   it('loads every independent workout of the week', async () => {
     const request = vi.fn().mockResolvedValue([])
     vi.stubGlobal('$fetch', request)
