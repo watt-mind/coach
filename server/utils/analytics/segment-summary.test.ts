@@ -193,6 +193,24 @@ describe('findRangeIndices', () => {
 })
 
 describe('calculateSegmentSummary by time (not by sample)', () => {
+  it('counts only recorded seconds when the power stream ends early', async () => {
+    streams.current = {
+      time: [0, 5, 10, 15, 20, 25, 30],
+      watts: [100, 100, 300, 300]
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 2,
+      end: 27,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary.averageWatts).toBeCloseTo((3 * 100 + 10 * 300) / 13)
+    expect(summary.zoneDistribution!.power.zones.map((zone: any) => zone.timeSeconds)).toEqual([
+      3, 10
+    ])
+  })
+
   it('weights zones by the time each sample covers', async () => {
     // 60 s at 100 W every second, then 60 s at 300 W every 5 s
     const low = Array.from({ length: 60 }, (_, i) => i + 1)

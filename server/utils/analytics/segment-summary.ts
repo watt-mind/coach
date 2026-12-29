@@ -393,11 +393,7 @@ export async function calculateSegmentSummary(
       const zoneIndex = getZoneIndex(value, zones)
       if (zoneIndex >= 0) seconds[zoneIndex]! += weight
     }
-    if (time?.length === stream.length) {
-      coverage.indices.forEach((index, i) => count(index, coverage.seconds[i]!))
-    } else {
-      for (let i = startIdx; i <= endIdx; i++) count(i, 1)
-    }
+    coverage.indices.forEach((index, i) => count(index, coverage.seconds[i]!))
     const totalTime = seconds.reduce((sum, value) => sum + value, 0)
     if (totalTime <= 0) return
     zoneResult[type] = {
