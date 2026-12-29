@@ -1,7 +1,8 @@
+import { setResponseHeader } from 'h3'
 import { expect, it, vi } from 'vitest'
 import handler from '../../../../../server/api/workouts/[id]/export/gpx.get'
 
-const mocks = vi.hoisted(() => ({ streams: {} as Record<string, unknown> }))
+const mocks = vi.hoisted(() => ({ streams: {} as Record<string, unknown>, title: 'Trail' }))
 
 vi.mock('h3', async (original) => ({
   ...(await original<typeof import('h3')>()),
@@ -14,7 +15,11 @@ vi.mock('../../../../../server/utils/session', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {
-      findFirst: async () => ({ id: 'w-1', title: 'Trail', date: new Date('2026-07-01T08:00:00Z') })
+      findFirst: async () => ({
+        id: 'w-1',
+        title: mocks.title,
+        date: new Date('2026-07-01T08:00:00Z')
+      })
     }
   }
 }))
@@ -36,4 +41,21 @@ it('leaves out the power of a meter that was off, and keeps recorded zeros', asy
     '<power>0</power>',
     '<power>250</power>'
   ])
+})
+
+it('keeps the Japanese workout name in the GPX download', async () => {
+  mocks.title = '丘'
+  mocks.streams = {
+    time: [0, 10],
+    latlng: [
+      [-36.84, 174.76],
+      [-36.83, 174.75]
+    ]
+  }
+  await (handler as any)({})
+  expect(setResponseHeader).toHaveBeenCalledWith(
+    expect.anything(),
+    'Content-Disposition',
+    'attachment; filename="__w-1.gpx"; filename*=UTF-8\'\'%E4%B8%98_w-1.gpx'
+  )
 })
