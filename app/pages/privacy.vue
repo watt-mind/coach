@@ -102,7 +102,7 @@
             </tr>
             <tr>
               <td>Service Improvement</td>
-              <td>Technical & Usage Data</td>
+              <td>Technical & Usage Data, chats with the AI coach (see Quality Review)</td>
             </tr>
             <tr>
               <td>Security & Compliance</td>
@@ -122,6 +122,15 @@
         <strong>No Training on Your Data:</strong> We use the paid Gemini API. Under its terms,
         Google does not use the data we send, or the answers, to improve its products. Google keeps
         them for a limited time to detect misuse and to meet legal obligations.
+      </p>
+      <p>
+        <strong>Quality Review:</strong> To find unsafe, wrong or failed answers of the AI coach and
+        to fix them, we review a selection of chats with the help of Claude, an AI service of
+        Anthropic. A chat can include what you wrote about your health. Before a chat is reviewed,
+        we remove your name, email address and account details as far as we can recognize them. We
+        don't use the review to make decisions about you. We leave out your chats if you turn off AI
+        data sharing in the mobile app (More, Settings, AI data sharing) or write to
+        support@coachwatts.com.
       </p>
     </div>
 
@@ -159,6 +168,10 @@
         <li><strong>Hosting:</strong> NewPush Europe Kft., Hungary (servers and database).</li>
         <li><strong>Network Security and Delivery:</strong> Cloudflare.</li>
         <li><strong>AI Processing:</strong> Google (Gemini API).</li>
+        <li>
+          <strong>Quality Review of AI Chats:</strong> Anthropic (Claude). It receives selected
+          chats without your name, email address and account details.
+        </li>
         <li>
           <strong>File Storage:</strong> Google Cloud Storage (photos and other files you upload).
         </li>
@@ -199,10 +212,10 @@
       <p>Watt Mind Kft. is located in Hungary (European Union).</p>
       <p>
         <strong>Data Storage:</strong> While we are headquartered in the EU, some of the providers
-        named above, such as Google, may process data in the United States or other regions. We
-        ensure that such transfers are protected by standard contractual clauses (SCCs) or other
-        legally recognized transfer mechanisms to ensure a level of data protection equivalent to
-        that in the EU.
+        named above, such as Google and Anthropic, may process data in the United States or other
+        regions. We ensure that such transfers are protected by standard contractual clauses (SCCs)
+        or other legally recognized transfer mechanisms to ensure a level of data protection
+        equivalent to that in the EU.
       </p>
     </div>
 
