@@ -88,6 +88,82 @@ const everywhere: Array<[string, string, string]> = [
   ['Rowing', '500m 2:00/500m (rest 250m easy)', '500m 4.1667 | R 250m "easy"']
 ]
 
+/** A hard target behind a recovery without brackets is that of the work, on either side of a cue. */
+const hardTargets = (
+  [
+    ['Ride', '8m', '2m', 'easy', '95%', '480s 0.95 | R 120s "easy"'],
+    ['Ride', '8m hard', '2m', 'easy', 'at 105%', '480s 1.05 "hard" | R 120s "easy"'],
+    ['Ride', '30s', '30s', 'easy', '200%', '30s 2 | R 30s "easy"'],
+    ['Ride', '8m', '2m', 'jog', '95% LTHR', '480s 0.95 | R 120s "jog"'],
+    ['Ride', '8m', '2m', 'easy', 'Z4', '480s 4 | R 120s "easy"'],
+    ['Ride', '8m', '2m', 'easy', 'RPE 8', '480s 8 | R 120s "easy"'],
+    ['Run', '400m', '200m', 'walk', '95% HR', '400m 0.95 | R 200m "Recovery walk"'],
+    // An easy target stays with its recovery
+    ['Ride', '8m hard', '2m', 'easy', '50%', '480s "hard" | R 120s 0.5 "easy"'],
+    ['Ride', '8m hard', '2m', 'easy', 'Z1', '480s "hard" | R 120s 1 "easy"'],
+    ['Run', '400m hard', '200m', 'jog', '6:00/km', '400m "hard" | R 200m 2.7778 "jog"']
+  ] as const
+).flatMap(([type, work, length, cue, target, expected]) =>
+  [`with ${length} recovery`, `recovery ${length}`].flatMap((rest) =>
+    [`${cue} ${target}`, `${target} ${cue}`].map((words): [string, string, string] => [
+      type,
+      `${work} ${rest} ${words}`,
+      expected
+    ])
+  )
+)
+
+// A share of the threshold pace cannot be written without the athlete's settings.
+it.each([
+  ['105% Pace', '1.05'],
+  ['Z4 Pace', '4']
+])('gives a hard pace of %s to the work', (target, value) => {
+  for (const words of [`easy ${target}`, `${target} easy`]) {
+    const line = `- 4x 400m with 200m recovery ${words}`
+    expect(short(parse('Run', line)), line).toBe(`4(400m ${value} | R 200m "easy")`)
+  }
+})
+
+it('keeps the form of a hard target, and all cues of the recovery (CW-1633)', () => {
+  const read = (rest: string) => parse('Ride', `- 4x 8m with 2m recovery ${rest}`)[0].steps
+  const power = (start: number, end: number, ramp: boolean) => ({
+    range: { start, end },
+    ramp,
+    units: '%'
+  })
+  for (const [words, expected] of [
+    ['ramp 85-95%', power(0.85, 0.95, true)],
+    ['95%-105%', power(0.95, 1.05, false)]
+  ] as const) {
+    for (const rest of [`easy ${words}`, `${words} easy`]) {
+      const [work, recovery] = read(rest)
+      expect(work, rest).toMatchObject({ type: 'Active', power: expected })
+      expect(work.name, rest).toBeFalsy()
+      expect(recovery, rest).toMatchObject({ type: 'Rest', name: 'easy' })
+      expect(recovery.power, rest).toBeUndefined()
+    }
+  }
+  expect(short(read('95% off'))).toBe('480s 0.95 | R 120s "off"')
+  expect(short(read('off 95%'))).toBe('480s 0.95 | R 120s "off"')
+  expect(short(read('walk/jog 95%'))).toBe('480s 0.95 | R 120s "Recovery walk/jog"')
+})
+
+it('leaves a range that starts easy with the recovery (CW-1633)', () => {
+  for (const range of ['50-85%', 'Z1-Z3', '60-90% HR']) {
+    for (const words of [`easy ${range}`, `${range} easy`]) {
+      const [work, recovery] = parse('Ride', `- 4x 8m hard with 2m recovery ${words}`)[0].steps
+      expect(work.power ?? work.heartRate, words).toBeUndefined()
+      expect((recovery.power ?? recovery.heartRate).range, words).toBeDefined()
+    }
+  }
+})
+
+it('leaves a hard target in brackets with the recovery', () => {
+  const read = (line: string) => short(parse('Ride', `- 4x ${line}`))
+  expect(read('8m hard (2m recovery easy 95%)')).toBe('4(480s "hard" | R 120s 0.95 "easy")')
+  expect(read('8m hard 2m recovery (easy 95%)')).toBe('4(480s "hard" | R 120s 0.95 "easy")')
+})
+
 const lines: Array<[string, string, string]> = [
   // Two rests behind one another
   ['Ride', '- 5m 100% rest 1m 50%\n- 1m recovery 40%', '300s 1 | R 60s 0.5 | R 60s 0.4 "recovery"'],
@@ -136,7 +212,7 @@ it.each(['Main set rest easy 1:00', 'Main set 0:45 easy recovery'])(
 
 describe('the text of planned steps', () => {
   const cases = [
-    ...everywhere.flatMap(([type, line, expected]) =>
+    ...[...everywhere, ...hardTargets].flatMap(([type, line, expected]) =>
       placed(line, expected).map(([text, steps]) => [type, text, steps] as const)
     ),
     ...lines

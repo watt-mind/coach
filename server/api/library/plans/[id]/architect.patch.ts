@@ -12,6 +12,7 @@ import {
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
+  leavesOutWorkouts,
   removesStoredItems,
   weeksWithOtherStatus,
   withLeftOutWorkouts,
@@ -86,7 +87,7 @@ const architectPatchSchema = z.object({
   sendsNullLoads: z.boolean().optional(),
   // The workouts that the athlete removed one by one, and those that a confirmed question was
   // about: open generated ones of a removed block or a week off. Pages opened before a release
-  // leave them out; they cannot remove anything from a plan on the calendar.
+  // leave them out; they cannot remove a workout from a plan on the calendar.
   removedWorkoutIds: z.array(z.string()).optional(),
   removedGeneratedIds: z.array(z.string()).optional(),
   name: z.string().optional(),
@@ -293,8 +294,8 @@ export default defineEventHandler(async (event) => {
     const isOnCalendar = plan.isTemplate === false
     const listsRemovals = validation.data.removedWorkoutIds !== undefined
     if (
-      (revision === undefined || (isOnCalendar && !listsRemovals)) &&
-      removesStoredItems(plan, blocks)
+      (revision === undefined && removesStoredItems(plan, blocks)) ||
+      (isOnCalendar && !listsRemovals && leavesOutWorkouts(plan, blocks))
     ) {
       throw planChangedError()
     }
@@ -720,7 +721,7 @@ export default defineEventHandler(async (event) => {
               if (newDate) {
                 movedIds.push(woData.id)
                 fuelingDates.push(new Date(previous!.date), newDate)
-                if (isHeldBySkip(stored)) reopenedIds.push(woData.id)
+                if (moved && isHeldBySkip(stored)) reopenedIds.push(woData.id)
               }
               const changed = changedSessionFields(stored, fields)
               if (Object.keys(changed).length > 0) {
@@ -771,7 +772,9 @@ export default defineEventHandler(async (event) => {
                 ...((writesAll || targetWeekId !== previous!.weekId) && {
                   trainingWeekId: targetWeekId
                 }),
-                ...(newDate ? { date: newDate, ...reopenIfSkipped(stored) } : {}),
+                ...(newDate ? { date: newDate } : {}),
+                // Going along with its week is no decision to do a skipped session after all.
+                ...(moved && reopenIfSkipped(stored)),
                 ...(!keepsSlot &&
                   (writesAll || woData.dayIndex !== stored.dayIndex) && {
                     dayIndex: woData.dayIndex
