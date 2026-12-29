@@ -1,4 +1,4 @@
-import { createEvent } from 'h3'
+import { createEvent, getRequestURL } from 'h3'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,6 +21,8 @@ vi.mock('../../../../server/utils/db', () => ({
 vi.mock('../../../../server/utils/repositories/coachingRepository', () => ({
   coachingRepository: { checkRelationship: vi.fn(async () => false) }
 }))
+
+vi.stubGlobal('getRequestURL', getRequestURL)
 
 const makeEvent = (cookie: string, path = '/api/user/me', method = 'GET', body?: any) => {
   const req = new IncomingMessage(new Socket())

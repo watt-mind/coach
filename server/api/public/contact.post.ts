@@ -1,3 +1,4 @@
+import { getClientIpFromRequest } from '../../utils/oauth/dcr-policy'
 import { z } from 'zod/v3'
 import { sendEmail } from '../../utils/email'
 import { prisma } from '../../utils/db'
@@ -48,9 +49,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid submission.' })
   }
 
-  const forwardedFor = getHeader(event, 'x-forwarded-for')
-  const ip =
-    forwardedFor?.split(',')[0]?.trim() || getRequestIP(event, { xForwardedFor: true }) || 'unknown'
+  const ip = getClientIpFromRequest(
+    { 'x-forwarded-for': getHeader(event, 'x-forwarded-for') },
+    getRequestIP(event)
+  )
   const rateLimitKey = `${ip}:${body.role}:${body.slug}`
   const now = Date.now()
   const currentEntry = submissionTracker.get(rateLimitKey)

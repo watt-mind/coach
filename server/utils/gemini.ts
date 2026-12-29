@@ -831,6 +831,16 @@ export function buildGoogleProviderOptions(
   return providerOptions
 }
 
+/** Postgres refuses a NUL character, so an answer that holds one could not be saved. */
+export function withoutNulCharacters<T>(value: T): T {
+  if (typeof value === 'string') return value.replaceAll('\0', '') as T
+  if (Array.isArray(value)) return value.map(withoutNulCharacters) as T
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, withoutNulCharacters(item)])
+  ) as T
+}
+
 export async function generateCoachAnalysis(
   prompt: string,
   modelType: GeminiModel = 'flash',
@@ -882,7 +892,7 @@ export async function generateCoachAnalysis(
       })
     }
 
-    return text
+    return withoutNulCharacters(text)
   } catch (error: any) {
     const classification = reportGeminiFailure({
       fn: 'generateCoachAnalysis',
@@ -1020,7 +1030,7 @@ export async function generateStructuredAnalysis<T>(
       if (usageId) await trackingContext.onUsageLogged?.(usageId)
     }
 
-    const limited = enforceSchemaTextLimits(object as T, schema)
+    const limited = enforceSchemaTextLimits(withoutNulCharacters(object as T), schema)
     if (limited.shortened.length) {
       // Field paths and lengths only: the text itself is the athlete's.
       console.warn('[Gemini] Shortened overlong fields', {

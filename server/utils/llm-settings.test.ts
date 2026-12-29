@@ -7,6 +7,11 @@ import {
 } from './ai-operation-settings'
 import { prisma } from './db'
 
+// Which level a plan allows is tested in ai-model-access.test.ts.
+vi.mock('./ai-model-access', () => ({
+  resolveModelPreference: async (_userId: string, preference: string) => preference
+}))
+
 // Mock Prisma
 vi.mock('./db', () => ({
   prisma: {

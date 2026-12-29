@@ -56,3 +56,26 @@ it('only closes the delete dialog after the selected chat was removed', async ()
   expect(remove).toHaveBeenLastCalledWith('one')
   expect(list.isDeleteModalOpen).toBe(false)
 })
+
+it('ends the links of the shared chat and closes the dialog only when that worked', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce({ url: 'https://coachwatts.com/share/chat/t' })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(ChatRoomList, {
+    shallow: true,
+    props: { rooms: [], currentRoomId: 'one', loading: false, deleteRoom: vi.fn() }
+  })
+  const list = wrapper.vm as any
+  await list.createPublicChat({ roomId: 'two', roomName: 'Taper' })
+
+  fetch.mockRejectedValueOnce(new Error('offline'))
+  await list.endShare()
+  expect(list.isShareModalOpen).toBe(true)
+
+  fetch.mockResolvedValueOnce({ ended: 1 })
+  await list.endShare()
+  expect(fetch).toHaveBeenLastCalledWith('/api/share/stop', {
+    method: 'POST',
+    body: { resourceType: 'CHAT_ROOM', resourceId: 'two' }
+  })
+  expect(list.isShareModalOpen).toBe(false)
+})

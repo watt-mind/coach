@@ -274,7 +274,12 @@ export const SPORT_TYPE_GROUPS = {
   ],
   Run: ['Run', 'TrailRun', 'VirtualRun'],
   Swim: ['Swim', 'OpenWaterSwim'],
-  Rowing: ['Rowing', 'Row']
+  Rowing: ['Rowing', 'Row'],
+  Walk: ['Walk'],
+  Hike: ['Hike'],
+  WeightTraining: ['WeightTraining'],
+  Wheelchair: ['Wheelchair'],
+  Handcycle: ['Handcycle']
 }
 
 /** The stored types that a choice of the sport selector stands for. */

@@ -103,7 +103,14 @@ describe('Finding 45 & 47 admin server fixes', () => {
     })
     createImpersonationCookieMock.mockReturnValue('signed-cookie')
 
-    await impersonateHandler({ body: { userId: 'target-2' } } as any)
+    await impersonateHandler({
+      body: { userId: 'target-2' },
+      node: { req: { headers: { 'x-forwarded-proto': 'https' } } }
+    } as any)
+
+    for (const [, , , options] of setCookieMock.mock.calls) {
+      expect(options).toMatchObject({ secure: true, sameSite: 'lax' })
+    }
 
     const metaCall = setCookieMock.mock.calls.find((call) => call[1] === 'auth.impersonation_meta')
     expect(metaCall).toBeTruthy()

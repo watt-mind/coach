@@ -42,7 +42,7 @@ import {
   type MetricUsability,
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
-import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
+import { splitPaceMeters, splitPaceText } from '../../shared/swim-pace'
 import { formatPromptPace } from './ai-prompt-format'
 import {
   estimateDistanceStepSeconds,
@@ -2816,6 +2816,7 @@ export function formatActualIntervalsForPrompt(
   // Pace is the leading metric for runs and useful for the other distance
   // sports; it is noise for indoor/strength work and for power-primary rides.
   const paceCapable = family !== 'ride' && family !== 'strength'
+  const splitMeters = splitPaceMeters(workoutType)
   // The adherence facts next to these rows compare the same values with the plan
   const measure = measureIntervals(workout)
 
@@ -2837,8 +2838,8 @@ export function formatActualIntervalsForPrompt(
       const avgPace = paceCapable
         ? ` | ${
             speed != null && Number.isFinite(speed) && speed > 0
-              ? isSwimActivity(workoutType)
-                ? swimPaceText(1000 / speed)
+              ? splitMeters
+                ? splitPaceText(1000 / speed, splitMeters)
                 : formatPromptPace(1000 / speed)
               : 'N/A'
           }`

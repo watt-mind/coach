@@ -2,6 +2,8 @@ import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import type { GeminiModel } from '../server/utils/ai-config'
+import { resolveModelPreference } from '../server/utils/ai-model-access'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { checkQuota } from '../server/utils/quotas/engine'
@@ -138,7 +140,10 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
     const storedSchema = (template.outputConfig as any).schema
     const schema = hasNoPlan ? withoutConsistencyScore(storedSchema) : storedSchema
 
-    const modelPreference = context.user?.aiModelPreference || 'flash'
+    const modelPreference = (await resolveModelPreference(
+      userId,
+      context.user?.aiModelPreference || 'flash'
+    )) as GeminiModel
 
     logger.log(`Generating structured analysis with Gemini (${modelPreference})`)
 

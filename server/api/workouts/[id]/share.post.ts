@@ -1,4 +1,6 @@
+import { rejectCredentialsForOthers } from '../../../utils/acting-as-athlete'
 import { getServerSession } from '../../../utils/session'
+import { endShareLinks } from '../../../utils/share-links'
 
 const DEFAULT_SHARE_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -56,6 +58,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
 
+  rejectCredentialsForOthers(session)
+
   const workoutId = getRouterParam(event, 'id')
   const { action } = await readBody(event)
 
@@ -102,17 +106,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (action === 'revoke') {
-    await prisma.shareToken.deleteMany({
-      where: {
-        userId,
-        resourceType: 'WORKOUT',
-        resourceId: workoutId
-      }
-    })
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: { shareToken: null }
-    })
+    await endShareLinks(userId, 'WORKOUT', workoutId)
     return { success: true }
   }
 

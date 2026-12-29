@@ -3,7 +3,7 @@ import { cutAtCharacters } from '../../../shared/truncate-text'
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
-import { isSwimActivity } from '../../../shared/swim-pace'
+import { splitPaceMeters } from '../../../shared/swim-pace'
 import { formatSplitPace } from '../pacing'
 import { buildHeartRateChartSvg } from './hr-chart'
 import { buildStaticMapSvg } from './static-map'
@@ -211,6 +211,7 @@ export const imageGenerator = {
   prepareImageData(workout: WorkoutData, ratio: WorkoutImageRatio = 'story'): WorkoutImageTextData {
     const ratioScale = ratio === 'square' ? 0.74 : ratio === 'post' ? 0.86 : 1
     const miles = workout.distanceUnits === 'Miles'
+    const splitMeters = splitPaceMeters(workout.type)
     const distance = workout.distanceMeters
       ? (workout.distanceMeters / (miles ? 1609.344 : 1000)).toFixed(1)
       : '--'
@@ -227,7 +228,7 @@ export const imageGenerator = {
       heroUnit: miles ? 'MI' : 'KM',
       stat1Label: 'Avg Pace',
       stat1Value: paceStr,
-      stat1Unit: isSwimActivity(workout.type) ? '/100 M' : miles ? '/MI' : '/KM',
+      stat1Unit: splitMeters ? `/${splitMeters} M` : miles ? '/MI' : '/KM',
       stat2Label: 'Heart Rate',
       stat2Value: workout.averageHr ? Math.round(workout.averageHr) : '--',
       stat2Unit: 'BPM',

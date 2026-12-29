@@ -5,6 +5,7 @@ import {
   IMPERSONATED_USER_COOKIE,
   IMPERSONATION_META_COOKIE
 } from '../../utils/impersonation'
+import { isHttpsRequest } from '../../utils/app-web-handoff'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 
@@ -63,6 +64,8 @@ export default defineEventHandler(async (event) => {
   // It only applies to the sign-in session that started the impersonation.
   setCookie(event, IMPERSONATED_USER_COOKIE, impersonationCookie, {
     httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsRequest(event),
     path: '/',
     maxAge: 3600 // 1 hour
   })
@@ -79,6 +82,8 @@ export default defineEventHandler(async (event) => {
     }),
     {
       httpOnly: false,
+      sameSite: 'lax',
+      secure: isHttpsRequest(event),
       path: '/',
       maxAge: 3600
     }

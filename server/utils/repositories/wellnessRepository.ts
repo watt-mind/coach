@@ -41,7 +41,13 @@ function areEquivalentValues(left: unknown, right: unknown) {
   return false
 }
 
-const MAX_WRITE_ATTEMPTS = 5
+const MAX_WRITE_ATTEMPTS = 8
+
+/** Writers of the same day that retry at once would keep meeting each other. */
+function waitBeforeRetry(attempt: number) {
+  const longestMs = Math.min(10 * 2 ** attempt, 400)
+  return new Promise((resolve) => setTimeout(resolve, Math.random() * longestMs))
+}
 
 function isWriteConflict(error: unknown) {
   return (
@@ -457,6 +463,7 @@ export const wellnessRepository = {
         return
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+        await waitBeforeRetry(attempt)
       }
     }
   },
@@ -502,6 +509,7 @@ export const wellnessRepository = {
         return
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+        await waitBeforeRetry(attempt)
       }
     }
   },
@@ -588,6 +596,7 @@ export const wellnessRepository = {
         return { record, isNew: !existing, isChanged }
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+        await waitBeforeRetry(attempt)
       }
     }
   }

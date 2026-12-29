@@ -1,3 +1,4 @@
+import { adaptiveSport } from '#shared/adaptive-sports'
 import { isPlanLeg } from '#shared/multisport'
 import { sportFamily } from '#shared/sport-family'
 import { getEffectiveTss, getStressScoreUnit, type WorkoutLoad } from '#shared/training-load'
@@ -28,7 +29,7 @@ interface PlannedAmounts {
 function sportOf(type?: string | null): string | null {
   const family = sportFamily(type)
   if (family) return family === 'Hike' ? 'Walk' : family
-  return /ski/i.test(type ?? '') ? 'Ski' : null
+  return adaptiveSport(type) ?? (/ski/i.test(type ?? '') ? 'Ski' : null)
 }
 
 /**
