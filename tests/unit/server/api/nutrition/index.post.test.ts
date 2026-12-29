@@ -8,7 +8,7 @@ import {
 } from '../../../../../server/utils/repositories/nutritionRepository'
 import { recalculateTotalsAfterItemChange } from '../../../../../server/utils/nutrition/totals'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
-import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
+import { applyItemEdit, uploadBaseline } from '../../../../../server/utils/nutrition/items'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -95,6 +95,8 @@ describe('POST /api/nutrition meal bucketing', () => {
     const stated = applyItemEdit(gel, { calories: 95 })
     expect(stated).not.toHaveProperty('caloriesFromMacros')
     expect(applyItemEdit(stated, { carbs: 40 }).calories).toBe(95)
+    // The app can send the food again under the ID it got here, so it must not look edited
+    expect(uploadBaseline(gel)).toMatchObject({ name: 'Gel', carbs: 20 })
   })
 
   it('refuses a meal with figures nobody eats', async () => {

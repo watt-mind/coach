@@ -1077,8 +1077,8 @@ export const nutritionPlanService = {
       return { target, eaten, open, saved, food: foodAround.foodFor(window) }
     })
 
-    // A meal for several windows follows what is still open in each. A covered one gets no part,
-    // unless a saved meal of it has to give way.
+    // A meal for several windows follows what is still open in each. A covered one gets no part, and
+    // keeps the meal that was eaten there. One that is still planned there has to give way.
     let openWeights: number[] | undefined
     if (coverage.some(({ eaten }) => eaten > 0)) {
       const open = coverage.map(({ target, open }) =>
@@ -1086,7 +1086,9 @@ export const nutritionPlanService = {
       )
       if (resolved.length > 1 && open.some((carbs) => carbs > 0)) {
         for (let index = resolved.length - 1; index >= 0; index -= 1) {
-          if (open[index]! > 0 || coverage[index]!.saved) continue
+          const { saved } = coverage[index]!
+          const isToEat = saved && String(saved.status || '').toUpperCase() !== 'DONE'
+          if (open[index]! > 0 || isToEat) continue
           resolved.splice(index, 1)
           coverage.splice(index, 1)
           open.splice(index, 1)
@@ -1374,7 +1376,8 @@ export const nutritionPlanService = {
         if (window.targetCarbs != null && Number(window.targetCarbs) <= 0) return []
         const eaten = foodAround.eatenFor(window)
         const target = toFiniteNumber(window.targetCarbs)
-        if (isCarbTargetCovered(target, Math.max(0, target - eaten))) return []
+        if (target > 0 && eaten >= target) return []
+        if (isCarbTargetCovered(target, target - eaten)) return []
         return [{ window, eaten, wanted: withOpenTargets(window, eaten) }]
       })
       let openCarbs = openWindows.reduce(

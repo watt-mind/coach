@@ -448,7 +448,13 @@ const UPLOADED_FIELDS = [
 export function uploadBaseline(stored: Record<string, any>): Record<string, any> | null {
   if (stored.uploadedAs) return stored.uploadedAs
   // A water total set by hand marks the food that it covers, and leaves its values
-  const { id: _id, source: _source, coveredByHydrationTotal: _covered, ...sent } = stored
+  const {
+    id: _id,
+    source: _source,
+    coveredByHydrationTotal: _covered,
+    caloriesFromMacros: _worked,
+    ...sent
+  } = stored
   return Object.keys(sent).every((field) => UPLOADED_FIELDS.includes(field)) ? sent : null
 }
 

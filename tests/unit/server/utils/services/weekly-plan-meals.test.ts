@@ -1076,6 +1076,42 @@ describe('food that was eaten before a meal is picked', () => {
     expect(state.meals.map((meal) => [meal.windowType, meal.mealJson.totals.carbs])).toEqual(parts)
     expect(state.meals.every((meal) => meal.status === 'PLANNED')).toBe(true)
   })
+
+  it('keeps the eaten meal of a covered window when a shared meal is chosen', async () => {
+    const [first, second] = [slot('Lunch', 12, 60), slot('Dinner', 12, 60)]
+    eaten(60, [first, second])
+    state.nutrition.lunch[0].name = '[Lunch] Rice'
+    const choose = (title: string, windows: any[]) =>
+      nutritionPlanService.lockMeal(
+        'user-1',
+        DAY,
+        'DAILY_BASE:lunch',
+        { title, totals: { carbs: 60 } },
+        undefined,
+        {
+          windowAssignments: windows.map((window) => ({
+            windowType: 'DAILY_BASE',
+            windowKey: window.windowKey,
+            targetCarbs: 60
+          }))
+        }
+      )
+    await choose('Rice', [first])
+    await choose('Shared', [first, second])
+    expect(
+      state.meals.map(({ status, mealJson }) => [status, mealJson.title, mealJson.totals.carbs])
+    ).toEqual([
+      ['DONE', 'Rice', 60],
+      ['PLANNED', 'Shared', 60]
+    ])
+  })
+
+  it('drafts nothing for a window with a very small target that is reached', async () => {
+    const small = slot('Lunch', 12, 4)
+    eaten(10, [small, dinner])
+    await draft([small, dinner])
+    expect(titles()).toEqual([['DAILY_BASE:dinner', 'Rice BASE']])
+  })
 })
 
 describe('meals around midnight', () => {
