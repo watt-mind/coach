@@ -20,20 +20,23 @@ vi.mock('../../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn()
 }))
 
-const { findFirst, create, update, findSettings, findDay, resolveWeight } = vi.hoisted(() => ({
-  resolveWeight: vi.fn(),
-  findDay: vi.fn(),
-  findFirst: vi.fn(),
-  findSettings: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn()
-}))
+const { findFirst, create, update, findSettings, currentTarget, resolveWeight } = vi.hoisted(
+  () => ({
+    resolveWeight: vi.fn(),
+    currentTarget: vi.fn(),
+    findFirst: vi.fn(),
+    findSettings: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn()
+  })
+)
 
 vi.mock('../../../../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: { resolveEffectiveWeight: resolveWeight }
 }))
 
 vi.mock('../../../../../../server/utils/services/mealRecommendationService', () => ({
+  mealRecommendationService: { getCurrentTarget: currentTarget },
   athleteWeight: (weightKg?: number | null) =>
     weightKg ? { weightKg } : { weightKg: 75, weightIsAssumed: true }
 }))
@@ -41,10 +44,15 @@ vi.mock('../../../../../../server/utils/services/mealRecommendationService', () 
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     nutritionRecommendation: { findFirst, create, update },
-    userNutritionSettings: { findUnique: findSettings },
-    nutrition: { findUnique: findDay }
+    userNutritionSettings: { findUnique: findSettings }
   }
 }))
+
+const before = { windowKey: 'PRE_WORKOUT#1', plannedWorkoutIds: ['ride'], targetCarbs: 50 }
+const target = (dailyCarbStatus: object = {}, window: object = {}) => ({
+  dailyCarbStatus: { actual: 120, target: 400, ...dailyCarbStatus },
+  window: { ...before, ...window }
+})
 
 async function post(payload: Record<string, unknown>) {
   body = payload
@@ -64,7 +72,7 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     findFirst.mockResolvedValue(null)
     findSettings.mockResolvedValue(null)
     resolveWeight.mockResolvedValue({ value: 70 })
-    findDay.mockResolvedValue({ carbs: 120.4, carbsGoal: 400 })
+    currentTarget.mockResolvedValue(target())
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-fresh' })
     create.mockResolvedValue({ id: 'rec-1' })
     update.mockResolvedValue({})
@@ -91,6 +99,8 @@ describe('POST /api/nutrition/recommendations/meal', () => {
         requestedTargets: { carbs: 50, protein: 20, kcal: 400 },
         constraints: context,
         athlete: { weightKg: 70 },
+        // The database orders the keys in its own way
+        targetWindow: { targetCarbs: 50, windowKey: 'PRE_WORKOUT#1', plannedWorkoutIds: ['ride'] },
         targetContext: { dailyCarbStatus: { actual: 120, target: 400 } }
       },
       options: [{ title: 'Peanut snack' }]
@@ -187,18 +197,16 @@ describe('POST /api/nutrition/recommendations/meal', () => {
   })
 
   it.each([
-    ['food was logged', { carbs: 180, carbsGoal: 400 }],
-    ['the target of the day changed', { carbs: 120.4, carbsGoal: 300 }],
-    ['the day was removed', null]
-  ])('dispatches when %s', async (_, day) => {
+    ['food was logged', target({ actual: 180 })],
+    ['the target of the day changed', target({ target: 300 })],
+    ['the window has passed (CW-1602)', target({}, { windowKey: 'INTRA_WORKOUT#1' })],
+    ['the window has another session', target({}, { plannedWorkoutIds: ['run'] })],
+    ['the window has another target', target({}, { targetCarbs: 80 })]
+  ])('dispatches when %s', async (_, now) => {
     cached()
-    findDay.mockResolvedValue(day)
-    expect(await post(payload)).toMatchObject({ cached: false })
-    expect(findDay).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { userId_date: { userId: 'user-1', date: new Date('2026-07-31T00:00:00Z') } }
-      })
-    )
+    currentTarget.mockResolvedValue(now)
+    expect(await post({ ...payload, windowType: undefined })).toMatchObject({ cached: false })
+    expect(currentTarget).toHaveBeenCalledWith('user-1', new Date('2026-07-31'), undefined)
   })
 
   it('bypasses the cache for a refresh, without forcing the model', async () => {

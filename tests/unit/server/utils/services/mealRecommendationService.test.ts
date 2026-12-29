@@ -145,6 +145,15 @@ describe('mealRecommendationService', () => {
     expect(result).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
     expect(result.options[0].totals.carbs).toBe(60)
     expect(prisma.nutritionRecommendation.create).toHaveBeenCalledTimes(1)
+
+    // A repeated request finds the same window, so it can reuse this suggestion (CW-1602)
+    const saved = vi
+      .mocked(prisma.nutritionRecommendation.update)
+      .mock.calls.map(([{ data }]) => data.contextJson as any)
+      .find((context) => context?.targetWindow)
+    const current = await mealRecommendationService.getCurrentTarget(userId, date)
+    expect(saved.targetWindow).toMatchObject({ windowKey: 'PRE_WORKOUT#1', requiredCarbs: 60 })
+    expect(JSON.parse(JSON.stringify(saved.targetWindow))).toEqual(current.window)
   })
 
   it('does not tell the model a weight the athlete never set', async () => {
