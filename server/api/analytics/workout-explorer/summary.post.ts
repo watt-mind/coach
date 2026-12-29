@@ -399,11 +399,10 @@ export default defineEventHandler(async (event) => {
     const hasSensor = (values: number[], raw: unknown) =>
       values.some((value) => value > 0) &&
       (raw as unknown[]).slice(startIdx, endIdx + 1).some((value) => value != null)
-    const hasPower = hasSensor(watts, rawStreams.watts)
+    const powerReadings = measuredPower(rawStreams)
+    const hasPower = hasSensor(watts, powerReadings)
     const hasCadence = hasSensor(cadence, rawStreams.cadence)
-    const measuredWatts = hasPower
-      ? sliceStream(measuredPower(rawStreams), startIdx, endIdx)
-      : slicedWatts
+    const measuredWatts = hasPower ? sliceStream(powerReadings, startIdx, endIdx) : []
     const canTellCoasting = hasPower || (hasCadence && slicedVelocity.length > 0)
 
     if (advancedMode === 'coasting_breakdown') {

@@ -350,6 +350,17 @@ describe('workout explorer coasting segments', () => {
     expect((await coasting()).datasets[0].data).toEqual([0, 100])
   })
 
+  it('does not report 100% pedaling during a stored power meter outage', async () => {
+    state.streams = {
+      time,
+      velocity: moving,
+      watts: descent(200),
+      extrasMeta: { powerReadings: { gaps: [[60, 119]] } }
+    }
+
+    expect((await coasting()).datasets).toEqual([])
+  })
+
   it('takes empty samples for missing readings, not for coasting', async () => {
     state.streams = {
       time,
