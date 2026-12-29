@@ -198,3 +198,30 @@ it('only shows an admin the role menu for active non-owners', async () => {
   expect(wrapper.find('[aria-label^="Owner:"]').exists()).toBe(false)
   expect(wrapper.find('[aria-label^="Inactive:"]').exists()).toBe(false)
 })
+
+it.each([
+  ['team_detail_add_coached_athlete', 'team_quickadd_tab_connected'],
+  ['team_detail_add_athlete', 'team_quickadd_tab_share']
+])('opens the matching team tab for %s', async (action, tab) => {
+  const wrapper = await mountSuspended(TeamPage, {
+    global: {
+      stubs: {
+        ...stubs,
+        UTabs: false,
+        UDashboardNavbar: true,
+        UModal: {
+          props: ['open'],
+          template: '<div v-if="open" role="dialog"><slot name="body" /></div>'
+        },
+        UFormField: true,
+        USelect: true,
+        UIcon: true
+      }
+    }
+  })
+  await flushPromises()
+  await retryButton(wrapper, action).trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="dialog"] [role="tab"][aria-selected="true"]').text()).toBe(tab)
+  wrapper.unmount()
+})

@@ -62,6 +62,41 @@ describe('planned workout modal (CW-1410)', () => {
     )
   })
 
+  it('confirms skipping a session and refreshes the calendar without completing it', async () => {
+    const fetch = vi.fn().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetch)
+    const workout = planned('w1', '2026-12-28')
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      props: { modelValue: true, plannedWorkout: workout },
+      global: {
+        stubs: {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          UiSaveModal: {
+            props: ['open'],
+            template: '<div v-if="open"><slot name="footer" /></div>'
+          }
+        }
+      }
+    })
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)
+    expect(button('modal_skip')).toBeDefined()
+    await button('modal_skip')!.trigger('click')
+    expect(fetch).not.toHaveBeenCalledWith('/api/planned-workouts/w1/skip', expect.anything())
+    await button('modal_confirm')!.trigger('click')
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/planned-workouts/w1/skip',
+      expect.objectContaining({ method: 'POST' })
+    )
+    expect(wrapper.emitted('completed')).toEqual([['w1']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+
+    await wrapper.setProps({ plannedWorkout: { ...workout, completionStatus: 'SKIPPED' } })
+    expect(wrapper.text()).toContain('detail_skipped')
+    expect(button('modal_skip')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('takes back a workout that was marked as done, unless an activity completes it', async () => {
     const fetch = vi.fn().mockResolvedValue({ success: true })
     vi.stubGlobal('$fetch', fetch)
@@ -246,11 +281,7 @@ it('shows a planned load of zero', async () => {
 
 it.each([
   ['confirmDelete', 'executeDelete', 'showDeleteConfirm'],
-  [
-    'confirmMarkCompleteWithoutActivity',
-    'executeMarkCompleteWithoutActivity',
-    'showMarkCompleteConfirm'
-  ]
+  ['confirmStatusChange', 'saveStatusChange', 'showStatusConfirm']
 ])('keeps %s open on failure and closes it on retry', async (open, submit, visible) => {
   const request = vi.fn().mockResolvedValue({})
   vi.stubGlobal('$fetch', request)
