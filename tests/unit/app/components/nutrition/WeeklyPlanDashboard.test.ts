@@ -144,6 +144,24 @@ describe('WeeklyPlanDashboard', () => {
     expect(await windowsFor([meal('a', 'kept')])).toEqual([['Meal a', 'planned']])
   })
 
+  it('counts a window that was eaten without a meal as done (CW-1633)', async () => {
+    const lunch = {
+      type: 'DAILY_BASE',
+      windowKey: 'DAILY_BASE:lunch',
+      startTime: `${day}T12:00:00.000Z`,
+      targetCarbs: 80
+    }
+    const dayWith = async (isCovered: boolean) =>
+      ((await mountWith([meal('a', 'kept')], [{ ...lunch, isCovered }])).vm as any).planDays[0]
+    expect(await dayWith(true)).toMatchObject({
+      missingCount: 0,
+      plannableCount: 2,
+      plannedCarbs: 50,
+      windows: [{ status: 'done' }, { status: 'planned' }]
+    })
+    expect(await dayWith(false)).toMatchObject({ missingCount: 1 })
+  })
+
   it('does not count a skipped meal as missing', async () => {
     const wrapper = await mountWith([{ ...meal('a', 'kept'), status: 'SKIPPED' }])
     expect((wrapper.vm as any).planDays[0]).toMatchObject({

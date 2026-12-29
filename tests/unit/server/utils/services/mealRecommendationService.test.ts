@@ -650,8 +650,16 @@ describe('mealRecommendationService', () => {
       for (const open of [0, 4]) {
         expect(await request(open)).toMatchObject({ status: 'ready', options: [] })
       }
+      expect(await request(80, { catalogOnly: true })).toMatchObject({ options: [] })
       expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      const savedContext = () =>
+        vi
+          .mocked(prisma.nutritionRecommendation.update)
+          .mock.calls.map(([{ data }]) => data.contextJson as any)
+          .findLast(Boolean)
+      expect(savedContext().skippedCatalog).toBe(false)
       await request(0, { forceLlm: true })
+      expect(savedContext().skippedCatalog).toBe(true)
       expect(generateStructuredAnalysis).toHaveBeenCalled()
 
       await request(20)

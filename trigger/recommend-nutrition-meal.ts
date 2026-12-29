@@ -12,6 +12,7 @@ export const recommendNutritionMealTask = task({
     date: string
     windowType?: string
     forceLlm?: boolean
+    catalogOnly?: boolean
     targetCarbs?: number
     targetProtein?: number
     targetKcal?: number
@@ -23,6 +24,7 @@ export const recommendNutritionMealTask = task({
       date,
       windowType,
       forceLlm,
+      catalogOnly,
       targetCarbs,
       targetProtein,
       targetKcal,
@@ -79,6 +81,7 @@ export const recommendNutritionMealTask = task({
       scope: 'MEAL',
       windowType,
       forceLlm,
+      ...(catalogOnly && { catalogOnly }),
       targetCarbs,
       targetProtein,
       targetKcal,

@@ -96,7 +96,14 @@ const carbsOf = (value: unknown) => Math.max(0, Number(value) || 0)
 
 const sumCarbs = (food: any[]) => food.reduce((sum, item) => sum + carbsOf(item.carbs), 0)
 
-/** The logged items that were eaten for the meal planned for this window. */
+/** Up to this many grams under its target a window needs no food any more. */
+const COVERED_CARBS_G = 5
+
+/**
+ * The logged items that were eaten for the meal planned for this window. Food that was eaten before
+ * the meal was picked counts with what a later correction added to it. Meals saved before that was
+ * noted know only its id, and leave it out.
+ */
 export function foodOfPlannedMeal(
   planMeal: any,
   window: any,
@@ -106,8 +113,14 @@ export function foodOfPlannedMeal(
   nearbyWindows: any[] = windows
 ) {
   const earlierIds: unknown[] = planMeal?.mealJson?.earlierItemIds ?? []
-  return items.filter((item) => {
-    if (!item?.id || earlierIds.includes(item.id)) return false
+  const earlierCarbs = planMeal?.mealJson?.earlierItemCarbs ?? {}
+  const sinceThen = items.flatMap((item) => {
+    if (!item?.id) return []
+    if (!earlierIds.includes(item.id)) return [item]
+    const added = carbsOf(item.carbs) - (earlierCarbs[item.id] ?? Infinity)
+    return added > COVERED_CARBS_G ? [{ ...item, carbs: added }] : []
+  })
+  return sinceThen.filter((item) => {
     if (!(item.at instanceof Date) || Number.isNaN(item.at.getTime())) return false
     // Plain water is not a meal. A drink with nutrients in it can be one.
     if (!holdsNutrients(item) && isHydrationLikeItem(item)) return false
@@ -116,6 +129,25 @@ export function foodOfPlannedMeal(
     // The progress also counts food for the open slot of another meal. It is not food of this one.
     return window.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === window
   })
+}
+
+/**
+ * What a new meal keeps about the food that was eaten before it: the ids, and by id how much
+ * carbohydrate counted by then. `food` comes from `foodOfPlannedMeal`, for the meal with `before`.
+ */
+export function withEarlierFood(
+  before: { earlierItemIds?: string[]; earlierItemCarbs?: Record<string, number> } | undefined,
+  food: any[],
+  otherIds: Array<string | null | undefined> = []
+) {
+  const ids = [...(before?.earlierItemIds ?? []), ...otherIds, ...food.map((item) => item.id)]
+  const carbs = { ...before?.earlierItemCarbs }
+  for (const { id, carbs: eaten } of food) carbs[id] = (carbs[id] ?? 0) + carbsOf(eaten)
+  const earlierItemIds = [...new Set(ids.filter(Boolean))] as string[]
+  return {
+    ...(earlierItemIds.length > 0 && { earlierItemIds }),
+    ...(Object.keys(carbs).length > 0 && { earlierItemCarbs: carbs })
+  }
 }
 
 export function isPlannedMealEaten(planMeal: any, food: any[]) {
@@ -141,9 +173,6 @@ export function tickedOffBefore(planMeal: any, food: any[]) {
   const planned = isSkipped ? 0 : carbsOf(planMeal.mealJson.totals?.carbs)
   return Math.max(0, eaten - Math.max(0, sumCarbs(food) - planned))
 }
-
-/** Up to this many grams under its target a window needs no food any more. */
-const COVERED_CARBS_G = 5
 
 /** Whether nothing is left to eat for a window that had carbohydrate to be eaten. */
 export function isCarbTargetCovered(target: number, open: number) {

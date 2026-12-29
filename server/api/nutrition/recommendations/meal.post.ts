@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import type { Prisma } from '@prisma/client'
 import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { prisma } from '../../../utils/db'
@@ -102,51 +103,62 @@ export default defineEventHandler(async (event) => {
     kcal: body.targetKcal ?? null
   }
 
+  // The model has just found nothing for this: only the catalog is asked again.
+  let catalogOnly = false
+
   // Reuse only while targets, food eaten and current dietary constraints still match.
   // Explicit regeneration (refresh, forceLlm) always bypasses the cache.
   if (!body.forceLlm && !body.refresh) {
-    const recent = await prisma.nutritionRecommendation.findFirst({
-      where: {
-        userId,
-        date,
-        scope: 'MEAL',
-        windowType: body.windowType ?? null,
-        // That nothing fits is an answer too, which the model would only give again
-        OR: [
-          { status: 'COMPLETED' },
-          { status: 'FAILED', resultJson: { path: ['reason'], equals: 'NO_MATCH' } }
-        ],
-        updatedAt: { gte: new Date(Date.now() - RECOMMENDATION_REUSE_MS) }
-      },
-      orderBy: { updatedAt: 'desc' }
+    // That nothing fits is an answer too, which the model would only give again. After a request
+    // for the model alone it says nothing about the catalog.
+    const noMatch = (skippedCatalog: boolean): Prisma.NutritionRecommendationWhereInput => ({
+      status: 'FAILED',
+      resultJson: { path: ['reason'], equals: 'NO_MATCH' },
+      contextJson: { path: ['skippedCatalog'], equals: skippedCatalog }
     })
+    const findRecent = (answers: Prisma.NutritionRecommendationWhereInput[]) =>
+      prisma.nutritionRecommendation.findFirst({
+        where: {
+          userId,
+          date,
+          scope: 'MEAL',
+          windowType: body.windowType ?? null,
+          OR: answers,
+          updatedAt: { gte: new Date(Date.now() - RECOMMENDATION_REUSE_MS) }
+        },
+        orderBy: { updatedAt: 'desc' }
+      })
 
-    const settings =
-      recent && targetsMatch(recent.contextJson, body)
-        ? await prisma.userNutritionSettings.findUnique({
-            where: { userId },
-            select: {
-              dietaryProfile: true,
-              foodAllergies: true,
-              foodIntolerances: true,
-              lifestyleExclusions: true
-            }
-          })
-        : null
-
-    if (
-      recent &&
-      targetsMatch(recent.contextJson, body) &&
-      constraintsMatch(recent.contextJson, settings) &&
-      weightMatches(
-        recent.contextJson,
-        (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
-      ) &&
-      targetMatches(
-        recent.contextJson,
-        await mealRecommendationService.getCurrentTarget(userId, date, body.windowType ?? undefined)
+    const isCurrent = async (contextJson: any) => {
+      if (!targetsMatch(contextJson, body)) return false
+      const settings = await prisma.userNutritionSettings.findUnique({
+        where: { userId },
+        select: {
+          dietaryProfile: true,
+          foodAllergies: true,
+          foodIntolerances: true,
+          lifestyleExclusions: true
+        }
+      })
+      return (
+        constraintsMatch(contextJson, settings) &&
+        weightMatches(
+          contextJson,
+          (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+        ) &&
+        targetMatches(
+          contextJson,
+          await mealRecommendationService.getCurrentTarget(
+            userId,
+            date,
+            body.windowType ?? undefined
+          )
+        )
       )
-    ) {
+    }
+
+    const recent = await findRecent([{ status: 'COMPLETED' }, noMatch(false)])
+    if (recent && (await isCurrent(recent.contextJson))) {
       return {
         success: true,
         cached: true,
@@ -154,6 +166,8 @@ export default defineEventHandler(async (event) => {
         recommendationId: recent.id
       }
     }
+    const failedModel = await findRecent([noMatch(true)])
+    catalogOnly = Boolean(failedModel && (await isCurrent(failedModel.contextJson)))
   }
 
   const recommendation = await prisma.nutritionRecommendation.create({
@@ -176,6 +190,7 @@ export default defineEventHandler(async (event) => {
         date: body.date,
         windowType: body.windowType,
         forceLlm: body.forceLlm,
+        ...(catalogOnly && { catalogOnly }),
         targetCarbs: body.targetCarbs,
         targetProtein: body.targetProtein,
         targetKcal: body.targetKcal,

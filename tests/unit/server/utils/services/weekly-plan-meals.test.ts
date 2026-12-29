@@ -1043,6 +1043,48 @@ describe('food that was eaten before a meal is picked', () => {
     await draft([lunch, dinner])
     expect(titles()).toEqual([['DAILY_BASE:dinner', 'Rice BASE']])
     expect(state.meals[0].mealJson.totals.carbs).toBe(80)
+
+    const plan = await nutritionPlanService.getPlanForRange('user-1', date, date)
+    const windows = plan?.summaryJson.days[0].fuelingPlan.windows
+    expect(windows.map((window: any) => window.isCovered)).toEqual([true, undefined])
+  })
+
+  it('counts what a correction adds to food from before the draft (CW-1633)', async () => {
+    eaten(20, [lunch, dinner])
+    await draft([lunch, dinner])
+    const [drafted] = state.meals
+    expect(drafted).toMatchObject({
+      status: 'PLANNED',
+      mealJson: { totals: { carbs: 60 }, earlierItemCarbs: { rice: 20 } }
+    })
+    const correct = async (carbs: number) => {
+      state.nutrition.lunch[0].carbs = state.nutrition.carbs = carbs
+      await nutritionPlanService.reconcileLoggedMealsForDate('user-1', date, 'UTC')
+    }
+
+    await correct(80)
+    expect(drafted.status).toBe('DONE')
+    expect((await nutritionPlanService.getGroceryList('user-1', date, date)).totals.meals).toBe(1)
+    await correct(20)
+    expect(drafted.status).toBe('PLANNED')
+
+    // A meal from before the amounts were noted
+    delete drafted.mealJson.earlierItemCarbs
+    await correct(80)
+    expect(drafted.status).toBe('PLANNED')
+  })
+
+  it('keeps the amounts when a second meal takes the place of an eaten one', async () => {
+    eaten(20, [lunch])
+    await draft([lunch])
+    state.nutrition.lunch[0].carbs = 80
+    await nutritionPlanService.reconcileLoggedMealsForDate('user-1', date, 'UTC')
+    const meal = { title: 'Pasta', totals: { carbs: 30 } }
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    expect(state.meals[0]).toMatchObject({
+      status: 'PLANNED',
+      mealJson: { title: 'Pasta', earlierItemCarbs: { rice: 80 } }
+    })
   })
 
   it.each([

@@ -384,7 +384,10 @@ const isOwnFood = (item: any) => !isProviderSource(item?.source ?? null)
 const foodKeyOf = (item: any): string => item?.id ?? `${item?.name}|${item?.logged_at}`
 
 /** What the app sent for a food, without the edits made here. */
-const asUploaded = (item: any) => item?.uploadedValues ?? item?.uploadedAs ?? item
+const asUploaded = (item: any) => {
+  const sent = item?.uploadedValues ?? item?.uploadedAs
+  return sent ? { ...sent, source: item.source } : item
+}
 
 /** Without assumed water. */
 const explicitTotals = (day: Record<string, any>) => recalculateNutritionTotals(day, () => true)
@@ -394,11 +397,14 @@ const sumOf = (amounts: number[]) => amounts.reduce((sum, amount) => sum + amoun
 /** The mark that `withStatedAmounts` gives food whose energy an app stated. It is never stored. */
 const hasStatedCalories = (item: any): boolean => item?.hasStatedCalories === true
 
-/** Importers write 0 for a figure that their service leaves out. Elsewhere a zero is one. */
+/**
+ * Only in an upload is a zero a figure. Importers write 0 for one that their service leaves out, and
+ * so does the form of a food for calories that the athlete did not fill in.
+ */
 const statesCalories = (item: any): boolean =>
   hasStatedCalories(item) ||
   toNumber(item?.calories) !== 0 ||
-  (item?.calories != null && !isProviderSource(item.source ?? null))
+  (item?.calories != null && (isUploadSource(sourceOf(item)) || isUnnamedUpload(item)))
 
 /** The energy of a logged item, from its macros where nobody states any. */
 export const itemKcal = (item: any): number =>
