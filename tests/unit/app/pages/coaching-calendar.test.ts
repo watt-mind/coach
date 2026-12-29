@@ -2,7 +2,9 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
-import { afterEach, expect, it, vi } from 'vitest'
+import type { Window } from 'happy-dom'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import CoachCalendarPanel from '../../../../app/components/coaching/CoachCalendarPanel.vue'
 import Calendar from '../../../../app/pages/coaching/calendar.vue'
 
 vi.mock('@tolgee/vue', () => ({
@@ -242,4 +244,37 @@ it('identifies athletes without names and namesakes in the scheduling and copy m
   )
   expect(page.workoutDrawerScheduleTargets[0].label).toContain('athlete0@example.test')
   expect(page.workoutDrawerScheduleTargets[7].label).toContain('athlete2@example.test')
+})
+
+it('offers the primary athlete as a copy destination from the comparison calendar', async () => {
+  const { happyDOM } = window as unknown as Window
+  const width = window.innerWidth
+  happyDOM.setViewport({ width: 1280 })
+  onTestFinished(() => happyDOM.setViewport({ width }))
+  const athletes = ['a', 'b'].map((id) => ({ athleteId: id, athlete: { id, name: id } }))
+  fetchMock.mockImplementation(async (url: string) =>
+    url === '/api/coaching/athletes' ? athletes : []
+  )
+  vi.stubGlobal('$fetch', fetchMock)
+  const wrapper = await mountSuspended(Calendar, {
+    shallow: true,
+    global: {
+      stubs: {
+        UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+        CoachCalendarPanel: false,
+        CoachingCoachCalendarPanel: false
+      }
+    }
+  })
+  unmount = () => wrapper.unmount()
+  const page = (wrapper.vm as any).$.setupState
+  await flushPromises()
+  page.toggleCompare('b')
+  await flushPromises()
+  const panels = wrapper.findAllComponents(CoachCalendarPanel)
+  expect(panels).toHaveLength(2)
+  const targets = panels.map((panel) =>
+    (panel.vm as any).copyTargets.map((target: any) => target.value)
+  )
+  expect(targets).toEqual([['b'], ['a']])
 })

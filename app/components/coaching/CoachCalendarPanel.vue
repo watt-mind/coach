@@ -123,6 +123,7 @@
   const props = defineProps<{
     athlete: any | null
     athleteOptions: Array<{ label: string; value: string; avatar?: { src: string; alt: string } }>
+    copyOptions?: Array<{ label: string; value: string }>
     selectedAthleteId: string | null
     placeholder?: string
     /** Only where the panel's period can differ from the toolbar's. */
@@ -244,7 +245,9 @@
   })
 
   const copyTargets = computed(() =>
-    props.athleteOptions.filter((option) => option.value !== props.athlete?.id)
+    (props.copyOptions ?? props.athleteOptions).filter(
+      (option) => option.value !== props.athlete?.id
+    )
   )
 
   // Dragging onto another athlete's calendar copies the workout; this does the same.

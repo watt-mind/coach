@@ -403,6 +403,7 @@
                 v-if="isSplitView && isDesktopCalendar"
                 :athlete="secondaryAthlete"
                 :athlete-options="comparisonAthletePickerOptions"
+                :copy-options="athletePickerOptions"
                 :selected-athlete-id="secondaryAthleteId"
                 :placeholder="t('calendar_choose_compare_athlete')"
                 :show-date-label="!isNavigationSynced"
