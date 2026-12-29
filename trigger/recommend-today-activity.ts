@@ -1214,7 +1214,7 @@ ${
   primaryPlannedWorkout
     ? "Return planned_workout.id exactly as listed for the workout you are discussing. Analyze whether the athlete should proceed with today's planned workout or modify it"
     : isWeekOff
-      ? 'Today is part of a week off that the athlete planned. Recommend rest, do not ask about or suggest an optional session, and explain it'
+      ? 'Today is part of a week off that the athlete planned. Recommend rest, do not ask about or suggest an optional session unless the athlete asks for one in their feedback, and explain it'
       : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
 } based on their current recovery state, recent training load, AND FUTURE PLANS. 
 

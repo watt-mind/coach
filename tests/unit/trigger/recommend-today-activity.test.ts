@@ -244,6 +244,9 @@ describe('recommendTodayActivityTask', () => {
     expect(prompt).toContain('Week TSS Target: 0 (planned week off)')
     expect(prompt).toContain('a week off that the athlete planned (0 hours)')
     expect(prompt).not.toContain('could do an optional session')
+    // Their own sessions and races in that week stay
+    expect(prompt).toContain('Sessions and races that are on the calendar all the same')
+    expect(prompt).toContain('unless the athlete asks for one in their feedback')
   })
 
   it('saves meal advice with the sessions of the window it is for', async () => {
