@@ -52,6 +52,21 @@ describe('BasicSettings imperial height', () => {
     }
   })
 
+  it('does not bring back a cleared height when switching to feet and inches', async () => {
+    const form = await mountForm()
+    const vm = form.vm as any
+    vm.localProfile.heightUnits = 'cm'
+    vm.localProfile.height = ''
+    vm.localProfile.heightUnits = 'ft/in'
+    vm.handleHeightUnitChange('ft/in')
+    expect([vm.heightFt, vm.heightIn]).toEqual(['', ''])
+
+    vm.heightFt = 6
+    vm.syncHeightFromFtIn()
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')?.[0]?.[0]).toMatchObject({ height: 183 })
+  })
+
   it('keeps the other field when one is edited', async () => {
     const vm = (await mountForm()).vm as any
 

@@ -775,11 +775,15 @@
   })
 
   // Imperial Height state
-  const heightFt = ref(0)
-  const heightIn = ref(0)
+  const heightFt = ref<number | ''>('')
+  const heightIn = ref<number | ''>('')
 
   function initializeHeightInputs() {
-    if (localProfile.value.height && localProfile.value.heightUnits === 'ft/in') {
+    if (localProfile.value.heightUnits !== 'ft/in') return
+    if (!localProfile.value.height) {
+      heightFt.value = ''
+      heightIn.value = ''
+    } else {
       const { ft, in: inches } = cmToFtIn(localProfile.value.height)
       heightFt.value = ft
       heightIn.value = inches
