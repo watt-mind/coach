@@ -8,7 +8,7 @@ import {
 } from 'ai'
 import { cutAtCharacters } from '../../../shared/truncate-text'
 import { createGeminiProvider } from '../gemini-provider'
-import { describeLlmUsage, getModelProvider } from '../ai-config'
+import { addLlmUsage, describeLlmUsage, getModelProvider, type LlmTokenUsage } from '../ai-config'
 import { getLlmOperationSettings } from '../ai-operation-settings'
 import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
@@ -1556,7 +1556,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
       let firstDeltaSent = false
       let textDeltaFlushChain: Promise<void> = Promise.resolve()
-      let latestUsage: any = null
+      /** Of the steps that no usage row holds yet, for a turn that ends without an answer. */
+      let turnUsage: LlmTokenUsage = {}
       const persistToolResultMessages = async (toolResults: any[]) => {
         if (!toolResults.length) return
 
@@ -1943,6 +1944,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         durationMs: number
         repairPromptUsed: boolean
       }) {
+        turnUsage = {}
         try {
           await prisma.llmUsage.create({
             data: {
@@ -1987,6 +1989,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         attemptIndex: number
         repairPromptUsed: boolean
       }) {
+        turnUsage = {}
         try {
           await prisma.llmUsage.create({
             data: {
@@ -2329,7 +2332,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }) => {
             markProgress()
             await flushPendingTextDelta()
-            latestUsage = usage
+            turnUsage = addLlmUsage(turnUsage, usage)
             startsNewStep = true
             // The SDK can go on after a step that failed. Only an error with no good step after it
             // leaves the answer unfinished.
@@ -2373,7 +2376,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               // `content` and `toolCalls` cover all steps, but `text` is only the last step's. The
               // answer is everything that was streamed.
               const { usage, toolCalls: finalCalls, finishReason } = event
-              latestUsage = usage
               if (!assistantText.trim()) assistantText = event.text || ''
               currentPhase = 'completed'
               // The model called a tool where none is allowed. A few words before that, such as
@@ -2718,7 +2720,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             firstDeltaSent = false
           }
           lastPersistAt = 0
-          latestUsage = null
           currentPhase = 'awaiting_first_output'
         }
 
@@ -2857,8 +2858,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           .update({
             where: { id: earlyUsage.id },
             data: {
-              provider: getModelProvider(modelName),
-              model: modelName,
+              ...describeLlmUsage(modelName, turnUsage),
               success: completedFromMutation,
               errorType:
                 (completedFromMutation ? 'RECOVERED_COMPLETED_MUTATION' : '') ||

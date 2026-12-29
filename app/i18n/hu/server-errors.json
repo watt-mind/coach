@@ -111,6 +111,7 @@
   "chat_quota_exceeded": "Elfogyott a csevegési kereted.",
   "ai_feature_quota_exceeded": "Elfogyott a funkció MI-kerete. Próbáld újra később, vagy válts nagyobb csomagra.",
   "quota_exceeded": "Elérted a használati keretet. Magasabb keretért válts magasabb csomagra.",
+  "ai_daily_ceiling": "Túl sok MI-kérés érkezett az elmúlt 24 órában. Próbáld újra később.",
   "transcribe_quota_exceeded": "Elfogyott a csevegési kereted. A beszédátirat a keret megújulásáig nem érhető el.",
   "tts_quota_exceeded": "Elfogyott a felolvasási kereted. A felolvasás a keret megújulásáig nem érhető el.",
   "voice_note_quota_exceeded": "Elfogyott a hangjegyzetekre szóló kereted. A beszédátirat a keret megújulásáig nem érhető el.",

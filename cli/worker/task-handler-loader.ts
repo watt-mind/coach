@@ -108,6 +108,7 @@ async function loadTriggerModules() {
     import('../../trigger/adapt-training-plan'),
     import('../../trigger/adjust-fueling-post-workout'),
     import('../../trigger/adjust-structured-workout'),
+    import('../../trigger/ai-cost-report'),
     import('../../trigger/analyze-last-3-nutrition'),
     import('../../trigger/analyze-last-3-workouts'),
     import('../../trigger/analyze-last-7-nutrition'),

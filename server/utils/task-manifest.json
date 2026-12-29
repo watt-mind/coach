@@ -4,6 +4,14 @@
     "id": "adjust-fueling-post-workout"
   },
   {
+    "id": "ai-cost-report-cron",
+    "maxDuration": 300,
+    "schedule": {
+      "cron": "35 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "critical-fueling-alert-cron",
     "schedule": {
       "cron": "10 * * * *",

@@ -54,6 +54,7 @@ describe('Redis task parity', () => {
           .map((definition) => [definition.id, definition.schedule?.cron])
       )
     ).toEqual({
+      'ai-cost-report-cron': '35 * * * *',
       'critical-fueling-alert-cron': '10 * * * *',
       'daily-recommendation-email-cron': '*/15 * * * *',
       'export-intervals-nutrition-cron': '*/15 * * * *',

@@ -159,6 +159,7 @@ export const SERVER_MESSAGES = {
   ai_feature_quota_exceeded:
     'You have used up the AI allowance for this feature. Try again later or upgrade your plan.',
   quota_exceeded: 'Quota exceeded for {operation}. Upgrade your plan for higher limits.',
+  ai_daily_ceiling: 'Too many AI requests in the last 24 hours. Try again later.',
   transcribe_quota_exceeded:
     'Chat quota exceeded. Voice transcription is unavailable until your limit resets.',
   tts_quota_exceeded:

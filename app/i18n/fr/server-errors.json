@@ -111,6 +111,7 @@
   "chat_quota_exceeded": "Votre quota de messages est épuisé.",
   "ai_feature_quota_exceeded": "Vous avez épuisé le quota d’IA de cette fonction. Réessayez plus tard ou passez à une offre supérieure.",
   "quota_exceeded": "Vous avez atteint votre limite d’utilisation. Passez à une offre supérieure pour l’augmenter.",
+  "ai_daily_ceiling": "Trop de demandes à l’IA au cours des dernières 24 heures. Réessayez plus tard.",
   "transcribe_quota_exceeded": "Votre quota de messages est épuisé. La transcription vocale reviendra à la réinitialisation.",
   "tts_quota_exceeded": "Votre quota de lecture à voix haute est épuisé. Elle reviendra à la réinitialisation.",
   "voice_note_quota_exceeded": "Votre quota de notes vocales est épuisé. La transcription vocale reviendra à la réinitialisation.",
