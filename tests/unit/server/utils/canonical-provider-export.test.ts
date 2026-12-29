@@ -13,6 +13,19 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+it.each(['duration_s', 'elapsed_time'])('exports a legacy timed step stored with %s', (key) => {
+  const structure = { steps: [{ type: 'Active', [key]: 600, power: { value: 0.8, units: '%' } }] }
+  const zwo = serializeCanonicalDownload({
+    title: 'Ride',
+    description: '',
+    format: 'zwo',
+    structure,
+    ftp: 250,
+    workout: { type: 'Ride' }
+  })
+  expect(zwo).toContain('Duration="600"')
+})
+
 describe('canonical provider export adapter', () => {
   const structure = {
     schemaVersion: 1,
