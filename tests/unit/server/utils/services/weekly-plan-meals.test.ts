@@ -1344,3 +1344,28 @@ describe('a meal copied from a saved one', () => {
     }
   })
 })
+
+describe('a ticked off meal that another takes the place of', () => {
+  const lunch = slot('Lunch', 12, 60)
+
+  it.each(['replace', 'lock'])('stays counted as eaten (%s)', async (how) => {
+    const { id } = savedMeal(lunch, { status: 'DONE' })
+    state.nutrition = { id: 'n', date, updatedAt: new Date(1), fuelingPlan: planOf([lunch]) }
+    const eaten = state.meals[0].mealJson
+
+    const meal = { title: 'More', totals: { carbs: 30 } }
+    if (how === 'replace') {
+      await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', { meal })
+    } else {
+      await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    }
+    expect(state.meals).toMatchObject([
+      { status: 'PLANNED', mealJson: { title: 'More', eatenBefore: { carbs: 60 } } }
+    ])
+    expect(nutritionPlanService.assignedCarbs(state.meals, [lunch], [])).toBe(90)
+
+    // Unlocking the new meal brings the eaten one back
+    await nutritionPlanService.updatePlanMealStatus('user-1', id, 'unlock')
+    expect(state.meals).toMatchObject([{ status: 'DONE', mealJson: eaten }])
+  })
+})

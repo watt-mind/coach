@@ -178,6 +178,7 @@ export function applyItemEdit(
     ...(isMovedInTime ? keepAtNextSync(stored, 'Time') : {})
   }
   if (options.fromApp) return edited
+  if (!options.replaced) followMacros(stored, given, edited)
   return withWaterMark(
     stored,
     {
@@ -186,6 +187,31 @@ export function applyItemEdit(
     },
     options.replaced
   )
+}
+
+const macroKcal = (item: Record<string, any>) => itemKcal({ ...item, calories: undefined })
+
+/**
+ * Calories that were worked out from the macros follow them. They are known as such where the app
+ * sent none and the stored ones still are what the macros give. All others stay as given.
+ */
+function followMacros(
+  stored: Record<string, any>,
+  given: Record<string, any>,
+  edited: Record<string, any>
+) {
+  const isDerived =
+    stored.uploadedAs &&
+    stored.uploadedAs.calories === undefined &&
+    stored.calories != null &&
+    Number(stored.calories) === macroKcal(stored)
+  // Editors send the stored figure back, some rounded
+  const isUntouched =
+    given.calories === undefined || Math.abs(Number(given.calories) - stored.calories) <= 0.5
+  const haveMacrosChanged = ['protein', 'carbs', 'fat'].some(
+    (key) => Number(edited[key] ?? 0) !== Number(stored[key] ?? 0)
+  )
+  if (isDerived && isUntouched && haveMacrosChanged) edited.calories = macroKcal(edited)
 }
 
 /** What the fluid and the nutrients of a food follow from. */
@@ -552,7 +578,9 @@ export function applyUploadCorrection(stored: Record<string, any>, sent: Record<
   const isDerived =
     before.calories === undefined &&
     now.calories === undefined &&
-    (stored.calories === undefined || stored.calories === itemKcal(before))
+    (stored.calories === undefined ||
+      stored.calories === itemKcal(before) ||
+      stored.calories === macroKcal(stored))
   return {
     ...(isDerived ? withDerivedCalories({ ...corrected, calories: undefined }) : corrected),
     uploadedAs: { ...before, ...portion, ...now }

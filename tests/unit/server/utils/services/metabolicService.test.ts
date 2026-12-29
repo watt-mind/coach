@@ -1476,6 +1476,30 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     expect(progressed).toMatchObject({ planMealId: 'm1', planMealStatus: status, ...expected })
   })
 
+  it.each([
+    ['PLANNED', { totals: { carbs: 90 } }, 100],
+    ['DONE', { totals: { carbs: 60 } }, 40],
+    ['PLANNED', { totals: { carbs: 40 }, eatenBefore: { carbs: 60 } }, 40]
+  ])('leaves open what a new meal has to cover (%s %o)', async (status, mealJson, openCarbs) => {
+    ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
+    const meal = {
+      id: 'm1',
+      date: new Date(at('00:00')),
+      windowType: 'PRE_WORKOUT#1',
+      status,
+      mealJson
+    }
+
+    const [progressed] = await progress(
+      [window('PRE_WORKOUT', '08:00', '09:00')],
+      '15:00',
+      undefined,
+      [meal]
+    )
+
+    expect(progressed).toMatchObject({ openCarbs })
+  })
+
   it('counts a ticked off meal whose food was imported once (CW-1495)', async () => {
     ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
     const meal = {

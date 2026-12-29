@@ -602,6 +602,34 @@ describe('mealRecommendationService', () => {
       expect(option.totals.carbs).toBe(120)
     })
 
+    it('sizes a request for a partly eaten window by what is open', async () => {
+      const window = (key: number, openCarbs: number) => ({
+        type: 'INTRA_WORKOUT',
+        windowKey: `INTRA_WORKOUT#${key}`,
+        startTime: ride.startTime,
+        endTime: '2026-02-13T10:00:00Z',
+        targetCarbs: 60,
+        openCarbs,
+        planMealId: null
+      })
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+        windowProgress: [window(1, 30), window(2, 60)]
+      } as any)
+      const recommend = async (targetCarbs: number): Promise<number> => {
+        const result: any = await mealRecommendationService.getRecommendations(userId, date, {
+          scope: 'MEAL',
+          windowType: 'INTRA_WORKOUT#1',
+          targetCarbs
+        })
+        expect(result.options[0].totals.carbs).toBe(result.targetCarbs)
+        return result.targetCarbs
+      }
+
+      expect(await recommend(60)).toBe(30)
+      // One meal for both windows that start together
+      expect(await recommend(120)).toBe(90)
+    })
+
     it('takes the next window of a type, not one that is over', async () => {
       const preWorkout = (key: number, startsInHours: number, requiredCarbs: number) => ({
         type: 'PRE_WORKOUT',
@@ -821,6 +849,15 @@ describe('choosing from the seeded catalog', () => {
     expect(option.ingredients.map((i: any) => i.quantity)).toEqual([12, 3600])
     expect(option.totals).toMatchObject({ carbs: 360, kcal: 1440 })
     expect(option.portionCarbs).toBe(60)
+  })
+
+  it.each([
+    [50, []],
+    [55, []],
+    [70, [2]]
+  ])('keeps whole gels within a target of %s g', async (carbs, expected) => {
+    const options: any[] = await pick('INTRA_WORKOUT', [gels], { carbs, durationHours: 1 })
+    expect(options.map((option) => option.ingredients[0].quantity)).toEqual(expected)
   })
 
   it.each([
