@@ -106,7 +106,10 @@ export const ingestHevyTask = task({
         const response = await fetchHevyWorkouts(apiKey, page, pageSize)
         const workouts = response.workouts
 
-        if (!workouts || workouts.length === 0) {
+        if (!Array.isArray(workouts)) {
+          throw new Error(`Hevy workouts missing on page ${page}`)
+        }
+        if (workouts.length === 0) {
           keepFetching = false
           break
         }
