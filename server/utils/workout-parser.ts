@@ -159,6 +159,9 @@ const RECOVERY_LABELS = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', '
 const RECOVERY_LABEL = new RegExp(String.raw`^(?:${RECOVERY_LABELS.join('|')})(?!\S)`, 'i')
 /** Words behind a rest that are about it and not about the work. */
 const RECOVERY_CUE = new RegExp(String.raw`${RECOVERY_LABEL.source}|^(?:walk|jogg)(?:ing)?\b`, 'i')
+/** From 85%, zone 3 or RPE 6 on, a target is that of the work: "4x 8m with 2m recovery easy 95%". */
+const HARD_TARGET =
+  /(?<![\d.,])(?:8[5-9]|9\d|[12]\d\d)(?:[.,]\d+)?\s*%|\bz(?:one\s*)?[3-9]|\brpe\s*(?:[6-9]|10)/i
 /** "1h 30m recovery" is one time with a name, not an hour and a rest. */
 const SPLIT_TIME = /(?:\d\s*h\s+\d+\s*m|\d\s*m\s+[0-5]?\d\s*s)$/i
 const SENDOFF = new RegExp(
@@ -175,17 +178,14 @@ function clockSeconds(text: string) {
   )
 }
 
+/** A target with its label: "at 95% FTP". */
+const LABELLED_TARGET = new RegExp(
+  String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
+  'giu'
+)
+
 /** The words of a text that are no target with its label, nor a stroke or equipment. */
-const withoutTargets = (text: string) =>
-  text
-    .replace(
-      new RegExp(
-        String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
-        'giu'
-      ),
-      ''
-    )
-    .replace(SWIM_FIELD, '')
+const withoutTargets = (text: string) => text.replace(LABELLED_TARGET, '').replace(SWIM_FIELD, '')
 
 const hasWords = (text: string) => /[^\s,;.)]/.test(text)
 
@@ -735,10 +735,30 @@ export const WorkoutParser = {
           own = own.slice(0, cueEnd)
         }
       }
-      const cue = cueText(own)
       const hasTarget = Boolean(first.power || first.heartRate || first.pace || first.rpe)
-      const targets = own.replace(SWIM_FIELD, '').match(TARGET) || []
-      const ownsTarget = targets.some((target) => !/rpm$/i.test(target))
+      const targetsOf = (part: string) => part.replace(SWIM_FIELD, '').match(TARGET) || []
+      const isRpm = (target: string) => /rpm$/i.test(target)
+      const steady = targetsOf(own).filter((target) => !isRpm(target))
+      if (
+        before &&
+        !isInBrackets &&
+        !hasTarget &&
+        !/^\s*\(/.test(own) &&
+        steady.length &&
+        steady.every((target) => HARD_TARGET.test(target))
+      ) {
+        // The recovery keeps its cue, and the work gets the hard target.
+        const words = own.replace(LABELLED_TARGET, ' ')
+        const cues = words.match(new RegExp(String.raw`^,?${REST_CUES}+[\s,;]*`, 'i'))?.[0] ?? ''
+        const hard = own
+          .match(LABELLED_TARGET)!
+          .map((target) => target.replace(/^(?:at|@)\s*/i, ''))
+        other = `${hard.join(' ')} ${words.slice(cues.length)} ${other}`
+        own = cues
+      }
+      const cue = cueText(own)
+      const targets = targetsOf(own)
+      const ownsTarget = targets.some((target) => !isRpm(target))
       const isOwn =
         isInBrackets ||
         RECOVERY_CUE.test(cue) ||
