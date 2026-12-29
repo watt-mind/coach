@@ -711,6 +711,47 @@ describe('an app and the athlete change the same food (CW-1612)', () => {
     expect(day.calories).toBe(100)
   })
 
+  it('keeps a total in an older form as it was after an edit', async () => {
+    const stored = () => {
+      const foods = [
+        { ...item, id: 'r', source: 'oauth:diary', calories: 200, uploadedValues: item },
+        { ...item, id: 's', source: 'oauth:diary', name: 'Stew' }
+      ]
+      const statedTotals = {
+        apps: { 'oauth:diary': { calories: { total: 1500, food: 1000, covers: ['r', 's'] } } },
+        floors: {}
+      }
+      // The app stated 500 more than its foods held, and the athlete made the rice 300 less
+      day = { calories: 1200, lunch: foods, rawJson: { statedTotals } }
+    }
+    stored()
+    sync({ Soup: 100 })()
+    expect(day.calories).toBe(1300)
+
+    stored()
+    edit('Rice', { calories: 100 })()
+    const edited = day.calories
+    sync({ Soup: 100 })()
+    expect(day.calories).toBe(edited + 100)
+    sync({ Soup: 300 })()
+    expect(day.calories).toBe(edited + 300)
+  })
+
+  it('keeps the water that an app states beyond its food when one is deleted', async () => {
+    const coffee = { ...item, id: item.id.replace(/^1/, '2'), name: 'Coffee', quantity: '200 ml' }
+    const send = () => upload('diary', { items: [item, coffee], waterMl: 1500 })
+    await send()
+    expect(day.waterMl).toBe(1500)
+    remove('Coffee')()
+    expect(day.waterMl).toBe(1320)
+    await send()
+    expect(day.waterMl).toBe(1320)
+    remove('Rice')()
+    expect(day.waterMl).toBe(1320)
+    await upload('diary', { waterMl: 2000 })
+    expect(day.waterMl).toBe(1820)
+  })
+
   it('assumes the water of a meal once beside a total', async () => {
     const drink = { id: 'd', name: 'Water', water_ml: 300, entryType: 'HYDRATION' }
     change({ lunch: [{ ...drink, withMeal: 'lunch', source: 'manual' }] })

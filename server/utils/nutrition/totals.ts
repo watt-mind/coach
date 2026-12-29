@@ -302,6 +302,8 @@ interface StatedTotal {
 /** What an app stated for its foods: for each, by `foodKeyOf`, the uploaded and the stated amount. */
 interface StatedFoods {
   foods: Record<string, [uploaded: number, stated: number]>
+  /** Water beyond what the foods hold. It was drunk beside them and stays when one is deleted. */
+  beyond?: number
 }
 
 type PerSource<T> = Record<string, Partial<Record<TotalKey, T>>>
@@ -312,7 +314,8 @@ type PerSource<T> = Record<string, Partial<Record<TotalKey, T>>>
  * 1. Every food counts with its own values.
  * 2. A total that an app states along with food of its own is shared out over that food, and says
  *    nothing about other food: the app does not know it. A share is about what the app uploaded,
- *    so an edit of the athlete counts on top. It ends with its food.
+ *    so an edit of the athlete counts on top. It ends with its food, but for water that the food
+ *    does not hold.
  * 3. A total that an app states without any food of its own is a floor for the day. The food of
  *    that moment and imported food may be the same, so they count within the floor. Food logged or
  *    uploaded later comes on top. Each app has its own floor, and the highest one counts.
@@ -434,14 +437,23 @@ function sharesOf(total: number, amounts: number[]): number[] {
   )
 }
 
-const statedFoods = (items: any[], key: TotalKey, stated: number[]): StatedFoods => ({
-  foods: Object.fromEntries(
-    items.map((item, index) => [
-      foodKeyOf(item),
-      [heldAmount(asUploaded(item), key), stated[index]!]
-    ])
-  )
-})
+/** Shares `total` out over foods that hold `held` and that the app is known to say `said` of. */
+function statedFoods(
+  items: any[],
+  key: TotalKey,
+  total: number,
+  held: number[],
+  said = held
+): StatedFoods {
+  const beyond = key === 'waterMl' ? Math.max(0, total - sumOf(said)) : 0
+  const shares = sharesOf(total - beyond, said)
+  return {
+    foods: Object.fromEntries(
+      items.map((item, index) => [foodKeyOf(item), [held[index]!, shares[index]!]])
+    ),
+    ...(beyond > 0 ? { beyond } : {})
+  }
+}
 
 /** An older note, which held one total for all of its foods, shared out over those that are left. */
 function sharedOut(
@@ -469,13 +481,9 @@ function sharedOut(
   const left = explicitTotals(covered)[key]
   // One as large as the food that is left was about the food that is gone
   if (left < food && left + amount <= 0) return null
-  const uploaded = items.map(asUploaded)
-  const total = Math.max(0, sumOf(uploaded.map((item) => explicitAmount(item, key))) + amount)
-  const shares = sharesOf(
-    total,
-    uploaded.map((item) => heldAmount(item, key))
-  )
-  return statedFoods(items, key, shares)
+  // About what the foods hold now: an edit has changed the total of the day by its amount already
+  const held = items.map((item) => heldAmount(item, key))
+  return statedFoods(items, key, left + amount, held)
 }
 
 /** Without the shares of foods that the day does not hold any more. */
@@ -485,7 +493,7 @@ function sharesOnDay(day: Record<string, any>, apps: StatedTotals['apps']): Stat
     if (!isStatedFoods(note)) return note
     const onDay = new Set(items.filter((item) => item?.source === source).map(foodKeyOf))
     const left = Object.entries(note.foods).filter(([food]) => onDay.has(food))
-    return left.length ? { foods: Object.fromEntries(left) } : null
+    return left.length || note.beyond ? { ...note, foods: Object.fromEntries(left) } : null
   })
 }
 
@@ -511,6 +519,16 @@ function parseStatedTotals(day: Record<string, any> | null | undefined): StatedT
     gone: isObject(gone) ? gone : {}
   }
 }
+
+/**
+ * Whether the day still has notes that held one total for all foods of an app. They are shared out
+ * by what the foods hold, so an edit has to be stored with the shares from before it.
+ */
+export const hasOlderNotes = (rawJson: any): boolean =>
+  Object.entries(rawJson?.statedTotals?.apps ?? {}).some(
+    ([source, notes]) =>
+      !isProviderSource(source) && Object.values(notes ?? {}).some((note) => !isStatedFoods(note))
+  )
 
 /** What a food counts for, where its app states another amount than it uploaded. */
 function countedAmount(held: number, [uploaded, stated]: [number, number]): number {
@@ -541,6 +559,7 @@ export function dayTotals(day: Record<string, any>, stated = parseStatedTotals(d
 
     for (const [source, notes] of Object.entries(stated.apps)) {
       const note = notes[key]
+      if (isStatedFoods(note)) all[key] += note.beyond ?? 0
       if (!note || isStatedFoods(note)) continue
       const isLeft =
         !note.covers ||
@@ -564,8 +583,14 @@ export function dayTotals(day: Record<string, any>, stated = parseStatedTotals(d
         (key === 'waterMl'
           ? sumOf(assumedWater.filter(([meal]) => isBeyond(meal)).map(([, ml]) => ml))
           : 0)
+      const besideFoods = Object.values(stated.apps).map((ofApp) => {
+        const water = ofApp[key]
+        if (!isStatedFoods(water) || !water.beyond) return 0
+        const foods = Object.keys(water.foods)
+        return foods.length && foods.every(isBeyond) ? water.beyond : 0
+      })
       const within = note.covers ? 0 : (note.food ?? 0)
-      all[key] = Math.max(all[key], note.total + Math.max(0, beyond - within))
+      all[key] = Math.max(all[key], note.total + Math.max(0, beyond + sumOf(besideFoods) - within))
     }
   }
   // Water set by hand is the whole amount of the day
@@ -760,14 +785,12 @@ export function withUploadedTotals(
   } = {}
 ): StatedTotals {
   const former = statedTotalsOf(stored)
+  const sentAnew = new Map([...inPlaceOf].map(([id, before]) => [before, id]))
   const stated: StatedTotals = {
     apps: { ...former.apps, [source]: { ...former.apps[source] } },
     floors: mapNotes(former.floors, (note: StatedTotal) => {
       if (!note.covers) return note
-      const taken = [...inPlaceOf].flatMap(([id, before]) =>
-        note.covers!.includes(before) ? id : []
-      )
-      return { ...note, covers: [...new Set([...note.covers, ...taken])] }
+      return { ...note, covers: note.covers.map((food) => sentAnew.get(food) ?? food) }
     }),
     gone: former.gone
   }
@@ -788,14 +811,15 @@ export function withUploadedTotals(
     const said = foods.map((item) => saidByApp(former, item, key))
     const gone = former.gone[source] ?? {}
     const left = withoutGoneFoods(total, key, sumOf(said), gone, resent)
-    const { [key]: _stated, ...otherTotals } = stated.apps[source]!
+    const { [key]: before, ...otherTotals } = stated.apps[source]!
     const { [key]: floor, ...otherFloors } = stated.floors[source] ?? {}
     const ofApp: PerSource<StatedFoods | StatedTotal>[string] = otherTotals
     const floorsOfApp: PerSource<StatedTotal>[string] = otherFloors
     stated.apps[source] = ofApp
     stated.floors[source] = floorsOfApp
-    if (foods.length > 0) {
-      ofApp[key] = statedFoods(foods, key, sharesOf(left, said))
+    if (foods.length > 0 || (isStatedFoods(before) && before.beyond)) {
+      const held = foods.map((item) => heldAmount(asUploaded(item), key))
+      ofApp[key] = statedFoods(foods, key, left, held, said)
     } else if (left < 1e-6 && total > 0) {
       // All of it was about food that the athlete deleted
     } else if (floor?.covers) {

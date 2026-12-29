@@ -460,10 +460,15 @@ export function withUploadsOf<T extends Record<string, any>>(
   const split = (isAdopted: boolean) =>
     Object.fromEntries(
       Object.entries(ofFoods).flatMap(([key, note]) => {
-        const foods = Object.entries('foods' in note ? note.foods : {}).filter(
-          ([id]) => adopted.has(id) === isAdopted
-        )
-        return foods.length ? [[key, { foods: Object.fromEntries(foods) }]] : []
+        if (!('foods' in note)) return []
+        const all = Object.entries(note.foods)
+        const foods = all.filter(([id]) => adopted.has(id) === isAdopted)
+        // Water beyond the foods goes with the ones that are sent again
+        const isBeyondHere = (isOnlyKey || all.some(([id]) => adopted.has(id))) === isAdopted
+        const beyond = isBeyondHere && note.beyond ? { beyond: note.beyond } : {}
+        return foods.length || 'beyond' in beyond
+          ? [[key, { foods: Object.fromEntries(foods), ...beyond }]]
+          : []
       })
     )
   return {

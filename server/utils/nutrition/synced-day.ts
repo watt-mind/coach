@@ -1,5 +1,6 @@
 /** What a sync keeps of a stored day, shared by the providers that import food. */
 import {
+  hasOlderNotes,
   isStated,
   recalculateNutritionTotals,
   withoutDeletedFoods,
@@ -36,12 +37,12 @@ export const deletedEntries = (rawJson: unknown) => idsIn(rawJson, 'deletedEntri
 /**
  * The `rawJson` to save with meals from which food was deleted. It names the foods that are gone, so
  * that neither the next sync nor a late retry of the request that added one brings them back. Empty
- * when no food with an ID is gone.
+ * when no food with an ID is gone, unless what apps stated is still noted in an older form.
  */
 export function withDeletions(day: Day, mealChanges: Day): { rawJson?: any } {
   const left = new Set(itemsOf({ ...day, ...mealChanges }).map((item) => item?.id))
   const gone = itemsOf(day).filter((item) => typeof item?.id === 'string' && !left.has(item.id))
-  if (!gone.length) return {}
+  if (!gone.length && !hasOlderNotes(day.rawJson)) return {}
   const idsOf = (items: any[]) => items.map((item) => item.id as string)
 
   const rawJson =
