@@ -194,3 +194,36 @@ describe('adjust structured workout duration coverage', () => {
     await expect(run()).resolves.toMatchObject({ success: true })
   })
 })
+
+describe('adjust structured workout asked duration', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    template({})
+  })
+
+  const askFor = (durationMinutes: number) =>
+    runAdjustStructuredWorkout({
+      workoutTemplateId: 'template-1',
+      adjustments: { durationMinutes },
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+  it('saves steps that add up to it', async () => {
+    const endurance = ride(2400)
+    Object.assign(endurance.steps[1]!, { intent: 'endurance' })
+    returns(endurance)
+
+    await askFor(60)
+
+    expect(mocks.templateUpdate.mock.calls.at(-1)![0].data.durationSec).toBe(3600)
+  })
+
+  it('accepts a single continuous tempo effort', async () => {
+    template({ title: 'Continuous tempo ride' })
+    returns(ride(2700))
+
+    await expect(askFor(60)).resolves.toMatchObject({ success: true })
+  })
+})

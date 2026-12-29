@@ -17,6 +17,7 @@ import {
 import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus,
+  hasRenderableStructure,
   hasUnratedSteps
 } from './structured-workout-persistence'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
@@ -1307,9 +1308,16 @@ export async function writeCanonicalPlannedWorkoutStructure(
       hasUnratedSteps(previous.structuredWorkout, context) &&
       hasSameThresholds(previous.structuredWorkout, context.refs) &&
       hasSameRatedSteps(previous.structuredWorkout, canonical, context)
+    // A load entered for a session that had no steps yet, which its first steps do not replace.
+    const enteredLoad =
+      previous &&
+      !hasRenderableStructure(previous.structuredWorkout) &&
+      (previous.rawJson as any)?.isLoadHandSet
+        ? previous.tss
+        : null
     const load = keepsRating
       ? previous.tss
-      : findEditedSessionLoad(previous, canonical, context, loadMode)
+      : (enteredLoad ?? findEditedSessionLoad(previous, canonical, context, loadMode))
     if (load !== null) data.tss = load
     isHandSet = keepsRating ? hasHandSetMark(previous.structuredWorkout) : load !== null
     if (keepsRating) {
