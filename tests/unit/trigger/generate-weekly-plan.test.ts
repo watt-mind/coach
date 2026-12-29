@@ -1797,7 +1797,8 @@ describe('generateWeeklyPlan task', () => {
             if (check instanceof Error) throw check
             return { violations: [], setsLoad: false, requestedSports: [], ...check }
           }
-          const days = answers[Math.min(call++, answers.length - 1)]
+          const answer = answers[Math.min(call++, answers.length - 1)]
+          const days = typeof answer === 'function' ? answer() : answer
           return { days: structuredClone(days), weekSummary: 's', totalTSS: 999 }
         }) as any)
         vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
@@ -2142,6 +2143,69 @@ describe('generateWeeklyPlan task', () => {
           expect(generate.mock.calls[1]![0]).toContain('no run may last longer than 75 minutes')
           expect(minutes(created)).toEqual([60, 75])
           expect(created[1].tss).toBe(75)
+        })
+
+        describe('after a break', () => {
+          const target = {
+            volumeTargetMinutes: 600,
+            tssTarget: 500,
+            updatedAt: new Date('2027-01-02')
+          }
+          const answer = ['16', '17', '19', '21'].map((d) => ({
+            ...day(`2026-03-${d}`, 150, 120)
+          }))
+          const total = (created: any[]) => minutes(created).reduce((sum, m) => sum + m, 0)
+          beforeEach(() => {
+            const ride = { ...run60, type: 'Ride', durationSec: 36000, tss: 500 }
+            const rides = ['02-24', '02-17', '02-10', '02-03'].map((d) => ({
+              ...ride,
+              date: new Date(`2026-${d}`)
+            }))
+            // Only the look at the last weeks finds them, none was done in the planned week.
+            vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+              where.date?.gt ? rides : []) as any)
+          })
+
+          it('lowers the target of the week and says so', async () => {
+            const { created, generate } = await run([answer], {}, target)
+            const [prompt, feedback] = generate.mock.calls.map(([text]) => text)
+            expect(prompt).toContain('BACK AFTER A BREAK')
+            expect(prompt).toContain('to 360 minutes, TSS 300')
+            expect(prompt).toContain(
+              'about 300, as set by the master plan and lowered after a break'
+            )
+            expect(feedback).toContain('the volume target is 360 minutes')
+            expect(total(created)).toBeGreaterThan(340)
+            expect(total(created)).toBeLessThanOrEqual(400)
+          })
+
+          it('keeps the target of the plan when the athlete asks for a big week', async () => {
+            const wish = { userInstructions: 'A big week, please' }
+            const big = await run([answer], wish, target, { asksForBigWeek: true })
+            expect(total(big.created)).toBe(600)
+          })
+
+          it.each([
+            ['lowers', false, 180],
+            ['keeps, for a big week,', true, 300]
+          ])(
+            '%s a target that changes while the model answers',
+            async (_n, asksForBigWeek, tss) => {
+              const change = () => {
+                vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+                  ...trainingWeek,
+                  ...target,
+                  tssTarget: 200
+                } as any)
+                return answer.map((d) => ({ ...d, durationMinutes: 90, targetTSS: 75 }))
+              }
+              const wish = { userInstructions: 'My wish' }
+              const { created } = await run([change], wish, target, { asksForBigWeek })
+              const load = created.reduce((sum, w) => sum + w.tss, 0)
+              expect(load).toBeLessThanOrEqual(tss)
+              expect(load).toBeGreaterThan(tss - 30)
+            }
+          )
         })
 
         it('limits a week without targets of a plan', async () => {

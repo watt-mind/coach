@@ -117,6 +117,7 @@ import { planTargetsForPeriod } from '../server/utils/plans/period-targets'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import {
+  easeAfterBreak,
   generatedWeekLimits,
   loadRecentTraining,
   weeksAhead
@@ -997,8 +998,24 @@ export async function runGenerateWeeklyPlan(payload: {
   const planTargets = planWeeks.length
     ? planTargetsForPeriod(planWeeks, calendarStart, calendarEnd)
     : null
-  const weekVolumeTargetMinutes = planTargets?.volumeTargetMinutes ?? null
-  const weekTssTarget = planTargets?.tssTarget ?? null
+  const recentTraining = await loadRecentTraining(userId)
+  const weeksUntilEnd = weeksAhead(getUserLocalDate(timezone), calendarEnd)
+  type PlanTargets = Record<'volumeTargetMinutes' | 'tssTarget' | 'ownTssTarget', number | null>
+  /** What the plan asks of these days, or less when the athlete comes back from a break. */
+  const targetsNow = (targets: PlanTargets): PlanTargets => {
+    const ease = (tssTarget: number | null) =>
+      easeAfterBreak({ ...targets, tssTarget }, recentTraining, {
+        weeksAhead: weeksUntilEnd,
+        days: calendarDaysBetween(calendarStart, calendarEnd) + 1
+      })
+    const eased = ease(targets.tssTarget)
+    if (!eased) return targets
+    return { ...eased, ownTssTarget: ease(targets.ownTssTarget)?.tssTarget ?? null }
+  }
+  const easedTargets = planTargets && targetsNow(planTargets)
+  const isEased = easedTargets !== planTargets
+  const weekVolumeTargetMinutes = easedTargets?.volumeTargetMinutes ?? null
+  const weekTssTarget = easedTargets?.tssTarget ?? null
   if (planWeeks.length) {
     const isOneWholeWeek =
       planWeeks.length === 1 &&
@@ -1021,7 +1038,10 @@ export async function runGenerateWeeklyPlan(payload: {
 CONTEXT FROM MASTER PLAN:
 ${planWeeks.map(describePlanWeek).join('')}`
     if (!isOneWholeWeek) {
-      planContext += `Targets for the planned days, as their share of these weeks: ${weekVolumeTargetMinutes ?? 0} minutes, TSS ${weekTssTarget ?? 'not set'}\n`
+      planContext += `Targets for the planned days, as their share of these weeks: ${planTargets?.volumeTargetMinutes ?? 0} minutes, TSS ${planTargets?.tssTarget ?? 'not set'}\n`
+    }
+    if (isEased) {
+      planContext += `BACK AFTER A BREAK: two of the athlete's last weeks together had less than half of their usual training, so they are building up again. For a safe return, the targets above are lowered for the planned days, to ${weekVolumeTargetMinutes ? `${weekVolumeTargetMinutes} minutes, ` : ''}TSS ${weekTssTarget ?? 'not set'}. Follow the lowered ones, start with easy sessions and keep hard ones few and short. Say in weekSummary that the week is lighter than the plan because of those light weeks, and that the athlete can ask for the full week if they trained without recording it.\n`
     }
     const { block, weekNumber } = planWeeks[0]!
     if (block.plan.customInstructions) {
@@ -1141,8 +1161,8 @@ ${planWeeks.map(describePlanWeek).join('')}`
   )
 
   // Fixed limits, which the check of the answer below holds the week to.
-  const weekLimits = generatedWeekLimits(await loadRecentTraining(userId), {
-    weeksAhead: weeksAhead(getUserLocalDate(timezone), calendarEnd),
+  const weekLimits = generatedWeekLimits(recentTraining, {
+    weeksAhead: weeksUntilEnd,
     days: effectiveDaysToPlan,
     hasPlanTargets: Boolean(weekVolumeTargetMinutes || weekTssTarget)
   })
@@ -1152,7 +1172,8 @@ ${planWeeks.map(describePlanWeek).join('')}`
   const targetMaxTSS = Math.round(currentWeeklyTSS * 1.1) // 10% increase
   // The plan week decides when there is one: a second range from recent load would contradict it.
   let tssTargetText = 'no recent load on record, so start conservatively'
-  if (weekTssTarget) tssTargetText = `about ${weekTssTarget}, as set by the master plan`
+  if (weekTssTarget)
+    tssTargetText = `about ${weekTssTarget}, as set by the master plan${isEased ? ' and lowered after a break' : ''}`
   else if (targetMaxTSS > 0) {
     tssTargetText = `${targetMinTSS} - ${targetMaxTSS}`
     // An athlete with TRIMP alone must get a target too.
@@ -1560,7 +1581,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       extraTraining
     )
   ]
-  const weekTargets = toWeekTargets(weekVolumeTargetMinutes, planTargets?.ownTssTarget ?? null)
+  const weekTargets = toWeekTargets(weekVolumeTargetMinutes, easedTargets?.ownTssTarget ?? null)
   const breaksBudget = (targets: WeekVolumeTarget[]) =>
     staysOverLoaded([daysToBlockWeek(newDays)], targets)
 
@@ -1642,6 +1663,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   // The limits only make way for a wish that is about them.
   if (instructionCheck.asksForBigWeek) {
     Object.assign(wishes, { maxMinutes: undefined, maxTss: undefined })
+    if (planTargets && !instructionCheck.setsLoad) {
+      Object.assign(
+        weekTargets[0]!,
+        toWeekTargets(planTargets.volumeTargetMinutes, planTargets.ownTssTarget)[0]
+      )
+    }
   }
   if (instructionCheck.asksForRest) wishes.allowsRest = true
   if (instructionCheck.asksForLongRun) wishes.maxRunMinutes = undefined
@@ -2070,7 +2097,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           (current.volumeTargetMinutes !== planTargets!.volumeTargetMinutes ||
             current.tssTarget !== planTargets!.tssTarget)
         if (isRetargeted) {
-          currentTargets = toWeekTargets(current.volumeTargetMinutes, current.ownTssTarget)
+          const now = instructionCheck.asksForBigWeek ? current : targetsNow(current)
+          currentTargets = toWeekTargets(now.volumeTargetMinutes, now.ownTssTarget)
           allowedWorkouts = fitWorkouts(allowedWorkouts, currentTargets)
           if (breaksBudget(currentTargets)) return { ...UNUSABLE_RESULT, unusable: true }
           updatePlanDays(
