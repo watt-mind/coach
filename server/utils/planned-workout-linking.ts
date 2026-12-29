@@ -1,5 +1,6 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
+import { adaptiveSport } from '../../shared/adaptive-sports'
 import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
 import { isPlannedNote } from '../../shared/planned-note'
 import { sportProfileTypes } from '../../shared/ski-types'
@@ -41,6 +42,8 @@ export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   const skiTypes = sportProfileTypes('Ski').map((type) => type.toLowerCase())
   if (planType === 'ski') return skiTypes.includes(workoutType)
   if (workoutType === 'ski') return skiTypes.includes(planType)
+  const adaptive = adaptiveSport(workoutType)
+  if (adaptive) return adaptive === adaptiveSport(planType)
   const family = sportFamily(workoutType)
   return family !== null && family === sportFamily(planType)
 }
@@ -219,6 +222,13 @@ export async function findMatchingPlannedWorkoutForWorkout(
   const plannedDate = new Date(`${workoutDateKey}T00:00:00Z`)
   const workoutType = (workout.type || '').toLowerCase()
 
+  const matchesSport = (plan: Pick<PlannedWorkout, 'type' | 'title'>) => {
+    const type = isMultisportPlan(plan)
+      ? (raceFormat(plan.type) ?? raceFormat(plan.title) ?? 'multisport')
+      : (plan.type || '').toLowerCase()
+    return workoutTypeMatchesPlan(workoutType, type)
+  }
+
   const findCandidates = (where: Prisma.PlannedWorkoutWhereInput) =>
     prisma.plannedWorkout.findMany({
       where: {
@@ -250,7 +260,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
             date: new Date(`${venueDateKey}T00:00:00Z`),
             category: { in: RACE_CATEGORIES }
           })
-        ).filter((plan) => workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase()))
+        ).filter(matchesSport)
       : []
   // A race starts by the clock of its venue, also when that shows the same day as the one at home.
   const isAtVenue = (plan: { date: Date; category: string | null }) =>
@@ -276,11 +286,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
   }
 
   const matches = candidates
-    .filter(
-      (plan) =>
-        plan.completed !== null &&
-        workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
-    )
+    .filter((plan) => plan.completed !== null && matchesSport(plan))
     .map((plan) => {
       const start = plan.startTime
         ? isAtVenue(plan)
@@ -562,6 +568,7 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
         date: plannedWorkout.date,
         // What it was chosen by: after an edit, another session may be the right one.
         type: plannedWorkout.type,
+        ...(isMultisportPlan(plannedWorkout) && { title: plannedWorkout.title }),
         durationSec: plannedWorkout.durationSec,
         startTime: plannedWorkout.startTime,
         ...(plannedWorkout.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),

@@ -45,6 +45,28 @@ describe('planned workout linking', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
   })
 
+  it.each([
+    ['WheelchairPushRun', 'Wheelchair'],
+    ['Wheelchair Push Walk', 'Wheelchair'],
+    ['HandCycling', 'Handcycle'],
+    ['Handcycle', 'Hand Bike']
+  ])('links %s only to the matching adaptive plan %s', async (type, planned) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(
+      ['Run', 'Walk', 'Ride', planned].map((sport) => ({
+        id: sport,
+        type: sport,
+        completed: false,
+        durationSec: 2602
+      })) as any
+    )
+    const match = await findMatchingPlannedWorkoutForWorkout({
+      ...workout,
+      type,
+      autoLinkDisabledAt: null
+    })
+    expect(match?.id).toBe(planned)
+  })
+
   describe('after an edit of the date', () => {
     const from = new Date('2026-04-17T05:41:08Z')
     const day = (date: string, category = 'WORKOUT') => ({
@@ -1265,6 +1287,26 @@ describe('planned workout linking', () => {
       const match = await findMatchingPlannedWorkoutForWorkout(whole)
       expect(match?.id ?? null).toBe(matches ? 'race' : null)
     })
+
+    it.each([
+      ['Brick: bike and run', 'Multisport', true],
+      ['Duathlon', 'Duathlon', true],
+      ['Duathlon', 'Triathlon', false],
+      ['Brick: bike and run', 'Other', false],
+      ['Brick: bike and run', 'Ride', false]
+    ] as const)(
+      'checks a plan titled %s against one %s recording',
+      async (title, type, matches) => {
+        const plan = race({ title, type: 'Other', category: 'WORKOUT' })
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([plan] as any)
+        const match = await findMatchingPlannedWorkoutForWorkout({
+          ...workout,
+          type,
+          autoLinkDisabledAt: null
+        })
+        expect(match?.id ?? null).toBe(matches ? 'race' : null)
+      }
+    )
 
     it('matches one recording of the whole with the triathlon', async () => {
       vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([race()] as any)
