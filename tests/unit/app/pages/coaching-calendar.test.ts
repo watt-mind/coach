@@ -155,3 +155,27 @@ it('copies the fueling plan between athletes without carrying completion or sync
     expect(body).not.toHaveProperty(field)
   }
 })
+
+it('keeps the prescribed distance and time when scheduling a session from a plan', async () => {
+  const state = await mountCalendar()
+  const session = {
+    ...template,
+    type: 'Swim',
+    distanceMeters: 2400,
+    startTime: '06:30',
+    durationSec: 3600,
+    fuelingStrategy: 'TRAIN_LOW',
+    date: '1970-01-05',
+    trainingWeekId: 'original'
+  }
+  await state.onQuickScheduleTemplate({ template: session, date, athleteId: 'a' })
+  const [url, { body }] = fetchMock.mock.calls.find(([, options]) => options?.method === 'POST')!
+  expect(url).toBe('/api/coaching/athletes/a/planned-workouts')
+  expect(body).toMatchObject({
+    date,
+    distanceMeters: 2400,
+    startTime: '06:30',
+    fuelingStrategy: 'TRAIN_LOW'
+  })
+  expect(body).not.toHaveProperty('trainingWeekId')
+})
