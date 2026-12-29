@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+
+import { serializeCanonicalForIntervals } from '../../../../server/utils/canonical-workout-serializer'
+import { WorkoutParser } from '../../../../server/utils/workout-parser'
+
+const parse = (type: string, text: string): any[] =>
+  WorkoutParser.parseIntervalsICU(text, { workoutType: type })
+const write = (type: string, steps: any[]) =>
+  serializeCanonicalForIntervals({
+    title: 'x',
+    description: '',
+    type,
+    structure: { steps },
+    workout: { type } as any,
+    exactTargets: true
+  })
+
+/** The steps of a workout in short: "400m 4 | R 200m 2.7778", with the send-off behind "@". */
+const short = (steps: any[]): string =>
+  steps
+    .map((step) => {
+      if (step.steps) return `${step.reps}(${short(step.steps)})`
+      const target = step.power ?? step.pace ?? step.heartRate ?? (step.rpe && { value: step.rpe })
+      return [
+        step.type === 'Rest' ? 'R' : '',
+        step.distance ? `${step.distance}m` : '',
+        step.durationSeconds ? `${step.durationSeconds}s` : '',
+        target?.value ?? '',
+        step.cadence ? `${step.cadence}rpm` : '',
+        step.sendoffSeconds ? `@${step.sendoffSeconds}` : '',
+        step.name && step.name !== 'Rest' ? `"${step.name}"` : ''
+      ]
+        .filter(Boolean)
+        .join(' ')
+    })
+    .join(' | ')
+
+/** The same line alone, as a set, and inside one and two repeats. */
+const placed = (line: string, expected: string): Array<[string, string]> => [
+  [`- ${line}`, expected],
+  [`- 4x ${line}`, `4(${expected})`],
+  [`4x\n  - ${line}`, `4(${expected})`],
+  [`2x\n  3x\n    - ${line}`, `2(3(${expected}))`]
+]
+
+const everywhere: Array<[string, string, string]> = [
+  // The send-off of a swim, in front of its target and behind it
+  ['Swim', '100m on 2:00 1:40/100m', '100m 1 @120'],
+  ['Swim', '100m 1:40/100m on 2:00', '100m 1 @120'],
+  ['Swim', '100m Easy on 2:00 at 1:40/100m Pace', '100m 1 @120 "Easy"'],
+  ['Swim', '100m (on 2:00) RPE 7', '100m 7 @120'],
+  ['Swim', '100m every 90s RPE 6', '100m 6 @90'],
+  ['Swim', '100m 2:00 send-off 1:40/100m [stroke: Kick]', '100m 1 @120'],
+  ['Swim', '100m on 2:00 rest 10s 1:40/100m', '100m 1 @120 | R 10s'],
+  // A rest and its own target
+  ['Swim', '100m rest 10s 1:40/100m', '100m 1 | R 10s'],
+  ['Swim', '100m hard (rest 50m at 2:30/100m)', '100m "hard" | R 50m 0.6667'],
+  ['Run', '400m hard (recovery 200m at 6:00/km)', '400m "hard" | R 200m 2.7778'],
+  ['Run', '400m (recovery 200m at 6:00/km) 4:00/km', '400m 4.1667 | R 200m 2.7778'],
+  ['Run', '400m 4:00/km (recovery 200m at 6:00/km)', '400m 4.1667 | R 200m 2.7778'],
+  ['Run', '400m 4:00/km recovery 200m at 6:00/km', '400m 4.1667 | R 200m 2.7778'],
+  ['Run', '400m (recovery 200m) at 4:00/km', '400m 4.1667 | R 200m'],
+  ['Run', '400m rest 90s 4:00/km', '400m 4.1667 | R 90s'],
+  ['Run', '400m hard (200m recovery jog)', '400m "hard" | R 200m "jog"'],
+  ['Ride', '5m hard (rest 1m (50%))', '300s "hard" | R 60s 0.5'],
+  ['Ride', '5m hard (rest 1m 60rpm)', '300s "hard" | R 60s 60rpm'],
+  ['Ride', '5m rest 1m 110%', '300s 1.1 | R 60s'],
+  ['Ride', '5m rest 1m 50%', '300s | R 60s 0.5'],
+  ['Rowing', '500m hard (rest 2m at 3:00/500m)', '500m "hard" | R 120s 2.7778']
+]
+
+const lines: Array<[string, string, string]> = [
+  // Two rests behind one another
+  ['Ride', '- 5m 100% rest 1m 50%\n- 1m recovery 40%', '300s 1 | R 60s 0.5 | R 60s 0.4 "recovery"'],
+  ['Ride', '- 5m 100% rest 1m 50%\n- Rest 1m 50%', '300s 1 | R 60s 0.5'],
+  ['Ride', '- 5m 100% rest 1m 50%\n- Rest 1m', '300s 1 | R 60s 0.5'],
+  ['Ride', '- 5m 100% rest 1m\n- 1m recovery 40%', '300s 1 | R 60s 0.4 "recovery"'],
+  ['Ride', '- 5m 100% rest 1m\n- Rest 1m', '300s 1 | R 60s'],
+  ['Ride', '- 5m 100% rest 1m\n- Rest 1m\n- Rest 1m', '300s 1 | R 60s | R 60s'],
+  ['Ride', '- 5m 100% rest 1m\n- Rest 2m', '300s 1 | R 60s | R 120s'],
+  ['Ride', '4x\n  - 5m 100% rest 1m 50%\n  - 1m 40%', '4(300s 1 | R 60s 0.5 | R 60s 0.4)'],
+  ['Run', '- 400m 4:00/km rest 1m Z1 HR\n- Rest 1m Z2 HR', '400m 4.1667 | R 60s 1 | R 60s 2'],
+  ['Swim', '- 100m 1:40/100m rest 20s\n- Rest 20s', '100m 1 | R 20s'],
+  // Words of a name, which are a send-off only in a repeat
+  ['Swim', '- 100m on 2:00 Fast', '100m "on 2:00 Fast"'],
+  ['Swim', '4x\n  - 100m on 2:00 Fast', '4(100m @120 "Fast")'],
+  ['Swim', '4x\n  - Build on 2:00 100m', '4(100m "Build on 2:00")'],
+  ['Swim', '4x\n  - 100m on 2:00 pace', '4(100m "on 2:00")']
+]
+
+describe('the text of planned steps', () => {
+  const cases = [
+    ...everywhere.flatMap(([type, line, expected]) =>
+      placed(line, expected).map(([text, steps]) => [type, text, steps] as const)
+    ),
+    ...lines
+  ]
+
+  it.each(cases)('%s %j', (type, text, expected) => {
+    const steps = parse(type, text)
+    expect(short(steps)).toBe(expected)
+    expect(WorkoutParser.findUnreadIntervalLines(text, { workoutType: type })).toEqual([])
+    const written = write(type, steps)
+    const again = parse(type, written)
+    expect(short(again), written).toBe(expected)
+    expect(write(type, again)).toBe(written)
+  })
+
+  const names = ['Easy on 1:00', 'on 2:00', '2:00 send-off', 'Easy (on 1:30)', 's/o 1:45 drill']
+  it.each(
+    names.flatMap((name) =>
+      [{}, { pace: { value: 1, units: 'm/s' } }, { rpe: 7 }].flatMap((target) =>
+        [{}, { sendoffSeconds: 130 }].map((sendoff) => ({ name, ...target, ...sendoff }))
+      )
+    )
+  )('keeps a send-off in the name of a swim there: %j', (fields) => {
+    const step = { type: 'Active', distance: 100, ...fields }
+    for (const steps of [[step], [{ type: 'Active', reps: 4, steps: [step] }]]) {
+      const written = write('Swim', steps)
+      const again = parse('Swim', written)
+      const [read] = again[0].steps ?? again
+      expect(read, written).toMatchObject({ name: step.name, distance: 100 })
+      expect(read.sendoffSeconds).toBe((step as any).sendoffSeconds)
+      expect(write('Swim', again)).toBe(written)
+    }
+  })
+})
