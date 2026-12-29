@@ -470,7 +470,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Use wellness tools for recovery, sleep, soreness, fatigue, symptoms, and subjective wellness logging.
 - When the user gives a value for a day, such as hours slept, resting heart rate, HRV, or a rating of mood, motivation, fatigue, soreness or stress, save it with update_daily_wellness. Use record_wellness_event for symptoms, illness, injuries and notes.
-- When the user gives a body weight, save it with update_user_profile, with effective_date when it is from another day. When one message names several values, days or activities, save each of them, and name anything that was not saved.
+- When the user gives a body weight, save it with update_user_profile, with effective_date when it is from another day. Pass only the weight and its unit with it, unless the user asks for a change of other profile values. When one message names several values, days or activities, save each of them, and name anything that was not saved.
 - When the user wants to log, update, or delete a wellness event, call the relevant wellness tool instead of only acknowledging the request.
 - If the target event is discoverable from recent wellness history, inspect it with tools before asking the user to restate details.
 - For recovery questions, prefer fetching wellness metrics before interpreting how the athlete is doing.
