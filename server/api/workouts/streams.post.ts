@@ -7,7 +7,8 @@ import { currentZoneTimes } from '../../utils/training-metrics'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import {
   workoutStreamRepository,
-  type WorkoutStreamOptionalField
+  type WorkoutStreamOptionalField,
+  type WorkoutStreamSeriesField
 } from '../../utils/repositories/workoutStreamRepository'
 
 // The calendar, the largest caller, sends the completed workouts of up to six weeks.
@@ -15,8 +16,11 @@ const MAX_WORKOUTS = 500
 const DEFAULT_POINTS = 2000
 const MAX_POINTS = 10000
 
+type StreamKey =
+  Exclude<WorkoutStreamSeriesField, 'extrasMeta'> | 'moving' | 'paceZones' | 'grade_smooth'
+
 /** Requested keys that the repository reads only on demand. */
-const OPTIONAL_STREAM_FIELDS: readonly WorkoutStreamOptionalField[] = [
+const OPTIONAL_STREAM_FIELDS: readonly (WorkoutStreamOptionalField & StreamKey)[] = [
   'distance',
   'cadence',
   'altitude',
@@ -143,7 +147,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Define allowed keys to prevent leaking sensitive or internal fields
-  const allowedKeys = [
+  const allowedKeys: StreamKey[] = [
     'time',
     'watts',
     'heartrate',
@@ -162,41 +166,31 @@ export default defineEventHandler(async (event) => {
   ]
 
   // Default keys if none specified (optimized for bulk fetching)
-  const defaultKeys = ['time', 'watts', 'heartrate', 'cadence', 'hrZoneTimes', 'powerZoneTimes']
+  const defaultKeys: StreamKey[] = [
+    'time',
+    'watts',
+    'heartrate',
+    'cadence',
+    'hrZoneTimes',
+    'powerZoneTimes'
+  ]
 
   const zoneKeys = ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'] as const
-  const requestedKeys: string[] =
+  const requestedKeys: StreamKey[] =
     body.zonesOnly === true
       ? [...zoneKeys]
       : keys && Array.isArray(keys)
         ? keys.filter((k) => allowedKeys.includes(k))
         : defaultKeys
 
-  const optionalFields = OPTIONAL_STREAM_FIELDS.filter(
-    (field) =>
-      requestedKeys.includes(field) ||
-      // Splits per mile are cut from the distance
-      (field === 'distance' && distanceUnits === 'Miles' && requestedKeys.includes('lapSplits'))
-  )
-  // Tells where the power meter was off
-  if (requestedKeys.includes('powerZoneTimes')) optionalFields.push('extrasMeta')
-  const streamMap =
+  const streamMap = await readStreams(
+    verifiedIds,
+    requestedKeys,
+    distanceUnits,
     body.zonesOnly === true
-      ? await workoutStreamRepository.findSeriesByWorkoutIds(
-          verifiedIds,
-          [...zoneKeys, 'extrasMeta'],
-          {
-            numericJson: true
-          }
-        )
-      : await workoutStreamRepository.findManyByWorkoutIds(
-          verifiedIds,
-          // An empty `fields` list would only test for presence.
-          optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
-        )
-  const wantsZoneTimes = ['hrZoneTimes', 'powerZoneTimes'].some((key) =>
-    requestedKeys.includes(key)
   )
+  const wantsZoneTimes =
+    requestedKeys.includes('hrZoneTimes') || requestedKeys.includes('powerZoneTimes')
   const sportSettings = wantsZoneTimes
     ? await sportSettingsRepository.getByUserId((session.user as any).id)
     : []
@@ -241,7 +235,7 @@ export default defineEventHandler(async (event) => {
     typeof points === 'number' && points > 0
       ? Math.min(MAX_POINTS, Math.max(1, Math.floor(points)))
       : DEFAULT_POINTS
-  const keysToSample = [
+  const keysToSample: StreamKey[] = [
     'time',
     'watts',
     'heartrate',
@@ -293,3 +287,41 @@ export default defineEventHandler(async (event) => {
     return processedStream
   })
 })
+
+function readStreams(
+  ids: string[],
+  keys: StreamKey[],
+  distanceUnits: string | null | undefined,
+  zonesOnly: boolean
+) {
+  const mileSplits = distanceUnits === 'Miles' && keys.includes('lapSplits')
+  const series = new Set<WorkoutStreamSeriesField>()
+  for (const key of keys) {
+    if (key === 'grade_smooth') continue
+    // The baseline read also restores compact GPS and its power gap metadata together.
+    if (key === 'latlng' || key === 'moving' || key === 'paceZones') {
+      const fields: WorkoutStreamOptionalField[] = OPTIONAL_STREAM_FIELDS.filter(
+        (field) => keys.includes(field) || (field === 'distance' && mileSplits)
+      )
+      if (keys.includes('powerZoneTimes')) fields.push('extrasMeta')
+      return workoutStreamRepository.findManyByWorkoutIds(
+        ids,
+        fields.length ? { fields } : { baselineOnly: true }
+      )
+    }
+    series.add(key)
+  }
+  if (mileSplits || keys.includes('hrZoneTimes') || keys.includes('powerZoneTimes')) {
+    series.add('time')
+  }
+  if (mileSplits) series.add('distance')
+  if (keys.includes('hrZoneTimes')) series.add('heartrate')
+  if (keys.includes('powerZoneTimes')) {
+    series.add('watts')
+    series.add('extrasMeta')
+  }
+
+  return zonesOnly
+    ? workoutStreamRepository.findSeriesByWorkoutIds(ids, [...series], { numericJson: true })
+    : workoutStreamRepository.findManyByWorkoutIds(ids, { series: [...series] })
+}
