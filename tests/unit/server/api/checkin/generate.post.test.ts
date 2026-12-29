@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
   vi.stubGlobal('readBody', async () => ({}))
-  return { getByDate: vi.fn(), dispatch: vi.fn() }
+  return { getByDate: vi.fn(), dispatch: vi.fn(), isRunning: vi.fn(async () => false) }
 })
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -16,7 +16,10 @@ vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: async () => 'UTC',
   getUserLocalDate: () => new Date('2026-03-15T00:00:00Z')
 }))
-vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: mocks.dispatch }))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: mocks.dispatch,
+  isTaskRunningForUser: mocks.isRunning
+}))
 vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/task-run-events', () => ({
   publishTaskRunStartedEvent: vi.fn()
@@ -53,6 +56,20 @@ describe('POST /api/checkin/generate', () => {
     await (handler as any)({})
     expect(mocks.dispatch.mock.lastCall?.[1].expectedQuestions).toEqual(questions)
   })
+
+  it.each([
+    [{ id: 'c1', status: 'COMPLETED', updatedAt: new Date(), questions: [] }, true],
+    [null, false]
+  ])('starts no second job while one is queued or running', async (checkin, force) => {
+    const handler = (await import('../../../../../server/api/checkin/generate.post')).default
+    mocks.dispatch.mockClear()
+    mocks.getByDate.mockResolvedValueOnce(checkin)
+    mocks.isRunning.mockResolvedValueOnce(true)
+    vi.stubGlobal('readBody', vi.fn().mockResolvedValueOnce({ force }).mockResolvedValue({}))
+    expect(await (handler as any)({})).toMatchObject({ status: 'PENDING', questions: [] })
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+  })
+
   it('dispatches two requests for one day under the same key', async () => {
     const handler = (await import('../../../../../server/api/checkin/generate.post')).default
 

@@ -1,15 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
-import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
 import {
+  acceptActivityRecommendation,
+  dismissRecommendation
+} from '../../server/utils/recommendation-actions'
+import {
+  findTodaysRecommendationRun,
+  isTodaysAdviceObsolete,
+  FOLLOW_UP_SOURCE,
   logManualRecommendation,
   recommendationInputs
 } from '../../server/utils/recommendation-inputs'
 import {
+  followUpManualRun,
+  isOvertakenInQueue,
+  noteManualRunInputs,
   noteRunInputs,
   renewIfChangedDuringRun,
   renewRecommendationAfterSync,
+  resumeOvertakenRun,
   type AutomaticRun
 } from '../../server/utils/recommendation-renewal'
 import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
@@ -755,5 +765,278 @@ describe('runs and days (CW-1353)', () => {
       await prisma.plannedWorkout.updateMany({ where: { userId }, data: { title: 'VO2max' } })
       expect(await sync()).toBe('started')
     })
+  })
+})
+
+describe('advice that the athlete still sees or accepts', () => {
+  const isObsolete = async () => {
+    const { isObsolete } = await findTodaysRecommendationRun(userId, today)
+    // The pages ask for it with fewer reads.
+    expect(await isTodaysAdviceObsolete(userId, today)).toBe(isObsolete)
+    return isObsolete
+  }
+  const planned = () => prisma.plannedWorkout.findFirstOrThrow({ where: { userId } })
+  const plan = (data: object) => prisma.plannedWorkout.updateMany({ where: { userId }, data })
+  /** Advice on the session of today, made from the data as it is now. */
+  const adviseOn = async (recommendation: string, new_type?: string, data: object = {}) => {
+    await ask()
+    const target = await planned().catch(() => null)
+    vi.setSystemTime(Date.now() + 60_000)
+    return prisma.activityRecommendation.create({
+      data: {
+        userId,
+        date: today,
+        recommendation,
+        confidence: 1,
+        reasoning: 'Because',
+        status: 'COMPLETED',
+        plannedWorkoutId: target?.id,
+        analysisJson: {
+          ...(new_type && { suggested_modifications: { new_type, new_duration_min: 45 } }),
+          guardrails: {
+            targetPlannedWorkout: target && {
+              id: target.id,
+              updatedAt: target.updatedAt.toISOString()
+            }
+          }
+        },
+        ...data
+      }
+    })
+  }
+  const train = (data: object = {}) =>
+    prisma.workout.create({
+      data: {
+        userId,
+        externalId: randomUUID(),
+        source: 'manual',
+        date: new Date('2026-11-09T09:30:00Z'),
+        title: 'Run',
+        type: 'Run',
+        durationSec: 3600,
+        tss: 60,
+        ...data
+      }
+    })
+  const skip = () => plan({ completionStatus: 'SKIPPED' })
+  const move = () => plan({ date: new Date('2026-11-10') })
+  const finish = () => plan({ completed: true })
+
+  it.each<[string, string | undefined, string, () => Promise<unknown>, boolean]>([
+    ['proceed', undefined, 'followed', finish, false],
+    ['proceed', undefined, 'skipped', skip, true],
+    ['proceed', undefined, 'moved', move, true],
+    ['modify', 'Ride', 'done as it was', finish, true],
+    ['rest', 'Rest', 'followed by skipping', skip, false],
+    ['rest', 'Rest', 'followed by moving', move, false],
+    ['rest', 'Rest', 'ignored', finish, true]
+  ])('%s %s that was %s', async (recommendation, type, _name, change, expected) => {
+    await adviseOn(recommendation, type)
+    expect(await isObsolete()).toBe(false)
+    await change()
+    expect(await isObsolete()).toBe(expected)
+  })
+
+  it('keeps accepted advice whose session is done', async () => {
+    const { id } = await adviseOn('modify', 'Run')
+    expect(await acceptActivityRecommendation(userId, id)).toMatchObject({ success: true })
+    await finish()
+    expect(await isObsolete()).toBe(false)
+  })
+
+  it('refuses a suggested run after another one, but not after a short walk', async () => {
+    await prisma.plannedWorkout.deleteMany({ where: { userId } })
+    const { id } = await adviseOn('modify', 'Run')
+    await train({ type: 'Walk', durationSec: 1500, tss: 8 })
+    expect(await isObsolete()).toBe(false)
+
+    await train()
+    expect(await isObsolete()).toBe(true)
+    // It is no reason to pay for another one.
+    expect((await findTodaysRecommendationRun(userId, today)).isMisleading).toBe(false)
+    expect(await acceptActivityRecommendation(userId, id)).toMatchObject({
+      code: 'conflict',
+      error: expect.stringContaining('Get new advice')
+    })
+    expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
+  })
+
+  it('keeps it after a commute that is little next to the proposed session', async () => {
+    await adviseOn('modify', 'Ride', {
+      analysisJson: { suggested_modifications: { new_type: 'Ride', new_tss: 60 } }
+    })
+    await train({ type: 'Ride', title: 'Commute', durationSec: 1500, tss: 20 })
+    expect(await isObsolete()).toBe(false)
+    await train({ type: 'Ride', title: 'Commute', durationSec: 1500, tss: 20 })
+    expect(await isObsolete()).toBe(true)
+  })
+
+  it.each([
+    [50 * 60, 40, false],
+    [120 * 60, 90, true]
+  ])('keeps a change that was followed without accepting it (%i s)', async (sec, tss, expected) => {
+    await adviseOn('reduce_intensity', 'Ride')
+    // Synced first, matched with the plan later
+    const { id } = await train({ type: 'Ride', durationSec: sec, tss })
+    await prisma.workout.update({
+      where: { id },
+      data: { plannedWorkoutId: (await planned()).id }
+    })
+    expect(await isObsolete()).toBe(expected)
+  })
+
+  it('refuses it while newer advice is on its way', async () => {
+    const { id } = await adviseOn('modify', 'Run')
+    vi.setSystemTime(Date.now() + 1000)
+    await activityRecommendationRepository.createProcessingPlaceholder(userId, today)
+    expect(await acceptActivityRecommendation(userId, id)).toMatchObject({ code: 'conflict' })
+  })
+
+  it('notices another expected time of a race, but not the races of older runs', async () => {
+    const race = await prisma.event.create({
+      data: { userId, title: 'Gran Fondo', date: new Date('2026-11-10'), expectedDuration: 1 }
+    })
+    await start(true)
+    await advise()
+    expect(await sync()).toBe('current')
+    await prisma.event.update({ where: { id: race.id }, data: { expectedDuration: 4 } })
+    expect(await isObsolete()).toBe(true)
+
+    const [entry] = await prisma.auditLog.findMany({ where: { userId } })
+    const { raceForecasts: _new, ...older } = entry!.metadata as any
+    await prisma.auditLog.update({ where: { id: entry!.id }, data: { metadata: older } })
+    expect(await isObsolete()).toBe(false)
+  })
+
+  it('notices what is written about an illness, but not on other days', async () => {
+    await prisma.wellness.create({
+      data: { userId, date: new Date('2026-11-08'), tags: 'Sick', comments: 'Feeling better' }
+    })
+    await start(true)
+    await advise()
+    await prisma.wellness.update({ ...day, data: { comments: 'Nice weather' } })
+    await prisma.wellness.updateMany({
+      where: { userId, tags: 'Sick' },
+      data: { comments: ' Feeling  better ' }
+    })
+    expect(await sync()).toBe('current')
+    await prisma.wellness.updateMany({
+      where: { userId, tags: 'Sick' },
+      data: { comments: 'Fever returned' }
+    })
+    expect(await isObsolete()).toBe(true)
+    expect(await sync()).toBe('started')
+  })
+
+  it('takes dismissed advice for a result', async () => {
+    await start(true)
+    const { id } = await advise()
+    expect(await dismissRecommendation(userId, id, 'activity')).toMatchObject({ success: true })
+    expect(await dismissRecommendation(userId, id, 'activity')).toMatchObject({ success: true })
+    expect(await sync()).toBe('current')
+  })
+
+  it('keeps accepted advice accepted', async () => {
+    const { id } = await adviseOn('modify', 'Run')
+    await acceptActivityRecommendation(userId, id)
+    expect(await dismissRecommendation(userId, id, 'activity')).toMatchObject({
+      error: expect.stringContaining('already accepted')
+    })
+    expect(await activityRecommendationRepository.findById(id, userId)).toMatchObject({
+      status: 'COMPLETED',
+      userAccepted: true
+    })
+  })
+})
+
+describe('what the athlete asks for next to automatic runs', () => {
+  const allowAutomatic = () =>
+    prisma.user.update({ where: { id: userId }, data: { aiAutoAnalyzeReadiness: true } })
+  const flu = () =>
+    prisma.calendarNote.create({
+      data: { userId, title: 'Flu', category: 'SICK', externalId: 'flu', startDate: today }
+    })
+  /** A manual run, from the request until its advice is saved. */
+  const askAndWork = async (meanwhile: () => Promise<unknown>) => {
+    vi.setSystemTime(Date.now() + 60_000)
+    const id = randomUUID()
+    await logManualRecommendation(userId, today, id)
+    await activityRecommendationRepository.createProcessingPlaceholder(userId, today, id)
+    // It waited in the queue, so this is no news for it.
+    await setHrv(Math.round(Date.now() / 60_000) % 50)
+    expect(await noteManualRunInputs(userId, id, today)).toBe(true)
+    await meanwhile()
+    vi.setSystemTime(Date.now() + 60_000)
+    await activityRecommendationRepository.update(id, userId, {
+      status: 'COMPLETED',
+      recommendation: 'proceed'
+    })
+    return followUpManualRun(userId, id, today, 'Harder please')
+  }
+
+  it('replaces manual advice once after an illness, with what the athlete said', async () => {
+    await allowAutomatic()
+    expect(await askAndWork(flu)).toBe(true)
+    const [, payload] = vi.mocked(dispatchTask).mock.lastCall!
+    expect(payload).toMatchObject({
+      source: 'AUTOMATIC',
+      isRenewal: true,
+      userFeedback: 'Harder please',
+      run: { source: FOLLOW_UP_SOURCE }
+    })
+
+    vi.setSystemTime(Date.now() + 60_000)
+    await noteRunInputs(userId, payload.run)
+    await prisma.calendarNote.deleteMany({ where: { userId } })
+    vi.setSystemTime(Date.now() + 60_000)
+    await advise()
+    expect(await renewIfChangedDuringRun(userId, payload.run)).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replace it for a small change or without automatic advice', async () => {
+    expect(await askAndWork(flu)).toBe(false)
+    await allowAutomatic()
+    expect(await askAndWork(() => setHrv(55))).toBe(false)
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('stops a run that waited while the athlete got advice', async () => {
+    await start(true)
+    const run = vi.mocked(dispatchTask).mock.lastCall![1].run as AutomaticRun
+    expect(await isOvertakenInQueue(userId, run)).toBe(false)
+    vi.setSystemTime(Date.now() + 5 * 60_000)
+    const { id } = await activityRecommendationRepository.createProcessingPlaceholder(userId, today)
+    expect(await isOvertakenInQueue(userId, run)).toBe(true)
+    await activityRecommendationRepository.failUnfinished(id, userId)
+    expect(await isOvertakenInQueue(userId, run)).toBe(false)
+  })
+
+  it('starts the stopped run again when the request of the athlete fails', async () => {
+    await start(true)
+    const run = vi.mocked(dispatchTask).mock.lastCall![1].run as AutomaticRun
+    const request = async () => {
+      vi.setSystemTime(Date.now() + 60_000)
+      const id = randomUUID()
+      await logManualRecommendation(userId, today, id)
+      await activityRecommendationRepository.createProcessingPlaceholder(userId, today, id)
+      return id
+    }
+    const first = await request()
+    const purpose = { isRenewal: false, emailForDay: '2026-11-09' }
+    expect(await isOvertakenInQueue(userId, run, purpose)).toBe(true)
+
+    await activityRecommendationRepository.failUnfinished(first, userId)
+    expect(await resumeOvertakenRun(userId, first, today)).toBe(true)
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
+    const [, payload] = vi.mocked(dispatchTask).mock.lastCall!
+    expect(payload).toMatchObject({ ...purpose, run: { source: run.source } })
+    expect(await isOvertakenInQueue(userId, payload.run)).toBe(false)
+
+    // One that had nothing to overtake costs nothing more.
+    const second = await request()
+    await activityRecommendationRepository.failUnfinished(second, userId)
+    expect(await resumeOvertakenRun(userId, second, today)).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
   })
 })

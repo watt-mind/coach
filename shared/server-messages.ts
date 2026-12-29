@@ -340,6 +340,16 @@ export const SERVER_MESSAGES = {
     'This threshold has changed since the recommendation was created, so your current value was kept.',
   recommendation_outdated:
     'This advice is out of date. Review the latest recommendation before changing your plan.',
+  recommendation_day_changed:
+    'Something important changed since this advice was made, such as a finished activity, an illness or a race. Nothing was changed. Get new advice for today first.',
+  recommendation_dismiss_accepted:
+    'You already accepted this advice and your plan was changed, so it can no longer be dismissed. Change the workout in your plan instead.',
+  recommendation_nothing_to_dismiss:
+    'This advice is not finished, so there is nothing to dismiss. Get new advice for today if you need it.',
+  recommendation_feedback_day_over:
+    'This advice was for a day that is over, so your feedback was not used. Check the advice for today first.',
+  recommendation_feedback_outdated:
+    'There is newer advice for today, so your feedback was not used. Read it first, then send your feedback again.',
   recommendation_updated:
     'This recommendation was updated after you opened it. Check the new version first.',
   recommendation_profile_gone:

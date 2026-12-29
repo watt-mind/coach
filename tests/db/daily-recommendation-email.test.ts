@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { findAdviceToSend } from '../../server/utils/daily-recommendation-delivery'
 import { emailNewRecommendation } from '../../server/utils/daily-recommendation-email'
 import { prisma } from '../../server/utils/db'
 import { EmailDeliveryService } from '../../server/utils/services/emailDeliveryService'
@@ -222,6 +223,19 @@ describe('what the job sends or starts', () => {
         props: expect.objectContaining({ reasoning: 'Tired', date: 'Monday, Nov 9' })
       })
     ])
+  })
+
+  it('sends nothing after the latest advice was dismissed, and starts none', async () => {
+    const id = await athlete('dismissed')
+    const first = await recommend(id, { createdAt: new Date('2026-11-09T05:00:00Z') })
+    await recommend(id, { status: 'DISMISSED', createdAt: new Date('2026-11-09T05:15:00Z') })
+    await tick()
+    expect(dispatchTask).not.toHaveBeenCalled()
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id } })
+    expect(await findAdviceToSend(user, `DAILY_RECOMMENDATION_${first.id}`)).toEqual({
+      withheld: 'Daily recommendation was dismissed'
+    })
   })
 
   it('words a session on a day without a plan as optional', async () => {

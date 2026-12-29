@@ -1202,7 +1202,14 @@ describe('GarminService activity push stream & file ingestion', () => {
 
     await GarminService.processActivities(
       'user-1',
-      [{ summaryId: 'activity-100', startTimeInSeconds: 1700000000, activityType: 'RUNNING' }],
+      [
+        {
+          summaryId: 'activity-100',
+          startTimeInSeconds: 1700000000,
+          durationInSeconds: 1800,
+          activityType: 'RUNNING'
+        }
+      ],
       { id: 'int-1' }
     )
 
@@ -1482,6 +1489,7 @@ describe('GarminService activity push stream & file ingestion', () => {
           {
             summaryId: 'activity-200',
             startTimeInSeconds: 1_720_000_100,
+            durationInSeconds: 1800,
             activityType: 'RUNNING'
           }
         ],
@@ -2344,4 +2352,67 @@ it('converts the entire Garmin stress scale before wellness normalization', asyn
   } finally {
     write.mockRestore()
   }
+})
+
+describe('GarminService.processActivities without a duration', () => {
+  const store = async (record: Record<string, unknown>, storedDuration?: number) => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue(storedDuration === undefined ? null : { durationSec: storedDuration })
+    ;(prismaMock as any).workout = { findUnique }
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn().mockResolvedValue({ id: 'file-1' }) }
+    const { workoutRepository } =
+      await import('../../../../../server/utils/repositories/workoutRepository')
+    const { workoutStreamRepository } =
+      await import('../../../../../server/utils/repositories/workoutStreamRepository')
+    vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockResolvedValue(true)
+    const upsert = vi
+      .spyOn(workoutRepository, 'upsert')
+      .mockClear()
+      .mockResolvedValue({ record: { id: 'workout-1' } as any, isNew: true })
+    const activity = { summaryId: 'a1', startTimeInSeconds: 1700000000, activityType: 'RUNNING' }
+    await GarminService.processActivities('user-1', [{ ...activity, ...record }], { id: 'int-1' })
+    return upsert.mock.calls.map(([, , , data]) => data.durationSec)
+  }
+
+  it('takes the time from the distance and the average speed', async () => {
+    const entered = { manual: true, distanceInMeters: 6000, averageSpeedInMetersPerSecond: 2.5 }
+    expect(await store(entered)).toEqual([2400])
+  })
+
+  it('keeps the stored duration', async () => {
+    expect(await store({ activityName: 'New name' }, 1800)).toEqual([1800])
+  })
+
+  it('leaves out an activity that has no duration yet', async () => {
+    expect(await store({ manual: true })).toEqual([])
+  })
+})
+
+it('writes the parts of a day from one Garmin delivery at once', async () => {
+  const { wellnessRepository } =
+    await import('../../../../../server/utils/repositories/wellnessRepository')
+  const upsert = vi
+    .spyOn(wellnessRepository, 'upsert')
+    .mockClear()
+    .mockResolvedValue({ record: {} as any, isNew: false, isChanged: true })
+  vi.spyOn(wellnessRepository, 'getByDate').mockResolvedValue({
+    rawJson: { garminRespiration: { 1: { sum: 10, count: 1 }, 2: { sum: 99, count: 1 } } }
+  } as any)
+  const part = (calendarDate: string, startTimeInSeconds: number, value: number) => ({
+    calendarDate,
+    startTimeInSeconds,
+    timeOffsetEpochToBreaths: { 0: value }
+  })
+
+  await GarminService.processRespiration('user-1', [
+    part('2026-12-28', 2, 14),
+    part('2026-12-29', 4, 20),
+    part('2026-12-28', 3, 18)
+  ])
+
+  expect(upsert.mock.calls.map(([, date, data]) => [date, data.respiration])).toEqual([
+    [new Date('2026-12-28'), 14],
+    [new Date('2026-12-29'), 43]
+  ])
 })

@@ -1,4 +1,5 @@
 import { isPlannedNote } from '../../shared/planned-note'
+import { sportFamily } from '../../shared/sport-family'
 import { NOT_NOTE_WHERE } from './planned-sessions'
 
 type WorkoutPromptSnapshot = {
@@ -158,13 +159,24 @@ function withoutSessionOfRestAdvice(analysis: Record<string, unknown>) {
   }
 }
 
-/** What accepting a recommendation saves on the planned workout, or on a new one without `current`. */
+type AcceptedSession = Pick<
+  WorkoutPromptSnapshot,
+  'title' | 'type' | 'description' | 'durationSec' | 'tss'
+>
+
+/**
+ * What accepting a recommendation saves on the planned workout, or on a new one without `current`.
+ * What the advice does not mention is undefined and stays as it is.
+ */
 export function buildAcceptedWorkoutFields(
   analysis: any,
-  current: { title?: string | null; type?: string | null } | null | undefined
+  current: AcceptedSession | null | undefined
 ) {
   const modifications = analysis.suggested_modifications
-  const description = `${modifications.description || ''}${modifications.zone_adjustments ? `\n\nZone Adjustments: ${modifications.zone_adjustments}` : ''}`
+  const zones = modifications.zone_adjustments?.trim()
+    ? `\n\nZone Adjustments: ${modifications.zone_adjustments}`
+    : ''
+  const description = `${modifications.description || ''}${zones}`
 
   // The advice to rest stands on its own: the details next to it are optional.
   if (isRestAdvice(analysis)) {
@@ -184,6 +196,12 @@ export function buildAcceptedWorkoutFields(
   // A rest day that stays one has no length and load of its own.
   const unchanged = type === 'Rest' ? 0 : undefined
   const durationMin: number | undefined = modifications.new_duration_min ?? unchanged
+  // The text of a ride says nothing about the run that replaces it.
+  const keepsText =
+    !!current &&
+    !modifications.description?.trim() &&
+    (type === current.type ||
+      (!!sportFamily(type) && sportFamily(type) === sportFamily(current.type)))
   return {
     title:
       modifications.new_title?.trim() ||
@@ -191,8 +209,39 @@ export function buildAcceptedWorkoutFields(
     type,
     durationSec: durationMin === undefined ? undefined : Math.round(durationMin * 60),
     tss: (modifications.new_tss ?? unchanged) as number | undefined,
-    description
+    description: !keepsText
+      ? description
+      : zones
+        ? `${current.description || ''}${zones}`.trim()
+        : undefined
   }
+}
+
+/** Whether the accepted fields make another session of it, for which its steps no longer fit. */
+export function changesSession(
+  fields: ReturnType<typeof buildAcceptedWorkoutFields>,
+  current: AcceptedSession
+) {
+  // Advice counts in whole minutes and points, so a rest of them is no change.
+  const isOther = (value: number | null | undefined, now: number | null | undefined, step = 1) =>
+    value !== undefined && Math.round((value ?? 0) / step) !== Math.round((now ?? 0) / step)
+  return (
+    (fields.type || null) !== (current.type || null) ||
+    isOther(fields.durationSec, current.durationSec, 60) ||
+    isOther(fields.tss, current.tss) ||
+    (fields.description !== undefined &&
+      fields.description.trim() !== (current.description ?? '').trim())
+  )
+}
+
+/** Whether accepting the advice would change anything. The model also answers with empty changes. */
+export function hasSuggestedChanges(analysis: any, current: AcceptedSession | null | undefined) {
+  const modifications = analysis?.suggested_modifications
+  if (!modifications) return false
+  if (isRestAdvice(analysis)) return true
+  if (!current) return Object.values(modifications).some((value) => value !== null && value !== '')
+  const fields = buildAcceptedWorkoutFields(analysis, current)
+  return changesSession(fields, current) || fields.title !== current.title?.trim()
 }
 
 export function attachRecommendationGuardrails(
@@ -200,8 +249,11 @@ export function attachRecommendationGuardrails(
   primaryWorkout: WorkoutPromptSnapshot | null | undefined,
   plannedWorkouts: WorkoutPromptSnapshot[]
 ) {
+  const { suggested_modifications: _changes, ...unchanged } = analysis
   return {
-    ...withoutSessionOfRestAdvice(analysis),
+    ...(hasSuggestedChanges(analysis, primaryWorkout)
+      ? withoutSessionOfRestAdvice(analysis)
+      : unchanged),
     guardrails: {
       calendarSourceOfTruth: true,
       consentRequiredForWorkoutMutation: true,

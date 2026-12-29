@@ -286,7 +286,7 @@
             </template>
             <div>
               <WellnessMetricRow
-                v-if="sleepHours"
+                v-if="sleepHours != null"
                 :label="t('detail_duration')"
                 :value="`${formatNumber(sleepHours, 1)} h`"
               />
@@ -512,7 +512,7 @@
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
   import { formatHeight, formatSkinTemperature } from '~/utils/metrics'
-  import { isRunForOtherWellness, normalizeStressScore, withSleepHours } from '~/utils/wellness'
+  import { isRunForOtherWellness, normalizeStressScore } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
   import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
@@ -619,7 +619,7 @@
 
   const lengthUnit = computed(() => bodyLengthUnit(userStore.profile?.heightUnits))
 
-  const sleepHours = computed(() => wellness.value && withSleepHours(wellness.value).sleepHours)
+  const sleepHours = computed(() => wellness.value?.sleepHours)
 
   const summaryMetrics = computed(() => {
     const w = wellness.value
@@ -646,17 +646,16 @@
         },
         { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
       ]
-        // Readiness and recovery of 0 are readings; the other metrics have none at 0.
-        .filter((metric) =>
-          ['readiness', 'recoveryScore'].includes(metric.key) ? metric.value != null : w[metric.key]
-        )
+        // Only HRV uses zero for a missing reading. Zero hours can be an athlete's own entry.
+        .filter((metric) => (metric.key === 'hrv' ? w.hrv : w[metric.key] != null))
         .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
     )
   })
 
   const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])
   const hasSleep = computed(
-    () => Boolean(sleepData.value || sleepHours.value) || hasAny(['sleepScore', 'sleepQuality'])
+    () =>
+      sleepData.value != null || sleepHours.value != null || hasAny(['sleepScore', 'sleepQuality'])
   )
   const hasSubjective = computed(() =>
     hasAny(['soreness', 'fatigue', 'stress', 'mood', 'motivation'])

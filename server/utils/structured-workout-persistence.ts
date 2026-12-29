@@ -602,10 +602,8 @@ export function normalizeStructuredWorkoutForPersistence(
   const visitStep = (step: any) => {
     if (!step || typeof step !== 'object') return
 
-    if (step.durationSeconds === undefined) {
-      const duration = toPositiveInt(step.durationSec ?? step.duration)
-      if (duration) step.durationSeconds = duration
-    }
+    const duration = toPositiveInt(plannedStepDurationSeconds(step))
+    if (duration) step.durationSeconds = duration
     delete step.durationSec
     if (step.distanceMeters !== undefined) {
       if (!(Number(step.distance) > 0)) step.distance = Number(step.distanceMeters) || undefined

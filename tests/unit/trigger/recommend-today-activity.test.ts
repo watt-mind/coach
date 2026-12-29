@@ -21,7 +21,14 @@ const {
   createUserNotification: vi.fn(),
   updateUnreadNotification: vi.fn(),
   sendExpoPushToUser: vi.fn(),
-  renewal: { noteRunInputs: vi.fn(), renewIfChangedDuringRun: vi.fn() }
+  renewal: {
+    noteRunInputs: vi.fn(),
+    noteManualRunInputs: vi.fn(),
+    isOvertakenInQueue: vi.fn(),
+    followUpManualRun: vi.fn(),
+    renewIfChangedDuringRun: vi.fn(),
+    resumeOvertakenRun: vi.fn()
+  }
 }))
 
 vi.mock('../../../server/utils/recommendation-renewal', () => renewal)
@@ -212,6 +219,48 @@ describe('recommendTodayActivityTask', () => {
     expect(prompt.includes('Allergies: MILK')).toBe(Boolean(settings))
   })
 
+  it('saves meal advice with the sessions of the window it is for', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone: 'UTC',
+      nutritionTrackingEnabled: true,
+      language: 'English'
+    } as any)
+    const { metabolicService } = await import('../../../server/utils/services/metabolicService')
+    vi.mocked(metabolicService.getMealTargetContext).mockResolvedValueOnce({
+      currentTank: { percentage: 60 },
+      nextFuelingWindow: {
+        type: 'PRE_WORKOUT',
+        windowKey: 'PRE_WORKOUT#1',
+        plannedWorkoutIds: ['ride']
+      }
+    } as any)
+    generateStructuredAnalysis.mockReset().mockResolvedValueOnce({
+      recommendation: 'proceed',
+      confidence: 0.8,
+      reasoning: 'Ready',
+      meal_recommendation: { item: 'Toast', reasoning: 'Fuel', timing: 'Now', carbs: 40 }
+    })
+    const { activityRecommendationRepository } =
+      await import('../../../server/utils/repositories/activityRecommendationRepository')
+    vi.mocked(activityRecommendationRepository.findById).mockResolvedValueOnce({
+      id: 'rec-1'
+    } as any)
+    activityRecommendationUpdate.mockResolvedValueOnce({ id: 'rec-1' })
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any)
+      .run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        recommendationId: 'rec-1'
+      })
+      .catch(() => {})
+
+    expect(activityRecommendationUpdate.mock.calls[0]?.[2].analysisJson).toMatchObject({
+      meal_recommendation: { windowKey: 'PRE_WORKOUT#1', plannedWorkoutIds: ['ride'] }
+    })
+  })
+
   it("does not apply yesterday's feedback or spend today's allowance after a queue delay", async () => {
     const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
     const { activityRecommendationRepository } =
@@ -230,6 +279,21 @@ describe('recommendTodayActivityTask', () => {
     expect(activityRecommendationRepository.failUnfinished).toHaveBeenCalledWith('rec-1', 'user-1')
     expect(prisma.activityRecommendation.update).not.toHaveBeenCalled()
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+  })
+
+  it('tells the model of training that was marked as done without a recording', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      where.completed === true
+        ? [{ title: 'Morning strength', type: 'Gym', durationSec: 2700, tss: null }]
+        : []) as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any)
+      .run({ userId: 'user-1', date: new Date('2026-03-10T00:00:00.000Z') })
+      .catch(() => {})
+    const prompt = generateStructuredAnalysis.mock.lastCall![0] as string
+    expect(prompt).toContain('- Morning strength (Gym, 45 minutes planned)')
+    expect(prompt).not.toContain('None so far')
   })
 
   it('skips an automatic run after the AI permission was withdrawn', async () => {
@@ -860,6 +924,13 @@ describe('recommendTodayActivityTask', () => {
       expect(sendExpoPushToUser).not.toHaveBeenCalled()
     })
 
+    it('does not start when the athlete got advice while it waited', async () => {
+      renewal.isOvertakenInQueue.mockResolvedValueOnce(true)
+      await expect(start()).resolves.toMatchObject({ skipped: true, reason: 'NEWER_ADVICE' })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      expect(renewal.noteRunInputs).not.toHaveBeenCalled()
+    })
+
     it('does not start once its day is over', async () => {
       await expect(start({ run: { ...run, day: '2026-03-09' } })).resolves.toMatchObject({
         reason: 'DAY_OVER'
@@ -918,6 +989,25 @@ describe('recommendTodayActivityTask', () => {
         { ctx: { attempt: { number: attemptNumber }, run: { maxAttempts: 3 } } }
       )
     }
+
+    it.each([true, false])('looks for changes after a manual run: noted %s', async (isNoted) => {
+      renewal.noteManualRunInputs.mockResolvedValueOnce(isNoted)
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockResolvedValue({ id: 'rec-1' })
+      await run()
+      expect(renewal.noteManualRunInputs).toHaveBeenCalledBefore(generateStructuredAnalysis)
+      expect(renewal.followUpManualRun).toHaveBeenCalledTimes(isNoted ? 1 : 0)
+    })
+
+    it('makes way for the automatic run that it overtook, once it has failed for good', async () => {
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockRejectedValueOnce(new Error('down')).mockResolvedValue({})
+      await expect(run(1)).rejects.toThrow('down')
+      expect(renewal.resumeOvertakenRun).not.toHaveBeenCalled()
+      activityRecommendationUpdate.mockRejectedValueOnce(new Error('down')).mockResolvedValue({})
+      await expect(run(3)).rejects.toThrow('down')
+      expect(renewal.resumeOvertakenRun).toHaveBeenCalledWith('user-1', 'rec-1', expect.any(Date))
+    })
 
     it('is given back when saving fails, before the next attempt checks it', async () => {
       activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })

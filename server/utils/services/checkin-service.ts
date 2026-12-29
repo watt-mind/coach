@@ -5,6 +5,7 @@ import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import { describePlanOfDay, readPlanOfDay } from '../plans/plan-of-day'
 import type { Prisma } from '@prisma/client'
+import { CHECKIN_RUN_LIMIT_MS } from '../checkin-run'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
@@ -71,11 +72,10 @@ const checkinSchema = {
       items: {
         type: 'object',
         properties: {
-          id: { type: 'string' },
           text: { type: 'string' },
           reasoning: { type: 'string' }
         },
-        required: ['id', 'text', 'reasoning']
+        required: ['text', 'reasoning']
       }
     }
   },
@@ -85,7 +85,6 @@ const checkinSchema = {
 interface CheckinAnalysis {
   openingRemark: string
   questions: Array<{
-    id: string
     text: string
     reasoning: string
   }>
@@ -203,6 +202,14 @@ ${content}`
     .join('\n\n')
 }
 
+/**
+ * The status of a check-in whose generation gave up. Earlier questions stay completed, as their
+ * answers are only read from completed check-ins.
+ */
+function getUnreplacedStatus(previousQuestions: Prisma.JsonValue) {
+  return Array.isArray(previousQuestions) && previousQuestions.length ? 'COMPLETED' : 'FAILED'
+}
+
 export async function runGenerateDailyCheckin(
   payload: GenerateDailyCheckinPayload,
   context?: TaskAttemptContext
@@ -236,7 +243,8 @@ export async function runGenerateDailyCheckin(
       if (existing && !payload.force && !isRetryAttempt(context)) {
         const isHandled =
           existing.status === 'COMPLETED' ||
-          (existing.status === 'PROCESSING' && Date.now() - existing.updatedAt.getTime() < 60_000)
+          (existing.status === 'PROCESSING' &&
+            Date.now() - existing.updatedAt.getTime() <= CHECKIN_RUN_LIMIT_MS)
         if (isHandled) return { success: true, skipped: true, reason: 'ALREADY_GENERATED' }
       }
     }
@@ -295,7 +303,7 @@ export async function runGenerateDailyCheckin(
               checkinId,
               ANALYSIS_RESULT_STATUSES,
               {
-                status: 'FAILED'
+                status: getUnreplacedStatus(previousQuestions)
               },
               previousQuestions
             )
@@ -640,7 +648,10 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     )
 
     // A check-in without questions can't be answered. Failed, it can be asked for again.
-    const questions = analysis.questions?.filter((question) => question?.text?.trim()) ?? []
+    // Answers are stored by question id, so the model does not choose them.
+    const questions = (analysis.questions?.filter((question) => question?.text?.trim()) ?? []).map(
+      (question, index) => ({ ...question, id: `q${index + 1}` })
+    )
     if (!questions.length) throw new Error('The check-in came back without questions')
 
     const saved = await dailyCheckinRepository.updateIfStatus(
@@ -671,10 +682,11 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
     if (checkinId) {
       // Reading today's check-in can meanwhile have marked this run as failed, or shown the
       // previous questions again.
+      const status = getFailedAttemptStatus(error, context)
       await dailyCheckinRepository.updateIfStatus(
         checkinId,
         [...new Set([...getOwnedAnalysisStatuses(context), ...ANALYSIS_RESULT_STATUSES])],
-        { status: getFailedAttemptStatus(error, context) },
+        { status: status === 'FAILED' ? getUnreplacedStatus(previousQuestions) : status },
         previousQuestions
       )
     }

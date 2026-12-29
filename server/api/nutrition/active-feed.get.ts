@@ -32,9 +32,10 @@ export default defineEventHandler(async (event) => {
     const [context, latestRec, recentRecords] = await Promise.all([
       metabolicService.getMealTargetContext(userId, today, now),
       prisma.activityRecommendation.findFirst({
-        where: { userId, date: today, status: 'COMPLETED' },
+        // Dismissed advice takes its meal along, and does not bring back that of an older one.
+        where: { userId, date: today, status: { in: ['COMPLETED', 'DISMISSED'] } },
         orderBy: { createdAt: 'desc' },
-        select: { analysisJson: true }
+        select: { status: true, analysisJson: true }
       }),
       nutritionRepository.getForUser(userId, {
         startDate,
@@ -51,7 +52,10 @@ export default defineEventHandler(async (event) => {
         }
       })
     ])
-    const mealRecCandidate = (latestRec?.analysisJson as any)?.meal_recommendation
+    const mealRecCandidate =
+      latestRec?.status === 'DISMISSED'
+        ? undefined
+        : (latestRec?.analysisJson as any)?.meal_recommendation
     const nextWindowType = context.nextFuelingWindow?.type as string | undefined
     const recWindowType = mealRecCandidate?.windowType as string | undefined
     const recommendationText = `${mealRecCandidate?.timing || ''} ${mealRecCandidate?.reasoning || ''}`
@@ -63,6 +67,11 @@ export default defineEventHandler(async (event) => {
     const windowMismatch =
       !!(recWindowType && nextWindowType && recWindowType !== nextWindowType) ||
       !!(recWindowKey && nextWindowKey && recWindowKey !== nextWindowKey)
+    // Advice stored without session ids has only the window to go by.
+    const nextWorkoutIds: string[] = context.nextFuelingWindow?.plannedWorkoutIds ?? []
+    const sessionGone = ((mealRecCandidate?.plannedWorkoutIds ?? []) as string[]).some(
+      (id) => !nextWorkoutIds.includes(id)
+    )
     const staleMealRec =
       // No remaining workout-linked window to fuel, but recommendation is still pre-workout.
       (!nextWindowType && looksLikePreWorkout) ||
@@ -71,6 +80,7 @@ export default defineEventHandler(async (event) => {
         looksLikePreWorkout) ||
       // If model provided explicit window binding, enforce it.
       windowMismatch ||
+      sessionGone ||
       // It was made for the windows of today, whose keys the day before and after use as well.
       Boolean(context.nextFuelingWindow?.planDate) ||
       context.dailyCarbStatus?.reached === true

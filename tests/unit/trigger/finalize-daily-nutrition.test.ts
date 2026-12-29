@@ -45,6 +45,18 @@ vi.mock('../../../server/utils/services/metabolicService', () => ({
   metabolicService: { finalizeDay }
 }))
 
+const lock = vi.hoisted(() => ({ holder: null as string | null }))
+vi.mock('../../../server/utils/nutrition/fueling-plan-lock', () => ({
+  withFuelingPlanLock: async (userId: string, run: () => Promise<unknown>) => {
+    lock.holder = userId
+    try {
+      return await run()
+    } finally {
+      lock.holder = null
+    }
+  }
+}))
+
 vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: {
     log: loggerLog,
@@ -154,6 +166,15 @@ describe('finalizeDailyNutritionTask', () => {
     })
 
     expect(getUserLocalDateMock).toHaveBeenCalledWith('America/Los_Angeles')
+  })
+
+  it('closes each day under the fueling lock of the athlete', async () => {
+    const held: Array<string | null> = []
+    finalizeDay.mockImplementationOnce(async () => held.push(lock.holder))
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
+
+    expect(held).toEqual(['user-1'])
   })
 
   it('closes exactly the requested day', async () => {

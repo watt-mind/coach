@@ -38,6 +38,7 @@ export const auditLogRepository = {
    * Create a new audit log entry
    */
   async log(data: {
+    id?: string
     userId?: string | null
     action: string
     resourceType?: string | null
@@ -48,6 +49,7 @@ export const auditLogRepository = {
   }) {
     return prisma.auditLog.create({
       data: {
+        id: data.id,
         userId: data.userId,
         action: data.action,
         resourceType: data.resourceType,

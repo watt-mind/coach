@@ -21,6 +21,11 @@ vi.mock('../../../../../server/utils/repositories/activityRecommendationReposito
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ isTaskRunningForUser: vi.fn() }))
 
+const run = vi.hoisted(() => ({ isObsolete: false }))
+vi.mock('../../../../../server/utils/recommendation-inputs', () => ({
+  isTodaysAdviceObsolete: async () => run.isObsolete
+}))
+
 describe('GET /api/recommendations/today', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -91,4 +96,64 @@ it.each([0, 1])('checks advice without a target against %i open sessions', async
   } as any)
   const { default: handler } = await import('../../../../../server/api/recommendations/today.get')
   expect(await handler({} as any)).toMatchObject({ canAccept: count === 0 })
+})
+
+describe('advice that no longer holds', () => {
+  const show = async (recommendation: object) => {
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'athlete' } as any)
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
+    vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+      id: 'rec-1',
+      status: 'COMPLETED',
+      recommendation: 'modify',
+      createdAt: new Date(),
+      ...recommendation
+    } as any)
+    const { default: handler } = await import('../../../../../server/api/recommendations/today.get')
+    return (handler as any)({})
+  }
+
+  it('is left out, like a day without advice', async () => {
+    run.isObsolete = true
+    try {
+      expect(await show({})).toBeNull()
+      // Whoever waits for new advice still sees that it is on its way.
+      expect(await show({ status: 'PROCESSING' })).toMatchObject({ status: 'PROCESSING' })
+    } finally {
+      run.isObsolete = false
+    }
+  })
+
+  it('offers no change of a session that is done', async () => {
+    ;(prisma.plannedWorkout as any).findFirst = vi.fn(async () => ({
+      id: 'ride',
+      completedWorkouts: [{ id: 'recording' }]
+    }))
+    const shown = await show({
+      analysisJson: {
+        suggested_modifications: { new_duration_min: 45 },
+        guardrails: { targetPlannedWorkout: { id: 'ride' } }
+      }
+    })
+    expect(shown.canAccept).toBe(false)
+    expect(shown.analysisJson.suggested_modifications).toBeUndefined()
+  })
+
+  it('is left out once it is dismissed', async () => {
+    expect(await show({ status: 'DISMISSED' })).toBeNull()
+  })
+
+  it.each([
+    ['empty changes', { recommendation: 'modify', suggested_modifications: {} }],
+    [
+      'rest whose session is gone',
+      { recommendation: 'rest', suggested_modifications: { new_type: 'Rest' } }
+    ]
+  ])('offers nothing to accept for %s', async (_name, { recommendation, ...changes }) => {
+    const guardrails = { targetPlannedWorkout: { id: 'gone' } }
+    ;(prisma.plannedWorkout as any).findFirst = vi.fn(async () => null)
+    const shown = await show({ recommendation, analysisJson: { ...changes, guardrails } })
+    expect(shown).toMatchObject({ recommendation, canAccept: false })
+    expect(shown.analysisJson.suggested_modifications).toBeUndefined()
+  })
 })
