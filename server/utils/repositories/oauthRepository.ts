@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { OAuthToken, Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import bcrypt from 'bcrypt'
 import { v4 as uuidv4 } from 'uuid'
@@ -456,7 +456,7 @@ export const oauthRepository = {
   async rotateRefreshToken(
     refreshToken: string,
     options?: { clientId?: string; resource?: string; clientAuthenticated?: boolean }
-  ) {
+  ): Promise<OAuthToken | null> {
     const oldToken = await prisma.oAuthToken.findUnique({
       where: { refreshToken },
       include: { app: true }
