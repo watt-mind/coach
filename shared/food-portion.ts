@@ -56,7 +56,7 @@ export function parseAmount(text: string, unit = ''): number | null {
   return Number(digits.replace(',', '.'))
 }
 
-const TIMES_AFTER = String.raw`(?:\s*[x×*]\s*(\d+)(?![\p{L}\p{N}.,]))?`
+const TIMES_AFTER = String.raw`(?:\s*[x×*]\s*(\d+)(?![\p{L}\p{N}]|[.,]\d))?`
 
 const OUNCE_TO_ML = 29.5735
 

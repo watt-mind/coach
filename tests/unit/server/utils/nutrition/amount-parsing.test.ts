@@ -49,6 +49,12 @@ describe('amounts as people write them', () => {
     expect(extractFluidIntakeMl(`water ${quantity}`)).toBe(ml)
   })
 
+  it('counts every bottle before punctuation without truncating decimal multipliers', () => {
+    expect(extractFluidIntakeMl('Water 500 ml x 2.')).toBe(1000)
+    expect(findVolumes('250 ml × 3, then 500 ml').map(({ ml }) => ml)).toEqual([750, 500])
+    expect(findVolumes('250 ml × 2,5')[0]?.ml).not.toBe(500)
+  })
+
   it('counts half a cup of a drink without a volume', () => {
     expect(estimateDrinkMl({ quantity: '1/2 cup' })).toBe(120)
   })
