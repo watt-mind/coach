@@ -296,19 +296,12 @@
   const selectedWorkoutRequestId = ref(0)
 
   async function fetchSelectedWorkout() {
-    if (import.meta.server) return
-
-    if (!selectedWorkoutId.value) {
-      selectedWorkoutData.value = null
-      selectedWorkoutError.value = null
-      return
-    }
-
     const requestId = selectedWorkoutRequestId.value + 1
     selectedWorkoutRequestId.value = requestId
-    loadingSelectedWorkout.value = true
+    loadingSelectedWorkout.value = Boolean(selectedWorkoutId.value)
     selectedWorkoutError.value = null
     selectedWorkoutData.value = null
+    if (!selectedWorkoutId.value || import.meta.server) return
 
     if (import.meta.dev) {
       console.debug('[WorkoutExplorer] workout:fetch:start', {
@@ -1312,6 +1305,7 @@
                     </div>
                   </div>
 
+                  <USkeleton v-else-if="loadingSelectedWorkout" class="h-16 w-full" />
                   <div v-else-if="selectedWorkoutUnavailable" class="space-y-2">
                     <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_unavailable_title') }}
