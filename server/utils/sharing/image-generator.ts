@@ -22,6 +22,7 @@ interface WorkoutData {
   averageSpeed: number | null
   streams?: {
     latlng?: Array<[number, number] | { lat: number; lng: number } | null> | null
+    time?: number[] | null
     heartrate?: Array<number | null | undefined> | null
   } | null
 }
@@ -959,6 +960,7 @@ function getHeartRateChartMarkup(
   const size = getHeartRateChartSize(ratio, style)
 
   return buildHeartRateChartSvg(heartrate, {
+    time: workout.streams?.time,
     ...size,
     transparent: variant === 'transparent',
     framed: false,
