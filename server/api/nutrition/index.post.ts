@@ -326,6 +326,7 @@ export default defineEventHandler(async (event) => {
         persist: true
       })
       await nutritionPlanService.reconcileLoggedMealsForDate(userId, day, timezone)
+      await metabolicService.recloseDays(userId, [day])
     } catch (err) {
       console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
     }

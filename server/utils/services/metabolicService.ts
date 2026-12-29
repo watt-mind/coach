@@ -93,6 +93,23 @@ const RECLOSE_DAYS = 30
 /** Glycogen in percent and fluid in ml. */
 const SAME_ENDING = 0.01
 
+/** How far the start of a day may lie from the end of the day before, in % and ml. */
+const HANDOFF_TOLERANCE = { glycogen: 1, fluidMl: 50 }
+
+type TankState = { glycogen: number | null | undefined; fluid: number | null | undefined }
+
+/** Whether a day starts where the one before ended. An ending that was not stored fits any start. */
+function isSameHandoff(start: TankState, ending: TankState) {
+  const isWithin = (from: number | null | undefined, to: number | null | undefined, max: number) =>
+    to == null || Math.abs((from ?? 0) - to) <= max
+  // A surplus of fluid is not carried into the next day.
+  const debt = (fluid: number | null | undefined) => fluid && Math.max(0, fluid)
+  return (
+    isWithin(start.glycogen, ending.glycogen, HANDOFF_TOLERANCE.glycogen) &&
+    isWithin(debt(start.fluid), debt(ending.fluid), HANDOFF_TOLERANCE.fluidMl)
+  )
+}
+
 interface FuelingWindow {
   type: string
   startTime: string
@@ -1623,11 +1640,14 @@ export const metabolicService = {
       targetRecord?.startingGlycogenPercentage != null &&
       targetRecord?.startingFluidDeficit != null
     ) {
-      const hasConsistentDbHandoff =
-        yesterdayRecord?.endingGlycogenPercentage == null ||
-        Math.abs(
-          targetRecord.startingGlycogenPercentage - yesterdayRecord.endingGlycogenPercentage
-        ) <= 1
+      const start = {
+        glycogen: targetRecord.startingGlycogenPercentage,
+        fluid: targetRecord.startingFluidDeficit
+      }
+      const hasConsistentDbHandoff = isSameHandoff(start, {
+        glycogen: yesterdayRecord?.endingGlycogenPercentage,
+        fluid: yesterdayRecord?.endingFluidDeficit
+      })
 
       // Strong check: compare against simulated yesterday end to avoid trusting stale cached starts.
       if (recursionDepth >= 2 && hasConsistentDbHandoff) {
@@ -1666,8 +1686,10 @@ export const metabolicService = {
         }
       }
 
-      const hasConsistentSimulatedHandoff =
-        Math.abs(targetRecord.startingGlycogenPercentage - lastPoint.level) <= 1
+      const hasConsistentSimulatedHandoff = isSameHandoff(start, {
+        glycogen: lastPoint.level,
+        fluid: lastPoint.fluidDeficit
+      })
 
       if (hasConsistentDbHandoff && hasConsistentSimulatedHandoff) {
         return {
@@ -1774,11 +1796,16 @@ export const metabolicService = {
     const yesterdayRecord = await nutritionRepository.getByDate(userId, yesterday)
 
     if (targetRecord?.startingGlycogenPercentage != null) {
-      const hasConsistentHandoff =
-        yesterdayRecord?.endingGlycogenPercentage == null ||
-        Math.abs(
-          targetRecord.startingGlycogenPercentage - yesterdayRecord.endingGlycogenPercentage
-        ) <= 1
+      const hasConsistentHandoff = isSameHandoff(
+        {
+          glycogen: targetRecord.startingGlycogenPercentage,
+          fluid: targetRecord.startingFluidDeficit
+        },
+        {
+          glycogen: yesterdayRecord?.endingGlycogenPercentage,
+          fluid: yesterdayRecord?.endingFluidDeficit
+        }
+      )
 
       if (hasConsistentHandoff) {
         return {
@@ -1947,13 +1974,13 @@ export const metabolicService = {
    * Never throws.
    */
   async recloseDays(userId: string, changedDays: Date[]) {
-    const today = getUserLocalDate(await getUserTimezone(userId))
-    const oldest = addDays(today, -RECLOSE_DAYS)
-    const ended = changedDays.filter((day) => day >= oldest && day < today)
-    if (ended.length === 0) return
-
-    const lastChanged = Math.max(...ended.map((day) => day.getTime()))
     try {
+      const today = getUserLocalDate(await getUserTimezone(userId))
+      const oldest = addDays(today, -RECLOSE_DAYS)
+      const ended = changedDays.filter((day) => day >= oldest && day < today)
+      if (ended.length === 0) return
+
+      const lastChanged = Math.max(...ended.map((day) => day.getTime()))
       // Two of these at once could store what one of them read before the other's change.
       await withFuelingPlanLock(userId, async () => {
         const rows = await nutritionRepository.getForUser(userId, {

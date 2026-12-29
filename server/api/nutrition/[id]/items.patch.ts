@@ -469,6 +469,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       persist: true
     })
     await nutritionPlanService.reconcileLoggedMealsForDate(userId, updatedNutrition.date)
+    await metabolicService.recloseDays(userId, [updatedNutrition.date])
   } catch (err) {
     console.error('[NutritionItemsPatch] Failed to trigger regeneration:', err)
   }

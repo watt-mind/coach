@@ -137,6 +137,11 @@ async function changeNutritionDay(
 ): Promise<
   { saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT | ChatToolRefusal }
 > {
+  // The days after an ended one start from the food that was logged for it.
+  const withDaysClosed = async (saved: any) => {
+    await metabolicService.recloseDays(userId, [date])
+    return { saved }
+  }
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
     const refusal = chatContext(options)?.refuseIfChanged?.(day)
@@ -168,12 +173,12 @@ async function changeNutritionDay(
         undefined,
         day
       )
-      if (saved !== CONCURRENT_UPDATE_CONFLICT) return { saved }
+      if (saved !== CONCURRENT_UPDATE_CONFLICT) return withDaysClosed(saved)
       continue
     }
 
     try {
-      return { saved: await nutritionRepository.create({ userId, date, ...result.data }) }
+      return withDaysClosed(await nutritionRepository.create({ userId, date, ...result.data }))
     } catch (error) {
       // Another write created the day first
       if ((error as any)?.code !== 'P2002') throw error

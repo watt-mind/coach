@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { refreshFuelingAfterImport } from '../../server/utils/nutrition/refresh-stored-fueling'
+import { nutritionTools } from '../../server/utils/ai-tools/nutrition'
 import { metabolicService } from '../../server/utils/services/metabolicService'
 
 // Only saves work, and needs Redis.
@@ -105,4 +106,19 @@ it('closes the day of a deleted ride again', async () => {
   await prisma.workout.deleteMany({ where: { userId } })
   await metabolicService.refreshFuelingPlanForWorkout(userId, new Date('2026-06-12T08:00:00Z'))
   expect((await endings())['2026-06-12']).toBeCloseTo(before['2026-06-12']!, 5)
+})
+
+it('closes the days from a food that the chat logged later on again (CW-1588)', async () => {
+  const before = await endings()
+  const tools = nutritionTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const pasta = { name: 'Pasta', calories: 1600, protein: 40, carbs: 320, fat: 10 }
+  const result = await tools.log_nutrition_meal.execute!(
+    { date: '2026-06-12', meal_type: 'dinner', items: [pasta] },
+    { toolCallId: '1', messages: [] } as any
+  )
+  expect(result).not.toHaveProperty('error')
+  const after = await endings()
+  expect(after['2026-06-12']).not.toBe(before['2026-06-12'])
+  expect(after['2026-06-11']).toBe(before['2026-06-11'])
+  expect([after['2026-06-13'], after['2026-06-15']]).toEqual([null, null])
 })

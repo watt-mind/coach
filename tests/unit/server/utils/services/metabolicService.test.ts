@@ -220,6 +220,34 @@ describe('metabolicService smoke coverage', () => {
     })
   })
 
+  it.each([
+    [900, 900],
+    [80, 100]
+  ])(
+    'replaces a stored fluid debt when the day before ended with %i ml (CW-1588)',
+    async (ended, expected) => {
+      const day = new Date('2026-01-02T00:00:00Z')
+      vi.mocked(nutritionRepository.getByDate).mockImplementation(async (_userId, date) =>
+        date.getTime() === day.getTime()
+          ? ({ startingGlycogenPercentage: 70, startingFluidDeficit: 100 } as any)
+          : ({
+              startingGlycogenPercentage: 70,
+              startingFluidDeficit: ended,
+              endingGlycogenPercentage: 70,
+              endingFluidDeficit: ended
+            } as any)
+      )
+      vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
+        points: [{ level: 70, fluidDeficit: ended }]
+      } as any)
+      vi.mocked(nutritionRepository.upsert).mockResolvedValue({} as any)
+
+      const state = { startingGlycogen: 70, startingFluid: expected }
+      expect(await metabolicService.getMetabolicStateForDate(userId, day, 0, null)).toEqual(state)
+      expect(await metabolicService.repairMetabolicChain(userId, day)).toEqual(state)
+    }
+  )
+
   describe('repairMetabolicChain recursion depth & persistence (CW-72)', () => {
     beforeEach(() => {
       vi.mocked(getUserNutritionSettings).mockResolvedValue({ metabolicFloor: 0.6 } as any)
