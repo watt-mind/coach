@@ -446,7 +446,11 @@
 
   const coaches = ref<any[]>([])
   const teams = ref<any[]>([])
-  const invite = ref<any>({ status: 'NONE' })
+  const isActiveInvite = useInviteExpiry()
+  const loadedInvite = ref<any>({ status: 'NONE' })
+  const invite = computed(() =>
+    isActiveInvite(loadedInvite.value) ? loadedInvite.value : { status: 'NONE' }
+  )
 
   const loading = ref(true)
   const loadingTeams = ref(true)
@@ -499,7 +503,7 @@
         $fetch<any, string & {}>('/api/coaching/teams')
       ])
       coaches.value = coachesData as any[]
-      invite.value = inviteData
+      loadedInvite.value = inviteData
       teams.value = teamsData as any[]
     } catch (e) {
       console.error(e)
@@ -562,7 +566,9 @@
   async function createInvite() {
     generatingInvite.value = true
     try {
-      invite.value = await $fetch<any, string & {}>('/api/coaching/invite', { method: 'POST' })
+      loadedInvite.value = await $fetch<any, string & {}>('/api/coaching/invite', {
+        method: 'POST'
+      })
       toast.add({ title: t.value('team_detail_toast_invite_created'), color: 'success' })
     } catch (e: any) {
       toast.add({ title: serverError(e) || t.value('team_toast_code_failed'), color: 'error' })
