@@ -68,7 +68,7 @@ const TARGET_RULES: Record<string, TargetRule> = {
     ids: ['workout_id'],
     days: ['current_date'],
     names: ['title_contains'],
-    parts: (args) => plannedWorkoutParts(args).filter((part) => part !== 'time_of_day')
+    parts: plannedWorkoutParts
   },
   swap_planned_workouts: { ids: ['workout_id', 'other_workout_id'] },
   create_planned_workout: NEW_WORKOUT,

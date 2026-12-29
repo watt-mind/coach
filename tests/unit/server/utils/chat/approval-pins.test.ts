@@ -52,6 +52,9 @@ const run = (id: string) => ({
   title: 'Long run',
   date: new Date(date),
   startTime: '08:00',
+  completed: false,
+  completionStatus: 'PENDING',
+  completedWorkouts: [],
   trainingWeekId: 'week-a'
 })
 const dinner = (values = {}) => ({
@@ -141,6 +144,12 @@ describe('approvals that are given after the data changed', () => {
           toolName,
           { workout_id: 'run-1' },
           () => (db.workouts = [{ ...run('run-1'), title: 'Race' }])
+        ],
+        [
+          toolName,
+          { workout_id: 'run-1' },
+          () =>
+            (db.workouts = [{ ...run('run-1'), completed: true, completionStatus: 'COMPLETED' }])
         ]
       ]
     )
@@ -156,6 +165,17 @@ describe('approvals that are given after the data changed', () => {
 
   it.each(cases)('runs %s %j that was prepared without a target', async (toolName, args) => {
     await expect(refuseChangedTarget('user-1', { toolName, args })).resolves.toBeNull()
+  })
+
+  it('accepts an earlier approval of a skip only while the session is not done', async () => {
+    const approval = {
+      toolName: 'skip_planned_workout',
+      args: { workout_id: 'run-1' },
+      targetHash: hashToolArgs([date, '08:00', 'Long run', null])
+    }
+    await expect(refuseChangedTarget('user-1', approval)).resolves.toBeNull()
+    db.workouts = [{ ...run('run-1'), completed: true }]
+    await expect(refuseChangedTarget('user-1', approval)).resolves.toMatchObject({ success: false })
   })
 
   it.each<[string, any, () => void]>([

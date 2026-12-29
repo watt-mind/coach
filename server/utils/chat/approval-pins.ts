@@ -19,6 +19,7 @@ import {
   windowWorkoutIds
 } from '../../../shared/window-keys'
 import { prisma } from '../db'
+import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { getToolResultError } from './tool-execution'
 import { hashToolArgs, type ChatToolRefusal } from './turns'
 
@@ -131,7 +132,7 @@ const sessionsOfMeal = (args: any, sessionIds: SessionIds) =>
 
 const readPlannedWorkout: ReadTarget = (userId, { workout_id }) =>
   plannedWorkoutRepository.getById(workout_id, userId, {
-    select: { date: true, startTime: true, title: true, type: true }
+    select: { date: true, startTime: true, title: true, type: true, ...COMPLETION_FIELDS }
   })
 
 /**
@@ -139,12 +140,18 @@ const readPlannedWorkout: ReadTarget = (userId, { workout_id }) =>
  * be writing them while the approval waits. Null for a workout that is gone or not planned.
  */
 const describePlannedWorkout = (_args: any, workout: any) =>
-  workout && [
-    formatDateUTC(workout.date),
-    workout.startTime || null,
-    workout.title,
-    workout.type ?? null
-  ]
+  workout && [...describeUncompletedWorkout(workout), Boolean(isCompletedPlannedWorkout(workout))]
+
+const describeUncompletedWorkout = (workout: any) => [
+  formatDateUTC(workout.date),
+  workout.startTime || null,
+  workout.title,
+  workout.type ?? null
+]
+
+/** Older approvals do not tell whether the workout was done, so they only fit one that is not. */
+const describeEarlierWorkout = (_args: any, workout: any) =>
+  workout && !isCompletedPlannedWorkout(workout) ? describeUncompletedWorkout(workout) : undefined
 
 /** Tools that take a session off the plan, and that tell themselves when it is gone already. */
 const DROPS_PLANNED_WORKOUT = new Set([
@@ -292,6 +299,9 @@ const TARGETS_IN_RECORD: Record<
 
 /** The same targets as earlier versions stored them, for the approvals that still wait. */
 const EARLIER_TARGETS_IN_RECORD: typeof TARGETS_IN_RECORD = {
+  delete_planned_workout: describeEarlierWorkout,
+  delete_workout: describeEarlierWorkout,
+  skip_planned_workout: describeEarlierWorkout,
   lock_meal_to_plan: describeMealsOfType,
   patch_nutrition_items: patchedItems,
   delete_hydration: (args, day) => {

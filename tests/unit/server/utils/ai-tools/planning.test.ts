@@ -23,6 +23,7 @@ import {
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
 import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
+import { serializeCanonicalForProvider } from '../../../../../server/utils/canonical-workout-serializer'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -32,6 +33,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     $queryRaw: async () => [],
     integration: { findFirst: async () => null },
+    workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     plannedWorkout: {
       count: vi.fn(async () => 12),
       findUnique: async () => null,
@@ -2800,6 +2802,196 @@ describe('steps given in the chat', () => {
     )
 
     expect(structure.exercises ?? []).toEqual([])
+  })
+
+  const hrZones = [
+    { min: 100, max: 135 },
+    { min: 136, max: 150 }
+  ]
+  const wideProfile = {
+    ...strictHeartRate,
+    hrZones,
+    targetPolicy: { ...strictHeartRate.targetPolicy, strictPrimary: false },
+    targetFormatPolicy: {
+      heartRate: { mode: 'zone', preferRange: true },
+      power: { mode: 'percentFtp', preferRange: true },
+      cadence: { mode: 'none' }
+    }
+  }
+
+  it('keeps an exact heart rate and cadence, also through another edit and an export', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(wideProfile as any)
+    const steps = [
+      {
+        type: 'Active',
+        durationSeconds: 1800,
+        heartRate: { value: 145, units: 'bpm' },
+        cadence: 90
+      }
+    ]
+    await tools.create_planned_workout.execute({ ...args, structured_workout: { steps } }, call)
+    const { structuredWorkout } = created()
+    expect(structuredWorkout.steps[0]).toMatchObject({
+      heartRate: { value: 145, units: 'bpm' },
+      cadence: 90
+    })
+    expect(structuredWorkout.steps[0].heartRate.range).toBeUndefined()
+
+    const structure = await edit('Run', structuredWorkout, [
+      { op: 'add', path: 'steps.0.name', value: 'Steady' }
+    ])
+    expect(structure.steps[0]).toMatchObject({
+      name: 'Steady',
+      heartRate: { value: 145, units: 'bpm' },
+      cadence: 90
+    })
+    for (const destination of ['intervals', 'garmin', 'fit'] as const) {
+      expect(() =>
+        serializeCanonicalForProvider({
+          destination,
+          title: 'Run',
+          description: '',
+          type: 'Run',
+          structure,
+          liveSportSettings: wideProfile
+        })
+      ).not.toThrow()
+    }
+  })
+
+  it.each([
+    ['power', { value: 200, units: 'w' }, { value: 200, units: 'w' }],
+    ['power', { value: 80, units: '%' }, { value: 0.8, units: '%' }],
+    ['heartRate', { value: 85, units: 'LTHR' }, { value: 0.85, units: 'LTHR' }]
+  ])('does not widen a %s of %j', async (metric, target, saved) => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(wideProfile as any)
+    const steps = [{ type: 'Active', durationSeconds: 1800, [metric]: target }]
+    await tools.create_planned_workout.execute(
+      { ...args, type: 'Ride', structured_workout: { steps } },
+      call
+    )
+    const [step] = created().structuredWorkout.steps
+    expect(step[metric]).toMatchObject(saved)
+    expect(step[metric].range).toBeUndefined()
+  })
+
+  it('applies a format that was asked for together with the steps', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(wideProfile as any)
+    const steps = [
+      { type: 'Active', durationSeconds: 1800, heartRate: { value: 145, units: 'bpm' } }
+    ]
+    await tools.create_planned_workout.execute(
+      {
+        ...args,
+        structured_workout: { steps },
+        targeting_override: { targetFormatPolicy: { heartRate: { mode: 'zone' } } }
+      },
+      call
+    )
+    expect(created().structuredWorkout.steps[0].heartRate.range).toMatchObject({
+      start: 136,
+      end: 150
+    })
+  })
+
+  const heartRateStep = {
+    type: 'Active',
+    durationSeconds: 1800,
+    primaryTarget: 'heartRate',
+    heartRate: { value: 0.8, units: 'LTHR' }
+  }
+  const newPace = { op: 'add', path: 'steps.0.pace', value: { value: 3, units: 'm/s' } }
+  it.each([
+    ['removed', [{ op: 'remove', path: 'steps.0.heartRate' }, newPace]],
+    ['left in place', [newPace]]
+  ])('takes a pace instead of a heart rate that was %s', async (_case, operations) => {
+    const structure = await edit('Run', { steps: [heartRateStep] }, operations)
+
+    expect(structure.steps[0]).toMatchObject({ primaryTarget: 'pace' })
+    expect(structure.steps[0].pace.rangeMps ?? structure.steps[0].pace).toMatchObject(
+      structure.steps[0].pace.rangeMps ? { min: 3, max: 3 } : { value: 3 }
+    )
+    expect(structure.steps[0].heartRate).toBeUndefined()
+  })
+
+  it('keeps the duration of a strength block that is added', async () => {
+    const structure = await edit(
+      'WeightTraining',
+      {
+        blocks: [{ id: 'b1', type: 'single_exercise', title: 'Main', steps: [{ name: 'Squat' }] }],
+        exercises: [{ name: 'Squat' }]
+      },
+      [
+        {
+          op: 'add',
+          path: 'blocks.0',
+          value: { type: 'warmup', title: 'Warm-up', durationSec: 300 }
+        }
+      ]
+    )
+
+    expect(structure.blocks[0]).toMatchObject({ type: 'warmup', durationSec: 300, steps: [] })
+    expect(structure.blocks[1].id).toBe('b1')
+  })
+
+  describe('an approval from before the revision was stored', () => {
+    const structuredWorkout = { steps: [{ type: 'Active', durationSeconds: 1800, rpe: 7 }] }
+    const run = async (path: string, value: unknown) => {
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-1',
+        type: 'Run',
+        durationSec: 1800,
+        structureRevision: 4,
+        structuredWorkout
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout: {} } as any)
+      return tools.patch_planned_workout_structure.execute(
+        { workout_id: 'pw-1', operations: [{ op: 'add', path, value }] },
+        { ...call, context: { isApproved: true } }
+      )
+    }
+
+    it('is refused with the current steps when it names a step by its position', async () => {
+      const result = await run('steps.0.durationSeconds', 600)
+      expect(result).toMatchObject({
+        success: false,
+        structure_revision: 4,
+        error: expect.stringContaining('offer the change again')
+      })
+      expect(isWriteRefusal(result)).toBe(true)
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+    })
+
+    it('still runs for a text of the whole session', async () => {
+      expect(await run('coachInstructions', 'Relax')).toMatchObject({ success: true })
+    })
+  })
+
+  it('does not end an adjustment of a session without steps', async () => {
+    vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(true)
+    vi.mocked(prisma.workoutStructureGenerationRun.findFirst).mockResolvedValue({
+      mode: 'adjust',
+      createdAt: new Date()
+    } as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'pw-1',
+      type: 'Run',
+      structureRevision: 0
+    } as any)
+    const set = () =>
+      tools.set_planned_workout_structure.execute(
+        { workout_id: 'pw-1', structured_workout: { steps: [{ durationSeconds: 600, rpe: 3 }] } },
+        call
+      )
+    try {
+      expect(await set()).toMatchObject({ success: false, structure_job_in_flight: true })
+      // One that starts after the first look
+      vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(false)
+      expect(await set()).toMatchObject({ success: false, structure_job_in_flight: true })
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(prisma.workoutStructureGenerationRun.findFirst).mockResolvedValue(null)
+    }
   })
 
   it('shows a steady warm-up as steady', async () => {

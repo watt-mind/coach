@@ -1000,6 +1000,16 @@ describe('write repair prompt helpers', () => {
       expect(text(failed, edit({ date: '2026-01-08' }))).toContain('reported an error')
     })
 
+    it('names a move whose start time the edit tool left out', () => {
+      const move = { workout_id: 'w1', new_date: '2026-01-08', new_time_of_day: '18:00' }
+      const failed = change('reschedule_planned_workout', move, false)
+      const edit = (args: any) =>
+        change('update_planned_workout', { workout_id: 'w1', date: '2026-01-08', ...args }, true)
+
+      expect(text(failed, edit({}))).toContain('reported an error')
+      expect(text(failed, edit({ time_of_day: '18:00' }))).toBe('Saved.')
+    })
+
     it('does not name a change that was repaired in two calls', () => {
       const profile = (args: any, success: boolean) => change('update_user_profile', args, success)
       const failed = profile({ ftp: 250, weight: 70 }, false)

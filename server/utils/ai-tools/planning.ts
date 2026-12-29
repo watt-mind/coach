@@ -97,6 +97,7 @@ import {
 } from '../../../shared/structured-workout-contract'
 import { sportSearchFilter } from '../../../shared/sport-family'
 import { parseToolDateRange } from './date-range'
+import { hasNoDuration } from '../planned-workout-kind'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import {
   buildCanonicalPlannedWorkoutWriteData,
@@ -153,9 +154,12 @@ const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'
 const structureGenerationInFlightError =
   'Structure generation or adjustment is already running for this workout. Wait for it to finish before editing structure directly.'
 
+const NO_STEPS_ERROR =
+  'A rest day or note has no training steps. Nothing was changed. Give it another sport first.'
+
 /** The adjustment that a workout is waiting for. Another change of its steps would cancel it. */
-async function findRunningAdjustment(workoutId: string) {
-  const run = await findActiveStructureGenerationRun(workoutId)
+async function findRunningAdjustment(workoutId: string, client?: Parameters<typeof lockUser>[0]) {
+  const run = await findActiveStructureGenerationRun(workoutId, client)
   return run?.mode === 'adjust' ? run : null
 }
 
@@ -693,7 +697,8 @@ async function prepareStructure(
     user?: { ftp?: number | null; lthr?: number | null; maxHr?: number | null } | null
   },
   rebaseZones?: boolean,
-  targetingOverride?: WorkoutTargetingOverride | null
+  targetingOverride?: WorkoutTargetingOverride | null,
+  targetEdits?: TargetEdits
 ) {
   const sportSettings = withIndoorFtp(
     await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
@@ -716,12 +721,16 @@ async function prepareStructure(
   if (normalizeWorkoutSport(workout.type || '') === 'swim') {
     dropOutdatedSwimTargets(structure, workout.structuredWorkout)
   }
+  if (targetEdits && (targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep)) {
+    preferEditedTargets(targetEdits)
+  }
   const normalized = normalizeStructuredWorkoutForPersistence(structure, {
     refs,
     targetPolicy,
     targetFormatPolicy,
     workoutType: workout.type || '',
-    keepNamedTargets: true
+    keepNamedTargets: true,
+    requestedFormats: targetingOverride?.targetFormatPolicy
   })
   const limitError = getStructuredWorkoutLimitError(normalized)
   if (limitError) return { refused: { success: false, error: limitError } }
@@ -886,6 +895,8 @@ const resolvePatchParent = (root: any, pathSegments: string[]) => {
 /** The fields of a step that say its target or length, by the steps that an edit wrote them on. */
 type TargetEdits = Map<any, Set<string>>
 
+const EDITED_TARGETS = ['power', 'heartRate', 'pace']
+
 const LENGTH_NAMES: Record<string, string> = {
   duration: 'durationSeconds',
   durationSec: 'durationSeconds',
@@ -899,7 +910,7 @@ function readStepEdit(root: any, path: string[], operation: any, edits: TargetEd
   if (path[0] !== 'steps') return path
   const at = path.findIndex(
     (segment, index) =>
-      ['pace', 'targetSplit', 'cssPercent'].includes(segment) ||
+      [...EDITED_TARGETS, 'targetSplit', 'cssPercent', 'primaryTarget'].includes(segment) ||
       (index === path.length - 1 && segment in LENGTH_NAMES)
   )
   if (at < 2) return path
@@ -922,6 +933,19 @@ function readStepEdit(root: any, path: string[], operation: any, edits: TargetEd
     edits.set(step, fields.add(path.slice(at, at + 2).join('.')))
   }
   return path
+}
+
+/** Where a step keeps a single target, the one that an edit wrote is the one to keep. */
+function preferEditedTargets(edits: TargetEdits) {
+  for (const [step, fields] of edits) {
+    if (fields.has('primaryTarget')) continue
+    const written = [...fields]
+      .map((field) => field.split('.')[0]!)
+      .map((field) => (field === 'targetSplit' || field === 'cssPercent' ? 'pace' : field))
+    if (written.length > 0 && !written.includes(step.primaryTarget)) {
+      step.primaryTarget = written.at(-1)
+    }
+  }
 }
 
 const PACE_VALUES = ['value', 'range', 'rangeMps', 'relativeToThreshold', 'zone']
@@ -1107,6 +1131,8 @@ async function saveStructureEdit(
     return await prisma.$transaction(async (tx) => {
       // A generation that starts now locks the same workout and runs in another order.
       await lockUser(tx, userId)
+      // The write ends every run, and with an adjustment also what the athlete asked it for.
+      if (await findRunningAdjustment(options.plannedWorkoutId, tx)) return null
       if (replaceGeneration) {
         const { count } = await tx.plannedWorkout.updateMany({
           where: {
@@ -1681,9 +1707,13 @@ export const planningTools = (
         readStepLengthNames(structured_workout) || labelTargetUnits(structured_workout)
       if (unitsError) return refuseWrite({ success: false, error: unitsError })
       // Named steps win over a first generation, which the write below ends. Once a structure exists,
-      // the job may be publishing it or adjusting it as asked.
+      // the job may be publishing it. An adjustment always holds what the athlete asked for.
       const replacesGeneration = await hasActiveStructureGenerationRun(workout_id)
-      if (replacesGeneration && hasRenderableStructure(existing.structuredWorkout)) {
+      if (
+        replacesGeneration &&
+        (hasRenderableStructure(existing.structuredWorkout) ||
+          (await findRunningAdjustment(workout_id)))
+      ) {
         return refuseWrite({
           success: false,
           structure_job_in_flight: true,
@@ -1766,7 +1796,7 @@ export const planningTools = (
         .describe('All changes of this workout together, in the order in which they are applied')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id, structure_revision, operations }) => {
+    execute: async ({ workout_id, structure_revision, operations }, options) => {
       const existing = (await plannedWorkoutRepository.getById(workout_id, userId, {
         select: structureEditWorkoutSelect
       })) as any
@@ -1788,14 +1818,29 @@ export const planningTools = (
       if (structure_revision !== undefined && structure_revision !== existing.structureRevision) {
         return refuseWrite(buildStructureChangedResult(existing))
       }
+      // An approval from before the revision was stored: its positions can be those of other steps.
+      const { isApproved } = (options?.context || {}) as Partial<ChatToolExecutionContext>
+      if (
+        isApproved &&
+        structure_revision === undefined &&
+        operations.some(({ path }) => /(^|\.)\d+(\.|$)/.test(path.trim()))
+      ) {
+        return refuseWrite({
+          ...buildStructureChangedResult(existing),
+          error:
+            'This change was prepared some time ago, and the steps may have changed since, so nothing was saved. Tell the user, and offer the change again for the current steps.'
+        })
+      }
 
       let writing = false
       try {
-        const patched = withOneSpelling(JSON.parse(JSON.stringify(existing.structuredWorkout)))
+        let patched = withOneSpelling(JSON.parse(JSON.stringify(existing.structuredWorkout)))
         const targetEdits: TargetEdits = new Map()
         for (const operation of operations) {
           const value = structuredClone(operation.value)
-          const valueError = readStepLengthNames({ steps: [value].flat() })
+          // The blocks and exercises of a strength workout name their lengths in another way.
+          const isStepEdit = parsePatchPath(operation.path)[0] === 'steps'
+          const valueError = isStepEdit ? readStepLengthNames({ steps: [value].flat() }) : null
           if (valueError) return refuseWrite({ success: false, error: valueError })
           applyStructurePatchOperation(patched, { ...operation, value }, targetEdits)
         }
@@ -1814,12 +1859,26 @@ export const planningTools = (
         ) {
           patched.exercises = flattenStrengthBlocksToExercises(patched.blocks)
         }
+        if (editsBlocks) {
+          const strength = completeStrengthBlocks(patched, existing.type)
+          if (strength.error !== undefined) {
+            return refuseWrite({ success: false, error: strength.error })
+          }
+          patched = strength.structure
+        }
         const limitError = getStructuredWorkoutLimitError(patched)
         if (limitError) return refuseWrite({ success: false, error: limitError })
         const unitsError = labelTargetUnits(patched)
         if (unitsError) return refuseWrite({ success: false, error: unitsError })
 
-        const prepared = await prepareStructure(userId, patched, existing)
+        const prepared = await prepareStructure(
+          userId,
+          patched,
+          existing,
+          undefined,
+          undefined,
+          targetEdits
+        )
         if (prepared.refused) return refuseWrite(prepared.refused)
         const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
@@ -1838,7 +1897,14 @@ export const planningTools = (
           extra: { ...athleteTakeoverFields(existing), modifiedLocally: true },
           expectedStructureRevision: existing.structureRevision
         })
-        if (!write || write.stale) return await readStructureChangedResult(userId, workout_id)
+        if (!write) {
+          return refuseWrite({
+            success: false,
+            structure_job_in_flight: true,
+            error: structureGenerationInFlightError
+          })
+        }
+        if (write.stale) return await readStructureChangedResult(userId, workout_id)
         const { updated, sync } = await finishStructureEdit(
           userId,
           workout_id,
@@ -1937,7 +2003,8 @@ export const planningTools = (
       const namedStructure = hasRenderableStructure(args.structured_workout)
         ? args.structured_workout
         : undefined
-      const requestedGenerate = !namedStructure && args.generate_structure !== false
+      const requestedGenerate =
+        !namedStructure && args.generate_structure !== false && !hasNoDuration(args)
       const shouldGenerate = requestedGenerate && canGenerateStructure
       const generationSkippedByPolicy = requestedGenerate && !canGenerateStructure
 
@@ -2238,7 +2305,22 @@ export const planningTools = (
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
-      const requestedRegenerate = args.generate_structure === true
+      const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          type: true,
+          category: true,
+          durationSec: true,
+          tss: true
+        }
+      })
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
+
+      const requestedRegenerate =
+        args.generate_structure === true &&
+        !hasNoDuration({ type: args.type || existing.type, category: existing.category })
       const shouldRegenerateStructure = requestedRegenerate && canGenerateStructure
       const regenerationSkippedByPolicy = requestedRegenerate && !canGenerateStructure
 
@@ -2246,18 +2328,6 @@ export const planningTools = (
       if (shouldRegenerateStructure) {
         await checkQuota(userId, 'generate_structured_workout')
       }
-
-      const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-        select: {
-          id: true,
-          date: true,
-          startTime: true,
-          type: true,
-          durationSec: true,
-          tss: true
-        }
-      })
-      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       const changes: Record<string, unknown> = {
         title: args.title,
@@ -2629,17 +2699,13 @@ export const planningTools = (
       targeting_override
     }) => {
       const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
-        select: { id: true }
+        select: { id: true, type: true, category: true }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
+      if (hasNoDuration(existing)) return refuseWrite({ success: false, error: NO_STEPS_ERROR })
 
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
-
-      // The new adjustment replaces the one that still runs, so it takes over what that one was for.
-      const running = await findRunningAdjustment(workout_id)
-      const earlier = running?.requestSnapshot as Record<string, any> | null | undefined
-      const earlierFeedback = earlier?.adjustments?.feedback
 
       // Trigger adjustment task
       try {
@@ -2647,13 +2713,12 @@ export const planningTools = (
           userId,
           plannedWorkoutId: workout_id,
           adjustments: {
-            feedback: earlierFeedback
-              ? `${instructions}\n\nAn earlier request that is not done yet. Do it too, except where the request above says otherwise:\n${earlierFeedback}`
-              : instructions,
-            durationMinutes: duration_minutes ?? earlier?.adjustments?.durationMinutes,
-            intensity: intensity ?? earlier?.adjustments?.intensity
+            feedback: instructions,
+            durationMinutes: duration_minutes,
+            intensity
           },
-          targetingOverride: targeting_override || earlier?.targetingOverride || null,
+          targetingOverride: targeting_override || null,
+          includeRunning: true,
           source: 'chat',
           quotaCheckedAtEnqueue: true
         })
@@ -2663,7 +2728,7 @@ export const planningTools = (
           workout_id,
           run_id: queued.runId,
           generation_run_id: queued.generationRunId,
-          message: running
+          message: queued.includesEarlier
             ? 'Workout adjustment started. It includes the earlier request that was still running.'
             : 'Workout adjustment started.'
         }
@@ -2687,9 +2752,10 @@ export const planningTools = (
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id, targeting_override }) => {
       const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
-        select: { id: true }
+        select: { id: true, type: true, category: true }
       })
       if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
+      if (hasNoDuration(existing)) return refuseWrite({ success: false, error: NO_STEPS_ERROR })
       if (await findRunningAdjustment(workout_id)) {
         return refuseWrite({
           success: false,

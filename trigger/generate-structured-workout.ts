@@ -20,6 +20,7 @@ import { serializeCanonicalForIntervals } from '../server/utils/canonical-workou
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../server/utils/workout-ftp'
+import { hasNoDuration } from '../server/utils/planned-workout-kind'
 import { withIndoorFtp } from '../shared/indoor-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
@@ -862,6 +863,16 @@ export async function runGenerateStructuredWorkout(
       durationSec: workout.durationSec,
       isTemplate: entityType === 'WorkoutTemplate'
     })
+
+    // It can have become a rest day after the request.
+    if (hasNoDuration(workout)) {
+      return finalizeAndReturn({
+        success: false,
+        skipped: true,
+        reason: 'NO_TRAINING',
+        message: 'A rest day or note has no training steps.'
+      })
+    }
 
     const requestedGeneratorMode = resolveStructureGeneratorModeForWorkout(workout.type || '')
     const generatorMode = payload.generatorOverride ?? requestedGeneratorMode

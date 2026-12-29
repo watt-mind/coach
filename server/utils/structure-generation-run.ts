@@ -18,6 +18,8 @@ export type BeginStructureGenerationRunOptions = {
   mode: StructureGenerationMode
   source: StructureRunSource
   requestSnapshot?: Record<string, unknown>
+  /** Adds what an adjustment that still runs was asked for, as this run takes its place. */
+  mergeRunning?: (running: Record<string, any>) => Record<string, unknown>
   /** The worker will not check the quota again, so the new run has to fit in the allowance. */
   reserveQuota?: boolean
   /** Begins nothing, and returns null, when this restart is outdated. */
@@ -31,6 +33,8 @@ export type BeginStructureGenerationRunResult = {
   runId: string
   generationRevision: number
   idempotencyKey: string
+  /** The request together with the one of the adjustment that this run replaced. */
+  mergedRequest?: Record<string, unknown>
 }
 
 function buildIdempotencyKey(
@@ -139,6 +143,14 @@ export async function beginStructureGenerationRun(
       if (await isRestartOutdated(tx, options.plannedWorkoutId, options.restartOf)) return null
     }
 
+    const running = options.mergeRunning
+      ? await findActiveStructureGenerationRun(options.plannedWorkoutId, tx)
+      : null
+    const mergedRequest =
+      running?.mode === 'adjust' && running.requestSnapshot
+        ? options.mergeRunning!(running.requestSnapshot as Record<string, any>)
+        : undefined
+
     await tx.workoutStructureGenerationRun.updateMany({
       where: {
         plannedWorkoutId: options.plannedWorkoutId,
@@ -170,14 +182,16 @@ export async function beginStructureGenerationRun(
         idempotencyKey,
         status: 'PENDING',
         source: options.source,
-        requestSnapshot: (options.requestSnapshot || undefined) as Prisma.InputJsonValue | undefined
+        requestSnapshot: (mergedRequest || options.requestSnapshot || undefined) as
+          Prisma.InputJsonValue | undefined
       }
     })
 
     return {
       runId: run.id,
       generationRevision: updated.generationRevision,
-      idempotencyKey
+      idempotencyKey,
+      ...(mergedRequest && { mergedRequest })
     }
   }, USER_LOCK_TRANSACTION)
 }
@@ -290,8 +304,11 @@ export async function hasActiveStructureGenerationRun(plannedWorkoutId: string):
 }
 
 /** The run that a workout is waiting for, or null. One that timed out does not count. */
-export async function findActiveStructureGenerationRun(plannedWorkoutId: string) {
-  const run = await prisma.workoutStructureGenerationRun.findFirst({
+export async function findActiveStructureGenerationRun(
+  plannedWorkoutId: string,
+  client: Prisma.TransactionClient = prisma
+) {
+  const run = await client.workoutStructureGenerationRun.findFirst({
     where: { plannedWorkoutId, status: { in: ACTIVE_STATUSES } },
     orderBy: { createdAt: 'desc' },
     select: {
