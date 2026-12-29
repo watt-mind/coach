@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 import { teamRepository } from '../../utils/repositories/teamRepository'
 import { coachingRepository } from '../../utils/repositories/coachingRepository'
 import { prisma } from '../../utils/db'
@@ -48,6 +49,7 @@ export default defineEventHandler(async (event) => {
       message: 'Invitations cannot be accepted while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   enforceInviteRedemptionRateLimit(event, user.id)
   const code = getRouterParam(event, 'code')?.toUpperCase()
 

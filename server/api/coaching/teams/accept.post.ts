@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../../utils/acting-as-athlete'
 import { enforceInviteRedemptionRateLimit } from '../../../utils/invite-redemption-rate-limit'
 import { teamRepository } from '../../../utils/repositories/teamRepository'
 
@@ -42,6 +43,7 @@ export default defineEventHandler(async (event) => {
       message: 'Invitations cannot be accepted while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   enforceInviteRedemptionRateLimit(event, user.id)
   const body = await readBody(event)
   const result = acceptInviteSchema.safeParse(body)

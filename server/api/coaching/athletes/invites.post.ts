@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../../utils/acting-as-athlete'
 import { sendCoachAthleteInviteEmail } from '../../../utils/coach-athlete-invite-email'
 
 const createInviteSchema = z.object({
@@ -30,6 +31,7 @@ export default defineEventHandler(async (event) => {
       message: 'Athlete invites cannot be created while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   const body = createInviteSchema.safeParse(await readBody(event))
   if (!body.success) {
     throw createError({ statusCode: 400, message: 'Enter a valid email address' })

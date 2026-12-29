@@ -25,7 +25,7 @@
       color="error"
       variant="subtle"
       icon="i-ph-warning-circle-bold"
-      :description="t('links_load_failed')"
+      :description="loadError || t('links_load_failed')"
       :actions="[{ label: t('panel_retry'), color: 'neutral', variant: 'outline', onClick: load }]"
     />
 
@@ -104,6 +104,7 @@
 
   const links = ref<SharedLink[]>([])
   const state = ref<'loading' | 'failed' | 'ready'>('loading')
+  const loadError = ref<string>()
   const stopping = ref(new Set<string>())
 
   const keyOf = (link: SharedLink) => `${link.resourceType}:${link.resourceId}`
@@ -126,7 +127,8 @@
     try {
       links.value = await $fetch<any, string & {}>('/api/share/links')
       state.value = 'ready'
-    } catch {
+    } catch (error) {
+      loadError.value = serverError(error)
       state.value = 'failed'
     }
   }

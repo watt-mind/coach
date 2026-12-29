@@ -1,6 +1,7 @@
 import { userRepository } from '../../../../../utils/repositories/userRepository'
 import { coachingRequestNotice } from '../../../../../utils/coach-notices'
 import { requireAuth } from '../../../../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../../../../utils/acting-as-athlete'
 import { createUserNotification } from '../../../../../utils/notifications'
 
 export default defineEventHandler(async (event) => {
@@ -11,6 +12,7 @@ export default defineEventHandler(async (event) => {
       message: 'Coaching requests cannot be approved while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   const requestId = getRouterParam(event, 'requestId')
 
   if (!requestId) {

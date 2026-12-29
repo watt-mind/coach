@@ -69,7 +69,9 @@ export default defineEventHandler(async (event) => {
   const changesAccess =
     visibility !== existingPlan.visibility ||
     accessState !== existingPlan.accessState ||
-    teamId !== existingPlan.teamId
+    teamId !== existingPlan.teamId ||
+    // Sample weeks are open to everyone, also of a plan with restricted access.
+    body.sampleWeekIds?.some((id) => !existingPlan.sampleWeeks.some(({ weekId }) => weekId === id))
   if (changesAccess && existingPlan.userId === session.user.id) rejectWhileActingAsAthlete(session)
 
   if (visibility === 'TEAM') {

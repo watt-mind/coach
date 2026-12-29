@@ -2,7 +2,7 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
-import { withCheckoutLock } from '../../utils/stripe-checkout-lock'
+import { STRIPE_OPTIONS, withCheckoutLock } from '../../utils/stripe-checkout-lock'
 import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifetime-subscription'
 import { isUnknownToStripe, keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
@@ -88,6 +88,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  let changed: { status: string; [key: string]: unknown } | undefined
+
   // Two changes at once would both start from the old price, and each could charge.
   return await withCheckoutLock(userId, async (_tx, assertHeld) => {
     let subscription
@@ -95,7 +97,7 @@ export default defineEventHandler(async (event) => {
     // A subscription that Stripe does not know cannot be changed, so the frontend starts a
     // checkout. A plan from the old account is kept until that is paid; one that is over is reset.
     try {
-      subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId)
+      subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId, STRIPE_OPTIONS)
     } catch (error: any) {
       if (!isUnknownToStripe(error)) throw error
 
@@ -180,18 +182,22 @@ export default defineEventHandler(async (event) => {
     // `pending_if_incomplete` keeps the old price until the invoice is paid. `default_incomplete`
     // would apply the new price at once and leave the subscription past due. Stripe accepts only
     // some parameters together with it, so check its reference before adding one here.
-    const updatedSubscription = await stripe.subscriptions.update(stripeSubscriptionId, {
-      items: [
-        {
-          id: subscriptionItem.id,
-          price: priceId
-        }
-      ],
-      proration_behavior,
-      ...(confirmedDate !== undefined ? { proration_date: confirmedDate } : {}),
-      payment_behavior: 'pending_if_incomplete',
-      expand: ['latest_invoice']
-    })
+    const updatedSubscription = await stripe.subscriptions.update(
+      stripeSubscriptionId,
+      {
+        items: [
+          {
+            id: subscriptionItem.id,
+            price: priceId
+          }
+        ],
+        proration_behavior,
+        ...(confirmedDate !== undefined ? { proration_date: confirmedDate } : {}),
+        payment_behavior: 'pending_if_incomplete',
+        expand: ['latest_invoice']
+      },
+      STRIPE_OPTIONS
+    )
 
     // 3. Only `pending_update` tells whether the change waits for a payment. The latest invoice can
     // be an older unpaid one, for example after a downgrade, which creates no invoice of its own.
@@ -201,26 +207,30 @@ export default defineEventHandler(async (event) => {
 
       // Stripe's invoice page handles both a bank confirmation and another card.
       if (paymentUrl) {
-        return {
+        return (changed = {
           status: 'requires_action',
           paymentUrl,
           subscriptionId: updatedSubscription.id
-        }
+        })
       }
 
-      return {
+      return (changed = {
         status: 'payment_failed',
         subscriptionId: updatedSubscription.id,
         message:
           'Your bank declined the charge for this plan change, so your current plan is unchanged. Update your payment method and try again.'
-      }
+      })
     }
 
     // 4. The webhook remains the source of truth for tier changes; returning here
     // just lets the UI react immediately.
-    return {
+    return (changed = {
       status: 'success',
       subscriptionId: updatedSubscription.id
-    }
+    })
+  }).catch((error) => {
+    // Stripe answered, but the lock ended meanwhile: the change is made all the same.
+    if (changed) return changed
+    throw error
   })
 })

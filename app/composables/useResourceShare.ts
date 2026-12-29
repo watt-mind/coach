@@ -66,9 +66,10 @@ export function useResourceShare(
     }
   }
 
-  const stopSharing = async () => {
+  /** Whether the links have ended. */
+  const stopSharing = async (): Promise<boolean> => {
     const id = resourceId.value
-    if (!id || pendingIds.value.has(id)) return
+    if (!id || pendingIds.value.has(id)) return false
 
     pendingIds.value.add(id)
     try {
@@ -82,12 +83,14 @@ export function useResourceShare(
         description: tShare.value('stop_done_text'),
         color: 'success'
       })
+      return true
     } catch (error: any) {
       toast.add({
         title: t.value('quick_capture_error_title'),
         description: serverError(error) || tShare.value('stop_failed'),
         color: 'error'
       })
+      return false
     } finally {
       pendingIds.value.delete(id)
     }

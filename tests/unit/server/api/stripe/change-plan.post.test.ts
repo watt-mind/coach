@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { impersonationCookies } from '../../../mocks/impersonation-cookies'
 import { getServerSession as getBaseSession } from '#auth'
+import { STRIPE_OPTIONS } from '../../../../../server/utils/stripe-checkout-lock'
 
 const {
   findRow,
@@ -11,7 +12,8 @@ const {
   checkRelationship,
   assertNoStore,
   resolveTier,
-  queryRaw
+  queryRaw,
+  transaction
 } = vi.hoisted(() => ({
   findRow: vi.fn(),
   userFindUnique: vi.fn(),
@@ -21,7 +23,8 @@ const {
   checkRelationship: vi.fn(),
   assertNoStore: vi.fn(),
   resolveTier: vi.fn(),
-  queryRaw: vi.fn()
+  queryRaw: vi.fn(),
+  transaction: vi.fn()
 }))
 
 vi.mock('#app/nuxt', () => ({
@@ -31,7 +34,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: userFindUnique, update: userUpdate },
     providerSubscription: { findUnique: findRow },
-    $transaction: async (run: any) => run({ $queryRaw: queryRaw })
+    $transaction: transaction
   }
 }))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
@@ -79,6 +82,7 @@ describe('POST /api/stripe/change-plan', () => {
     vi.clearAllMocks()
     resolveTier.mockReset().mockResolvedValue('PRO')
     queryRaw.mockReset().mockResolvedValue([{ locked: true }])
+    transaction.mockImplementation(async (run: any) => run({ $queryRaw: queryRaw }))
     signInAs('coach-1')
     checkRelationship.mockImplementation(async (_coach: string, id: string) => id === 'athlete-1')
     userFindUnique.mockImplementation(async ({ where }: any) => ({
@@ -112,6 +116,20 @@ describe('POST /api/stripe/change-plan', () => {
     await expect(changePlan()).rejects.toMatchObject({ statusCode: 409 })
     expect(retrieve).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
+  })
+
+  it('reports a change that Stripe made although the lock ended meanwhile', async () => {
+    transaction.mockImplementation(async (run: any) => {
+      await run({ $queryRaw: queryRaw })
+      throw new Error('Transaction already closed')
+    })
+    await expect(changePlan()).resolves.toEqual({
+      status: 'success',
+      subscriptionId: 'sub_coach-1'
+    })
+
+    update.mockRejectedValueOnce(new Error('declined'))
+    await expect(changePlan()).rejects.toThrow('declined')
   })
 
   it('charges nothing once the lock has timed out', async () => {
@@ -197,18 +215,18 @@ describe('POST /api/stripe/change-plan', () => {
 
   it('changes the plan of the own account', async () => {
     await expect(changePlan()).resolves.toMatchObject({ status: 'success' })
-    expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything())
+    expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything(), STRIPE_OPTIONS)
   })
 
   it('uses the own account when the act-as header has no active relationship', async () => {
     await changePlan({ 'x-act-as-user': 'former-athlete' })
-    expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything())
+    expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything(), STRIPE_OPTIONS)
   })
 
   it('keeps the present behavior for admin impersonation', async () => {
     signInAs('admin-1', true)
     await changePlan({ cookie: impersonationCookies('user-1') })
-    expect(update).toHaveBeenCalledWith('sub_user-1', expect.anything())
+    expect(update).toHaveBeenCalledWith('sub_user-1', expect.anything(), STRIPE_OPTIONS)
   })
 
   it('rejects requests without a session', async () => {
@@ -253,7 +271,8 @@ describe('POST /api/stripe/change-plan', () => {
 
     expect(update).toHaveBeenCalledWith(
       'sub_coach-1',
-      expect.objectContaining({ items: [{ id: 'si_1', price: 'price_new' }] })
+      expect.objectContaining({ items: [{ id: 'si_1', price: 'price_new' }] }),
+      STRIPE_OPTIONS
     )
   })
 
@@ -283,12 +302,16 @@ describe('POST /api/stripe/change-plan', () => {
       subscriptionId: 'sub_coach-1'
     })
     // The exact object: Stripe refuses other parameters with `pending_if_incomplete`.
-    expect(update).toHaveBeenCalledWith('sub_coach-1', {
-      items: [{ id: 'si_1', price }],
-      proration_behavior: proration,
-      payment_behavior: 'pending_if_incomplete',
-      expand: ['latest_invoice']
-    })
+    expect(update).toHaveBeenCalledWith(
+      'sub_coach-1',
+      {
+        items: [{ id: 'si_1', price }],
+        proration_behavior: proration,
+        payment_behavior: 'pending_if_incomplete',
+        expand: ['latest_invoice']
+      },
+      STRIPE_OPTIONS
+    )
   })
 
   it.each([
@@ -331,7 +354,8 @@ describe('POST /api/stripe/change-plan', () => {
       await expect(changePlan({}, monthly)).resolves.toMatchObject({ status: 'success' })
       expect(update).toHaveBeenCalledWith(
         'sub_coach-1',
-        expect.objectContaining({ proration_behavior: 'always_invoice' })
+        expect.objectContaining({ proration_behavior: 'always_invoice' }),
+        STRIPE_OPTIONS
       )
     })
 

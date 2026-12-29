@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -36,5 +37,6 @@ export default defineEventHandler(async (event) => {
       message: 'Invite codes cannot be created while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   return await coachingRepository.createInvite(user.id)
 })
