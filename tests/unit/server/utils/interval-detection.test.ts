@@ -1900,10 +1900,68 @@ describe('time at 0 W before the ride starts (CW-1597)', () => {
     }
   })
 
+  it.each([600, 1200])(
+    'finds every effort of a plan without a warm-up when %i s follow the last set',
+    (after) => {
+      const steps = sets(step('Active', 20, 1.6), step('Rest', 10, 0.5), step('Rest', 300, 0.5))
+      const efforts = effortsOf(steps, [
+        [700, 0],
+        [80, 60],
+        ...sets<Part>([20, 400], [10, 150], [300, 0]),
+        [after - 300, 0]
+      ])
+      expect(efforts.map(({ start_index }) => start_index)).toEqual(
+        Array.from(
+          { length: 32 },
+          (_, index) => 780 + Math.floor(index / 8) * 540 + (index % 8) * 30
+        )
+      )
+    }
+  )
+
   it('keeps the warm-up in which the power meter was still asleep', () => {
     const detected = detect(shortEfforts(300), [[200, 0], [100, 150], ...ridden])
     expect(detected[0]).toMatchObject({ type: 'WARMUP', start_index: 0 })
     expect(detected.filter(({ type }) => type === 'WORK')).toHaveLength(32)
+  })
+
+  it('keeps a first effort as missed when easy riding follows the last one', () => {
+    const steps = Array.from({ length: 5 }, () => [
+      step('Active', 240, 1),
+      step('Rest', 180, 0.4)
+    ]).flat()
+    const watts = [
+      ...Array.from({ length: 5 }, () => [
+        ...Array<number>(240).fill(250),
+        ...Array<number>(180).fill(60)
+      ]).flat(),
+      ...Array<number>(1200).fill(100)
+    ].fill(0, 0, 200)
+    const efforts = effortsOf(
+      steps,
+      watts.map((value): Part => [1, value])
+    )
+    expect(efforts).toHaveLength(5)
+    expect(efforts.slice(1).map(({ start_index }) => start_index)).toEqual([420, 840, 1260, 1680])
+  })
+
+  it('finds an endurance block and all efforts after a late start', () => {
+    const steps = [
+      step('Active', 600, 0.65),
+      ...Array.from({ length: 5 }, () => [step('Active', 180, 1.15), step('Rest', 180, 0.5)]).flat()
+    ]
+    const efforts = effortsOf(steps, [
+      [713, 0],
+      [79, 60],
+      [600, 163],
+      ...Array.from({ length: 5 }, (): Part[] => [
+        [180, 288],
+        [180, 125]
+      ]).flat()
+    ])
+    expect(efforts.slice(-5).map(({ start_index }) => start_index)).toEqual([
+      1392, 1752, 2112, 2472, 2832
+    ])
   })
 
   it.each([200, 310, 620])('keeps the later efforts when the meter slept for %i s', (asleep) => {
