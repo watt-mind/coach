@@ -540,6 +540,7 @@ export const mealRecommendationService = {
           contextJson: {
             ...context,
             targetWindow: describeTargetWindow(found),
+            skippedCatalog: forceLlm,
             // Kept so a repeat request for the same window and targets can reuse this result
             // instead of paying for another model run.
             requestedTargets: {
