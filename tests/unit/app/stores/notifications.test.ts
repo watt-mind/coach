@@ -31,6 +31,23 @@ it('reloads a later page for a live notification instead of adding to it', async
   expect(store.unreadCount).toBe(41)
 })
 
+it('keeps live arrivals off page two if switching to page one fails', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ notifications: [item('old')], total: 21, unreadCount: 1 })
+    .mockRejectedValue(new Error('offline'))
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(2, 20)
+  const switching = store.fetchNotifications(1, 20)
+  store.addNotification(item('new'))
+  await switching
+  await flushPromises()
+
+  expect(store.page).toBe(2)
+  expect(store.notifications.map((n) => n.id)).toEqual(['old'])
+})
+
 it('keeps the first page at its size', async () => {
   const notifications = [item('b'), item('a')]
   vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ notifications, total: 2, unreadCount: 2 }))
@@ -120,6 +137,40 @@ it.each(['single', 'all'])('reports a failed %s read and allows retry', async (s
   expect(add).toHaveBeenCalledTimes(1)
 })
 
+it('restores both unread notices when two reads and the reload fail offline', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(new Error('offline')))
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  store.addNotification(item('b'))
+
+  await Promise.all([store.markAsRead('a'), store.markAsRead('b')])
+
+  expect(store.unreadCount).toBe(2)
+  expect(store.notifications.map((n) => n.read)).toEqual([false, false])
+})
+
+it('keeps a successful mark-all when an earlier individual read fails', async () => {
+  const read = Promise.withResolvers<undefined>()
+  vi.stubGlobal(
+    '$fetch',
+    vi
+      .fn()
+      .mockReturnValueOnce(read.promise)
+      .mockResolvedValueOnce({})
+      .mockRejectedValue(new Error('offline'))
+  )
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  store.addNotification(item('b'))
+  const first = store.markAsRead('a')
+  await store.markAllAsRead()
+  read.reject(new Error('offline'))
+  await first
+
+  expect(store.unreadCount).toBe(0)
+  expect(store.notifications.map((n) => n.read)).toEqual([true, true])
+})
+
 it('sends one mark-all request for repeated presses while the first is pending', async () => {
   const fetch = vi.fn().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetch)
@@ -128,4 +179,19 @@ it('sends one mark-all request for repeated presses while the first is pending',
   await Promise.all([store.markAllAsRead(), store.markAllAsRead()])
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(store.unreadCount).toBe(0)
+})
+
+it('returns to the last available page when workout notices disappear', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ notifications: [item('old')], total: 21, unreadCount: 1 })
+    .mockResolvedValueOnce({ notifications: [], total: 20, unreadCount: 1 })
+    .mockResolvedValueOnce({ notifications: [item('current')], total: 20, unreadCount: 1 })
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(2, 20)
+  await store.reload()
+
+  expect(store.page).toBe(1)
+  expect(store.notifications.map((n) => n.id)).toEqual(['current'])
 })
