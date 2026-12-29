@@ -790,7 +790,7 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     ])
   })
 
-  it('keeps the workouts of a removed week when the plan is active', async () => {
+  it('only detaches what is not generated in a removed week of an active plan', async () => {
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       ...plan,
       isTemplate: false
