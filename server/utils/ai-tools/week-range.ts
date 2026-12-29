@@ -36,12 +36,12 @@ export function resolveWeekReference(reference: string, today: string): WeekDays
   const several = new RegExp(`^(?:next|coming|following|upcoming) ${COUNT} weeks?$`).exec(phrase)
   if (several) {
     const count = readCount(several[1]!)
-    return count && weeksFrom(1, count)
+    return count ? weeksFrom(1, count) : null
   }
   const ahead = new RegExp(`^(?:in ${COUNT} weeks?|${COUNT} weeks? from now)$`).exec(phrase)
   if (ahead) {
     const count = readCount((ahead[1] ?? ahead[2])!)
-    return count && weeksFrom(count)
+    return count ? weeksFrom(count) : null
   }
 
   const weekend = /^(?:(this|coming|upcoming|next|last|past|previous) )?weekend$/.exec(phrase)
