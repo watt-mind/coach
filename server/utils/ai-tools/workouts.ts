@@ -654,7 +654,7 @@ const workoutToolsForZone = (
         const workout = await attachStreamToWorkout(withPlan)
         const loadSettings = settingsForWorkout(userId, workout.type || '')
 
-        const details = toCompletedDetails(
+        const details: Record<string, any> = toCompletedDetails(
           await withCurrentPacing(loadSettings, await withCurrentZoneTimes(loadSettings, workout)),
           timezone
         )
