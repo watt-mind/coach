@@ -16,7 +16,8 @@ import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/
 import {
   formatDateUTC,
   formatUserTime,
-  getTimestampDateKey
+  getTimestampDateKey,
+  getUserTimezone
 } from '../../../../../server/utils/date'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
 import { remediationService } from '../../../../../server/utils/services/remediationService'
@@ -311,7 +312,8 @@ describe('metabolicService smoke coverage', () => {
 
       const result = await metabolicService.repairMetabolicChain(userId, pastDate)
 
-      expect(result.startingGlycogen).toBe(55)
+      // Nothing was logged on those days, so they hand on the metabolic baseline, not 55
+      expect(result.startingGlycogen).toBe(60)
       expect(nutritionRepository.upsert).toHaveBeenCalledTimes(10)
       expect(metabolicService.getDailyTimeline).toHaveBeenCalledTimes(5)
     })
@@ -1354,6 +1356,7 @@ describe('getMealTargetContext window credit (CW-928)', () => {
       dayNutrition: {
         carbs: 60,
         carbsGoal: 400,
+        isManualLock: true,
         [mealType]: [{ id: 'food', carbs: 60, logged_at: storedLoggedAt }]
       },
       liveStatus: { percentage: 80 }
@@ -1517,6 +1520,7 @@ describe('getMealTargetContext around midnight', () => {
     other: any,
     meals: any[] = []
   ) => {
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
     ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
     vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
       startingGlycogen: 80,
@@ -1524,7 +1528,7 @@ describe('getMealTargetContext around midnight', () => {
     })
     vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
       points: [],
-      dayNutrition: { carbsGoal: 600, ...own },
+      dayNutrition: { carbsGoal: 600, isManualLock: true, ...own },
       liveStatus: { percentage: 80 }
     } as any)
     vi.mocked(nutritionRepository.getByDate).mockImplementation((async (_: string, date: Date) =>
@@ -1623,7 +1627,7 @@ describe('the next window of the live feed', () => {
     })
     vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
       points: [],
-      dayNutrition: { carbs: 0, carbsGoal: 400, ...options.own },
+      dayNutrition: { carbs: 0, carbsGoal: 400, isManualLock: true, ...options.own },
       liveStatus: { percentage: 80 }
     } as any)
     vi.mocked(nutritionRepository.getByDate).mockImplementation(

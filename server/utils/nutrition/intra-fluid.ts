@@ -1,4 +1,4 @@
-import { parseDateTimeInTimezone } from '../date'
+import { loggedAtOnDay } from './eating-day'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { metabolicService } from '../services/metabolicService'
 import { getIntraWorkoutFluidTargetByNowMl } from './hydration'
@@ -53,7 +53,7 @@ export async function getIntraWorkoutFluidStatus(
         // A total set for the whole day says nothing about when it was drunk
         .filter((item) => item && !item.setsHydrationTotal)
         .filter((item) => {
-          const at = parseDateTimeInTimezone(item.logged_at || item.date, timezone, date)
+          const at = loggedAtOnDay(item, timezone, date)
           return at && at >= start && at <= until
         })
     )

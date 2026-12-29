@@ -45,14 +45,20 @@ describe('targets of a day without them', () => {
     expect(calculateFuelingPlansForRange.mock.calls[0]![3]).toEqual({ persist: false })
   })
 
-  it('leaves days with stored targets, and estimates at most a month', async () => {
-    const imported = day('2026-12-25', { caloriesGoal: 1800 })
+  it('leaves locked and planned days, and estimates at most a month', async () => {
+    const locked = day('2026-12-25', { carbsGoal: 180, isManualLock: true })
+    const planned = day('2026-12-24', { carbsGoal: 180, fuelingPlan: { windows: [{}] } })
     const old = day('2025-01-01')
-    const result = await withEstimatedTargets('user-1', [day('2026-12-26'), imported, old])
+    const result = await withEstimatedTargets('user-1', [day('2026-12-26'), locked, planned, old])
 
-    expect(result[1]).toBe(imported)
-    expect(result[2]).toBe(old)
+    expect(result.slice(1)).toEqual([locked, planned, old])
+    expect(calculateFuelingPlansForRange).toHaveBeenCalledOnce()
     expect(calculateFuelingPlansForRange.mock.calls[0]![1]).toEqual(new Date('2026-12-26'))
+  })
+
+  it('does not trust the goals of an import without a plan, like the page of the day (CW-1602)', async () => {
+    const [result] = await withEstimatedTargets('user-1', [day('2026-12-26', { carbsGoal: 200 })])
+    expect(result).toMatchObject({ carbsGoal: 300, fuelingPlan: plan })
   })
 
   it('estimates nothing without nutrition tracking', async () => {
