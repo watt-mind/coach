@@ -97,7 +97,7 @@ export default defineEventHandler(async (event) => {
     // A subscription that Stripe does not know cannot be changed, so the frontend starts a
     // checkout. A plan from the old account is kept until that is paid; one that is over is reset.
     try {
-      subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId, STRIPE_OPTIONS)
+      subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId, {}, STRIPE_OPTIONS)
     } catch (error: any) {
       if (!isUnknownToStripe(error)) throw error
 
