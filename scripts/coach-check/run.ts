@@ -3,8 +3,12 @@
  *
  *   npx tsx scripts/coach-check/run.ts --out <file.json> [--only fresh,ill] [--parts today,week,analysis,chat]
  *                                      [--level flash|pro] [--repeat 1]
+ *                                      [--model gpt-6-luna] [--thinking minimal|low|medium|high] [--steps 10]
  *
- * Needs a migrated LOCAL database (DATABASE_URL), REDIS_URL and GEMINI_API_KEY. It refuses any
+ * --model answers everything with that model, chat routing and summaries included.
+ *
+ * Needs a migrated LOCAL database (DATABASE_URL), REDIS_URL and GEMINI_API_KEY, and for a GPT model
+ * AZURE_RESOURCE_NAME and AZURE_API_KEY. It refuses any
  * database that is not on this machine, because it deletes and creates its athletes there.
  */
 import { config } from 'dotenv'
@@ -25,6 +29,9 @@ const { values: args } = parseArgs({
     only: { type: 'string' },
     parts: { type: 'string', default: 'today,week,analysis,chat' },
     level: { type: 'string', default: 'flash' },
+    model: { type: 'string' },
+    thinking: { type: 'string', default: 'low' },
+    steps: { type: 'string', default: '10' },
     repeat: { type: 'string', default: '1' }
   }
 })
@@ -53,6 +60,8 @@ const { executeRegisteredTask } = await import('../../server/utils/task-registry
 const { getChatTurnRunner } = await import('../../server/utils/chat/turn-runner')
 const { chatService } = await import('../../server/utils/services/chatService')
 const { chatTurnService } = await import('../../server/utils/services/chatTurnService')
+const { isModelConfigured } = await import('../../server/utils/ai-models')
+const { refreshLlmSettingsCache } = await import('../../server/utils/ai-operation-settings')
 const { getCurrentFitnessSummary } = await import('../../server/utils/training-stress')
 
 /** A zone in which it is about eight in the morning, so that no answer is about a late hour. */
@@ -321,6 +330,27 @@ const only = args.only?.split(',')
 const parts = args.parts!.split(',')
 const results: any[] = []
 
+if (args.model) {
+  if (!isModelConfigured(args.model)) throw new Error(`No keys for ${args.model}.`)
+  for (const level of ['flash', 'pro']) {
+    const settings = {
+      model: level,
+      modelId: args.model,
+      thinkingBudget: 0,
+      thinkingLevel: args.thinking!,
+      maxSteps: Number(args.steps)
+    }
+    await prisma.llmAnalysisLevelSettings.upsert({
+      where: { level },
+      create: { level, ...settings },
+      update: settings
+    })
+  }
+  await refreshLlmSettingsCache()
+} else {
+  await prisma.llmAnalysisLevelSettings.deleteMany()
+}
+
 await ensureTaskHandlersRegistered()
 const analyzeWorkout = (workoutId: string) =>
   executeRegisteredTask('analyze-workout', { workoutId, source: 'MANUAL' })
@@ -433,6 +463,9 @@ async function check(athlete: CheckAthlete) {
         promptTokens: true,
         completionTokens: true,
         reasoningTokens: true,
+        cachedTokens: true,
+        cacheWriteTokens: true,
+        responseFull: true,
         estimatedCost: true,
         durationMs: true,
         success: true,
