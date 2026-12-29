@@ -381,6 +381,8 @@ describe('updatePlannedWorkoutForUser publishing', () => {
 describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
   const stored = {
     id: 'w1',
+    type: 'Ride',
+    category: 'WORKOUT',
     externalId: 'x',
     syncStatus: 'LOCAL_ONLY',
     date: new Date('2026-12-30T00:00:00.000Z'),

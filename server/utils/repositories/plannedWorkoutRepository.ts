@@ -1,13 +1,16 @@
+import type { PlannedWorkout, Prisma } from '@prisma/client'
+
+import { publishActivityEvent } from '../activity-realtime'
 import { prisma } from '../db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
-import type { PlannedWorkout, Prisma } from '@prisma/client'
-import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { withAnalysesLosingPlans } from '../workout-analysis-result'
 import { workoutRepository } from './workoutRepository'
 
 /** What a check together with an update sees of the workout as it is then. */
 const CURRENT_SESSION_SELECT = {
+  type: true,
+  category: true,
   structuredWorkout: true,
   date: true,
   startTime: true,

@@ -23,6 +23,15 @@ vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 }))
 
 describe('POST /api/planned-workouts/:id/skip', () => {
+  it('refuses to skip a calendar note', async () => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({ category: 'Note' } as any)
+    const handler: any = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default
+    await expect(handler({ context: { params: { id: 'w1' } } })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
   it('refreshes the day of the skipped workout', async () => {
     const handler = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
       .default as any

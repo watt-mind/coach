@@ -1,3 +1,4 @@
+import { isPlannedNote } from '../../../shared/planned-note'
 import { workoutExportThresholds } from '../../utils/workout-export-settings'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { prisma } from '../../utils/db'
@@ -88,6 +89,7 @@ export default defineEventHandler(async (event) => {
     ])
     return {
       ...workout,
+      isNote: isPlannedNote(workout),
       exportThresholds: workoutExportThresholds({
         workout,
         liveSportSettings,

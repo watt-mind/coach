@@ -1,3 +1,4 @@
+import { assertSessionAction } from '../../../utils/planned-session-action'
 import type { Prisma } from '@prisma/client'
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
@@ -117,6 +118,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    assertSessionAction(plannedWorkout)
     let updatedWorkout = null
     let updatedPlannedWorkout
     let reopenedPlanId: string | null = null
@@ -136,6 +138,7 @@ export default defineEventHandler(async (event) => {
           })
         }
         const workout = await findVisibleWorkout(tx, selected)
+        assertSessionAction(currentPlan)
         assertSameDayAsPlan(workout, currentPlan, timezone)
         assertExpectedLink(workout.plannedWorkoutId, plannedWorkoutId, body)
         return {
@@ -173,6 +176,7 @@ export default defineEventHandler(async (event) => {
         userId,
         changes,
         (current) => {
+          assertSessionAction(current)
           if (current.completed && current.completedWorkouts.length > 0) {
             throw new CompletedByActivity()
           }

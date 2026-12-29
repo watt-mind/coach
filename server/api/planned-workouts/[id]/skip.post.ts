@@ -1,3 +1,4 @@
+import { assertSessionAction } from '../../../utils/planned-session-action'
 import { getRouterParam } from 'h3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
@@ -62,11 +63,13 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    assertSessionAction(plannedWorkout)
     const updatedPlannedWorkout = await plannedWorkoutRepository.update(
       plannedWorkoutId,
       user.id,
       { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
-      async (_current, tx) => {
+      async (current, tx) => {
+        assertSessionAction(current)
         const recorded = await tx.workout.count({ where: { plannedWorkoutId, isDuplicate: false } })
         if (recorded === 0) return
         throw createError({
