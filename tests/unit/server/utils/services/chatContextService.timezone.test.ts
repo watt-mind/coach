@@ -15,6 +15,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
     goal: { findMany: vi.fn() },
+    event: { findMany: vi.fn().mockResolvedValue([]) },
+    userNutritionSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
     trainingAvailability: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
