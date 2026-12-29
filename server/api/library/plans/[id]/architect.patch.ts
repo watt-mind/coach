@@ -27,6 +27,7 @@ import {
 } from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
+import { reopenIfSkipped } from '../../../../utils/planned-workout-move'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import { normalizeStartTime } from '../../../../utils/planned-start-time'
 import { restartStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
@@ -681,7 +682,7 @@ export default defineEventHandler(async (event) => {
                 data: {
                   trainingWeekId:
                     keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId,
-                  ...(newDate ? { date: newDate } : {}),
+                  ...(newDate ? { date: newDate, ...reopenIfSkipped(stored) } : {}),
                   ...(keepsSlot ? {} : { dayIndex: woData.dayIndex, weekIndex: woData.weekIndex }),
                   ...fields,
                   // An editor opened before this save must not overwrite the new structure.

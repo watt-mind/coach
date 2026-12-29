@@ -1,5 +1,9 @@
 import { prescribedStepLength, targetDistanceStepSeconds } from './planned-step-distance'
-import { listRepeatedLeafSteps, plannedStepReps } from './planned-step-traversal'
+import {
+  listRepeatedLeafSteps,
+  plannedStepDurationSeconds,
+  plannedStepReps
+} from './planned-step-traversal'
 import { expandWallRests } from './planned-wall-rests'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
@@ -53,8 +57,7 @@ export function getStructuredWorkoutStepDurationSec(
       const value = step as Record<string, unknown>
       const reps = plannedStepReps(value)
       const nestedDuration = walk(value.steps)
-      const ownDuration =
-        nestedDuration || readPositiveInt(value.durationSeconds) || readPositiveInt(value.duration)
+      const ownDuration = nestedDuration || readPositiveInt(plannedStepDurationSeconds(value))
 
       return total + ownDuration * reps
     }, 0)
@@ -73,7 +76,7 @@ export function hasKnownStepDurations(
   if (structuredWorkout.exercises?.length || structuredWorkout.blocks?.length) return false
   const isKnown = (step: any): boolean => {
     if (step?.steps?.length) return step.steps.every(isKnown)
-    if (Number(step?.durationSeconds || step?.duration) > 0) return true
+    if (step && plannedStepDurationSeconds(step) > 0) return true
     return Boolean(targetDistanceStepSeconds(step, context))
   }
   const steps = expandWallRests(structuredWorkout.steps, {
@@ -256,9 +259,7 @@ export function fitStepsToDuration<T extends object>(
 function listStepSeconds(structure: any): number[] | null {
   const walk = (steps: any[]): number[] =>
     steps.flatMap((step) => {
-      const once = step?.steps?.length
-        ? walk(step.steps)
-        : [Number(step?.durationSeconds || step?.duration) || 0]
+      const once = step?.steps?.length ? walk(step.steps) : [plannedStepDurationSeconds(step ?? {})]
       return Array.from({ length: plannedStepReps(step) }, () => once).flat()
     })
   const steps = expandWallRests(structure?.steps)

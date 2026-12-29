@@ -48,7 +48,12 @@ vi.mock('../../../../../server/utils/db', () => {
   const client: any = {
     $queryRaw: async () => [],
     plannedWorkout: {
-      findFirst: async ({ where }: any) => ({ id: where.id, type: 'Ride', title: 'Ride' }),
+      findFirst: async ({ where }: any) => ({
+        id: where.id,
+        type: 'Ride',
+        title: 'Ride',
+        completionStatus: db.plans[where.id]
+      }),
       update: async ({ where, data }: any) => {
         db.plans[where.id] = data.completionStatus
       },
@@ -57,6 +62,8 @@ vi.mock('../../../../../server/utils/db', () => {
       }
     },
     workout: {
+      updateManyAndReturn: async ({ where, data }: any) =>
+        db.workouts.filter((w) => matches(w, where)).map((w) => Object.assign(w, data)),
       count: async ({ where }: any) => db.workouts.filter((w) => matches(w, where)).length,
       findFirst: async ({ where }: any) => {
         const row = db.workouts.find((w) => matches(w, where))
@@ -169,6 +176,26 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
     expect(row('strava').separatedFromIds.sort()).toEqual(['garmin', 'whoop'])
   })
 
+  it.each([
+    [1800, 120],
+    [3600, 235]
+  ])(
+    'restores the original effort for a recording now lasting %i seconds',
+    async (durationSec, expected) => {
+      db.workouts = [
+        { ...copy('recording', 'intervals'), rpe: 4, sessionRpe: 235 },
+        { ...copy('manual', 'manual'), rpe: 8, manuallyEditedFields: ['rpe'] }
+      ]
+      await merge('recording', 'manual')
+      expect(row('recording')).toMatchObject({ rpe: 8, sessionRpe: 480 })
+
+      Object.assign(row('recording'), { durationSec, sessionRpe: 8 * (durationSec / 60) })
+      await separate('manual')
+
+      expect(row('recording')).toMatchObject({ rpe: 4, durationSec, sessionRpe: expected })
+    }
+  )
+
   it('enqueues reconciliation of both activities in order once they are apart', async () => {
     reconcile.mockImplementation(async () => {
       expect(row('strava').isDuplicate).toBe(false)
@@ -209,6 +236,29 @@ describe('the plans of merged activities', () => {
       copy('manual', 'manual')
     ]
   })
+
+  it.each([
+    ['separation', () => separate('strava'), null],
+    [
+      'promotion',
+      () => (promoteHandler as any)({ context: { params: { id: 'strava' } } }),
+      'plan-visible'
+    ],
+    ['merge', () => merge('strava', 'garmin'), 'plan-visible']
+  ] as const)(
+    'leaves a plan skipped while its recording was hidden after %s',
+    async (_name, run, expected) => {
+      db.plans['plan-hidden'] = 'SKIPPED'
+      const client = prisma as any
+      client.planAdherence = { deleteMany: async () => ({ count: 0 }) }
+      client.workout.updateManyAndReturn = async () => []
+
+      await run()
+
+      expect(row('strava')).toMatchObject({ isDuplicate: false, plannedWorkoutId: expected })
+      expect(db.plans['plan-hidden']).toBe('SKIPPED')
+    }
+  )
 
   it('completes the own plan of a separated copy', async () => {
     await separate('strava')
