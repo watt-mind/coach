@@ -185,6 +185,8 @@ const comparisonMetricLabels: Record<string, string> = {
 }
 
 const SENSOR_AVERAGES = new Set(['averageWatts', 'normalizedPower', 'averageHr'])
+const INTAKE_TOTALS = new Set(['calories', 'waterMl'])
+const INTAKE_NUTRIENTS = new Set(['protein', 'carbs', 'fat', 'fiber', 'sugar'])
 
 function toDateKey(value: Date | string) {
   return new Date(value).toISOString().split('T')[0] || ''
@@ -249,6 +251,17 @@ function toFieldExpression(
   // Without a power meter or a heart rate strap there is no measurement, not a zero.
   if (source === 'workouts' && SENSOR_AVERAGES.has(field)) {
     return Prisma.raw(`NULLIF("${field}", 0)`)
+  }
+
+  // Every planned or finalized day has a record, with zeros where nothing was logged. As in
+  // `knownIntake`, a zero only counts next to another macro.
+  if (source === 'nutrition' && INTAKE_TOTALS.has(field)) {
+    return Prisma.raw(`NULLIF("${field}", 0)`)
+  }
+  if (source === 'nutrition' && INTAKE_NUTRIENTS.has(field)) {
+    return Prisma.raw(
+      `CASE WHEN GREATEST("${field}", "protein", "carbs", "fat") > 0 THEN "${field}" END`
+    )
   }
 
   return Prisma.raw(`"${field}"`)

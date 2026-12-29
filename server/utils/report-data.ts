@@ -1,3 +1,4 @@
+import { LOGGED_FOOD_WHERE } from '../../shared/nutrition-intake'
 import { reportActivityTypes } from '../../app/utils/activity-types'
 import { getEndOfDayUTC, getStartOfDaysAgoUTC, getUserLocalDate } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
@@ -64,7 +65,7 @@ export async function hasReportData(
       ...days,
       ...(isCount ? { startDate: undefined } : {}),
       // Days that only hold planned targets are no record of what was eaten.
-      where: { calories: { gt: 0 } },
+      where: LOGGED_FOOD_WHERE,
       select: { id: true },
       limit: 1
     })
@@ -112,7 +113,7 @@ export async function hasTemplateData(
           ? await wellnessRepository.getForUser(userId, days)
           : await nutritionRepository.getForUser(userId, {
               ...days,
-              where: { calories: { gt: 0 } }
+              where: LOGGED_FOOD_WHERE
             })
     if (records.length > 0) return true
   }

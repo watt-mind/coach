@@ -1,4 +1,4 @@
-import { knownIntake } from '../shared/nutrition-intake'
+import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -125,7 +125,7 @@ function buildNutritionSummary(nutritionDays: any[], timezone: string) {
       const dateStr = formatDateUTC(day.date, 'EEE, MMM d')
 
       return `Day ${dayNum} (${dateStr}):
-- Calories: ${day.calories || 'N/A'}${day.caloriesGoal ? ` / ${day.caloriesGoal} goal` : ''} (${day.caloriesGoal ? Math.round((day.calories / day.caloriesGoal) * 100) : 'N/A'}%)
+- Calories: ${day.calories || 'N/A'}${day.caloriesGoal ? ` / ${day.caloriesGoal} goal` : ''} (${day.caloriesGoal && day.calories ? Math.round((day.calories / day.caloriesGoal) * 100) + '%' : 'N/A'})
 - Protein: ${knownIntake(day, 'protein') ?? 'N/A'}g${day.proteinGoal ? ` / ${day.proteinGoal}g goal` : ''} (${day.proteinGoal && knownIntake(day, 'protein') !== null ? Math.round((day.protein / day.proteinGoal) * 100) : 'N/A'}%)
 - Carbs: ${knownIntake(day, 'carbs') ?? 'N/A'}g${day.carbsGoal ? ` / ${day.carbsGoal}g goal` : ''}
 - Fat: ${knownIntake(day, 'fat') ?? 'N/A'}g${day.fatGoal ? ` / ${day.fatGoal}g goal` : ''}
@@ -259,7 +259,7 @@ export const analyzeLast3NutritionTask = task({
       const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate: getUserLocalDate(timezone, startDate),
         endDate: getUserLocalDate(timezone, requestedAt),
-        where: { calories: { gt: 0 } },
+        where: LOGGED_FOOD_WHERE,
         limit: 3,
         orderBy: { date: 'desc' }
       })
