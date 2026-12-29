@@ -1,9 +1,8 @@
-import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
-import { updatePlanEnd } from '../../../../utils/plans/goal-days'
-import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
+import { z } from 'zod/v3'
+
 import { requireAuth } from '../../../../utils/auth-guard'
-import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
+import { prisma } from '../../../../utils/db'
 import {
   findPlanWorkoutIds,
   relinkPlanWorkouts,
@@ -16,8 +15,11 @@ import {
   processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
+import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
+import { updatePlanEnd } from '../../../../utils/plans/goal-days'
 import { laterDay } from '../../../../utils/plans/insert-weeks'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import {
   calculateWeekTargets,
   countLoadingWeeks,
@@ -27,10 +29,10 @@ import {
 } from '../../../../utils/plans/week-targets'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
-import { z } from 'zod/v3'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const createBlockSchema = z.object({
+  creationId: z.string().uuid().optional(),
   name: z.string(),
   type: z.string(),
   primaryFocus: z.string(),
@@ -51,8 +53,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const { name, type, primaryFocus, durationWeeks, order, recoveryWeekIndex, progressionLogic } =
-    validation.data
+  const {
+    creationId: id,
+    name,
+    type,
+    primaryFocus,
+    durationWeeks,
+    order,
+    recoveryWeekIndex,
+    progressionLogic
+  } = validation.data
 
   const deltaDays = durationWeeks * 7
 
@@ -79,6 +89,9 @@ export default defineEventHandler(async (event) => {
 
     if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
     assertPlanEditable(plan)
+
+    const existing = id && plan.blocks.find((block) => block.id === id)
+    if (existing) return existing
 
     // Determine target order
     const targetOrder = order ?? plan.blocks.length + 1
@@ -132,6 +145,7 @@ export default defineEventHandler(async (event) => {
     // 3. Create the block
     const newBlock = await trainingBlockRepository.create(
       {
+        ...(id && { id }),
         trainingPlanId: planId!,
         name,
         type,
