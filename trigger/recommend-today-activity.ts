@@ -160,6 +160,7 @@ interface RecommendationAnalysis {
     /** The fueling window the advice was made for. Set by us, not by the model. */
     windowType?: string
     windowKey?: string
+    plannedWorkoutIds?: string[]
   }
   key_factors?: string[]
 }
@@ -1372,6 +1373,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       // Lets the feed drop the advice once another window is next
       meal.windowType = mealTargetContext.nextFuelingWindow.type
       meal.windowKey = mealTargetContext.nextFuelingWindow.windowKey
+      // Window keys are positions in the day, which another session can take over
+      meal.plannedWorkoutIds = mealTargetContext.nextFuelingWindow.plannedWorkoutIds
     }
 
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)

@@ -63,6 +63,11 @@ export default defineEventHandler(async (event) => {
     const windowMismatch =
       !!(recWindowType && nextWindowType && recWindowType !== nextWindowType) ||
       !!(recWindowKey && nextWindowKey && recWindowKey !== nextWindowKey)
+    // Advice stored without session ids has only the window to go by.
+    const nextWorkoutIds: string[] = context.nextFuelingWindow?.plannedWorkoutIds ?? []
+    const sessionGone = ((mealRecCandidate?.plannedWorkoutIds ?? []) as string[]).some(
+      (id) => !nextWorkoutIds.includes(id)
+    )
     const staleMealRec =
       // No remaining workout-linked window to fuel, but recommendation is still pre-workout.
       (!nextWindowType && looksLikePreWorkout) ||
@@ -71,6 +76,7 @@ export default defineEventHandler(async (event) => {
         looksLikePreWorkout) ||
       // If model provided explicit window binding, enforce it.
       windowMismatch ||
+      sessionGone ||
       // It was made for the windows of today, whose keys the day before and after use as well.
       Boolean(context.nextFuelingWindow?.planDate) ||
       context.dailyCarbStatus?.reached === true

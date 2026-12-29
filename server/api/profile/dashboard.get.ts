@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
             { readiness: { not: null } },
             { sleepHours: { gt: 0 } },
             { sleepSecs: { gt: 0 } },
+            SLEEPLESS_NIGHT_WHERE,
             { recoveryScore: { not: null } },
             { spO2: { not: null } },
             { respiration: { not: null } },

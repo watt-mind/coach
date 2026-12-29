@@ -501,3 +501,42 @@ describe('the allowance of a requested check-in', () => {
     expect(releaseUsage).not.toHaveBeenCalled()
   })
 })
+
+describe('a check-in generation that gives up', () => {
+  const answered = [{ id: 'q1', text: 'Sick?', answer: 'YES' }]
+  const run = () =>
+    runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15')
+    })
+
+  it('leaves earlier answered questions completed, so that advice still reads them', async () => {
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    vi.mocked(dailyCheckinRepository.update).mockResolvedValue({ questions: answered } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockReset().mockResolvedValue(true)
+    vi.mocked(generateStructuredAnalysis).mockRejectedValueOnce(new Error('AI unavailable'))
+
+    await expect(run()).rejects.toThrow('AI unavailable')
+    expect(dailyCheckinRepository.updateIfStatus).toHaveBeenLastCalledWith(
+      'checkin',
+      expect.any(Array),
+      { status: 'COMPLETED' },
+      answered
+    )
+  })
+
+  it('gives each question its own id, whatever the model sent', async () => {
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    vi.mocked(dailyCheckinRepository.update).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockReset().mockResolvedValue(true)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValueOnce({
+      openingRemark: 'Hi',
+      questions: [{ id: 'q1', text: 'Rested?' }, { id: 'q1', text: 'Sore?' }, { text: 'Sick?' }]
+    } as any)
+
+    const result: any = await run()
+    expect(result.questions.map((q: any) => q.id)).toEqual(['q1', 'q2', 'q3'])
+  })
+})
