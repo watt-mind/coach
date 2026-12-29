@@ -238,6 +238,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - You must use planning tools for plan mutations. Do not describe the change without calling the tool.
 - For relative date phrases used in writes, call \`resolve_temporal_reference\` before mutating.
+- \`update_training_availability\` changes the regular schedule of every week. For a limit on one particular week or date (e.g. "next week only Tuesday evening"), do not call it: keep to that limit in the sessions you plan or generate.
 - If the user refers to a workout by title, date, sport, or rough timeframe rather than by ID, first use planning read/search tools to identify the exact target record. Do not ask for an ID that you can discover yourself.
 - For delete or update requests, perform discovery with planning tools first, then call the mutation tool once the target is clear.
 - If multiple plausible target workouts are found, ask a concise clarification question that names the candidates.
@@ -367,6 +368,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Use availability tools when the user asks about their training schedule, available slots, gym access, or day constraints.
 - Treat slot updates as mutations to the athlete schedule; do not describe a schedule change without calling the relevant tool.
+- The schedule repeats every week. Do not change it for a limit on one particular week or date, unless the athlete asks for a lasting change.
 - If the target day is described relatively or informally, resolve or inspect it with tools before mutating.
 - Ask for clarification only when the target day or slot data is ambiguous.
 - If approval would be needed, emit the availability mutation tool call first so the system can create the approval request. Without the tool call, there is nothing for the user to approve.
