@@ -87,7 +87,7 @@
       ? { ...template, id: crypto.randomUUID() }
       : {
           id: crypto.randomUUID(),
-          name: 'Training Session',
+          name: t.value('availability_custom_session'),
           startTime: '07:00',
           duration: 60,
           activityTypes: [],
@@ -222,7 +222,6 @@
       labelKey: 'availability_group_endurance',
       items: [
         {
-          name: 'Morning Run',
           labelKey: 'availability_template_morning_run',
           startTime: '07:00',
           duration: 45,
@@ -230,7 +229,6 @@
           indoorOnly: false
         },
         {
-          name: 'Evening Ride',
           labelKey: 'availability_template_evening_ride',
           startTime: '18:00',
           duration: 90,
@@ -238,7 +236,6 @@
           indoorOnly: false
         },
         {
-          name: 'Swim Session',
           labelKey: 'availability_template_swim',
           startTime: '06:30',
           duration: 60,
@@ -246,7 +243,6 @@
           indoorOnly: false
         },
         {
-          name: 'Long Weekend Session',
           labelKey: 'availability_template_long_weekend',
           startTime: '09:00',
           duration: 180,
@@ -259,7 +255,6 @@
       labelKey: 'availability_group_strength',
       items: [
         {
-          name: 'Gym Workout',
           labelKey: 'availability_template_gym',
           startTime: '17:00',
           duration: 60,
@@ -267,7 +262,6 @@
           indoorOnly: true
         },
         {
-          name: 'HIIT / Crossfit',
           labelKey: 'availability_template_hiit',
           startTime: '12:00',
           duration: 45,
@@ -280,7 +274,6 @@
       labelKey: 'availability_group_recovery',
       items: [
         {
-          name: 'Yoga / Mobility',
           labelKey: 'availability_template_yoga',
           startTime: '20:00',
           duration: 30,
@@ -288,7 +281,6 @@
           indoorOnly: true
         },
         {
-          name: 'Recovery Walk',
           labelKey: 'availability_template_walk',
           startTime: '12:00',
           duration: 30,
@@ -301,7 +293,6 @@
       labelKey: 'availability_group_lifestyle',
       items: [
         {
-          name: 'Commute',
           labelKey: 'availability_template_commute',
           startTime: '08:00',
           duration: 30,
@@ -337,7 +328,7 @@
                 icon: template.activityTypes[0]
                   ? WORKOUT_ICONS[template.activityTypes[0]]
                   : 'i-ph-plus-bold',
-                onSelect: () => addSlot(day, template)
+                onSelect: () => addSlot(day, { ...template, name: t(labelKey) })
               }))
             ]),
             [

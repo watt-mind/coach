@@ -35,6 +35,36 @@ describe('FIT upload', () => {
     expect(vm.selectedFiles.map((file: File) => file.name)).toEqual(['second.fit'])
   })
 
+  it('stops showing processing when the last queued file finishes', async () => {
+    const items = ['ride', 'broken'].map((jobId) => ({ state: 'queued', jobId }))
+    vi.stubGlobal('$fetch', async (url: string) =>
+      url === '/api/workouts/upload-fit'
+        ? { results: { processed: 2, duplicates: 0, failed: 0, errors: [], items } }
+        : new Promise(() => {})
+    )
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.addFiles([new File(['a'], 'ride.fit'), new File(['b'], 'broken.fit')])
+    await vm.uploadFiles()
+    const { runs } = useUserRuns()
+    const finish = (id: string, success: boolean) => ({
+      id,
+      taskIdentifier: 'ingest-fit-file',
+      status: 'COMPLETED',
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+      output: { success }
+    })
+    runs.value = [finish('ride', true)]
+    await nextTick()
+    expect(vm.outcome).toBe('processing')
+    runs.value = [...runs.value, finish('broken', false)]
+    await nextTick()
+    expect(vm.outcome).toBeNull()
+    expect(vm.uploadResult.results).toMatchObject({ processed: 1, failed: 1 })
+    expect(vm.uploadResult.results.errors.join(' ')).toContain('broken.fit')
+  })
+
   it('is processing while it looks for deleted sessions of a known file', async () => {
     const item = { state: 'stored', workoutId: 'w', jobId: 'redis:restore' }
     vi.stubGlobal('$fetch', async (url: string) =>

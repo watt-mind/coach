@@ -453,13 +453,15 @@
       // A plan started in the past stays empty up to the week of today.
       const weeks = (activePlan.value?.blocks ?? []).flatMap((block: any) => block.weeks ?? [])
       const openWeek = firstOpenWeek(weeks, getUserLocalDate())
-      if (weeks.length > 0 && !openWeek) {
-        // The plan is over or every week left is off, so no workouts will come.
+      const hasWorkouts = openWeek?.workouts?.length > 0
+      const needsRetry =
+        blocksToRetry.value.length > 0 &&
+        blocksToRetry.value.length === ungeneratedBlocks.value.length
+      if ((weeks.length > 0 && !openWeek) || (needsRetry && !hasWorkouts)) {
         clearInterval(pollingInterval)
         isPolling.value = false
         return
       }
-      const hasWorkouts = openWeek?.workouts?.length > 0
 
       if (hasWorkouts || attempts >= maxAttempts) {
         clearInterval(pollingInterval)

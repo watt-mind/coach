@@ -46,6 +46,14 @@ async function mount(initialAvailability: any[] = stored) {
 }
 
 describe('AvailabilitySettings save', () => {
+  it('uses the selected template label as the new session name', async () => {
+    const { wrapper, save } = await mount([])
+    const menu = wrapper.findComponent({ name: 'UDropdownMenu' })
+    const morningRun = (menu.props('items') as any)[0][1]
+    morningRun.onSelect()
+    expect(save()(1).slots[0].name).toBe(morningRun.label)
+  })
+
   it('names the times of a day without sessions instead of calling it a rest day', async () => {
     const { wrapper } = await mount([stored[0]!, stored[2]!])
     const text = wrapper.text()

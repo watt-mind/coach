@@ -73,6 +73,20 @@ it('moves from the combined list using the selected plan owner', async () => {
   })
 })
 
+it.each(['create', 'rename', 'delete'])(
+  'closes the folder picker before the %s dialog',
+  async (action) => {
+    const vm = await mountPage(PlansPage)
+    vm.showFolderModal = true
+    const folder = { id: 'winter', name: 'Winter' }
+    if (action === 'create') vm.openCreateFolder(folder.id)
+    if (action === 'rename') vm.openRenameFolder(folder)
+    if (action === 'delete') vm.openDeleteFolder(folder)
+    expect(action === 'delete' ? vm.isDeleteFolderModalOpen : vm.isFolderModalOpen).toBe(true)
+    expect(vm.showFolderModal).toBe(false)
+  }
+)
+
 describe('library plan deletion (CW-1166)', () => {
   it('offers Delete on an editable plan only, and deletes after the confirmation', async () => {
     const vm = await mountPage(PlansPage)
