@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { nutritionTools } from '../../../../../server/utils/ai-tools/nutrition'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { CONCURRENT_UPDATE_CONFLICT } from '../../../../../server/utils/repositories/nutritionRepository'
 import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 const { read, save } = vi.hoisted(() => ({
   read: vi.fn(),
@@ -236,4 +237,28 @@ it('closes the day of the changed food again (CW-1588)', async () => {
   expect(metabolicService.recloseDays).toHaveBeenCalledExactlyOnceWith('runner', [
     new Date(`${date}T00:00:00Z`)
   ])
+})
+
+it('saves every meal when the model logs several of one day at once', async () => {
+  let day: any = { id: 'day', updatedAt: 0, breakfast: [], calories: 0 }
+  read.mockImplementation(async () => structuredClone(day))
+  save.mockImplementation(async (_id: string, version: number, data: any) => {
+    await new Promise((resolve) => setTimeout(resolve, 1))
+    if (version !== day.updatedAt) return CONCURRENT_UPDATE_CONFLICT as any
+    day = { ...day, ...data, updatedAt: version + 1 }
+    return structuredClone(day)
+  })
+
+  const results = await Promise.all(
+    ['A', 'B', 'C', 'D', 'E', 'F'].map((name) =>
+      tools.log_nutrition_meal.execute!(
+        { ...breakfast, items: [{ ...oats, id: undefined, name }] } as any,
+        {} as any
+      )
+    )
+  )
+
+  expect(results.filter(isWriteRefusal)).toEqual([])
+  expect(day.breakfast.map((item: any) => item.name).sort()).toEqual(['A', 'B', 'C', 'D', 'E', 'F'])
+  save.mockImplementation(async (id: any, version: any, data: any) => ({ id, ...data }))
 })
