@@ -70,9 +70,13 @@ describe('a correction of a merged entry', () => {
 
   it('leaves a load alone that a provider measured on the copy', () => {
     const load = { tss: 64, trainingLoad: 64 }
-    const copy = { ...device, ...load, id: 'copy' }
+    const copy: any = { ...device, ...load, id: 'copy' }
     const receiver = { ...device, tss: null, trainingLoad: null }
-    const visible = { ...receiver, ...load, ...mergeRecord(receiver, load, { measuredLoad: copy }) }
+    const visible: any = {
+      ...receiver,
+      ...load,
+      ...mergeRecord(receiver, load, { measuredLoad: copy })
+    }
 
     expect(followCorrectedEntry(visible, { ...copy, isDuplicate: true }, [])).toBeNull()
   })
