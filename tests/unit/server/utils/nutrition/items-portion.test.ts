@@ -137,6 +137,28 @@ describe('food logged in the chat, edited by amount alone', () => {
     })
   })
 
+  it('keeps the displayed amount when only the unit of a quantity changes', () => {
+    const drink = { name: 'Juice', quantity: '25 ml', water_ml: 25, calories: 100 }
+    const edit = pickChangedFields(
+      drink,
+      drink,
+      { amount: 25, unit: 'cl', calories: 100 },
+      {
+        nutrientsMatchAmount: true
+      }
+    )
+    const saved = applyItemEdit(drink, edit!)
+
+    expect(saved).toMatchObject({
+      amount: 25,
+      unit: 'cl',
+      fluidMl: 250,
+      water_ml: 250,
+      calories: 100
+    })
+    expect(saved).not.toHaveProperty('quantity')
+  })
+
   it('takes the amount the editor shows for the quantity text as unchanged', () => {
     const shown = { ...coffee, amount: 1, unit: 'cup' }
 

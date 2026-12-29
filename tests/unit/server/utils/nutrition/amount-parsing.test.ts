@@ -26,6 +26,11 @@ describe('amounts as people write them', () => {
     expect(parseAmount(text, unit)).toBe(expected)
   })
 
+  it.each(['2 X 40 g', '40 g X 2'])('scales calories when editing %s', (quantity) => {
+    const item = { name: 'Oats', quantity, calories: 300 }
+    expect(applyItemEdit(item, { amount: 40, unit: 'g' }).calories).toBe(150)
+  })
+
   it('reads the portion of a quantity', () => {
     expect(parseQuantity('0,5 l')).toEqual({ amount: 0.5, unit: 'l' })
     expect(parseQuantity('1,000 ml')).toEqual({ amount: 1000, unit: 'ml' })
@@ -47,6 +52,12 @@ describe('amounts as people write them', () => {
   ])('counts the fluid of the quantity %s', (quantity, ml) => {
     expect(normalizeFluidFields({ name: 'Water', quantity }).fluidMl).toBe(ml)
     expect(extractFluidIntakeMl(`water ${quantity}`)).toBe(ml)
+  })
+
+  it('counts every bottle before punctuation without truncating decimal multipliers', () => {
+    expect(extractFluidIntakeMl('Water 500 ml x 2.')).toBe(1000)
+    expect(findVolumes('250 ml × 3, then 500 ml').map(({ ml }) => ml)).toEqual([750, 500])
+    expect(findVolumes('250 ml × 2,5')[0]?.ml).not.toBe(500)
   })
 
   it('counts half a cup of a drink without a volume', () => {
