@@ -179,7 +179,9 @@ export const userRepository = {
     if (currentFtp && Date.now() - date.getTime() < RECENT_WORKOUT_MS) {
       // A change made since then, such as after a test, counts from its own day on.
       const change = await findChange({ gt: date }, 'asc')
-      return change?.oldValue ? Math.round(change.oldValue) : currentFtp
+      if (!change) return currentFtp
+      if (change.oldValue) return Math.round(change.oldValue)
+      // A new setting can follow a period without FTP. Check the history below.
     }
 
     const types = await findTypesOfSport(
@@ -192,6 +194,10 @@ export const userRepository = {
       findWorkout({ lte: date }, 'desc'),
       findChange({ lte: date }, 'desc')
     ])
+    // A manual clear is logged as zero. Only a later recording can supply an FTP again.
+    if (lastChange?.value === 0 && (!lastWorkout || lastWorkout.date <= lastChange.date)) {
+      return null
+    }
     if (lastChange && lastChange.value > 0) {
       // A workout after the change can still have been calculated with the FTP from before it.
       const isOutdated =
