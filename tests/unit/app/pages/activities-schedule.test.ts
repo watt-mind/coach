@@ -230,6 +230,39 @@ describe('calendar page (CW-1410)', () => {
     )
   })
 
+  it('asks before linking a recording dropped onto its plan in the narrow calendar', async () => {
+    const date = '2026-12-09T00:00:00.000Z'
+    const ride = { id: 'ride', title: 'Harbour ride', source: 'completed', type: 'Ride', date }
+    const plan = { id: 'plan', title: 'Tempo', source: 'planned', type: 'Ride', date }
+    calendar.activities.push(ride as any, plan as any)
+    try {
+      const wrapper = await mountSuspended(ActivitiesPage, {
+        shallow: true,
+        global: {
+          stubs: {
+            UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+            ClientOnly: { template: '<slot />' }
+          }
+        }
+      })
+      const vm = wrapper.vm as any
+      vm.currentDate = new Date(date)
+      await flushPromises()
+      const cards = wrapper.findAll('[data-mobile-day-key="2026-12-09"] [data-mouse-shortcut]')
+      const recording = cards.find((card) => card.text().includes(ride.title))!
+      const planned = cards.find((card) => card.text().includes(plan.title))!
+      expect(recording.attributes('draggable')).toBe('true')
+      await recording.trigger('dragstart')
+      await planned.trigger('drop')
+      expect(vm.showLinkModal).toBe(true)
+      expect(vm.linkCompleted.id).toBe(ride.id)
+      expect(vm.linkPlanned.id).toBe(plan.id)
+      expect(calls('POST')).toEqual([])
+    } finally {
+      calendar.activities.splice(1)
+    }
+  })
+
   it('says which link a dragged plan expects to replace', async () => {
     const vm = await mountPage()
     for (const [completed, expected] of [

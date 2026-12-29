@@ -303,5 +303,7 @@
   "low_fuel_title": "高强度训练前能量不足",
   "low_fuel_session": "“{title}”（{date}{weekday}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
   "low_fuel_session_at": "“{title}”（{date}{weekday} {time}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
+  "fit_import_failed": "未能导入训练文件",
+  "fit_import_unreadable": "“{filename}”中没有可读取的活动数据。",
   "sweat_rate_zero": "出汗率必须大于 0 升/小时。"
 }
