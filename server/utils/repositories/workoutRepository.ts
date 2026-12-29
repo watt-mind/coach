@@ -18,6 +18,7 @@ import { refreshCopiedLoad } from '../merge-record'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
 import { hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
+import { assertSessionAction } from '../planned-session-action'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { lockImportedWorkout } from '../lock-imported-workout'
 import { pbDetectionService } from '../services/pbDetectionService'
@@ -270,8 +271,9 @@ export const workoutRepository = {
           const plan = await tx.plannedWorkout.update({
             where: { id: plannedWorkoutId, userId: data.userId },
             data: { completed: true, completionStatus: 'COMPLETED' },
-            select: { date: true, user: { select: { timezone: true } } }
+            select: { date: true, type: true, category: true, user: { select: { timezone: true } } }
           })
+          assertSessionAction(plan)
           if (checkPlan) checkPlan(plan)
           else assertSameDayAsPlan(workout, plan, plan.user.timezone || 'UTC')
           return workout

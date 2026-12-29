@@ -1,3 +1,4 @@
+import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
@@ -50,6 +51,7 @@ defineRouteMeta({
                   title: { type: 'string' },
                   date: { type: 'string', format: 'date-time' },
                   type: { type: 'string' },
+                  isNote: { type: 'boolean' },
                   description: { type: 'string', nullable: true },
                   durationSec: { type: 'integer', nullable: true },
                   tss: { type: 'number', nullable: true },
@@ -119,6 +121,6 @@ export default defineEventHandler(async (event) => {
     const { completedWorkouts, ...plan } = row as typeof row & {
       completedWorkouts: { id: string }[]
     }
-    return { ...plan, isDoneElsewhere: completedWorkouts.length > 0 }
+    return { ...plan, isNote: isPlannedNote(plan), isDoneElsewhere: completedWorkouts.length > 0 }
   })
 })

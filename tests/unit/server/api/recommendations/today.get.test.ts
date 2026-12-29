@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
-import { isTaskRunningForUser } from '../../../../../server/utils/task-dispatcher'
 import { activityRecommendationRepository } from '../../../../../server/utils/repositories/activityRecommendationRepository'
+import { isTaskRunningForUser } from '../../../../../server/utils/task-dispatcher'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -35,6 +35,7 @@ describe('GET /api/recommendations/today', () => {
       id: 'rec-1',
       status,
       recommendation: 'rest',
+      plannedWorkout: { category: 'Note' },
       createdAt: new Date()
     } as any)
     const { default: handler } = await import('../../../../../server/api/recommendations/today.get')
@@ -42,6 +43,7 @@ describe('GET /api/recommendations/today', () => {
     await expect(handler({} as any)).resolves.toMatchObject({
       id: 'rec-1',
       status,
+      plannedWorkout: { isNote: true },
       recommendation: expected
     })
   })

@@ -5,7 +5,6 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../../../../server/utils/repositories/nutritionRepository'
-
 import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -406,6 +405,23 @@ describe('PATCH /api/nutrition/:id/items', () => {
         expect.any(Object)
       )
     })
+  })
+
+  it('returns the saved day totals including the water left after deleting a meal', async () => {
+    const nutrition = {
+      ...baseNutrition(),
+      waterMl: 750,
+      lunch: baseNutrition().breakfast,
+      breakfast: []
+    }
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+    const handler = await getHandler()
+    const result = await handler({
+      params: { id: 'n1' },
+      body: { action: 'delete', mealType: 'lunch', itemId: 'item-1' }
+    } as any)
+    expect(result).toMatchObject({ items: [], totals: { waterMl: 350, calories: 0 } })
   })
 
   it('updates a stored meal type when the item moves to another meal', async () => {

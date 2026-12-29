@@ -25,6 +25,7 @@ import { normalizeStartTime } from './planned-start-time'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
 import { clearNewRaceDays } from './race-day-sessions'
+import { assertSessionAction } from './planned-session-action'
 import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
@@ -1623,6 +1624,8 @@ export async function skipPlannedWorkoutForUser(
   if (!workout) {
     throw createError({ statusCode: 404, message: 'Planned workout not found' })
   }
+
+  assertSessionAction(workout)
 
   const skipped = await plannedWorkoutRepository.update(
     workoutId,

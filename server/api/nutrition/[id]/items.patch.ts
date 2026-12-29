@@ -1,32 +1,33 @@
 import { isDeepStrictEqual } from 'node:util'
-import { requireAuth } from '../../../utils/auth-guard'
-import {
-  CONCURRENT_UPDATE_CONFLICT,
-  nutritionRepository
-} from '../../../utils/repositories/nutritionRepository'
 import { z } from 'zod/v3'
-import { metabolicService } from '../../../utils/services/metabolicService'
-import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
-import {
-  isPlainWater,
-  normalizeFluidFields,
-  recalculateTotalsAfterItemChange
-} from '../../../utils/nutrition/totals'
-import {
-  applyItemEdit,
-  keepAtNextSync,
-  pickChangedFields,
-  separateDuplicateIds
-} from '../../../utils/nutrition/items'
-import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
-import { assertPlausibleFood } from '../../../utils/nutrition/limits'
-import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+
+import { requireAuth } from '../../../utils/auth-guard'
 import {
   buildZonedDateTimeFromUtcDate,
   getUserTimezone,
   parseCalendarDate,
   parseDateTimeInTimezone
 } from '../../../utils/date'
+import {
+  applyItemEdit,
+  keepAtNextSync,
+  pickChangedFields,
+  separateDuplicateIds
+} from '../../../utils/nutrition/items'
+import { assertPlausibleFood } from '../../../utils/nutrition/limits'
+import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
+import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+import {
+  isPlainWater,
+  normalizeFluidFields,
+  recalculateTotalsAfterItemChange
+} from '../../../utils/nutrition/totals'
+import {
+  CONCURRENT_UPDATE_CONFLICT,
+  nutritionRepository
+} from '../../../utils/repositories/nutritionRepository'
+import { metabolicService } from '../../../utils/services/metabolicService'
+import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -299,7 +300,13 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       // The answer to the first request was lost, so the same food is sent again
       const asStored = JSON.parse(JSON.stringify(added))
       if (currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
-        return { success: true, mealType, items: currentItems }
+        const { calories, protein, carbs, fat, fiber, sugar, waterMl } = nutrition
+        return {
+          success: true,
+          mealType,
+          items: currentItems,
+          totals: { calories, protein, carbs, fat, fiber, sugar, waterMl }
+        }
       }
       throw createError({
         statusCode: 409,
@@ -438,5 +445,5 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
     console.error('[NutritionItemsPatch] Failed to trigger regeneration:', err)
   }
 
-  return { success: true, mealType, items: updatedItems }
+  return { success: true, mealType, items: updatedItems, totals }
 }

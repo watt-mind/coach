@@ -1,10 +1,12 @@
-import { workoutExportThresholds } from '../../utils/workout-export-settings'
-import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { prisma } from '../../utils/db'
 import { getRouterParam } from 'h3'
+
+import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
+import { prisma } from '../../utils/db'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
+import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
+import { workoutExportThresholds } from '../../utils/workout-export-settings'
 
 defineRouteMeta({
   openAPI: {
@@ -32,6 +34,7 @@ defineRouteMeta({
                 title: { type: 'string' },
                 date: { type: 'string', format: 'date-time' },
                 type: { type: 'string' },
+                isNote: { type: 'boolean' },
                 description: { type: 'string', nullable: true },
                 durationSec: { type: 'integer', nullable: true },
                 tss: { type: 'number', nullable: true }
@@ -88,6 +91,7 @@ export default defineEventHandler(async (event) => {
     ])
     return {
       ...workout,
+      isNote: isPlannedNote(workout),
       exportThresholds: workoutExportThresholds({
         workout,
         liveSportSettings,

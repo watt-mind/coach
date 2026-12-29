@@ -14,6 +14,7 @@ import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-
 import { runSerializable } from '../../../utils/serializable-transaction'
 import { lockUser } from '../../../utils/user-lock'
 import { assertExpectedLink } from '../../../utils/expected-link'
+import { assertSessionAction } from '../../../utils/planned-session-action'
 
 defineRouteMeta({
   openAPI: {
@@ -130,6 +131,7 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
       }
       const currentWorkout = await findVisibleWorkout(tx, selected)
+      assertSessionAction(currentPlan)
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
       assertExpectedLink(currentWorkout.plannedWorkoutId, plannedWorkoutId, {
         expectUnlinked,

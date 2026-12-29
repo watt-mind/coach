@@ -383,6 +383,7 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     title: 'Endurance ride',
     type: 'Ride',
     id: 'w1',
+    category: 'WORKOUT',
     externalId: 'x',
     syncStatus: 'LOCAL_ONLY',
     date: new Date('2026-12-30T00:00:00.000Z'),
