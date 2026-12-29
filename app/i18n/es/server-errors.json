@@ -224,6 +224,8 @@
   "step_out_of_range": "El paso {step} tiene una longitud o un ritmo fuera del rango posible. Corrígelo y guarda.",
   "link_same_day": "Para vincularlos, el entrenamiento y el planificado deben ser del mismo día.",
   "planned_future_done": "No se puede marcar como hecho un entrenamiento de un día futuro.",
+  "planned_skip_linked": "Un entrenamiento planificado con una actividad vinculada no se puede omitir. Desvincúlala primero.",
+  "planned_skip_done": "Un entrenamiento planificado marcado como hecho no se puede omitir. Márcalo primero como no hecho.",
   "completed_not_movable": "Un entrenamiento completado no se puede mover a otro día.",
   "unlink_other_plan": "Esta actividad ya está vinculada a otro entrenamiento planificado. No se ha desvinculado nada.",
   "planned_reopen_refused": "Solo se puede reabrir un entrenamiento que marcaste como hecho sin una actividad.",

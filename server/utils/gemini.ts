@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../shared/sleep-quality'
+import { recordedSleepHours } from './wellness-edits'
 import { measuredPower } from '../../shared/power-gaps'
 import { storedPowerZoneTimes } from '../../shared/zone-times'
 import { getEffectiveTss, getStressScoreUnit } from '../../shared/training-load'
@@ -1363,7 +1363,7 @@ export function buildMetricsSummary(
       if (m.restingHr != null) parts.push(`Resting HR ${m.restingHr}bpm`)
 
       // Sleep metrics
-      const hours = toSleepHours(m.sleepHours, m.sleepSecs)
+      const hours = recordedSleepHours(m)
       if (hours != null) parts.push(`Sleep ${hours.toFixed(1)}h`)
       if (m.sleepScore != null) parts.push(`Sleep Score ${m.sleepScore}%`)
 

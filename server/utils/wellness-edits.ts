@@ -1,3 +1,5 @@
+import { toSleepHours } from '../../shared/sleep-quality'
+
 /** History sources of writes the athlete made, as opposed to imports. */
 export const ATHLETE_SOURCES = ['manual', 'manual_edit']
 
@@ -28,6 +30,16 @@ export const ATHLETE_EDITED_WHERE = {
   OR: [...ATHLETE_SOURCES.map((source) => ({ source })), { athleteEntry: true }].map((entry) => ({
     history: { array_contains: [entry] }
   }))
+}
+
+/** Nights of 0 hours that the athlete entered; a device means by it that it recorded none. */
+export const SLEEPLESS_NIGHT_WHERE = {
+  sleepHours: 0,
+  OR: [...ATHLETE_SOURCES.map((source) => ({ source })), { athleteEntry: true }].flatMap((writer) =>
+    [{ changes: { sleepHours: { new: 0 } } }, { changedFields: ['sleepHours'] }].map((entry) => ({
+      history: { array_contains: [{ ...writer, ...entry }] }
+    }))
+  )
 }
 
 export function isAthleteEntry(entry: any): boolean {
@@ -64,6 +76,25 @@ export function athleteEditedFields(
   }
   fields.delete('date')
   return fields
+}
+
+export type SleepRecord = {
+  sleepHours?: number | null
+  sleepSecs?: number | null
+  lastSource?: string | null
+  history?: unknown
+}
+
+/**
+ * The hours slept on a stored day. A 0 counts when the athlete entered it, also when a device wrote
+ * other values since; from a device it means that no night was recorded.
+ */
+export function recordedSleepHours(record: SleepRecord): number | null {
+  const { sleepHours, sleepSecs, lastSource, history } = record
+  const isEntered = Array.isArray(history)
+    ? athleteEditedFields(history, record).has('sleepHours')
+    : lastSource === 'manual'
+  return toSleepHours(sleepHours, sleepSecs, isEntered ? 'manual' : null)
 }
 
 /** The body measurements that the athlete removed from a stored wellness record. */

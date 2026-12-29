@@ -17,6 +17,7 @@ import {
 import { assertPlausibleFood } from '../../../utils/nutrition/limits'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+import { withDeletedImports } from '../../../utils/nutrition/synced-day'
 import {
   isPlainWater,
   normalizeFluidFields,
@@ -452,7 +453,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
 
   const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
-  const data = { ...mealChanges, ...totals }
+  const data = { ...mealChanges, ...totals, ...withDeletedImports(nutrition, mealChanges) }
   const result = nutrition.id
     ? await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, data)
     : await nutritionRepository.saveWithVersionCheck(userId, nutrition.date, null, {
@@ -469,6 +470,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       persist: true
     })
     await nutritionPlanService.reconcileLoggedMealsForDate(userId, updatedNutrition.date)
+    await metabolicService.recloseDays(userId, [updatedNutrition.date])
   } catch (err) {
     console.error('[NutritionItemsPatch] Failed to trigger regeneration:', err)
   }

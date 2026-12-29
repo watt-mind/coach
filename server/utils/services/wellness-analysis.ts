@@ -1,4 +1,3 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
 import { formatAthleteIdentity } from '../athlete-identity'
 import type { Prisma } from '@prisma/client'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
@@ -39,7 +38,7 @@ import {
 import { ANALYSIS_LOOKBACK_DAYS, analysisDaysAfter } from '../wellness-analysis-reset'
 import { formatReadiness } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
-import { isAthleteEntry } from '../wellness-edits'
+import { isAthleteEntry, recordedSleepHours } from '../wellness-edits'
 import { applyMeasurementCorrections } from './bodyMeasurementService'
 
 // Define the schema for the AI analysis
@@ -100,10 +99,6 @@ const wellnessAnalysisSchema = {
  */
 export async function triggerReadinessCheckIfNeeded(userId: string) {
   return { triggered: false, reason: 'Auto-triggering of recommendation is disabled' }
-}
-
-function getSleepHours(record: { sleepHours: number | null; sleepSecs: number | null }) {
-  return toSleepHours(record.sleepHours, record.sleepSecs)
 }
 
 /** A missing measurement must not read as a value, such as `null%` or an average of 0. */
@@ -271,7 +266,7 @@ export async function analyzeWellness(
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
     const canonicalStress = getCanonicalWellnessStress(wellness)
-    const sleepHours = getSleepHours(wellness)
+    const sleepHours = recordedSleepHours(wellness)
 
     // 1. Skip if future date
     if (wellness.date > today) {
@@ -375,7 +370,7 @@ export async function analyzeWellness(
       orderBy: { date: 'asc' }
     })
 
-    const historySleepHours = history.map(getSleepHours).filter((hours) => hours != null)
+    const historySleepHours = history.map(recordedSleepHours).filter((hours) => hours != null)
 
     const readinessScale = await getReadinessScale(userId)
 
@@ -390,7 +385,7 @@ export async function analyzeWellness(
         if (h.hrv) parts.push(`HRV(rMSSD):${Math.round(h.hrv)}`)
         if (h.hrvSdnn) parts.push(`HRV(SDNN):${Math.round(h.hrvSdnn)}`)
         if (h.restingHr) parts.push(`RHR:${h.restingHr}`)
-        const hours = getSleepHours(h)
+        const hours = recordedSleepHours(h)
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
         if (h.recoveryScore != null) parts.push(`Rec:${h.recoveryScore}%`)
         if (h.readiness != null) {

@@ -61,7 +61,8 @@ vi.mock('../../../../../server/utils/nutrition/settings', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: { windows: [] } })
+    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: { windows: [] } }),
+    recloseDays: vi.fn()
   }
 }))
 

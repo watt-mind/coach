@@ -12,15 +12,48 @@ const itemsOf = (day: Day): any[] =>
 /** The athlete put another food in the place of an imported one. */
 export const isImportReplaced = (item: any) => item?.importReplaced === true
 
-/** The incoming day without the foods that the athlete has replaced here, also in its totals. */
+const isFromProvider = (item: any) => item?.source === 'yazio' || item?.source === 'fitbit'
+
+/** The IDs of imported foods that the athlete has deleted here. */
+export const deletedImports = (rawJson: unknown): string[] => {
+  const ids = (rawJson as Day | null | undefined)?.deletedImports
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []
+}
+
+/**
+ * The `rawJson` to save with meals from which food was deleted. It names the imported foods that are
+ * gone, so that the next sync does not bring them back. Empty when no imported food is gone.
+ */
+export function withDeletedImports(day: Day, mealChanges: Day): { rawJson?: any } {
+  const left = new Set(itemsOf({ ...day, ...mealChanges }).map((item) => item?.id))
+  const gone = itemsOf(day)
+    .filter((item) => isFromProvider(item) && typeof item.id === 'string' && !left.has(item.id))
+    .map((item) => item.id as string)
+  if (!gone.length) return {}
+
+  const rawJson =
+    day.rawJson && (typeof day.rawJson !== 'object' || Array.isArray(day.rawJson))
+      ? { uploaded: day.rawJson }
+      : day.rawJson
+  return {
+    rawJson: { ...rawJson, deletedImports: [...new Set([...deletedImports(rawJson), ...gone])] }
+  }
+}
+
+/**
+ * The incoming day without the foods that the athlete has replaced or deleted here, also in its
+ * totals.
+ */
 export function withoutReplacedFoods<T extends Day>(
   incoming: T,
   existing: Day,
   identityOf: (item: any) => string | null
 ): T {
   const replaced = new Set(
-    itemsOf(existing)
-      .filter(isImportReplaced)
+    [
+      ...itemsOf(existing).filter(isImportReplaced),
+      ...deletedImports(existing.rawJson).map((id) => ({ id }))
+    ]
       .map(identityOf)
       .filter((identity) => identity !== null)
   )
@@ -46,7 +79,15 @@ export function withoutReplacedFoods<T extends Day>(
   return { ...incoming, ...kept, ...totals }
 }
 
-const PROVIDER_KEYS = ['summary', 'items', 'waterLog', 'independentTotals', 'appliedUploads']
+const PROVIDER_KEYS = [
+  'summary',
+  'items',
+  'waterLog',
+  'independentTotals',
+  'appliedUploads',
+  'deletedImports',
+  'belowItems'
+]
 
 /**
  * The `rawJson` of a day after an upload. What the food sync stored there stays: without it, the
@@ -119,6 +160,23 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
   return { ...metadata, appliedUploads: withoutExpired(entries) }
 }
 
+/** Notes in `rawJson` what `uploadedBelowItems` found. A new total replaces the note of its field. */
+export function withBelowItems(
+  rawJson: unknown,
+  below: Record<string, number>,
+  uploadedKeys: string[]
+) {
+  const stored = (rawJson as Day | null)?.belowItems ?? {}
+  const kept = Object.entries(stored).filter(([key]) => !uploadedKeys.includes(key))
+  const belowItems = { ...Object.fromEntries(kept), ...below }
+  if (Object.keys(belowItems).length === 0 && Object.keys(stored).length === 0) return rawJson
+  const metadata =
+    rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
+      ? { uploaded: rawJson }
+      : (rawJson as Day | null)
+  return { ...metadata, belowItems }
+}
+
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>
 
 /** What `rawJson.independentTotals` remembers, as the floor can't be read off a day above it. */
@@ -156,7 +214,7 @@ export function keepIndependentTotals(
   const isUnexplained = itemsOf(stored).some((item) => {
     if (isImportReplaced(item)) return false
     if (isSynced(item)) return !lastSync
-    return item?.source === 'yazio' || item?.source === 'fitbit'
+    return isFromProvider(item)
   })
   if (isUnexplained) return { kept: {}, record: null }
 

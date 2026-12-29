@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { PlannedWorkout, Prisma } from '@prisma/client'
 
 import { publishActivityEvent } from '../activity-realtime'

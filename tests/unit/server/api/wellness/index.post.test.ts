@@ -21,7 +21,13 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     oAuthApp: { findUnique: vi.fn() },
-    wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    wellness: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn()
+    },
     dailyMetric: { findMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
     bodyMeasurementEntry: {
@@ -234,6 +240,7 @@ describe('POST /api/wellness sleep corrections (CW-835)', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([])
     vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => stored) as any)
+    vi.mocked(prisma.wellness.findMany).mockImplementation((async () => [stored]) as any)
     const save = async ({ data }: any) => {
       stored = { id: 'wellness-1', updatedAt: new Date(), ...stored, ...data }
       return stored

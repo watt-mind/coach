@@ -192,8 +192,16 @@ const UNIT_SPELLINGS: Record<string, string> = {
 export function comparableUnit(unit: string): string {
   const volume = volumeOfUnit(unit.trim())
   if (volume) return `${volume.ml} ml${volume.onlyForDrinks ? ' of a drink' : ''}`
-  const name = unit.trim().toLowerCase().replace(/s$/, '')
-  return UNIT_SPELLINGS[name] ?? name
+  // Every word, as the counted one can stand first: "slices of bread"
+  return unit
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => {
+      const name = word.replace(/(ss|ch|sh)es$/, '$1').replace(/s$/, '')
+      return UNIT_SPELLINGS[name] ?? name
+    })
+    .join(' ')
 }
 
 /**

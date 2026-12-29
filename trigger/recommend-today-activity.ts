@@ -1,4 +1,4 @@
-import { toSleepHours } from '../shared/sleep-quality'
+import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { readCurrentPlan } from '../server/utils/plans/live-week'
 import { describePlanOfDay } from '../server/utils/plans/plan-of-day'
 import {
@@ -1130,7 +1130,7 @@ ${
 - HRV (rMSSD): ${enrichedTodayMetric.hrv ?? 'Unknown'} ms
 - HRV (SDNN): ${enrichedTodayMetric.hrvSdnn ?? 'Unknown'} ms
 - Resting HR: ${enrichedTodayMetric.restingHr ?? 'Unknown'} bpm
-- Sleep: ${toSleepHours(enrichedTodayMetric.sleepHours, enrichedTodayMetric.sleepSecs)?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
+- Sleep: ${recordedSleepHours(enrichedTodayMetric)?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
 ${enrichedTodayMetric.spO2 ? `- SpO2: ${enrichedTodayMetric.spO2}%` : ''}
 - Subjective:
   * Stress: ${enrichedTodayMetric.stress ? enrichedTodayMetric.stress + '/10' : 'N/A'} (${getStressLabel(enrichedTodayMetric.stress)})

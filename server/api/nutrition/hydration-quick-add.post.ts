@@ -10,6 +10,7 @@ import {
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
 } from '../../utils/nutrition/totals'
+import { metabolicService } from '../../utils/services/metabolicService'
 
 const quickAddSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -150,6 +151,8 @@ export default defineEventHandler(async (event) => {
 
     updatedNutrition = result
   }
+
+  await metabolicService.recloseDays(userId, [date])
 
   return {
     success: true,

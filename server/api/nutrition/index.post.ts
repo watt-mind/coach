@@ -18,7 +18,8 @@ import {
 } from '../../utils/date'
 import {
   recalculateNutritionTotals,
-  recalculateTotalsAfterItemChange
+  recalculateTotalsAfterItemChange,
+  uploadedBelowItems
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
@@ -32,6 +33,7 @@ import {
   appliedUploads,
   findAppliedUpload,
   withAppliedUploads,
+  withBelowItems,
   withProviderSnapshot
 } from '../../utils/nutrition/synced-day'
 
@@ -326,6 +328,7 @@ export default defineEventHandler(async (event) => {
         persist: true
       })
       await nutritionPlanService.reconcileLoggedMealsForDate(userId, day, timezone)
+      await metabolicService.recloseDays(userId, [day])
     } catch (err) {
       console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
     }
@@ -479,7 +482,11 @@ export default defineEventHandler(async (event) => {
 
     const finalData: any = {
       ...finalMeals,
-      rawJson: withAppliedUploads(withProviderSnapshot(rawJson, existing?.rawJson), noted)
+      rawJson: withBelowItems(
+        withAppliedUploads(withProviderSnapshot(rawJson, existing?.rawJson), noted),
+        uploadedBelowItems(totals, finalMeals, source),
+        Object.keys(totals)
+      )
     }
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of

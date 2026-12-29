@@ -45,6 +45,11 @@ const listOf = (value: unknown, key: string) =>
     .map((entry) => entry?.[key])
     .filter((entry): entry is string => typeof entry === 'string' && !!entry)
 
+const foodsOf = (args: any): Food[] =>
+  (Array.isArray(args.items) ? args.items : []).filter(
+    (item: any) => typeof item?.name === 'string' && item.name
+  )
+
 const NEW_WORKOUT: TargetRule = { days: ['date'], details: ['type', 'title', 'time_of_day'] }
 const NEW_TICKET: TargetRule = { names: ['title'] }
 
@@ -122,8 +127,7 @@ const TARGET_RULES: Record<string, TargetRule> = {
   },
   log_nutrition_meal: {
     days: ['date'],
-    names: ['meal_type'],
-    parts: ({ items }) => listOf(items, 'name')
+    names: ['meal_type']
   },
   patch_nutrition_items: {
     days: ['date'],
@@ -139,6 +143,20 @@ const TARGET_RULES: Record<string, TargetRule> = {
   delete_hydration: { ids: ['item_id'], days: ['date'], details: ['volume_ml'] },
   lock_meal_to_plan: { days: ['date'], names: ['window_type'] },
   create_nutrition_plan: { range: ['start_date', 'end_date'] },
+  update_daily_wellness: {
+    days: ['date'],
+    parts: givenKeys(
+      'sleep_hours',
+      'sleep_quality',
+      'resting_hr',
+      'hrv',
+      'mood',
+      'motivation',
+      'fatigue',
+      'soreness',
+      'stress'
+    )
+  },
   record_wellness_event: {
     ids: ['category'],
     days: ['timestamp'],
@@ -271,7 +289,54 @@ function isSameTarget({ ids, days, range, names, details }: TargetRule, a: any, 
 const readArgs = (args: unknown): any =>
   args && typeof args === 'object' && !Array.isArray(args) ? args : {}
 
-export type FailedChange = { toolName: string; args: unknown; openParts?: string[] }
+export type FailedChange = {
+  toolName: string
+  args: unknown
+  openParts?: string[]
+  openFoods?: Food[]
+}
+
+type Food = { name: string; logged_at?: unknown; quantity?: unknown }
+
+/** How well a saved food fits a failed one. Null when it is another one. */
+function fitOfFoods(failed: Food, saved: Food) {
+  const [name, savedName] = [wordsOf(failed.name), wordsOf(saved.name)]
+  if (!isSameName(name, savedName)) return null
+  // Clock times of two time zones can't be compared.
+  const offsetOf = ({ logged_at }: Food) =>
+    /(?:Z|[+-]\d{2}:?\d{2})$/i.exec(String(logged_at ?? '').trim())?.[0]
+  const isSameTime =
+    offsetOf(failed) === offsetOf(saved)
+      ? isSameDetail('logged_at', failed.logged_at, saved.logged_at)
+      : undefined
+  if (isSameTime === false) return null
+  // A repair can correct the portion, so another one only fits less well.
+  const isSamePortion = isSameDetail('quantity', failed.quantity, saved.quantity)
+  return (
+    (name.join() === savedName.join() ? 4 : 0) +
+    (isSameTime ? 2 : 0) +
+    (isSamePortion ? 1 : isSamePortion === false ? -1 : 0)
+  )
+}
+
+/** The failed foods that no saved one stands for. Each saved food stands for one of them. */
+function foodsLeft(failed: Food[], saved: Food[]) {
+  const pairs = failed
+    .flatMap((food, index) =>
+      saved.flatMap((other, savedIndex) => {
+        const fit = fitOfFoods(food, other)
+        return fit === null ? [] : [{ index, savedIndex, fit }]
+      })
+    )
+    .sort((a, b) => b.fit - a.fit)
+  const [done, used] = [new Set<number>(), new Set<number>()]
+  for (const { index, savedIndex } of pairs) {
+    if (done.has(index) || used.has(savedIndex)) continue
+    done.add(index)
+    used.add(savedIndex)
+  }
+  return failed.filter((_, index) => !done.has(index))
+}
 
 const WORKOUT_STRUCTURE_TOOL = /^adjust_planned_workout$|planned_workout_structure$/
 const WORKOUT_EDIT_TOOL = /^(update|reschedule)_planned_workout$/
@@ -291,15 +356,16 @@ export function leftAfterRepair(
   const [failedArgs, savedArgs] = [readArgs(failure.args), readArgs(saved.args)]
   if (!isSameKind || !isSameTarget(rule, failedArgs, savedArgs)) return failure
 
+  if (failure.toolName === 'log_nutrition_meal') {
+    const savedFoods = foodsOf(savedArgs)
+    if (savedFoods.length === 0) return null
+    const openFoods = foodsLeft(failure.openFoods ?? foodsOf(failedArgs), savedFoods)
+    return openFoods.length > 0 ? { ...failure, openFoods } : null
+  }
+
   const parts = failure.openParts ?? rule.parts?.(failedArgs) ?? []
   const savedParts = rule.parts?.(savedArgs) ?? []
   if (savedParts.length === 0) return null
-  const isFood = failure.toolName === 'log_nutrition_meal'
-  const openParts = parts.filter(
-    (part) =>
-      !savedParts.some(
-        (done) => part === done || (isFood && isSameName(wordsOf(part), wordsOf(done)))
-      )
-  )
+  const openParts = parts.filter((part) => !savedParts.includes(part))
   return openParts.length > 0 ? { ...failure, openParts } : null
 }

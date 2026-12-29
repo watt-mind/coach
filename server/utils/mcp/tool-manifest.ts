@@ -341,6 +341,13 @@ export const MCP_TOOL_MANIFEST: McpToolPolicy[] = [
     timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
   },
   {
+    name: 'update_daily_wellness',
+    phase: 'write',
+    scopes: ['health:write'],
+    mutates: true,
+    timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
+  },
+  {
     name: 'record_wellness_event',
     phase: 'write',
     scopes: ['health:write'],

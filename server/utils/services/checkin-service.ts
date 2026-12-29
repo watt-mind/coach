@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
@@ -553,7 +553,7 @@ ${formatAthleteIdentity(aiSettings)}
 `
     if (todayMetric) {
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
-      const hours = toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)
+      const hours = recordedSleepHours(todayMetric)
       if (hours != null) prompt += `- Sleep Duration: ${hours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
       if (todayMetric.readiness != null) {

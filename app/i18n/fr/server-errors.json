@@ -224,6 +224,8 @@
   "step_out_of_range": "L’étape {step} a une longueur ou une allure hors de la plage possible. Corrige-la, puis enregistre.",
   "link_same_day": "La séance et la séance planifiée doivent être le même jour pour être liées.",
   "planned_future_done": "Une séance prévue un jour à venir ne peut pas être marquée comme faite.",
+  "planned_skip_linked": "Une séance planifiée liée à une activité ne peut pas être passée. Supprimez d'abord ce lien.",
+  "planned_skip_done": "Une séance planifiée marquée comme faite ne peut pas être passée. Marquez-la d'abord comme non faite.",
   "completed_not_movable": "Une séance terminée ne peut pas être déplacée à un autre jour.",
   "unlink_other_plan": "Cette activité est désormais liée à une autre séance planifiée. Aucun lien n'a été supprimé.",
   "planned_reopen_refused": "Seule une séance marquée comme faite sans activité peut être rouverte.",

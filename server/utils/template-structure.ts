@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { isDeepStrictEqual } from 'node:util'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'

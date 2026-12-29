@@ -1728,11 +1728,19 @@ export async function skipPlannedWorkoutForUser(
       const recorded = await tx.workout.count({
         where: { plannedWorkoutId: workoutId, isDuplicate: false }
       })
-      if (recorded === 0) return
-      throw createError({
-        statusCode: 409,
-        message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
-      })
+      if (recorded > 0) {
+        throw createError({
+          statusCode: 409,
+          message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
+        })
+      }
+      if (current.completed) {
+        throw createError({
+          statusCode: 409,
+          message:
+            'A planned workout that is marked as done cannot be skipped. Mark it as not done first.'
+        })
+      }
     }
   )
 

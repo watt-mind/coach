@@ -1,4 +1,4 @@
-import { toSleepHours } from '../shared/sleep-quality'
+import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { createHash } from 'node:crypto'
@@ -221,7 +221,7 @@ export async function runGenerateAdHocWorkout(
     context += `\nUSER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${user.aiContext}`
   }
   if (todayMetric) {
-    const sleepHours = toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)
+    const sleepHours = recordedSleepHours(todayMetric)
     const recovery = todayMetric.recoveryScore
     context += `\nRecovery: ${recovery != null ? `${recovery}%` : 'Unknown'}. Sleep: ${sleepHours != null ? `${Math.round(sleepHours * 10) / 10}h` : 'Unknown'}.`
   }

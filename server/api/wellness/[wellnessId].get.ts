@@ -1,4 +1,5 @@
 import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../../utils/wellness-edits'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
@@ -127,11 +128,7 @@ export default defineEventHandler(async (event) => {
   ;[wellnessData] = await applyMeasurementCorrections(userId, [wellnessData])
 
   // Some providers send sleepSecs only. Normalize for UI consumers expecting sleepHours.
-  wellnessData.sleepHours = toSleepHours(
-    wellnessData.sleepHours,
-    wellnessData.sleepSecs,
-    wellnessData.lastSource
-  )
+  wellnessData.sleepHours = recordedSleepHours(wellnessData)
   wellnessData.stress = normalizeStressScore(wellnessData.stress)
 
   // --- Trend Calculation Logic ---
@@ -208,7 +205,7 @@ export default defineEventHandler(async (event) => {
       ...existing,
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      sleepHours: toSleepHours(w.sleepHours, w.sleepSecs, w.lastSource) ?? existing.sleepHours,
+      sleepHours: recordedSleepHours(w) ?? existing.sleepHours,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: toReadinessPercent(w) ?? existing.readiness

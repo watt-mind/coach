@@ -38,7 +38,10 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', async (i
 })
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: {} }) }
+  metabolicService: {
+    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: {} }),
+    recloseDays: vi.fn()
+  }
 }))
 
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
