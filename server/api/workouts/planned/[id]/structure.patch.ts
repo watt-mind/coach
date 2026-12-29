@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Workout ID is required' })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const {
     text,
     openedText,

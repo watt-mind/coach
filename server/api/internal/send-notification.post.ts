@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { userId, data } = body
 
   if (!userId || !data) {

@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const workoutId = getRouterParam(event, 'id')
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { trainingWeekId } = body
 
   if (!workoutId || !trainingWeekId) {

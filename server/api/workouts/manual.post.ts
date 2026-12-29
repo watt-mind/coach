@@ -92,7 +92,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
 
   const userId = user.id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   const id = z.string().uuid().optional().safeParse(body.clientId)
   if (!id.success) throw createError({ statusCode: 400, message: 'clientId must be a UUID' })

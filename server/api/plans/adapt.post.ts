@@ -7,7 +7,7 @@ import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
 
-  const { planId, adaptationType } = await readBody(event)
+  const { planId, adaptationType } = (await readBody(event)) ?? {}
   const userId = authUser.id
 
   if (!planId || !adaptationType) {

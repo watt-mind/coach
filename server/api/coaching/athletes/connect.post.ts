@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
   rejectCredentialsForOthers(event.context.session)
   enforceInviteRedemptionRateLimit(event, user.id)
 
-  const { code } = await readBody(event)
+  const { code } = (await readBody(event)) ?? {}
   const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : ''
 
   if (!normalizedCode) {
