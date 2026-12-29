@@ -19,6 +19,22 @@ const { store } = vi.hoisted(() => ({
     user: {
       dashboardSettings: {
         workoutCharts: {
+          trainingLoad: {
+            type: 'line',
+            showPoints: true,
+            smooth: false,
+            opacity: 0.25,
+            showTarget: true,
+            targetValue: 75
+          },
+          weeklyVolume: {
+            type: 'line',
+            showPoints: true,
+            smooth: true,
+            opacity: 0,
+            showTarget: true,
+            targetValue: 5
+          },
           relativeEffort: {
             type: 'bar',
             smooth: false,
@@ -92,3 +108,23 @@ it('compares the thirty days of training load shown with the preceding thirty da
   expect(vm.trainingLoadStats).toEqual({ current: 120, deltaLabel: '+50%' })
   wrapper.unmount()
 })
+
+it.each([
+  ['trainingLoadData', 75, 0, 0.25],
+  ['weeklyVolumeData', 5, 0.3, 0]
+] as const)(
+  'applies the selected line and target settings to %s',
+  async (chart, target, tension, opacity) => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    await flushPromises()
+    const { labels, datasets } = (wrapper.vm as any)[chart]
+    const [recorded, average, goal] = datasets
+    expect(recorded).toMatchObject({ type: 'line', tension, fill: true })
+    expect(recorded.pointRadius).toBeGreaterThan(0)
+    expect(recorded.backgroundColor).toContain(`, ${opacity})`)
+    expect(average.type).toBe('line')
+    expect(goal.data).toEqual(labels.map(() => target))
+    wrapper.unmount()
+  }
+)

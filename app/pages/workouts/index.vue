@@ -617,8 +617,15 @@
 
   const defaultChartSettings: any = {
     performance: { smooth: true, showPoints: false, showLabels: false, yScale: 'dynamic', yMin: 0 },
-    trainingLoad: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
-    weeklyVolume: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
+    trainingLoad: { type: 'bar', opacity: 0.65, showLabels: false, yScale: 'dynamic', yMin: 0 },
+    weeklyVolume: {
+      type: 'bar',
+      opacity: 0.65,
+      showPoints: true,
+      showLabels: false,
+      yScale: 'dynamic',
+      yMin: 0
+    },
     relativeEffort: {
       type: 'line',
       opacity: 0.8,
@@ -1416,31 +1423,63 @@
 
   const weeklySeries = computed(() => weeklyHistory.value.slice(WEEKLY_LEAD))
 
-  const trainingLoadData = computed(() => ({
-    labels: dailyLoadSeries.value.labels,
-    datasets: [
+  function loadAndVolumeDatasets(
+    metric: 'trainingLoad' | 'weeklyVolume',
+    values: number[],
+    average: number[]
+  ) {
+    const settings = chartSettings.value[metric]
+    const daily = metric === 'trainingLoad'
+    const color = daily ? 'green' : 'indigo'
+    const line = settings.type === 'line'
+    const target = settings.showTarget ? settings.targetValue : undefined
+    return [
       {
-        type: 'bar',
-        label: t.value('index_daily_load'),
-        data: dailyLoadSeries.value.values,
-        backgroundColor: chartAlpha('green', 0.65),
-        borderColor: chartAlpha('green', 1),
+        type: settings.type,
+        label: daily ? t.value('index_daily_load') : t.value('index_weekly_hours'),
+        data: values,
+        backgroundColor: chartAlpha(color, settings.opacity),
+        borderColor: chartAlpha(color, 1),
         borderWidth: 1.5,
-        borderRadius: 4
+        borderRadius: 4,
+        fill: line,
+        pointRadius: settings.showPoints ? 3 : 0,
+        tension: settings.smooth === false ? 0 : 0.3
       },
       {
         type: 'line',
-        label: t.value('index_7d_average'),
-        data: dailyLoadSeries.value.average,
-        borderColor: chartAlpha('green', 1),
-        backgroundColor: chartAlpha('green', 0.2),
+        label: daily ? t.value('index_7d_average') : t.value('index_4w_average'),
+        data: average,
+        borderColor: chartAlpha(color, 1),
+        backgroundColor: chartAlpha(color, 0.2),
         borderWidth: 2,
-        pointRadius: 0,
+        borderDash: line ? [6, 4] : [],
+        pointRadius: !line && settings.showPoints ? 3 : 0,
+        pointBackgroundColor: theme.colors.value.chartTooltip.backgroundColor,
         pointHoverRadius: 4,
-        tension: 0.3
-      }
+        tension: settings.smooth === false ? 0 : 0.3
+      },
+      ...(typeof target === 'number' && Number.isFinite(target)
+        ? [
+            {
+              type: 'line',
+              label: t.value('chart_col_target'),
+              data: values.map(() => target),
+              borderColor: theme.colors.value.chartMuted,
+              borderDash: [3, 3],
+              borderWidth: 1.5,
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        : [])
     ]
-  }))
+  }
+
+  const trainingLoadData = computed(() => {
+    const { labels, values, average } = dailyLoadSeries.value
+    return { labels, datasets: loadAndVolumeDatasets('trainingLoad', values, average) }
+  })
 
   const weeklyVolumeData = computed(() => {
     const labels = weeklySeries.value.map((week) => week.label)
@@ -1450,31 +1489,7 @@
       4
     ).slice(WEEKLY_LEAD)
 
-    return {
-      labels,
-      datasets: [
-        {
-          type: 'bar',
-          label: t.value('index_weekly_hours'),
-          data: hours,
-          backgroundColor: chartAlpha('indigo', 0.65),
-          borderColor: chartAlpha('indigo', 1),
-          borderWidth: 1.5,
-          borderRadius: 4
-        },
-        {
-          type: 'line',
-          label: t.value('index_4w_average'),
-          data: avg,
-          borderColor: chartAlpha('indigo', 1),
-          borderWidth: 2,
-          pointRadius: 3,
-          pointBackgroundColor: theme.colors.value.chartTooltip.backgroundColor,
-          pointBorderColor: chartAlpha('indigo', 1),
-          tension: 0.3
-        }
-      ]
-    }
+    return { labels, datasets: loadAndVolumeDatasets('weeklyVolume', hours, avg) }
   })
 
   const relativeEffortBandLabel = computed(() => {
@@ -1791,6 +1806,9 @@
       ...opts.plugins.tooltip,
       callbacks: {
         label: (context: any) => {
+          if (context.dataset.label === t.value('chart_col_target')) {
+            return t.value('result_target', { value: formatNumber(context.parsed.y) })
+          }
           if (context.dataset.label === t.value('index_7d_average')) {
             return t.value('index_7d_avg_tooltip', { value: formatNumber(context.parsed.y) })
           }
@@ -1825,6 +1843,9 @@
       ...opts.plugins.tooltip,
       callbacks: {
         label: (context: any) => {
+          if (context.dataset.label === t.value('chart_col_target')) {
+            return t.value('result_target', { value: formatHoursMinutes(context.parsed.y) })
+          }
           const label =
             context.dataset.label === t.value('index_4w_average')
               ? t.value('index_4w_avg')
