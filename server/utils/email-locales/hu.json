@@ -31,7 +31,7 @@
     "preview": "A próbaidőszak vége: {date}. Tartsd meg a Supporter csomag AI-funkcióit!",
     "heading": "Hamarosan véget ér a Supporter próbaidőszakod",
     "intro": "A Supporter próbaidőszakod vége: {date}. Ha nem váltasz magasabb csomagra, ezután újra a Free csomag AI-korlátai lesznek érvényesek.",
-    "usage": "Eheti használatod",
+    "usage": "A használatod az elmúlt 7 napban",
     "benefits": "Amit a Supporter csomaggal megtarthatsz",
     "action": "Csomagok és árak",
     "feature": "AI-funkció"
@@ -55,9 +55,9 @@
     "action": "Alkalmazások összekapcsolása"
   },
   "OnboardingDripDay7": {
-    "preview": "Hogy telt az első heted a Coach Watts-szal?",
+    "preview": "Mit érdemes megnézned az első hét után.",
     "heading": "Az első heted a Coach Watts-szal",
-    "intro": "Már egy hete használod a Coach Wattsot! Nézd meg frissített sportolói profilodat, erőnléted alakulását és személyre szabott ajánlásaidat az irányítópulton.",
+    "intro": "Egy hete használod a Coach Wattsot. Az irányítópulton találod a mai ajánlást, és ha az edzéseid már szinkronizálva vannak, a fittséged alakulását is. Ha még üres, csatlakoztasd az alkalmazást, amellyel edzel.",
     "action": "Irányítópult és trendek"
   },
   "PaymentFailed": {
@@ -90,7 +90,7 @@
     "action": "Újbóli előfizetés"
   },
   "WorkoutReceived": {
-    "preview": "Szinkronizálva: {title}. Nézd meg a terhelésedet és az edzés részleteit.",
+    "preview": "{title} szinkronizálva. Nézd meg a részleteket.",
     "heading": "Szinkronizáltuk az edzésedet",
     "intro": "A(z) {title} bekerült az edzéselőzményeid közé.",
     "synthesis": "Az edződ összegzése",
@@ -158,7 +158,7 @@
     "top_ride": "A kerékpáron a plafonod közelébe mentél. Ma este a regeneráció legyen az első.",
     "top_other": "Ma a felső határt érintetted. Ma este a regeneráció legyen az első.",
     "consistency": "Ez {count} edzés az elmúlt 7 napban. Remek a rendszeresség.",
-    "load_none": "Eddz tovább rendszeresen, hogy kialakuljon a saját terhelési alapszinted.",
+    "load_none": "Még néhány hét edzés kell ahhoz, hogy ezt a hetet a szokásos terhelésedhez hasonlíthassuk.",
     "load_aggressive": "A friss terhelésed jóval a 4 hetes alapszinted felett van. Jó az alkalmazkodáshoz, ha a regeneráció rendben van.",
     "load_progressive": "A friss alapszinted felett edzel, egy hasznos tartományban, amely segíti a fejlődést.",
     "load_balanced": "A friss terhelésed közel van az alapszinthez, ami jó a lendület és a rendszeresség megtartásához.",
@@ -188,10 +188,12 @@
     "intensity": "Intenzitásprofil: {surges} belelendülés, összesen {seconds} mp, W'-felhasználás {depletion}.",
     "intensity_high": "Intenzitásprofil: {surges} belelendülés, összesen {seconds} mp, W'-felhasználás {depletion}, {high} mp nagy intenzitás.",
     "na": "n. a.",
-    "means_drift": "Mit jelent ez: az aerob kitartás az edzés során csökkent, így valószínűleg jobban elfárasztott, mint amit a teljesítmény mutat.",
+    "means_drift": "Mit jelent ez: a pulzusod az edzés során a terheléshez képest emelkedett, ezért valószínűleg jobban elfáradtál, mint amit a számok mutatnak.",
     "means_gaps": "Mit jelent ez: az edzés adataiban kisebb hiányok vannak, ezért a trendeket kissé óvatosan értelmezd.",
     "means_controlled": "Mit jelent ez: főként kontrollált aerob edzés volt, hasznos képet adva a beosztásról és a kitartásról.",
+    "means_hard": "Mit jelent ez: ebben az edzésben több kemény szakasz is volt.",
     "next_drift": "A következő edzésre: az első harmadot kezdd 3–5%-kal könnyebben, és edzés közben kezdj korábban frissíteni, hogy kisebb legyen a végén a drift.",
-    "next_steady": "A következő edzésre: az első felét tartsd egyenletesen, a végén pedig egy rövid, kontrollált fokozás jöjjön."
+    "next_steady": "A következő edzésre: az első felét tartsd egyenletesen, a végén pedig egy rövid, kontrollált fokozás jöjjön.",
+    "next_hard": "A következő edzésedhez: figyeld meg, hogy érzed magad, mielőtt újra keményen edzel."
   }
 }

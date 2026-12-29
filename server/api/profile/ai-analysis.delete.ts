@@ -2,6 +2,7 @@ import { getServerSession } from '../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 import { Prisma } from '@prisma/client'
+import { ANALYSIS_NOTICE_ICON } from '../../utils/workout-analysis-notification'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
 import { reportRepository } from '../../utils/repositories/reportRepository'
@@ -99,6 +100,17 @@ export default defineEventHandler(async (event) => {
 
   // 6. Delete General Recommendations
   const recommendationsListDelete = await recommendationRepository.clearAll(userId)
+
+  // 7. Delete the notifications about them, which would open nothing
+  await prisma.userNotification.deleteMany({
+    where: {
+      userId,
+      OR: [
+        { link: { startsWith: '/recommendations' } },
+        { link: { startsWith: '/activities/' }, icon: ANALYSIS_NOTICE_ICON }
+      ]
+    }
+  })
 
   return {
     success: true,

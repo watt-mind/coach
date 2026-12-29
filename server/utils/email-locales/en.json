@@ -31,7 +31,7 @@
     "preview": "Your trial ends on {date}. See what you keep with Supporter.",
     "heading": "Your Supporter trial ends soon",
     "intro": "Your Supporter trial ends on {date}. After that, the AI limits of the Free plan apply again unless you upgrade.",
-    "usage": "Your usage this week",
+    "usage": "Your usage in the last 7 days",
     "benefits": "What you keep with Supporter",
     "action": "See plans and prices",
     "feature": "AI feature"
@@ -55,9 +55,9 @@
     "action": "Connect an app"
   },
   "OnboardingDripDay7": {
-    "preview": "See your fitness trends and recommendations after one week.",
+    "preview": "What you can look at after your first week.",
     "heading": "Your first week with Coach Watts",
-    "intro": "You've been with Coach Watts for a week. Your dashboard shows your updated profile, your fitness trends and your recommendations.",
+    "intro": "You've been with Coach Watts for a week. Your dashboard has your recommendation for today and, once your workouts are synced, your fitness trends. If it still looks empty, connect the app you train with.",
     "action": "Open your dashboard"
   },
   "PaymentFailed": {
@@ -90,7 +90,7 @@
     "action": "Subscribe again"
   },
   "WorkoutReceived": {
-    "preview": "{title} is synced. See your load and how the workout went.",
+    "preview": "{title} is synced. See the details of your workout.",
     "heading": "Your workout is synced",
     "intro": "{title} is now in your training history.",
     "synthesis": "Your coach's summary",
@@ -158,7 +158,7 @@
     "top_ride": "You came close to your limit on the bike. Make recovery a priority tonight.",
     "top_other": "You came close to your limit today. Make recovery a priority tonight.",
     "consistency": "You have done {count} sessions in the last 7 days. That is good consistency.",
-    "load_none": "Keep training regularly so we can work out your usual load.",
+    "load_none": "We need a few more weeks of training to compare this week with your usual load.",
     "load_aggressive": "Your recent load is well above your 4-week average. That can work well if you recover enough.",
     "load_progressive": "Your recent load is above your 4-week average, in a range that supports progress.",
     "load_balanced": "Your recent load is close to your 4-week average, which keeps your training steady.",
@@ -184,14 +184,16 @@
     "drift_stable": "stable",
     "pacing": "Pacing: power {power}% and heart rate {hr}% in the second half.",
     "pacing_drift": "Pacing: power {power}% but heart rate {hr}% in the second half.",
-    "intensity_aerobic": "Intensity: {surges} surges lasting {seconds} s in total, {depletion}% of W' used, {high} s at high intensity. Mostly aerobic.",
-    "intensity": "Intensity: {surges} surges lasting {seconds} s in total, W' used: {depletion}.",
-    "intensity_high": "Intensity: {surges} surges lasting {seconds} s in total, W' used: {depletion}, {high} s at high intensity.",
+    "intensity_aerobic": "Intensity: {surges} × surge ({seconds} s in total), {depletion}% of W' used, {high} s at high intensity. Mostly aerobic.",
+    "intensity": "Intensity: {surges} × surge ({seconds} s in total), W' used: {depletion}.",
+    "intensity_high": "Intensity: {surges} × surge ({seconds} s in total), W' used: {depletion}, {high} s at high intensity.",
     "na": "n/a",
-    "means_drift": "What this means: your endurance faded as the session went on, so it probably tired you more than the power alone suggests.",
+    "means_drift": "What this means: your heart rate rose relative to your effort as the session went on, so it probably tired you more than its figures suggest.",
     "means_gaps": "What this means: the recording has small gaps, so read these numbers with some caution.",
     "means_controlled": "What this means: this was a mostly controlled aerobic session.",
+    "means_hard": "What this means: this session included several hard efforts.",
     "next_drift": "For your next workout: start the first third 3–5% easier and fuel earlier to reduce the drift at the end.",
-    "next_steady": "For your next workout: keep the first half steady and finish with a short, controlled build."
+    "next_steady": "For your next workout: keep the first half steady and finish with a short, controlled build.",
+    "next_hard": "For your next workout: check how you feel before you go hard again."
   }
 }

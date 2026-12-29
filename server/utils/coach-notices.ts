@@ -29,7 +29,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'A suggestion for your plan',
       message:
-        'Your coach suggests a small change to your plan. Look at it on Today and decide with one tap.'
+        'Coach Watts suggests a small change to your plan. Look at it on Today and decide with one tap.'
     },
     weekly: {
       title: 'Your weekly summary is ready',
@@ -68,7 +68,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Ein Vorschlag für deinen Plan',
       message:
-        'Dein Coach schlägt eine kleine Änderung an deinem Plan vor. Sieh sie dir auf „Heute“ an und entscheide mit einem Klick.'
+        'Coach Watts schlägt eine kleine Änderung an deinem Plan vor. Sieh sie dir auf „Heute“ an und entscheide mit einem Klick.'
     },
     weekly: {
       title: 'Deine Wochenübersicht ist da',
@@ -108,7 +108,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Una sugerencia para tu plan',
       message:
-        'Tu entrenador propone un pequeño cambio en tu plan. Míralo en «Hoy» y decide con un toque.'
+        'Coach Watts propone un pequeño cambio en tu plan. Míralo en «Hoy» y decide con un toque.'
     },
     weekly: {
       title: 'Tu resumen semanal está listo',
@@ -148,7 +148,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Une suggestion pour votre plan',
       message:
-        'Votre coach propose une petite modification de votre plan. Consultez-la sur « Aujourd’hui » et décidez en un clic.'
+        'Coach Watts propose une petite modification de votre plan. Consultez-la sur « Aujourd’hui » et décidez en un clic.'
     },
     weekly: {
       title: 'Votre bilan hebdomadaire est prêt',
@@ -188,7 +188,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Javaslat a tervedhez',
       message:
-        'Az edződ egy kis módosítást javasol a tervedben. Nézd meg a „Ma” oldalon, és dönts egyetlen érintéssel.'
+        'A Coach Watts egy kis módosítást javasol a tervedben. Nézd meg a „Ma” oldalon, és dönts egyetlen érintéssel.'
     },
     weekly: {
       title: 'Elkészült a heti összefoglalód',
@@ -228,7 +228,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Un suggerimento per il tuo piano',
       message:
-        'Il tuo coach propone una piccola modifica al piano. Guardala in «Oggi» e decidi con un tocco.'
+        'Coach Watts propone una piccola modifica al piano. Guardala in «Oggi» e decidi con un tocco.'
     },
     weekly: {
       title: 'Il tuo riepilogo settimanale è pronto',
@@ -268,7 +268,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'プランへの提案があります',
       message:
-        'コーチがプランの小さな変更を提案しています。「今日」で確認し、ワンタップで決められます。'
+        'Coach Wattsがプランの小さな変更を提案しています。「今日」で確認し、ワンタップで決められます。'
     },
     weekly: {
       title: '週間サマリーができました',
@@ -307,7 +307,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Een voorstel voor je plan',
       message:
-        'Je coach stelt een kleine aanpassing van je plan voor. Bekijk die op ‘Vandaag’ en beslis met één tik.'
+        'Coach Watts stelt een kleine aanpassing van je plan voor. Bekijk die op ‘Vandaag’ en beslis met één tik.'
     },
     weekly: {
       title: 'Je weekoverzicht staat klaar',
@@ -347,7 +347,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     proposal: {
       title: 'Предложение по вашему плану',
       message:
-        'Тренер предлагает небольшое изменение плана. Посмотрите его на странице «Сегодня» и решите одним нажатием.'
+        'Coach Watts предлагает небольшое изменение плана. Посмотрите его на странице «Сегодня» и решите одним нажатием.'
     },
     weekly: {
       title: 'Итоги недели готовы',
@@ -386,7 +386,7 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     },
     proposal: {
       title: '对你计划的建议',
-      message: '教练建议对你的计划做一个小调整。请在“今天”页面查看，一键决定。'
+      message: 'Coach Watts 建议对你的计划做一个小调整。请在“今天”页面查看，一键决定。'
     },
     weekly: {
       title: '你的每周总结已生成',

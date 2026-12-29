@@ -28,6 +28,7 @@ describe('server messages (CW-1176)', () => {
       // Chat answers are written in the athlete's language, by their code.
       if (source.includes(`answerText(locale, '${code}'`)) return false
       if (source.includes(`answerText(answerLocale, '${code}'`)) return false
+      if (code.startsWith('telegram_') && source.includes(`'${code}'`)) return false
       const parts = english
         .split(/\{\w+\}/)
         .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))

@@ -16,6 +16,7 @@ import { deleteUserHandoffs, isHttpsRequest } from './app-web-handoff'
 import { logAction } from './audit'
 import { prisma } from './db'
 import { getImpersonatedUserId } from './impersonation'
+import { accessEndedNotice, type EndedAccess } from './notice-texts'
 import { createUserNotification } from './notifications'
 import { ACCESS_RESET_EVENT, sendToUser } from './ws-state'
 
@@ -194,39 +195,34 @@ export function dropPolledCookies(event: H3Event) {
   }
 }
 
+/** In the order in which the notification names what has to be renewed. */
+const ENDED_ACCESS: EndedAccess[] = [
+  'sessions',
+  'appTokens',
+  'apiKeys',
+  'telegram',
+  'coachingInvites',
+  'coaches',
+  'teams',
+  'shareLinks',
+  'methods'
+]
+
 /** Tells the user what has to be renewed after a reset, if it ended anything. */
-async function notifyAccessEnded(
-  userId: string,
-  ended: {
-    methods: number
-    sessions: number
-    appTokens: number
-    apiKeys: number
-    telegram: number
-    coachingInvites: number
-    coaches: number
-    teams: number
-    shareLinks: number
-  }
-) {
-  const { methods, ...access } = ended
+async function notifyAccessEnded(userId: string, ended: Record<EndedAccess, number>) {
+  const { methods: _, ...access } = ended
   if (!Object.values(access).some(Boolean)) return
 
-  const steps = [
-    ended.sessions && 'sign in again on your other browsers',
-    ended.appTokens && 'sign in again in the mobile app and connected apps',
-    ended.apiKeys && 'create new API keys',
-    ended.telegram && 'connect Telegram again in your app settings',
-    ended.coachingInvites && 'send your coaching invite or request again',
-    ended.coaches && 'invite your coach again',
-    ended.teams && 'join your team again',
-    ended.shareLinks && 'create new share links',
-    methods && 'link your earlier login methods again in your profile settings'
-  ].filter(Boolean)
   try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { uiLanguage: true }
+    })
     await createUserNotification(userId, {
-      title: 'Some access needs to be renewed',
-      message: `Your email address is now confirmed, and access from before then has ended. To renew it: ${steps.join('; ')}.`,
+      ...accessEndedNotice(
+        user?.uiLanguage,
+        ENDED_ACCESS.filter((key) => ended[key])
+      ),
       icon: 'i-ph-key-bold',
       link: '/profile/settings'
     })

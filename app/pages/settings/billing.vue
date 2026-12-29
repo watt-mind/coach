@@ -696,7 +696,7 @@
                   {{ t('billing_success_card_automations_desc') }}
                 </div>
               </div>
-              <div class="rounded-lg bg-muted p-3">
+              <div v-if="entitlements?.aiModel === 'pro'" class="rounded-lg bg-muted p-3">
                 <div class="text-xs text-success">
                   {{ t('billing_success_card_models') }}
                 </div>
