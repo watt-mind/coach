@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { performanceSportTypes } from '../../../../../shared/sport-family'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
@@ -340,15 +341,7 @@ describe('FTP stream storage compatibility', () => {
       expect.objectContaining({
         where: {
           type: {
-            in: [
-              'Ride',
-              'VirtualRide',
-              'GravelRide',
-              'MountainBikeRide',
-              'EBikeRide',
-              'EMountainBikeRide',
-              'TrackRide'
-            ]
+            in: performanceSportTypes('Ride')
           }
         }
       })

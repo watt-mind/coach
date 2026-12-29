@@ -1,3 +1,4 @@
+import { storedActivityTypes } from './activity-type-spellings'
 import { adaptiveSport } from './adaptive-sports'
 import { sportProfileTypes } from './ski-types'
 import { containsText } from './text-filter'
@@ -300,11 +301,21 @@ export function selectableSports(types: string[]): string[] {
   ]
 }
 
+/**
+ * The stored types that the Performance page counts for a choice of its selector. A plain sport also
+ * counts the spellings it was imported with, such as `Running` or `Treadmill`.
+ */
+export function performanceSportTypes(sport: string): string[] {
+  return sport in SPORT_TYPE_GROUPS
+    ? [...new Set(selectedSportTypes(sport).flatMap(storedActivityTypes))]
+    : [sport]
+}
+
 /** The sport filter of the Performance page, so that one choice means the same in every chart. */
 export function sportTypeFilter(
   sport?: string | null
 ): { type: string | { in: string[] } } | undefined {
   if (!sport || sport === 'all') return undefined
-  const types = selectedSportTypes(sport)
+  const types = performanceSportTypes(sport)
   return { type: types.length > 1 ? { in: types } : sport }
 }

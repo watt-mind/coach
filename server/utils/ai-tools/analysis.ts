@@ -26,6 +26,7 @@ import {
   getCurrentFitnessSummary,
   getInitialPMCValues
 } from '../../utils/training-stress'
+import { periodOpeningLoads, readExactProviderLoads } from '../../utils/period-loads'
 import { PLANNED_LOAD_WHERE } from '../planned-sessions'
 import { plannedTss } from '../planned-tss'
 import { describeUnknownRaceLoads, loadRaceLoads } from '../plans/race-load'
@@ -75,7 +76,7 @@ const buildForecastSummary = ({
 export const analysisTools = (userId: string, timezone: string, settings: AiSettings) => ({
   analyze_training_load: tool({
     description:
-      'Analyze training load (ATL, CTL, TSB) and progression over a time range up to today. Use this to assess fatigue, fitness, and form. Workouts that only have a TRIMP load are totalled apart from TSS. `avg_tss` covers only the workouts with TSS; a null load is unknown, not zero.',
+      'Analyze training load (ATL, CTL, TSB) and progression over a time range up to today. Use this to assess fatigue, fitness, and form. `metrics.start` is the form before the training of the first day and `metrics.end` at the end of the range, so end minus start is the change over the range. Workouts that only have a TRIMP load are totalled apart from TSS. `avg_tss` covers only the workouts with TSS; a null load is unknown, not zero.',
     inputSchema: z.object({
       start_date: isoDateSchema.describe('Start date (YYYY-MM-DD)'),
       end_date: isoDateSchema.optional().describe('End date (YYYY-MM-DD)')
@@ -110,15 +111,35 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const totalTSS = tssWorkouts.length || !workouts.length ? sumLoad(tssWorkouts) : null
       const withoutLoad = workouts.length - tssWorkouts.length - trimpWorkouts.length
 
+      // The same values as the fitness chart, in the display mode that is saved for it
+      const exactProviderLoads = await readExactProviderLoads(userId)
+      const loadOptions = { timezone, exactProviderLoads }
       let days: Awaited<ReturnType<typeof calculatePMCForDateRange>> = []
+      let opening: { date: Date; ctl: number; atl: number; tsb: number } | undefined
       if (firstDay <= lastDay) {
-        const initial = await getInitialPMCValues(userId, firstDay)
-        days = await calculatePMCForDateRange(firstDay, lastDay, userId, initial.ctl, initial.atl)
+        const initial = await getInitialPMCValues(userId, firstDay, undefined, loadOptions)
+        days = await calculatePMCForDateRange(
+          firstDay,
+          lastDay,
+          userId,
+          initial.ctl,
+          initial.atl,
+          undefined,
+          loadOptions
+        )
+        const before = periodOpeningLoads(initial, days[0])
+        // The end of the day before, unless the first stored values are the start.
+        opening = {
+          date: before === initial ? addUtcDays(firstDay, -1) : firstDay,
+          ctl: before.ctl,
+          atl: before.atl,
+          tsb: before.ctl - before.atl
+        }
       }
       if (days.length && lastDay.getTime() === today.getTime()) {
         const current = await getCurrentFitnessSummary(userId, undefined, {
-          adjustForTodayUncompletedPlannedTSS: true,
-          timezone
+          adjustForTodayUncompletedPlannedTSS: !exactProviderLoads,
+          ...loadOptions
         })
         if (current.day) {
           const { ctl, atl, tsb } = current
@@ -127,7 +148,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           days = []
         }
       }
-      const formOn = (day: (typeof days)[number] | undefined) =>
+      const formOn = (day: typeof opening) =>
         day
           ? {
               date: formatDateUTC(day.date),
@@ -149,7 +170,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           trimp_workouts: trimpWorkouts.length,
           total_trimp: Math.round(sumLoad(trimpWorkouts))
         }),
-        metrics: { start: formOn(days[0]), end: formOn(days.at(-1)) }
+        metrics: { start: formOn(days.length ? opening : undefined), end: formOn(days.at(-1)) }
       }
     }
   }),
@@ -194,7 +215,9 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const todayDate = getUserLocalDate(timezone)
       // The training between today and a later start shapes the form at that start.
       const simulationStart = startDate < todayDate ? startDate : todayDate
-      const initial = await getInitialPMCValues(userId, simulationStart)
+      const exactProviderLoads = await readExactProviderLoads(userId)
+      const loadOptions = { timezone, exactProviderLoads }
+      const initial = await getInitialPMCValues(userId, simulationStart, undefined, loadOptions)
       const historicalEndDate = endDate < todayDate ? endDate : todayDate
 
       // Workout.date is a genuine DateTime timestamp (unlike PlannedWorkout.date's
@@ -277,26 +300,41 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const calendarAndRaces = [...calendarWorkloads, ...races.workloads]
 
       const workloads = [...completedWorkloads, ...calendarAndRaces, ...givenWorkloads]
-      let simulated = calculateProjectedPMC(
-        simulationStart,
-        endDate,
-        initial.ctl,
-        initial.atl,
-        workloads
-      )
+      // Days that have passed hold what was recorded, as in the fitness chart.
+      const yesterday = addUtcDays(todayDate, -1)
+      const history =
+        simulationStart < todayDate
+          ? await calculatePMCForDateRange(
+              simulationStart,
+              endDate < todayDate ? endDate : yesterday,
+              userId,
+              initial.ctl,
+              initial.atl,
+              undefined,
+              loadOptions
+            )
+          : []
+      const seed = history.at(-1) ?? initial
+      let simulated = [
+        ...history,
+        ...(endDate >= todayDate
+          ? calculateProjectedPMC(todayDate, endDate, seed.ctl, seed.atl, workloads)
+          : [])
+      ]
 
       // Today and what follows start from the loads recorded for today, as on the dashboard.
+      const openToday = [...calendarAndRaces, ...givenWorkloads].filter(
+        (workout) => workout.date.getTime() === todayDate.getTime()
+      )
       const current =
         endDate >= todayDate
           ? await getCurrentFitnessSummary(userId, undefined, {
-              adjustForTodayUncompletedPlannedTSS: true,
-              timezone
+              // With a session still to come, today's load is added here and must not be counted twice.
+              adjustForTodayUncompletedPlannedTSS: !exactProviderLoads || openToday.length > 0,
+              ...loadOptions
             })
           : null
       if (current?.day) {
-        const openToday = [...calendarAndRaces, ...givenWorkloads].filter(
-          (workout) => workout.date.getTime() === todayDate.getTime()
-        )
         const { ctl, atl } = addOpenLoad(current, openToday)
         const tomorrow = addUtcDays(todayDate, 1)
         simulated = [
