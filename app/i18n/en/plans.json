@@ -632,6 +632,7 @@
   "editor_save_structure": "Save plan structure",
   "editor_structure_updated": "Plan structure updated",
   "editor_workouts_not_moved": "Workouts without a free day in their new week kept their date: {count}",
+  "editor_shorten_block_description": "When you save, the open workouts that were generated for the weeks you cut will be removed. Completed workouts, races and workouts you added or edited yourself stay.",
   "editor_type_base": "Base",
   "editor_type_base_desc": "Building aerobic foundation, muscular efficiency, and fat metabolism.",
   "editor_type_build": "Build",

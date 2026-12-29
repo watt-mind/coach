@@ -67,6 +67,7 @@
               <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
             </div>
             <UButton
+              v-if="canSuggest(window)"
               :aria-label="
                 window.isLocked
                   ? $t({ key: 'a11y_edit', ns: 'common' })
@@ -243,6 +244,7 @@
               </td>
               <td class="px-4 py-4 text-right">
                 <UButton
+                  v-if="canSuggest(window)"
                   :aria-label="
                     window.isLocked
                       ? $t({ key: 'a11y_edit', ns: 'common' })
@@ -366,6 +368,11 @@
       ...props.dayTotals?.find((day) => day.dateKey === group.dateKey)
     }))
   })
+
+  /** A window for drinking only has no meal to suggest. */
+  function canSuggest(window: any) {
+    return window.isLocked || Number(window.targetCarbs) > 0 || Number(window.targetProtein) > 0
+  }
 
   function formatGrams(value: number) {
     return formatNumber(value, 1, { trimZeros: true })

@@ -590,7 +590,14 @@ export function buildDayFuelingPlan(
       ' & '
     )
 
+    // Kept on the window too, for a view of one session
+    const note = (windowNotes: string[], text: string) => {
+      notes.push(text)
+      windowNotes.push(text)
+    }
+
     // --- PRE ---
+    const preNotes: string[] = []
     const durationFactor = Math.min(1.0, blockHours / 1.5)
     const intensityMultiplier = blockIntensity < 0.7 ? 0.5 : blockIntensity < 0.85 ? 0.8 : 1.0
     let preCarbs =
@@ -604,13 +611,16 @@ export function buildDayFuelingPlan(
 
     if (preStrategy === 'TRAIN_LOW') {
       preCarbs = TRAIN_LOW_PRE_CARBS_G
-      notes.push('TRAIN LOW: Minimal pre-workout carbs (<10g) to maintain low glycogen state.')
+      note(preNotes, 'TRAIN LOW: Minimal pre-workout carbs (<10g) to maintain low glycogen state.')
     } else if (preStrategy === 'LOW_FIBER_LIQUID') {
       preCarbs = profile.weight * 0.8 * carbAdjustment
       preProtein = 15
       preFat = 2
       preDescription = 'RESCUE PROTOCOL: Low-fiber, liquid-based pre-workout fueling.'
-      notes.push('RESCUE PROTOCOL: Reducing pre-workout fiber and fat to minimize digestive load.')
+      note(
+        preNotes,
+        'RESCUE PROTOCOL: Reducing pre-workout fiber and fat to minimize digestive load.'
+      )
     } else if (state === 3 || blockHours > 3) {
       preCarbs = profile.weight * 2.0 * carbDemand * carbAdjustment
     } else if (preStrategy === 'HIGH_CARB') {
@@ -634,6 +644,7 @@ export function buildDayFuelingPlan(
           targetFluid: 500,
           targetSodium: 500,
           description: preDescription,
+          ...(preNotes.length > 0 && { notes: preNotes }),
           status: 'PENDING',
           plannedWorkoutId: block.workouts[0]?.id,
           // A block-level window belongs to every session in the block, not just the first. Consumers
@@ -704,8 +715,10 @@ export function buildDayFuelingPlan(
         return
       }
 
+      const intraNotes: string[] = []
       if (intraCarbs > 0 && perHour >= intraCarbLimitPerHour(profile)) {
-        notes.push(
+        note(
+          intraNotes,
           `Intra-ride carbs capped at ${Math.round(perHour)}g/hr for ${workout.title || 'training'}.`
         )
       }
@@ -725,6 +738,7 @@ export function buildDayFuelingPlan(
           description: `Fuel State ${state} (${
             state === 1 ? 'Eco' : state === 2 ? 'Steady' : 'Performance'
           }): ${Math.round(workout.durationHours * 10) / 10}h ${workout.title || 'session'}.`,
+          ...(intraNotes.length > 0 && { notes: intraNotes }),
           status: 'PENDING',
           supplements: extractSupplements(
             workout.durationHours,
@@ -740,6 +754,7 @@ export function buildDayFuelingPlan(
     })
 
     // --- POST ---
+    const postNotes: string[] = []
     const postBaseMultiplier =
       1.2 * durationFactor * (postStrategy === 'HIGH_CARB' ? 1 : intensityMultiplier)
     let postCarbs =
@@ -754,13 +769,16 @@ export function buildDayFuelingPlan(
 
     if (postStrategy === 'TRAIN_LOW') {
       postProtein = Math.round(clamp(profile.weight * 0.55, 35, mealProteinCap))
-      notes.push('TRAIN LOW: Increased post-workout protein to support muscle repair.')
+      note(postNotes, 'TRAIN LOW: Increased post-workout protein to support muscle repair.')
     } else if (postStrategy === 'LOW_FIBER_LIQUID') {
       postCarbs = profile.weight * 1.0 * carbAdjustment
       postProtein = 40
       postFat = 5
       postDescription = 'RESCUE PROTOCOL: Rapid-absorption recovery fueling.'
-      notes.push('RESCUE PROTOCOL: Focusing on rapid protein and carb absorption with minimal fat.')
+      note(
+        postNotes,
+        'RESCUE PROTOCOL: Focusing on rapid protein and carb absorption with minimal fat.'
+      )
     }
 
     if (postDuration > 0) {
@@ -778,6 +796,7 @@ export function buildDayFuelingPlan(
           targetFluid: 750,
           targetSodium: 0,
           description: postDescription,
+          ...(postNotes.length > 0 && { notes: postNotes }),
           status: 'PENDING',
           plannedWorkoutId: block.workouts[block.workouts.length - 1]?.id,
           plannedWorkoutIds: sessionIds(block.workouts),
@@ -789,11 +808,24 @@ export function buildDayFuelingPlan(
 
   // --- 3. DAILY BASE SLOTS ---
   // Meal-pattern slots that fall inside a workout window are already covered by the PRE/POST meal,
-  // so they are dropped rather than duplicated.
-  const occupiedRanges = workoutWindows.map((w) => ({
-    start: new Date(w.startTime).getTime(),
-    end: new Date(w.endTime).getTime()
-  }))
+  // so they are dropped rather than duplicated. Nor is a meal eaten during a session that has no
+  // window of its own: the POST meal takes its place, or without one it waits for the end.
+  const occupiedRanges = [
+    ...workoutWindows.map((w) => ({
+      start: new Date(w.startTime).getTime(),
+      end: new Date(w.endTime).getTime()
+    })),
+    ...(postDuration > 0
+      ? workouts.map((w) => ({ start: w.start.getTime(), end: w.end.getTime() }))
+      : [])
+  ]
+  const afterSession = (slot: MealSlotInput) => {
+    const isOccupied = occupiedRanges.some(
+      (range) => slot.at.getTime() >= range.start && slot.at.getTime() < range.end
+    )
+    const session = workouts.find((w) => slot.at >= w.start && slot.at < w.end)
+    return session && !isOccupied ? { ...slot, at: session.end } : slot
+  }
 
   // Keys are assigned across every slot the day has, before the workout-overlap filter, so a slot's
   // identity depends on the meal pattern alone and not on which sessions happen to be scheduled.
@@ -803,7 +835,10 @@ export function buildDayFuelingPlan(
   const slotWindowKeys = assignSlotWindowKeys(orderedSlots.map((slot) => slot.name))
 
   const baseWindows: SerializedFuelingWindow[] = orderedSlots
-    .map((slot, index) => ({ slot, windowKey: slotWindowKeys[index] as string }))
+    .map((slot, index) => ({
+      slot: afterSession(slot),
+      windowKey: slotWindowKeys[index] as string
+    }))
     .filter(({ slot }) => {
       const at = slot.at.getTime()
       return !occupiedRanges.some((range) => at >= range.start && at < range.end)

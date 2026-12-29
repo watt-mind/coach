@@ -632,6 +632,7 @@
   "editor_save_structure": "Planstructuur opslaan",
   "editor_structure_updated": "Planstructuur bijgewerkt",
   "editor_workouts_not_moved": "Trainingen zonder vrije dag in hun nieuwe week hielden hun datum: {count}",
+  "editor_shorten_block_description": "Als je opslaat, worden de openstaande trainingen verwijderd die voor de geschrapte weken zijn gemaakt. Voltooide trainingen, wedstrijden en trainingen die je zelf hebt toegevoegd of bewerkt, blijven staan.",
   "editor_type_base": "Basis",
   "editor_type_base_desc": "Opbouwen van aerobe basis, spierefficiëntie en vetverbranding.",
   "editor_type_build": "Opbouw",

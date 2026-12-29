@@ -632,6 +632,7 @@
   "editor_save_structure": "Planstruktur speichern",
   "editor_structure_updated": "Planstruktur aktualisiert",
   "editor_workouts_not_moved": "Workouts ohne freien Tag in ihrer neuen Woche haben ihr Datum behalten: {count}",
+  "editor_shorten_block_description": "Beim Speichern werden die offenen Workouts entfernt, die für die gestrichenen Wochen erstellt wurden. Abgeschlossene Workouts, Rennen sowie selbst hinzugefügte oder bearbeitete Workouts bleiben.",
   "editor_type_base": "Grundlagen",
   "editor_type_base_desc": "Aufbau der aeroben Basis, muskulären Effizienz und Fettverbrennung.",
   "editor_type_build": "Aufbau",

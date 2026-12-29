@@ -108,6 +108,15 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     findSettings.mockResolvedValue(constraints)
   }
 
+  it('reuses the answer that nothing fits', async () => {
+    cached()
+    await post(payload)
+    expect(findFirst.mock.calls[0]![0].where.OR).toEqual([
+      { status: 'COMPLETED' },
+      { status: 'FAILED', resultJson: { path: ['reason'], equals: 'NO_MATCH' } }
+    ])
+  })
+
   it('dispatches a fresh meal after saving a peanut allergy with unchanged targets', async () => {
     cached()
     findSettings.mockResolvedValue({ ...constraints, foodAllergies: ['PEANUT'] })
