@@ -168,6 +168,26 @@ describe('a move of the plan (CW-1516)', () => {
     expect(result).toEqual({ success: true, workoutsNotMoved: 1 })
   })
 
+  it('removes only the sessions of a dropped week that the question named (CW-1633)', async () => {
+    const plan = await seedPlan([1, 1])
+    const [first, second] = plan.blocks
+    const week = second!.weeks[0]!.id
+    const asked = await addWorkout('asked', '2027-01-11', week)
+    await addWorkout('generated since', '2027-01-12', week)
+    const { id, name, type, primaryFocus, durationWeeks } = first!
+
+    await planService.replanStructure(
+      userId,
+      plan.id,
+      [{ id, name, type, primaryFocus, durationWeeks, order: 1 }],
+      undefined,
+      [asked.id]
+    )
+    expect(await prisma.plannedWorkout.findMany({ where: { userId } })).toMatchObject([
+      { title: 'generated since', date: day('2027-01-12'), trainingWeekId: null }
+    ])
+  })
+
   it('says nothing about days when every session moved along', async () => {
     const plan = await seedPlan([1, 1])
     await addWorkout('monday', '2027-01-11', plan.blocks[1]!.weeks[0]!.id)

@@ -18,6 +18,8 @@ import {
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { laterDay } from '../../../../utils/plans/insert-weeks'
+import { calendarDaysBetween } from '../../../../../shared/event-dates'
+import { placeTimeline } from '../../../../../shared/plan-week-dates'
 import { z } from 'zod/v3'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
@@ -71,12 +73,16 @@ export default defineEventHandler(async (event) => {
     // Block generation and block edits replace the weeks, so wait for those to finish
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
-    const current = await trainingPlanRepository.getById(planId!, user.id, {}, tx)
+    const current = await trainingPlanRepository.getById(
+      planId!,
+      user.id,
+      { include: { blocks: { include: { weeks: true } } } },
+      tx
+    )
     if (!current) throw createError({ statusCode: 404, message: 'Plan not found' })
     assertPlanEditable(current)
 
     const movedIds: string[] = []
-    let hasEndedWeeks = false
     const linkedIds = await findPlanWorkoutIds(tx, planId!)
 
     // 1. Update Orders (scoped to this plan)
@@ -101,46 +107,35 @@ export default defineEventHandler(async (event) => {
       tx
     )
 
-    const currentCursor = new Date(plan.startDate!)
+    const timeline = placeTimeline(current.startDate!, current.blocks, updatedBlocks, today)
+    if (timeline.firstChangedDay) {
+      await endGeneratedWeeks(tx, user.id, planId!, laterDay(timeline.firstChangedDay, today))
+    }
 
-    for (const block of updatedBlocks) {
-      const oldStartDate = new Date(block.startDate)
-      const newStartDate = new Date(currentCursor)
-      const deltaDays = Math.round(
-        (newStartDate.getTime() - oldStartDate.getTime()) / (1000 * 60 * 60 * 24)
+    for (const [index, block] of updatedBlocks.entries()) {
+      const { start } = timeline.blocks[index]!
+      const deltaDays = calendarDaysBetween(block.startDate, start)
+      if (deltaDays === 0) continue
+      await trainingBlockRepository.update(block.id, { startDate: start }, tx)
+
+      // Update weeks
+      await tx.$executeRaw`
+        UPDATE "TrainingWeek"
+        SET "startDate" = "startDate" + ${deltaDays}::int * interval '1 day',
+            "endDate" = "endDate" + ${deltaDays}::int * interval '1 day'
+        WHERE "blockId" = ${block.id}
+      `
+
+      // Update workouts. Completed and past ones keep the date they had.
+      movedIds.push(
+        ...(await shiftUpcomingWorkouts(
+          block.weeks.map((w) => w.id),
+          deltaDays,
+          today,
+          tx,
+          leftOut
+        ))
       )
-
-      if (deltaDays !== 0) {
-        // The blocks before the first one that moves keep their dates.
-        if (!hasEndedWeeks) {
-          await endGeneratedWeeks(tx, user.id, planId!, laterDay(newStartDate, today))
-          hasEndedWeeks = true
-        }
-        // Update block start date
-        await trainingBlockRepository.update(block.id, { startDate: newStartDate }, tx)
-
-        // Update weeks
-        await tx.$executeRaw`
-          UPDATE "TrainingWeek"
-          SET "startDate" = "startDate" + ${deltaDays}::int * interval '1 day',
-              "endDate" = "endDate" + ${deltaDays}::int * interval '1 day'
-          WHERE "blockId" = ${block.id}
-        `
-
-        // Update workouts. Completed and past ones keep the date they had.
-        movedIds.push(
-          ...(await shiftUpcomingWorkouts(
-            block.weeks.map((w) => w.id),
-            deltaDays,
-            today,
-            tx,
-            leftOut
-          ))
-        )
-      }
-
-      // Move cursor forward by block duration
-      currentCursor.setUTCDate(currentCursor.getUTCDate() + block.durationWeeks * 7)
     }
 
     await relinkPlanWorkouts(tx, planId!, linkedIds)

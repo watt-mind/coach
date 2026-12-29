@@ -54,7 +54,13 @@ it('asks before a removed block takes open generated sessions along (CW-1630)', 
       startDate: '2026-01-05T00:00:00.000Z',
       blocks: [
         { ...block, id: 'a', name: 'A', order: 1, weeks: [{ workouts: [session] }] },
-        { ...block, id: 'b', name: 'B', order: 2, weeks: [{ workouts: [session] }] },
+        {
+          ...block,
+          id: 'b',
+          name: 'B',
+          order: 2,
+          weeks: [{ workouts: [{ ...session, id: 'asked' }] }]
+        },
         { ...block, id: 'c', order: 3, weeks: [{ workouts: [{ ...session, managedBy: 'USER' }] }] }
       ]
     }
@@ -67,6 +73,12 @@ it('asks before a removed block takes open generated sessions along (CW-1630)', 
   expect([vm.blockToRemove.id, ids()]).toEqual(['b', ['a', 'b']])
   vm.confirmBlockRemoval()
   expect([vm.blockToRemove, ids()]).toEqual([null, ['a']])
+
+  const request = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', request)
+  await vm.requestSave()
+  expect(request.mock.calls[0]![1].body.removedGeneratedIds).toEqual(['asked'])
+  vi.unstubAllGlobals()
 })
 
 it('asks before a shorter block takes open generated sessions along (CW-1630)', async () => {
@@ -74,8 +86,8 @@ it('asks before a shorter block takes open generated sessions along (CW-1630)', 
   vi.stubGlobal('$fetch', request)
   const session = { managedBy: 'COACH_WATTS', date: '2999-01-04T00:00:00.000Z' }
   const weeks = [
-    { weekNumber: 1, workouts: [session] },
-    { weekNumber: 2, workouts: [session] },
+    { weekNumber: 1, workouts: [{ ...session, id: 'first' }] },
+    { weekNumber: 2, workouts: [{ ...session, id: 'second' }] },
     { weekNumber: 3, workouts: [] }
   ]
   const block = { id: 'a', name: 'A', order: 1, type: 'BASE', primaryFocus: 'TEMPO', weeks }
@@ -98,5 +110,10 @@ it('asks before a shorter block takes open generated sessions along (CW-1630)', 
   expect(request).toHaveBeenCalledTimes(1)
   await vm.saveChanges()
   expect([vm.blocksToShorten, request.mock.calls.length]).toEqual([[], 2])
+  // The server removes only what the question was about (CW-1633).
+  expect(request.mock.calls.map(([, { body }]) => body.removedGeneratedIds)).toEqual([
+    [],
+    ['second']
+  ])
   vi.unstubAllGlobals()
 })
