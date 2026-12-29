@@ -12,6 +12,7 @@ import {
   getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
+  parseWellnessDay,
   resolveRelativeDateReference
 } from './date'
 
@@ -27,6 +28,14 @@ describe('date utilities', () => {
   it('rejects impossible leap-year dates', () => {
     expect(parseCalendarDate('2026-02-29')).toBeNull()
     expect(parseCalendarDate('2024-02-29')).toBeInstanceOf(Date)
+  })
+
+  it('reads a wellness day with the year of the Thai calendar', () => {
+    const day = new Date('2026-06-12T00:00:00Z')
+    expect(parseWellnessDay('2569-06-12', 'Asia/Bangkok')).toEqual(day)
+    expect(parseWellnessDay('2569-06-11T23:30:00Z', 'Asia/Bangkok')).toEqual(day)
+    expect(parseWellnessDay('2567-02-29', 'UTC')).toEqual(new Date('2024-02-29T00:00:00Z'))
+    expect(parseWellnessDay('2026-06-12', 'UTC')).toEqual(day)
   })
 
   it('resolves yesterday without hallucinating Feb 29 on non-leap years', () => {
