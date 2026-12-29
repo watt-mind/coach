@@ -68,7 +68,47 @@ describe('POST /api/wellness measurement attribution', () => {
   it('has the later workouts recalculated when it brings fitness or fatigue', async () => {
     await upload({ hrv: 50 })
     expect(scheduleStressRecalculation).not.toHaveBeenCalled()
+    vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({
+      record: { id: 'wellness-1', date: new Date('2026-03-04'), ctl: 42, atl: 42 }
+    } as any)
     await upload({ ctl: 42, atl: 42 })
+    expect(scheduleStressRecalculation).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      new Date('2026-03-04')
+    )
+  })
+
+  it.each([
+    ['the same day again', 42, 42, 42, 0],
+    ['a correction protected from an upload', 39, 39, 39, 0],
+    ['a concurrent save already applied the correction', 39, 42, 42, 0],
+    ['a concurrent save changed the old value', 42, 39, 42, 1]
+  ] as const)(
+    'checks the stored load on the successful write for %s',
+    async (_case, first, before, after, jobs) => {
+      const row = { id: 'wellness-1', date: new Date('2026-03-04'), atl: 37 }
+      vi.mocked(wellnessRepository.upsert).mockImplementationOnce(
+        async (_user, _day, _create, _update, _source, options) => {
+          options?.assertCurrent?.({ ...row, ctl: first } as any)
+          if (before !== first) options?.assertCurrent?.({ ...row, ctl: before } as any)
+          return { record: { ...row, ctl: after } } as any
+        }
+      )
+
+      await upload({ ctl: 42, hrv: 52 })
+      expect(scheduleStressRecalculation).toHaveBeenCalledTimes(jobs)
+    }
+  )
+
+  it('updates later workouts even if recording a body measurement fails after the day was saved', async () => {
+    vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({
+      record: { id: 'wellness-1', date: new Date('2026-03-04'), atl: 32, bodyFat: 17 }
+    } as any)
+    vi.mocked(prisma.bodyMeasurementEntry.create).mockRejectedValueOnce(
+      new Error('measurement failed')
+    )
+
+    await expect(upload({ atl: 32, bodyFat: 17 })).rejects.toThrow('measurement failed')
     expect(scheduleStressRecalculation).toHaveBeenCalledExactlyOnceWith(
       'user-1',
       new Date('2026-03-04')

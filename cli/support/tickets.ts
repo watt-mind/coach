@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { PrismaClient, BugStatus } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
+import { supportNotice } from '../../server/utils/notice-texts'
 import { sendToUser } from '../../server/utils/ws-state'
 import { stopRealtimeSubscription } from '../../server/utils/realtime-bus'
 
@@ -193,17 +194,20 @@ ticketsCommand
         return
       }
 
+      const before = await prisma.bugReport.findUnique({ where: { id }, select: { status: true } })
       const ticket = await prisma.bugReport.update({
         where: { id },
-        data: { status: status as BugStatus }
+        data: { status: status as BugStatus },
+        include: { user: { select: { uiLanguage: true } } }
       })
 
-      await createUserNotificationWithClient(prisma, ticket.userId, {
-        title: 'Issue Updated',
-        message: `Your issue "${ticket.title}" status is now ${ticket.status.replace(/_/g, ' ')}.`,
-        icon: 'i-heroicons-bug-ant',
-        link: `/issues/${ticket.id}`
-      })
+      if (ticket.status !== before?.status) {
+        await createUserNotificationWithClient(prisma, ticket.userId, {
+          ...supportNotice(ticket.user?.uiLanguage, ticket.title, ticket.status),
+          icon: 'i-ph-bug-bold',
+          link: `/issues/${ticket.id}`
+        })
+      }
 
       console.log(chalk.green(`Successfully updated ticket ${id} to status ${status}`))
     } catch (error) {
@@ -283,14 +287,18 @@ ticketsCommand
       if (type === 'MESSAGE') {
         const report = await prisma.bugReport.findUnique({
           where: { id },
-          select: { id: true, userId: true, title: true }
+          select: {
+            id: true,
+            userId: true,
+            title: true,
+            user: { select: { uiLanguage: true } }
+          }
         })
 
         if (report) {
           await createUserNotificationWithClient(prisma, report.userId, {
-            title: 'New Developer Comment',
-            message: `A developer commented on your issue: "${report.title}"`,
-            icon: 'i-heroicons-chat-bubble-left-right',
+            ...supportNotice(report.user?.uiLanguage, report.title),
+            icon: 'i-ph-chat-circle-dots-bold',
             link: `/issues/${report.id}`
           })
         }

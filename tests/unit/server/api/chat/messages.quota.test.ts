@@ -28,6 +28,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     chatMessage: { findUnique: async () => null, updateMany, deleteMany },
     chatTurn: {
+      count: async () => 2,
       findUnique: async ({ where }: any) => ({ ...where, status: 'COMPLETED' }),
       findFirst: async () => null
     }
@@ -101,6 +102,8 @@ describe('POST /api/chat/messages without any allowance left', () => {
       Object.assign(new Error('Quota exceeded'), { statusCode: 429, data })
     )
     await expect(send(message)).rejects.toMatchObject({ statusCode: 429, data })
+    // Two answers in other rooms are still to come.
+    expect(checkQuota).toHaveBeenCalledWith(expect.anything(), 'chat', { reserved: 2 })
     expect(saveUserMessage).not.toHaveBeenCalled()
   })
 })

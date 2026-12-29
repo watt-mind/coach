@@ -62,6 +62,14 @@ export function emailHeading(template: string, language: string) {
   return heading.includes('{') ? undefined : heading
 }
 
+/** How the emails name a threshold in their stored props, so these stay as they are. */
+export const THRESHOLD_LABELS = {
+  LTHR: 'Lactate Threshold Heart Rate',
+  FTP: 'Functional Threshold Power',
+  MAX_HR: 'Peak Heart Rate',
+  THRESHOLD_PACE: 'Threshold Pace'
+}
+
 const THRESHOLD_CODES: Record<string, string> = {
   'Lactate Threshold Heart Rate': 'LTHR',
   'Functional Threshold Power': 'FTP',
@@ -234,6 +242,9 @@ export function localizedEmailProps(
     amount: amount ? ' (' + amount + ')' : ''
   }
   const copy: Record<string, string> = { ...shared, ...body }
+  // The first value ever has nothing to compare with
+  const hasOldValue = Boolean(props.oldValue) && props.oldValue !== '–'
+  if (template === 'ThresholdUpdateDetected' && !hasOldValue) copy.preview = '{metric}: {new}'
   if (!props.name || props.name === 'Athlete') copy.greeting = shared.hello
   result.copy = Object.fromEntries(
     Object.entries(copy).map(([key, message]) => [
@@ -242,32 +253,10 @@ export function localizedEmailProps(
     ])
   )
   if (template === 'ThresholdUpdateDetected')
-    Object.assign(result, { metric: values.metric, oldText: values.old, newText: values.new })
-  return result
-}
-
-/**
- * Gives an email its texts when a worker of the version before v0.5.37 rendered it, which happens
- * during the release. Such a worker sends English users no texts and others the texts of the old
- * templates, with figures and dates that are formatted already. Can go after that release.
- */
-export function completeEmailProps(template: string, props: Record<string, any>) {
-  if (props.copy?.enabled) return props
-  const { workoutAt: _, trialEndInstant: __, ...old } = props
-  for (const key of ['tss', 'distanceValue', 'averageWatts', 'averageHr'])
-    if (typeof old[key] === 'string') old[key] = Number(old[key].replace(',', '.')) || undefined
-  const localized = localizedEmailProps(template, String(props.lang ?? 'en'), old)
-  if (!props.copy) return { ...old, ...localized }
-  const { usageHighlights, supporterHighlights, workoutType } = props
-  return {
-    ...old,
-    ...localized,
-    usageHighlights,
-    supporterHighlights,
-    workoutType,
-    // The daily recommendation has texts of its own, which are still the same
-    ...(template === 'DailyRecommendation' && {
-      copy: { ...(localized.copy as object), ...props.copy }
+    Object.assign(result, {
+      metric: values.metric,
+      oldText: hasOldValue ? values.old : undefined,
+      newText: values.new
     })
-  }
+  return result
 }

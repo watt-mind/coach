@@ -4,6 +4,8 @@ import { issuesRepository } from '../../../utils/repositories/issuesRepository'
 import { z } from 'zod/v3'
 import { BugStatus } from '@prisma/client'
 import { createUserNotification } from '../../../utils/notifications'
+import { supportNotice } from '../../../utils/notice-texts'
+import { userRepository } from '../../../utils/repositories/userRepository'
 
 const updateSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'NEED_MORE_INFO', 'RESOLVED', 'CLOSED']).optional(),
@@ -36,13 +38,14 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
+    const before = result.data.status ? await issuesRepository.getById(id) : null
     const report = await issuesRepository.update(id, result.data)
 
-    // Notify user about status change if status was updated
-    if (result.data.status && report) {
+    // Saving the form again with the same status is no news
+    if (result.data.status && report && report.status !== before?.status) {
+      const language = await userRepository.getUiLanguage(report.userId)
       await createUserNotification(report.userId, {
-        title: 'Issue Updated',
-        message: `Your issue "${report.title}" status is now ${report.status.replaceAll('_', ' ')}.`,
+        ...supportNotice(language, report.title, report.status),
         icon: 'i-ph-bug-bold',
         link: `/issues/${report.id}`
       })

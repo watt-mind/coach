@@ -19,7 +19,7 @@ export const dailyCopy = {
     intro: 'Based on your latest training and recovery signals.',
     why: 'Why',
     short: 'If time is tight',
-    tip: 'Try an easy version lasting {time}. Consistency matters more than perfection.',
+    tip: 'Open Today to look at your options for a shorter workout.',
     cta: 'See your options for today',
     proceed: 'Proceed as planned',
     modify: 'Modify workout',
@@ -36,7 +36,7 @@ export const dailyCopy = {
     intro: 'Auf Grundlage deiner letzten Trainings- und Erholungsdaten.',
     why: 'Warum jetzt?',
     short: 'Wenn die Zeit knapp ist',
-    tip: 'Trainiere {time} locker. Regelmäßigkeit zählt mehr als Perfektion.',
+    tip: 'Öffne „Heute“ und sieh dir an, wie du kürzer trainieren kannst.',
     cta: 'Alle Trainingsoptionen ansehen',
     proceed: 'Wie geplant trainieren',
     modify: 'Training anpassen',
@@ -53,7 +53,7 @@ export const dailyCopy = {
     intro: 'Basado en tus últimos datos de entrenamiento y recuperación.',
     why: 'Por qué ahora',
     short: 'Si tienes poco tiempo',
-    tip: 'Haz una versión suave de {time}. La constancia importa más que la perfección.',
+    tip: 'Abre «Hoy» y mira tus opciones para un entrenamiento más corto.',
     cta: 'Ver todas las opciones de entrenamiento',
     proceed: 'Seguir el plan',
     modify: 'Modificar la sesión',
@@ -70,7 +70,7 @@ export const dailyCopy = {
     intro: 'Selon vos dernières données d’entraînement et de récupération.',
     why: 'Pourquoi maintenant',
     short: 'Si vous manquez de temps',
-    tip: 'Faites une séance facile de {time}. La régularité compte plus que la perfection.',
+    tip: 'Ouvrez « Aujourd’hui » pour voir vos options pour une séance plus courte.',
     cta: 'Voir toutes les séances possibles',
     proceed: 'Suivre le programme',
     modify: 'Adapter la séance',
@@ -87,7 +87,7 @@ export const dailyCopy = {
     intro: 'A legutóbbi edzéseid és regenerációs adataid alapján.',
     why: 'Miért most?',
     short: 'Ha kevés az időd',
-    tip: 'Egy könnyű edzés is elég. Időtartam: {time}. A rendszeresség fontosabb a tökéletességnél.',
+    tip: 'Nyisd meg a „Ma” oldalt, és nézd meg, hogyan edzhetsz rövidebben.',
     cta: 'Az összes edzéslehetőség',
     proceed: 'Edzés a terv szerint',
     modify: 'Edzés módosítása',
@@ -104,7 +104,7 @@ export const dailyCopy = {
     intro: 'In base ai tuoi ultimi dati di allenamento e recupero.',
     why: 'Perché adesso',
     short: 'Se hai poco tempo',
-    tip: 'Fai una versione leggera di {time}. La costanza conta più della perfezione.',
+    tip: 'Apri «Oggi» e guarda le opzioni per un allenamento più breve.',
     cta: 'Vedi tutte le opzioni di allenamento',
     proceed: 'Segui il piano',
     modify: 'Modifica la sessione',
@@ -121,7 +121,7 @@ export const dailyCopy = {
     intro: '最近のトレーニングと回復のデータに基づく提案です。',
     why: '今行う理由',
     short: '時間がない場合',
-    tip: '{time}の軽い運動にしましょう。完璧を目指すよりも継続が大切です。',
+    tip: '「今日」を開いて、短めのワークアウトの選択肢を確認しましょう。',
     cta: 'すべての選択肢を見る',
     proceed: '予定どおりに実施',
     modify: '内容を変更',
@@ -138,7 +138,7 @@ export const dailyCopy = {
     intro: 'Gebaseerd op je laatste trainings- en herstelgegevens.',
     why: 'Waarom nu',
     short: 'Als je weinig tijd hebt',
-    tip: 'Doe een rustige training van {time}. Regelmaat is belangrijker dan perfectie.',
+    tip: 'Open ‘Vandaag’ en bekijk je opties voor een kortere training.',
     cta: 'Bekijk alle trainingsopties',
     proceed: 'Volg het plan',
     modify: 'Pas de training aan',
@@ -155,7 +155,7 @@ export const dailyCopy = {
     intro: 'На основе последних данных о тренировках и восстановлении.',
     why: 'Почему сейчас',
     short: 'Если мало времени',
-    tip: 'Выберите лёгкую тренировку на {time}. Регулярность важнее идеального выполнения.',
+    tip: 'Откройте «Сегодня» и посмотрите варианты покороче.',
     cta: 'Все варианты тренировки',
     proceed: 'Следовать плану',
     modify: 'Изменить тренировку',
@@ -172,7 +172,7 @@ export const dailyCopy = {
     intro: '根据你最近的训练和恢复数据制定。',
     why: '推荐原因',
     short: '时间紧张时',
-    tip: '可以轻松训练{time}。坚持比完美更重要。',
+    tip: '打开“今天”，查看更短的训练选择。',
     cta: '查看所有训练选项',
     proceed: '按计划训练',
     modify: '调整训练',
@@ -206,12 +206,6 @@ export function dailyEmailProps(language: string, props: Record<string, unknown>
           day: 'numeric'
         }).format(day)
       : props.date
-  const minutes = new Intl.NumberFormat(copy.lang, {
-    style: 'unit',
-    unit: 'minute',
-    unitDisplay: 'long'
-  })
-  const time = minutes.formatRange(20, 30)
   return {
     lang: copy.lang,
     date,
@@ -220,8 +214,7 @@ export function dailyEmailProps(language: string, props: Record<string, unknown>
     copy: {
       ...commonEmailCopy(copy.lang),
       ...copy,
-      greeting: copy.greeting.replace('{name}', () => String(props.name || copy.athlete)),
-      tip: copy.tip.replace('{time}', time)
+      greeting: copy.greeting.replace('{name}', () => String(props.name || copy.athlete))
     }
   }
 }

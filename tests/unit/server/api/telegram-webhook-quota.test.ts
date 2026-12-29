@@ -15,6 +15,9 @@ const generateText = vi.hoisted(() => {
   return vi.fn()
 })
 
+vi.mock('../../../../server/utils/chat/open-turns', () => ({
+  countOpenChatTurns: async () => 0
+}))
 vi.mock('ai', async (importOriginal) => ({ ...(await importOriginal<any>()), generateText }))
 vi.mock('../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../../server/utils/telegram', () => ({
@@ -84,14 +87,14 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
   it('checks the chat limit of the linked account and answers below it', async () => {
     await expect(send('what should I do today?')).resolves.toEqual({ status: 'processed' })
 
-    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat')
+    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat', { reserved: 0 })
     expect(sendTelegramMessage).toHaveBeenCalledWith('12345', 'Rest today.')
   })
 
   it.each([
-    ['minutes', 90, 'PRO', 'about 2 minutes', true],
-    ['hours', 3 * 3600 + 60, 'SUPPORTER', 'about 4 hours', true],
-    ['one hour', 3600, null, 'about 1 hour.', false]
+    ['minutes', 90, 'PRO', 'about 2 min.', true],
+    ['hours', 3 * 3600 + 60, 'SUPPORTER', 'about 4 h.', true],
+    ['one hour', 3600, null, 'about 1 h.', false]
   ])(
     'replies with the wait in %s instead of answering',
     async (_name, retryAfterSeconds, requiredTier, wait, offersUpgrade) => {
@@ -108,6 +111,19 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
       expect(chatService.saveUserMessage).not.toHaveBeenCalled()
     }
   )
+
+  it('writes its own texts in the language of the athlete', async () => {
+    const link = { userId: 'user-1', user: { uiLanguage: 'de', language: 'English' } }
+    vi.mocked(prisma.integration.findFirst).mockResolvedValueOnce(link as any)
+    generateText.mockRejectedValue(new Error('No model'))
+
+    await send('hi')
+
+    expect(sendTelegramMessage).toHaveBeenCalledExactlyOnceWith(
+      '12345',
+      expect.stringContaining('Etwas ist schiefgelaufen')
+    )
+  })
 
   it('keeps commands available at the limit', async () => {
     vi.mocked(checkQuota).mockRejectedValue(quotaError({}))

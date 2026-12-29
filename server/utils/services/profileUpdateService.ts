@@ -12,6 +12,8 @@ import { roundToTwoDecimals } from '../number'
 import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { dispatchTask } from '../task-dispatcher'
+import { scheduleStressRecalculation } from '../calculate-workout-stress'
+import { workoutRepository } from '../repositories/workoutRepository'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { bodyMeasurementRepository } from '../repositories/bodyMeasurementRepository'
@@ -183,6 +185,9 @@ export const profileUpdateService = {
       }
     }
 
+    const timezoneChanged =
+      fields.timezone !== undefined &&
+      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
     if (Object.keys(fields).length > 0) {
       const data: Record<string, any> = { ...fields }
       if (data.sex === 'M') data.sex = 'Male'
@@ -194,7 +199,21 @@ export const profileUpdateService = {
           : null
       }
 
-      const save = () => userRepository.update(userId, data)
+      const save = async () => {
+        const saved = await userRepository.update(userId, data)
+        // Stored fitness and fatigue build on the sum of each local day's workouts.
+        if (timezoneChanged) {
+          const [first] = await workoutRepository
+            .getForUser(userId, {
+              orderBy: { date: 'asc' },
+              select: { date: true },
+              limit: 1
+            })
+            .catch(() => [{ date: new Date(0) }])
+          if (first) await scheduleStressRecalculation(userId, first.date)
+        }
+        return saved
+      }
       // Locking or unlocking the profile weight can change the weight in use
       if (
         data.weightSourceMode !== undefined &&
@@ -302,9 +321,6 @@ export const profileUpdateService = {
     )
 
     // Stored meal windows are instants, placed in the zone the athlete had then
-    const timezoneChanged =
-      fields.timezone !== undefined &&
-      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
     // A changed weight or FTP had updateMetrics recalculate the same days, in the new zone
     const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
     if (timezoneChanged && !isRecalculated) {

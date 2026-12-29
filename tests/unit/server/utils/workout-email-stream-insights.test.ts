@@ -47,6 +47,25 @@ describe('workout email stream insights', () => {
     expect(low.bullets.join(' ')).toContain('(stable)')
   })
 
+  it('says what a session was like only when its power shows it', () => {
+    const time = Array.from({ length: 3600 }, (_, i) => i)
+    // 90 seconds well above the threshold, every five minutes
+    const intervals = time.map((t) => (t % 300 < 90 ? 340 : 130))
+    const meaning = (watts: number[] | undefined) =>
+      buildWorkoutStreamInsights({
+        ftp: 250,
+        wPrime: 20000,
+        decouplingPct: 2,
+        streams: { time, watts, heartrate: time.map(() => 140) }
+      })
+
+    expect(meaning(intervals).whatItMeans).toContain('several hard efforts')
+    expect(meaning(intervals).bullets.join(' ')).not.toContain('drift')
+    expect(meaning(intervals).nextWorkoutSuggestion).toContain('before you go hard again')
+    expect(meaning(time.map(() => 170)).whatItMeans).toContain('controlled aerobic session')
+    expect(meaning(undefined).whatItMeans).toBeUndefined()
+  })
+
   it('splits the session in halves of time, not of samples', () => {
     // Every second in the first 10 minutes, then every 5 s: 100 W, and 200 W from half time
     const time = [

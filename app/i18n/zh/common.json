@@ -250,6 +250,8 @@
   "navigation_settings_title": "设置",
   "navigation_tab_coach": "教练",
   "navigation_tab_activities": "活动",
+  "timezone_set_title": "时区已设置",
+  "timezone_set_desc": "我们从你的浏览器读取了 {timezone}。你可以在个人资料设置中更改。",
   "navigation_todays_wellness": "今日健康",
   "navigation_training_plan": "训练计划",
   "navigation_workouts": "训练",

@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
           user.name
         ),
         icon: 'i-ph-check-circle-bold',
-        link: '/coaching'
+        link: '/coaching/team'
       })
     } catch (notifyError) {
       console.error('[ApproveCoachingRequest] Failed to notify athlete:', notifyError)

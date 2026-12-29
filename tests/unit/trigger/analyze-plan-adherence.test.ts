@@ -57,9 +57,6 @@ vi.mock('../../../server/utils/quotas/run-usage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   releaseRunUsage: releaseUsage
 }))
-vi.mock('../../../server/utils/workout-insight-email', () => ({
-  queueWorkoutInsightEmail: vi.fn()
-}))
 
 describe('analyze-plan-adherence AI budget (CW-613)', () => {
   it('allows the call and its retries more than a minute, inside the task limit', async () => {

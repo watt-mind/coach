@@ -41,6 +41,7 @@
   "billing_activation_pending_desc": "A fizetésed megérkezett, de a fiók aktiválása eltart egy kicsit. Ha a csomagod még nem frissült, kattints a Szinkronizálás gombra.",
   "billing_activation_pending_title": "Az előfizetés aktiválása folyamatban",
   "billing_amount": "Összeg",
+  "billing_next_payment": "Következő fizetés: {amount}",
   "billing_button_change_plan": "Csomag módosítása",
   "billing_button_invoices": "Számlák",
   "billing_button_portal": "Kezelés a Stripe-ban",

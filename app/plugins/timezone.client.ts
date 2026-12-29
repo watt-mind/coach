@@ -4,6 +4,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Only run on client-side
   if (import.meta.server) return
 
+  const { t } = useAppTranslate('common')
   const coaching = useCoachingStore()
   const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
     readonly: true
@@ -64,8 +65,8 @@ export default defineNuxtPlugin((nuxtApp) => {
           // Notify the user (optional, but good UX so they know why it changed)
           const toast = useToast()
           toast.add({
-            title: 'Timezone Detected',
-            description: `We've detected your timezone as ${detectedTimezone}. Your training dates will now align correctly.`,
+            title: t('timezone_set_title'),
+            description: t('timezone_set_desc', { timezone: detectedTimezone }),
             color: 'primary'
           })
         }

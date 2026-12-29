@@ -660,10 +660,16 @@
 
   /** Puts values that the server has not confirmed over those of the loaded profile. */
   function applyUnsaved(edits: Record<string, unknown>) {
-    if ('weightUnits' in edits && !('weight' in edits)) {
-      localProfile.value.weight = loadedWeight(edits.weightUnits)
+    // Restored values are already in the selected unit, just like a freshly loaded profile.
+    if ('weightUnits' in edits) {
+      localProfile.value = {
+        ...localProfile.value,
+        weight: loadedWeight(edits.weightUnits),
+        ...edits
+      }
+    } else {
+      Object.assign(localProfile.value, edits)
     }
-    Object.assign(localProfile.value, edits)
   }
   applyUnsaved(props.unconfirmedValues ?? {})
 
@@ -769,11 +775,15 @@
   })
 
   // Imperial Height state
-  const heightFt = ref(0)
-  const heightIn = ref(0)
+  const heightFt = ref<number | ''>('')
+  const heightIn = ref<number | ''>('')
 
   function initializeHeightInputs() {
-    if (localProfile.value.height && localProfile.value.heightUnits === 'ft/in') {
+    if (localProfile.value.heightUnits !== 'ft/in') return
+    if (!localProfile.value.height) {
+      heightFt.value = ''
+      heightIn.value = ''
+    } else {
       const { ft, in: inches } = cmToFtIn(localProfile.value.height)
       heightFt.value = ft
       heightIn.value = inches
@@ -789,7 +799,9 @@
       // Only what was sent just now: the others can have been edited here since
       const sent = Object.entries(values ?? {}).filter(([key, value]) => before?.[key] !== value)
       if (sent.length === 0) return
-      applyUnsaved(Object.fromEntries(sent))
+      const edits = Object.fromEntries(sent)
+      if ('weightUnits' in edits && values && 'weight' in values) edits.weight = values.weight
+      applyUnsaved(edits)
       dobValue.value = toDateInputValue(localProfile.value.dob)
       initializeHeightInputs()
     }

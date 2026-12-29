@@ -39,6 +39,27 @@ export const SERVER_MESSAGES = {
     'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.',
   telegram_help:
     '⚡ *Coach Watts Telegram Help*\n\n/help – Show this help\n/roominfo – Show the current chat ID\n/start – Restart or link your account\n\nSend me a message about your training, nutrition or workouts.',
+  telegram_connected:
+    "🚴 *Connected!* I'm Coach Watts.\n\nAsk me anything about your training, nutrition or recovery.",
+  telegram_link_expired:
+    'This link has expired or is not valid. Create a new one in the web app under Settings > Apps.',
+  telegram_welcome_back: 'Welcome back! What would you like to know?',
+  telegram_not_linked:
+    'Welcome to Coach Watts! To chat with me here, connect Telegram in the web app under Settings > Apps.',
+  telegram_deactivated: 'This account has been deactivated.',
+  telegram_needs_approval:
+    "This needs your approval, which Telegram can't show, so I haven't done it. Ask me again in the chat of the web or mobile app.",
+  telegram_part_needs_approval:
+    "One step of your request needs your approval, which Telegram can't show, so I left out only that step. Ask me for it in the chat of the web or mobile app.",
+  telegram_limit: "You've reached your plan's chat limit, so I can't answer this one.",
+  telegram_retry_minutes: 'Please try again in about {count} min.',
+  telegram_retry_hours: 'Please try again in about {count} h.',
+  telegram_upgrade: 'For a higher limit, upgrade in the web app under Settings > Billing.',
+  telegram_failed: "Something went wrong and I couldn't answer. Please try again in a few minutes.",
+  telegram_interrupted:
+    "I was interrupted and couldn't finish your last request. Part of it may already be saved, so please check and ask me again.",
+  telegram_waited_too_long:
+    "Your message waited too long, so I didn't work on it. Nothing was changed. Please send it again.",
   chat_processing_failed: 'Could not process the message. Please try again.',
   chat_turn_unfinished: 'The coach could not finish this answer. Please try again.',
   chat_no_first_output: 'No response started within 60 seconds.',

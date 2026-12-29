@@ -41,6 +41,7 @@
   "billing_activation_pending_desc": "Dein Bezahlvorgang ist eingegangen, aber die Kontoaktivierung dauert noch einen Moment. Wenn sich dein Tarif noch nicht geändert hat, klicke auf „Synchronisieren“, um den Status zu aktualisieren.",
   "billing_activation_pending_title": "Abo-Aktivierung ausstehend",
   "billing_amount": "Betrag",
+  "billing_next_payment": "Nächste Zahlung: {amount}",
   "billing_button_change_plan": "Tarif ändern",
   "billing_button_invoices": "Rechnungen",
   "billing_button_portal": "Über Stripe verwalten",

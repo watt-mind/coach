@@ -49,7 +49,7 @@ function subjectValue(
       const firstName = String(props.name ?? '')
         .trim()
         .split(/\s+/)[0]
-      return workout && firstName ? `${firstName}, ${workout}` : workout
+      return workout && firstName && firstName !== 'Athlete' ? `${firstName}, ${workout}` : workout
     }
     case 'WorkoutAnalysisReady':
       return props.workoutTitle
