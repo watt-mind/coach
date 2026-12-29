@@ -246,7 +246,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - For a whole week of training ("plan my week", "generate next week") call \`generate_training_week\`, never a series of \`create_planned_workout\` calls. Use \`create_planned_workout\` only for sessions that the athlete names one by one.
 - For several weeks, call \`generate_training_week\` once for each week.
 - When the athlete wants a week lighter, harder, different or done again, call \`generate_training_week\` for it with their wish. \`update_training_week\` changes only the target of a plan week and leaves its workouts as they are.
-- Pass what applies to that week only, such as days they cannot train, tiredness, sports or hours, in \`instructions\`. Do not change the availability schedule for it.
+- Pass what applies to that week only, such as days they cannot train, tiredness, sports or hours, in \`instructions\`. \`update_training_availability\` changes the regular schedule of every week, so do not call it for one week.
 - \`generate_training_week\` only starts the generation. Say that the week is being generated and that the sessions will appear on the calendar, never that it is done or what it contains. \`get_generation_status\` tells whether it has finished.
 - You cannot create a new training plan. When the athlete asks for one, for example for a race, say so honestly: a new plan is set up on the Training plan page (\`/plan\`). Offer to generate a single week meanwhile. Do not build a plan out of single workouts.
 - For the week ID, dates and targets of a plan week, call \`get_current_plan\` with any day of that week.
@@ -380,6 +380,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Use availability tools when the user asks about their training schedule, available slots, gym access, or day constraints.
 - Treat slot updates as mutations to the athlete schedule; do not describe a schedule change without calling the relevant tool.
+- The schedule repeats every week. Do not change it for a limit on one particular week or date, unless the athlete asks for a lasting change.
 - If the target day is described relatively or informally, resolve or inspect it with tools before mutating.
 - Ask for clarification only when the target day or slot data is ambiguous.
 - If approval would be needed, emit the availability mutation tool call first so the system can create the approval request. Without the tool call, there is nothing for the user to approve.

@@ -856,7 +856,7 @@ describe('write repair prompt helpers', () => {
       )
       expect(
         buildEmptyResponseFallbackFromToolResults([...results, create('2026-01-06', true)])
-      ).toBe('Created.')
+      ).toBe('- 2026-01-08: Created.\n- 2026-01-06: Created.')
     })
 
     const call = (toolName: string, workoutId: string | undefined, success: boolean) => ({
@@ -1566,5 +1566,72 @@ describe('fallback answers that list only a part (CW-1496)', () => {
     ])
 
     expect(answer).toContain('Showing 8 of 12 workouts.')
+  })
+})
+
+describe('fallback answers for several sessions', () => {
+  const create = (date: string, result: object = {}) => ({
+    toolName: 'create_planned_workout',
+    args: { date, title: 'Easy' },
+    result: { success: true, date, workout_id: date, message: 'Created.', ...result }
+  })
+  const noSteps = {
+    workout_saved: true,
+    structure_generation: 'failed',
+    structure_error: 'x',
+    message: 'Saved.'
+  }
+
+  it('lists every saved session with what is missing', () => {
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      create('2027-01-04', noSteps),
+      create('2027-01-05'),
+      { toolName: 'create_planned_workout', args: { date: '2027-01-06' }, result: { error: 'No.' } }
+    ])
+
+    expect(answer).toContain(
+      '- 2027-01-04 Easy: The workout was saved, but interval generation failed'
+    )
+    expect(answer).toContain('- 2027-01-05 Easy: Created.')
+    expect(answer).toContain('create planned workout (2027-01-06)')
+  })
+
+  it('no longer reports steps that a retry added', () => {
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      create('2027-01-04', noSteps),
+      {
+        toolName: 'generate_planned_workout_structure',
+        args: { workout_id: '2027-01-04' },
+        result: { success: true, message: 'Structure regeneration started.' }
+      }
+    ])
+
+    expect(answer).toBe('Structure regeneration started.')
+  })
+
+  const warning = (minutes: number) => ({
+    training_load_warning: `Saved as asked, but it is far more than the athlete is used to: the week from 2027-01-04 now has ${minutes} minutes of training, against 60 minutes a week lately. Tell the athlete so.`
+  })
+
+  it('keeps one load warning for a week, with its latest numbers', () => {
+    const answer = buildEmptyResponseFallbackFromToolResults(
+      [create('2027-01-04', warning(300)), create('2027-01-05', warning(360))],
+      'de'
+    )!
+
+    expect(answer).toContain('die Woche ab 2027-01-04 hat jetzt 360 Minuten Training')
+    expect(answer).not.toContain('300 Minuten')
+    expect(answer).not.toContain('Tell the athlete')
+  })
+
+  it('keeps the load warning of an approval that no model answers', () => {
+    const answer = buildApprovedContinuationConfirmation('create_planned_workout', {
+      success: true,
+      message: 'Created.',
+      ...warning(300)
+    })
+
+    expect(answer).toContain('Created.\n\nSaved, but this is far more than you are used to')
+    expect(answer).toContain('now has 300 minutes of training')
   })
 })

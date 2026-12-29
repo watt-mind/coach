@@ -2,6 +2,7 @@ import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refus
 import { asSchema } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
+import { enqueuePlannedWorkoutStructureGeneration } from '../../../../../server/utils/planned-workout-structure-trigger'
 import { labelTargetUnits } from '../../../../../server/utils/ai-tools/step-target-units'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
@@ -46,6 +47,17 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) }
   }
 }))
+
+vi.mock('../../../../../server/utils/planned-workout-structure-trigger', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../../../../../server/utils/planned-workout-structure-trigger')
+    >()
+  return {
+    ...actual,
+    enqueuePlannedWorkoutStructureGeneration: vi.fn(actual.enqueuePlannedWorkoutStructureGeneration)
+  }
+})
 
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: async () => true
@@ -1854,14 +1866,16 @@ describe('planned workout duration bounds', () => {
   )
 })
 
+/** As the repository does: a picked start time is added as the workout is saved. */
+const createRecord = async (data: any, resolve?: (tx: any) => Promise<object>) =>
+  ({ id: 'new', structureRevision: 0, ...data, ...(await resolve?.(prisma)) }) as any
+
 describe('create_planned_workout start time', () => {
   it.each([
     ['the default', undefined, '06:00'],
     ['the time from the chat', '17:30', '17:30']
   ])('uses %s', async (_name, time_of_day, startTime) => {
-    vi.mocked(plannedWorkoutRepository.create)
-      .mockReset()
-      .mockResolvedValue({ id: 'new' } as any)
+    vi.mocked(plannedWorkoutRepository.create).mockReset().mockImplementation(createRecord)
 
     const tool = planningTools('user-1', 'UTC', {} as any).create_planned_workout as any
     await tool.execute(
@@ -1876,7 +1890,7 @@ describe('create_planned_workout start time', () => {
       { toolCallId: '1', messages: [] }
     )
 
-    expect(vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0]).toMatchObject({
+    expect(await vi.mocked(plannedWorkoutRepository.create).mock.results[0]!.value).toMatchObject({
       startTime
     })
   })
@@ -1905,9 +1919,7 @@ describe('changes from the chat (CW-1411)', () => {
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
     vi.mocked(plannedWorkoutRepository.getById).mockReset()
     vi.mocked(plannedWorkoutRepository.create).mockReset()
-    vi.mocked(plannedWorkoutRepository.create).mockImplementation(
-      async (data: any) => ({ id: 'new', structureRevision: 0, ...data }) as any
-    )
+    vi.mocked(plannedWorkoutRepository.create).mockImplementation(createRecord)
     vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
       synced: false,
       sync_status: 'LOCAL_ONLY'
@@ -1922,6 +1934,23 @@ describe('changes from the chat (CW-1411)', () => {
       duration_minutes: 60,
       generate_structure: true
     }
+
+    it('says that a saved session has no steps when the allowance ran out meanwhile', async () => {
+      vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockRejectedValueOnce(
+        Object.assign(new Error('Quota exceeded'), { quotaExceeded: true })
+      )
+
+      const result = await tools.create_planned_workout.execute(args, call)
+
+      expect(result).toMatchObject({
+        success: true,
+        structure_generation: 'skipped',
+        structure_generation_skipped_reason: 'quota_exceeded',
+        message: expect.stringContaining('without steps')
+      })
+      expect(result.retry_tool).toBeUndefined()
+      expect(autoUploadPlannedWorkoutToIntervalsIfEnabled).toHaveBeenCalled()
+    })
 
     it('reports the saved workout when automatic upload fails', async () => {
       vi.mocked(autoUploadPlannedWorkoutToIntervalsIfEnabled).mockRejectedValueOnce(
@@ -1944,7 +1973,7 @@ describe('changes from the chat (CW-1411)', () => {
         call
       )
 
-      const created: any = vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0]
+      const created: any = await vi.mocked(plannedWorkoutRepository.create).mock.results[0]!.value
       expect(created.structuredWorkout.steps[1]).toMatchObject({
         reps: 5,
         steps: [{ durationSeconds: 180 }, { durationSeconds: 180 }]
@@ -2021,7 +2050,8 @@ describe('changes from the chat (CW-1411)', () => {
 
       await tools.create_planned_workout.execute({ ...args, generate_structure: false }, call)
 
-      expect(vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0].startTime).toBe('18:00')
+      const saved = await vi.mocked(plannedWorkoutRepository.create).mock.results[0]!.value
+      expect(saved.startTime).toBe('18:00')
       vi.mocked(prisma.trainingAvailability.findFirst).mockResolvedValue(null)
     })
   })
