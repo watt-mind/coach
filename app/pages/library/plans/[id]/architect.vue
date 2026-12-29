@@ -388,7 +388,7 @@
   <!-- Modals -->
   <USlideover v-model:open="isPlanEditorOpen" :title="t('architect_plan_details')">
     <template #body>
-      <div v-if="draftPlan" class="space-y-8">
+      <div v-if="planDetails" class="space-y-8">
         <!-- General Info Section -->
         <section class="space-y-4">
           <div class="text-xs font-medium text-muted">
@@ -396,14 +396,14 @@
           </div>
           <UFormField :label="t('architect_name')" :help="t('architect_name_help')">
             <UInput
-              v-model="draftPlan.name"
+              v-model="planDetails.name"
               :placeholder="t('architect_name_placeholder')"
               class="w-full"
             />
           </UFormField>
           <UFormField :label="t('architect_description')" :help="t('architect_description_help')">
             <UTextarea
-              v-model="draftPlan.description"
+              v-model="planDetails.description"
               :rows="3"
               :placeholder="t('architect_description_placeholder')"
               class="w-full"
@@ -418,30 +418,30 @@
           </div>
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField :label="t('architect_strategy')" :help="t('architect_strategy_help')">
-              <USelect v-model="draftPlan.strategy" :items="strategyItems" class="w-full" />
+              <USelect v-model="planDetails.strategy" :items="strategyItems" class="w-full" />
             </UFormField>
             <UFormField :label="t('architect_rhythm')" :help="t('architect_rhythm_help')">
-              <UInput v-model.number="draftPlan.recoveryRhythm" type="number" min="1" max="6" />
+              <UInput v-model.number="planDetails.recoveryRhythm" type="number" min="1" max="6" />
             </UFormField>
           </div>
           <UFormField :label="t('architect_difficulty')" :help="t('architect_difficulty_help')">
             <div class="flex items-center gap-4">
-              <USlider v-model.number="draftPlan.difficulty" :min="1" :max="10" class="flex-1" />
+              <USlider v-model.number="planDetails.difficulty" :min="1" :max="10" class="flex-1" />
               <span class="text-sm font-semibold text-highlighted w-4 text-center">{{
-                draftPlan.difficulty
+                planDetails.difficulty
               }}</span>
             </div>
           </UFormField>
         </section>
 
         <PlanPublicationSettings
-          v-model:plan="draftPlan"
+          v-model:plan="planDetails"
           :week-options="publicationWeekOptions"
           :show-errors="showPublicationErrors"
         />
       </div>
     </template>
-    <template v-if="draftPlan" #footer>
+    <template v-if="planDetails" #footer>
       <UButton
         color="neutral"
         variant="outline"
@@ -753,6 +753,7 @@
   import PlanArchitectUtilityPanel from '~/components/plans/PlanArchitectUtilityPanel.vue'
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
   import { useLibrarySource } from '~/composables/useLibrarySource'
+  import { scheduledTotals } from '~/utils/session-totals'
 
   definePageMeta({ middleware: 'auth' })
 
@@ -791,6 +792,7 @@
     collapsedBlockIds,
     expandedAnalyticsBlockIds,
     isPlanEditorOpen,
+    planDetails,
     isUtilityPanelOpen,
     isBlockEditorOpen,
     isWeekEditorOpen,
@@ -815,6 +817,7 @@
     applyBlockEditor,
     openWeekEditor,
     applyWeekEditor,
+    updateWeekTarget,
     addWeekToBlock,
     duplicateWeek,
     addWorkout,
@@ -968,14 +971,7 @@
     return sortedBlocks.value.flatMap((block: any) => {
       return orderedWeeks(block).map((week: any) => {
         const workouts = week.workouts || []
-        const scheduledMinutes = workouts.reduce(
-          (sum: number, w: any) => sum + Math.round((w.durationSec || 0) / 60),
-          0
-        )
-        const scheduledTss = workouts.reduce(
-          (sum: number, w: any) => sum + Math.round(w.tss || 0),
-          0
-        )
+        const scheduled = scheduledTotals(workouts)
 
         // Calculate type breakdown for stacked chart
         const activityLabels = ['Run', 'Ride', 'Gym', 'Rest/Recovery', 'Notes', 'Other']
@@ -986,12 +982,12 @@
           tss: 0
         }))
 
-        workouts.forEach((w: any) => {
-          const label = classifyWorkout(w)
-          const entry = breakdown.find((b) => b.label === label) ?? breakdown[breakdown.length - 1]!
-          entry.count++
-          entry.minutes += Math.round((w.durationSec || 0) / 60)
-          entry.tss += Math.round(w.tss || 0)
+        breakdown.forEach((entry) => {
+          const ofType = workouts.filter((w: any) => classifyWorkout(w) === entry.label)
+          const totals = scheduledTotals(ofType)
+          entry.count = ofType.length
+          entry.minutes = totals.minutes
+          entry.tss = totals.tss
         })
 
         return {
@@ -1003,15 +999,18 @@
           blockName: block.name,
           blockType: block.type,
           targetMinutes: Number(week.volumeTargetMinutes) || 0,
-          scheduledMinutes,
+          scheduledMinutes: scheduled.minutes,
           targetTss: Number(week.tssTarget) || 0,
-          scheduledTss,
+          scheduledTss: scheduled.tss,
           workoutCount: workouts.length,
           typeBreakdown: breakdown
         }
       })
     })
   })
+
+  const workoutsOfBlock = (block: any) =>
+    orderedWeeks(block).flatMap((week: any) => week.workouts || [])
 
   const blockAnalytics = computed(() => {
     return sortedBlocks.value.map((block) => {
@@ -1024,9 +1023,9 @@
         endWeekNumber: relatedWeeks[relatedWeeks.length - 1]?.weekNumber || 0,
         weekCount: block.weeks?.length || 0,
         targetMinutes: relatedWeeks.reduce((s, w) => s + w.targetMinutes, 0),
-        scheduledMinutes: relatedWeeks.reduce((s, w) => s + w.scheduledMinutes, 0),
+        scheduledMinutes: scheduledTotals(workoutsOfBlock(block)).minutes,
         targetTss: relatedWeeks.reduce((s, w) => s + w.targetTss, 0),
-        scheduledTss: relatedWeeks.reduce((s, w) => s + w.scheduledTss, 0),
+        scheduledTss: scheduledTotals(workoutsOfBlock(block)).tss,
         workoutCount: relatedWeeks.reduce((s, w) => s + w.workoutCount, 0)
       }
     })
@@ -1045,14 +1044,6 @@
 
     const week = findWeek(selected.weekId)
     const workouts = week?.workouts || []
-    const buckets = workouts.reduce((acc: any, w: any) => {
-      const label = classifyWorkout(w)
-      if (!acc[label]) acc[label] = { count: 0, minutes: 0 }
-      acc[label].count++
-      acc[label].minutes += Math.round((w.durationSec || 0) / 60)
-      return acc
-    }, {})
-
     const colorMap: any = {
       Run: 'success',
       Ride: 'info',
@@ -1065,8 +1056,8 @@
     return ['Run', 'Ride', 'Gym', 'Rest/Recovery', 'Notes', 'Other']
       .map((label) => ({
         label,
-        count: buckets[label]?.count || 0,
-        minutes: buckets[label]?.minutes || 0,
+        count: workouts.filter((w: any) => classifyWorkout(w) === label).length,
+        minutes: scheduledTotals(workouts.filter((w: any) => classifyWorkout(w) === label)).minutes,
         color: colorMap[label] || 'neutral'
       }))
       .filter((b) => b.count > 0)
@@ -1163,11 +1154,6 @@
       const el = document.getElementById(`architect-week-${weekId}`)
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
-  }
-
-  function updateWeekTarget(weekId: string, field: string, value: number) {
-    const week = findWeek(weekId)
-    if (week) week[field] = value
   }
 
   function createAndEditDayItem(

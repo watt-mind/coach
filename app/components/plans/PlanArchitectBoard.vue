@@ -375,6 +375,7 @@
   import PlanArchitectWorkoutCard from './PlanArchitectWorkoutCard.vue'
   import { calculateWeekZoneDistribution } from '~/utils/workout-analytics'
   import { ZONE_COLORS } from '~/utils/zone-colors'
+  import { scheduledTotals } from '~/utils/session-totals'
 
   const { t } = useTranslate('plans')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -444,14 +445,8 @@
   }
 
   function getWeekSummary(week: any) {
-    const workouts = week.workouts || []
-    return {
-      scheduledMinutes: workouts.reduce(
-        (sum: number, w: any) => sum + Math.round((w.durationSec || 0) / 60),
-        0
-      ),
-      scheduledTss: workouts.reduce((sum: number, w: any) => sum + Math.round(w.tss || 0), 0)
-    }
+    const { minutes, tss } = scheduledTotals(week.workouts || [])
+    return { scheduledMinutes: minutes, scheduledTss: tss }
   }
 
   function getCompletion(week: any, metric: 'minutes' | 'tss') {

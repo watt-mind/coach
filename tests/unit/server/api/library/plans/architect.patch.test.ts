@@ -43,7 +43,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       create: vi.fn(),
       deleteMany: vi.fn(async () => ({ count: 1 })),
       findMany: vi.fn(async ({ where }: any) =>
-        (where.id.in ?? []).map((id: string) => ({
+        (where.id?.in ?? []).map((id: string) => ({
           id,
           externalId: id,
           managedBy: 'COACH_WATTS',
@@ -720,6 +720,39 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
     })
     expect(deletedIds(prisma.trainingWeek)).toEqual(['week-2'])
     expect(deleteOrder(prisma.trainingBlock)).toBeGreaterThan(lastUpdateOrder(prisma.trainingWeek))
+  })
+
+  it('moves later weeks up into the place of a removed block of an active plan (CW-1627)', async () => {
+    const active = structuredClone(plan) as any
+    active.isTemplate = false
+    active.startDate = new Date('2099-01-05')
+    const dates = (start: string, end: string) => ({
+      startDate: new Date(start),
+      endDate: new Date(end)
+    })
+    Object.assign(active.blocks[0], { order: 1, startDate: active.startDate })
+    Object.assign(active.blocks[1], { order: 2, startDate: new Date('2099-01-19') })
+    Object.assign(active.blocks[0].weeks[0], dates('2099-01-05', '2099-01-11'))
+    Object.assign(active.blocks[0].weeks[1], dates('2099-01-12', '2099-01-18'))
+    Object.assign(active.blocks[1].weeks[0], dates('2099-01-19', '2099-01-25'))
+    active.blocks[1].weeks[0].workouts[0].date = new Date('2099-01-19')
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(active)
+
+    await save([block('block-2', [week('week-3', ['workout-3'])])], active)
+
+    expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
+      where: { id: 'workout-3' },
+      data: expect.objectContaining({ date: new Date('2099-01-05') })
+    })
+    // The generated sessions of the removed weeks make room, the athlete's own stay.
+    expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          trainingWeekId: { in: ['week-1', 'week-2'] },
+          managedBy: { not: 'USER' }
+        })
+      })
+    )
   })
 
   it('deletes only the removed workout, scoped to this plan', async () => {
@@ -1514,7 +1547,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
         ]
       }
     } as any)
-    return vi.mocked(prisma.plannedWorkout.update).mock.calls[0]![0].data
+    return vi.mocked(prisma.plannedWorkout.update).mock.calls[0]?.[0].data
   }
 
   beforeEach(() => {
@@ -1541,6 +1574,56 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
       expect(data.completionStatus).toBe(dayIndex === 0 ? undefined : 'PENDING')
     }
   )
+
+  const unchanged = { dayIndex: 0, weekIndex: 1 }
+  const resetQueue = () => vi.mocked(prisma.syncQueue.updateMany).mockResolvedValue({ count: 0 })
+
+  it('writes nothing to a session that only the plan changed around (CW-1627)', async () => {
+    await save({}, unchanged)
+    expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+
+    // The editor fills in a type and a category where there is none, and reads no text as empty.
+    await save(
+      { type: 'Workout', category: 'Workout', structuredWorkout: null, durationSec: 3600 },
+      { ...unchanged, type: null, category: null, description: '', structuredWorkout: null }
+    )
+    expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+  })
+
+  it('makes a session that the athlete edited theirs, but not one that a coach edited (CW-1627)', async () => {
+    expect(await save({ title: 'Hills' }, unchanged)).toMatchObject({
+      managedBy: 'USER',
+      modifiedLocally: true
+    })
+
+    vi.mocked(prisma.plannedWorkout.update).mockClear()
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'coach-1', originalUserId: 'trainer', isCoaching: true }
+    } as any)
+    expect(await save({ title: 'Hills' }, unchanged)).not.toHaveProperty('managedBy')
+  })
+
+  it('only moves a session that was moved, and sends what a skip held back (CW-1627)', async () => {
+    resetQueue()
+    const data = await save(
+      { dayIndex: 3 },
+      { ...unchanged, externalId: 'tmpl_1', completionStatus: 'SKIPPED' }
+    )
+
+    expect(data).not.toHaveProperty('title')
+    expect(data).not.toHaveProperty('managedBy')
+    expect(data).not.toHaveProperty('modifiedLocally')
+    expect(prisma.syncQueue.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { attempts: 0 } })
+    )
+  })
+
+  it('forgets the settings of the old sport when the sport changes (CW-1627)', async () => {
+    expect(await save({ type: 'Run' }, unchanged)).toMatchObject({
+      lastGenerationSettingsSnapshot: Prisma.DbNull,
+      createdFromSettingsSnapshot: Prisma.DbNull
+    })
+  })
 
   it('leaves the steps, their pending update and the comparison alone when only the plan changed', async () => {
     const data = await save({})
@@ -1685,7 +1768,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
       vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 62 } } as any)
       const before = { syncStatus: 'SYNCED', tss: null, structuredWorkout }
 
-      expect(await save({ tss: null, structuredWorkout }, before)).toMatchObject({ tss: null })
+      expect(await save({ tss: null, structuredWorkout }, before)).not.toHaveProperty('tss')
       expect(markMoved).not.toHaveBeenCalled()
       if (structuredWorkout) return
 
@@ -1698,7 +1781,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
   it('keeps the stored zero load of a session with steps (CW-1461)', async () => {
     vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 62 } } as any)
 
-    expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 0 })).toMatchObject({ tss: 0 })
+    expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 0 })).not.toHaveProperty('tss')
     expect(markMoved).not.toHaveBeenCalled()
   })
 

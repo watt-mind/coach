@@ -73,15 +73,45 @@ describe('usePlanArchitect Composable', () => {
     expect(hasUnsavedChanges.value).toBe(true)
   })
   it('keeps the details open while the address cannot be used', () => {
-    const { draftPlan, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
+    const { planDetails, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
     isPlanEditorOpen.value = true
-    draftPlan.value.slug = '???'
+    planDetails.value.slug = '???'
     applyPlanDetails()
     expect(isPlanEditorOpen.value).toBe(true)
 
-    draftPlan.value.slug = 'base'
+    planDetails.value.slug = 'base'
     applyPlanDetails()
     expect(isPlanEditorOpen.value).toBe(false)
+  })
+  it('takes over the details only when they are applied', () => {
+    const { draftPlan, planDetails, applyPlanDetails, isPlanEditorOpen, hasUnsavedChanges } =
+      usePlanArchitect('plan-123')
+    isPlanEditorOpen.value = true
+    planDetails.value.name = 'Canceled'
+    planDetails.value.recoveryRhythm = 3
+    isPlanEditorOpen.value = false
+    expect(hasUnsavedChanges.value).toBe(false)
+
+    isPlanEditorOpen.value = true
+    expect(planDetails.value.name).not.toBe('Canceled')
+    planDetails.value.name = 'Applied'
+    applyPlanDetails()
+    expect([draftPlan.value.name, hasUnsavedChanges.value]).toEqual(['Applied', true])
+  })
+  it('keeps a week without a focus without one when weeks are renumbered (CW-1627)', () => {
+    const { draftPlan, renumberPlan } = usePlanArchitect('plan-123')
+    draftPlan.value.blocks[0].weeks[0].focus = null
+    renumberPlan()
+    expect(draftPlan.value.blocks[0].weeks[0].focus).toBeNull()
+  })
+  it('turns a week off when the table sets its hours to 0, and keeps a typed load', () => {
+    const { draftPlan, updateWeekTarget } = usePlanArchitect('plan-123')
+    const week = draftPlan.value.blocks[0].weeks[0]
+    Object.assign(week, { volumeTargetMinutes: 300, tssTarget: 200 })
+    updateWeekTarget(week.id, 'volumeTargetMinutes', 0)
+    expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 0])
+    updateWeekTarget(week.id, 'tssTarget', 120)
+    expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 120])
   })
   it('initializes plan architect state and normalizes plan response', () => {
     const { draftPlan, loading, viewMode } = usePlanArchitect('plan-123')

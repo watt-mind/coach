@@ -31,12 +31,15 @@ export type WeekSlot = {
 
 /**
  * The dates of the weeks of an active plan. Existing weeks keep theirs, except that those after a
- * new week make room for it. A week that has begun never moves, so new weeks come after it.
+ * new week make room for it, and those after a removed week move up into its place. A week that has
+ * begun never moves, so new weeks come after it, and no week moves up to before today.
  */
 export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>(
   planStart: Date,
   blocks: B[],
-  today: Date
+  today: Date,
+  /** The dates of the stored weeks that the plan no longer has. */
+  removed: Array<{ start: Date; end: Date }> = []
 ) {
   const weekSlots = new Map<W, WeekSlot>()
   const blockStarts = new Map<B, Date>()
@@ -52,11 +55,22 @@ export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>
   )
   let cursor = planStart
   let hasNewWeek = false
+  // Weeks that are over free no days.
+  const freed = removed.filter((week) => week.end >= today)
+  const closeUp = (day: Date) => {
+    const floor = later(cursor, firstFreeDay, today)
+    let days = 7 * freed.filter((week) => week.start < day).length
+    while (days > 0 && addUtcDays(day, -days) < floor) days -= 7
+    return addUtcDays(day, -days)
+  }
 
   for (const block of [...blocks].sort((a, b) => a.order - b.order)) {
     const weeks = [...block.weeks].sort((a, b) => a.weekNumber - b.weekNumber)
-    let blockStart =
-      block.startDate ?? (weeks.some((week) => week.isNew) ? later(cursor, firstFreeDay) : cursor)
+    let blockStart = block.startDate
+      ? closeUp(block.startDate)
+      : weeks.some((week) => week.isNew)
+        ? later(cursor, firstFreeDay)
+        : cursor
 
     const firstOwnStart = addUtcDays(blockStart, Math.max(0, (weeks[0]?.weekNumber ?? 1) - 1) * 7)
 
@@ -67,11 +81,19 @@ export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>
       if (week.isNew) {
         start = later(ownStart, cursor, firstFreeDay)
         hasNewWeek = true
-      } else if (hasNewWeek && week.dates && !hasBegun(week) && start < cursor) {
+      } else if (week.dates && !hasBegun(week)) {
+        start = closeUp(start)
         // Whole weeks, so that every workout stays on its weekday.
-        shiftDays = Math.ceil((cursor.getTime() - start.getTime()) / (7 * DAY_MS)) * 7
-        start = addUtcDays(start, shiftDays)
-        if (index === 0) blockStart = addUtcDays(blockStart, shiftDays)
+        if (hasNewWeek && start < cursor) {
+          start = addUtcDays(
+            start,
+            Math.ceil((cursor.getTime() - start.getTime()) / (7 * DAY_MS)) * 7
+          )
+        }
+        shiftDays = Math.round((start.getTime() - week.dates.start.getTime()) / DAY_MS)
+        if (index === 0 && shiftDays) {
+          blockStart = addUtcDays(block.startDate ?? blockStart, shiftDays)
+        }
       }
       const end = week.dates ? addUtcDays(week.dates.end, shiftDays) : addUtcDays(start, 6)
       weekSlots.set(week, { start, end, shiftDays })

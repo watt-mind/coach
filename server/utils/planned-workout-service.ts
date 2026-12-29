@@ -1071,7 +1071,7 @@ export async function processQueuedRemovals(queued: number) {
 }
 
 /** Types can be free text, so a change counts only when both name a sport. */
-function isOtherSport(from: string | null | undefined, to: string) {
+export function isOtherSport(from: string | null | undefined, to: string) {
   const oldSport = namedWorkoutSport(from)
   if (!oldSport) return false
   if (/^(rest|note)\b/i.test(to)) return true
