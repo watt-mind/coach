@@ -17,14 +17,18 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Logged for each recommendation that is started today, whoever starts it. */
 export const AUTO_RUN_ACTION = 'AUTO_ANALYZE_READINESS'
+/** Marks the runs that the athlete asked for. */
+export const MANUAL_SOURCE = 'manual'
 /** Marks the runs of the daily email job. */
 export const AUDIT_SOURCE = 'daily-recommendation-email'
 /** Marks the runs that a sync started. */
 export const SYNC_SOURCE = 'ingest-all'
+/** Marks the runs that a webhook with new measurements started. */
+export const WEBHOOK_SOURCE = 'webhook'
 /** Marks the run that replaces advice whose data changed while the athlete waited for it. */
 export const FOLLOW_UP_SOURCE = 'manual-follow-up'
 /** Runs that count towards the daily limit of renewals. */
-const RENEWAL_SOURCES = [SYNC_SOURCE, FOLLOW_UP_SOURCE]
+const RENEWAL_SOURCES = [SYNC_SOURCE, WEBHOOK_SOURCE, FOLLOW_UP_SOURCE]
 /** Statuses of advice that the athlete got. */
 export const FINISHED_STATUSES = ['COMPLETED', 'DISMISSED']
 
@@ -117,6 +121,15 @@ function wellnessInputs({
   }
 }
 
+/**
+ * The part of it that only the night brings. Resting heart rate is none: Withings also sends it from
+ * a measurement by day, and Intervals.icu repeats that of the day before.
+ */
+function measuredInputs(day: Parameters<typeof wellnessInputs>[0]) {
+  const { hrv, hrvSdnn, sleepHours, sleepScore, recoveryScore, readiness } = wellnessInputs(day)
+  return [hrv, hrvSdnn, sleepHours, sleepScore, recoveryScore, readiness]
+}
+
 /** About one meal before a workout: a snack alone rarely reaches the next step. */
 const CARBS_STEP = 60
 
@@ -200,6 +213,8 @@ export type RecommendationInputs = {
   trained?: Trained
   /** Hash of each check-in answer and note, which `inputs` covers too. Missing in older runs. */
   checkins?: string[]
+  /** Hash of the recovery and sleep measured today, which `inputs` covers too. Missing in older runs. */
+  measured?: string
 }
 
 /**
@@ -467,7 +482,13 @@ async function readInputs(userId: string, today: Date, forObsoleteOnly = false) 
       notes.filter(isHealthNote),
       journey
     ]),
-    checkins: feedback.map((entry) => entry.hash)
+    checkins: feedback.map((entry) => entry.hash),
+    measured: hash(
+      wellness
+        .filter(isToday)
+        .map(measuredInputs)
+        .filter((values) => values.some((value) => value != null))
+    )
   }
   // As runs from before CW-1353 stored it: two hashes, with the days in UTC.
   const legacy = {
@@ -524,7 +545,7 @@ export async function logManualRecommendation(userId: string, today: Date, id?: 
       resourceType: 'ActivityRecommendation',
       metadata: {
         day: today.toISOString().slice(0, 10),
-        source: 'manual',
+        source: MANUAL_SOURCE,
         ...(await recommendationInputs(userId, today))
       }
     })
@@ -545,6 +566,7 @@ type RunMetadata = {
   races?: Record<string, string>
   health?: string
   checkins?: string[]
+  measured?: string
 }
 
 /** Whether a session was done no longer or harder than proposed, give or take a quarter. */
@@ -620,7 +642,8 @@ async function hasLostSessions(userId: string, today: Date, run: PlanInputs, now
  * injury was entered or removed, or the athlete told of one or of fatigue in a check-in since.
  * `isObsolete` tells whether the athlete should no longer see or accept it: advice that was followed
  * stays, and so does rest while there is only more reason for it. A proposed session goes when the
- * athlete has trained since.
+ * athlete has trained since. `isOpenWithNewMeasurements` tells whether recovery or sleep was measured
+ * since automatic advice that the athlete neither answered nor asked for, on a day without training.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
   return evaluateLastRun(userId, today)
@@ -691,6 +714,7 @@ async function evaluateLastRun(userId: string, today: Date, forObsoleteOnly = fa
       isCurrent: false,
       isMisleading: isDone,
       isObsolete: isDone && !isFollowed,
+      isOpenWithNewMeasurements: false,
       syncRenewals: 0
     }
   }
@@ -758,6 +782,16 @@ async function evaluateLastRun(userId: string, today: Date, forObsoleteOnly = fa
         trainedBesides(Object.keys(advised.plan?.today ?? {})),
         proposed
       ))
+  const isOpenWithNewMeasurements =
+    !!run.measured &&
+    run.measured !== current.measured &&
+    ![MANUAL_SOURCE, FOLLOW_UP_SOURCE].includes(run.source!) &&
+    latestAdvice?.status === 'COMPLETED' &&
+    // After a failed run, the advice can be an older one that the athlete asked for.
+    latestAdvice.createdAt >= run.createdAt &&
+    !latestAdvice.userAccepted &&
+    !isDone &&
+    current.trained!.minutes === 0
   return {
     current,
     lastRunId: run.id,
@@ -765,6 +799,7 @@ async function evaluateLastRun(userId: string, today: Date, forObsoleteOnly = fa
     isCurrent,
     isMisleading,
     isObsolete,
+    isOpenWithNewMeasurements,
     syncRenewals
   }
 }

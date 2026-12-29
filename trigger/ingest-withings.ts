@@ -58,6 +58,8 @@ type Payload = {
    * the deferral chain stays bounded. See buildWithingsRateLimitDeferral.
    */
   deferralCount?: number
+  /** Not part of a sync of all sources, which renews the advice of the day at its end. */
+  fromWebhook?: boolean
 }
 
 export const ingestWithingsTask = task({
@@ -65,7 +67,7 @@ export const ingestWithingsTask = task({
   queue: withingsIngestionQueue,
   maxDuration: 900, // 15 minutes
   run: withSyncFollowUps('IngestWithings', async (payload: Payload): Promise<IngestionResult> => {
-    const { userId, startDate, endDate, deferralCount = 0 } = payload
+    const { userId, startDate, endDate, deferralCount = 0, fromWebhook } = payload
 
     logger.log('[Withings Ingest] Starting ingestion', {
       userId,
@@ -479,7 +481,7 @@ export const ingestWithingsTask = task({
         errorMessage: null
       })
 
-      if (wellnessEnabled) {
+      if (wellnessEnabled && fromWebhook) {
         await triggerReadinessCheckIfNeeded(userId)
       }
 
@@ -543,7 +545,8 @@ export const ingestWithingsTask = task({
                 userId,
                 startDate,
                 endDate,
-                deferralCount: deferral.nextDeferralCount
+                deferralCount: deferral.nextDeferralCount,
+                ...(fromWebhook && { fromWebhook })
               },
               {
                 delay: deferral.delayMs,
