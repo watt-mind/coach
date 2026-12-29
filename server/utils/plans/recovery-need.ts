@@ -19,12 +19,16 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const EVENT_DAYS = 14
 /** For so many days after its last day, an illness or injury still counts. */
 const RETURN_DAYS = 5
+/** Athletes with a high fitness take more, so fatigue is also seen next to it. */
+const MIN_FATIGUE_RATIO = 1.3
 /** Fatigue of today says little about a week that starts later than this. */
 const FATIGUE_DAYS = 3
 /** Before this, fitness is still building up from zero and fatigue looks too high next to it. */
 const KNOWN_FITNESS_DAYS = 42
-/** The recovery log stores sore muscles as an injury too, so mild ones don't count. */
-const MIN_LOGGED_SEVERITY = 5
+/** Muscle pain that isn't called an injury is mostly soreness, so only strong pain counts. */
+const MIN_PAIN_SEVERITY = 8
+/** The least that stays of a plan week, for athletes whose training is not all recorded. */
+const MIN_PLAN_SHARE = 0.3
 const MIN_WEEK_MINUTES = 60
 const MIN_RUN_MINUTES = 30
 /** Smaller differences to the plan are not worth a change. */
@@ -46,7 +50,7 @@ const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 
 
 export function findRecoveryNeed(input: {
   events: WellnessEventOverlay[]
-  fitness: Pick<Fitness, 'tsb'>
+  fitness: Pick<Fitness, 'ctl' | 'atl' | 'tsb'>
   today: Date
   firstDay: Date
   hasKnownFitness: boolean
@@ -54,17 +58,34 @@ export function findRecoveryNeed(input: {
   const { events, fitness, today, firstDay } = input
   const isRecent = ({ endDate }: WellnessEventOverlay) =>
     daysBetween(endDate, firstDay) <= RETURN_DAYS
-  const isSerious = ({ source, label }: WellnessEventOverlay) =>
-    source !== 'journey_event' || Number(/severity (\d+)/.exec(label)?.[1]) >= MIN_LOGGED_SEVERITY
+  const isSerious = ({ source, label }: WellnessEventOverlay) => {
+    // The titles of other notes can say anything, such as "Recovered from injury".
+    if (source === 'calendar_note') return label === 'Sick' || label === 'Injured'
+    const pain = /^Injury or muscle pain, severity (\d+)/.exec(label)
+    return !pain || Number(pain[1]) >= MIN_PAIN_SEVERITY
+  }
   const has = (kind: string) =>
     events.some((event) => event.kind === kind && isRecent(event) && isSerious(event))
+  // An injury noted on every day for two weeks is known, and the training is around it by now.
+  const isOldInjury = events.some(
+    (event) =>
+      event.kind === 'injured' &&
+      event.source === 'wellness_tag' &&
+      daysBetween(event.startDate, today) >= EVENT_DAYS - 1
+  )
 
   const needs: RecoveryNeed[] = []
   if (has('sick')) needs.push({ reason: 'a recent illness', share: 0.6 })
-  if (has('injured')) needs.push({ reason: 'a recent injury or pain', share: 0.7 })
+  if (has('injured') && !isOldInjury) needs.push({ reason: 'a recent injury or pain', share: 0.7 })
   if (input.hasKnownFitness && daysBetween(today, firstDay) <= FATIGUE_DAYS) {
-    if (fitness.tsb <= -40) needs.push({ reason: 'severe fatigue', share: 0.5 })
-    else if (fitness.tsb <= -25) needs.push({ reason: 'high fatigue', share: 0.7 })
+    // One hard day is gone after a night or two, so what counts is the form after rest until then.
+    const days = Math.max(1, daysBetween(today, firstDay))
+    const ctl = fitness.ctl * Math.exp(-days / 42)
+    const atl = fitness.atl * Math.exp(-days / 7)
+    if (ctl - atl <= -25 && atl > ctl * MIN_FATIGUE_RATIO) {
+      if (fitness.tsb <= -40) needs.push({ reason: 'severe fatigue', share: 0.5 })
+      else needs.push({ reason: 'high fatigue', share: 0.7 })
+    }
   }
   if (!needs.length) return null
   return {
@@ -120,6 +141,10 @@ export function formatFitness(fitness: Fitness) {
   return `- Fitness (CTL) ${ctl.toFixed(1)}, fatigue (ATL) ${atl.toFixed(1)}, form (TSB) ${tsb.toFixed(1)} on ${formatDateUTC(fitness.day)}: ${formStatus.description}`
 }
 
+/** The last weeks can be light already, for the same reason. */
+const usualMinutes = (recent: RecentTraining) =>
+  Math.max(recent.weeklyMinutes, recent.usualWeeklyMinutes ?? 0)
+
 /** Only the first seven days are eased. */
 const shareOf = (need: RecoveryNeed, days: number) =>
   days <= 7 ? need.share : (need.share * 7 + days - 7) / days
@@ -132,10 +157,11 @@ export function easeForRecovery(
   days = 7
 ): { volumeTargetMinutes: number | null; tssTarget: number | null } | null {
   const planned = target.volumeTargetMinutes || ((target.tssTarget || 0) / TSS_PER_HOUR) * 60
-  if (!need || !recent || !planned) return null
+  if (!need || !planned) return null
   const weeks = days / 7
+  const usual = recent ? usualMinutes(recent) * weeks : planned
   const eased = Math.round(
-    Math.max(MIN_WEEK_MINUTES * weeks, recent.weeklyMinutes * weeks * shareOf(need, days))
+    Math.max(MIN_WEEK_MINUTES * weeks, planned * MIN_PLAN_SHARE, usual * shareOf(need, days))
   )
   // A plan that asks for little already stays as it is.
   if (eased > planned * (1 - MIN_EASING)) return null
@@ -158,14 +184,17 @@ export function limitsForRecovery(
   const weeks = Math.max(1, days / 7)
   // Some room above the target, so that a sensible week passes.
   const share = Math.min(1, shareOf(need, days) + 0.1)
+  const usualTss = recent.weeklyMinutes
+    ? (recent.weeklyTss * usualMinutes(recent)) / recent.weeklyMinutes
+    : 0
   const lower = (limit: number | undefined, value: number) =>
     limit === undefined ? undefined : Math.min(limit, Math.round(value))
-  const minutes = Math.max(MIN_WEEK_MINUTES * weeks, recent.weeklyMinutes * weeks * share)
+  const minutes = Math.max(MIN_WEEK_MINUTES * weeks, usualMinutes(recent) * weeks * share)
   return {
     maxMinutes: lower(limits.maxMinutes, minutes),
     maxTss: lower(
       limits.maxTss,
-      Math.max((MIN_WEEK_MINUTES / 60) * TSS_PER_HOUR * weeks, recent.weeklyTss * weeks * share)
+      Math.max((MIN_WEEK_MINUTES / 60) * TSS_PER_HOUR * weeks, usualTss * weeks * share)
     ),
     maxRunMinutes: lower(
       limits.maxRunMinutes,

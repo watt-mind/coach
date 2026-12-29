@@ -10,7 +10,8 @@ import {
 } from '../server/utils/plans/recovery-need'
 import {
   formatWellnessEventsForPrompt,
-  getWellnessEventOverlaysForUser
+  getWellnessEventOverlaysForUser,
+  type WellnessEventOverlay
 } from '../server/utils/services/wellnessEventService'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -69,6 +70,16 @@ export {
   normalizeRunningCadence
 } from '../server/utils/services/workout-analysis-prompt'
 export type { StructuredAnalysis } from '../server/utils/services/workout-analysis-prompt'
+
+/** An analysis can be shared, so it only gets that the athlete was ill or hurt, and when. */
+const withoutDetails = (events: WellnessEventOverlay[]) =>
+  events
+    .filter(({ kind }) => kind === 'sick' || kind === 'injured')
+    .map((event) => ({
+      ...event,
+      label: event.kind === 'sick' ? 'Ill' : 'Injury or pain',
+      description: null
+    }))
 
 /** For so many days, the advice of an analysis is about training that is still to come. */
 const CURRENT_STATE_DAYS = 14
@@ -321,11 +332,14 @@ export const analyzeWorkoutTask = task({
       // The advice is read today: what came after the workout counts for it, unless it is long past.
       let currentState = ''
       if (calendarDaysBetween(workoutLocalDate, todayLocalDate) <= CURRENT_STATE_DAYS) {
-        const { fitness, events } = await loadRecoveryState(workout.userId, {
-          timezone,
-          firstDay: today
-        })
-        currentState = `${formatFitness(fitness)}\n${formatHealthEvents(events, timezone)}`.trim()
+        // The analysis can do without it.
+        const state = await loadRecoveryState(workout.userId, { timezone, firstDay: today }).catch(
+          (error) => logger.warn('No current state for the workout analysis', { workoutId, error })
+        )
+        if (state) {
+          const events = formatHealthEvents(withoutDetails(state.events), timezone)
+          currentState = `${formatFitness(state.fitness)}\n${events}`.trim()
+        }
       }
 
       // Generate the prompt
@@ -354,7 +368,7 @@ export const analyzeWorkoutTask = task({
           currentState,
           symptoms: recentJourneyEvents,
           healthEvents: formatWellnessEventsForPrompt(
-            healthEvents,
+            withoutDetails(healthEvents),
             timezone,
             'ILLNESS, INJURY AND OTHER EVENTS (the workout day and the 7 days before)'
           )

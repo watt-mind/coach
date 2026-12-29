@@ -2184,6 +2184,36 @@ describe('generateWeeklyPlan task', () => {
           expect(total).toBeLessThanOrEqual(345)
         })
 
+        it('takes a week of rest for an answer while the athlete is ill (CW-1635)', async () => {
+          vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+            events: [],
+            fitness: { ctl: 0, atl: 0, tsb: 0, day: null } as any,
+            need: { reason: 'a recent illness', share: 0.6 }
+          })
+          const rest = ['16', '17', '18', '19', '20', '21', '22'].map((d) => ({
+            ...day(`2026-03-${d}`, 0, 0),
+            workoutType: 'Rest'
+          }))
+          const { generate, result } = await run([rest], {}, { volumeTargetMinutes: 240 })
+          expect(generate).toHaveBeenCalledTimes(1)
+          expect(result).toMatchObject({ success: true })
+        })
+
+        it('does not lift the lowered target for a wish while the athlete is ill (CW-1635)', async () => {
+          vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+            events: [],
+            fitness: { ctl: 0, atl: 0, tsb: 0, day: null } as any,
+            need: { reason: 'a recent illness', share: 0.6 }
+          })
+          const { created } = await run(
+            [['16', '17', '19', '21'].map((d) => day(`2026-03-${d}`, 150, 120))],
+            { userInstructions: 'A big week, please' },
+            { volumeTargetMinutes: 600, tssTarget: 500 },
+            { asksForBigWeek: true }
+          )
+          expect(minutes(created).reduce((sum, m) => sum + m, 0)).toBeLessThan(400)
+        })
+
         describe('after a break', () => {
           const target = {
             volumeTargetMinutes: 600,

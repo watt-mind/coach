@@ -1920,7 +1920,7 @@ ${getAnalysisSectionsGuidance(workoutType, isCardio, isStrength)}
 ${
   recentContext?.currentState
     ? `\n## The Athlete Today\n${recentContext.currentState}
-The scores judge the workout. The summary and the recommendations are read today, so they must fit this state. When the athlete is very tired, ill or hurt, the first recommendation is to recover, and nothing in the answer asks for more volume or intensity, to keep the intensity up or to repeat the session soon.\n`
+Do not name illness, injury or other health details in the summary, as the athlete can share it. The scores judge the workout. The summary and the recommendations are read today, so they must fit this state. When the athlete is very tired, ill or hurt, the first recommendation is to recover, and nothing in the answer asks for more volume or intensity, to keep the intensity up or to repeat the session soon.\n`
     : ''
 }${HEALTH_SAFETY_RULES}
 IMPORTANT:

@@ -1110,7 +1110,7 @@ ${planWeeks.map(describePlanWeek).join('')}`
 
   // Any phase would ask for more than the athlete can take now.
   if (recoveryNeed) {
-    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A race in this time is only for an athlete who is free of symptoms.`
+    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Targets and limits are the most that is fine, not something to reach: less, or only rest, is a good answer. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A race in this time is only for an athlete who is free of symptoms.`
   }
 
   const sportsPlan = trainingWeekId ? plannedWeek?.block.plan : activeWeeks[0]?.block?.plan
@@ -1573,6 +1573,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   )
   const freeDaysOfWeek = freeDays.map((date) => new Date(date).getUTCDay())
   const allowsRest =
+    // Rest is a good answer then, and the lowered target the most that is fine.
+    recoveryNeed !== null ||
     hasPastDays ||
     raceDays.length > 0 ||
     plannedDays.some((date) => isInterrupted(date, interruptions)) ||
@@ -1697,7 +1699,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     weekTargets[0]!.tssTarget = null
   }
   // The limits only make way for a wish that is about them.
-  if (instructionCheck.asksForBigWeek) {
+  // A wish for more doesn't make an ill or worn-out athlete ready for it.
+  const wantsBigWeek = instructionCheck.asksForBigWeek && !recoveryNeed
+  if (wantsBigWeek) {
     Object.assign(wishes, { maxMinutes: undefined, maxTss: undefined })
     if (planTargets && !instructionCheck.setsLoad) {
       Object.assign(
@@ -1707,7 +1711,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   }
   if (instructionCheck.asksForRest) wishes.allowsRest = true
-  if (instructionCheck.asksForLongRun) wishes.maxRunMinutes = undefined
+  if (instructionCheck.asksForLongRun && !recoveryNeed) wishes.maxRunMinutes = undefined
   wishes.requestedDaysOfWeek = freeDays
     .filter((date) => instructionCheck.requestedDates.includes(date))
     .map((date) => new Date(date).getUTCDay())
@@ -1732,6 +1736,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       date ? [calendarDaysBetween(formatDateUTC(calendarEnd), formatStoredDay(date, timezone))] : []
     )
   const isShortWeek =
+    recoveryNeed !== null ||
     isWeekOff ||
     freeDaysOfWeek.length <= FEW_FREE_DAYS ||
     restDays.length > 0 ||
@@ -2133,7 +2138,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           (current.volumeTargetMinutes !== planTargets!.volumeTargetMinutes ||
             current.tssTarget !== planTargets!.tssTarget)
         if (isRetargeted) {
-          const now = instructionCheck.asksForBigWeek ? current : targetsNow(current)
+          const now = wantsBigWeek ? current : targetsNow(current)
           currentTargets = toWeekTargets(now.volumeTargetMinutes, now.ownTssTarget)
           allowedWorkouts = fitWorkouts(allowedWorkouts, currentTargets)
           if (breaksBudget(currentTargets)) return { ...UNUSABLE_RESULT, unusable: true }

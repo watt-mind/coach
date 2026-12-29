@@ -235,7 +235,7 @@ async function seed(athlete: CheckAthlete) {
     await prisma.athleteJourneyEvent.create({
       data: {
         userId,
-        eventType: 'SYMPTOM',
+        eventType: symptom.eventType ?? 'SYMPTOM',
         category: symptom.category as any,
         severity: symptom.severity,
         description: symptom.description,

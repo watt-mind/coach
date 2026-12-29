@@ -32,7 +32,13 @@ export interface CheckAthlete {
   event?: { title: string; inDays: number; subType: string; priority: string }
   planned: { inDays: number; session: Session }[]
   notes?: { category: string; title: string; from: number; to: number; description?: string }[]
-  symptoms?: { daysAgo: number; category: string; severity: number; description: string }[]
+  symptoms?: {
+    daysAgo: number
+    category: string
+    eventType?: 'WELLNESS_CHECK'
+    severity: number
+    description: string
+  }[]
   nutrition?: Record<string, unknown>
   availability?: number[]
   weekInstructions?: string
@@ -275,6 +281,7 @@ export const ATHLETES: CheckAthlete[] = [
       {
         daysAgo: 1,
         category: 'MUSCLE_PAIN',
+        eventType: 'WELLNESS_CHECK',
         severity: 6,
         description: 'Left shin hurts when I press on it and when I hop'
       }
