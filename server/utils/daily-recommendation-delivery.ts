@@ -13,13 +13,13 @@ type Athlete = {
 }
 
 /**
- * Whether what the advice was made for has changed so much that it would mislead, such as by an
- * illness. It is not sent then; a new one is started instead, within the daily limit, and emails
- * itself. `today` is the athlete's calendar day.
+ * Whether the advice is not to be sent: Today no longer shows it, or what it was made for has
+ * changed so much that it would mislead, such as by an illness. Only for the latter a new one is
+ * started, within the daily limit, which emails itself. `today` is the athlete's calendar day.
  */
 export async function withholdMisleadingAdvice(athlete: Athlete, today: Date) {
-  const { isMisleading } = await findTodaysRecommendationRun(athlete.id, today)
-  if (!isMisleading) return false
+  const { isMisleading, isObsolete } = await findTodaysRecommendationRun(athlete.id, today)
+  if (!isMisleading) return isObsolete
   if (athlete.aiAutoAnalyzeReadiness && allowsAutomaticAi(athlete)) {
     const day = today.toISOString().slice(0, 10)
     await renewRecommendationAfterSync(athlete.id, athlete.timezone || 'UTC', false, day)

@@ -145,6 +145,9 @@ describe('mealRecommendationService', () => {
     expect(result).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
     expect(result.options[0].totals.carbs).toBe(60)
     expect(prisma.nutritionRecommendation.create).toHaveBeenCalledTimes(1)
+    // A later read says which window of which day the meals were made for
+    const stored = vi.mocked(prisma.nutritionRecommendation.update).mock.lastCall![0].data
+    expect(stored.resultJson).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
 
     // A repeated request finds the same window, so it can reuse this suggestion (CW-1602)
     const saved = vi

@@ -382,6 +382,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       ftp: true,
       kilojoules: true,
       calories: true,
+      manuallyEditedFields: true,
       overallScore: true,
       decoupling: true,
       wPrime: true,

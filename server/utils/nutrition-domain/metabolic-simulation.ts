@@ -22,7 +22,14 @@ import {
 } from '../nutrition/hydration'
 import { creditedWindowOfItem } from '../nutrition/logged-window'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
-import { assumedMealWater, getItemHydrationContributionMl, itemKcal } from '../nutrition/totals'
+import {
+  assumedMealWater,
+  getItemHydrationContributionMl,
+  holdsNutrients,
+  itemKcal,
+  isPlainWater,
+  normalizeFluidFields
+} from '../nutrition/totals'
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
 import { hasNoDuration } from '../planned-workout-kind'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
@@ -112,9 +119,9 @@ const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 /** A logged drink without carbohydrate says nothing about what was eaten. */
 const isHydrationEntry = (item: any) => item?.entryType === 'HYDRATION' && !(Number(item.carbs) > 0)
 
+/** Also one with its volume only in the quantity, as an upload sends it. */
 const isEmptyDrink = (item: any) =>
-  (item?.fluidMl || item?.water_ml || item?.waterMl) > 0 &&
-  !['carbs', 'calories', 'protein', 'fat'].some((field) => Number(item[field]) > 0)
+  !holdsNutrients(item) && (isPlainWater(item) || normalizeFluidFields(item).fluidMl > 0)
 
 /**
  * Whether a nutrition day record holds real logged intake: either itemized meals or stored

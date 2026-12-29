@@ -11,6 +11,7 @@ import {
   SYNC_SOURCE,
   type RecommendationInputs
 } from './recommendation-inputs'
+import { runDayTag } from './run-day-tag'
 import { dispatchTask, isTaskRunningForUser } from './task-dispatcher'
 
 export type RecommendationRenewal =
@@ -79,7 +80,7 @@ export async function startAutomaticRun({
     {
       id: job,
       concurrencyKey: userId,
-      tags: [`user:${userId}`],
+      tags: [`user:${userId}`, runDayTag(new Date(day))],
       ...(delay ? { delay } : {})
     }
   )
@@ -132,7 +133,9 @@ export async function renewRecommendationAfterSync(
 
   // After reading the last run: a sync at the same time has then either started its job already, or
   // uses the same job ID as this one.
-  if (await isTaskRunningForUser('recommend-today-activity', userId)) return 'running'
+  if (await isTaskRunningForUser('recommend-today-activity', userId, undefined, today)) {
+    return 'running'
+  }
 
   await startAutomaticRun({
     userId,

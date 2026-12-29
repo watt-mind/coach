@@ -20,10 +20,8 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
-import {
-  activityRecommendationRepository,
-  RECOMMENDATION_FAILED_REASONING
-} from '../server/utils/repositories/activityRecommendationRepository'
+import { activityRecommendationRepository } from '../server/utils/repositories/activityRecommendationRepository'
+import { failRecommendation } from '../server/utils/recommendation-failure'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { availabilityRepository } from '../server/utils/repositories/availabilityRepository'
@@ -109,7 +107,6 @@ import {
   noteManualRunInputs,
   noteRunInputs,
   renewIfChangedDuringRun,
-  resumeOvertakenRun,
   type AutomaticRun
 } from '../server/utils/recommendation-renewal'
 
@@ -1478,11 +1475,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reason: error instanceof Error ? error.message : String(error)
       })
       try {
-        await activityRecommendationRepository.update(recommendationId, userId, {
-          status: 'FAILED',
-          reasoning: RECOMMENDATION_FAILED_REASONING
-        })
-        await resumeOvertakenRun(userId, recommendationId, new Date(payloadDate))
+        await failRecommendation(userId, recommendationId, new Date(payloadDate))
       } catch (updateError) {
         logger.error('Failed to mark recommendation as FAILED', {
           recommendationId,

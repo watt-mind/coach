@@ -32,6 +32,8 @@ export default defineEventHandler(async (event) => {
     expectedTexts = expected
     if (
       questions.length !== Object.keys(expected).length ||
+      // An older client sends no texts; its answer to a replaced question names another id
+      Object.keys(answers).some((id) => !questions.some((q) => q.id === id)) ||
       questions.some((q) => !Object.hasOwn(expected, q.id) || expected[q.id] !== q.text)
     ) {
       throw createError({ statusCode: 409, data: { questions, status: checkin.status } })

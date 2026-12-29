@@ -7,7 +7,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
 }))
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
-  activityRecommendationRepository: { failUnfinished: vi.fn() }
+  activityRecommendationRepository: { failUnfinished: vi.fn().mockResolvedValue({ count: 0 }) }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   getTaskRun: async () => ({

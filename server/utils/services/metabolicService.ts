@@ -202,6 +202,7 @@ const METABOLIC_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  manuallyEditedFields: true,
   avgTemp: true,
   plannedWorkoutId: true,
   plannedWorkout: {
@@ -225,6 +226,7 @@ const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   tss: true,
   calories: true,
   kilojoules: true,
+  manuallyEditedFields: true,
   avgTemp: true,
   plannedWorkoutId: true
 } as const
@@ -2552,6 +2554,8 @@ export const metabolicService = {
         tss: completed.tss,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
+        // Calories that the athlete cleared stay empty
+        manuallyEditedFields: completed.manuallyEditedFields,
         avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
         isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category),

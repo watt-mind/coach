@@ -99,6 +99,7 @@ export interface DayWorkoutInput {
   tss?: number | null
   calories?: number | null
   kilojoules?: number | null
+  manuallyEditedFields?: string[] | null
   strategyOverride?: string
   /** A race of the athlete, whose drinks stay within the limits of its race plan. */
   isRace?: boolean

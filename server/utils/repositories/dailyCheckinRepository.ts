@@ -53,6 +53,10 @@ export const dailyCheckinRepository = {
     )
   },
 
+  /**
+   * In any status: answers given before a regeneration stay until it has replaced the questions,
+   * and the recommendation counts them as read.
+   */
   async getHistory(userId: string, startDate: Date, endDate: Date) {
     return prisma.dailyCheckin.findMany({
       where: {
@@ -60,8 +64,7 @@ export const dailyCheckinRepository = {
         date: {
           gte: startDate,
           lte: endDate
-        },
-        status: 'COMPLETED'
+        }
       },
       orderBy: { date: 'desc' },
       select: {

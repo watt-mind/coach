@@ -323,6 +323,39 @@ export function estimateStepDurationSeconds(
 }
 
 /**
+ * The unrounded seconds of a short swim, so that the rounding of one repeat is not multiplied.
+ * A pace written per 100 m is exact to half a second: a smaller difference stays with the rounded
+ * step, so that a workout keeps its length when its exported text is read again.
+ */
+function exactSwimSeconds(
+  step: any,
+  rounded: number,
+  context: Parameters<typeof estimateStepDurationSeconds>[1]
+) {
+  if (normalizeWorkoutSport(context.workoutType) !== 'swim') return rounded
+  if (prescribedStepLength(step, context.workoutType).type !== 'distance') return rounded
+  const distance = Number(step?.distance)
+  const thousandfold = targetDistanceStepSeconds({ ...step, distance: distance * 1000 }, context)
+  const exact = (thousandfold || 0) / 1000
+  return exact && Math.abs(exact - rounded) > distance / 200 ? exact : rounded
+}
+
+/** Marks the steps of a send-off, whose rest is what their rounded time leaves of it. */
+function markSendoffs(steps: any, inSendoff = false): any {
+  if (!Array.isArray(steps)) return steps
+  return steps.map((step) => {
+    const isTimedBySendoff = inSendoff || Number(step?.sendoffSeconds) > 0
+    return step && typeof step === 'object'
+      ? {
+          ...step,
+          ...(isTimedBySendoff && { isTimedBySendoff }),
+          ...(step.steps && { steps: markSendoffs(step.steps, isTimedBySendoff) })
+        }
+      : step
+  })
+}
+
+/**
  * Notes which length of a step was planned, so that the other one stays an estimate, and brings
  * that estimate up to date with the target.
  */
@@ -940,6 +973,9 @@ export function computeStructuredWorkoutMetrics(
           stepDuration = estimateStepDurationSeconds(step, { ...context, refs })
           unrated += stepDuration * reps
         }
+        if (!step?.isTimedBySendoff) {
+          stepDuration = exactSwimSeconds(step, stepDuration, { ...context, refs })
+        }
         const intensity = selectStepIntensity(
           ratedStep,
           refs,
@@ -967,7 +1003,9 @@ export function computeStructuredWorkoutMetrics(
   }
 
   const totals = walk(
-    expandWallRests(structuredWorkout?.steps, { thresholdPace: context.refs.thresholdPace })
+    expandWallRests(markSendoffs(structuredWorkout?.steps), {
+      thresholdPace: context.refs.thresholdPace
+    })
   )
   const strengthMetrics = computeStrengthExerciseMetrics(
     collectStrengthExercises(structuredWorkout),
