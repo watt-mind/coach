@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { USER_LOCK_TRANSACTION } from './user-lock'
 import type { Prisma, PublicEvent } from '@prisma/client'
 import { prisma } from './db'

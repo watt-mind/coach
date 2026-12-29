@@ -7,7 +7,13 @@ import {
   scaleNutrient,
   volumeOfUnit
 } from '../../../shared/food-portion'
-import { holdsNutrients, isDrinkEntry, isPlainWater, normalizeFluidFields } from './totals'
+import {
+  holdsNutrients,
+  hydrationFactorOf,
+  isDrinkEntry,
+  isPlainWater,
+  normalizeFluidFields
+} from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -178,9 +184,8 @@ function withWaterPortion(stored: Record<string, any>, edit: Record<string, any>
     !(Number(stored.amount) > 0) &&
     !stored.unit &&
     !stored.quantity
-  return edit.amount !== undefined && isBareDrink && ml > 0
-    ? { ...stored, amount: ml, unit: 'ml' }
-    : stored
+  // Clients that show no amount for it send a zero along with other edits
+  return edit.amount > 0 && isBareDrink && ml > 0 ? { ...stored, amount: ml, unit: 'ml' } : stored
 }
 
 /** Notes the nutrients of an imported food that the athlete set, so that the next sync keeps them. */
@@ -193,7 +198,10 @@ function withCorrectedNutrients(
     (stored.source === 'yazio' || stored.source === 'fitbit') && !stored.importReplaced
   const changed = isImport
     ? UPLOAD_NUTRIENTS.filter(
-        (field) => given[field] !== undefined && Number(given[field]) !== Number(stored[field] ?? 0)
+        // The mobile app sends every value back, rounded
+        (field) =>
+          given[field] !== undefined &&
+          Math.abs(Number(given[field]) - Number(stored[field] ?? 0)) > 0.5
       )
     : []
   return changed.length
@@ -251,8 +259,10 @@ function applyFields(
 
   const scaled = scaledToAmount(stored, edit)
   const merged: Record<string, any> = { ...stored, ...scaled, ...edit }
-  // Another name can be another drink
-  if (edit.name !== undefined && edit.name !== stored.name) delete merged.hydrationFactor
+  // Another name can be another drink. A better name for the same kind keeps what was stored.
+  if (hydrationFactorOf(edit.name ?? stored.name) !== hydrationFactorOf(stored.name)) {
+    delete merged.hydrationFactor
+  }
   const amountChanged =
     edit.amount !== undefined && Number(edit.amount) !== Number(stored.amount ?? 0)
   const unitChanged = edit.unit !== undefined && edit.unit !== (stored.unit ?? '')
@@ -291,7 +301,7 @@ function applyFields(
   // More of a food that was corrected to hold no fluid still holds none
   const staysDry = scaled && stored.noFluid
   if ((amountChanged || unitChanged) && describesFluid && !staysDry) {
-    const { fluidMl, water_ml, waterMl, noFluid, hydrationFactor, ...rest } = merged
+    const { fluidMl, water_ml, waterMl, noFluid, ...rest } = merged
     const derived = normalizeFluidFields(rest)
     if (derived.fluidMl > 0 || !(Number(storedWater) > 0) || !/^\s*[cd]l\s*$/i.test(merged.unit)) {
       return derived

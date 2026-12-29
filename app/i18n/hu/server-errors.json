@@ -224,6 +224,8 @@
   "step_out_of_range": "A(z) {step} lépés hossza vagy tempója a lehetséges tartományon kívül esik. Javítsd ki, majd mentsd el.",
   "link_same_day": "Az összekapcsoláshoz az edzésnek és a tervezett edzésnek azonos napon kell lennie.",
   "planned_future_done": "Egy későbbi napra tervezett edzés nem jelölhető meg teljesítettként.",
+  "planned_skip_linked": "Az a tervezett edzés, amelyhez tevékenység kapcsolódik, nem hagyható ki. Előbb töröld a kapcsolatot.",
+  "planned_skip_done": "A teljesítettként megjelölt tervezett edzés nem hagyható ki. Előbb jelöld meg nem teljesítettként.",
   "completed_not_movable": "A teljesített edzés nem helyezhető át másik napra.",
   "unlink_other_plan": "Ez a tevékenység már egy másik tervezett edzéshez kapcsolódik. Semmilyen kapcsolat nem lett törölve.",
   "planned_reopen_refused": "Csak olyan edzés nyitható meg újra, amelyet tevékenység nélkül jelöltél meg teljesítettként.",

@@ -372,7 +372,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   log_nutrition_meal: tool({
     description:
-      'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. If the user names a time ("at 09:15", "around noon"), you MUST pass it as `logged_at` in 24-hour HH:mm ("12:00" for "around noon"); without it the scheduled time of the meal is saved, and the current time for a snack or for a meal logged today around its usual time. For "instant" or "just now" logging, you MUST first call `get_current_time` and pass its `iso` value as `logged_at`; HH:mm is for a clock time the user names. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
+      'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. If the user names a time ("at 09:15", "around noon"), you MUST pass it as `logged_at` in 24-hour HH:mm ("12:00" for "around noon"); without it the scheduled time of the meal is saved, and the current time for a snack or for a meal logged today before or around its usual time. For "instant" or "just now" logging, you MUST first call `get_current_time` and pass its `iso` value as `logged_at`; HH:mm is for a clock time the user names. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
     inputSchema: z
       .object({
         date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
@@ -457,7 +457,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         let normalizedLoggedAt = passedTime(item.logged_at, dateUtc, timezone)
 
         // Without a time the schedule of the meal counts, or the moment of the call for a snack
-        // and for a meal logged today around its usual time.
+        // and for a meal logged today before or around its usual time.
         if (!normalizedLoggedAt) {
           // A custom slot is stored under 'snacks', but its own scheduled time is in the meal
           // pattern.
@@ -476,8 +476,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               timezone,
               now
             })
-            // The instant, as a clock time names two of them when the clocks go back
-            normalizedLoggedAt = time === formatUserDate(now, timezone, 'HH:mm') ? reported : time
+            // The instant, as a clock time names two of them when the clocks go back. A meal eaten
+            // well before its usual time was not eaten at that time, which is still ahead.
+            const isNow = time === formatUserDate(now, timezone, 'HH:mm')
+            const isAhead = Date.parse(toInstant(time, dateUtc, timezone)) > now.getTime()
+            normalizedLoggedAt = isNow || isAhead ? reported : time
           } else {
             normalizedLoggedAt =
               slotTime || pickMealScheduledTime(targetMealType, settings.mealPattern)

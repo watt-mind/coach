@@ -76,6 +76,21 @@ describe('entries without a time, approved a day later', () => {
     expect(result.logged_times[0]).toMatchObject({ local_time: '07:00', assumed: true })
   })
 
+  it('saves a meal eaten well before its usual time when it was told', async () => {
+    const now = new Date('2026-12-28T14:30:00Z') // 15:30 local
+    at(now)
+    const args = nutrition.log_nutrition_meal.inputSchema.parse({
+      date: '2026-12-28',
+      meal_type: 'dinner',
+      items: [food]
+    })
+
+    const result = await nutrition.log_nutrition_meal.execute(args, {})
+
+    expect(Date.parse(saved().dinner[0].logged_at)).toBe(now.getTime())
+    expect(result.logged_times[0]).toMatchObject({ local_time: '15:30', assumed: true })
+  })
+
   it.each(['ADD', 'SET'])('saves a drink (%s) at the time it was proposed', async (mode) => {
     const args = nutrition.log_hydration_intake.inputSchema.parse({
       date: '2026-12-28',

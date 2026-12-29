@@ -44,7 +44,9 @@ defineRouteMeta({
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
       404: { description: 'Workout not found' },
-      409: { description: 'The session changed, is a note or has a linked activity' }
+      409: {
+        description: 'The session changed, is a note, is marked as done or has a linked activity'
+      }
     }
   }
 })

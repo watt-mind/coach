@@ -3,12 +3,14 @@ import { comparableUnit } from '../../../../../shared/food-portion'
 import { applyPlanTargets } from '../../../../../server/utils/nutrition/canonical-targets'
 import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
 import {
+  withBelowItems,
   withDeletedImports,
   withProviderSnapshot
 } from '../../../../../server/utils/nutrition/synced-day'
 import {
   normalizeFluidFields,
-  recalculateTotalsAfterItemChange
+  recalculateTotalsAfterItemChange,
+  uploadedBelowItems
 } from '../../../../../server/utils/nutrition/totals'
 import {
   mergeYazioNutritionWithExisting,
@@ -98,6 +100,14 @@ describe('nutrients corrected on imported food', () => {
     expect(merged).toMatchObject({ calories: 250, carbs: 50 })
   })
 
+  it('are not noted for a value that a client sends back rounded', () => {
+    const food = { ...stored.snacks![0], calories: 231.4 }
+
+    expect(applyItemEdit(food, { calories: 231, name: 'Ripe banana' })).not.toHaveProperty(
+      'correctedNutrients'
+    )
+  })
+
   it('are brought to another amount from the service', () => {
     const product = (amount: number) =>
       normalizeYazioData(
@@ -145,6 +155,46 @@ describe('a day total uploaded lower than its items', () => {
   })
 })
 
+it('does not lower a day below the food that is left', () => {
+  const [big, small] = [
+    { id: 'a', calories: 500 },
+    { id: 'b', calories: 100 }
+  ]
+  const day = { calories: 450, lunch: [big, small] }
+
+  expect(recalculateTotalsAfterItemChange(day, { lunch: [small] }).calories).toBe(100)
+})
+
+describe('an app total on a day with food logged elsewhere', () => {
+  const own = { name: 'Rice', calories: 500, source: 'oauth:app' }
+  const other = { name: 'Oats', calories: 400 }
+  const below = (calories: number, day: object) =>
+    withBelowItems(null, uploadedBelowItems({ calories }, day, 'oauth:app'), ['calories'])
+  const addSnack = (calories: number, day: object) =>
+    recalculateTotalsAfterItemChange(
+      { ...day, calories, rawJson: below(calories, day) },
+      { snacks: [{ name: 'Apple', calories: 100 }] }
+    ).calories
+
+  it('does not take the other food away for good', () => {
+    expect(addSnack(500, { breakfast: [other], lunch: [own] })).toBe(1000)
+    expect(addSnack(300, { breakfast: [other] })).toBe(500)
+  })
+
+  it('still corrects the food of the app itself', () => {
+    expect(addSnack(450, { breakfast: [other], lunch: [own] })).toBe(950)
+    expect(addSnack(450, { lunch: [own] })).toBe(550)
+  })
+
+  it('replaces its note with the next total', () => {
+    const day = { breakfast: [other], lunch: [own] }
+    const noted = below(450, day)
+    expect(noted).toEqual({ belowItems: { calories: 50 } })
+    expect(withBelowItems(noted, {}, ['calories'])).toEqual({ belowItems: {} })
+    expect(withProviderSnapshot({ app: true }, noted)).toMatchObject(noted as object)
+  })
+})
+
 it('counts dry food on a synced day as the next sync will', () => {
   const day = { waterMl: 1500, rawJson: { summary: { water_intake: 1500 } } }
   const toast = { name: 'Toast', calories: 90 }
@@ -170,6 +220,30 @@ describe('drinks logged as hydration', () => {
 
     expect(normalizeFluidFields(stored).hydrationContributionMl).toBe(500)
     expect(applyItemEdit(stored, { name: 'Beer' }).hydrationContributionMl).toBe(250)
+  })
+
+  it('keeps the value of a stored drink with a better name or another amount', () => {
+    const stored = {
+      name: 'Coffee',
+      amount: 500,
+      unit: 'ml',
+      water_ml: 500,
+      entryType: 'HYDRATION',
+      hydrationFactor: 1
+    }
+
+    expect(applyItemEdit(stored, { name: 'Coffee, black' }).hydrationContributionMl).toBe(500)
+    expect(applyItemEdit(stored, { amount: 400 }).hydrationContributionMl).toBe(400)
+  })
+
+  it('keeps water whose missing amount a client sends as zero', () => {
+    const stored = { name: 'Water', water_ml: 250, entryType: 'HYDRATION' }
+    const edit = { amount: 0, logged_at: '2026-03-12T07:15:00.000Z' }
+
+    expect(applyItemEdit(stored, edit)).toMatchObject({
+      water_ml: 250,
+      hydrationContributionMl: 250
+    })
   })
 
   it('takes a new amount for water stored as a volume alone', () => {

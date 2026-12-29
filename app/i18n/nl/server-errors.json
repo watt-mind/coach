@@ -224,6 +224,8 @@
   "step_out_of_range": "Stap {step} heeft een lengte of tempo buiten het mogelijke bereik. Corrigeer dit en sla dan op.",
   "link_same_day": "Om te koppelen moeten de workout en de geplande workout op dezelfde dag vallen.",
   "planned_future_done": "Een workout op een toekomstige dag kan niet als gedaan worden gemarkeerd.",
+  "planned_skip_linked": "Een geplande training met een gekoppelde activiteit kan niet worden overgeslagen. Ontkoppel die eerst.",
+  "planned_skip_done": "Een geplande training die als gedaan is gemarkeerd, kan niet worden overgeslagen. Markeer die eerst als niet gedaan.",
   "completed_not_movable": "Een voltooide training kan niet naar een andere dag worden verplaatst.",
   "unlink_other_plan": "Deze activiteit is nu aan een andere geplande training gekoppeld. Er is niets ontkoppeld.",
   "planned_reopen_refused": "Alleen een workout die je zonder activiteit als gedaan hebt gemarkeerd, kan worden heropend.",

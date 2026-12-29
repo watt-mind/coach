@@ -1651,6 +1651,14 @@ export const metabolicService = {
         fluid: yesterdayRecord?.endingFluidDeficit
       })
 
+      // Each day of a chain that doesn't fit would lead one more day back.
+      if (recursionDepth >= METABOLIC_STATE_MAX_DEPTH && !hasConsistentDbHandoff) {
+        return {
+          startingGlycogen: yesterdayRecord?.endingGlycogenPercentage ?? start.glycogen,
+          startingFluid: Math.max(0, yesterdayRecord?.endingFluidDeficit ?? start.fluid)
+        }
+      }
+
       // Strong check: compare against simulated yesterday end to avoid trusting stale cached starts.
       if (recursionDepth >= 2 && hasConsistentDbHandoff) {
         return {

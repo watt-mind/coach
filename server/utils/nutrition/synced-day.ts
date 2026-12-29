@@ -85,7 +85,8 @@ const PROVIDER_KEYS = [
   'waterLog',
   'independentTotals',
   'appliedUploads',
-  'deletedImports'
+  'deletedImports',
+  'belowItems'
 ]
 
 /**
@@ -157,6 +158,23 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
   return { ...metadata, appliedUploads: withoutExpired(entries) }
+}
+
+/** Notes in `rawJson` what `uploadedBelowItems` found. A new total replaces the note of its field. */
+export function withBelowItems(
+  rawJson: unknown,
+  below: Record<string, number>,
+  uploadedKeys: string[]
+) {
+  const stored = (rawJson as Day | null)?.belowItems ?? {}
+  const kept = Object.entries(stored).filter(([key]) => !uploadedKeys.includes(key))
+  const belowItems = { ...Object.fromEntries(kept), ...below }
+  if (Object.keys(belowItems).length === 0 && Object.keys(stored).length === 0) return rawJson
+  const metadata =
+    rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
+      ? { uploaded: rawJson }
+      : (rawJson as Day | null)
+  return { ...metadata, belowItems }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>

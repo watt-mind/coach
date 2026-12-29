@@ -76,7 +76,12 @@ function inferHydrationFactor(item: Record<string, any>): number {
     return item.hydrationFactor
   }
 
-  const name = String(item.name || '')
+  return hydrationFactorOf(item.name)
+}
+
+/** What a drink of this name counts for, as a part of the same volume of water. */
+export function hydrationFactorOf(drinkName: unknown): number {
+  const name = String(drinkName || '')
     .normalize('NFC')
     .toLowerCase()
     .trim()
@@ -267,10 +272,39 @@ export function fluidsInFood(day: Record<string, any>): number[] {
     .filter((ml) => ml > 0)
 }
 
+const UPLOADED_TOTALS = ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const
+
+/**
+ * How far each uploaded total lies below the food of that upload's own app, on a day that holds
+ * other food as well. The app does not know the other food, so its total says nothing against it.
+ */
+export function uploadedBelowItems(
+  uploaded: Partial<Record<(typeof UPLOADED_TOTALS)[number], number>>,
+  day: Record<string, any>,
+  source: string
+): Record<string, number> {
+  const ofApp = Object.fromEntries(
+    MEAL_KEYS.map((meal) => [
+      meal,
+      ((day[meal] as any[]) || []).filter((item) => item?.source === source)
+    ])
+  )
+  if (MEAL_KEYS.every((meal) => ofApp[meal]!.length === ((day[meal] as any[]) || []).length)) {
+    return {}
+  }
+  const known = recalculateNutritionTotals(ofApp)
+  return Object.fromEntries(
+    UPLOADED_TOTALS.flatMap((key) => {
+      const total = uploaded[key]
+      return total === undefined ? [] : [[key, Math.max(0, known[key] - total)]]
+    })
+  )
+}
+
 /**
  * Day totals after logged items were added, edited or deleted. A stored total can hold more than
  * its items (a sync or an API upload without items), or less (an uploaded total that corrects
- * them); that difference is kept, per field.
+ * them); that difference is kept, per field. See `uploadedBelowItems` for its limit.
  */
 export function recalculateTotalsAfterItemChange(
   stored: Record<string, any>,
@@ -283,9 +317,15 @@ export function recalculateTotalsAfterItemChange(
   before.waterMl = Math.round(before.waterMl)
 
   for (const key of Object.keys(totals) as Array<keyof typeof totals>) {
-    const difference = toNumber(stored[key]) - before[key]
     // Nothing stored is no total that says less than the items
-    totals[key] = Math.max(0, totals[key] + (toNumber(stored[key]) > 0 ? difference : 0))
+    if (!(toNumber(stored[key]) > 0)) continue
+    const below = stored.rawJson?.belowItems?.[key]
+    const difference = Math.max(
+      toNumber(stored[key]) - before[key],
+      typeof below === 'number' ? -below : -Infinity
+    )
+    // A correction as large as the food that is left was about the food that is gone
+    if (totals[key] + difference > 0) totals[key] += difference
   }
   totals.calories = Math.round(totals.calories)
   totals.waterMl = Math.round(totals.waterMl)

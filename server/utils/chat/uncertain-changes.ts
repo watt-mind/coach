@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import type { UiLocale } from '../../../shared/ui-locale'
 import { prisma } from '../db'

@@ -224,6 +224,8 @@
   "step_out_of_range": "Il passo {step} ha una lunghezza o un ritmo fuori dall’intervallo possibile. Correggilo, poi salva.",
   "link_same_day": "Per collegarli, l’allenamento e quello pianificato devono essere nello stesso giorno.",
   "planned_future_done": "Un allenamento in un giorno futuro non può essere segnato come fatto.",
+  "planned_skip_linked": "Un allenamento pianificato con un'attività collegata non può essere saltato. Rimuovi prima il collegamento.",
+  "planned_skip_done": "Un allenamento pianificato segnato come fatto non può essere saltato. Segnalo prima come non fatto.",
   "completed_not_movable": "Un allenamento completato non può essere spostato a un altro giorno.",
   "unlink_other_plan": "Questa attività è ora collegata a un altro allenamento pianificato. Nessun collegamento è stato rimosso.",
   "planned_reopen_refused": "Si può riaprire solo un allenamento segnato come fatto senza un’attività.",

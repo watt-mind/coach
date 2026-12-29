@@ -6,6 +6,7 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../../../../server/utils/repositories/nutritionRepository'
+import { recalculateTotalsAfterItemChange } from '../../../../../server/utils/nutrition/totals'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -420,6 +421,25 @@ describe('POST /api/nutrition meal bucketing', () => {
     scalarDay()
     await post(macros)
     await expect(post({ waterMl: 1500 })).resolves.toMatchObject({ ...macros, waterMl: 1500 })
+  })
+
+  it('notes that the total of an app leaves out food logged elsewhere (CW-1588)', async () => {
+    const own = { ...item('Rice', '12:00'), calories: 500, meal: 'LUNCH' }
+    let stored: any = { breakfast: [{ id: 'oats', name: 'Oats', calories: 400 }], calories: 400 }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => stored)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      (async (...args: any[]) => (stored = { ...stored, ...args[3] })) as any
+    )
+
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default as any
+    await handler({
+      context: { authType: 'oauth', oauthAppId: 'app' },
+      body: { date: '2026-07-21', items: [own], calories: 500 }
+    })
+    expect(stored.calories).toBe(500)
+
+    const snacks = [{ name: 'Apple', calories: 100 }]
+    expect(recalculateTotalsAfterItemChange(stored, { snacks }).calories).toBe(1000)
   })
 
   it('adds the meal of an app to the totals of a day without items', async () => {

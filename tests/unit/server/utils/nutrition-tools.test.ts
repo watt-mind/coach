@@ -51,6 +51,7 @@ vi.mock('../../../../server/utils/repositories/plannedWorkoutRepository', () => 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
     calculateFuelingPlanForDate: vi.fn(),
+    recloseDays: vi.fn(),
     getMetabolicStateForDate: vi.fn(),
     preloadMetabolicStateWindow: vi.fn(),
     getDailyTimeline: vi.fn(),

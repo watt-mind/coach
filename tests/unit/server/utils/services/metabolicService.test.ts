@@ -248,6 +248,28 @@ describe('metabolicService smoke coverage', () => {
     }
   )
 
+  it('does not follow a long chain of days that do not fit further than five days (CW-1588)', async () => {
+    let reads = 0
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => {
+      if (++reads > 50) throw new Error('No limit')
+      return {
+        startingGlycogenPercentage: 70,
+        startingFluidDeficit: 100,
+        endingGlycogenPercentage: 70,
+        endingFluidDeficit: 900
+      } as any
+    })
+    const timeline = vi
+      .spyOn(metabolicService, 'getDailyTimeline')
+      .mockResolvedValue({ points: [{ level: 70, fluidDeficit: 900 }] } as any)
+    timeline.mockClear()
+
+    await expect(
+      metabolicService.getMetabolicStateForDate(userId, new Date('2026-01-20T00:00:00Z'), 0, null)
+    ).resolves.toEqual({ startingGlycogen: 70, startingFluid: 900 })
+    expect(timeline).toHaveBeenCalledTimes(5)
+  })
+
   describe('repairMetabolicChain recursion depth & persistence (CW-72)', () => {
     beforeEach(() => {
       vi.mocked(getUserNutritionSettings).mockResolvedValue({ metabolicFloor: 0.6 } as any)

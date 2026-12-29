@@ -224,6 +224,8 @@
   "step_out_of_range": "Schritt {step} hat eine Länge oder Pace außerhalb des möglichen Bereichs. Korrigiere sie und speichere dann.",
   "link_same_day": "Zum Verknüpfen müssen Workout und geplantes Workout am selben Tag liegen.",
   "planned_future_done": "Ein Workout an einem künftigen Tag kann nicht als erledigt markiert werden.",
+  "planned_skip_linked": "Ein geplantes Workout mit verknüpfter Aktivität kann nicht übersprungen werden. Trenne zuerst die Verknüpfung.",
+  "planned_skip_done": "Ein als erledigt markiertes Workout kann nicht übersprungen werden. Markiere es zuerst als nicht erledigt.",
   "completed_not_movable": "Ein erledigtes Workout kann nicht auf einen anderen Tag verschoben werden.",
   "unlink_other_plan": "Diese Aktivität ist inzwischen mit einem anderen geplanten Workout verknüpft. Es wurde nichts getrennt.",
   "planned_reopen_refused": "Nur ein Workout, das du ohne Aktivität als erledigt markiert hast, kann wieder geöffnet werden.",

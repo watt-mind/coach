@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { getToolResultError } from './tool-execution'
