@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     fitFile: { deleteMany: vi.fn() },
     $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []) },
@@ -130,6 +131,46 @@ describe('workoutRepository', () => {
   })
 
   describe('upsert', () => {
+    it.each([
+      {
+        edited: [],
+        update: { averageHr: 130 },
+        expected: { averageHr: 130, tss: null, tssEstimate: null }
+      },
+      {
+        edited: [],
+        update: { durationSec: 4800, tss: 54 },
+        expected: { durationSec: 4800, tss: 54 }
+      },
+      {
+        edited: [],
+        update: { durationSec: 4800 },
+        expected: { durationSec: 4800, tss: null, tssEstimate: null }
+      },
+      { edited: ['durationSec'], update: { durationSec: 4800 }, expected: {} },
+      { edited: ['tss'], update: { durationSec: 4800 }, expected: { durationSec: 4800 } }
+    ])(
+      'invalidates an estimate when its inputs change ($update, edits $edited)',
+      async ({ edited, update, expected }) => {
+        const stored = {
+          ...mockWorkout,
+          source: 'polar',
+          durationSec: 2400,
+          averageHr: 151,
+          tss: 42,
+          tssEstimate: 42,
+          manuallyEditedFields: edited
+        }
+        vi.mocked(prisma.workout.findUnique).mockResolvedValue(stored as any)
+        vi.mocked(prisma.workout.upsert).mockResolvedValue(stored as any)
+        vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+
+        await workoutRepository.upsert(userId, 'polar', '1', {} as any, update)
+
+        expect(vi.mocked(prisma.workout.upsert).mock.calls[0]![0].update).toEqual(expected)
+      }
+    )
+
     it('leaves the values the athlete corrected out of the update', async () => {
       vi.mocked(prisma.workout.findUnique).mockResolvedValue({
         ...mockWorkout,

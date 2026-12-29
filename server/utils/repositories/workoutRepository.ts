@@ -13,7 +13,7 @@ import {
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
-import { keepManualEdits } from '../workout-edits'
+import { hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { lockImportedWorkout } from '../lock-imported-workout'
 import { pbDetectionService } from '../services/pbDetectionService'
@@ -531,6 +531,15 @@ export const workoutRepository = {
           : existing
             ? updateData(existing)
             : (createData as Prisma.WorkoutUncheckedUpdateInput)
+      const changes = keepManualEdits(update, existing)
+      // Normalization keeps an old estimate across profile changes. A corrected recording needs a new one.
+      const resetEstimate =
+        existing &&
+        changes.tss === undefined &&
+        isEstimatedTSS(existing) &&
+        !hasEditedTss(existing) &&
+        ((changes.durationSec !== undefined && changes.durationSec !== existing.durationSec) ||
+          (changes.averageHr !== undefined && changes.averageHr !== existing.averageHr))
       const record = await tx.workout.upsert({
         where: {
           userId_source_externalId: {
@@ -540,7 +549,7 @@ export const workoutRepository = {
           }
         },
         create: createData,
-        update: keepManualEdits(update, existing)
+        update: resetEstimate ? { ...changes, tss: null, tssEstimate: null } : changes
       })
       await discardAdherenceIfRemeasured(existing, record, tx)
       await this.markAnalysisOutdatedIfRemeasured(existing, record, tx)
