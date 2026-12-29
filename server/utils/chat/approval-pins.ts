@@ -5,7 +5,7 @@ import { recommendationRepository } from '../repositories/recommendationReposito
 import { nutritionPlanService, windowOfSessions } from '../services/nutritionPlanService'
 import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
-import { parseCalendarDate } from '../date'
+import { formatDateUTC, parseCalendarDate } from '../date'
 import { formatErrorForLog } from '../errorFormatter'
 import {
   fluidsInFood,
@@ -129,6 +129,30 @@ const sessionsOfMeal = (args: any, sessionIds: SessionIds) =>
     plannedWorkoutIds: args.planned_workout_ids?.length ? args.planned_workout_ids : sessionIds
   })
 
+const readPlannedWorkout: ReadTarget = (userId, { workout_id }) =>
+  plannedWorkoutRepository.getById(workout_id, userId, {
+    select: { date: true, startTime: true, title: true, type: true }
+  })
+
+/**
+ * What the athlete knows a session by. Steps, duration and load are left out: a generation can still
+ * be writing them while the approval waits. Null for a workout that is gone or not planned.
+ */
+const describePlannedWorkout = (_args: any, workout: any) =>
+  workout && [
+    formatDateUTC(workout.date),
+    workout.startTime || null,
+    workout.title,
+    workout.type ?? null
+  ]
+
+/** Tools that take a session off the plan, and that tell themselves when it is gone already. */
+const DROPS_PLANNED_WORKOUT = new Set([
+  'delete_planned_workout',
+  'delete_workout',
+  'skip_planned_workout'
+])
+
 /** The record that holds the target of an action, for tools that can check it as they write. */
 const RECORD_READERS: Record<
   string,
@@ -148,6 +172,9 @@ const RECORD_READERS: Record<
     ])
     return { meals: plan?.meals ?? [], windows }
   },
+  delete_planned_workout: readPlannedWorkout,
+  delete_workout: readPlannedWorkout,
+  skip_planned_workout: readPlannedWorkout,
   delete_nutrition_item: (userId, { date }) => readDay(userId, date),
   patch_nutrition_items: (userId, { date }) => readDay(userId, date),
   delete_hydration: (userId, { date }) => readDay(userId, date),
@@ -213,6 +240,10 @@ const TARGETS_IN_RECORD: Record<
     const meal = mealOfWindow(chosenMeals(day), window, windows)
     return describeMeals(meal ? [meal] : [])
   },
+
+  delete_planned_workout: describePlannedWorkout,
+  delete_workout: describePlannedWorkout,
+  skip_planned_workout: describePlannedWorkout,
 
   delete_nutrition_item: ({ meal_type, item_id, item_name }, day) => {
     const items = (day?.[meal_type] as any[]) || []
@@ -365,10 +396,12 @@ export async function refuseChangedTarget(userId: string, approval: Approval) {
   if (isTargetUnknown) return refuseUnchecked()
   if (!targetHash) return null
   const readRecord = RECORD_READERS[toolName]
-  const isSame = readRecord
-    ? isSameTarget(approval, await readRecord(userId, args, plannedWorkoutIds))
-    : targetHash === (await readTargetHash(userId, approval))
-  return isSame ? null : refuseChanged()
+  if (!readRecord) {
+    return targetHash === (await readTargetHash(userId, approval)) ? null : refuseChanged()
+  }
+  const record = await readRecord(userId, args, plannedWorkoutIds)
+  if (!record && DROPS_PLANNED_WORKOUT.has(toolName)) return null
+  return isSameTarget(approval, record) ? null : refuseChanged()
 }
 
 /** `refuseChangedTarget` for the record as a tool has read it for its write. */

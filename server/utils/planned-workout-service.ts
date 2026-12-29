@@ -79,6 +79,8 @@ import {
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 import {
+  enteredLoadMark,
+  enteredLoadOf,
   hasHandSetMark,
   isHandSetLoad,
   isZeroLoadHandSet,
@@ -1174,6 +1176,7 @@ function assertScheduleSeen(
 
 /** Throws when the stored workout is no longer the one that a change was made for. */
 type AssertCurrent = (current: CurrentSession) => void
+
 /** The activity of a done workout stays on its day, and the plan with it. */
 function assertMovable(workout: Parameters<typeof isCompletedPlannedWorkout>[0]) {
   if (isCompletedPlannedWorkout(workout)) {
@@ -1377,8 +1380,13 @@ async function updateStoredPlannedWorkout(
     const structure = changes.structuredWorkout ?? existing.structuredWorkout
     const marked = structureWithEnteredLoad(structure, body.tss)
     if (marked) changes.structuredWorkout = marked
+    if (typeof body.tss === 'number' && enteredLoadOf(existing.rawJson) !== undefined) {
+      changes.rawJson = { ...(existing.rawJson as object), ...enteredLoadMark(body.tss) }
+    }
   }
-  const writesReadSteps = changes.structuredWorkout !== undefined
+  // Also when there were no steps to change: a generation can have saved some meanwhile.
+  const dependsOnSteps =
+    changes.structuredWorkout !== undefined || structureEdit.supersedesGeneration
   // Before the update of the other fields. With something to check, in the same transaction, so
   // that a refused edit changes nothing.
   const saveSteps = async (tx?: Prisma.TransactionClient) => {
@@ -1429,7 +1437,7 @@ async function updateStoredPlannedWorkout(
     changesRace ||
     options.assertCurrent ||
     options.onSaved ||
-    writesReadSteps
+    dependsOnSteps
   const expected =
     options.expectedDescription === undefined
       ? undefined
@@ -1445,7 +1453,7 @@ async function updateStoredPlannedWorkout(
           assertScheduleSeen(body, current)
           options.assertCurrent?.(current)
           if (
-            writesReadSteps &&
+            dependsOnSteps &&
             (current.structureRevision !== existing.structureRevision ||
               current.structureHash !== existing.structureHash)
           ) {
@@ -1469,6 +1477,10 @@ async function updateStoredPlannedWorkout(
       ? await plannedWorkoutRepository.update(workoutId, userId, changes, undefined, expected)
       : await plannedWorkoutRepository.update(workoutId, userId, changes)
   await discardAdherenceIfReplanned(existing, workoutId, changes)
+  // An edit that publishes the workout itself needs no older request.
+  if (leftDate && !importPlannedWorkouts && isHeldBySkip(existing)) {
+    await resumeHeldPublications(userId, [workoutId])
+  }
 
   try {
     const newDate = forcedDate || updated.date
@@ -1529,7 +1541,14 @@ async function updateStoredPlannedWorkout(
 export async function deletePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
-  { publishedOnly = false }: { publishedOnly?: boolean } = {}
+  {
+    publishedOnly = false,
+    assertCurrent
+  }: {
+    publishedOnly?: boolean
+    /** Throws when the stored workout is not the one that was to be deleted. */
+    assertCurrent?: (current: Pick<PlannedWorkout, 'date' | 'startTime' | 'title' | 'type'>) => void
+  } = {}
 ) {
   const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
@@ -1537,6 +1556,7 @@ export async function deletePlannedWorkoutForUser(
   if (!workout) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
+  assertCurrent?.(workout)
 
   const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
   // The setting only decides about imported events.
@@ -1573,7 +1593,9 @@ export async function deletePlannedWorkoutForUser(
     await prisma.syncQueue.create({ data: hiddenWorkout(userId, workout) })
   }
 
-  await plannedWorkoutRepository.delete(workoutId, userId)
+  // Not once its event is removed or hidden: a refusal now would leave the workout without it.
+  const checksAgain = assertCurrent && !eventId && !isKeptEvent
+  await plannedWorkoutRepository.delete(workoutId, userId, ...(checksAgain ? [assertCurrent] : []))
 
   await refreshFueling(userId, [workout.date], 'Delete')
 
@@ -1589,6 +1611,38 @@ export async function deletePlannedWorkoutForUser(
           ? 'Workout deleted here. It was imported, so it stays in Intervals.icu; syncing does not bring it back.'
           : 'Workout deleted successfully'
   }
+}
+
+/** Marks a planned workout as skipped. It stays on the calendar with its steps. */
+export async function skipPlannedWorkoutForUser(
+  userId: string,
+  workoutId: string,
+  assertCurrent?: AssertCurrent
+) {
+  const workout = await plannedWorkoutRepository.getById(workoutId, userId)
+  if (!workout) {
+    throw createError({ statusCode: 404, message: 'Planned workout not found' })
+  }
+
+  const skipped = await plannedWorkoutRepository.update(
+    workoutId,
+    userId,
+    { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
+    async (current, tx) => {
+      assertCurrent?.(current)
+      const recorded = await tx.workout.count({
+        where: { plannedWorkoutId: workoutId, isDuplicate: false }
+      })
+      if (recorded === 0) return
+      throw createError({
+        statusCode: 409,
+        message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
+      })
+    }
+  )
+
+  await refreshStoredFuelingPlans(userId, [workout.date], 'PlannedWorkoutSkip')
+  return skipped
 }
 
 /**
@@ -1626,7 +1680,8 @@ export async function movePlannedWorkoutForUser(
   targetWorkoutId?: string,
   sourceDateInput?: string,
   startTime?: string | null,
-  assertCurrent?: AssertCurrent,
+  /** Also gets the workout to swap with, when there is one. */
+  assertCurrent?: (current: CurrentSession, swapped?: CurrentSession) => void,
   /** Writes something else together with the move. */
   onSaved?: (tx: Prisma.TransactionClient) => Promise<void>
 ) {
@@ -1654,7 +1709,7 @@ export async function movePlannedWorkoutForUser(
     if (!sourceWorkout) {
       throw createError({ statusCode: 404, message: 'Workout not found' })
     }
-    assertCurrent?.(sourceWorkout)
+    assertCurrent?.(sourceWorkout, swappedWorkout)
     if (
       sourceDateInput &&
       normalizePlannedWorkoutDate(sourceDateInput).getTime() !== sourceWorkout.date.getTime()

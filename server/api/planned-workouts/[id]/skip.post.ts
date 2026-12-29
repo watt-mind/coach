@@ -1,7 +1,6 @@
 import { getRouterParam } from 'h3'
 import { requireAuth } from '../../../utils/auth-guard'
-import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
-import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import { skipPlannedWorkoutForUser } from '../../../utils/planned-workout-service'
 
 defineRouteMeta({
   openAPI: {
@@ -53,34 +52,9 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const plannedWorkout = await plannedWorkoutRepository.getById(plannedWorkoutId, user.id)
-
-    if (!plannedWorkout) {
-      throw createError({
-        statusCode: 404,
-        message: 'Planned workout not found'
-      })
-    }
-
-    const updatedPlannedWorkout = await plannedWorkoutRepository.update(
-      plannedWorkoutId,
-      user.id,
-      { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
-      async (_current, tx) => {
-        const recorded = await tx.workout.count({ where: { plannedWorkoutId, isDuplicate: false } })
-        if (recorded === 0) return
-        throw createError({
-          statusCode: 409,
-          message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
-        })
-      }
-    )
-
-    await refreshStoredFuelingPlans(user.id, [plannedWorkout.date], 'PlannedWorkoutSkip')
-
     return {
       success: true,
-      plannedWorkout: updatedPlannedWorkout
+      plannedWorkout: await skipPlannedWorkoutForUser(user.id, plannedWorkoutId)
     }
   } catch (error: any) {
     if (error.statusCode) {

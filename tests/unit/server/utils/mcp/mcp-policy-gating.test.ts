@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     update: vi.fn()
   },
   prisma: {
+    workoutStructureGenerationRun: { findFirst: async () => null },
     plannedWorkout: {
       findFirst: vi.fn(),
       findUnique: vi.fn()

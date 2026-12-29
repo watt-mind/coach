@@ -49,6 +49,11 @@ const model = vi.hoisted(() => {
       }
     },
     workoutStructureGenerationRun: {
+      findFirst: async ({ where }: any) =>
+        state.runs.find(
+          (run) =>
+            run.plannedWorkoutId === where.plannedWorkoutId && where.status.in.includes(run.status)
+        ) ?? null,
       findMany: async ({ where }: any) => {
         await tick()
         const [started, created] = where.OR
