@@ -31,12 +31,12 @@ overrides:
   esbuild@0.23: ^0.28.2
   node-forge@1: ^1.5.0
   postcss-selector-parser@6: ^6.1.6
-  # Fixed only in the next major version. nitropack, @vue/test-utils, release-it-pnpm and
-  # @trigger.dev/build ask for the old one, but only use these to build, test and release.
+  # Fixed only in the next major version. nitropack, @vue/test-utils and @trigger.dev/build ask
+  # for the old one, but only use these to build and test. tar 8 breaks `node-pre-gyp install`;
+  # nitropack needs only the path lookup of node-pre-gyp.
   deepmerge-ts@7: ^8.0.2
   glob@13: ^14.0.7
   minimatch@10: ^11.0.21
-  tar@6: ^8.2.3
   tar@7: ^8.2.3
   # vue-email's preview tool is never loaded, and vue-i18n only for its `i18n` option, which we
   # don't use: templates get translated texts as props.
