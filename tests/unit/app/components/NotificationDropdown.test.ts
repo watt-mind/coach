@@ -109,6 +109,7 @@ describe('NotificationDropdown handleNotificationClick (CW-53)', () => {
     const late = createDeferred()
     fetchMock.mockReturnValueOnce(late.promise)
     const prior = store.fetchNotifications(2)
+    fetchMock.mockResolvedValueOnce({ notifications: [NOTIFICATION], total: 41, unreadCount: 1 })
     await store.fetchNotifications(3)
     late.resolve({ notifications: [], total: 0, unreadCount: 0 })
     await prior
