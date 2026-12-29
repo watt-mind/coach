@@ -16,6 +16,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     wellness: { findMany: vi.fn().mockResolvedValue([]) },
     user: { findUnique: vi.fn() },
     goal: { findMany: vi.fn() },
+    event: { findMany: vi.fn().mockResolvedValue([]) },
+    userNutritionSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
     trainingAvailability: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
@@ -95,6 +97,26 @@ describe('chatContextService', () => {
     expect((query as TemplateStringsArray).join('?').replace(/\s+/g, ' ')).toContain(
       `SELECT "rawJson"->'readiness' AS "readiness" FROM "Wellness" WHERE "userId" = ? AND "date" BETWEEN ?::date AND ?::date ORDER BY "date" DESC`
     )
+  })
+
+  it('names allergies and races without a goal, and puts health first (CW-1635)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'UTC' } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValueOnce({
+      foodAllergies: ['PEANUTS', 'TREE_NUTS'],
+      dietaryProfile: []
+    } as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
+      { title: 'City 10k', date: new Date(Date.now() + 4 * 86400000), priority: 'A', type: 'Run' }
+    ] as any)
+
+    const { context, systemInstruction } = await buildAthleteContext(userId)
+
+    expect(context).toContain('- Food allergies: PEANUTS, TREE_NUTS')
+    expect(context).not.toContain('- Diet:')
+    expect(context).toContain('[Priority A] City 10k')
+    expect(systemInstruction).toContain('Chest pain')
+    expect(systemInstruction).not.toContain('Shut up legs')
   })
 
   it('gives the target of a goal whose title alone says what it measures', async () => {

@@ -268,7 +268,7 @@ async function getLoggedEvents(
 
 function loggedEventOverlay(event: AthleteJourneyEvent, timezone: string): WellnessEventOverlay {
   const kind = journeyEventKind(event)
-  // The recovery log stores an injury as muscle pain.
+  // Muscle pain can be soreness, while an injury that was logged as such is its own kind.
   const name = kind === 'MUSCLE_PAIN' ? 'Injury or muscle pain' : titleCaseTag(kind)
   const label = `${name}, severity ${event.severity}/10`
   const day = new Date(getTimestampDateKey(event.timestamp, timezone))

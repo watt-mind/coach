@@ -6,6 +6,7 @@ import {
   clearFuturePlanWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../../server/utils/planned-workout-service'
+import { shiftPlanDates } from '../../server/utils/plan-logic'
 import { planService } from '../../server/utils/services/planService'
 
 vi.mock('../../server/utils/auth-guard', () => ({ requireAuth: async () => ({ id: userId }) }))
@@ -166,6 +167,41 @@ describe('a move of the plan (CW-1516)', () => {
       saturday: '2027-01-16'
     })
     expect(result).toEqual({ success: true, workoutsNotMoved: 1 })
+  })
+
+  it('keeps a skipped session skipped, and a done one on its day (CW-1633)', async () => {
+    const plan = await seedPlan([1, 1])
+    const week = plan.blocks[1]!.weeks[0]!.id
+    const skipped = await addWorkout('skipped', '2027-01-11', week, {
+      completionStatus: 'SKIPPED'
+    })
+    await addWorkout('done', '2027-01-12', week, { completed: true })
+    const ridden = await addWorkout('ridden', '2027-01-13', week)
+    await prisma.workout.create({
+      data: {
+        userId,
+        externalId: 'ridden',
+        source: 'manual',
+        title: 'Ridden',
+        type: 'Ride',
+        date: day('2027-01-13'),
+        durationSec: 3600,
+        plannedWorkoutId: ridden.id
+      }
+    })
+    const status = async () =>
+      (await prisma.plannedWorkout.findUnique({ where: { id: skipped.id } }))?.completionStatus
+
+    await lengthenFirstBlock(plan)
+    const kept = { done: '2027-01-12', ridden: '2027-01-13' }
+    expect(await calendar()).toEqual({ skipped: '2027-01-18', ...kept })
+    expect(await status()).toBe('SKIPPED')
+
+    // As when a block is added in front of it
+    await shiftPlanDates(plan.id, 1, 7, day('2027-01-02'))
+    expect(await calendar()).toEqual({ skipped: '2027-01-25', ...kept })
+    expect(await status()).toBe('SKIPPED')
+    expect(await prisma.syncQueue.count({ where: { userId } })).toBe(0)
   })
 
   it('says nothing about days when every session moved along', async () => {

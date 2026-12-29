@@ -1,4 +1,5 @@
 import { recordedSleepHours } from '../server/utils/wellness-edits'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { formatStressScore, getStressScore, getStressScoreUnit } from '../shared/training-load'
 import './init'
@@ -301,7 +302,7 @@ ${activeGoals.length > 0 ? `- Consider how today's recommendation impacts progre
 CRITICAL: Base your recommendation on the comprehensive training load data above, especially TSB (Form), not just today's recovery metrics. If Recovery Score is "Unknown", rely on TSB, HRV trend, and Sleep.
 
 Provide a structured recommendation for today's training${activeGoals.length > 0 ? ", considering the athlete's current goals and training load" : ''}.
-
+${HEALTH_SAFETY_RULES}
 CRITICAL INSTRUCTIONS:
 1. PRIORITIZE the "Training Load & Form" metrics provided in the training context above for any fitness assessment.
 2. IGNORE any conflicting TSB/CTL values found in the "ATHLETE PROFILE" section if they differ from the fresh metrics, as the profile may contain stale summaries.
