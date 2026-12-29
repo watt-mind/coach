@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
+import { prisma } from '../../../../../server/utils/db'
 import { activityRecommendationRepository } from '../../../../../server/utils/repositories/activityRecommendationRepository'
 import { isTaskRunningForUser } from '../../../../../server/utils/task-dispatcher'
 
@@ -13,7 +14,7 @@ vi.mock('../../../../../server/utils/date', () => ({
   getUserLocalDate: vi.fn(() => new Date('2026-12-24T00:00:00Z'))
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { llmUsage: { findFirst: vi.fn(async () => null) } }
+  prisma: { plannedWorkout: { count: vi.fn() }, llmUsage: { findFirst: vi.fn(async () => null) } }
 }))
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
   activityRecommendationRepository: { findToday: vi.fn(), failUnfinished: vi.fn() }
@@ -78,4 +79,16 @@ describe('GET /api/recommendations/today', () => {
 
     await expect(handler({} as any)).resolves.toMatchObject({ status })
   })
+})
+
+it.each([0, 1])('checks advice without a target against %i open sessions', async (count) => {
+  vi.mocked(requireAuth).mockResolvedValue({ id: 'athlete' } as any)
+  vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(count)
+  vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+    status: 'COMPLETED',
+    recommendation: 'modify',
+    analysisJson: { suggested_modifications: { new_type: 'Run' } }
+  } as any)
+  const { default: handler } = await import('../../../../../server/api/recommendations/today.get')
+  expect(await handler({} as any)).toMatchObject({ canAccept: count === 0 })
 })

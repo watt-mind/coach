@@ -2,6 +2,12 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { prisma } from '../../utils/db'
+import {
+  buildAcceptedWorkoutFields,
+  OPEN_PLANNED_WORKOUT_WHERE,
+  type RecommendationTargetSnapshot,
+  validateAdviceSchedule
+} from '../../utils/recommendation-guardrails'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
 import { isTaskRunningForUser } from '../../utils/task-dispatcher'
 
@@ -48,6 +54,7 @@ defineRouteMeta({
                 status: { type: 'string' },
                 userAccepted: { type: 'boolean' },
                 analysisJson: { type: 'object' },
+                canAccept: { type: 'boolean' },
                 plannedWorkout: { type: 'object' }
               }
             }
@@ -76,6 +83,49 @@ export default defineEventHandler(async (event) => {
 
   if (!recommendation) return null
 
+  let canAccept = false
+  const analysis = recommendation.analysisJson as {
+    suggested_modifications?: unknown
+    guardrails?: {
+      targetPlannedWorkout?: RecommendationTargetSnapshot
+      plannedWorkoutCandidateCount?: number
+    }
+  } | null
+  if (
+    recommendation.status === 'COMPLETED' &&
+    !recommendation.userAccepted &&
+    analysis?.suggested_modifications
+  ) {
+    const targetSnapshot = analysis.guardrails?.targetPlannedWorkout
+    const id = recommendation.plannedWorkoutId || targetSnapshot?.id
+    const [currentWorkout, activeWorkoutCountForDate] = await Promise.all([
+      id
+        ? prisma.plannedWorkout.findFirst({
+            where: { id, userId },
+            include: {
+              completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+            }
+          })
+        : null,
+      prisma.plannedWorkout.count({ where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE } })
+    ])
+    canAccept =
+      Boolean(
+        currentWorkout ||
+        buildAcceptedWorkoutFields(
+          { ...analysis, recommendation: recommendation.recommendation },
+          null
+        ).type
+      ) &&
+      validateAdviceSchedule({
+        plannedWorkoutId: recommendation.plannedWorkoutId,
+        recommendationDate: today,
+        currentWorkout,
+        targetSnapshot,
+        activeWorkoutCountForDate,
+        plannedWorkoutCandidateCount: analysis.guardrails?.plannedWorkoutCandidateCount
+      }).ok
+  }
   // Find associated LLM usage
   const llmUsage = await prisma.llmUsage.findFirst({
     where: {
@@ -93,6 +143,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...recommendation,
+    canAccept,
     plannedWorkout: recommendation.plannedWorkout
       ? { ...recommendation.plannedWorkout, isNote: isPlannedNote(recommendation.plannedWorkout) }
       : null,
