@@ -142,12 +142,14 @@
         </div>
       </div>
 
-      <div
+      <button
         v-if="hiddenCount > 0"
+        type="button"
         class="rounded-xl border border-dashed border-default px-2 py-1 text-xs font-medium text-muted"
+        @click="expanded = true"
       >
         {{ t('calendar_day_more', { count: hiddenCount }) }}
-      </div>
+      </button>
 
       <div v-if="!visibleActivities.length" class="text-center text-xs text-muted sm:py-3">
         <span aria-hidden="true">–</span>
@@ -191,7 +193,10 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
 
-  const visibleActivities = computed(() => props.activities.slice(0, props.compact ? 3 : 6))
+  const expanded = ref(false)
+  const visibleActivities = computed(() =>
+    expanded.value ? props.activities : props.activities.slice(0, props.compact ? 3 : 6)
+  )
   const hiddenCount = computed(() =>
     Math.max(0, props.activities.length - visibleActivities.value.length)
   )
