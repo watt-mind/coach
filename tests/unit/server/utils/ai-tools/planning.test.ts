@@ -212,6 +212,7 @@ describe('planningTools', () => {
           date: true,
           type: true,
           durationSec: true,
+          distanceMeters: true,
           structuredWorkout: true,
           structureRevision: true,
           updatedAt: true
@@ -2581,5 +2582,173 @@ describe('changes from the chat (CW-1411)', () => {
 
     expect(workouts[0].completion_status).toBe('SKIPPED')
     expect(workouts[1]).not.toHaveProperty('completion_status')
+  })
+})
+
+describe('steps given in the chat', () => {
+  const call = { toolCallId: '1', messages: [] }
+  const tools = planningTools('user-1', 'UTC', { aiRequireToolApproval: true } as any) as any
+  const strictHeartRate = {
+    ftp: 250,
+    lthr: 170,
+    maxHr: 190,
+    thresholdPace: 3.5,
+    targetPolicy: {
+      primaryMetric: 'heartRate',
+      fallbackOrder: ['heartRate', 'power', 'pace', 'rpe'],
+      strictPrimary: true,
+      allowMixedTargetsPerStep: false
+    }
+  }
+  const args = {
+    date: '2027-01-04',
+    title: 'Easy run',
+    type: 'Run',
+    duration_minutes: 60,
+    generate_structure: false
+  }
+  const created = () => vi.mocked(plannedWorkoutRepository.create).mock.lastCall![0] as any
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(hasActiveStructureGenerationRun).mockResolvedValue(false)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(strictHeartRate as any)
+    vi.mocked(plannedWorkoutRepository.create).mockImplementation(
+      async (data: any) => ({ id: 'new', structureRevision: 0, ...data }) as any
+    )
+    vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+      synced: false,
+      sync_status: 'LOCAL_ONLY'
+    })
+  })
+
+  it('keeps a named effort instead of adding a heart rate', async () => {
+    await tools.create_planned_workout.execute(
+      { ...args, structured_workout: { steps: [{ durationSeconds: 3600, rpe: 3 }] } },
+      call
+    )
+
+    const [step] = created().structuredWorkout.steps
+    expect(step).toMatchObject({ rpe: 3, primaryTarget: 'rpe' })
+    expect(step.heartRate).toBeUndefined()
+  })
+
+  it('keeps the load and the distance that were given', async () => {
+    const structured_workout = {
+      steps: [{ type: 'Active', distanceMeters: 8000, rpe: 3 }]
+    }
+    await tools.create_planned_workout.execute(
+      { ...args, tss: 40, distance_meters: 8047, structured_workout },
+      call
+    )
+
+    expect(created()).toMatchObject({
+      tss: 40,
+      distanceMeters: 8047,
+      structuredWorkout: { isLoadHandSet: true, steps: [{ distance: 8000 }] }
+    })
+  })
+
+  it('marks a given load of a session without steps, and keeps route and intensity', async () => {
+    await tools.create_planned_workout.execute(
+      { ...args, tss: 0, description: 'Park loop', intensity: 'Easy' },
+      call
+    )
+
+    expect(created()).toMatchObject({
+      tss: 0,
+      description: 'Park loop\n\nEasy',
+      rawJson: { isLoadHandSet: true }
+    })
+  })
+
+  const edit = async (type: string, structuredWorkout: any, operations: any[]) => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'pw-1',
+      date: new Date('2027-01-04T00:00:00Z'),
+      type,
+      durationSec: 1800,
+      syncStatus: 'LOCAL_ONLY',
+      structureRevision: 4,
+      structuredWorkout
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout: {} } as any)
+    await tools.patch_planned_workout_structure.execute(
+      { workout_id: 'pw-1', structure_revision: 4, operations },
+      call
+    )
+    return (vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any).structure
+  }
+  const pace = (speed: number) => ({
+    metric: 'pace',
+    kind: 'absolute',
+    rangeMps: { min: speed, max: speed },
+    range: { start: speed, end: speed },
+    units: 'm/s'
+  })
+
+  it('works out the pace of a changed swim split again', async () => {
+    const step = {
+      type: 'Active',
+      distance: 100,
+      reps: 10,
+      targetSplit: '1:40/100m',
+      pace: pace(1)
+    }
+
+    const structure = await edit('Swim', { steps: [step] }, [
+      { op: 'replace', path: 'steps.0.targetSplit', value: '2:00/100m' }
+    ])
+
+    expect(structure.steps[0].pace.rangeMps.min).toBeCloseTo(100 / 120, 3)
+  })
+
+  it('drops the old speed when a pace value changes', async () => {
+    const structure = await edit(
+      'Run',
+      { steps: [{ type: 'Active', distance: 1200, durationSeconds: 400, pace: pace(3) }] },
+      [{ op: 'replace', path: 'steps.0.pace.range', value: { start: 4, end: 4 } }]
+    )
+
+    expect(structure.steps[0].pace.rangeMps?.min ?? 4).toBe(4)
+    expect(structure.steps[0].durationSeconds).toBe(300)
+  })
+
+  it('patches the duration under its other name', async () => {
+    const structure = await edit(
+      'Ride',
+      { steps: [{ type: 'Active', duration: 600, durationSeconds: 600, rpe: 3 }] },
+      [{ op: 'replace', path: 'steps.0.duration', value: 900 }]
+    )
+
+    expect(structure.steps[0].durationSeconds).toBe(900)
+    expect(structure.steps[0].duration).toBeUndefined()
+  })
+
+  it('removes the exercises with the last strength block', async () => {
+    const structure = await edit(
+      'WeightTraining',
+      {
+        blocks: [{ id: 'b1', type: 'single_exercise', title: 'Main', steps: [{ name: 'Squat' }] }],
+        exercises: [{ name: 'Squat' }]
+      },
+      [{ op: 'remove', path: 'blocks.0' }]
+    )
+
+    expect(structure.exercises ?? []).toEqual([])
+  })
+
+  it('shows a steady warm-up as steady', async () => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'pw-1',
+      date: new Date('2027-01-04T00:00:00Z'),
+      structuredWorkout: {
+        steps: [{ type: 'Warmup', power: { range: { start: 0.5, end: 0.65 }, ramp: false } }]
+      }
+    } as any)
+
+    const result = await tools.get_planned_workout_structure.execute({ workout_id: 'pw-1' }, call)
+
+    expect(result.structured_workout.steps[0].power.ramp).toBe(false)
   })
 })

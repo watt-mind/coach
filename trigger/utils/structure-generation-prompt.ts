@@ -20,6 +20,19 @@ export function looksLikeIntervalWorkout(workout: {
   return /\b(vo2|threshold|tempo|interval|repeats?|x\d+|\d+x)\b/.test(text)
 }
 
+/**
+ * Whether the session must have repeats or several work blocks. A tempo effort is often one block,
+ * and so is a threshold effort that is called continuous or steady.
+ */
+export function prescribesRepeatedWork(workout: {
+  title?: string | null
+  description?: string | null
+}): boolean {
+  const text = `${workout?.title || ''} ${workout?.description || ''}`.toLowerCase()
+  if (/\b(vo2|intervals?|repeats?|x\d+|\d+\s*[x×])/.test(text)) return true
+  return /\bthreshold\b/.test(text) && !/\b(continuous|steady|sustained|unbroken)\b/.test(text)
+}
+
 export function looksLikeSteadyStateWorkout(workout: {
   title?: string | null
   description?: string | null

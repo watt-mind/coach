@@ -49,7 +49,10 @@ import { completeWeekFocus } from '../plans/complete-week-focus'
 import { isRestWeek } from '../../../shared/rest-week'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
-import { labelTargetUnits, readTarget } from './step-target-units'
+import { labelTargetUnits, readStepLengthNames, readTarget } from './step-target-units'
+import { withOneSpelling } from '../../../shared/planned-step-scaling'
+import { matchesSplit } from '../../../shared/planned-step-distance'
+import { listRepeatedLeafSteps } from '../../../shared/planned-step-traversal'
 import {
   getUserLocalDate,
   formatUserDate,
@@ -58,7 +61,11 @@ import {
   buildInvalidCalendarDateResult
 } from '../../utils/date'
 import { checkQuota, isQuotaExceededError } from '../../utils/quotas/engine'
-import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targeting'
+import {
+  resolveWorkoutTargeting,
+  type WorkoutTargetingOverride
+} from '../../../trigger/utils/workout-targeting'
+import { markHandSetLoad } from '../template-load'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
   normalizeStructuredWorkoutForPersistence,
@@ -348,7 +355,8 @@ function compactStructuredStepForChat(step: unknown): unknown {
       units: pace.units,
       value: pace.value,
       range: pace.range,
-      relativeToThreshold: pace.relativeToThreshold
+      relativeToThreshold: pace.relativeToThreshold,
+      ramp: pace.ramp
     }
   }
 
@@ -363,7 +371,8 @@ function compactStructuredStepForChat(step: unknown): unknown {
       units: heartRate.units,
       value: heartRate.value,
       range: heartRate.range,
-      relativeToThreshold: heartRate.relativeToThreshold
+      relativeToThreshold: heartRate.relativeToThreshold,
+      ramp: heartRate.ramp
     }
   }
 
@@ -374,7 +383,8 @@ function compactStructuredStepForChat(step: unknown): unknown {
       units: power.units,
       value: power.value,
       range: power.range,
-      relativeToThreshold: power.relativeToThreshold
+      relativeToThreshold: power.relativeToThreshold,
+      ramp: power.ramp
     }
   }
 
@@ -618,6 +628,33 @@ function completeStrengthBlocks(
   }
 }
 
+const writtenPaceKey = ({ value, range, rangeMps }: any) =>
+  JSON.stringify(range ? [range.start, range.end] : rangeMps ? [rangeMps.min, rangeMps.max] : value)
+
+/**
+ * A swim split or CSS percentage that is given anew wins over the pace worked out from the old one,
+ * and a pace given anew wins over the old split or percentage.
+ */
+function dropOutdatedSwimTargets(structure: any, previous: any) {
+  if (!Array.isArray(structure?.steps) || !Array.isArray(previous?.steps)) return
+  const before = listRepeatedLeafSteps(previous)
+  const paces = new Set(before.flatMap(({ step }) => (step.pace ? writtenPaceKey(step.pace) : [])))
+  const splits = new Set(before.map(({ step }) => step.targetSplit))
+  const percents = new Set(before.map(({ step }) => step.cssPercent))
+  for (const { step } of listRepeatedLeafSteps(structure)) {
+    if (!step.pace) continue
+    const isOldPace = paces.has(writtenPaceKey(step.pace))
+    if (step.targetSplit && matchesSplit(step) === false) {
+      if (isOldPace && !splits.has(step.targetSplit)) delete step.pace
+      else if (!isOldPace && splits.has(step.targetSplit)) delete step.targetSplit
+    }
+    if (step.cssPercent && step.pace) {
+      if (isOldPace && !percents.has(step.cssPercent)) delete step.pace
+      else if (!isOldPace && percents.has(step.cssPercent)) delete step.cssPercent
+    }
+  }
+}
+
 /** Turns steps from the chat into the structure to save, with what its load is calculated from. */
 async function prepareStructure(
   userId: string,
@@ -628,14 +665,18 @@ async function prepareStructure(
     structuredWorkout?: unknown
     user?: { ftp?: number | null; lthr?: number | null; maxHr?: number | null } | null
   },
-  rebaseZones?: boolean
+  rebaseZones?: boolean,
+  targetingOverride?: WorkoutTargetingOverride | null
 ) {
   const sportSettings = withIndoorFtp(
     await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
     workout.type,
     workout.user?.ftp
   )
-  const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
+  const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(
+    sportSettings,
+    targetingOverride
+  )
   const refs = {
     ftp: Number(sportSettings?.ftp || workout.user?.ftp || 0),
     lthr: Number(sportSettings?.lthr || workout.user?.lthr || 0),
@@ -645,11 +686,15 @@ async function prepareStructure(
     powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
     paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
   }
+  if (normalizeWorkoutSport(workout.type || '') === 'swim') {
+    dropOutdatedSwimTargets(structure, workout.structuredWorkout)
+  }
   const normalized = normalizeStructuredWorkoutForPersistence(structure, {
     refs,
     targetPolicy,
     targetFormatPolicy,
-    workoutType: workout.type || ''
+    workoutType: workout.type || '',
+    keepNamedTargets: true
   })
   const limitError = getStructuredWorkoutLimitError(normalized)
   if (limitError) return { refused: { success: false, error: limitError } }
@@ -687,7 +732,8 @@ async function buildNewWorkoutStructure(
   userId: string,
   structure: Record<string, unknown>,
   type: string,
-  durationSec: number
+  durationSec: number,
+  targetingOverride?: WorkoutTargetingOverride | null
 ): Promise<
   | { refused: { success: boolean; error: string }; fields?: undefined }
   | { refused?: undefined; fields: Record<string, unknown> }
@@ -696,6 +742,7 @@ async function buildNewWorkoutStructure(
   const inputError =
     getStructuredWorkoutLimitError(structure) ||
     getMisplacedIntervalsError(structure, type) ||
+    readStepLengthNames(structure) ||
     labelTargetUnits(structure)
   if (inputError) return refuse(inputError)
 
@@ -705,7 +752,13 @@ async function buildNewWorkoutStructure(
   })
   const strength = completeStrengthBlocks(structure, type)
   if (strength.error !== undefined) return refuse(strength.error)
-  const prepared = await prepareStructure(userId, strength.structure, { type, durationSec, user })
+  const prepared = await prepareStructure(
+    userId,
+    strength.structure,
+    { type, durationSec, user },
+    false,
+    targetingOverride
+  )
   if (prepared.refused) return { refused: prepared.refused }
   const { canonical, refs, fallbackOrder, preservePlannedDuration } = prepared
   try {
@@ -803,9 +856,87 @@ const resolvePatchParent = (root: any, pathSegments: string[]) => {
   return { parent, key: pathSegments[pathSegments.length - 1]! }
 }
 
-const applyStructurePatchOperation = (structuredWorkout: any, operation: any) => {
-  const pathSegments = parsePatchPath(operation.path)
+/** The fields of a step that say its target or length, by the steps that an edit wrote them on. */
+type TargetEdits = Map<any, Set<string>>
+
+const LENGTH_NAMES: Record<string, string> = {
+  duration: 'durationSeconds',
+  durationSec: 'durationSeconds',
+  durationSeconds: 'durationSeconds',
+  distance: 'distance',
+  distanceMeters: 'distance'
+}
+
+/** Notes what an edit of a step wrote, and gives a length its usual name. */
+function readStepEdit(root: any, path: string[], operation: any, edits: TargetEdits): string[] {
+  if (path[0] !== 'steps') return path
+  const at = path.findIndex(
+    (segment, index) =>
+      ['pace', 'targetSplit', 'cssPercent'].includes(segment) ||
+      (index === path.length - 1 && segment in LENGTH_NAMES)
+  )
+  if (at < 2) return path
+  const step = resolvePatchParent(root, path.slice(0, at + 1)).parent
+  if (!step || typeof step !== 'object' || Array.isArray(step)) return path
+  const field = path[at]!
+  const name = LENGTH_NAMES[field]
+  if (name) {
+    delete step.prescribedBy
+    if (operation.op !== 'remove') {
+      step.prescribedBy = name === 'distance' ? 'distance' : 'time'
+      // The step may hold the value under its usual name or not at all.
+      if (!(name in step)) step[name] = 0
+    }
+    if (name === 'durationSeconds') delete step.duration
+    return [...path.slice(0, at), name]
+  }
+  if (operation.op !== 'remove') {
+    const fields = edits.get(step) ?? new Set<string>()
+    edits.set(step, fields.add(path.slice(at, at + 2).join('.')))
+  }
+  return path
+}
+
+const PACE_VALUES = ['value', 'range', 'rangeMps', 'relativeToThreshold', 'zone']
+
+/** What was worked out from a target that an edit changed, so that it is worked out again. */
+function dropReplacedTargets(edits: TargetEdits) {
+  for (const [step, fields] of edits) {
+    const written = [...fields].flatMap((field) =>
+      field.startsWith('pace.') ? field.slice(5) : []
+    )
+    const setsPace = written.length > 0 || fields.has('pace')
+    if (written.length && step.pace) {
+      const changesValue = written.some((field) => PACE_VALUES.includes(field))
+      for (const field of [...PACE_VALUES, 'kind']) {
+        if (written.includes(field)) continue
+        if (changesValue || !['value', 'range'].includes(field))
+          Reflect.deleteProperty(step.pace, field)
+      }
+      const share = step.pace.relativeToThreshold
+      if (written.includes('relativeToThreshold') && share) {
+        step.pace = { range: { start: share.min, end: share.max }, units: 'Pace' }
+      }
+    } else if (!setsPace && (fields.has('targetSplit') || fields.has('cssPercent'))) {
+      delete step.pace
+    }
+    if (setsPace || fields.has('cssPercent')) {
+      if (!fields.has('targetSplit')) delete step.targetSplit
+    }
+    if (setsPace || fields.has('targetSplit')) {
+      if (!fields.has('cssPercent')) delete step.cssPercent
+    }
+  }
+}
+
+const applyStructurePatchOperation = (
+  structuredWorkout: any,
+  operation: any,
+  edits: TargetEdits
+) => {
+  let pathSegments = parsePatchPath(operation.path)
   if (applyStrengthSummaryPatch(structuredWorkout, pathSegments, operation)) return
+  pathSegments = readStepEdit(structuredWorkout, pathSegments, operation, edits)
   const { parent, key } = resolvePatchParent(structuredWorkout, pathSegments)
 
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
@@ -1418,6 +1549,7 @@ export const planningTools = (
         start_time: workout.startTime,
         type: workout.type,
         duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
+        distance_meters: workout.distanceMeters ?? undefined,
         tss: workout.tss,
         description: workout.description,
         sync_status: workout.syncStatus,
@@ -1457,6 +1589,7 @@ export const planningTools = (
           date: true,
           type: true,
           durationSec: true,
+          distanceMeters: true,
           structuredWorkout: true,
           structureRevision: true,
           updatedAt: true
@@ -1472,6 +1605,7 @@ export const planningTools = (
         date: formatDateUTC(workout.date),
         type: workout.type,
         duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
+        distance_meters: workout.distanceMeters ?? undefined,
         has_structure: Boolean(workout.structuredWorkout),
         structure_revision: workout.structureRevision,
         structured_workout: workout.structuredWorkout
@@ -1516,7 +1650,8 @@ export const planningTools = (
       }
       const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
       if (misplacedError) return refuseWrite({ success: false, error: misplacedError })
-      const unitsError = labelTargetUnits(structured_workout)
+      const unitsError =
+        readStepLengthNames(structured_workout) || labelTargetUnits(structured_workout)
       if (unitsError) return refuseWrite({ success: false, error: unitsError })
       // Named steps win over a first generation, which the write below ends. Once a structure exists,
       // the job may be publishing it or adjusting it as asked.
@@ -1629,14 +1764,27 @@ export const planningTools = (
 
       let writing = false
       try {
-        const patched = JSON.parse(JSON.stringify(existing.structuredWorkout))
+        const patched = withOneSpelling(JSON.parse(JSON.stringify(existing.structuredWorkout)))
+        const targetEdits: TargetEdits = new Map()
         for (const operation of operations) {
-          applyStructurePatchOperation(patched, operation)
+          const value = structuredClone(operation.value)
+          const valueError = readStepLengthNames({ steps: [value].flat() })
+          if (valueError) return refuseWrite({ success: false, error: valueError })
+          applyStructurePatchOperation(patched, { ...operation, value }, targetEdits)
         }
+        dropReplacedTargets(targetEdits)
         const editsStrength = operations.some((operation) =>
           ['blocks', 'exercises'].includes(parsePatchPath(operation.path)[0]!)
         )
-        if (editsStrength && patched.blocks?.length) {
+        const editsBlocks = operations.some(
+          (operation) => parsePatchPath(operation.path)[0] === 'blocks'
+        )
+        // Also when the last block went, so that its exercises go with it.
+        if (
+          editsStrength &&
+          Array.isArray(patched.blocks) &&
+          (editsBlocks || patched.blocks.length)
+        ) {
           patched.exercises = flattenStrengthBlocksToExercises(patched.blocks)
         }
         const limitError = getStructuredWorkoutLimitError(patched)
@@ -1711,6 +1859,12 @@ export const planningTools = (
         .max(1440)
         .describe('Planned duration in minutes'),
       tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional().describe('Planned TSS'),
+      distance_meters: z
+        .number()
+        .positive()
+        .max(WORKOUT_LIMITS.distanceMeters.max)
+        .optional()
+        .describe('Planned distance in meters, when the user names one for the session'),
       intensity: z
         .string()
         .optional()
@@ -1836,7 +1990,13 @@ export const planningTools = (
 
       const plannedDurationSec = args.duration_minutes * 60
       const structure = namedStructure
-        ? await buildNewWorkoutStructure(userId, namedStructure, args.type, plannedDurationSec)
+        ? await buildNewWorkoutStructure(
+            userId,
+            namedStructure,
+            args.type,
+            plannedDurationSec,
+            args.targeting_override
+          )
         : null
       if (structure?.refused) return refuseWrite(structure.refused)
       const durationSec = Number(structure?.fields.durationSec || plannedDurationSec)
@@ -1855,11 +2015,24 @@ export const planningTools = (
             defaultStartTime: await getDefaultWorkoutStartTime(userId)
           })),
         title: args.title,
-        description: args.description || args.intensity,
+        description:
+          args.description &&
+          args.intensity &&
+          !args.description.toLowerCase().includes(args.intensity.toLowerCase())
+            ? `${args.description}\n\n${args.intensity}`
+            : args.description || args.intensity,
         type: args.type,
         ...(structure && { ...structure.fields }),
         durationSec,
-        tss: (structure?.fields.tss as number | null | undefined) ?? args.tss,
+        tss: args.tss ?? (structure?.fields.tss as number | null | undefined),
+        ...(args.distance_meters && { distanceMeters: Math.round(args.distance_meters) }),
+        // Marked, so that generated or calculated steps do not replace the load the user gave.
+        ...(args.tss !== undefined &&
+          (structure
+            ? {
+                structuredWorkout: markHandSetLoad(structure.fields.structuredWorkout, true)
+              }
+            : { rawJson: { isLoadHandSet: true } })),
         externalId: deterministicExternalId,
         syncStatus: 'LOCAL_ONLY',
         completionStatus: 'PENDING'
