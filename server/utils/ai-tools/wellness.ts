@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { tool } from 'ai'
 import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
@@ -81,7 +81,7 @@ export const wellnessTools = (userId: string, timezone: string) => ({
               w.readiness == null ? null : formatReadiness(w.readiness, { ...w, readinessScale })
           },
           sleep: {
-            hours: toSleepHours(w.sleepHours, w.sleepSecs),
+            hours: recordedSleepHours(w),
             score: w.sleepScore,
             spo2: w.spO2
           },

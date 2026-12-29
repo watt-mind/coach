@@ -717,7 +717,7 @@
           formatBadgeValue('HRV', metric.recovery?.hrv),
           formatBadgeValue(
             t.value('label_sleep'),
-            metric.sleep?.hours
+            metric.sleep?.hours != null
               ? `${formatNumber(metric.sleep.hours, 2, { trimZeros: true })} h`
               : undefined
           ),

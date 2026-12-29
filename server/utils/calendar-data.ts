@@ -1,6 +1,8 @@
 import { FUELING_SPORT_SETTINGS_SELECT } from './nutrition-domain/energy'
 import { getReadinessScore, getReadinessStatus } from '../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from './readiness-scale'
+import { getSleepHistories } from './recorded-sleep'
+import { recordedSleepHours } from './wellness-edits'
 import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
@@ -501,8 +503,9 @@ export async function getCalendarDataForUser(
     }
   }
 
-  const [histories, scale] = await Promise.all([
+  const [histories, sleepHistories, scale] = await Promise.all([
     getReadinessHistories(wellness),
+    getSleepHistories(wellness),
     wellness.some((w) => w.readiness != null && w.readiness <= 10)
       ? getReadinessScale(userId)
       : null
@@ -528,7 +531,8 @@ export async function getCalendarDataForUser(
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
       sleepScore: w.sleepScore ?? sleepQualityPercent(w.sleepQuality) ?? existing.sleepScore,
-      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
+      hoursSlept:
+        recordedSleepHours({ ...w, history: sleepHistories.get(w.id) }) ?? existing.hoursSlept,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       weight: w.weight ?? existing.weight
     })

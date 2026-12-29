@@ -1,4 +1,4 @@
-import { toSleepHours } from '../shared/sleep-quality'
+import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
@@ -615,6 +615,7 @@ export async function runGenerateAthleteProfile(
           hrvSdnn: true,
           sleepHours: true,
           sleepSecs: true,
+          history: true,
           aiAnalysisJson: true
         }
       }),
@@ -755,7 +756,7 @@ Average HRV (SDNN): ${avgHRVSdnn ? avgHRVSdnn.toFixed(0) + ' ms' : 'N/A'}
 Recent sleep: ${recentWellness
       .slice(0, 7)
       .map((w) => {
-        const hours = toSleepHours(w.sleepHours, w.sleepSecs)
+        const hours = recordedSleepHours(w)
         return hours == null ? 'N/A' : `${hours.toFixed(1)}h`
       })
       .join(', ')}`
@@ -884,7 +885,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
           w.recoveryScore != null ||
           w.hrv ||
           w.hrvSdnn ||
-          toSleepHours(w.sleepHours, w.sleepSecs) != null ||
+          recordedSleepHours(w) != null ||
           w.aiAnalysisJson
       )
 

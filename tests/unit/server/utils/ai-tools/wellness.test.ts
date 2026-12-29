@@ -28,12 +28,23 @@ it('derives the hours of sleep from the seconds when a provider sent only those'
   findMany.mockResolvedValue([
     { ...day, sleepHours: null },
     { ...day, sleepHours: 6.8 },
-    { ...day, sleepHours: 0, sleepSecs: 0 }
+    { ...day, sleepHours: 0, sleepSecs: 0 },
+    // The athlete entered a night without sleep, and a device wrote other values since (CW-1588)
+    {
+      ...day,
+      sleepHours: 0,
+      sleepSecs: 0,
+      lastSource: 'garmin',
+      history: [
+        { source: 'manual_edit', changedFields: ['sleepHours'], changes: {} },
+        { source: 'garmin', changes: { hrv: { old: null, new: 50 } } }
+      ]
+    }
   ])
 
   const { get_wellness_metrics } = wellnessTools('user-1', 'UTC')
   const result: any = await get_wellness_metrics.execute!({ start_date: '2026-04-01' }, {} as any)
 
   expect(findMany.mock.lastCall![0].select.sleepSecs).toBe(true)
-  expect(result.metrics.map((metric: any) => metric.sleep.hours)).toEqual([7.5, 6.8, null])
+  expect(result.metrics.map((metric: any) => metric.sleep.hours)).toEqual([7.5, 6.8, null, 0])
 })

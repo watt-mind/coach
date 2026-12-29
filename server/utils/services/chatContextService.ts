@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
@@ -609,7 +609,7 @@ export async function buildAthleteContext(
       if (wellness.recoveryScore != null) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
       if (wellness.restingHr) metrics.push(`Resting HR: ${wellness.restingHr} bpm`)
-      const hours = toSleepHours(wellness.sleepHours, wellness.sleepSecs)
+      const hours = recordedSleepHours(wellness)
       if (hours != null) metrics.push(`Sleep: ${hours}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {

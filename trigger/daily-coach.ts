@@ -1,4 +1,4 @@
-import { toSleepHours } from '../shared/sleep-quality'
+import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { formatStressScore, getStressScore, getStressScoreUnit } from '../shared/training-load'
 import './init'
@@ -272,7 +272,7 @@ ${
 - HRV (rMSSD): ${todayMetric.hrv ?? 'Unknown'} ms
 - HRV (SDNN): ${todayMetric.hrvSdnn ?? 'Unknown'} ms
 - Resting HR: ${todayMetric.restingHr ?? 'Unknown'} bpm
-- Sleep: ${toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)?.toFixed(1) ?? 'Unknown'} hours (Score: ${todayMetric.sleepScore ?? 'Unknown'}%)
+- Sleep: ${recordedSleepHours(todayMetric)?.toFixed(1) ?? 'Unknown'} hours (Score: ${todayMetric.sleepScore ?? 'Unknown'}%)
 ${todayMetric.spO2 ? `- SpO2: ${todayMetric.spO2}%` : ''}`
     : 'No recovery data available'
 }

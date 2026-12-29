@@ -1,5 +1,5 @@
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { tool } from 'ai'
 import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
@@ -216,7 +216,7 @@ export const summaryTools = (
               wellness: wellness
                 ? {
                     ...wellness,
-                    sleepHours: toSleepHours(wellness.sleepHours, wellness.sleepSecs),
+                    sleepHours: recordedSleepHours(wellness),
                     readiness:
                       wellness.readiness == null
                         ? null

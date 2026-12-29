@@ -4,6 +4,7 @@ import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
+import { SLEEPLESS_NIGHT_WHERE } from '../../../../../server/utils/wellness-edits'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
@@ -116,7 +117,12 @@ describe('GET /api/profile/dashboard', () => {
       await getHandler()
     )({} as any)
     expect(vi.mocked(prisma.wellness.findFirst).mock.calls[1]![0]!.where).toMatchObject({
-      OR: [{ sleepHours: { gt: 0 } }, { sleepSecs: { gt: 0 } }]
+      OR: [
+        { sleepHours: { gt: 0 } },
+        { sleepSecs: { gt: 0 } },
+        // Unless the athlete entered it (CW-1588)
+        SLEEPLESS_NIGHT_WHERE
+      ]
     })
     expect(vi.mocked(prisma.dailyMetric.findFirst).mock.calls[1]![0]!.where).toMatchObject({
       hoursSlept: { gt: 0 }

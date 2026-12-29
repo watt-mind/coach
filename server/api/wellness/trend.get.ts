@@ -1,4 +1,6 @@
 import { toSleepHours } from '../../../shared/sleep-quality'
+import { getSleepHistories } from '../../utils/recorded-sleep'
+import { recordedSleepHours } from '../../utils/wellness-edits'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
@@ -186,6 +188,8 @@ export default defineEventHandler(async (event) => {
       ])
     : [null, new Map<string, unknown>()]
 
+  const sleepHistories = await getSleepHistories(wellness)
+
   // Override with wellness data where available
   for (const w of wellness as any[]) {
     const dateKey = w.date.toISOString().split('T')[0]
@@ -194,7 +198,8 @@ export default defineEventHandler(async (event) => {
       date: dateKey,
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs, w.lastSource) ?? existing.hoursSlept,
+      hoursSlept:
+        recordedSleepHours({ ...w, history: sleepHistories.get(w.id) }) ?? existing.hoursSlept,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: w.readiness ?? existing.readiness,
