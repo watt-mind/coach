@@ -17,14 +17,17 @@ export const ATHLETE_DAILY_CEILINGS: Record<SubscriptionTier, { usd: number; cal
 }
 
 /**
- * `LlmUsage` rows that repeat another row or stand for no call to a model: routing by rules, and
- * the start of a chat turn whose answer has its own row. Until v0.5.35 each answer was also logged
- * as a successful `chat_attempt`.
+ * Leaves out `LlmUsage` rows that repeat another row or stand for no call to a model: routing by
+ * rules, and the start of a chat turn whose answer has its own row. Until v0.5.35 each answer was
+ * also logged as a successful `chat_attempt`. `ai-cost-report.ts` has the same rule in SQL.
  */
-export const NO_MODEL_CALL = {
-  provider: 'internal',
-  successfulOperations: ['chat_turn_start', 'chat_attempt']
-}
+const MODEL_CALLS = {
+  provider: { not: 'internal' },
+  NOT: {
+    success: true,
+    OR: [{ operation: 'chat_attempt' }, { operation: 'chat_turn_start', promptTokens: null }]
+  }
+} satisfies Prisma.LlmUsageWhereInput
 
 export const AI_CEILING_MESSAGE = 'Too many AI requests in the last 24 hours. Try again later.'
 
@@ -61,8 +64,7 @@ async function findReachedCeiling(userId: string | undefined, client: Prisma.Tra
           where: {
             userId,
             createdAt: { gte: since },
-            provider: { not: NO_MODEL_CALL.provider },
-            NOT: { success: true, operation: { in: NO_MODEL_CALL.successfulOperations } }
+            ...MODEL_CALLS
           },
           _sum: { estimatedCost: true },
           _count: true

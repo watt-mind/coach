@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from './db'
-import { ATHLETE_DAILY_CEILINGS, NO_MODEL_CALL, appDailyCostLimit } from './quotas/cost-ceiling'
+import { ATHLETE_DAILY_CEILINGS, appDailyCostLimit } from './quotas/cost-ceiling'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const BASELINE_DAYS = 14
@@ -37,8 +37,11 @@ type UsageRow = AiCostTotals & {
   paid: boolean
 }
 
-const modelCalls = Prisma.sql`l."provider" <> ${NO_MODEL_CALL.provider}
-  AND NOT (l."success" AND l."operation" IN (${Prisma.join(NO_MODEL_CALL.successfulOperations)}))`
+// The same rows as MODEL_CALLS in quotas/cost-ceiling.ts
+const modelCalls = Prisma.sql`l."provider" <> 'internal' AND NOT (l."success" AND (
+  l."operation" = 'chat_attempt'
+  OR (l."operation" = 'chat_turn_start' AND l."promptTokens" IS NULL)
+))`
 
 export function median(values: number[]): number | null {
   if (values.length === 0) return null

@@ -65,7 +65,7 @@ it('stops an athlete at the ceiling of the plan, on jobs without an allowance to
 it('counts failed calls, so that a loop ends', async () => {
   const failed = Array.from({ length: 500 }, () => call(free, 0, { success: false }))
   const noCall = [
-    call(free, 0, { operation: 'chat_turn_start' }),
+    call(free, 0, { operation: 'chat_turn_start', promptTokens: null }),
     call(free, 0, { provider: 'internal' })
   ]
   await prisma.llmUsage.createMany({ data: [...failed.slice(1), ...noCall] })
@@ -92,6 +92,9 @@ it('reports a day with its splits and compares it with the days before', async (
       call(pro, 3, { provider: 'azure', model: 'gpt-6-luna' }),
       call(free, 1, { operation: 'workout_analysis', cachedTokens: 0 }),
       call(free, 0, { success: false, promptTokens: 0, cachedTokens: 0 }),
+      // Starts of turns: one with an answer of its own, one that ended early after a saved change
+      call(pro, 0, { operation: 'chat_turn_start', promptTokens: null }),
+      call(free, 0.5, { operation: 'chat_turn_start', promptTokens: 0, cachedTokens: 0 }),
       // Logged twice until v0.5.35
       call(pro, 3, { operation: 'chat_attempt' }),
       ...[30, 50, 80].map((hours) => call(pro, 0.5, { createdAt: hoursAgo(hours) }))
@@ -99,19 +102,19 @@ it('reports a day with its splits and compares it with the days before', async (
   })
 
   const report = await readAiCosts(now)
-  expect(report.total).toMatchObject({ usd: 4, calls: 3, failed: 1 })
+  expect(report.total).toMatchObject({ usd: 4.5, calls: 4, failed: 1 })
   expect(report.baselineUsd).toBe(0.5)
   expect(report.jumped).toBe(true)
   expect(report.chatCacheRatio).toBe(0.4)
   expect(report.byProvider.map(([name, { usd }]) => [name, usd])).toEqual([
     ['azure', 3],
-    ['gemini', 1]
+    ['gemini', 1.5]
   ])
   expect(report.byPlan.map(([name]) => name)).toEqual(['Paying', 'Free'])
   expect(report.heavyAthletes).toEqual([{ userId: pro, usd: 3, calls: 1 }])
 
   const { subject, text } = formatAiCostReport(report)
-  expect(subject).toMatch(/^Warning: AI cost \$4\.00 on .* \(usually \$0\.50\)$/)
+  expect(subject).toMatch(/^Warning: AI cost \$4\.50 on .* \(usually \$0\.50\)$/)
   expect(text).toContain('From cache: 20% of the input, chat 40%.')
   expect(text).toContain('- workout_analysis: $1.00, 1 calls, 0% from cache')
 })
