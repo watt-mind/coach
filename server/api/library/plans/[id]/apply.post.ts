@@ -147,6 +147,7 @@ export default defineEventHandler(async (event) => {
     try {
       prepared.push(
         await preparePlannedWorkoutForUser(targetUserId, data, {
+          isFromTemplate: true,
           publish: !hasNoDuration(data),
           enteredLoad,
           keepTss:

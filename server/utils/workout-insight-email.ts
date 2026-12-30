@@ -6,6 +6,7 @@ import {
 } from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
+import { THRESHOLD_LABELS } from './email-body-i18n'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
 import { formatUserDate, getStartOfDaysAgoUTC } from './date'
@@ -32,7 +33,7 @@ const WORKOUT_RECEIVED_ACTIVE_STATUSES = [
 ] as const
 const verboseWorkoutInsightEmailLogs = process.env.CW_VERBOSE_WORKOUT_EMAIL_LOGS === '1'
 
-type TriggerType = 'on-workout-received' | 'on-analysis-ready' | 'on-adherence-ready'
+type TriggerType = 'on-workout-received' | 'on-analysis-ready'
 
 type QueueWorkoutInsightEmailOptions = {
   workoutId: string
@@ -382,6 +383,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       ftp: true,
       kilojoules: true,
       calories: true,
+      manuallyEditedFields: true,
       overallScore: true,
       decoupling: true,
       wPrime: true,
@@ -540,9 +542,13 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   const tss7d = lastWeek.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const hasWeekLoad = lastWeek.some((entry) => getEffectiveTss(entry) !== null)
   const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
+  // With only the last days on record, their quarter would pass for a usual week
+  const hasHistory = windowWorkouts.some(
+    (entry) => entry.date < getStartOfDaysAgoUTC(timezone, 20, workout.date)
+  )
   const { loadContextBody, loadDeltaPct } = buildLoadContext(
     say,
-    hasWeekLoad ? Math.round(tss7d) : undefined,
+    hasWeekLoad && hasHistory ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
   const averageCadence = workoutCadence(workout, workout.averageCadence) || undefined
@@ -795,13 +801,6 @@ export async function queueThresholdUpdateEmail(options: {
     return { queued: false, reason: 'preference_disabled' }
   }
 
-  const metricLabelMap = {
-    LTHR: 'Lactate Threshold Heart Rate',
-    FTP: 'Functional Threshold Power',
-    MAX_HR: 'Peak Heart Rate',
-    THRESHOLD_PACE: 'Threshold Pace'
-  }
-
   // Pace improves as its seconds go down, so the change is the one of the speed
   const improvement = isPace ? oldValue / newValue : newValue / oldValue
   const percentIncrease = oldValue > 0 ? Math.round((improvement - 1) * 100) : undefined
@@ -820,7 +819,7 @@ export async function queueThresholdUpdateEmail(options: {
       name: user.name || 'Athlete',
       workoutId,
       workoutTitle: workout.title || 'Workout',
-      metricLabel: metricLabelMap[metric],
+      metricLabel: THRESHOLD_LABELS[metric],
       sportProfileName,
       oldValue: shownValue(oldValue),
       newValue: shownValue(newValue),

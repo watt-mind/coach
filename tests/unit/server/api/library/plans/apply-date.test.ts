@@ -113,7 +113,7 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
     expect(prepare).toHaveBeenCalledWith(
       'athlete-1',
       expect.objectContaining({ date: `${monday}T00:00:00.000Z` }),
-      { publish: true, keepTss: true }
+      { isFromTemplate: true, publish: true, keepTss: true }
     )
     expect(schedule).toHaveBeenCalledExactlyOnceWith(
       'athlete-1',
@@ -155,9 +155,9 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
     await apply('2026-01-01')
 
     expect(prepare.mock.calls.map(([, data, options]) => [data.date, options])).toEqual([
-      ['2026-01-05T00:00:00.000Z', { publish: true, keepTss: true }],
-      ['2026-01-01T00:00:00.000Z', { publish: true, keepTss: true }],
-      ['2026-01-04T00:00:00.000Z', { publish: false, keepTss: true }]
+      ['2026-01-05T00:00:00.000Z', { isFromTemplate: true, publish: true, keepTss: true }],
+      ['2026-01-01T00:00:00.000Z', { isFromTemplate: true, publish: true, keepTss: true }],
+      ['2026-01-04T00:00:00.000Z', { isFromTemplate: true, publish: false, keepTss: true }]
     ])
   })
 

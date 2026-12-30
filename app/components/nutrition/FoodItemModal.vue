@@ -153,6 +153,7 @@
     state.value.sugar = food.sugar
     // The fluid belonged to the food that was there before
     delete state.value.water_ml
+    state.value.absorptionType = 'BALANCED'
     replaced.value = true
     portionBase = { ...state.value }
     filledIn = {}

@@ -37,6 +37,17 @@ describe('UpcomingFuelingFeed', () => {
     expect(payload.windowAssignments.map((entry: any) => entry.slotName)).toEqual(['Snack', 'Tea'])
   })
 
+  it('suggests no meal for a window that is only for drinking', async () => {
+    const wrapper = await mountSuspended(UpcomingFuelingFeed, {
+      props: { windows: [] },
+      shallow: true
+    })
+    const { canSuggest } = wrapper.vm as any
+
+    expect(canSuggest(window('Ride', { targetCarbs: 0, targetProtein: 0 }))).toBe(false)
+    expect(canSuggest(window('Lunch', { targetCarbs: 0, targetProtein: 30 }))).toBe(true)
+  })
+
   it("does not count the next day's window of the same key as replaced", async () => {
     const meal = (carbs: number) => ({ isLocked: true, lockedMeal: { totals: { carbs } } })
     const own = window('Lunch', meal(50))

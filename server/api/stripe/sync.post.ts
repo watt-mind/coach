@@ -8,6 +8,7 @@ import { isStripeReadError, readStripePlans } from '../../utils/stripe-plan-tier
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
+import { sendSubscriptionStartedEmail } from '../../utils/subscription-started-email'
 import { applyRefundHold, readPaidStripeSubscriptions } from '../../utils/stripe-refunds'
 import {
   endedStripeSubscriptionIds,
@@ -163,6 +164,10 @@ export default defineEventHandler(async (event) => {
     },
     select: { subscriptionTier: true, subscriptionStatus: true }
   })
+
+  if (setStartedAt && tier !== 'FREE' && state.status === 'ACTIVE') {
+    await sendSubscriptionStartedEmail(user, tier, current.id)
+  }
 
   // The webhook for a new subscription is skipped as stale when this sync ran first.
   if (user.stripeSubscriptionId !== current.id) {

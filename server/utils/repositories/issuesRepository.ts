@@ -244,9 +244,14 @@ export const issuesRepository = {
       if (!existing) return null
     }
 
-    return prisma.bugReport.delete({
+    const deleted = await prisma.bugReport.delete({
       where: { id }
     })
+    // Their link would open nothing
+    await prisma.userNotification.deleteMany({
+      where: { userId: deleted.userId, link: `/issues/${id}` }
+    })
+    return deleted
   },
 
   async updateMetadata(id: string, metadataUpdate: IssueMetadata) {

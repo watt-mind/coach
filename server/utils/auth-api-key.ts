@@ -55,6 +55,8 @@ export async function validateApiKey(event: H3Event) {
     })
     .catch((err) => console.error('Failed to update API key lastUsedAt:', err))
 
+  // Tells the uploads of one key from those of others
+  if (event.context) event.context.apiKeyId = keyRecord.id
   return keyRecord.user
 }
 

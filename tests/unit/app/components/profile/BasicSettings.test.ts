@@ -52,6 +52,21 @@ describe('BasicSettings imperial height', () => {
     }
   })
 
+  it('does not bring back a cleared height when switching to feet and inches', async () => {
+    const form = await mountForm()
+    const vm = form.vm as any
+    vm.localProfile.heightUnits = 'cm'
+    vm.localProfile.height = ''
+    vm.localProfile.heightUnits = 'ft/in'
+    vm.handleHeightUnitChange('ft/in')
+    expect([vm.heightFt, vm.heightIn]).toEqual(['', ''])
+
+    vm.heightFt = 6
+    vm.syncHeightFromFtIn()
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')?.[0]?.[0]).toMatchObject({ height: 183 })
+  })
+
   it('keeps the other field when one is edited', async () => {
     const vm = (await mountForm()).vm as any
 
@@ -210,6 +225,26 @@ describe('BasicSettings save', () => {
     ;(form.vm as any).saveProfile()
     return form.emitted('update:modelValue')!.at(-1)![0]
   }
+
+  it('retries the exact weight after a save fails while the form is reopening', async () => {
+    const form = await mountForm({ ...base, weight: 70 })
+    const sent = { weight: 160, weightUnits: 'Pounds' }
+    await form.setProps({ unconfirmed: Object.keys(sent), unconfirmedValues: sent })
+    await nextTick()
+
+    expect((form.vm as any).localProfile.weight).toBe(160)
+    expect(save(form)).toEqual(sent)
+  })
+
+  it('does not turn a failed unit change into a new weigh-in', async () => {
+    const form = await mountForm(profile)
+    const sent = { weightUnits: 'Kilograms' }
+    await form.setProps({ unconfirmed: Object.keys(sent), unconfirmedValues: sent })
+    await nextTick()
+
+    expect((form.vm as any).localProfile.weight).toBe(70)
+    expect(save(form)).toEqual(sent)
+  })
 
   it('sends only the fields that were changed', async () => {
     const form = await mountForm(profile)

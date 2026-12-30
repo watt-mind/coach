@@ -551,17 +551,20 @@ class UserMemoryService {
     memoryId: string,
     patch: Partial<MemoryCandidate> & {
       status?: UserMemoryStatus
-    }
+    },
+    /** Returns null, without saving anything, for a memory that was deleted or archived. */
+    { onlyActive = false }: { onlyActive?: boolean } = {}
   ) {
     const existing = await this.getMemoryById(userId, memoryId)
     if (!existing) {
       throw createServiceError(404, 'Memory not found.')
     }
+    if (onlyActive && existing.status !== ACTIVE_MEMORY_STATUS) return null
 
     const content = typeof patch.content === 'string' ? patch.content.trim() : existing.content
 
-    return await prisma.userMemory.update({
-      where: { id: memoryId },
+    const update = prisma.userMemory.update({
+      where: { id: memoryId, ...(onlyActive && { status: ACTIVE_MEMORY_STATUS }) },
       data: {
         ...(patch.scope ? { scope: patch.scope } : {}),
         ...(patch.scope === 'ROOM'
@@ -592,6 +595,10 @@ class UserMemoryService {
           ? { lastConfirmedAt: new Date() }
           : {})
       }
+    })
+    return await update.catch((error) => {
+      if (onlyActive && error?.code === 'P2025') return null
+      throw error
     })
   }
 

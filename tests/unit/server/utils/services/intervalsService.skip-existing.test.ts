@@ -50,7 +50,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/intervals', () => ({
+vi.mock('../../../../../server/utils/intervals', async (importOriginal) => ({
+  normalizeIntervalsSportType: (
+    await importOriginal<typeof import('../../../../../server/utils/intervals')>()
+  ).normalizeIntervalsSportType,
   fetchIntervalsAthleteProfile: vi.fn(),
   fetchIntervalsWorkouts: vi.fn(),
   fetchIntervalsActivity: vi.fn(),
@@ -307,6 +310,26 @@ describe('calendar reconciliation with skipExisting', () => {
 
     expect(fetchIntervalsEvent).toHaveBeenCalledTimes(3)
     expect(prisma.event.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Triathlon', 'Other', 'Triathlon'],
+    ['Triathlon', 'Run', 'Run'],
+    ['Run', 'Other', 'Other']
+  ])('imports a saved %s that Intervals.icu has as %s as %s', async (saved, remote, imported) => {
+    const updatedAt = new Date('2026-01-01')
+    vi.mocked(prisma.event.findUnique).mockResolvedValue({ updatedAt, type: saved } as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValue([{ externalId: '104', updatedAt }] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([
+      { id: 104, category: 'RACE_A', type: remote, start_date_local: '2026-01-10T09:00:00' }
+    ] as any)
+
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+
+    const data = vi.mocked(eventRepository.upsertExternal).mock.calls[0]?.[3]
+    expect(data).toMatchObject({ type: imported })
   })
 
   it.each([

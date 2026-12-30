@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { v5 as uuidv5 } from 'uuid'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
+import { prisma } from '../../utils/db'
 import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
@@ -17,22 +18,30 @@ import {
   toStoredDay
 } from '../../utils/date'
 import {
-  recalculateNutritionTotals,
-  recalculateTotalsAfterItemChange
+  dayTotals,
+  isUnnamedUpload,
+  recalculateTotalsAfterItemChange,
+  reportedBeyondFoods,
+  withDerivedCalories,
+  withUploadedTotals
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
 import {
   applyUploadCorrection,
   changedFromStored,
-  uploadBaseline
+  hasUnnamedUploads,
+  uploadBaseline,
+  withUploadsOf
 } from '../../utils/nutrition/items'
 import {
   appliedUploadEntry,
   appliedUploads,
+  deletedEntries,
   findAppliedUpload,
   withAppliedUploads,
-  withProviderSnapshot
+  withProviderSnapshot,
+  withStatedTotals
 } from '../../utils/nutrition/synced-day'
 
 const foodItemSchema = z.object({
@@ -135,13 +144,17 @@ defineRouteMeta({
                 type: 'string',
                 format: 'uuid',
                 description:
-                  'Optional ID of the item. Sending it again unchanged adds nothing. Sending it again with changed values corrects the item that this app uploaded.'
+                  'Optional ID of the item. Sending it again unchanged adds nothing. Sending it again with changed values corrects the item that this app uploaded. An item that the athlete has deleted stays deleted.'
               },
               name: {
                 type: 'string',
                 description: 'Optional item name. Defaults to "Unknown item".'
               },
-              calories: { type: 'number' },
+              calories: {
+                type: 'number',
+                description:
+                  'Worked out from the carbs, protein and fat if left out. 0 means that the item holds none.'
+              },
               carbs: { type: 'number' },
               protein: { type: 'number' },
               fat: { type: 'number' },
@@ -172,10 +185,26 @@ defineRouteMeta({
                   'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again within 7 days after an error: it is then applied only once. Use a new ID for each correction. Items are corrected by their own `id`.'
               },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
-              calories: { type: 'integer', description: 'Optional override for daily total' },
-              carbs: { type: 'number', description: 'Optional override for daily total' },
-              protein: { type: 'number', description: 'Optional override for daily total' },
-              fat: { type: 'number', description: 'Optional override for daily total' },
+              calories: {
+                type: 'integer',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
+              carbs: {
+                type: 'number',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
+              protein: {
+                type: 'number',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
+              fat: {
+                type: 'number',
+                description:
+                  'Optional total. Sent with items, or for a day that has items of this app, it corrects these items only, and other food of the day is added. Sent without any, it is the least that the day counts.'
+              },
               waterMl: { type: 'integer' },
               rawJson: {
                 type: 'object',
@@ -242,36 +271,69 @@ export default defineEventHandler(async (event) => {
   const snackTime = timeToMinutes(pickMealScheduledTime('snacks', pattern))
 
   // Source attribution
-  const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
+  const isOAuth = event.context.authType === 'oauth'
+  const { apiKeyId } = event.context
+  const isApiKey = event.context.authType === 'api_key' && Boolean(apiKeyId)
+  // Uploads of API keys were stored under this name too, and request IDs are still noted without one
+  const requestSource = isOAuth ? `oauth:${event.context.oauthAppId}` : 'manual'
+  const source = isApiKey ? `api_key:${apiKeyId}` : requestSource
 
   // With its content, so that a correction under the same ID still counts, and the app that sent it.
-  const app = source === 'manual' ? '' : String(event.context.oauthAppId).slice(0, 8)
-  const contentKey =
-    requestId && app + hashOf([requestId, items, totals]).digest('base64url').slice(0, 14)
+  const app = isOAuth ? String(event.context.oauthAppId).slice(0, 8) : ''
+  const fingerprint = hashOf([requestId, items, totals]).digest('base64url').slice(0, 14)
   // The date as sent finds it on another day: the day it stands for changes with the time zone. On
   // the same day it doesn't count, because a retry can send its own time.
-  const uploadKey = contentKey && `${contentKey}.${hashOf(date).digest('base64url').slice(0, 5)}`
+  const withDate = (key: string) => `${key}.${hashOf(date).digest('base64url').slice(0, 5)}`
+  const formerContentKey = app + fingerprint
+  const contentKey =
+    requestId && (isApiKey ? String(apiKeyId).slice(0, 8) + fingerprint : formerContentKey)
+  const uploadKey = contentKey && withDate(contentKey)
 
-  // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
-  // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
-  // within the athlete's day.
-  const append = event.context.authType === 'oauth' || items.some((item) => item.id)
+  // Uploads of apps and of identified items add to the day. An item without an ID gets one that a
+  // retry repeats; a count tells equal items of one upload apart. IDs only have to differ within
+  // the athlete's day, where two apps can send the same food.
+  const append = isOAuth || items.some((item) => item.id)
   const repeats = new Map<string, number>()
+  /** The IDs that items had before they told the apps apart, by the ones of now. */
+  const formerIds = new Map<string, string>()
   const entries = items.map((item) => {
-    if (item.id || !append) return item
+    if (item.id) return { ...item, id: item.id }
     const content = JSON.stringify([targetDate, item])
     const repeat = repeats.get(content) ?? 0
     repeats.set(content, repeat + 1)
-    return { ...item, id: contentId([content, repeat]) }
+    const id = contentId([source, content, repeat])
+    formerIds.set(id, contentId([content, repeat]))
+    return { ...item, id }
   })
   // The key as v0.5.35 and v0.5.36 stored it: their uploads can still be sent again
   const releasedKey = (day: Date) =>
-    requestId ? [contentId([source, requestId, day, items, totals])] : []
+    requestId ? [contentId([requestSource, requestId, day, items, totals])] : []
+
+  /**
+   * Whether this key sent what is stored here without the name of its key. Nothing tells which key
+   * did, but one that was not used since the day was first saved can't have.
+   */
+  const isOnlyKeyOf = async (day: { createdAt: Date }) =>
+    !(await prisma.apiKey.count({
+      where: { userId, id: { not: apiKeyId }, lastUsedAt: { gte: day.createdAt } }
+    }))
+  /** The note of this request on a day that holds it already. */
+  const findRequest = async (day: any, sameDate: boolean) => {
+    if (!requestId || !contentKey || !appliedUploads(day.rawJson).length) return null
+    const keyOf = (key: string) => (sameDate ? withDate(key) : key)
+    const note = findAppliedUpload(day.rawJson, [keyOf(contentKey)])
+    if (note) return note
+    const former = findAppliedUpload(day.rawJson, [
+      keyOf(formerContentKey),
+      ...releasedKey(day.date ?? targetDate)
+    ])
+    return former && (!isApiKey || (await isOnlyKeyOf(day))) ? former : null
+  }
 
   const clientIds = new Set<string>()
   for (const [index, item] of entries.entries()) {
-    if (item.id && clientIds.has(item.id)) continue
-    if (item.id) clientIds.add(item.id)
+    if (clientIds.has(item.id)) continue
+    clientIds.add(item.id)
     const loggedAt = LOCAL_TIMESTAMP.test(item.logged_at.trim())
       ? (parseDateTimeInTimezone(item.logged_at, timezone)?.toISOString() ?? item.logged_at)
       : item.logged_at
@@ -293,7 +355,6 @@ export default defineEventHandler(async (event) => {
         ? { mealChosen: true }
         : {}),
       name: item.name?.trim() || 'Unknown item',
-      id: item.id ?? crypto.randomUUID(),
       source,
       absorptionType: item.absorptionType || 'BALANCED'
     }
@@ -316,7 +377,7 @@ export default defineEventHandler(async (event) => {
       bestBucket = diffs.sort((a, b) => a.diff - b.diff)[0]!.key
     }
 
-    mealGroups[bestBucket].push(enrichedItem)
+    mealGroups[bestBucket].push(withDerivedCalories(enrichedItem))
   }
 
   // Safe to repeat: a retry does it again, in case the first request stopped after saving
@@ -326,6 +387,7 @@ export default defineEventHandler(async (event) => {
         persist: true
       })
       await nutritionPlanService.reconcileLoggedMealsForDate(userId, day, timezone)
+      await metabolicService.recloseDays(userId, [day])
     } catch (err) {
       console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
     }
@@ -380,7 +442,7 @@ export default defineEventHandler(async (event) => {
       endDate: new Date(targetDate.getTime() + MAX_DAY_SHIFT_MS)
     })
     for (const day of nearbyDays) {
-      const note = findAppliedUpload(day.rawJson, [uploadKey, ...releasedKey(day.date)])
+      const note = await findRequest(day, true)
       if (note) return repeatedAnswer(day, note)
     }
   }
@@ -389,12 +451,20 @@ export default defineEventHandler(async (event) => {
   let record
   let notUpdated: string[] = []
   for (let attempt = 0; attempt < 3; attempt++) {
-    const existing = await nutritionRepository.getByDate(userId, targetDate)
+    const stored = await nutritionRepository.getByDate(userId, targetDate)
+    const note = stored && (await findRequest(stored, false))
+    const sentItems = Object.values(mealGroups as Record<string, any[]>).flat()
+    const existing =
+      stored && isApiKey && hasUnnamedUploads(stored)
+        ? withUploadsOf(stored, source, {
+            isOnlyKey: await isOnlyKeyOf(stored),
+            sent: sentItems.flatMap((item) => [
+              item,
+              ...(formerIds.has(item.id) ? [{ ...item, id: formerIds.get(item.id) }] : [])
+            ])
+          })
+        : stored
     const applied = appliedUploads(existing?.rawJson)
-    const note =
-      existing && contentKey
-        ? findAppliedUpload(existing.rawJson, [contentKey, ...releasedKey(targetDate)])
-        : null
     if (note) return repeatedAnswer(existing, note)
     notUpdated = notUpdatedIn(existing)
     assertSomethingApplies(notUpdated)
@@ -402,20 +472,46 @@ export default defineEventHandler(async (event) => {
       ? [...applied, appliedUploadEntry(notUpdated.length ? `${uploadKey}.p` : uploadKey)]
       : applied
 
-    const storedIds = new Set<string>()
+    const storedItems = [
+      existing?.breakfast,
+      existing?.lunch,
+      existing?.dinner,
+      existing?.snacks
+    ].flatMap((meal) => (Array.isArray(meal) ? (meal as any[]) : []))
+    const storedIds = new Set<string>(storedItems.map((item) => item?.id))
+    const deletedIds = new Set(deletedEntries(existing?.rawJson))
+    // What this app sent before keeps the ID it was stored with
+    const idOf = (item: any): string => {
+      const former = formerIds.get(item.id)
+      const isHeld =
+        former &&
+        (deletedIds.has(former) ||
+          storedItems.some((entry) => entry?.id === former && entry.source === source))
+      return isHeld ? former : item.id
+    }
+    const groups = Object.fromEntries(
+      Object.entries(mealGroups as Record<string, any[]>).map(([meal, group]) => [
+        meal,
+        group.map((item) => ({ ...item, id: idOf(item) }))
+      ])
+    )
+    const sentIds = new Set(Object.values(groups).flatMap((group) => group.map((item) => item.id)))
+    // Food that the athlete deleted since stays so when its upload comes again
+    const resent = Object.values(groups)
+      .flat()
+      .filter((item) => deletedIds.has(item.id) && !storedIds.has(item.id))
+    // Food that the athlete logged by hand has the source of an upload without an app
+    const isReplaced = (item: any) =>
+      !append &&
+      !sentIds.has(item?.id) &&
+      (source === 'manual' ? isUnnamedUpload(item) : item?.source === source)
+
     const corrections: Array<{ from: string; to: string; item: any }> = []
     let replay = false
-    if (existing && clientIds.size) {
-      for (const meal of [existing.breakfast, existing.lunch, existing.dinner, existing.snacks]) {
-        if (Array.isArray(meal))
-          for (const entry of meal) {
-            if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string')
-              storedIds.add(entry.id)
-          }
-      }
-      for (const [to, incoming] of Object.entries(mealGroups as Record<string, any[]>)) {
+    if (existing && sentIds.size) {
+      for (const [to, incoming] of Object.entries(groups)) {
         for (const item of incoming) {
-          for (const from of Object.keys(mealGroups)) {
+          for (const from of Object.keys(groups)) {
             const stored = ((existing as any)[from] as any[] | null)?.find((i) => i?.id === item.id)
             const corrected = stored && applyUploadCorrection(stored, item)
             if (!corrected) continue
@@ -428,7 +524,12 @@ export default defineEventHandler(async (event) => {
           }
         }
       }
-      replay = !corrections.length && entries.every((item) => item.id && storedIds.has(item.id))
+      replay =
+        !corrections.length &&
+        [...sentIds].every((id) => storedIds.has(id) || deletedIds.has(id)) &&
+        !Object.keys(groups).some(
+          (meal) => groups[meal]!.length && ((existing as any)[meal] as any[])?.some(isReplaced)
+        )
       if (replay && rawJson === undefined && Object.keys(totals).length === 0) {
         // Also a request that changes nothing is noted: sent late again, it must not undo a
         // correction made after it
@@ -448,17 +549,19 @@ export default defineEventHandler(async (event) => {
     }
     // Identified items are incremental logs. Unidentified session/API-key uploads
     // retain the replace-by-source behavior for the meals they supply.
+    const inPlaceOf = new Map<string, string>()
     const mergeMeal = (mealKey: 'breakfast' | 'lunch' | 'dinner' | 'snacks') => {
       const existingItems = ((existing as any)?.[mealKey] as any[]) || []
-      const incoming = (mealGroups[mealKey] as any[]).filter((item) => !storedIds.has(item.id))
-      if (incoming.length === 0) {
-        return existingItems
+      if (!groups[mealKey]!.length) return existingItems
+      const incoming = groups[mealKey]!.filter(
+        (item) => !storedIds.has(item.id) && !deletedIds.has(item.id)
+      )
+      const replaced = existingItems.filter(isReplaced)
+      for (const item of incoming) {
+        const index = replaced.findIndex((former) => former?.name === item.name)
+        if (index >= 0) inPlaceOf.set(item.id, replaced.splice(index, 1)[0].id)
       }
-      if (append) {
-        return [...existingItems, ...incoming]
-      }
-      const kept = existingItems.filter((item) => item?.source !== source)
-      return [...kept, ...incoming]
+      return [...existingItems.filter((item) => !isReplaced(item)), ...incoming]
     }
 
     const finalMeals: any = {
@@ -477,26 +580,35 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const stated = withUploadedTotals(existing, finalMeals, totals, source, { resent, inPlaceOf })
     const finalData: any = {
       ...finalMeals,
-      rawJson: withAppliedUploads(withProviderSnapshot(rawJson, existing?.rawJson), noted)
+      rawJson: withStatedTotals(
+        withAppliedUploads(withProviderSnapshot(rawJson, existing?.rawJson), noted),
+        stated
+      )
     }
+    const statedTotals = dayTotals(finalData, stated)
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of
-    // daily totals). A replacing upload counts the items of the merged day.
+    // daily totals). A replacing upload counts the items of the merged day, and what the food
+    // provider of the day reports beyond its own.
     const mergedTotals: Record<string, any> = append
       ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
-      : recalculateNutritionTotals(finalData)
-    mergedTotals.calories = Math.round(mergedTotals.calories)
+      : { ...statedTotals }
+    if (!append) {
+      for (const [key, beyond] of Object.entries(reportedBeyondFoods(existing))) {
+        mergedTotals[key] += beyond
+      }
+    }
 
     // Without new items the food of the day stays as it is, and so do its stored totals, which can
     // hold more than the items.
     const baseTotals: Record<string, any> =
       (items.length === 0 || replay) && existing ? existing : mergedTotals
 
-    // Explicit values override the totals of the merged day.
     for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {
-      finalData[key] = totals[key] ?? baseTotals[key]
+      finalData[key] = totals[key] === undefined ? baseTotals[key] : statedTotals[key]
     }
     finalData.fiber = baseTotals.fiber
     finalData.sugar = baseTotals.sugar

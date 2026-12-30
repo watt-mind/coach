@@ -106,7 +106,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { provider } = body
   let { days } = body
 

@@ -82,6 +82,8 @@ export type ChatToolExecutionContext = {
   messageSentAt?: Date
   /** The athlete approved this action when it was prepared, which can be on an earlier day. */
   isApproved?: boolean
+  /** When the approved action was prepared: what it says about "today" is about that day. */
+  preparedAt?: Date
   /** Returns the result of a refusal when an approved action may not run any more. */
   refuseBeforeRun?: () => Promise<ChatToolRefusal | null>
   /**

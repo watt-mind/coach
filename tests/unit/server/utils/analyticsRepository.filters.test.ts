@@ -75,7 +75,12 @@ describe('analytics query filters', () => {
     const field = source === 'wellness' ? 'hrv' : 'protein'
     await run([{ field, operator: 'gt', value: 1 }], source)
 
-    expect(where()).toContain(`("${field}")::double precision > ?`)
+    // A zero of a day without any macro is no value
+    const value =
+      source === 'wellness'
+        ? '"hrv"'
+        : `CASE WHEN GREATEST("protein", "protein", "carbs", "fat") > 0 THEN "protein" END`
+    expect(where()).toContain(`(${value})::double precision > ?`)
   })
 
   it('filters an owned custom field through a bound key', async () => {

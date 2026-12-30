@@ -1,33 +1,40 @@
-import { refuseWrite } from './ai-tools/write-refusal'
 import type { PlannedWorkout } from '@prisma/client'
+
+import { refuseWrite } from './ai-tools/write-refusal'
+import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { getUserLocalDate } from './date'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime } from './default-start-time'
-import { pickStartTimeForDay } from './start-time-slots'
-import {
-  syncPlannedWorkoutToIntervals,
-  autoUploadPlannedWorkoutToIntervalsIfEnabled
-} from './intervals-sync'
+import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
 import { isIntervalsEventId } from './intervals'
+import {
+  autoUploadPlannedWorkoutToIntervalsIfEnabled,
+  syncPlannedWorkoutToIntervals
+} from './intervals-sync'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import {
   buildStructureClearFields,
   buildStructurePublishFields,
   publishedVersionWhere
 } from './planned-workout-structure-sync'
-import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
-import {
-  OPEN_PLANNED_WORKOUT_WHERE,
-  buildAcceptedWorkoutFields,
-  TARGET_WORKOUT_CHANGED_MESSAGE,
-  validateRecommendationAcceptanceTarget
-} from './recommendation-guardrails'
-import { plannedSession, type RecommendationAcceptance } from './recommendation-inputs'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
-import { recommendationRepository } from './repositories/recommendationRepository'
+import {
+  buildAcceptedWorkoutFields,
+  changesSession,
+  hasSuggestedChanges,
+  OPEN_PLANNED_WORKOUT_WHERE,
+  TARGET_WORKOUT_CHANGED_MESSAGE,
+  validateAdviceSchedule
+} from './recommendation-guardrails'
+import {
+  isTodaysAdviceObsolete,
+  plannedSession,
+  type RecommendationAcceptance
+} from './recommendation-inputs'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
-import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
-import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
-import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { recommendationRepository } from './repositories/recommendationRepository'
+import { pickStartTimeForDay } from './start-time-slots'
+import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 function refuseRecommendation(result: { error: string; code?: 'not_found' | 'conflict' }) {
@@ -36,6 +43,15 @@ function refuseRecommendation(result: { error: string; code?: 'not_found' | 'con
 
 export const RECOMMENDATION_UPDATED_MESSAGE =
   'This recommendation was updated after you opened it. Check the new version first.'
+
+const ADVICE_OUTDATED_MESSAGE =
+  'This advice is out of date. Review the latest recommendation before changing your plan.'
+const DAY_CHANGED_MESSAGE =
+  'Something important changed since this advice was made, such as a finished activity, an illness or a race. Nothing was changed. Get new advice for today first.'
+const DISMISS_ACCEPTED_MESSAGE =
+  'You already accepted this advice and your plan was changed, so it can no longer be dismissed. Change the workout in your plan instead.'
+const NOTHING_TO_DISMISS_MESSAGE =
+  'This advice is not finished, so there is nothing to dismiss. Get new advice for today if you need it.'
 
 class WorkoutChangedError extends Error {}
 class RecommendationChangedError extends Error {}
@@ -96,10 +112,13 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         })
       : null)
 
-  const workoutFields = buildAcceptedWorkoutFields(
-    { ...analysis, recommendation: recommendation.recommendation },
-    targetWorkout
-  )
+  const advice = { ...analysis, recommendation: recommendation.recommendation }
+  if (!hasSuggestedChanges(advice, targetWorkout)) {
+    return refuseRecommendation({ error: 'No suggested modifications found' })
+  }
+  const workoutFields = buildAcceptedWorkoutFields(advice, targetWorkout)
+  // Steps that still fit stay, such as when only the title changes.
+  const needsNewSteps = !targetWorkout || changesSession(workoutFields, targetWorkout)
 
   if (!targetWorkout && !workoutFields.type) {
     return refuseRecommendation({
@@ -113,6 +132,10 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     modifiedLocally: true,
     syncError: null
   }
+  // Read before the locks are taken, because it takes many queries.
+  const isObsolete =
+    recommendation.status === 'COMPLETED' &&
+    (await isTodaysAdviceObsolete(userId, recommendation.date))
   // Only the request that claims the recommendation changes the workout and starts the work after it.
   let updatedWorkout: PlannedWorkout | null
   try {
@@ -121,7 +144,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       const day = recommendation.date.toISOString().slice(0, 10)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`accept-advice:${userId}:${day}`}))`
       const latest = await tx.activityRecommendation.findFirst({
-        where: { userId, date: recommendation.date, status: 'COMPLETED' },
+        // A newer one that is still being made or was dismissed replaces this one too.
+        where: { userId, date: recommendation.date, status: { not: 'FAILED' } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: { id: true }
       })
@@ -133,9 +157,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
             recommendation.date.getTime()) ||
         ['FAILED', 'DISMISSED', 'PROCESSING', 'EXPIRED'].includes(recommendation.status)
       ) {
-        throw new RecommendationChangedError(
-          'This advice is out of date. Review the latest recommendation before changing your plan.'
-        )
+        throw new RecommendationChangedError(ADVICE_OUTDATED_MESSAGE)
       }
       const activeWorkoutCountForDate = await tx.plannedWorkout.count({
         where: {
@@ -145,27 +167,22 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         }
       })
 
-      const canCreateWorkoutFromUntargetedRecommendation =
-        !recommendation.plannedWorkoutId && !targetSnapshot?.id && activeWorkoutCountForDate === 0
-
-      if (!canCreateWorkoutFromUntargetedRecommendation) {
-        const validation = validateRecommendationAcceptanceTarget({
-          recommendationDate: recommendation.date,
-          currentWorkout: targetWorkout,
-          targetSnapshot,
-          activeWorkoutCountForDate,
-          plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
-        })
-
-        if (!validation.ok) {
-          throw new RecommendationChangedError(validation.message)
-        }
-      }
+      const validation = validateAdviceSchedule({
+        plannedWorkoutId: recommendation.plannedWorkoutId,
+        recommendationDate: recommendation.date,
+        currentWorkout: targetWorkout,
+        targetSnapshot,
+        activeWorkoutCountForDate,
+        plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
+      })
+      if (!validation.ok) throw new RecommendationChangedError(validation.message)
+      if (isObsolete) throw new RecommendationChangedError(DAY_CHANGED_MESSAGE)
 
       const claimed = await tx.activityRecommendation.updateMany({
         where: {
           id: recommendationId,
           userId,
+          status: recommendation.status,
           OR: [{ userAccepted: null }, { userAccepted: false }]
         },
         data: { userAccepted: true, status: 'COMPLETED' }
@@ -175,14 +192,14 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       let workout: PlannedWorkout
       if (targetWorkout) {
         // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
-        await supersedeActiveStructureGenerationRuns(targetWorkout.id, tx)
+        if (needsNewSteps) await supersedeActiveStructureGenerationRuns(targetWorkout.id, tx)
         const [updated] = await tx.plannedWorkout.updateManyAndReturn({
           where: { id: targetWorkout.id, userId, updatedAt: targetWorkout.updatedAt },
           data: {
             ...changes,
             syncStatus: targetWorkout.syncStatus === 'LOCAL_ONLY' ? 'LOCAL_ONLY' : 'PENDING',
             // The old steps belong to the old session, also when no new ones can be generated.
-            ...buildStructureClearFields()
+            ...(needsNewSteps && buildStructureClearFields())
           }
         })
         if (!updated) throw new WorkoutChangedError()
@@ -269,7 +286,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   let structureJobId: string | undefined
   let structureGeneration: 'queued' | 'failed' | undefined
 
-  if (requiresStructure) {
+  if (requiresStructure && needsNewSteps) {
     const queued = await enqueuePlannedWorkoutStructureGeneration({
       userId,
       plannedWorkoutId: targetPlannedWorkoutId,
@@ -342,10 +359,16 @@ export async function dismissRecommendation(
     const rec = await activityRecommendationRepository.findById(recommendationId, userId)
     if (!rec) return refuseRecommendation({ error: 'Recommendation not found' })
 
-    await activityRecommendationRepository.update(recommendationId, userId, {
-      status: 'DISMISSED',
-      userAccepted: false
-    })
+    if (
+      rec.status !== 'DISMISSED' &&
+      !(await activityRecommendationRepository.dismissPending(recommendationId, userId))
+    ) {
+      const current = await activityRecommendationRepository.findById(recommendationId, userId)
+      return refuseRecommendation({
+        error: current?.userAccepted ? DISMISS_ACCEPTED_MESSAGE : NOTHING_TO_DISMISS_MESSAGE,
+        code: 'conflict'
+      })
+    }
 
     return {
       success: true,

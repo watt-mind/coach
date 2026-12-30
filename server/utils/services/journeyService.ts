@@ -2,7 +2,8 @@ import { prisma } from '../db'
 import { metabolicService } from './metabolicService'
 import { changesFueling } from './remediationService'
 import { journeyEventKind } from '../../../shared/journey-events'
-import { getUserTimezone, getUserLocalDate, formatUserDate, parseDateTimeInTimezone } from '../date'
+import { getUserTimezone, getUserLocalDate, formatUserDate } from '../date'
+import { loggedAtOnDay } from '../nutrition/eating-day'
 import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
@@ -10,6 +11,7 @@ import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 const MAX_SESSION_MS = 48 * 60 * 60 * 1000
 
 export interface WellnessEventInput {
+  creationId?: string
   userId: string
   timestamp: Date
   eventType: JourneyEventType
@@ -43,7 +45,7 @@ export async function refreshFuelingAfterSymptom(
       nextDay.setUTCDate(day.getUTCDate() + 1)
       return [day, nextDay]
     })
-    await refreshStoredFuelingPlans(userId, days, 'JourneyService')
+    await refreshStoredFuelingPlans(userId, days, 'JourneyService', { includePast: true })
   } catch (error) {
     // The event is saved; only the plans are late.
     console.error('[JourneyService] Failed to refresh the fueling plans:', error)
@@ -89,22 +91,25 @@ export const journeyService = {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`wellness-event:${userId}`}))`
 
       const existing = await tx.athleteJourneyEvent.findFirst({
-        where: {
-          userId,
-          eventType,
-          category,
-          severity,
-          description: description ?? null,
-          timestamp: {
-            gte: new Date(timestamp.getTime() - repeatWindowMs),
-            lte: new Date(timestamp.getTime() + repeatWindowMs)
-          }
-        }
+        where: input.creationId
+          ? { userId, id: input.creationId }
+          : {
+              userId,
+              eventType,
+              category,
+              severity,
+              description: description ?? null,
+              timestamp: {
+                gte: new Date(timestamp.getTime() - repeatWindowMs),
+                lte: new Date(timestamp.getTime() + repeatWindowMs)
+              }
+            }
       })
       if (existing) return existing
 
       return tx.athleteJourneyEvent.create({
         data: {
+          ...(input.creationId && { id: input.creationId }),
           userId,
           timestamp,
           eventType,
@@ -185,7 +190,7 @@ export const journeyService = {
     return days.flatMap((day) =>
       [day.breakfast, day.lunch, day.dinner, day.snacks].flatMap((meal) =>
         (Array.isArray(meal) ? (meal as any[]) : []).flatMap((item) => {
-          const at = parseDateTimeInTimezone(item?.logged_at || item?.date, timezone, day.date)
+          const at = loggedAtOnDay(item, timezone, day.date)
           return at ? [{ at: at.getTime(), carbs: Number(item.carbs) || 0 }] : []
         })
       )

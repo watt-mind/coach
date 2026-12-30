@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { isPlannedNote } from '../../shared/planned-note'
 
 export function assertSessionAction(

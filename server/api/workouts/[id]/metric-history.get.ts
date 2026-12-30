@@ -61,7 +61,8 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   ...WORKOUT_LOAD_SELECT,
   intensity: true,
   calories: true,
-  kilojoules: true
+  kilojoules: true,
+  manuallyEditedFields: true
 } as const
 
 /** The longest period that the modal compares with. A day more, as it counts in the local time zone. */

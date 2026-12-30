@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import unlinkDuplicateHandler from '../../../../../server/api/workouts/[id]/unlink-duplicate.post'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
+import { calculateWorkoutStress } from '../../../../../server/utils/calculate-workout-stress'
 import { prisma } from '../../../../../server/utils/db'
 import { USER_LOCK_TRANSACTION } from '../../../../../server/utils/user-lock'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
@@ -29,6 +30,7 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1' } }))
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn(async () => {}),
   recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
@@ -46,7 +48,12 @@ vi.mock('../../../../../server/utils/db', () => {
   const client: any = {
     $queryRaw: async () => [],
     plannedWorkout: {
-      findFirst: async ({ where }: any) => ({ id: where.id, type: 'Ride', title: 'Ride' }),
+      findFirst: async ({ where }: any) => ({
+        id: where.id,
+        type: 'Ride',
+        title: 'Ride',
+        completionStatus: db.plans[where.id]
+      }),
       update: async ({ where, data }: any) => {
         db.plans[where.id] = data.completionStatus
       },
@@ -55,6 +62,8 @@ vi.mock('../../../../../server/utils/db', () => {
       }
     },
     workout: {
+      updateManyAndReturn: async ({ where, data }: any) =>
+        db.workouts.filter((w) => matches(w, where)).map((w) => Object.assign(w, data)),
       count: async ({ where }: any) => db.workouts.filter((w) => matches(w, where)).length,
       findFirst: async ({ where }: any) => {
         const row = db.workouts.find((w) => matches(w, where))
@@ -167,6 +176,26 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
     expect(row('strava').separatedFromIds.sort()).toEqual(['garmin', 'whoop'])
   })
 
+  it.each([
+    [1800, 120],
+    [3600, 235]
+  ])(
+    'restores the original effort for a recording now lasting %i seconds',
+    async (durationSec, expected) => {
+      db.workouts = [
+        { ...copy('recording', 'intervals'), rpe: 4, sessionRpe: 235 },
+        { ...copy('manual', 'manual'), rpe: 8, manuallyEditedFields: ['rpe'] }
+      ]
+      await merge('recording', 'manual')
+      expect(row('recording')).toMatchObject({ rpe: 8, sessionRpe: 480 })
+
+      Object.assign(row('recording'), { durationSec, sessionRpe: 8 * (durationSec / 60) })
+      await separate('manual')
+
+      expect(row('recording')).toMatchObject({ rpe: 4, durationSec, sessionRpe: expected })
+    }
+  )
+
   it('enqueues reconciliation of both activities in order once they are apart', async () => {
     reconcile.mockImplementation(async () => {
       expect(row('strava').isDuplicate).toBe(false)
@@ -207,6 +236,29 @@ describe('the plans of merged activities', () => {
       copy('manual', 'manual')
     ]
   })
+
+  it.each([
+    ['separation', () => separate('strava'), null],
+    [
+      'promotion',
+      () => (promoteHandler as any)({ context: { params: { id: 'strava' } } }),
+      'plan-visible'
+    ],
+    ['merge', () => merge('strava', 'garmin'), 'plan-visible']
+  ] as const)(
+    'leaves a plan skipped while its recording was hidden after %s',
+    async (_name, run, expected) => {
+      db.plans['plan-hidden'] = 'SKIPPED'
+      const client = prisma as any
+      client.planAdherence = { deleteMany: async () => ({ count: 0 }) }
+      client.workout.updateManyAndReturn = async () => []
+
+      await run()
+
+      expect(row('strava')).toMatchObject({ isDuplicate: false, plannedWorkoutId: expected })
+      expect(db.plans['plan-hidden']).toBe('SKIPPED')
+    }
+  )
 
   it('completes the own plan of a separated copy', async () => {
     await separate('strava')
@@ -276,6 +328,24 @@ describe('separating what a merge moved', () => {
       customMetrics: {}
     })
     expect(row('b')).toMatchObject({ tss: 70, plannedWorkoutId: 'plan-1' })
+  })
+
+  it('gives back a provider load and calculates the own one of the workout left', async () => {
+    const load = { tss: 64, trainingLoad: 64 }
+    const before = { tss: null, trainingLoad: null, marks: [] }
+    Object.assign(row('a'), load, {
+      customMetrics: { movedByMerge: { load: { from: 'b', measured: true, ...load, before } } }
+    })
+    Object.assign(row('b'), load, {
+      manuallyEditedFields: [],
+      isDuplicate: true,
+      duplicateOf: 'a'
+    })
+
+    await separate('b')
+
+    expect(row('a')).toMatchObject({ tss: null, trainingLoad: null })
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('a', expect.any(String))
   })
 
   it('leaves a planned workout open that goes back to a hidden copy', async () => {

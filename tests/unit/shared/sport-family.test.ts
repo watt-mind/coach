@@ -3,6 +3,7 @@ import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import {
   findSportProfile,
   SPORT_TYPE_GROUPS,
+  performanceSportTypes,
   selectableSports,
   sportFamily,
   sportProfileMatches,
@@ -105,9 +106,23 @@ describe('sport selector', () => {
   it('offers rowing once and finds it under its former name too', () => {
     expect(selectableSports(['Rowing', 'Run', 'Row'])).toEqual(['Rowing', 'Run'])
     expect(selectableSports(['Row'])).toEqual(['Rowing'])
-    expect(sportTypeFilter('Rowing')).toEqual({ type: { in: ['Rowing', 'Row'] } })
+    // Else the runs of this athlete could only be chosen one spelling at a time
+    expect(selectableSports(['Treadmill', 'Running'])).toEqual(['Run', 'Treadmill', 'Running'])
+    expect(sportTypeFilter('Rowing')).toEqual({
+      type: { in: expect.arrayContaining(['Rowing', 'Row', 'Indoorrowing']) }
+    })
     expect(sportTypeFilter('Run')).toEqual({
-      type: { in: ['Run', 'TrailRun', 'VirtualRun'] }
+      type: {
+        in: expect.arrayContaining([
+          'Run',
+          'Running',
+          'Treadmill',
+          'Treadmillrunning',
+          'TrailRun',
+          'Trailrunning',
+          'VirtualRun'
+        ])
+      }
     })
     expect(sportTypeFilter('VirtualRun')).toEqual({ type: 'VirtualRun' })
     expect(sportTypeFilter('all')).toBeUndefined()
@@ -134,7 +149,17 @@ it('uses a strength profile across gym and weight training spellings', () => {
 
 it('includes open water sessions in the swim selector and its charts', () => {
   expect(selectableSports(['OpenWaterSwim'])).toEqual(['Swim', 'OpenWaterSwim'])
-  expect(sportTypeFilter('Swim')).toEqual({ type: { in: ['Swim', 'OpenWaterSwim'] } })
+  expect(sportTypeFilter('Swim')).toEqual({
+    type: {
+      in: expect.arrayContaining([
+        'Swim',
+        'Swimming',
+        'Lapswimming',
+        'Openwaterswimming',
+        'OpenWaterSwim'
+      ])
+    }
+  })
   expect(sportTypeFilter('OpenWaterSwim')).toEqual({ type: 'OpenWaterSwim' })
 })
 
@@ -307,4 +332,39 @@ it.each([
       }
     }
   }
+})
+
+describe('spellings of a sport in database filters (CW-1596)', () => {
+  it.each([
+    ['Ride', ['MountainBiking', 'mountain_biking', 'IndoorCycling', 'E-Bike', 'GRAVEL_CYCLING']],
+    ['Run', ['TrailRunning', 'Trail Running', 'trail_running', 'run']],
+    ['Swim', ['OpenWaterSwimming', 'lap_swimming', 'Open Water Swim']]
+  ])('finds what counts as %s', (sport, spellings) => {
+    expect(spellings.map(sportFamily)).toEqual(spellings.map(() => sport))
+    expect(performanceSportTypes(sport)).toEqual(expect.arrayContaining(spellings))
+    expect(selectableSports(spellings)[0]).toBe(sport)
+  })
+
+  it('lists no spelling of another sport', () => {
+    for (const sport of ['Ride', 'Run', 'Swim', 'Rowing']) {
+      const families = new Set(performanceSportTypes(sport).map(sportFamily))
+      expect([...families]).toEqual([sport])
+    }
+  })
+})
+
+it.each([
+  ['Walk', 'Nordic Walking'],
+  ['Rowing', 'VirtualRow'],
+  ['Hike', 'Hiking'],
+  ['WeightTraining', 'Gym'],
+  ['Wheelchair', 'WheelchairPushRun'],
+  ['Handcycle', 'HandCycling']
+])('includes imported %s sessions in the Performance selector and charts', (sport, recorded) => {
+  expect(selectableSports([recorded])).toContain(sport)
+  expect(performanceSportTypes(sport)).toContain(recorded)
+  expect(sportTypeFilter(sport)).toEqual({
+    type: { in: expect.arrayContaining([sport, recorded]) }
+  })
+  expect(performanceSportTypes(sport)).not.toContain('Run')
 })

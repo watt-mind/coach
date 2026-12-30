@@ -425,6 +425,16 @@ describe('skip_planned_workout', () => {
     })
     expect(await read(ride)).toMatchObject({ completionStatus: 'PENDING' })
   })
+
+  it('keeps the completion of a workout that was marked as done by hand', async () => {
+    const done = { completed: true, completedManually: true, completionStatus: 'COMPLETED' }
+    await change(ride, done)
+    expect(await call('skip_planned_workout', { workout_id: ride })).toMatchObject({
+      success: false,
+      error: expect.stringContaining('marked as done')
+    })
+    expect(await read(ride)).toMatchObject(done)
+  })
 })
 
 it('publishes a skipped workout again that a single update moves', async () => {

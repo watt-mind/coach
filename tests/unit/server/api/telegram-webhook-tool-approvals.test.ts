@@ -44,6 +44,9 @@ const sanitizeSpy = vi.fn()
  */
 let transformOverride: ((history: any[]) => any[] | Promise<any[]>) | null = null
 
+vi.mock('../../../../server/utils/chat/open-turns', () => ({
+  countOpenChatTurns: async () => 0
+}))
 vi.mock('ai', async (importOriginal) => {
   const actual = await importOriginal<any>()
   return {

@@ -1,6 +1,9 @@
+import { estimatePauseGapSeconds } from '../../../shared/sample-clock'
+
 export interface HeartRateChartOptions {
   width: number
   height: number
+  time?: number[] | null
   padding?: number
   transparent?: boolean
   framed?: boolean
@@ -14,7 +17,15 @@ export function buildHeartRateChartSvg(
   heartrate: Array<number | null | undefined>,
   options: HeartRateChartOptions
 ): string | null {
-  const runs = heartRateRuns(heartrate)
+  const clock = options.time
+  const time =
+    clock &&
+    clock.length >= heartrate.length &&
+    clock.at(-1)! > clock[0]! &&
+    clock.every((t, i) => Number.isFinite(t) && (!i || t >= clock[i - 1]!))
+      ? clock
+      : null
+  const runs = heartRateRuns(heartrate, time)
   const values = runs.flatMap((run) => run.map((sample) => sample.value))
   if (values.length < 4) return null
 
@@ -31,7 +42,10 @@ export function buildHeartRateChartSvg(
   // Each sample keeps its place in the recording, so an outage stays as wide as it was
   const lines = runs.map((run) =>
     run.map(({ index, value }) => {
-      const x = padding + (index / (heartrate.length - 1)) * innerWidth
+      const position = time
+        ? (time[index]! - time[0]!) / (time.at(-1)! - time[0]!)
+        : index / (heartrate.length - 1)
+      const x = padding + position * innerWidth
       const y = height - padding - ((value - minHr) / range) * innerHeight
       return { x: round(x), y: round(y) }
     })
@@ -98,16 +112,17 @@ export function buildHeartRateChartSvg(
 }
 
 /** The unbroken stretches of readings, thinned to about 240 samples in all. */
-function heartRateRuns(values: Array<number | null | undefined>) {
+function heartRateRuns(values: Array<number | null | undefined>, time: number[] | null) {
   const runs: Array<Array<{ index: number; value: number }>> = []
   // Too short to see. A sensor that reports every few seconds only would else draw nothing but dots.
-  const shortGap = Math.max(3, values.length / 100)
+  const shortGap = time ? estimatePauseGapSeconds(time) : Math.max(3, values.length / 100)
   values.forEach((value, index) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
       return
     }
     const last = runs.at(-1)?.at(-1)
-    if (!last || index - last.index - 1 > shortGap) runs.push([])
+    if (!last || (time ? time[index]! - time[last.index]! : index - last.index - 1) > shortGap)
+      runs.push([])
     runs.at(-1)!.push({ index, value })
   })
 

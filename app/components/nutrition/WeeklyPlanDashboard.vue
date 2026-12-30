@@ -542,7 +542,7 @@
                   </UButton>
                 </div>
               </div>
-              <div v-else class="mt-2">
+              <div v-else-if="win.targetCarbs > 0 || win.targetProtein > 0" class="mt-2">
                 <UButton
                   size="xs"
                   variant="outline"

@@ -39,6 +39,27 @@ export const SERVER_MESSAGES = {
     'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.',
   telegram_help:
     '⚡ *Coach Watts Telegram Help*\n\n/help – Show this help\n/roominfo – Show the current chat ID\n/start – Restart or link your account\n\nSend me a message about your training, nutrition or workouts.',
+  telegram_connected:
+    "🚴 *Connected!* I'm Coach Watts.\n\nAsk me anything about your training, nutrition or recovery.",
+  telegram_link_expired:
+    'This link has expired or is not valid. Create a new one in the web app under Settings > Apps.',
+  telegram_welcome_back: 'Welcome back! What would you like to know?',
+  telegram_not_linked:
+    'Welcome to Coach Watts! To chat with me here, connect Telegram in the web app under Settings > Apps.',
+  telegram_deactivated: 'This account has been deactivated.',
+  telegram_needs_approval:
+    "This needs your approval, which Telegram can't show, so I haven't done it. Ask me again in the chat of the web or mobile app.",
+  telegram_part_needs_approval:
+    "One step of your request needs your approval, which Telegram can't show, so I left out only that step. Ask me for it in the chat of the web or mobile app.",
+  telegram_limit: "You've reached your plan's chat limit, so I can't answer this one.",
+  telegram_retry_minutes: 'Please try again in about {count} min.',
+  telegram_retry_hours: 'Please try again in about {count} h.',
+  telegram_upgrade: 'For a higher limit, upgrade in the web app under Settings > Billing.',
+  telegram_failed: "Something went wrong and I couldn't answer. Please try again in a few minutes.",
+  telegram_interrupted:
+    "I was interrupted and couldn't finish your last request. Part of it may already be saved, so please check and ask me again.",
+  telegram_waited_too_long:
+    "Your message waited too long, so I didn't work on it. Nothing was changed. Please send it again.",
   chat_processing_failed: 'Could not process the message. Please try again.',
   chat_turn_unfinished: 'The coach could not finish this answer. Please try again.',
   chat_no_first_output: 'No response started within 60 seconds.',
@@ -196,8 +217,7 @@ export const SERVER_MESSAGES = {
   acting_team_roles: 'Team roles cannot be changed while acting as an athlete',
   acting_accept_invitations: 'Invitations cannot be accepted while acting as an athlete',
   acting_delete_account: 'Account deletion is disabled while acting on behalf of another user',
-  acting_api_keys: 'API keys cannot be created while acting as an athlete',
-  acting_telegram: 'Telegram cannot be linked while acting as an athlete',
+  acting_own_account: 'Exit the athlete view first. This works only for your own account.',
   acting_not_available: 'This is not available while acting as an athlete',
   athlete_slug_taken: 'That athlete slug is already in use.',
   coach_slug_taken: 'That coach slug is already in use.',
@@ -247,6 +267,7 @@ export const SERVER_MESSAGES = {
   planned_structure_unresolved: 'Structured workout has unresolved targets.',
   export_unresolved: 'Workout has unresolved targets and cannot be exported.',
   workout_unresolved: 'Workout "{title}" has unresolved target units.',
+  publish_skipped: 'This workout is skipped. Reopen it before publishing.',
   structure_generating:
     'Structure generation is still running for this workout. Wait for it to finish or regenerate before editing.',
   structure_changed: 'This workout was changed after you opened it. Reload it before you save.',
@@ -294,6 +315,10 @@ export const SERVER_MESSAGES = {
     'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
   planned_future_done: 'A workout on a future day cannot be marked as done.',
+  planned_skip_linked:
+    'A planned workout with a linked activity cannot be skipped. Unlink it first.',
+  planned_skip_done:
+    'A planned workout that is marked as done cannot be skipped. Mark it as not done first.',
   completed_not_movable: 'A completed workout cannot be moved to another day.',
   unlink_other_plan:
     'This activity is now linked to another planned workout. Nothing was unlinked.',
@@ -337,6 +362,16 @@ export const SERVER_MESSAGES = {
     'This threshold has changed since the recommendation was created, so your current value was kept.',
   recommendation_outdated:
     'This advice is out of date. Review the latest recommendation before changing your plan.',
+  recommendation_day_changed:
+    'Something important changed since this advice was made, such as a finished activity, an illness or a race. Nothing was changed. Get new advice for today first.',
+  recommendation_dismiss_accepted:
+    'You already accepted this advice and your plan was changed, so it can no longer be dismissed. Change the workout in your plan instead.',
+  recommendation_nothing_to_dismiss:
+    'This advice is not finished, so there is nothing to dismiss. Get new advice for today if you need it.',
+  recommendation_feedback_day_over:
+    'This advice was for a day that is over, so your feedback was not used. Check the advice for today first.',
+  recommendation_feedback_outdated:
+    'There is newer advice for today, so your feedback was not used. Read it first, then send your feedback again.',
   recommendation_updated:
     'This recommendation was updated after you opened it. Check the new version first.',
   recommendation_profile_gone:

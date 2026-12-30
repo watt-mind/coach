@@ -31,6 +31,7 @@
 
   const { t } = useTranslate('common')
   const { t: tSettings } = useTranslate('settings')
+  const { t: tShare } = useTranslate('share')
   const route = useRoute()
 
   const settingsTabs = computed(() => [
@@ -48,6 +49,11 @@
       id: '/settings/billing',
       label: t.value('navigation_settings_billing'),
       icon: 'i-ph-credit-card-bold'
+    },
+    {
+      id: '/settings/sharing',
+      label: tShare.value('links_header'),
+      icon: 'i-ph-share-network-bold'
     },
     {
       id: '/settings/developer',

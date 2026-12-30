@@ -64,6 +64,10 @@ function asSurges(value: unknown): Array<{ duration: number }> {
     .filter((entry): entry is { duration: number } => Boolean(entry))
 }
 
+/** From here on, a session counts as one with several hard efforts. */
+const HARD_EFFORTS = 3
+const HARD_DEPLETION_PCT = 25
+
 function round(value: number, decimals: number = 1) {
   const factor = 10 ** decimals
   return Math.round(value * factor) / factor
@@ -121,15 +125,16 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
   // The recorded decoupling is the only drift measure of a session without power.
   const drifts = [efDecayPct, fatigueDecayPct, decouplingPct].filter((pct) => pct !== null)
   const worstDrift = drifts.length ? Math.max(...drifts) : null
-  const strongDrift = worstDrift !== null && worstDrift > 10
+  let driftBullet: string | null = null
 
   if (worstDrift !== null) {
     const parts: string[] = []
     if (efDecayPct !== null) parts.push(say('drift_ef', { pct: round(efDecayPct) }))
     if (decouplingPct !== null) parts.push(say('drift_decoupling', { pct: round(decouplingPct) }))
     if (fatigueDecayPct !== null) parts.push(say('drift_fatigue', { pct: round(fatigueDecayPct) }))
-    const tone = strongDrift ? 'drift_strong' : worstDrift > 5 ? 'drift_moderate' : 'drift_stable'
-    bullets.push(say('drift', { values: parts.join(', '), tone: say(tone) }))
+    const tone =
+      worstDrift > 10 ? 'drift_strong' : worstDrift > 5 ? 'drift_moderate' : 'drift_stable'
+    driftBullet = say('drift', { values: parts.join(', '), tone: say(tone) })
   }
 
   const powerSplit = watts ? halfDeltaPercent(watts, 0, time) : null
@@ -172,6 +177,7 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     wPrimeDepletionPct = ((capacity - wPrimeModel.minWPrimeBalance) / capacity) * 100
   }
 
+  let effort: 'aerobic' | 'hard' | null = null
   if (surges.length > 0 || wPrimeDepletionPct !== null) {
     const highIntensityFrom = input.ftp && input.ftp > 0 ? input.ftp * 1.2 : 300
     const covered = time && time.length === watts?.length ? sampleCoverageSeconds(time) : null
@@ -188,6 +194,9 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
       surgeSecondsPct < 1 &&
       wPrimeDepletionPct !== null &&
       wPrimeDepletionPct < 5
+    if (lowAnaerobicDemand) effort = 'aerobic'
+    else if (surges.length >= HARD_EFFORTS && (wPrimeDepletionPct ?? 0) >= HARD_DEPLETION_PCT)
+      effort = 'hard'
     const counts = { surges: surges.length, seconds: Math.round(surgeSeconds) }
     const depletion =
       wPrimeDepletionPct !== null ? `${say.number(round(wPrimeDepletionPct))}%` : say('na')
@@ -204,16 +213,30 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     )
   }
 
+  // Drift compares steady work. Between hard efforts and the ride home it says nothing.
+  const strongDrift = effort !== 'hard' && worstDrift !== null && worstDrift > 10
+  if (driftBullet && effort !== 'hard') bullets.unshift(driftBullet)
+
   const trimmedBullets = bullets.filter(Boolean).slice(0, 5)
   if (!trimmedBullets.length) {
     return { bullets: [] }
   }
 
-  const whatItMeans = say(
-    strongDrift ? 'means_drift' : hasDurationMismatch ? 'means_gaps' : 'means_controlled'
-  )
-
-  const nextWorkoutSuggestion = say(strongDrift ? 'next_drift' : 'next_steady')
+  // Between easy and hard, and without power, the figures speak for themselves
+  const meaning = strongDrift
+    ? 'means_drift'
+    : hasDurationMismatch
+      ? 'means_gaps'
+      : effort === 'aerobic'
+        ? 'means_controlled'
+        : effort && 'means_hard'
+  const next = strongDrift
+    ? 'next_drift'
+    : effort === 'aerobic'
+      ? 'next_steady'
+      : effort && 'next_hard'
+  const whatItMeans = meaning ? say(meaning) : undefined
+  const nextWorkoutSuggestion = next ? say(next) : undefined
 
   return {
     bullets: trimmedBullets,

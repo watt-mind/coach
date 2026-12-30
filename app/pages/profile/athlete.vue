@@ -666,6 +666,7 @@
           <p class="text-xs text-muted">
             {{ t('athlete_share_readonly') }}
           </p>
+          <ShareStopButton @stop="stopSharing" />
         </div>
         <div v-else class="flex flex-col items-center justify-center py-8 text-center">
           <UIcon name="i-ph-link-bold" class="w-8 h-8 text-dimmed mb-2" />
@@ -757,7 +758,7 @@
   // Share state
   const isShareModalOpen = ref(false)
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'REPORT',
     computed(() => profile.value?.id)
   )

@@ -4,6 +4,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { toStoredChatFiles } from '../../utils/chat-files'
 import { prisma } from '../../utils/db'
 import { checkQuota } from '../../utils/quotas/engine'
+import { countOpenChatTurns } from '../../utils/chat/open-turns'
 import { chatService } from '../../utils/services/chatService'
 import { chatTurnService } from '../../utils/services/chatTurnService'
 import {
@@ -25,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const session = event.context.session
   const userId = user.id
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { roomId, messages, files, replyMessage } = body
   const sentMessage = Array.isArray(messages) ? messages.at(-1) : null
   if (sentMessage?.role === 'tool') {
@@ -95,7 +96,7 @@ export default defineEventHandler(async (event) => {
   // stored, and the quota is checked again when the turn runs.
   if (!isLastToolApprovalResponse && !isAccepted) {
     try {
-      await checkQuota(userId, 'chat')
+      await checkQuota(userId, 'chat', { reserved: await countOpenChatTurns(userId) })
     } catch (error: any) {
       if (error.statusCode === 429) {
         throw createError({

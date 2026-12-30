@@ -1,6 +1,6 @@
 import {
+  performanceSportTypes,
   selectableSports,
-  selectedSportTypes,
   sportTypeFilter
 } from '../../../../shared/sport-family'
 import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../../shared/training-load'
@@ -123,7 +123,7 @@ export default defineEventHandler(async (event) => {
     })
   ])
 
-  const chosenTypes = filters.type ? selectedSportTypes(filters.type) : []
+  const chosenTypes = filters.type ? performanceSportTypes(filters.type) : []
   const matchesType = (group: (typeof groups)[number]) =>
     !filters.type || chosenTypes.includes(group.type ?? '')
   const matchesSource = (group: (typeof groups)[number]) =>

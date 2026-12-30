@@ -121,7 +121,7 @@ function computeFormerMetrics(structure: unknown, targeting: Targeting) {
   const marked = markImportedLengths(structure as any)
   return computeStructuredWorkoutMetrics(
     { ...marked, steps: marked.steps.map(formerStep) },
-    { ...targeting, refs, workoutType }
+    { ...targeting, refs, workoutType, asBefore: true }
   )
 }
 
@@ -164,6 +164,12 @@ function isCalculated(
     [
       computeStructuredWorkoutMetrics(structure, { ...targeting, sessionDurationSec }),
       computeStructuredWorkoutMetrics(structure, targeting),
+      computeStructuredWorkoutMetrics(structure, {
+        ...targeting,
+        sessionDurationSec,
+        asBefore: true
+      }),
+      computeStructuredWorkoutMetrics(structure, { ...targeting, asBefore: true }),
       computeFormerMetrics(structure, targeting) ?? []
     ].flat()
   )

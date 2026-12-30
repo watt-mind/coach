@@ -91,7 +91,12 @@ export default defineEventHandler(async (event) => {
   return {
     workoutId,
     fuelingPlan: windows?.length
-      ? { ...dayPlan, windows, notes: fuelingPlan.notes }
+      ? {
+          ...dayPlan,
+          windows,
+          // The notes of the same windows: a shared meal follows another session's strategy
+          notes: [...new Set(windows.flatMap((window) => window.notes ?? []))]
+        }
       : { ...fuelingPlan, dailyTotals: dayPlan?.dailyTotals ?? fuelingPlan.dailyTotals }
   }
 })

@@ -84,8 +84,11 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { days = 30, summary } = body
+  if (!summary || typeof summary !== 'object') {
+    throw createError({ statusCode: 400, message: 'Invalid request body' })
+  }
 
   const user = await prisma.user.findUnique({
     where: { email: session.user.email }

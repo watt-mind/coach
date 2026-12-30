@@ -17,6 +17,7 @@ import {
 import { assertPlausibleFood } from '../../../utils/nutrition/limits'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+import { deletedEntries, withDeletions } from '../../../utils/nutrition/synced-day'
 import {
   isPlainWater,
   normalizeFluidFields,
@@ -324,10 +325,12 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       // Keeps the food in that meal, also when it was eaten around a session
       ...(mealChosen ? { mealChosen: true } : {})
     })
-    if (item.id && countInDay(item.id) > 0) {
+    // A late retry must not bring back what was deleted since
+    const isDeleted = item.id && deletedEntries(nutrition.rawJson).includes(item.id)
+    if (item.id && (isDeleted || countInDay(item.id) > 0)) {
       // The answer to the first request was lost, so the same food is sent again
       const asStored = JSON.parse(JSON.stringify(added))
-      if (currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
+      if (isDeleted || currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
         const { calories, protein, carbs, fat, fiber, sugar, waterMl } = nutrition
         return {
           success: true,
@@ -452,7 +455,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
 
   const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
-  const data = { ...mealChanges, ...totals }
+  const data = { ...mealChanges, ...totals, ...withDeletions(nutrition, mealChanges) }
   const result = nutrition.id
     ? await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, data)
     : await nutritionRepository.saveWithVersionCheck(userId, nutrition.date, null, {
@@ -469,6 +472,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       persist: true
     })
     await nutritionPlanService.reconcileLoggedMealsForDate(userId, updatedNutrition.date)
+    await metabolicService.recloseDays(userId, [updatedNutrition.date])
   } catch (err) {
     console.error('[NutritionItemsPatch] Failed to trigger regeneration:', err)
   }

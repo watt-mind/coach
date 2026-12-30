@@ -126,6 +126,21 @@ export function estimateWorkoutCalories(
   return Math.round((met.base + met.slope * intensity) * weight * durationHours)
 }
 
+/** Far above what anyone can burn, so only a broken recording has more. */
+const MAX_KCAL_PER_HOUR = 2000
+
+/**
+ * The recorded energy of a session, or 0 when there is none to go by: it was only planned, or the
+ * recording says nothing, or something impossible. An estimate takes its place then.
+ */
+export function recordedWorkoutCalories(
+  workout: Parameters<typeof getExerciseCalories>[0] & { durationHours?: number | null }
+): number {
+  if (String(workout.source || '').toLowerCase() === 'planned') return 0
+  const kcal = getExerciseCalories(workout)
+  return kcal <= MAX_KCAL_PER_HOUR * Number(workout.durationHours || 0) ? kcal : 0
+}
+
 export function calculateDailyCalorieBreakdown(
   profile: FuelingProfile,
   workouts: any[]
@@ -155,9 +170,8 @@ export function calculateDailyCalorieBreakdown(
   for (const w of workouts) {
     if (w.type !== 'Rest' && w.durationHours > 0) {
       const estimatedCost = estimateWorkoutCalories(profile, w)
-      const loggedCost = getExerciseCalories(w)
-      const isPlannedOnly = String(w.source || '').toLowerCase() === 'planned'
-      const hasActual = !isPlannedOnly && loggedCost > 0
+      const loggedCost = recordedWorkoutCalories(w)
+      const hasActual = loggedCost > 0
       const cost = Math.round(hasActual ? loggedCost : estimatedCost)
 
       activityCalories += cost

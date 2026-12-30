@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { refreshFuelingAfterImport } from '../../server/utils/nutrition/refresh-stored-fueling'
+import { nutritionTools } from '../../server/utils/ai-tools/nutrition'
 import { metabolicService } from '../../server/utils/services/metabolicService'
 
 // Only saves work, and needs Redis.
@@ -85,7 +86,7 @@ it('closes each day once for an import of years of activities', async () => {
     rides(Array.from({ length: 499 }, (_, i) => new Date(start + i * 86_400_000).toISOString()))
   )
   expect(finalize.mock.calls.map(([, date]) => date)).toEqual(
-    ['2026-06-11', '2026-06-12', '2026-06-14'].map(day)
+    ['2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14'].map(day)
   )
 })
 
@@ -94,7 +95,10 @@ it('stops at the first day that ends as before', async () => {
   await metabolicService.finalizeDay(userId, day('2026-06-14'))
   const finalize = vi.spyOn(metabolicService, 'finalizeDay')
   await metabolicService.recloseDays(userId, [day('2026-06-11'), day('2026-06-12')])
-  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(['2026-06-11', '2026-06-12'].map(day))
+  // The day after the last changed one can have food of it in the gut
+  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(
+    ['2026-06-11', '2026-06-12', '2026-06-13'].map(day)
+  )
 })
 
 it('closes the day of a deleted ride again', async () => {
@@ -105,4 +109,66 @@ it('closes the day of a deleted ride again', async () => {
   await prisma.workout.deleteMany({ where: { userId } })
   await metabolicService.refreshFuelingPlanForWorkout(userId, new Date('2026-06-12T08:00:00Z'))
   expect((await endings())['2026-06-12']).toBeCloseTo(before['2026-06-12']!, 5)
+})
+
+it('closes the days from a food that the chat logged later on again (CW-1588)', async () => {
+  const before = await endings()
+  const tools = nutritionTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const pasta = { name: 'Pasta', calories: 1600, protein: 40, carbs: 320, fat: 10 }
+  const result = await tools.log_nutrition_meal.execute!(
+    { date: '2026-06-12', meal_type: 'dinner', items: [pasta] },
+    { toolCallId: '1', messages: [] } as any
+  )
+  expect(result).not.toHaveProperty('error')
+  const after = await endings()
+  expect(after['2026-06-12']).not.toBe(before['2026-06-12'])
+  expect(after['2026-06-11']).toBe(before['2026-06-11'])
+  expect([after['2026-06-13'], after['2026-06-15']]).toEqual([null, null])
+})
+
+it('closes a day whose food came in after the next day was closed (CW-1596)', async () => {
+  await prisma.nutrition.updateMany({
+    where: { userId, date: { in: [day('2026-06-11'), day('2026-06-12')] } },
+    data: { endingGlycogenPercentage: null, endingFluidDeficit: null }
+  })
+  const before = await endings()
+  const finalize = vi.spyOn(metabolicService, 'finalizeDay')
+
+  await metabolicService.recloseDays(userId, [day('2026-06-10')])
+  // The 10th has no log
+  expect((await endings())['2026-06-13']).toBeNull()
+  finalize.mockClear()
+
+  await metabolicService.recloseDays(userId, [day('2026-06-12')])
+  expect(finalize.mock.calls.map(([, date]) => date)).toEqual(
+    ['2026-06-12', '2026-06-13', '2026-06-14'].map(day)
+  )
+  const after = await endings()
+  expect(after['2026-06-11']).toBeNull()
+  expect(after['2026-06-13']).not.toBeNull()
+  expect(after['2026-06-14']).not.toBe(before['2026-06-14'])
+
+  finalize.mockClear()
+  await metabolicService.recloseDays(userId, [day('2026-06-14'), day('2026-06-15')])
+  expect(finalize).toHaveBeenCalledOnce()
+})
+
+it('closes the next day again after a meal just before midnight (CW-1602)', async () => {
+  await rides(['2026-06-12T08:00:00Z'])
+  for (const date of ['2026-06-12', '2026-06-13', '2026-06-14']) {
+    await metabolicService.finalizeDay(userId, day(date))
+  }
+  const before = await endings()
+  await prisma.nutrition.update({
+    where: { userId_date: { userId, date: day('2026-06-12') } },
+    data: {
+      carbs: 380,
+      calories: 2520,
+      snacks: [{ id: 'late', name: 'Rice', carbs: 80, calories: 320, logged_at: '23:55' }]
+    }
+  })
+  await metabolicService.recloseDays(userId, [day('2026-06-12')])
+  const after = await endings()
+  expect(after['2026-06-12']).toBe(before['2026-06-12'])
+  expect(after['2026-06-13']).toBeGreaterThan(before['2026-06-13']!)
 })

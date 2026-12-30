@@ -16,6 +16,76 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 }))
 
 describe('buildWellnessEventOverlays', () => {
+  it('keeps illness and travel continuous across overlapping days and respects a gap', () => {
+    const events = buildWellnessEventOverlays({
+      wellnessEntries: [
+        { id: 'a', date: new Date('2026-12-31'), tags: 'Travel,Sick' },
+        { id: 'b', date: new Date('2027-01-01'), tags: 'Travel,Sick' },
+        { id: 'c', date: new Date('2027-01-03'), tags: 'Sick' }
+      ]
+    })
+    expect(events.map(({ label, endDate }) => [label, endDate.toISOString().slice(0, 10)])).toEqual(
+      [
+        ['Sick', '2027-01-01'],
+        ['Travel', '2027-01-01'],
+        ['Sick', '2027-01-03']
+      ]
+    )
+  })
+
+  it('marks notes that are no complaint, and none of them hides an injury (CW-1635)', () => {
+    const marks = (entry: { tags?: string; injury?: string }) =>
+      buildWellnessEventOverlays({
+        wellnessEntries: [{ id: 'w', date: new Date('2026-02-20'), ...entry }]
+      }).map(({ label, isHarmless }) => [label, isHarmless ?? false])
+    expect(marks({ injury: 'slight tightness' })).toEqual([['Injured', true]])
+    expect(marks({ injury: '4' })).toEqual([['Injured', false]])
+    expect(marks({ tags: 'Recovered from illness' })).toEqual([['Recovered From Illness', true]])
+    expect(marks({ tags: 'Injury prevention', injury: 'broken wrist' })).toEqual([
+      ['Injured', false],
+      ['Injury Prevention', true]
+    ])
+  })
+
+  it('does not merge a good day into an injury (CW-1635)', () => {
+    const events = buildWellnessEventOverlays({
+      wellnessEntries: [
+        { id: 'a', date: new Date('2026-02-20'), injury: 'torn calf' },
+        { id: 'b', date: new Date('2026-02-21'), injury: 'good' }
+      ]
+    })
+    expect(events.map(({ isHarmless }) => isHarmless ?? false)).toEqual([false, true])
+  })
+
+  it('keeps the titles of separate travel and recovery notes on the same day', () => {
+    const day = { category: 'NOTE', startDate: new Date('2026-02-20') }
+    const events = buildWellnessEventOverlays({
+      calendarNotes: [
+        { ...day, id: 'travel', title: 'Travel to NYC' },
+        { ...day, id: 'rest', title: 'Recovery after flight' }
+      ]
+    })
+    expect(events.map(({ label, kind }) => [label, kind])).toEqual([
+      ['Travel to NYC', 'travel'],
+      ['Recovery after flight', 'recovery']
+    ])
+  })
+
+  it('distinguishes illness from hills, treadmills and Achilles injuries', () => {
+    const date = new Date('2026-02-20')
+    const events = buildWellnessEventOverlays({
+      calendarNotes: [
+        { id: 'hills', title: 'Hill repeats', description: 'On the treadmill', startDate: date },
+        { id: 'ill', title: 'Feeling ill', startDate: date },
+        { id: 'fever', title: 'Illness', startDate: date }
+      ],
+      wellnessEntries: [{ id: 'w', date, tags: 'Achilles injury' }]
+    })
+    expect(events.map((event) => event.id)).not.toContain('calendar:hills')
+    expect(events.filter((event) => event.kind === 'sick')).toHaveLength(2)
+    expect(events.find((event) => event.label === 'Achilles Injury')?.kind).toBe('injured')
+  })
+
   it('merges adjacent daily wellness tags into a single overlay band', () => {
     const events = buildWellnessEventOverlays({
       wellnessEntries: [

@@ -54,6 +54,8 @@ type WeekGenerationRequest = {
   requestedAt: string
   userInstructions?: string
   anchorWorkoutIds?: string[]
+  /** Also keeps what the athlete accepts before the job runs, see `findKeptSessions`. */
+  keepsAccepted?: boolean
 } & ({ week: PlanWeek } | { startDate: Date; daysToPlan: number; timezone: string })
 
 /** Starts the job that plans a week, for the pages and for the chat. */
@@ -61,7 +63,7 @@ export async function startWeekGeneration(
   request: WeekGenerationRequest,
   options: Pick<TaskDispatchOptions, 'concurrencyKey' | 'activeKey'> = {}
 ): Promise<{ id: string }> {
-  const { userId, requestedAt, userInstructions, anchorWorkoutIds } = request
+  const { userId, requestedAt, userInstructions, anchorWorkoutIds, keepsAccepted } = request
   const week = 'week' in request ? request.week : null
   const days =
     'week' in request
@@ -75,8 +77,14 @@ export async function startWeekGeneration(
       startDate: 'week' in request ? request.week.startDate : request.startDate,
       daysToPlan: 'week' in request ? 7 : request.daysToPlan,
       ...(userInstructions && { userInstructions }),
-      ...(week && { trainingWeekId: week.id, planId: week.planId, preview: week.preview }),
+      ...(week && {
+        trainingWeekId: week.id,
+        weekDays: days,
+        planId: week.planId,
+        preview: week.preview
+      }),
       ...(anchorWorkoutIds && { anchorWorkoutIds }),
+      ...(keepsAccepted && { keepsAccepted }),
       requestedAt
     },
     {

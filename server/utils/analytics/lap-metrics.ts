@@ -1,3 +1,4 @@
+import { isPlausibleHeartRate } from '../stream-plausibility'
 import { lapSplitsForAthlete, providerLapSplits } from '../pacing'
 import { lapEndTimes } from '../../../shared/lap-times'
 import { measuredPower } from '../../../shared/power-gaps'
@@ -30,7 +31,7 @@ function toNumber(value: unknown): number | null {
 function readLap(split: any, field: LapMetricField): number | null {
   for (const key of LAP_KEYS[field]) {
     const value = toNumber(split?.[key])
-    if (value !== null) return value
+    if (value !== null && (field !== 'avgHr' || isPlausibleHeartRate(value))) return value
   }
   return null
 }
@@ -78,7 +79,7 @@ function averagePerLap(
   splits: unknown[],
   time: unknown,
   series: unknown,
-  zeroIsGap: boolean
+  heartRate: boolean
 ): Array<number | null> {
   if (!Array.isArray(time) || !Array.isArray(series)) return splits.map(() => null)
 
@@ -108,7 +109,7 @@ function averagePerLap(
       if (second > lapEnd) break
 
       const value = toNumber(series[index])
-      if (value === null || (zeroIsGap && value === 0)) continue
+      if (value === null || (heartRate && !isPlausibleHeartRate(value))) continue
       sum += value * covered[index]!
       total += covered[index]!
     }

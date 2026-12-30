@@ -3,6 +3,7 @@ import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import { withFuelingPlanLock } from '../server/utils/nutrition/fueling-plan-lock'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** How far back a night that did not run is made up for. */
@@ -22,10 +23,26 @@ async function getDaysToClose(userId: string, lastEndedDay: Date): Promise<Date[
     orderBy: { date: 'desc' },
     select: { date: true }
   })
-  if (!lastClosed) return [lastEndedDay]
+  let firstDay: number
+  if (lastClosed) {
+    firstDay = lastClosed.date.getTime() + DAY_MS
+  } else {
+    const firstLog = await prisma.nutrition.findFirst({
+      where: {
+        userId,
+        date: {
+          gte: new Date(lastEndedDay.getTime() - (CATCH_UP_DAYS - 1) * DAY_MS),
+          lt: lastEndedDay
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: { date: true }
+    })
+    firstDay = firstLog?.date.getTime() ?? lastEndedDay.getTime()
+  }
 
   const days: Date[] = []
-  for (let t = lastClosed.date.getTime() + DAY_MS; t <= lastEndedDay.getTime(); t += DAY_MS) {
+  for (let t = firstDay; t <= lastEndedDay.getTime(); t += DAY_MS) {
     days.push(new Date(t))
   }
   return days
@@ -45,7 +62,11 @@ export const finalizeDailyNutritionTask = task({
 
     logger.log('Finalizing nutrition', { userId, days: days.map((day) => day.toISOString()) })
 
-    for (const day of days) await metabolicService.finalizeDay(userId, day)
+    // A correction closes the days again under the same lock. Without it, one saved between the
+    // read and the write of a day here would be lost.
+    for (const day of days) {
+      await withFuelingPlanLock(userId, () => metabolicService.finalizeDay(userId, day))
+    }
 
     return {
       success: true

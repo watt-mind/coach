@@ -1,5 +1,5 @@
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { tool } from 'ai'
 import { parseToolDateRange } from './date-range'
 import { z } from 'zod/v3'
@@ -16,6 +16,7 @@ import {
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { activityRecommendationRepository } from '../repositories/activityRecommendationRepository'
 import { recommendationRepository } from '../repositories/recommendationRepository'
+import { isOutdatedAdvice, OUTDATED_ADVICE_NOTE } from './outdated-advice'
 import { workoutRepository } from '../repositories/workoutRepository'
 import {
   addDays,
@@ -25,6 +26,7 @@ import {
   getLoadTimezone,
   startOfLoadDay
 } from '../training-stress'
+import { readExactProviderLoads } from '../period-loads'
 import { formatReadiness } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
 
@@ -35,15 +37,20 @@ async function getDayLoads(userId: string, timezone: string, day: Date) {
   const today = getUserLocalDate(timezone)
   if (day > today) return null
 
+  const exactProviderLoads = await readExactProviderLoads(userId)
   if (day.getTime() === today.getTime()) {
     const summary = await getCurrentFitnessSummary(userId, undefined, {
-      adjustForTodayUncompletedPlannedTSS: true,
-      timezone
+      adjustForTodayUncompletedPlannedTSS: !exactProviderLoads,
+      timezone,
+      exactProviderLoads
     })
     return summary.day ? summary : null
   }
 
-  const initial = await getInitialPMCValues(userId, day)
+  const initial = await getInitialPMCValues(userId, day, undefined, {
+    timezone,
+    exactProviderLoads
+  })
   const [metrics] = await calculatePMCForDateRange(
     day,
     day,
@@ -51,7 +58,7 @@ async function getDayLoads(userId: string, timezone: string, day: Date) {
     initial.ctl,
     initial.atl,
     undefined,
-    { timezone }
+    { timezone, exactProviderLoads }
   )
   // All zero: nothing is recorded up to that day.
   return metrics && (metrics.ctl || metrics.atl) ? metrics : null
@@ -151,6 +158,7 @@ export const summaryTools = (
         ])
 
       const loadWorkout = latestWorkout[0]
+      const isOutdated = await isOutdatedAdvice(userId, activityRec, timezone)
       const notPermitted: string[] = []
       if (!canReadPlanned) notPermitted.push('planned_workouts')
       if (!canReadRecommendations) {
@@ -199,6 +207,7 @@ export const summaryTools = (
                       activityRec.status === 'COMPLETED' ? activityRec.recommendation : null,
                     confidence: activityRec.status === 'COMPLETED' ? activityRec.confidence : null,
                     status: activityRec.status,
+                    ...(isOutdated && { note: OUTDATED_ADVICE_NOTE }),
                     user_accepted: activityRec.userAccepted,
                     planned_workout_id: activityRec.plannedWorkoutId
                   }
@@ -216,7 +225,7 @@ export const summaryTools = (
               wellness: wellness
                 ? {
                     ...wellness,
-                    sleepHours: toSleepHours(wellness.sleepHours, wellness.sleepSecs),
+                    sleepHours: recordedSleepHours(wellness),
                     readiness:
                       wellness.readiness == null
                         ? null

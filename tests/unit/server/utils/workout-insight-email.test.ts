@@ -256,11 +256,6 @@ describe('analysis emails that must not be sent', () => {
     ['on-analysis-ready', { isDuplicate: true, date: new Date() }, 'duplicate_workout'],
     ['on-analysis-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours'],
     [
-      'on-adherence-ready',
-      { date: new Date(Date.now() - 15 * day) },
-      'workout_older_than_24_hours'
-    ],
-    [
       'on-analysis-ready',
       { date: new Date(Date.now() - 1.2 * day), durationSec: day / 1000 },
       'workout_older_than_24_hours'
@@ -269,12 +264,14 @@ describe('analysis emails that must not be sent', () => {
     await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
   })
 
-  it.each(['on-analysis-ready', 'on-adherence-ready'] as const)(
-    'sends no analysis email while no preferences are stored (%s)',
-    async (triggerType) => {
-      await expectSkipped(triggerType, { date: new Date() }, null, 'email_preference_disabled')
-    }
-  )
+  it('sends no analysis email while no preferences are stored', async () => {
+    await expectSkipped(
+      'on-analysis-ready',
+      { date: new Date() },
+      null,
+      'email_preference_disabled'
+    )
+  })
 
   it('skips workout insight and threshold emails when the user is deactivated', async () => {
     const { prisma } = await import('../../../../server/utils/db')
@@ -326,7 +323,7 @@ describe('analysis emails that must not be sent', () => {
   })
 
   async function expectSkipped(
-    triggerType: 'on-analysis-ready' | 'on-adherence-ready',
+    triggerType: 'on-analysis-ready',
     overrides: object,
     preference: object | null,
     reason: string
@@ -388,7 +385,7 @@ describe('workout summary in the language of the athlete', () => {
     const { props } = vi.mocked(queueEmail).mock.lastCall![0] as any
     expect(props.sportLensBody).toMatch(/^Die Durchschnittsleistung lag bei etwa \d+ % der FTP/)
     expect(props.quickTakeBody).toContain('Regelmäßigkeit')
-    expect(props.loadContextBody).toContain('Belastungsrichtwert')
+    expect(props.loadContextBody).toContain('Trainingswochen')
   })
 })
 
@@ -414,7 +411,7 @@ describe('recorded zero load in the activity email', () => {
     } as any)
     vi.mocked(prisma.workout.findMany).mockResolvedValueOnce([
       today,
-      { date: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), tss: 200 }
+      { date: new Date(Date.now() - 24 * 24 * 60 * 60 * 1000), tss: 200 }
     ] as any)
     vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
     vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])

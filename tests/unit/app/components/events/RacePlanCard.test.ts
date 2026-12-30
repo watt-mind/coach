@@ -18,6 +18,31 @@ vi.mock('@tolgee/vue', async (original) => {
 afterEach(() => {
   vi.unstubAllGlobals()
 })
+it('retires the race plan after local midnight when the event page stays open', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    vi.setSystemTime(new Date('2027-01-02T07:59:30Z'))
+    useUserStore().profile = null
+    useCookie<string | null>('cw_tz').value = 'America/Los_Angeles'
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ plan: { week: [] } })
+      .mockResolvedValue({ plan: null })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountSuspended(RacePlanCard, {
+      props: { event: { id: 'e', date: '2027-01-01', updatedAt: '2026-12-26' } }
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('race_plan_title')
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('race_plan_title')
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('explains the conservative target without claiming a zero-length run', async () => {
   const prediction = predictRace({
     distanceM: 42195,

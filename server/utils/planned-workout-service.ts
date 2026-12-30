@@ -25,6 +25,7 @@ import { publishActivityEvent } from './activity-realtime'
 import { hiddenWorkout } from './hidden-workout'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { normalizeStartTime } from './planned-start-time'
+import { scheduledDurationSec } from './scheduled-duration'
 import { hasNoDuration } from './planned-workout-kind'
 import { loadRaceFilters, RACE_CATEGORIES } from './planned-sessions'
 import { clearNewRaceDays } from './race-day-sessions'
@@ -140,6 +141,8 @@ export function assertPlannedDuration(body: any, stored?: StoredPlannedValues) {
 
 /** The same check for a change of a stored planned workout. */
 export async function assertPlannedChange(userId: string, workoutId: string, body: any) {
+  // An empty change would still mark the workout as edited.
+  if (!body) throw createError({ statusCode: 400, message: 'Invalid request body' })
   // An omitted date stays as it is; an emptied one would be taken for that while the time changes.
   if (body?.date === '' || body?.date === null) {
     throw createError({ statusCode: 400, message: 'A planned workout needs a date.' })
@@ -204,22 +207,32 @@ async function getPlannedWorkoutSyncSettings(
 }
 
 /** The checked structure fields of a new workout. Throws when its structure cannot be saved. */
-async function buildNewStructureWrite(userId: string, body: any) {
+async function buildNewStructureWrite(userId: string, body: any, isFromTemplate: boolean) {
   const structureSettings = body.structuredWorkout
     ? withIndoorFtp(
         await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride'),
         body.type
       )
     : null
+  const scheduled =
+    body.structuredWorkout && scheduledStructure(body.structuredWorkout, structureSettings)
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
         source: 'MANUAL_EDIT',
         sourceRating: sourceRating(body),
-        structure: scheduledStructure(body.structuredWorkout, structureSettings),
+        structure: scheduled,
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         ...resolveSportLoadTargeting(structureSettings),
-        preservePlannedDuration: body.durationSec,
+        preservePlannedDuration: isFromTemplate
+          ? scheduledDurationSec({
+              saved: body.structuredWorkout,
+              scheduled,
+              durationSec: body.durationSec,
+              sportSettings: structureSettings,
+              workoutType: body.type || 'Ride'
+            })
+          : body.durationSec,
         workoutType: body.type || 'Ride',
         incrementRevision: false
       })
@@ -255,6 +268,8 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
 }
 
 type NewPlannedWorkoutOptions = {
+  /** A session of a plan template: a duration that came from the author's paces is not kept. */
+  isFromTemplate?: boolean
   publish?: boolean
   keepTss?: boolean
   /** The load of the copied session, where an athlete gave it and there are no steps to mark. */
@@ -286,7 +301,11 @@ export async function preparePlannedWorkoutForUser(
   }
   const defaultStartTime = body.startTime ? null : await getDefaultWorkoutStartTime(userId)
   const startTime = resolveNewWorkoutStartTime(body.startTime, body.type, defaultStartTime)
-  const structureWrite = await buildNewStructureWrite(userId, body)
+  const structureWrite = await buildNewStructureWrite(
+    userId,
+    body,
+    Boolean(options.isFromTemplate || body.libraryTemplateId)
+  )
   // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
   // of a library session is calculated again with the athlete's thresholds.
   if (
@@ -646,7 +665,7 @@ async function updateRaceOfWorkout(
 ): Promise<Date[]> {
   const race = await tx.event.findUnique({
     where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
-    select: { id: true, date: true, endDate: true, priority: true }
+    select: { id: true, date: true, endDate: true, priority: true, subType: true }
   })
   if (!race) return []
   const { date, ...rest } = changes
@@ -1054,7 +1073,7 @@ export async function processQueuedRemovals(queued: number) {
 }
 
 /** Types can be free text, so a change counts only when both name a sport. */
-function isOtherSport(from: string | null | undefined, to: string) {
+export function isOtherSport(from: string | null | undefined, to: string) {
   const oldSport = namedWorkoutSport(from)
   if (!oldSport) return false
   if (/^(rest|note)\b/i.test(to)) return true
@@ -1126,7 +1145,8 @@ async function structureFieldsAfterEdit(
   const scaled = scaleStructureToDuration(
     existing.structuredWorkout,
     existing.durationSec,
-    edit.durationSec!
+    edit.durationSec!,
+    edit.type || existing.type
   )
   // Load and distance belong to the planned duration, which the steps need not have added up to.
   const oldDurationSec =
@@ -1241,6 +1261,25 @@ const UPDATE_ATTEMPTS = 3
 /** The update was made from steps that are no longer the stored ones. Nothing was saved. */
 class StepsChangedError extends Error {}
 
+/** Whether an update gives the session other content than it has. */
+function changesContent(existing: PlannedWorkout, body: any) {
+  const isOtherText = (sent: unknown, stored: unknown) =>
+    sent !== undefined && String(sent ?? '').trim() !== String(stored ?? '').trim()
+  const isOtherValue = (sent: unknown, stored: unknown) =>
+    sent !== undefined && sent !== (stored ?? null)
+  const durationSec = body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
+  return (
+    (Boolean(body.title) && isOtherText(body.title, existing.title)) ||
+    isOtherText(body.description, existing.description) ||
+    (Boolean(body.type) && body.type !== existing.type) ||
+    (durationSec !== undefined && (durationSec ?? 0) !== (existing.durationSec ?? 0)) ||
+    isOtherValue(body.tss, existing.tss) ||
+    isOtherValue(body.workIntensity, existing.workIntensity) ||
+    isOtherValue(body.fuelingStrategy, existing.fuelingStrategy) ||
+    body.structuredWorkout !== undefined
+  )
+}
+
 /** The structure after an athlete entered a load for the session, or emptied it. */
 function structureWithEnteredLoad(structure: unknown, tss: number | null) {
   if (!hasRenderableStructure(structure)) return undefined
@@ -1297,19 +1336,10 @@ async function updateStoredPlannedWorkout(
       : null
   const { refs, fallbackOrder } = resolveSportLoadTargeting(structureSettings)
 
-  // Content edits (not date-only moves) re-tag AI-managed sessions as athlete-owned
-  // so RECALCULATE_WEEK / plan cleanup preserve them instead of silently deleting.
-  const isContentEdit =
-    body.title !== undefined ||
-    body.description !== undefined ||
-    body.type !== undefined ||
-    body.durationSec !== undefined ||
-    body.duration_minutes !== undefined ||
-    body.tss !== undefined ||
-    body.workIntensity !== undefined ||
-    body.fuelingStrategy !== undefined ||
-    body.structuredWorkout !== undefined ||
-    body.startTime !== undefined
+  // Content edits re-tag AI-managed sessions as athlete-owned so RECALCULATE_WEEK / plan cleanup
+  // preserve them instead of silently deleting. Forms also send stored values back, and another
+  // day or time is only a move.
+  const isContentEdit = changesContent(existing, body)
 
   // A moved workout changes the targets of the day it left as well as the day it landed on.
   const leftDate =
@@ -1728,11 +1758,19 @@ export async function skipPlannedWorkoutForUser(
       const recorded = await tx.workout.count({
         where: { plannedWorkoutId: workoutId, isDuplicate: false }
       })
-      if (recorded === 0) return
-      throw createError({
-        statusCode: 409,
-        message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
-      })
+      if (recorded > 0) {
+        throw createError({
+          statusCode: 409,
+          message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
+        })
+      }
+      if (current.completed) {
+        throw createError({
+          statusCode: 409,
+          message:
+            'A planned workout that is marked as done cannot be skipped. Mark it as not done first.'
+        })
+      }
     }
   )
 

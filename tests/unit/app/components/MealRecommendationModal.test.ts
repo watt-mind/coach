@@ -590,3 +590,27 @@ describe('MealRecommendationModal while applying', () => {
     expect(wrapper.find('.meal-option-card').element.closest('[inert]')).not.toBeNull()
   })
 })
+
+describe('MealRecommendationModal without a match', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    { status: 'ready', recommendations: [], targetCarbs: 0 },
+    { status: 'error', reason: 'NO_MATCH' }
+  ])('starts no AI run when it is opened again (%j)', async (resultJson) => {
+    const bodies: any[] = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (_url: string, options: any = {}) => {
+        if (options.method !== 'POST') return { recommendation: { resultJson } }
+        bodies.push(options.body)
+        return { cached: true, recommendationId: 'rec-1' }
+      })
+    )
+    const wrapper = await mountModal()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('No catalog matches found')
+    expect(bodies).toEqual([expect.objectContaining({ forceLlm: false })])
+  })
+})

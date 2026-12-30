@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { eventDayCount, eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
 import { TAPER_DAYS } from '../../shared/race-plan'
+import { NO_RACE_TYPE } from '../../shared/race-types'
 import {
   getTimestampDateKey,
   getUserLocalDate,
@@ -14,11 +15,16 @@ const MAX_EVENT_DAYS = 366
 /** The longest stage races take three weeks. */
 export const MAX_STAGE_RACE_DAYS = 21
 
-type RankedEvent = EventDates & { priority?: string | null }
+type RankedEvent = EventDates & { priority?: string | null; subType?: string | null }
 
-/** A longer event without a priority is rather a holiday or a camp, and training goes on. */
+/**
+ * Without a priority, an event of the type "Other" or a longer one is rather a holiday or a camp, and
+ * training goes on. The type is read from `subType`, because an import without a sport has the
+ * `type` "Other" too.
+ */
 export function isRacing(event: RankedEvent): boolean {
-  return Boolean(event.priority) || eventDayCount(event) <= MAX_STAGE_RACE_DAYS
+  if (event.priority) return true
+  return event.subType !== NO_RACE_TYPE && eventDayCount(event) <= MAX_STAGE_RACE_DAYS
 }
 
 /** Whether a race that has not ended is close enough to `today`, a stored day, to change its training. */
@@ -133,7 +139,7 @@ export async function loadEventDays(
   const end = new Date(until.getTime() + 24 * 60 * 60 * 1000)
   const events = await db.event.findMany({
     where: { userId, ...notEndedEventWhere(from), date: { lt: end } },
-    select: { date: true, endDate: true, priority: true }
+    select: { date: true, endDate: true, priority: true, subType: true }
   })
   return new Set(events.filter(isRacing).flatMap(eventDays))
 }
@@ -180,7 +186,7 @@ export function describeRace(race: Race): string {
     sport,
     race.distance && `${race.distance} km`,
     race.elevation && `${race.elevation} m of climbing`,
-    race.expectedDuration && `expected time ${race.expectedDuration} h`,
+    race.expectedDuration && `expected time ${Number(race.expectedDuration.toFixed(2))} h`,
     race.terrain && `terrain: ${race.terrain}`
   ]
     .filter(Boolean)

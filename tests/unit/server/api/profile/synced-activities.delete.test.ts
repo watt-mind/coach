@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ refresh: vi.fn(), findMany: vi.fn() }))
+const h = vi.hoisted(() => ({ refresh: vi.fn(), reclose: vi.fn(), findMany: vi.fn() }))
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -32,6 +32,9 @@ vi.mock('../../../../../server/utils/date', () => ({
   getUserLocalDate: (_timezone: string, date: Date) =>
     new Date(`${date.toISOString().slice(0, 10)}T00:00:00Z`)
 }))
+vi.mock('../../../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { recloseDays: h.reclose }
+}))
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: h.refresh
 }))
@@ -51,5 +54,7 @@ describe('DELETE /api/profile/synced-activities', () => {
       [new Date('2026-07-21T00:00:00Z'), planned],
       'SyncedActivitiesWipe'
     )
+    // The ended days since then start from other fuel stores
+    expect(h.reclose).toHaveBeenCalledWith('user-1', [new Date('2026-07-21T00:00:00Z'), planned])
   })
 })

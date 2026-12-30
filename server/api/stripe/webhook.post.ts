@@ -5,6 +5,7 @@ import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { sendSubscriptionStartedEmail } from '../../utils/subscription-started-email'
 import { resolveStripePlanTier } from '../../utils/stripe-plan-tier'
 import { getPriceProductId } from '../../utils/subscription-tier'
 import {
@@ -158,25 +159,7 @@ async function handleSubscriptionChange(
       })
     }
 
-    if (shouldSetStartedAt) {
-      try {
-        await dispatchTask('send-email', {
-          userId: user.id,
-          templateKey: 'SubscriptionStarted',
-          eventKey: `SUBSCRIPTION_STARTED_${tier}`,
-          idempotencyKey: `stripe-subscription-started:${subscriptionId}`,
-          audience: 'TRANSACTIONAL',
-          subject: `Welcome to Coach Watts ${tier}!`,
-          props: {
-            name: user.name || 'Athlete',
-            tier,
-            unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`
-          }
-        })
-      } catch (error) {
-        console.error('Failed to trigger subscription email', error)
-      }
-    }
+    if (shouldSetStartedAt) await sendSubscriptionStartedEmail(user, tier, subscriptionId)
 
     await trackStripeInRevenueCat(user.id, subscriptionId)
   }
@@ -434,6 +417,11 @@ export default defineEventHandler(async (event) => {
               )
               break
             }
+            // Stripe sends events late or again, when the payment may have gone through
+            const latest = failedInvoice.id
+              ? await stripe.invoices.retrieve(failedInvoice.id)
+              : failedInvoice
+            if (latest.status !== 'open') break
             const amountFormatted = failedInvoice.amount_due
               ? `${(failedInvoice.amount_due / 100).toFixed(2)} ${failedInvoice.currency?.toUpperCase() || ''}`
               : undefined
@@ -463,7 +451,12 @@ export default defineEventHandler(async (event) => {
         const successInvoice = stripeEvent.data.object as Stripe.Invoice
         console.log(`Payment succeeded for customer ${successInvoice.customer}`)
         await recheckRefundedSubscriptions(userId)
-        if (successInvoice.billing_reason === 'subscription_cycle' && successInvoice.customer) {
+        // A renewal that costs nothing, such as with a coupon, has no payment to confirm
+        if (
+          successInvoice.billing_reason === 'subscription_cycle' &&
+          successInvoice.amount_paid > 0 &&
+          successInvoice.customer
+        ) {
           const user = await prisma.user.findUnique({
             where: { stripeCustomerId: successInvoice.customer as string }
           })

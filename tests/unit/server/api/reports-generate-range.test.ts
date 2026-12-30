@@ -88,6 +88,14 @@ describe('custom report of the last N days', () => {
     }
   })
 
+  it('makes the weekly report for a request without a body (CW-1619)', async () => {
+    dispatch.mockClear()
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+    const answer = await handler({ body: undefined } as any)
+    expect(answer).toMatchObject({ success: true, reportId: 'report-1' })
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
+
   it('answers a repeated request with its report, also without allowance left (CW-1514)', async () => {
     const { default: handler } = await import('../../../../server/api/reports/generate.post')
     const { assertQuotaAllowed } = await import('../../../../server/utils/quotas/http')

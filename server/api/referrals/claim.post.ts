@@ -46,7 +46,7 @@ const bodySchema = z
   .optional()
 
 export default defineEventHandler(async (event) => {
-  const user = await requireAuth(event, ['profile:read'])
+  const user = await requireAuth(event, ['profile:write'])
   const parsed = bodySchema.safeParse(await readBody(event).catch(() => ({})))
   const body = parsed.success ? parsed.data : undefined
 

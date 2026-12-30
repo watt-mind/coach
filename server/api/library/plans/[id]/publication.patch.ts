@@ -1,3 +1,4 @@
+import { rejectWhileActingAsAthlete } from '../../../../utils/acting-as-athlete'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import {
@@ -62,6 +63,17 @@ export default defineEventHandler(async (event) => {
   const visibility = body.visibility ?? existingPlan.visibility
   const teamId = body.teamId === undefined ? existingPlan.teamId : body.teamId
 
+  const accessState = body.accessState ?? existingPlan.accessState
+
+  // A coach publishes their own templates. Who sees an athlete's plan, the athlete decides.
+  const changesAccess =
+    visibility !== existingPlan.visibility ||
+    accessState !== existingPlan.accessState ||
+    teamId !== existingPlan.teamId ||
+    // Sample weeks are open to everyone, also of a plan with restricted access.
+    body.sampleWeekIds?.some((id) => !existingPlan.sampleWeeks.some(({ weekId }) => weekId === id))
+  if (changesAccess && existingPlan.userId === session.user.id) rejectWhileActingAsAthlete(session)
+
   if (visibility === 'TEAM') {
     if (!teamId?.trim()) {
       throw createError({ statusCode: 400, message: 'Team plans require a team ID.' })
@@ -111,7 +123,6 @@ export default defineEventHandler(async (event) => {
   if (!isDerivedSlug) slug = sentSlug ?? undefined
   else if (visibility !== 'PRIVATE') slug = await findDerivedSlug()
 
-  const accessState = body.accessState ?? existingPlan.accessState
   const isLegacyState = isUnchangedLegacyPublication({ visibility, accessState }, existingPlan)
   validatePublicationState({
     visibility: isLegacyState ? 'PRIVATE' : visibility,

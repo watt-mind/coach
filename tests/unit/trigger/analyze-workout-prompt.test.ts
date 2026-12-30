@@ -13,6 +13,14 @@ const { generateStructuredAnalysis } = vi.hoisted(() => ({
 
 vi.mock('../../../trigger/init', () => ({}))
 
+vi.mock('../../../server/utils/plans/recovery-need', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/plans/recovery-need')>()),
+  loadRecoveryState: vi.fn(async () => ({ events: [], need: null, fitness: { day: null } }))
+}))
+vi.mock('../../../server/utils/services/wellnessEventService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/services/wellnessEventService')>()),
+  getWellnessEventOverlaysForUser: vi.fn(async () => [])
+}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn() },

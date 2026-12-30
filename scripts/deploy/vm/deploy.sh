@@ -196,7 +196,7 @@ move_visitors() {
 # Images in use stay, also those of stopped copies. The label limits this to our own. There can be
 # dozens of releases a day, and all of them can be downloaded again.
 remove_old_images() {
-  timeout 300 docker image prune -af --filter until=12h \
+  timeout 300 docker image prune -af --filter until=2h \
     --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >>.deploy.log 2>&1 || true
 }
 

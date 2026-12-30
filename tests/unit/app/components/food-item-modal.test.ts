@@ -86,6 +86,15 @@ describe('FoodItemModal food search', () => {
 
     expect(vm.state).toMatchObject({ fiber: 0, sugar: 11 })
   })
+
+  it('does not keep the absorption of the food that was there before', async () => {
+    const wrapper = await open({ id: 'a', name: 'Gel', meal: 'lunch', absorptionType: 'RAPID' })
+    const vm = wrapper.vm as any
+
+    vm.handleSelectFoodFromSearch({ name: 'Pasta', amount: 100, unit: 'g' })
+
+    expect(vm.state.absorptionType).toBe('BALANCED')
+  })
 })
 
 describe('FoodItemModal new entry', () => {

@@ -91,6 +91,7 @@ export async function readLiveWeek(
       type: true,
       category: true,
       durationSec: true,
+      distanceMeters: true,
       tss: true,
       description: true,
       ...COMPLETION_FIELDS
@@ -105,11 +106,12 @@ export async function readLiveWeek(
     (session) => sessionStatus(session) !== 'SKIPPED' && !hasNoDuration(session)
   )
 
+  const totalSeconds = live.reduce((sum, session) => sum + (session.durationSec || 0), 0)
+
   return {
     totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
-    totalMinutes: Math.round(
-      live.reduce((sum, session) => sum + (session.durationSec || 0), 0) / 60
-    ),
+    totalSeconds,
+    totalMinutes: Math.round(totalSeconds / 60),
     workoutCount: live.length,
     days: sessions.map((session) => ({
       workout_id: session.id,
@@ -120,6 +122,7 @@ export async function readLiveWeek(
       title: session.title,
       description: session.description,
       durationMinutes: Math.round((session.durationSec || 0) / 60),
+      distanceMeters: session.distanceMeters,
       targetTSS: session.tss,
       reasoningText: reasons.get(session.id),
       ...completionField(session)

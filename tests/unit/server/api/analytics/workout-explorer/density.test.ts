@@ -71,6 +71,42 @@ const density = async (streams: object, range?: object) => {
   })
 }
 
+it('uses only paired readings for the cells and both axis bounds when a sensor stops', async () => {
+  const { matrix, meta } = await density({
+    time: [0, 1, 2, 3, 4],
+    cadence: [0, 80, 90, 100, 110],
+    watts: [500, 150, 200]
+  })
+
+  expect(meta).toMatchObject({ xMin: 80, xMax: 90, yMin: 150, yMax: 200 })
+  expect(matrix).toHaveLength(2)
+  expect(matrix.map((cell: any) => cell.yIndex)).toEqual([0, 39])
+})
+
+it('returns an empty chart when the sensors never overlap', async () => {
+  const { matrix, xLabels, yLabels } = await density({
+    time: [0, 1, 2, 3],
+    cadence: [0, 0, 90, 95],
+    watts: [150, 175]
+  })
+  expect({ matrix, xLabels, yLabels }).toEqual({ matrix: [], xLabels: [], yLabels: [] })
+})
+
+it.each([
+  ['elapsed_time', 15, 25, 1],
+  ['percent_complete', 75, 100, 0],
+  ['distance', 100, 200, 0]
+])(
+  'respects %s selections when cadence ends early or the axis is absent',
+  async (alignment, start, end, expected) => {
+    const { matrix } = await density(
+      { time: [0, 10, 20, 30, 40], cadence: [80, 85, 90], watts: [150, 175, 200, 225, 250] },
+      { start, end, alignment }
+    )
+    expect(matrix.reduce((sum: number, cell: any) => sum + cell.value, 0)).toBe(expected)
+  }
+)
+
 it('reads a recording of a week', async () => {
   const time = Array.from({ length: WEEK_SEC }, (_, i) => i)
   const streams = {

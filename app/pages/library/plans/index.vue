@@ -641,8 +641,7 @@
   )
 
   const planItems = computed(() => {
-    const list =
-      lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : (plans.value ?? [])
+    const list = lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : []
     if (Array.isArray(list)) return list
     return [...(list.coach || []), ...(list.athlete || [])]
   })
@@ -1043,6 +1042,7 @@
         method: 'POST',
         body: { planIds, folderId, ownerScope: planOwner(planIds) }
       })
+      selectedPlanIds.value = selectedPlanIds.value.filter((id) => !planIds.includes(id))
       await Promise.all([refresh(), refreshFolders()])
       toast.add({ title: tl.value('plans_toast_moved'), color: 'success' })
     } catch (e) {

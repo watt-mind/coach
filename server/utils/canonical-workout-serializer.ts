@@ -22,6 +22,7 @@ import { expandWallRests } from '../../shared/planned-wall-rests'
 import { swimStepCues } from '../../shared/swim-step-cues'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 import { WorkoutConverter } from './workout-converter'
+import { namesRest } from './workout-parser'
 import { buildGarminTrainingPayload, type GarminTargetThresholds } from './garmin-push'
 import { formatStrengthWorkoutText } from './strength-exercise-library'
 import {
@@ -42,6 +43,10 @@ function mapExportDestination(destination: WorkoutExportDestination): WorkoutDes
   if (DOWNLOAD_DESTINATIONS.has(destination)) return destination
   return 'intervals'
 }
+
+/** Whether the text of our editor can hold the send-off: "on 2:00" at the end of the line. */
+const isWritableSendoff = (step: any) =>
+  Math.round(Number(step.sendoffSeconds)) < 6000 && !namesRest(String(step.name || ''))
 
 type SwimContext = { thresholdPace?: number; exactTargets?: boolean }
 
@@ -210,16 +215,19 @@ function canonicalizeForExport(
   if (!stored) throw noStepsError()
   const canonical = {
     ...stored,
-    steps: readPlannedSteps(
-      expandWallRests(stored.steps, {
+    // Read first: the time of a swim, and so its rest, can follow from the target of its set.
+    steps: expandWallRests(
+      readPlannedSteps(stored.steps, { isImport: isIntervalsImport(options.structure) }),
+      {
         thresholdPace:
           Number(
             exportContext.sportSettings?.thresholdPace ||
               options.liveSportSettings?.thresholdPace ||
               stored.zoneProfileSnapshot.pace?.thresholdMps
-          ) || undefined
-      }),
-      { isImport: isIntervalsImport(options.structure) }
+          ) || undefined,
+        ...(options.exactTargets &&
+          normalizeWorkoutSport(options.type) === 'swim' && { keepsSendoff: isWritableSendoff })
+      }
     )
   }
   return { canonical, exportContext }

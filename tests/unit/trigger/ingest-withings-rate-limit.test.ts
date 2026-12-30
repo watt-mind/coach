@@ -94,6 +94,12 @@ describe('a rate limited Withings ingest', () => {
     expect(mocks.captureMessage).not.toHaveBeenCalled()
   })
 
+  it('still knows that a webhook asked for it (CW-1557)', async () => {
+    await (ingestWithingsTask as any).run({ ...window, fromWebhook: true })
+
+    expect(mocks.dispatchTask.mock.calls[0]![1]).toMatchObject({ fromWebhook: true })
+  })
+
   it('reports the window once it is abandoned', async () => {
     await run(WITHINGS_MAX_RATE_LIMIT_DEFERRALS + 1)
 

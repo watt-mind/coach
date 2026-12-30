@@ -11,6 +11,7 @@ import {
   getUserTimezone
 } from '../date'
 import { isInjured } from '../proactive-alerts'
+import { isHarmlessNote } from '../wellness-notes'
 import { resetAnalysesOfEvents } from '../wellness-analysis-reset'
 
 export interface WellnessEventOverlay {
@@ -22,6 +23,8 @@ export interface WellnessEventOverlay {
   endDate: Date
   color: string
   description?: string | null
+  /** The athlete's own words say that it is over, slight or no complaint at all. */
+  isHarmless?: true
 }
 
 type WellnessEntryInput = {
@@ -50,10 +53,9 @@ const WELLNESS_CATEGORY_LABELS: Record<string, string> = {
   NOTE: 'Note'
 }
 
+const ILLNESS = /\b(?:ill|sick)(?:ness(?:es)?)?\b/i
+
 const WELLNESS_EVENT_KEYWORDS = [
-  'sick',
-  'ill',
-  'illness',
   'injur',
   'travel',
   'holiday',
@@ -95,7 +97,7 @@ function titleCaseTag(tag: string) {
 function normalizeEventKind(label: string) {
   const value = label.trim().toLowerCase()
 
-  if (value.includes('sick') || value.includes('ill')) return 'sick'
+  if (ILLNESS.test(value)) return 'sick'
   if (value.includes('injur')) return 'injured'
   if (value.includes('travel')) return 'travel'
   if (value.includes('holiday') || value.includes('vacation')) return 'holiday'
@@ -126,31 +128,34 @@ function parseWellnessTags(tags: string | null | undefined) {
 function wellnessEntryEvents(entry: WellnessEntryInput) {
   const events = parseWellnessTags(entry.tags).map((tag) => ({
     label: titleCaseTag(tag),
-    description: entry.comments || null
+    description: entry.comments || null,
+    isHarmless: isHarmlessNote(tag)
   }))
-  const hasTag = events.some(({ label }) => normalizeEventKind(label) === 'injured')
+  const hasTag = events.some(
+    ({ label, isHarmless }) => normalizeEventKind(label) === 'injured' && !isHarmless
+  )
   if (!isInjured(entry.injury) || hasTag) return events
 
   // A grade or a bare status says no more than the label.
   const isStatus = /^\s*(\d+|injur\w*)\s*$/i.test(entry.injury!)
   const description = (isStatus ? entry.comments : entry.injury!.trim()) || null
-  return [...events, { label: WELLNESS_CATEGORY_LABELS.INJURED!, description }]
+  const isHarmless = isHarmlessNote(entry.injury!)
+  return [...events, { label: WELLNESS_CATEGORY_LABELS.INJURED!, description, isHarmless }]
 }
 
 function isWellnessCalendarNote(note: CalendarNoteInput) {
   const category = `${note.category || ''}`.toUpperCase()
-  const text = `${note.title} ${note.description || ''}`.toLowerCase()
+  const text = `${note.title} ${note.description || ''}`.toLowerCase().replaceAll('_', ' ')
 
   if (['SICK', 'INJURED', 'HOLIDAY'].includes(category)) return true
-  return WELLNESS_EVENT_KEYWORDS.some((keyword) => text.includes(keyword))
+  return ILLNESS.test(text) || WELLNESS_EVENT_KEYWORDS.some((keyword) => text.includes(keyword))
 }
 
 function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
   const sorted = [...events].sort((left, right) => {
-    const startDelta = left.startDate.getTime() - right.startDate.getTime()
-    if (startDelta !== 0) return startDelta
-
-    return left.label.localeCompare(right.label)
+    return (
+      left.label.localeCompare(right.label) || left.startDate.getTime() - right.startDate.getTime()
+    )
   })
 
   const merged: WellnessEventOverlay[] = []
@@ -165,6 +170,7 @@ function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
       previous &&
       previous.source === event.source &&
       previous.label === event.label &&
+      previous.isHarmless === event.isHarmless &&
       dayGap !== null &&
       dayGap <= 1
     ) {
@@ -186,7 +192,7 @@ export function buildWellnessEventOverlays(input: {
   const overlayEvents: WellnessEventOverlay[] = []
 
   for (const entry of input.wellnessEntries || []) {
-    for (const { label, description } of wellnessEntryEvents(entry)) {
+    for (const { label, description, isHarmless } of wellnessEntryEvents(entry)) {
       const id = `wellness:${entry.id}:${label.toLowerCase()}`
       const startDate = startOfUtcDay(entry.date)
 
@@ -198,7 +204,8 @@ export function buildWellnessEventOverlays(input: {
         startDate,
         endDate: startDate,
         color: eventColorForLabel(label),
-        description
+        description,
+        ...(isHarmless && { isHarmless })
       })
     }
   }
@@ -206,8 +213,11 @@ export function buildWellnessEventOverlays(input: {
   for (const note of input.calendarNotes || []) {
     if (!isWellnessCalendarNote(note)) continue
 
+    const category = note.category?.toUpperCase() || 'NOTE'
     const label =
-      WELLNESS_CATEGORY_LABELS[`${note.category || ''}`.toUpperCase()] || titleCaseTag(note.title)
+      category === 'NOTE'
+        ? note.title.trim() || WELLNESS_CATEGORY_LABELS.NOTE!
+        : WELLNESS_CATEGORY_LABELS[category] || titleCaseTag(note.title)
     const startDate = startOfUtcDay(note.startDate)
     const endDate = startOfUtcDay(getCalendarNoteDisplayEndDate(note) || note.startDate)
 
@@ -235,6 +245,7 @@ export function buildWellnessEventOverlays(input: {
       events.findIndex(
         (candidate) =>
           candidate.label === event.label &&
+          candidate.isHarmless === event.isHarmless &&
           candidate.startDate.getTime() === event.startDate.getTime() &&
           candidate.endDate.getTime() === event.endDate.getTime()
       )
@@ -267,7 +278,7 @@ async function getLoggedEvents(
 
 function loggedEventOverlay(event: AthleteJourneyEvent, timezone: string): WellnessEventOverlay {
   const kind = journeyEventKind(event)
-  // The recovery log stores an injury as muscle pain.
+  // Muscle pain can be soreness, while an injury that was logged as such is its own kind.
   const name = kind === 'MUSCLE_PAIN' ? 'Injury or muscle pain' : titleCaseTag(kind)
   const label = `${name}, severity ${event.severity}/10`
   const day = new Date(getTimestampDateKey(event.timestamp, timezone))

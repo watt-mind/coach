@@ -110,7 +110,7 @@ const NOTHING_SAVED: Record<string, string> = {
   NO_DAYS_LEFT: 'The week had no days left to plan. The calendar was left as it was.',
   PLAN_ENDED: 'The training plan of this week has ended. The calendar was left as it was.',
   PLAN_CHANGED:
-    'The training plan was changed while the week was generated. The calendar was left as it was.',
+    'The training plan was changed after the week was requested. The calendar was left as it was.',
   SUPERSEDED: 'A newer generation of the same days took its place.'
 }
 
@@ -248,7 +248,8 @@ export const weekGenerationTools = (userId: string, timezone: string) => {
             userId,
             requestedAt: new Date().toISOString(),
             userInstructions: args.instructions?.trim() || undefined,
-            anchorWorkoutIds: await findKeptSessions(userId, days, planWeeks)
+            anchorWorkoutIds: await findKeptSessions(userId, days, planWeeks),
+            keepsAccepted: true
           }
           const run = await startWeekGeneration(
             week

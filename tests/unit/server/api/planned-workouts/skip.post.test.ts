@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { SERVER_MESSAGES } from '../../../../../shared/server-messages'
 import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 
@@ -72,5 +73,22 @@ describe('POST /api/planned-workouts/:id/skip', () => {
       statusCode: 409
     })
     expect(count).toHaveBeenCalledWith({ where: { plannedWorkoutId: 'w1', isDuplicate: false } })
+  })
+
+  it('refuses a workout that the athlete marked as done', async () => {
+    const count = vi.fn(async () => 0)
+    vi.mocked(plannedWorkoutRepository.update).mockImplementationOnce((async (
+      _id: string,
+      _userId: string,
+      _data: object,
+      beforeUpdate: any
+    ) => beforeUpdate({ completed: true }, { workout: { count } })) as any)
+    const handler = (await import('../../../../../server/api/planned-workouts/[id]/skip.post'))
+      .default as any
+
+    await expect(handler({ context: { params: { id: 'w1' } } })).rejects.toMatchObject({
+      statusCode: 409,
+      message: SERVER_MESSAGES.planned_skip_done
+    })
   })
 })

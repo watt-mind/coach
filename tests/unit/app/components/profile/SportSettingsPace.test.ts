@@ -212,3 +212,42 @@ describe('pace zones calculated from a pace that is then corrected', () => {
     expect(bounds(vm)).toEqual(before)
   })
 })
+
+describe('clearing thresholds after recalculating zones', () => {
+  it('discards the intermediate heart rate zones when both inputs are cleared', async () => {
+    const { wrapper, vm } = await edit([{ ...run, lthr: 165, maxHr: 185, hrZones: [] }])
+    vm.editForm.lthr = ''
+    vm.handleThresholdChange('hr', 'edit')
+    expect(vm.editForm.hrZones.length).toBeGreaterThan(0)
+    vm.editForm.maxHr = ''
+    vm.handleThresholdChange('hr', 'edit')
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0]).toMatchObject({ lthr: null, maxHr: null, hrZones: [] })
+  })
+
+  it('does not save generated pace zones after the pace is removed', async () => {
+    const { wrapper, vm } = await edit([{ ...run, paceZones: [] }])
+    vm.recalculateZones('pace', 'edit')
+    vm.onThresholdPaceInputChange('edit', '')
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0]).toMatchObject({ thresholdPace: null, paceZones: [] })
+  })
+
+  it('keeps custom limits when clearing the inputs of a new sport', async () => {
+    const { wrapper, vm } = await edit()
+    vm.openAddModal()
+    vm.addForm.types = ['Ride']
+    vm.addForm.lthr = 165
+    vm.handleThresholdChange('hr', 'add')
+    vm.addForm.hrZones[0].max = 111
+    vm.addForm.lthr = ''
+    vm.handleThresholdChange('hr', 'add')
+    vm.onThresholdPaceInputChange('add', '4:00')
+    vm.recalculateZones('pace', 'add')
+    vm.onThresholdPaceInputChange('add', '')
+    vm.addSport()
+    const added = saved(wrapper).at(-1)
+    expect(added.hrZones[0].max).toBe(111)
+    expect(added.paceZones).toEqual([])
+  })
+})

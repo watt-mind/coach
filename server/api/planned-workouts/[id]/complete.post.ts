@@ -213,6 +213,7 @@ export default defineEventHandler(async (event) => {
           await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true
           })
+          await metabolicService.recloseDays(userId, [updatedPlannedWorkout.date])
         }
       }
     } catch (err) {

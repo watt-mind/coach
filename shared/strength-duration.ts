@@ -139,18 +139,17 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     return Math.round(total)
   }
 
-  if (
-    String(exercise?.prescriptionType || exercise?.prescriptionMode || '').trim() === 'duration'
-  ) {
-    const sets = toPositiveInt(exercise?.sets) || 1
-    const duration = parseSeconds(exercise?.value, 0) || parseSeconds(exercise?.duration, 0)
-    if (duration > 0) return duration * sets
+  const sets = toPositiveInt(exercise?.sets) || 1
+  const mode = String(exercise?.prescriptionType || exercise?.prescriptionMode || '').trim()
+  const explicitDuration = parseSeconds(exercise?.duration, 0)
+  if (mode === 'duration' || (!mode && explicitDuration > 0)) {
+    const duration = mode ? parseSeconds(exercise?.value, 0) || explicitDuration : explicitDuration
+    const rest = parseSeconds(exercise?.defaultRest ?? exercise?.rest, 0)
+    if (duration > 0) return Math.round((duration + rest) * sets)
   }
 
-  const explicitDuration = parseSeconds(exercise?.duration, 0)
   if (explicitDuration) return explicitDuration
 
-  const sets = toPositiveInt(exercise?.sets) || 1
   let reps = 10
   if (
     typeof exercise?.value === 'number' &&

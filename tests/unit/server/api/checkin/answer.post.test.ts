@@ -197,3 +197,40 @@ describe('legacy check-in answers during a concurrent change', () => {
     expect((await submit([], 'YES')).questions).toEqual([])
   })
 })
+
+it('refuses the answer of an older client to a question that was replaced', async () => {
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  vi.stubGlobal('createError', (data: unknown) => data)
+  const questions = [{ id: 'q1-new', text: 'Do you feel unwell?' }]
+  vi.mocked(repo.findById).mockResolvedValueOnce({
+    id: 'c1',
+    userId: 'user-1',
+    status: 'COMPLETED',
+    questions
+  } as any)
+  update.mockReset()
+  const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+  await expect(
+    handler({ body: { checkinId: 'c1', answers: { 'q1-old': 'YES' } } } as any)
+  ).rejects.toMatchObject({ statusCode: 409, data: { questions } })
+  expect(update).not.toHaveBeenCalled()
+})
+
+it('saves the answers to all questions of now beside one that the mobile app has kept', async () => {
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  vi.stubGlobal('createError', (data: unknown) => data)
+  const questions = [{ id: 'q1-new', text: 'Do you feel unwell?' }]
+  vi.mocked(repo.findById).mockResolvedValueOnce({
+    id: 'c1',
+    userId: 'user-1',
+    status: 'COMPLETED',
+    questions
+  } as any)
+  update.mockReset().mockImplementationOnce((_, data) => data)
+  const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+  const answers = { 'q1-old': 'YES', 'q1-new': 'NO' }
+  const saved = await handler({ body: { checkinId: 'c1', answers } } as any)
+  expect(saved.questions).toEqual([{ ...questions[0], answer: 'NO' }])
+})

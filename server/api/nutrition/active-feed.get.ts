@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
-import { getUserTimezone, getUserLocalDate, parseDateTimeInTimezone } from '../../utils/date'
+import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { loggedAtOnDay } from '../../utils/nutrition/eating-day'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import {
   dietaryConstraintValues,
@@ -32,9 +33,10 @@ export default defineEventHandler(async (event) => {
     const [context, latestRec, recentRecords] = await Promise.all([
       metabolicService.getMealTargetContext(userId, today, now),
       prisma.activityRecommendation.findFirst({
-        where: { userId, date: today, status: 'COMPLETED' },
+        // Dismissed advice takes its meal along, and does not bring back that of an older one.
+        where: { userId, date: today, status: { in: ['COMPLETED', 'DISMISSED'] } },
         orderBy: { createdAt: 'desc' },
-        select: { analysisJson: true }
+        select: { status: true, analysisJson: true }
       }),
       nutritionRepository.getForUser(userId, {
         startDate,
@@ -51,7 +53,10 @@ export default defineEventHandler(async (event) => {
         }
       })
     ])
-    const mealRecCandidate = (latestRec?.analysisJson as any)?.meal_recommendation
+    const mealRecCandidate =
+      latestRec?.status === 'DISMISSED'
+        ? undefined
+        : (latestRec?.analysisJson as any)?.meal_recommendation
     const nextWindowType = context.nextFuelingWindow?.type as string | undefined
     const recWindowType = mealRecCandidate?.windowType as string | undefined
     const recommendationText = `${mealRecCandidate?.timing || ''} ${mealRecCandidate?.reasoning || ''}`
@@ -63,6 +68,11 @@ export default defineEventHandler(async (event) => {
     const windowMismatch =
       !!(recWindowType && nextWindowType && recWindowType !== nextWindowType) ||
       !!(recWindowKey && nextWindowKey && recWindowKey !== nextWindowKey)
+    // Advice stored without session ids has only the window to go by.
+    const nextWorkoutIds: string[] = context.nextFuelingWindow?.plannedWorkoutIds ?? []
+    const sessionGone = ((mealRecCandidate?.plannedWorkoutIds ?? []) as string[]).some(
+      (id) => !nextWorkoutIds.includes(id)
+    )
     const staleMealRec =
       // No remaining workout-linked window to fuel, but recommendation is still pre-workout.
       (!nextWindowType && looksLikePreWorkout) ||
@@ -71,6 +81,7 @@ export default defineEventHandler(async (event) => {
         looksLikePreWorkout) ||
       // If model provided explicit window binding, enforce it.
       windowMismatch ||
+      sessionGone ||
       // It was made for the windows of today, whose keys the day before and after use as well.
       Boolean(context.nextFuelingWindow?.planDate) ||
       context.dailyCarbStatus?.reached === true
@@ -100,10 +111,7 @@ export default defineEventHandler(async (event) => {
       for (const meal of meals) {
         const items = Array.isArray(record[meal]) ? (record[meal] as any[]) : []
         items.forEach((item) => {
-          // Attempt to parse logged_at or date
-          const timeVal = item.logged_at || item.date
-          // Times without an offset (HH:mm, Yazio) are the athlete's local time
-          const loggedAt = parseDateTimeInTimezone(timeVal, timezone, record.date)
+          const loggedAt = loggedAtOnDay(item, timezone, record.date)
 
           if (loggedAt) {
             const itemName = resolveItemName(item)

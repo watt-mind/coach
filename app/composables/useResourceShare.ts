@@ -10,6 +10,7 @@ export function useResourceShare(
   const generatingShareLink = computed(() => pendingIds.value.has(resourceId.value || ''))
   const toast = useToast()
   const { t } = useTranslate('common')
+  const { t: tShare } = useTranslate('share')
   const { serverError } = useServerMessage()
 
   watch(
@@ -65,9 +66,40 @@ export function useResourceShare(
     }
   }
 
+  /** Whether the links have ended. */
+  const stopSharing = async (): Promise<boolean> => {
+    const id = resourceId.value
+    if (!id || pendingIds.value.has(id)) return false
+
+    pendingIds.value.add(id)
+    try {
+      await ($fetch as any)('/api/share/stop', {
+        method: 'POST',
+        body: { resourceType: resourceType.toUpperCase(), resourceId: id }
+      })
+      if (resourceId.value === id) shareLink.value = ''
+      toast.add({
+        title: tShare.value('stop_done_title'),
+        description: tShare.value('stop_done_text'),
+        color: 'success'
+      })
+      return true
+    } catch (error: any) {
+      toast.add({
+        title: t.value('quick_capture_error_title'),
+        description: serverError(error) || tShare.value('stop_failed'),
+        color: 'error'
+      })
+      return false
+    } finally {
+      pendingIds.value.delete(id)
+    }
+  }
+
   return {
     shareLink,
     generatingShareLink,
-    generateShareLink
+    generateShareLink,
+    stopSharing
   }
 }

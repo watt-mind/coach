@@ -285,6 +285,45 @@ describe('journeyTools', () => {
     })
   })
 
+  it('changes and deletes no event that changed after the approval was prepared', async () => {
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: true } as any)
+    const event = { id: 'e1', timestamp: new Date(), category: 'FATIGUE', severity: 8 }
+    vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(event as any)
+    const refuseIfChanged = vi.fn(() => ({ success: false, error: 'Changed' }))
+    const options = { toolCallId: '1', messages: [], context: { refuseIfChanged } } as any
+
+    for (const result of [
+      await tools.update_wellness_event.execute!({ id: 'e1', severity: 2 }, options),
+      await tools.delete_wellness_event.execute!({ id: 'e1' }, options)
+    ]) {
+      expect(isWriteRefusal(result)).toBe(true)
+    }
+    expect(refuseIfChanged).toHaveBeenCalledWith(event)
+    expect(prisma.athleteJourneyEvent.update).not.toHaveBeenCalled()
+    expect(prisma.athleteJourneyEvent.delete).not.toHaveBeenCalled()
+  })
+
+  it('keeps an event that is corrected while its deletion runs', async () => {
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+    const event = { id: 'e1', timestamp: new Date(), category: 'FATIGUE', severity: 8 }
+    vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(event as any)
+    vi.mocked(prisma.athleteJourneyEvent.delete).mockRejectedValueOnce(
+      Object.assign(new Error('No record'), { code: 'P2025' })
+    )
+
+    const result = await tools.delete_wellness_event.execute!({ id: 'e1' }, {
+      toolCallId: '1',
+      messages: []
+    } as any)
+
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(vi.mocked(prisma.athleteJourneyEvent.delete).mock.lastCall![0].where).toMatchObject({
+      id: 'e1',
+      severity: 8
+    })
+    expect(refreshFuelingAfterSymptom).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('asks before it changes or deletes an event: %s', async (required) => {
     const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: required } as any)
     for (const tool of [tools.update_wellness_event, tools.delete_wellness_event]) {

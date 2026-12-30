@@ -1,7 +1,7 @@
 import { resolveSplitPacingVerdictApplicability } from './services/workout-analysis-prompt'
 import type { WorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 import { formatPromptPace } from './ai-prompt-format'
-import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
+import { splitPaceMeters, splitPaceText } from '../../shared/swim-pace'
 
 const METERS_PER_MILE = 1609.344
 
@@ -36,8 +36,9 @@ export function formatSplitPace(
   distanceUnits?: string | null,
   activityType?: string | null
 ): string {
-  const swimPace = isSwimActivity(activityType) ? swimPaceText(paceSeconds) : null
-  return swimPace ?? formatPromptPace(paceSeconds, distanceUnits)
+  const meters = splitPaceMeters(activityType)
+  const split = meters && splitPaceText(paceSeconds, meters)
+  return split ?? formatPromptPace(paceSeconds, distanceUnits)
 }
 
 /** Strava sends splits per km (`metric`) and per mile (`standard`). */
@@ -62,10 +63,10 @@ export function providerLapSplits(
   activityType?: string | null
 ) {
   if (!rawJson || typeof rawJson !== 'object') return null
-  // A swim is read in metres in either unit, like the splits of a recording
+  // Swimming and rowing are read in metres in either unit, like the splits of a recording
   const splits = pickProviderSplits(
     rawJson as Record<string, unknown>,
-    isSwimActivity(activityType) ? null : distanceUnits
+    splitPaceMeters(activityType) ? null : distanceUnits
   )
   if (!Array.isArray(splits) || splits.length === 0) return null
 
@@ -127,7 +128,7 @@ function activeTimesFromSplits(time: number[], lapSplits: any[]): number[] {
 
 /**
  * The distance splits of a workout as its athlete reads them: one per mile for miles, with paces
- * per mile, and paces per 100 m for a swim.
+ * per mile, and paces per 100 m for a swim or 500 m for rowing.
  *
  * Splits are stored per km, with `paceSeconds` always in seconds per km. Working them out again
  * when they are read keeps stored data independent of the unit setting: old workouts need no
@@ -143,7 +144,7 @@ export function lapSplitsForAthlete(
 
   const canCutMiles =
     distanceUnits === 'Miles' &&
-    !isSwimActivity(activityType) &&
+    !splitPaceMeters(activityType) &&
     lapSplits.length > 0 &&
     Array.isArray(time) &&
     Array.isArray(distance) &&

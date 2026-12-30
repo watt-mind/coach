@@ -133,7 +133,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const reportType = body.type || 'WEEKLY_ANALYSIS'
   const customConfig = body.config // Custom configuration from the form
   const templateId = body.templateId // Direct template reference

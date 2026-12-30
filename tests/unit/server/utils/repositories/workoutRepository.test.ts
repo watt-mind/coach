@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
+import { scheduleStressRecalculation } from '../../../../../server/utils/calculate-workout-stress'
+
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterMove: vi.fn(),
+  scheduleStressRecalculation: vi.fn()
+}))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
@@ -16,6 +22,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
+    planAdherence: { deleteMany: vi.fn() },
     fitFile: { deleteMany: vi.fn() },
     $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []) },
@@ -130,6 +138,83 @@ describe('workoutRepository', () => {
   })
 
   describe('upsert', () => {
+    it('updates the visible ride and fitness when a merged provider corrects its load', async () => {
+      const old = { tss: 64, trainingLoad: 64 }
+      const correction = { tss: null, trainingLoad: 72 }
+      const copy = {
+        ...mockWorkout,
+        ...old,
+        source: 'intervals',
+        isDuplicate: true,
+        duplicateOf: 'ride'
+      }
+      const ride = {
+        ...mockWorkout,
+        ...old,
+        id: 'ride',
+        source: 'strava',
+        manuallyEditedFields: ['title'],
+        customMetrics: { movedByMerge: { load: { from: copy.id, measured: true, ...old } } }
+      }
+      vi.mocked(prisma.workout.findUnique)
+        .mockResolvedValueOnce(copy as any)
+        .mockResolvedValue(ride as any)
+      vi.mocked(prisma.workout.upsert).mockResolvedValue({ ...copy, ...correction } as any)
+      vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+      vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValue([])
+
+      await workoutRepository.upsert(userId, 'intervals', 'i31', {} as any, correction)
+
+      expect(prisma.workout.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'ride' },
+          data: expect.objectContaining({ tss: 72, trainingLoad: 72 })
+        })
+      )
+      expect(scheduleStressRecalculation).toHaveBeenCalledWith(userId, ride.date)
+    })
+
+    it.each([
+      {
+        edited: [],
+        update: { averageHr: 130 },
+        expected: { averageHr: 130, tss: null, tssEstimate: null }
+      },
+      {
+        edited: [],
+        update: { durationSec: 4800, tss: 54 },
+        expected: { durationSec: 4800, tss: 54 }
+      },
+      {
+        edited: [],
+        update: { durationSec: 4800 },
+        expected: { durationSec: 4800, tss: null, tssEstimate: null }
+      },
+      { edited: [], update: { averageHr: null }, expected: { averageHr: null } },
+      { edited: ['durationSec'], update: { durationSec: 4800 }, expected: {} },
+      { edited: ['tss'], update: { durationSec: 4800 }, expected: { durationSec: 4800 } }
+    ])(
+      'invalidates an estimate when its inputs change ($update, edits $edited)',
+      async ({ edited, update, expected }) => {
+        const stored = {
+          ...mockWorkout,
+          source: 'polar',
+          durationSec: 2400,
+          averageHr: 151,
+          tss: 42,
+          tssEstimate: 42,
+          manuallyEditedFields: edited
+        }
+        vi.mocked(prisma.workout.findUnique).mockResolvedValue(stored as any)
+        vi.mocked(prisma.workout.upsert).mockResolvedValue(stored as any)
+        vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+
+        await workoutRepository.upsert(userId, 'polar', '1', {} as any, update)
+
+        expect(vi.mocked(prisma.workout.upsert).mock.calls[0]![0].update).toEqual(expected)
+      }
+    )
+
     it('leaves the values the athlete corrected out of the update', async () => {
       vi.mocked(prisma.workout.findUnique).mockResolvedValue({
         ...mockWorkout,

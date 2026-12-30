@@ -58,6 +58,7 @@
   "form_distance": "Distanz ({unit})",
   "form_duration": "Dauer (h)",
   "form_priority": "Rennpriorität",
+  "form_priority_other_help": "Lass ein Trainingslager oder einen Urlaub ohne Priorität: Dann gilt es nicht als Rennen, und geplantes Training bleibt an diesen Tagen stehen.",
   "form_priority_none": "Keine",
   "form_priority_a": "A-Rennen (Hauptziel)",
   "form_priority_b": "B-Rennen (Vorbereitung)",

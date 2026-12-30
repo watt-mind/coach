@@ -123,6 +123,29 @@ describe('dispatch consent revalidation', () => {
   })
 
   it.each([
+    ['2027-01-01T00:00:00Z', '2027-01-01', 'SUPPRESSED'],
+    ['2027-01-03T00:00:00Z', '2027-01-01', 'SUPPRESSED'],
+    ['2026-12-31T12:00:00Z', '2027-01-08', 'SUPPRESSED'],
+    ['2026-12-31T12:00:00Z', '2027-01-01', 'SENT']
+  ])('checks the reminder at %s against the trial ending on %s', async (now, end, status) => {
+    vi.useFakeTimers({ now: new Date(now) })
+    try {
+      user.emailPreferences[0].retentionNudges = true
+      user.trialEndsAt = new Date(end)
+      user.subscriptionTier = 'FREE'
+      user.subscriptionStatus = 'NONE'
+      Object.assign(row, {
+        templateKey: 'TrialEndingSoon',
+        metadata: { trialEndInstant: '2027-01-01T00:00:00.000Z' }
+      })
+      expect((await EmailDeliveryService.dispatch(row.id)).status).toBe(status)
+      expect(send).toHaveBeenCalledTimes(status === 'SENT' ? 1 : 0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
     ['2026-12-25', ['SATURDAY'], 'SUPPRESSED'],
     ['2026-12-26', ['FRIDAY'], 'SUPPRESSED'],
     ['2026-12-26', ['SATURDAY'], 'SENT'],

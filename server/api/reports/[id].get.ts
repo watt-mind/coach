@@ -71,6 +71,10 @@ export default defineEventHandler(async (event) => {
               date: true,
               durationSec: true,
               averageWatts: true,
+              averageHr: true,
+              maxHr: true,
+              normalizedPower: true,
+              elevationGain: true,
               ...WORKOUT_LOAD_SELECT,
               distanceMeters: true,
               isDuplicate: true

@@ -4,7 +4,7 @@ import { dailyCheckinRepository } from '../../utils/repositories/dailyCheckinRep
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { checkinId, answers, userNotes } = body
   // answers: Record<string, "YES" | "NO">
 
@@ -32,6 +32,10 @@ export default defineEventHandler(async (event) => {
     expectedTexts = expected
     if (
       questions.length !== Object.keys(expected).length ||
+      // An older client sends no texts; its answer to a replaced question names another id. The
+      // mobile app keeps such answers and sends them along with those to all questions of now.
+      (Object.keys(answers).some((id) => !questions.some((q) => q.id === id)) &&
+        questions.some((q) => !answers[q.id])) ||
       questions.some((q) => !Object.hasOwn(expected, q.id) || expected[q.id] !== q.text)
     ) {
       throw createError({ statusCode: 409, data: { questions, status: checkin.status } })
