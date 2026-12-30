@@ -6,7 +6,9 @@ import {
   daysRepair,
   heartRatesRepair,
   heightsRepair,
-  stressRepair
+  polarStartsRepair,
+  stressRepair,
+  workRepair
 } from '../../cli/backfill/impossible-values'
 import {
   applyValueRepair,
@@ -260,4 +262,62 @@ it.each([
   expect(await read()).toEqual([fixed, fixed])
   await restore()
   expect(await read()).toEqual([height, height])
+})
+
+it('clears work that is energy burned or weight lifted', async () => {
+  await workout('ridden', { source: 'strava', kilojoules: 700 })
+  await workout('kept', { source: 'strava', kilojoules: 1800 })
+  await workout('whoop-copy', {
+    source: 'whoop',
+    kilojoules: 1800,
+    isDuplicate: true,
+    duplicateOf: 'kept'
+  })
+  await workout('lifted', { source: 'hevy', kilojoules: 5200 })
+  await workout('typed', {
+    source: 'hevy',
+    kilojoules: 300,
+    manuallyEditedFields: ['kilojoules']
+  })
+  const work = async () =>
+    Object.fromEntries(
+      (await prisma.workout.findMany({ where: { userId } })).map((w) => [w.id, w.kilojoules])
+    )
+  const before = await work()
+
+  const { restore } = await runValueRepair(workRepair)
+  expect(await work()).toEqual({
+    ridden: 700,
+    kept: null,
+    'whoop-copy': null,
+    lifted: null,
+    typed: 300
+  })
+  await restore()
+  expect(await work()).toEqual(before)
+})
+
+it('corrects Polar start times that were stored without their offset', async () => {
+  const polar = (id: string, day: string, offset: unknown) =>
+    workout(id, {
+      source: 'polar',
+      date: new Date(day),
+      rawJson: { start_time: '2026-11-03T00:30:15', start_time_utc_offset: offset }
+    })
+  await polar('local', '2026-11-03T00:30:15Z', 120)
+  await polar('west', '2026-11-03T00:30:15Z', -300)
+  await polar('right', '2026-11-02T22:30:15Z', 120)
+  await polar('utc', '2026-11-03T00:30:15Z', 0)
+  await polar('unknown', '2026-11-03T00:30:15Z', null)
+  const start = async (id: string) =>
+    (await prisma.workout.findUniqueOrThrow({ where: { id } })).date.toISOString()
+
+  const { sum, restore } = await runValueRepair(polarStartsRepair)
+  expect(sum.changed).toBe(2)
+  expect(await start('local')).toBe('2026-11-02T22:30:15.000Z')
+  expect(await start('west')).toBe('2026-11-03T05:30:15.000Z')
+  expect(await polarStartsRepair.find(prisma, userId)).toEqual([])
+  await restore()
+  expect(await start('local')).toBe('2026-11-03T00:30:15.000Z')
+  expect(await start('west')).toBe('2026-11-03T00:30:15.000Z')
 })
