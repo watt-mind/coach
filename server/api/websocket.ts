@@ -3,6 +3,7 @@ import { prisma } from '../utils/db'
 import { verifyWsToken, wsAuthHasScopes } from '../utils/ws-auth'
 import type { WsAuthResult } from '../utils/ws-auth'
 import { checkQuota } from '../utils/quotas/engine'
+import { countOpenChatTurns } from '../utils/chat/open-turns'
 import {
   addPendingPeer,
   admitPeer,
@@ -195,7 +196,7 @@ async function handleChatMessage(
   replyMessage?: any
 ) {
   try {
-    await checkQuota(userId, 'chat_ws')
+    await checkQuota(userId, 'chat_ws', { reserved: await countOpenChatTurns(userId) })
     await chatService.validateRoomAccess(userId, roomId)
     const replyToId = await chatService.resolveReplyToId(roomId, replyMessage?._id)
 

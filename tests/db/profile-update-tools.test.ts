@@ -250,3 +250,151 @@ it('copies an account without making a second Default profile (CW-1346)', async 
   const where = { userId: targetUserId, isDefault: true }
   expect(await prisma.sportSettings.count({ where })).toBe(1)
 })
+
+it('saves a weight on the day it was for, and keeps a newer one as the current weight (CW-1588)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const DAY = 86_400_000
+  const day = (daysAgo: number) =>
+    new Date(new Date(Date.now() - daysAgo * DAY).toISOString().slice(0, 10))
+  const { id: wellnessId } = await prisma.wellness.create({
+    data: {
+      userId,
+      date: day(0),
+      weight: 71,
+      lastSource: 'withings',
+      history: [{ source: 'withings', changes: 'created' }]
+    }
+  })
+  await prisma.bodyMeasurementEntry.create({
+    data: {
+      userId,
+      recordedAt: day(0),
+      metricKey: 'weight',
+      value: 71,
+      unit: 'kg',
+      source: 'withings',
+      sourceRefType: 'wellness',
+      sourceRefId: wellnessId
+    }
+  })
+  await prisma.user.update({ where: { id: userId }, data: { weight: 71 } })
+  const weights = async () =>
+    (await prisma.wellness.findMany({ where: { userId }, orderBy: { date: 'asc' } })).map(
+      ({ date, weight }) => [date.toISOString(), weight]
+    )
+  const context = { isApproved: true, preparedAt: new Date(day(0).getTime() - 600_000) }
+  const input = { weight: 70, weight_unit: 'kg' as const }
+
+  // Approved the day after the athlete told it
+  const approved = (await tools.update_user_profile.execute!(input, {
+    toolCallId: '1',
+    messages: [],
+    context
+  } as any)) as any
+  expect(approved).toMatchObject({ success: true, is_current_weight: false })
+  expect(await weights()).toEqual([
+    [day(1).toISOString(), 70],
+    [day(0).toISOString(), 71]
+  ])
+  expect((await savedState(userId)).user.weight).toBe(71)
+  const entries = await prisma.bodyMeasurementEntry.findMany({
+    where: { userId, source: 'profile_manual' }
+  })
+  expect(entries).toMatchObject([{ value: 70, recordedAt: context.preparedAt }])
+
+  // The newest one is the current weight, also when it is from an earlier day
+  await prisma.wellness.deleteMany({ where: { userId } })
+  await prisma.bodyMeasurementEntry.deleteMany({ where: { userId } })
+  const effective_date = day(2).toISOString().slice(0, 10)
+  const named = await tools.update_user_profile.execute!({ ...input, effective_date }, {
+    toolCallId: '2',
+    messages: [],
+    context: {}
+  } as any)
+  expect(named).toMatchObject({ weight_date: effective_date, is_current_weight: true })
+  expect(await weights()).toEqual([[day(2).toISOString(), 70]])
+  expect((await savedState(userId)).user.weight).toBe(70)
+})
+
+it('keeps weigh-ins in the order they were made, whenever they are approved (CW-1596)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const today = new Date().toISOString().slice(0, 10)
+  const midnight = Date.parse(`${today}T00:00:00Z`)
+  const save = (weight: number, preparedAt: Date) =>
+    tools.update_user_profile.execute!({ weight, weight_unit: 'kg' }, {
+      toolCallId: String(weight),
+      messages: [],
+      context: { isApproved: true, preparedAt }
+    } as any)
+  const state = async () => ({
+    current: (await savedState(userId)).user.weight,
+    days: (await prisma.wellness.findMany({ where: { userId }, orderBy: { date: 'asc' } })).map(
+      (row) => row.weight
+    ),
+    measured: (
+      await prisma.bodyMeasurementEntry.findMany({
+        where: { userId },
+        orderBy: { recordedAt: 'asc' }
+      })
+    ).map((row) => row.value)
+  })
+
+  // Today: at midnight and now
+  await save(72, new Date())
+  expect(await save(70, new Date(midnight))).toMatchObject({
+    success: true,
+    weight_date: today,
+    is_current_weight: false
+  })
+  expect(await state()).toEqual({ current: 72, days: [72], measured: [70, 72] })
+
+  // Yesterday: the evening was approved before the morning
+  await save(73, new Date(midnight - 4 * 3_600_000))
+  await save(74, new Date(midnight - 16 * 3_600_000))
+  expect(await state()).toEqual({ current: 72, days: [73, 72], measured: [74, 73, 70, 72] })
+  // The same request once more
+  await save(74, new Date(midnight - 16 * 3_600_000))
+  expect((await state()).measured).toHaveLength(4)
+})
+
+it('takes the weight that the athlete names for a day over a scale of that day (CW-1596)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`)
+  const yesterday = new Date(today - 86_400_000)
+  const measure = (value: number, hour: number, source: string) =>
+    prisma.bodyMeasurementEntry.create({
+      data: {
+        userId,
+        recordedAt: new Date(yesterday.getTime() + hour * 3_600_000),
+        metricKey: 'weight',
+        value,
+        unit: 'kg',
+        source
+      }
+    })
+  const say = (weight: number) =>
+    tools.update_user_profile.execute!(
+      { weight, weight_unit: 'kg', effective_date: yesterday.toISOString().slice(0, 10) },
+      { toolCallId: String(weight), messages: [], context: {} } as any
+    )
+  const dayWeight = async () =>
+    (await prisma.wellness.findFirstOrThrow({ where: { userId, date: yesterday } })).weight
+
+  await prisma.user.update({ where: { id: userId }, data: { weight: 72 } })
+  await measure(72, 18, 'withings')
+  expect(await say(71)).toMatchObject({ success: true, is_current_weight: false })
+  expect(await dayWeight()).toBe(71)
+  // Corrected once more
+  await say(70)
+  expect(await dayWeight()).toBe(70)
+  expect((await savedState(userId)).user.weight).toBe(72)
+
+  // Also over what the athlete told that evening, which was the current weight
+  await measure(73, 20, 'profile_manual')
+  expect(await say(71.5)).toMatchObject({ is_current_weight: true })
+  expect(await dayWeight()).toBe(71.5)
+  expect((await savedState(userId)).user.weight).toBe(71.5)
+})

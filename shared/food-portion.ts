@@ -56,7 +56,7 @@ export function parseAmount(text: string, unit = ''): number | null {
   return Number(digits.replace(',', '.'))
 }
 
-const TIMES_AFTER = String.raw`(?:\s*[x×*]\s*(\d+)(?![\p{L}\p{N}.,]))?`
+const TIMES_AFTER = String.raw`(?:\s*[x×*]\s*(\d+)(?![\p{L}\p{N}]|[.,]\d))?`
 
 const OUNCE_TO_ML = 29.5735
 
@@ -136,7 +136,7 @@ export function parseQuantity(
     .match(
       new RegExp(
         String.raw`^(?:(\d+)\s*[x×*]\s*)?(${PORTION_AMOUNT})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
-        'u'
+        'iu'
       )
     )
   if (!match) return null
@@ -192,8 +192,16 @@ const UNIT_SPELLINGS: Record<string, string> = {
 export function comparableUnit(unit: string): string {
   const volume = volumeOfUnit(unit.trim())
   if (volume) return `${volume.ml} ml${volume.onlyForDrinks ? ' of a drink' : ''}`
-  const name = unit.trim().toLowerCase().replace(/s$/, '')
-  return UNIT_SPELLINGS[name] ?? name
+  // Every word, as the counted one can stand first: "slices of bread"
+  return unit
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => {
+      const name = word.replace(/(ss|ch|sh)es$/, '$1').replace(/s$/, '')
+      return UNIT_SPELLINGS[name] ?? name
+    })
+    .join(' ')
 }
 
 /**

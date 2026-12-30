@@ -1,9 +1,21 @@
 import { Prisma } from '@prisma/client'
 import { adaptStructuredWorkout } from '../../../shared/structured-workout-contract'
-import { buildTemplateStructureWriteData } from '../canonical-planned-workout-write'
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
+import {
+  buildTemplateStructureWriteData,
+  scheduledStructure
+} from '../canonical-planned-workout-write'
+import { scheduledDurationSec } from '../scheduled-duration'
+import { hasNoDuration } from '../planned-workout-kind'
 import { isIntervalsEventId } from '../intervals'
 import { plannedStepsHash } from '../outdated-adherence'
-import { hasHandSetMark, markHandSetLoad } from '../template-load'
+import {
+  copiedEnteredLoad,
+  enteredLoadMark,
+  enteredLoadOf,
+  hasHandSetMark,
+  markHandSetLoad
+} from '../template-load'
 import { getStructuredWorkoutStepDurationSec } from '../../../shared/planned-step-scaling'
 import { isStrengthRoutine, strengthSessionTss } from '../../../shared/strength-load'
 import { isMovedToOtherSport } from '../../../shared/workout-support-matrix'
@@ -21,6 +33,11 @@ export type ArchitectWorkout = {
 
 /** An empty value and none are the same: the editor sends 0 and no text for a missing one. */
 const isSameValue = (a: unknown, b: unknown) => (a || null) === (b || null)
+
+const isSameText = (a: unknown, b: unknown) => String(a ?? '').trim() === String(b ?? '').trim()
+
+/** The editor shows and sends `Workout` for a session without a type or category. */
+const isSameChoice = (a: unknown, b: unknown) => (a || 'Workout') === (b || 'Workout')
 
 /** A load of zero is a choice; a session without a load counts with an estimate. */
 const isSameLoad = (a: unknown, b: unknown) => (a ?? null) === (b ?? null)
@@ -44,6 +61,31 @@ const isScaledLoad = (stored: any, { tss, durationSec, structuredWorkout }: Arch
 }
 
 /**
+ * A library session added to an active plan, with the athlete's paces. A duration that came from the
+ * paces at the time it was saved is calculated again, as when it is scheduled.
+ */
+export function athletesLibrarySession<W extends ArchitectWorkout>(sent: W, profiles: any[]): W {
+  if (!sent.structuredWorkout) return sent
+  const sportSettings = withIndoorFtp(
+    sportSettingsRepository.forActivityType(profiles, sent.type || ''),
+    sent.type
+  )
+  const scheduled = scheduledStructure(sent.structuredWorkout, sportSettings)
+  return {
+    ...sent,
+    structuredWorkout: scheduled,
+    durationSec:
+      scheduledDurationSec({
+        saved: sent.structuredWorkout,
+        scheduled,
+        durationSec: sent.durationSec,
+        sportSettings,
+        workoutType: sent.type
+      }) ?? null
+  }
+}
+
+/**
  * What a save of the plan editor writes to a workout, new or `stored`. The editor sends every
  * workout, so steps that are as stored stay untouched: a new revision would cancel their pending
  * update for Intervals.icu. `sendsNullLoads` says that the editor sends null for a session without a
@@ -59,11 +101,33 @@ export function architectWorkoutWrite(
   structureChanged: boolean
 } {
   const { title, description, type, durationSec, tss, category, structuredWorkout } = sent
-  const fields = { title, description, type, durationSec, tss, category }
+  const fields: ArchitectWorkout & { rawJson?: Record<string, unknown> } = {
+    title,
+    description,
+    type,
+    durationSec,
+    tss,
+    category
+  }
 
   if (!structuredWorkout) {
     // An explicit null clears the saved prescription; an omitted structure keeps it
     const clears = structuredWorkout === null && Boolean(stored?.structuredWorkout)
+    const changesLoad = stored && !isSameLoad(stored.tss, tss)
+    const keepsEntered = clears && hasHandSetMark(stored.structuredWorkout)
+    if (clears || (changesLoad && !stored.structuredWorkout)) {
+      const { coachWattsEnteredLoad: _old, ...raw } = stored.rawJson ?? {}
+      if (
+        tss !== null &&
+        (tss > 0 || sendsNullLoads) &&
+        (changesLoad || keepsEntered) &&
+        !hasNoDuration(sent)
+      ) {
+        fields.rawJson = { ...raw, ...enteredLoadMark(tss) }
+      } else if (enteredLoadOf(stored.rawJson) !== undefined) {
+        fields.rawJson = raw
+      }
+    }
     if (!clears) {
       const isOtherSport =
         stored && !stored.structuredWorkout && isMovedToOtherSport(stored.type, type)
@@ -113,13 +177,13 @@ export function architectWorkoutWrite(
 
   if (hasSameSteps(stored?.structuredWorkout, structuredWorkout)) {
     const isSameSession =
-      isSameValue(stored.type, type) && isSameValue(stored.durationSec, durationSec)
+      isSameChoice(stored.type, type) && isSameValue(stored.durationSec, durationSec)
     // A save of something else leaves a session without a load as it is.
     const staysWithoutLoad = isSameSession && tss === null && stored.tss == null
     const loadRating = data.structuredWorkout?.loadRating
     // A newly calculated load comes with its rating.
     const structure =
-      !isEntered && !staysWithoutLoad && loadRating
+      !isEntered && !staysWithoutLoad && loadRating && !isSameLoad(data.tss, stored.tss)
         ? { ...stored.structuredWorkout, loadRating }
         : stored.structuredWorkout
     return {
@@ -146,7 +210,10 @@ export function architectWorkoutWrite(
     delete data.syncError
   }
   // New steps keep the mark of an entered load.
-  const keepsMark = isEntered && stored?.structuredWorkout?.isLoadHandSet
+  const keepsMark =
+    isEntered &&
+    (hasHandSetMark(stored?.structuredWorkout) ||
+      (stored && !stored.structuredWorkout && copiedEnteredLoad(stored) === tss))
   if (isHandSet !== null || keepsMark) {
     data.structuredWorkout = markHandSetLoad(data.structuredWorkout, isHandSet ?? true)
   }
@@ -164,11 +231,19 @@ const COMPARED_FIELDS = [
   'workIntensity'
 ]
 
+const COMPARISONS: Record<string, (a: unknown, b: unknown) => boolean> = {
+  title: isSameText,
+  description: isSameText,
+  type: isSameChoice,
+  category: isSameChoice,
+  tss: isSameLoad
+}
+
 /** The part of these fields that differs from the stored workout, steps included. */
 export function changedSessionFields(stored: any, fields: Record<string, any>) {
   const changed: Record<string, any> = {}
   for (const key of COMPARED_FIELDS) {
-    const isSame = key === 'tss' ? isSameLoad : isSameValue
+    const isSame = COMPARISONS[key] ?? isSameValue
     if (fields[key] !== undefined && !isSame(fields[key], stored[key])) {
       changed[key] = fields[key]
     }

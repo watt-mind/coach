@@ -105,6 +105,23 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    // A repeated "off" confirms an unclear unsubscribe, see email-notice.get.ts
+    if (body.globalUnsubscribe === true) {
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true } })
+
+      if (user) {
+        await tx.emailSuppression.updateMany({
+          where: {
+            email: user.email,
+            reason: 'MANUAL',
+            source: 'unsubscribe_page',
+            active: true
+          },
+          data: { updatedAt: now }
+        })
+      }
+    }
+
     return preferences
   })
 })

@@ -10,6 +10,8 @@ import {
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
 } from '../../utils/nutrition/totals'
+import { deletedEntries } from '../../utils/nutrition/synced-day'
+import { metabolicService } from '../../utils/services/metabolicService'
 
 const quickAddSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -120,7 +122,9 @@ export default defineEventHandler(async (event) => {
     const isSaved = [currentSnacks, nutrition.breakfast, nutrition.lunch, nutrition.dinner].some(
       (meal) => Array.isArray(meal) && (meal as any[]).some((item) => item?.id === body.id)
     )
-    if (body.id && isSaved) {
+    // A late retry must not bring back what was deleted since
+    const isDeleted = deletedEntries(nutrition.rawJson).includes(body.id ?? '')
+    if (body.id && (isSaved || isDeleted)) {
       return {
         success: true,
         date: body.date,
@@ -150,6 +154,8 @@ export default defineEventHandler(async (event) => {
 
     updatedNutrition = result
   }
+
+  await metabolicService.recloseDays(userId, [date])
 
   return {
     success: true,

@@ -33,6 +33,7 @@ import {
   isIllOrInjured,
   isInterrupted,
   loadInterruptions,
+  asksForRestWeek,
   mentionsRest,
   namesDay,
   plain
@@ -47,6 +48,14 @@ import {
   planSportsOf,
   textSessionRule
 } from '../shared/plan-sports'
+import {
+  easeForRecovery,
+  formatFitness,
+  formatHealthEvents,
+  limitsForRecovery,
+  loadRecoveryState
+} from '../server/utils/plans/recovery-need'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { describePlanRaceGap } from '../server/utils/plans/plan-span'
 import { weekFocus } from '../app/utils/week-focus'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -116,6 +125,7 @@ import { planTargetsForPeriod } from '../server/utils/plans/period-targets'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import {
+  easeAfterBreak,
   generatedWeekLimits,
   loadRecentTraining,
   weeksAhead
@@ -265,6 +275,11 @@ const instructionCheckSchema = {
       description:
         'True when the instructions ask for little training or give a reason for it, such as illness, tiredness, travel or little time.'
     },
+    asksForRest: {
+      type: 'boolean',
+      description:
+        'True only when the instructions ask for no training on any of the dates that can get a session, or give a reason why none of them should have one, such as illness, injury or no time to train at all. False for rest on some of the days, for less training and for anything else.'
+    },
     requestedSports: {
       type: 'array',
       items: { type: 'string', enum: PLAN_SPORTS },
@@ -279,6 +294,7 @@ const instructionCheckSchema = {
     'requestedDates',
     'asksForLongRun',
     'wantsLess',
+    'asksForRest',
     'requestedSports'
   ]
 }
@@ -289,9 +305,13 @@ const INSTRUCTION_CHECK_TIMEOUT_MS = 60_000
 async function checkAthleteInstructions(params: {
   userId: string
   userInstructions?: string
+  /** Whether the words alone clearly ask for no training in the planned weeks. */
+  isRestWeekByWords: boolean
   calendar: string
   /** The dates that can get a new session. */
   openDates: string[]
+  /** Why the athlete has to recover first, if so. */
+  recoveryReason?: string
   days: any[]
 }): Promise<{
   violations: string[]
@@ -304,6 +324,8 @@ async function checkAthleteInstructions(params: {
   asksForLongRun: boolean
   /** Also true when nobody knows. */
   wantsLess: boolean
+  /** Whether the athlete wants none of the open days to get a session. */
+  asksForRest: boolean
   requestedSports: string[]
 }> {
   const passed = {
@@ -314,6 +336,8 @@ async function checkAthleteInstructions(params: {
     requestedDates: [],
     asksForLongRun: false,
     wantsLess: Boolean(params.userInstructions?.trim()),
+    // Without an answer only clear words count, because a week of rest removes what is planned.
+    asksForRest: params.isRestWeekByWords,
     requestedSports: namedPlanSports(params.userInstructions)
   }
   if (!params.userInstructions?.trim() || params.days.length === 0) return passed
@@ -335,9 +359,10 @@ async function checkAthleteInstructions(params: {
       requestedDates?: unknown
       asksForLongRun?: unknown
       wantsLess?: unknown
+      asksForRest?: unknown
       requestedSports?: unknown
     }>(
-      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.
+      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.${params.recoveryReason ? ` The athlete has to recover first because of ${params.recoveryReason}, which goes before their instructions: rest, or a session that is easier, shorter or left out, is no violation.` : ''}
 
 ATHLETE INSTRUCTIONS:
 "${params.userInstructions}"
@@ -363,6 +388,8 @@ ${days}`,
     const violations = Array.isArray(result?.violations)
       ? result.violations.filter((v): v is string => typeof v === 'string' && !!v.trim())
       : []
+    const asksForRest =
+      typeof result?.asksForRest === 'boolean' ? result.asksForRest : passed.asksForRest
     return {
       violations,
       hasClearViolation: violations.length > 0 && result?.hasClearViolation === true,
@@ -370,7 +397,8 @@ ${days}`,
       asksForBigWeek: result?.asksForBigWeek === true,
       requestedDates: Array.isArray(result?.requestedDates) ? result.requestedDates : [],
       asksForLongRun: result?.asksForLongRun === true,
-      wantsLess: result?.wantsLess !== false,
+      wantsLess: asksForRest || result?.wantsLess !== false,
+      asksForRest,
       requestedSports: Array.isArray(result?.requestedSports) ? result.requestedSports : []
     }
   } catch (error) {
@@ -449,8 +477,12 @@ export async function runGenerateWeeklyPlan(payload: {
   userInstructions?: string
   trainingWeekId?: string
   anchorWorkoutIds?: string[]
+  /** Asked for in the chat, which promises to keep every recommendation that the athlete accepted. */
+  keepsAccepted?: boolean
   /** The plan that the week belonged to when it was requested. */
   planId?: string
+  /** The days (YYYY-MM-DD) that the week had when it was requested. */
+  weekDays?: { start: string; end: string }
   /** Whether a preview of a draft was requested. Only such a run saves one, and nothing else. */
   preview?: boolean
   /** First YYYY-MM-DD that may receive a new workout. */
@@ -555,9 +587,24 @@ export async function runGenerateWeeklyPlan(payload: {
     }
     calendarStart = new Date(formatDateUTC(plannedWeek.startDate))
     calendarEnd = new Date(formatDateUTC(plannedWeek.endDate))
+    const { weekDays } = payload
+    if (
+      weekDays &&
+      (weekDays.start !== formatDateUTC(calendarStart) ||
+        weekDays.end !== formatDateUTC(calendarEnd))
+    ) {
+      logger.warn('The week has moved to other days since it was requested, skipping generation', {
+        trainingWeekId,
+        weekDays
+      })
+      return PLAN_CHANGED_RESULT
+    }
     effectiveDaysToPlan =
       Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
+
+  // Weeks of older plans can start at a time of day, also on the last day.
+  const startsBy = (day: Date) => ({ startDate: { lt: new Date(day.getTime() + 86400000) } })
 
   // Without a requested week, the sessions go to the weeks of the active plan on their days: the one
   // that covers them all, or several, as the weeks of a plan need not start on a Monday.
@@ -569,7 +616,7 @@ export async function runGenerateWeeklyPlan(payload: {
     })
     if (covering) return [covering]
     return prisma.trainingWeek.findMany({
-      where: { ...ofActivePlan, startDate: { lte: calendarEnd }, endDate: { gte: calendarStart } },
+      where: { ...ofActivePlan, ...startsBy(calendarEnd), endDate: { gte: calendarStart } },
       orderBy: { startDate: 'asc' },
       include: weekWithPlan
     })
@@ -754,6 +801,26 @@ export async function runGenerateWeeklyPlan(payload: {
       w.managedBy === 'USER' && w.externalId ? [w.externalId] : []
     )
   )
+  /** Sessions of accepted recommendations. The pages only keep those accepted after the request. */
+  const findAcceptedIds = async (client: Prisma.TransactionClient) => {
+    if (!payload.keepsAccepted && !payload.requestedAt) return []
+    const sessions = await client.plannedWorkout.findMany({
+      where: {
+        userId,
+        date: { gte: calendarStart, lte: calendarEnd },
+        recommendations: {
+          some: {
+            userId,
+            userAccepted: true,
+            ...(!payload.keepsAccepted && { updatedAt: { gte: new Date(payload.requestedAt!) } })
+          }
+        }
+      },
+      select: { id: true }
+    })
+    return sessions.map(({ id }) => id)
+  }
+  const keptIds = new Set([...(anchorWorkoutIds ?? []), ...(await findAcceptedIds(prisma))])
   const isAnchored = (w: ExistingWorkout) => {
     const date = formatDateUTC(w.date)
     return (
@@ -762,14 +829,14 @@ export async function runGenerateWeeklyPlan(payload: {
       isSettled(w) ||
       isOwnSession(w, ownRaceIds) ||
       isBeingAdjusted(w) ||
-      !!anchorWorkoutIds?.includes(w.id)
+      keptIds.has(w.id)
     )
   }
   // The athlete can ask for another session on the day of an own one, which stays all the same.
   const isDayShared = (w: ExistingWorkout) =>
     w.managedBy === 'USER' &&
     !isSettled(w) &&
-    !anchorWorkoutIds?.includes(w.id) &&
+    !keptIds.has(w.id) &&
     namesDay(athleteInstructions, formatDateUTC(w.date))
   const isNotDone = (w: ExistingWorkout) =>
     !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < missedBefore())
@@ -941,8 +1008,35 @@ export async function runGenerateWeeklyPlan(payload: {
   const planTargets = planWeeks.length
     ? planTargetsForPeriod(planWeeks, calendarStart, calendarEnd)
     : null
-  const weekVolumeTargetMinutes = planTargets?.volumeTargetMinutes ?? null
-  const weekTssTarget = planTargets?.tssTarget ?? null
+  const [recentTraining, recoveryState] = await Promise.all([
+    loadRecentTraining(userId),
+    loadRecoveryState(userId, { timezone, firstDay: new Date(firstPlannedDay) })
+  ])
+  const recoveryNeed = recoveryState.need
+  const periodDays = calendarDaysBetween(calendarStart, calendarEnd) + 1
+  const weeksUntilEnd = weeksAhead(getUserLocalDate(timezone), calendarEnd)
+  type PlanTargets = Record<'volumeTargetMinutes' | 'tssTarget' | 'ownTssTarget', number | null>
+  /** What the plan asks of these days, or less after a break and while the athlete recovers. */
+  const targetsNow = (targets: PlanTargets): PlanTargets => {
+    const ease = (tssTarget: number | null) => {
+      const planned = { ...targets, tssTarget }
+      const afterBreak = easeAfterBreak(planned, recentTraining, {
+        weeksAhead: weeksUntilEnd,
+        days: periodDays
+      })
+      return (
+        easeForRecovery(afterBreak ?? planned, recentTraining, recoveryNeed, periodDays) ??
+        afterBreak
+      )
+    }
+    const eased = ease(targets.tssTarget)
+    if (!eased) return targets
+    return { ...eased, ownTssTarget: ease(targets.ownTssTarget)?.tssTarget ?? null }
+  }
+  const easedTargets = planTargets && targetsNow(planTargets)
+  const isEased = easedTargets !== planTargets
+  const weekVolumeTargetMinutes = easedTargets?.volumeTargetMinutes ?? null
+  const weekTssTarget = easedTargets?.tssTarget ?? null
   if (planWeeks.length) {
     const isOneWholeWeek =
       planWeeks.length === 1 &&
@@ -965,7 +1059,12 @@ export async function runGenerateWeeklyPlan(payload: {
 CONTEXT FROM MASTER PLAN:
 ${planWeeks.map(describePlanWeek).join('')}`
     if (!isOneWholeWeek) {
-      planContext += `Targets for the planned days, as their share of these weeks: ${weekVolumeTargetMinutes ?? 0} minutes, TSS ${weekTssTarget ?? 'not set'}\n`
+      planContext += `Targets for the planned days, as their share of these weeks: ${planTargets?.volumeTargetMinutes ?? 0} minutes, TSS ${planTargets?.tssTarget ?? 'not set'}\n`
+    }
+    if (isEased && recoveryNeed) {
+      planContext += `RECOVERY FIRST: because of ${recoveryNeed.reason}, the targets above are lowered for the planned days, to ${weekVolumeTargetMinutes ? `${weekVolumeTargetMinutes} minutes, ` : ''}TSS ${weekTssTarget ?? 'not set'}. Follow the lowered ones and say in weekSummary why the week is lighter than the plan.\n`
+    } else if (isEased) {
+      planContext += `BACK AFTER A BREAK: two of the athlete's last weeks together had less than half of their usual training, so they are building up again. For a safe return, the targets above are lowered for the planned days, to ${weekVolumeTargetMinutes ? `${weekVolumeTargetMinutes} minutes, ` : ''}TSS ${weekTssTarget ?? 'not set'}. Follow the lowered ones, start with easy sessions and keep hard ones few and short. Say in weekSummary that the week is lighter than the plan because of those light weeks, and that the athlete can ask for the full week if they trained without recording it.\n`
     }
     const { block, weekNumber } = planWeeks[0]!
     if (block.plan.customInstructions) {
@@ -1011,6 +1110,11 @@ ${planWeeks.map(describePlanWeek).join('')}`
     }
   }
 
+  // Any phase would ask for more than the athlete can take now.
+  if (recoveryNeed) {
+    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Targets and limits are the most that is fine, not something to reach: less, or only rest, is a good answer. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A race in this time is only for an athlete who is free of symptoms.`
+  }
+
   const sportsPlan = trainingWeekId ? plannedWeek?.block.plan : activeWeeks[0]?.block?.plan
   const planSports = planSportsOf(sportsPlan?.activityTypes)
   const sports = planSports ?? DEFAULT_PLAN_SPORTS
@@ -1030,7 +1134,7 @@ ${planWeeks.map(describePlanWeek).join('')}`
           : { block: { plan: { userId, status: 'ACTIVE' } } }),
         volumeTargetMinutes: 0,
         tssTarget: 0,
-        startDate: { lte: calendarEnd },
+        ...startsBy(calendarEnd),
         endDate: { gte: calendarStart }
       },
       select: { startDate: true, endDate: true }
@@ -1085,20 +1189,30 @@ ${planWeeks.map(describePlanWeek).join('')}`
   )
 
   // Fixed limits, which the check of the answer below holds the week to.
-  const weekLimits = generatedWeekLimits(await loadRecentTraining(userId), {
-    weeksAhead: weeksAhead(getUserLocalDate(timezone), calendarEnd),
-    days: effectiveDaysToPlan,
-    hasPlanTargets: Boolean(weekVolumeTargetMinutes || weekTssTarget)
-  })
+  const weekLimits = limitsForRecovery(
+    generatedWeekLimits(recentTraining, {
+      weeksAhead: weeksUntilEnd,
+      days: effectiveDaysToPlan,
+      hasPlanTargets: Boolean(weekVolumeTargetMinutes || weekTssTarget)
+    }),
+    recentTraining,
+    recoveryNeed,
+    effectiveDaysToPlan
+  )
   // Calculate current and target TSS values
   const currentWeeklyTSS = trainingContext.loadTrend.weeklyTSSAvg
-  const targetMinTSS = Math.round(currentWeeklyTSS * 1.05) // 5% increase
-  const targetMaxTSS = Math.round(currentWeeklyTSS * 1.1) // 10% increase
+  // 5 to 10% more than lately, or clearly less while the athlete recovers.
+  const [least, most] = recoveryNeed
+    ? [recoveryNeed.share - 0.2, recoveryNeed.share]
+    : ([1.05, 1.1] as const)
+  const targetMinTSS = Math.round(currentWeeklyTSS * least)
+  const targetMaxTSS = Math.round(currentWeeklyTSS * most)
   // The plan week decides when there is one: a second range from recent load would contradict it.
   let tssTargetText = 'no recent load on record, so start conservatively'
-  if (weekTssTarget) tssTargetText = `about ${weekTssTarget}, as set by the master plan`
+  if (weekTssTarget)
+    tssTargetText = `about ${weekTssTarget}, as set by the master plan${isEased ? ` and lowered ${recoveryNeed ? `because of ${recoveryNeed.reason}` : 'after a break'}` : ''}`
   else if (targetMaxTSS > 0) {
-    tssTargetText = `${targetMinTSS} - ${targetMaxTSS}`
+    tssTargetText = `${targetMinTSS} - ${targetMaxTSS}${recoveryNeed ? `, less than usual because of ${recoveryNeed.reason}` : ''}`
     // An athlete with TRIMP alone must get a target too.
     const weeklyTrimp = Math.round(trainingContext.loadTrend.weeklyTrimpAvg ?? 0)
     if (weeklyTrimp > 0) {
@@ -1276,7 +1390,7 @@ SICK and INJURED days get no workout. A HOLIDAY blocks no day, but take it into 
   }${closedDays.size ? `DAYS WITHOUT WORKOUTS (ill, injured or not available, add nothing and do not move their load to other days): ${[...closedDays].sort().join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
 ${userInstructions ? `"${userInstructions}"\n\nFollow these instructions above everything else. They override standard progression and availability constraints.` : 'No special instructions.'}
 
-LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
+LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE${recoveryNeed ? '. You cannot remove them, so if an open one is too much for the athlete now, name it in weekSummary and advise to skip or shorten it' : ''}):
 ${
   anchoredSessions.length > 0
     ? anchoredSessions
@@ -1308,13 +1422,14 @@ ${extraThisWeek.map((w) => `- ${describeWorkout(w)}`).join('\n')}
 `
     : ''
 }RECENT TRAINING (Last 14 days${extraThisWeek.length > 0 || anchoredSessions.some(isCompleted) ? ', without this week' : ''}):
-${earlierWorkouts.slice(0, 3).map(describeWorkout).join(', ') || 'No recent workouts'}
+${earlierWorkouts.map(describeWorkout).join(', ') || 'No recent workouts'}
 
 RECENT RECOVERY (Last 7 days):
 - Average recovery score: ${formatAverageRecovery(recentWellness)}
 - Latest HRV (rMSSD): ${latestHrv ?? 'N/A'} ms
 - Latest resting HR: ${latestRestingHr ?? 'N/A'} bpm
-
+${formatFitness(recoveryState.fitness)}
+${formatHealthEvents(recoveryState.events, timezone)}${HEALTH_SAFETY_RULES}
 PLANNING PERIOD:
 - Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)
 - End: ${formatDateUTC(calendarEnd)} (YYYY-MM-DD)
@@ -1323,7 +1438,7 @@ ${hasPastDays ? `- First day for new workouts: ${firstPlannedDay}. Add nothing o
 ${calendar}
 
 INSTRUCTIONS:
-1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles.
+1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles. Only the HEALTH AND SAFETY rules come before them.
 2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days${sharedDays.length ? `, except on ${sharedDays.join(', ')} if the User Instructions ask for a session besides or instead of the locked one, which stays either way. There, list only the session that is added` : ''}. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
@@ -1332,7 +1447,7 @@ INSTRUCTIONS:
    - "Gym" means strength training.
    - Set timeOfDay only when the athlete's instructions ask for a time of day.
 5. **PROGRESSION**:
-   - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
+   - If User Instructions are absent/minimal, ${recoveryNeed ? 'keep the week light, as the current phase says' : 'aim for progressive overload based on the current phase'}.
    - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${remainingText}${hasUnmeasuredLoad ? ' The load of some sessions done this week was not measured: allow for it by their duration, and state no TSS for them.' : ''}${hasPastDays ? ' The days before the first day for new workouts count with what was done, and an open session of today with what is planned. Do not move the load they missed to the remaining days.' : ''}${limitRule}
    - ${SESSION_LOAD_RULE}
    - Do not state a total TSS or total duration in weekSummary.
@@ -1382,7 +1497,7 @@ INSTRUCTIONS:
       : ''
   }
 
-Create a structured, progressive plan for the next ${effectiveDaysToPlan} days.
+Create a structured${recoveryNeed ? '' : ', progressive'} plan for the next ${effectiveDaysToPlan} days.
 Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasoning and descriptions.`
 
   logger.log(`Generating plan with Gemini (${aiSettings.aiModelPreference})`)
@@ -1460,10 +1575,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   )
   const freeDaysOfWeek = freeDays.map((date) => new Date(date).getUTCDay())
   const allowsRest =
+    // Rest is a good answer then, and the lowered target the most that is fine.
+    recoveryNeed !== null ||
     hasPastDays ||
     raceDays.length > 0 ||
     plannedDays.some((date) => isInterrupted(date, interruptions)) ||
-    Boolean(athleteInstructions) ||
     mentionsRest(planInstructions) ||
     freeDaysOfWeek.every((day) =>
       isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day))
@@ -1505,7 +1621,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       extraTraining
     )
   ]
-  const weekTargets = toWeekTargets(weekVolumeTargetMinutes, planTargets?.ownTssTarget ?? null)
+  const weekTargets = toWeekTargets(weekVolumeTargetMinutes, easedTargets?.ownTssTarget ?? null)
   const breaksBudget = (targets: WeekVolumeTarget[]) =>
     staysOverLoaded([daysToBlockWeek(newDays)], targets)
 
@@ -1555,12 +1671,24 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     )
     return adjustments.length
   }
+  // "Week 4 off" counts only for that week, numbered in its block or in the whole plan
+  const numbersOf = ({ block, weekNumber }: (typeof planWeeks)[number]) => [
+    weekNumber,
+    (block.plan.blocks ?? [])
+      .filter((other) => other.startDate < block.startDate)
+      .reduce((sum, other) => sum + other.durationWeeks, weekNumber)
+  ]
+  const isRestWeekByWords = planWeeks.length
+    ? planWeeks.every((week) => asksForRestWeek(athleteInstructions, numbersOf(week)))
+    : asksForRestWeek(athleteInstructions)
   const checkInstructions = (days: any[]) =>
     checkAthleteInstructions({
       userId,
       userInstructions: athleteInstructions,
+      isRestWeekByWords,
       calendar,
       openDates: freeDays,
+      recoveryReason: recoveryNeed?.reason,
       days: [
         ...lockedDays.map((d) => ({ ...d, isLocked: true })),
         ...days.map((d) => ({ ...d, isLocked: false }))
@@ -1569,15 +1697,25 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const instructionCheck = await checkInstructions(newDays)
   let breaksInstructions = instructionCheck.hasClearViolation
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
-  if (instructionCheck.setsLoad) {
+  const setsLoad = instructionCheck.setsLoad && !recoveryNeed
+  if (setsLoad) {
     weekTargets[0]!.volumeTargetMinutes = null
     weekTargets[0]!.tssTarget = null
   }
   // The limits only make way for a wish that is about them.
-  if (instructionCheck.asksForBigWeek) {
+  // A wish for more doesn't make an ill or worn-out athlete ready for it.
+  const wantsBigWeek = instructionCheck.asksForBigWeek && !recoveryNeed
+  if (wantsBigWeek) {
     Object.assign(wishes, { maxMinutes: undefined, maxTss: undefined })
+    if (planTargets && !setsLoad) {
+      Object.assign(
+        weekTargets[0]!,
+        toWeekTargets(planTargets.volumeTargetMinutes, planTargets.ownTssTarget)[0]
+      )
+    }
   }
-  if (instructionCheck.asksForLongRun) wishes.maxRunMinutes = undefined
+  if (instructionCheck.asksForRest) wishes.allowsRest = true
+  if (instructionCheck.asksForLongRun && !recoveryNeed) wishes.maxRunMinutes = undefined
   wishes.requestedDaysOfWeek = freeDays
     .filter((date) => instructionCheck.requestedDates.includes(date))
     .map((date) => new Date(date).getUTCDay())
@@ -1602,6 +1740,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       date ? [calendarDaysBetween(formatDateUTC(calendarEnd), formatStoredDay(date, timezone))] : []
     )
   const isShortWeek =
+    recoveryNeed !== null ||
     isWeekOff ||
     freeDaysOfWeek.length <= FEW_FREE_DAYS ||
     restDays.length > 0 ||
@@ -1686,6 +1825,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         plan = retryPlan
         setNewDays(retryDays)
         breaksInstructions = retryCheck.hasClearViolation
+        // An empty first answer was not checked.
+        if (retryCheck.asksForRest) {
+          wishes.allowsRest = true
+          weekTargets[0]!.allowsRest = true
+        }
       }
     }
     const onPlanDays = newDays.filter((d) => !isOffPlan(d))
@@ -1994,11 +2138,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
             : null
         const isRetargeted =
           current &&
-          !instructionCheck.setsLoad &&
+          !setsLoad &&
           (current.volumeTargetMinutes !== planTargets!.volumeTargetMinutes ||
             current.tssTarget !== planTargets!.tssTarget)
         if (isRetargeted) {
-          currentTargets = toWeekTargets(current.volumeTargetMinutes, current.ownTssTarget)
+          const now = wantsBigWeek ? current : targetsNow(current)
+          currentTargets = toWeekTargets(now.volumeTargetMinutes, now.ownTssTarget)
           allowedWorkouts = fitWorkouts(allowedWorkouts, currentTargets)
           if (breaksBudget(currentTargets)) return { ...UNUSABLE_RESULT, unusable: true }
           updatePlanDays(
@@ -2054,6 +2199,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           ? seen.date.getTime() !== w.date.getTime() || seen.trainingWeekId !== w.trainingWeekId
           : !isGeneratedFor(w, formatDateUTC(w.date))
       }
+      // A recommendation can have been accepted while the model answered.
+      const acceptedIds = await findAcceptedIds(tx)
       const raceIds = await findRaceIds(
         tx,
         userId,
@@ -2065,6 +2212,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
             (w) =>
               isOnSettledDay(w) ||
               isSettled(w) ||
+              acceptedIds.includes(w.id) ||
               isChangedMeanwhile(w) ||
               isOwnSession(w, raceIds) ||
               isBeingAdjusted(w)
@@ -2312,7 +2460,9 @@ export const generateWeeklyPlanTask = task({
       userInstructions?: string
       trainingWeekId?: string
       anchorWorkoutIds?: string[]
+      keepsAccepted?: boolean
       planId?: string
+      weekDays?: { start: string; end: string }
       preview?: boolean
       planFromDate?: string
       requestedAt?: string

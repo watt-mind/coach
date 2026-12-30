@@ -435,10 +435,14 @@
 
           const entry = typeBreakdownMap.get(type) || { label: type, count: 0, minutes: 0, tss: 0 }
           entry.count++
-          entry.minutes += Math.round((w.durationSec || 0) / 60)
-          entry.tss += Math.round(w.tss || 0)
+          entry.minutes += (w.durationSec || 0) / 60
+          entry.tss += w.tss || 0
           typeBreakdownMap.set(type, entry)
         })
+        for (const entry of typeBreakdownMap.values()) {
+          entry.minutes = Math.round(entry.minutes)
+          entry.tss = Math.round(entry.tss)
+        }
 
         weeks.push({
           weekId: week.id,

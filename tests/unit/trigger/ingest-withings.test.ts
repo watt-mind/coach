@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { bodyMeasurementService } from '../../../server/utils/services/bodyMeasurementService'
+import { triggerReadinessCheckIfNeeded } from '../../../server/utils/services/wellness-analysis'
 import { ingestWithingsTask } from '../../../trigger/ingest-withings'
 
 const mocks = vi.hoisted(() => ({
@@ -95,11 +96,12 @@ const session = (id: number, iso: string) => ({
   enddate: at(iso) + 1800,
   data: {}
 })
-const run = () =>
+const run = (payload = {}) =>
   (ingestWithingsTask as any).run({
     userId: 'user-1',
     startDate: '2026-01-10T00:00:00.000Z',
-    endDate: '2026-01-17T00:00:00.000Z'
+    endDate: '2026-01-17T00:00:00.000Z',
+    ...payload
   })
 const day = (date: string) => mocks.rows.get(`${date}T00:00:00.000Z`)
 
@@ -121,6 +123,14 @@ describe('Withings ingest', () => {
     mocks.workoutUpsert.mockImplementation(async (_user, _source, externalId) => ({
       record: { id: externalId }
     }))
+  })
+
+  it('renews the advice of the day only after a webhook (CW-1557)', async () => {
+    await run()
+    expect(triggerReadinessCheckIfNeeded).not.toHaveBeenCalled()
+
+    await run({ fromWebhook: true })
+    expect(triggerReadinessCheckIfNeeded).toHaveBeenCalledExactlyOnceWith('user-1')
   })
 
   it('stores sleep under the fields of the wellness record', async () => {

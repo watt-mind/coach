@@ -1,5 +1,10 @@
 import { willRetryTask, type TaskAttemptContext } from './task-retry'
-import { recoverInterruptedTelegramReplies, telegramQueueCutoff } from './telegram-recovery'
+import {
+  recoverInterruptedTelegramReplies,
+  telegramChatLocale,
+  telegramQueueCutoff
+} from './telegram-recovery'
+import { normalizeUiLocale, type UiLocale } from '../../shared/ui-locale'
 import { prisma } from './db'
 import { answerText, chatAnswerLocale } from './chat/answer-texts'
 import { chatService } from './services/chatService'
@@ -18,28 +23,23 @@ import { transformHistoryToCoreMessages } from './ai-history'
 import { normalizeCoreMessagesForGemini } from './chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../api/chat/sanitize-tool-approval'
 import { checkQuota } from './quotas/engine'
+import { countOpenChatTurns } from './chat/open-turns'
 import { composeChatSystemInstruction } from './chat/system-instruction'
 import { wrapChatToolsForExecution } from './chat/tool-execution'
 
-const APPROVAL_NEEDED_REPLY =
-  "This needs your approval, which Telegram can't show, so I haven't done it. Ask me again in the chat of the web or mobile app."
-const PARTLY_APPROVAL_NEEDED_REPLY =
-  "One step of your request needs your approval, which Telegram can't show, so I left out only that step. Ask me for it in the chat of the web or mobile app."
-
-function buildQuotaReply(data: {
-  retryAfterSeconds?: number | null
-  requiredTier?: string | null
-}) {
-  const lines = ["You've reached your plan's chat limit, so I can't answer this one."]
+function quotaReply(
+  locale: UiLocale,
+  data: { retryAfterSeconds?: number | null; requiredTier?: string | null }
+) {
+  const lines = [answerText(locale, 'telegram_limit')]
 
   const minutes = Math.ceil((data.retryAfterSeconds ?? 0) / 60)
-  if (minutes > 0) {
-    const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : [Math.ceil(minutes / 60), 'hour']
-    lines.push(`Please try again in about ${amount} ${unit}${amount === 1 ? '' : 's'}.`)
+  if (minutes >= 60) {
+    lines.push(answerText(locale, 'telegram_retry_hours', { count: Math.ceil(minutes / 60) }))
+  } else if (minutes > 0) {
+    lines.push(answerText(locale, 'telegram_retry_minutes', { count: minutes }))
   }
-  if (data.requiredTier) {
-    lines.push('For a higher limit, upgrade in Settings > Billing on the web app.')
-  }
+  if (data.requiredTier) lines.push(answerText(locale, 'telegram_upgrade'))
   return lines.join('\n\n')
 }
 
@@ -128,7 +128,7 @@ export async function runTelegramUpdate(
         try {
           await sendTelegramMessage(
             message.chat.id,
-            "I couldn't process your message. Please try again."
+            answerText(await telegramChatLocale(message.chat.id), 'telegram_failed')
           )
         } catch {
           console.error('[Telegram] Could not deliver failure notice')
@@ -173,6 +173,9 @@ async function answerMessage(
     return sendTelegramMessage(...args)
   }
 
+  // Nobody knows yet whose chat this is, so the language of their Telegram app has to do
+  const appLocale = normalizeUiLocale(message.from?.language_code) ?? 'en'
+
   // 1. Handle Commands
   if (text.startsWith('/start')) {
     const args = text.split(' ')
@@ -186,7 +189,7 @@ async function answerMessage(
           userId: true,
           resourceType: true,
           expiresAt: true,
-          user: { select: { deactivatedAt: true } }
+          user: { select: { deactivatedAt: true, uiLanguage: true, language: true } }
         }
       })
 
@@ -230,32 +233,28 @@ async function answerMessage(
 
         await reply(
           chatId,
-          "🚴 **Connected!** I'm Coach Watts.\n\nI'm ready to analyze your data and help you crush your goals. Ask me anything about your training, nutrition, or recovery.",
+          answerText(chatAnswerLocale(shareToken.user), 'telegram_connected'),
           'Markdown'
         )
         return { status: 'linked' }
       } else {
-        await reply(
-          chatId,
-          '⚠️ This link has expired or is invalid. Please generate a new one from your Dashboard.'
-        )
+        await reply(chatId, answerText(appLocale, 'telegram_link_expired'))
         return { status: 'invalid_token' }
       }
     } else {
       // Just /start without token
       // Check if already linked
       const existing = await prisma.integration.findFirst({
-        where: { provider: 'telegram', externalUserId: chatId }
+        where: { provider: 'telegram', externalUserId: chatId },
+        select: { user: { select: { uiLanguage: true, language: true } } }
       })
 
-      if (existing) {
-        await reply(chatId, "Welcome back! I'm ready. ⚡")
-      } else {
-        await reply(
-          chatId,
-          'Welcome to Coach Watts! 🚴\n\nPlease link your account via the Dashboard to start chatting.'
-        )
-      }
+      await reply(
+        chatId,
+        existing
+          ? answerText(chatAnswerLocale(existing.user), 'telegram_welcome_back')
+          : answerText(appLocale, 'telegram_not_linked')
+      )
       return { status: 'welcome' }
     }
   }
@@ -272,17 +271,17 @@ async function answerMessage(
   })
 
   if (!integration) {
-    await reply(chatId, 'Please link your account via the Dashboard first.')
+    await reply(chatId, answerText(appLocale, 'telegram_not_linked'))
     return { status: 'unauthorized' }
   }
 
+  const locale = chatAnswerLocale(integration.user)
   if (integration.user?.deactivatedAt) {
-    await reply(chatId, 'This account has been deactivated.')
+    await reply(chatId, answerText(locale, 'telegram_deactivated'))
     return { status: 'deactivated' }
   }
 
   const userId = integration.userId
-  const locale = chatAnswerLocale(integration.user)
 
   // 3. Process Chat
   await sendTelegramAction(chatId, 'typing')
@@ -359,10 +358,10 @@ async function answerMessage(
 
   // Telegram messages count toward the same chat limit as the web app.
   try {
-    await checkQuota(userId, 'chat')
+    await checkQuota(userId, 'chat', { reserved: await countOpenChatTurns(userId) })
   } catch (error: any) {
     if (error?.statusCode !== 429) throw error
-    await reply(chatId, buildQuotaReply(error.data ?? {}))
+    await reply(chatId, quotaReply(locale, error.data ?? {}))
     return { status: 'quota_exceeded' }
   }
 
@@ -501,7 +500,10 @@ async function answerMessage(
     // tools disabled, so Telegram receives the actual answer instead of an internal
     // fallback message.
     if (awaitingApproval.size > 0) {
-      const notice = toolCallsUsed.length > 0 ? PARTLY_APPROVAL_NEEDED_REPLY : APPROVAL_NEEDED_REPLY
+      const notice = answerText(
+        locale,
+        toolCallsUsed.length > 0 ? 'telegram_part_needs_approval' : 'telegram_needs_approval'
+      )
       responseText = [responseText, notice].filter(Boolean).join('\n\n')
     } else if (!responseText && toolCallsUsed.length > 0) {
       const continuation = await generateText({
@@ -552,7 +554,7 @@ async function answerMessage(
     let failure = error?.message || String(error)
 
     try {
-      await sendTelegramMessage(chatId, 'I blew a gasket. 💥 Try again in a bit.')
+      await sendTelegramMessage(chatId, answerText(locale, 'telegram_failed'))
     } catch (deliveryError: any) {
       failure = `${failure} | delivery failed: ${deliveryError?.message || String(deliveryError)}`
     }

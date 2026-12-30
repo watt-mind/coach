@@ -32,6 +32,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     bodyMeasurementEntry: { findMany: vi.fn().mockResolvedValue([]) },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
+    event: { findMany: vi.fn().mockResolvedValue([]) },
+    userNutritionSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     plannedWorkout: {
       findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(null)

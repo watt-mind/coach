@@ -1898,6 +1898,20 @@
   const generatedFtp = new WeakMap<object, number>()
   // The pace the pace zones of a form were calculated from, while its field is empty too
   const generatedPace = new WeakMap<object, number>()
+  const generatedZones = new WeakMap<object, string>()
+
+  // While typing, the threshold can be empty for a moment. Only discard its calculated
+  // zones on save, and only if the athlete has not edited them since the calculation.
+  function zonesForSave(form: any, original?: any) {
+    const saved = { ...form }
+    for (const key of ['hrZones', 'paceZones'] as const) {
+      const threshold = key === 'hrZones' ? form.lthr || form.maxHr : form.thresholdPace
+      if (!threshold && generatedZones.get(form[key]) === JSON.stringify(form[key])) {
+        saved[key] = original?.[key] ?? []
+      }
+    }
+    return saved
+  }
 
   function focusSportSection(sectionId: string) {
     if (!props.settings?.length) return
@@ -2113,7 +2127,7 @@
 
     // Find the original item in props.settings to update
     const modifiedItem = item.content
-    const changes = changedFields(openedForm, editForm.value)
+    const changes = changedFields(openedForm, zonesForSave(editForm.value, openedForm))
     // Map back to original array
     const newSettings = props.settings.map((s) => {
       // Match by ID if exists, or reference equality if simple object
@@ -2443,6 +2457,7 @@
       ...zone,
       name: form.paceZones[i].name
     }))
+    generatedZones.set(form.paceZones, JSON.stringify(form.paceZones))
   }
 
   function onThresholdPaceUnitChange(mode: 'add' | 'edit', unit: PaceDisplayUnit) {
@@ -2480,11 +2495,13 @@
 
     if (type === 'hr' && (form.lthr || form.maxHr)) {
       form.hrZones = buildHrZonesFromThreshold(form.lthr, form.maxHr)
+      generatedZones.set(form.hrZones, JSON.stringify(form.hrZones))
     }
 
     if (type === 'pace' && form.thresholdPace) {
       generatedPace.set(form, form.thresholdPace)
       form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace)
+      generatedZones.set(form.paceZones, JSON.stringify(form.paceZones))
     }
   }
 
@@ -2501,7 +2518,7 @@
     showAddErrors.value = false
 
     const newSport = {
-      ...addForm.value,
+      ...zonesForSave(addForm.value),
       name: addForm.value.name || addForm.value.types.join(', '),
       externalId: `manual_${Date.now()}`,
       source: 'manual'

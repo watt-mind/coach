@@ -250,6 +250,8 @@
   "navigation_settings_title": "Ajustes",
   "navigation_tab_coach": "Entrenador",
   "navigation_tab_activities": "Actividad",
+  "timezone_set_title": "Zona horaria configurada",
+  "timezone_set_desc": "Hemos tomado {timezone} de tu navegador. Puedes cambiarla en los ajustes del perfil.",
   "navigation_todays_wellness": "Bienestar de hoy",
   "navigation_training_plan": "Plan de entrenamiento",
   "navigation_workouts": "Entrenamientos",

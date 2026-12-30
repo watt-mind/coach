@@ -19,13 +19,16 @@ afterEach(async () => {
   await prisma.user.deleteMany({ where: { id: userId } })
 })
 
-function send(file: Buffer, name: string) {
+function send(file: Buffer, ...names: string[]) {
   const body = Buffer.concat([
-    Buffer.from(
-      `--ride\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`
-    ),
-    file,
-    Buffer.from('\r\n--ride--\r\n')
+    ...names.flatMap((name) => [
+      Buffer.from(
+        `--ride\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`
+      ),
+      file,
+      Buffer.from('\r\n')
+    ]),
+    Buffer.from('--ride--\r\n')
   ])
   return upload({
     method: 'POST',
@@ -33,6 +36,21 @@ function send(file: Buffer, name: string) {
     node: { req: { headers: { 'content-type': 'multipart/form-data; boundary=ride' }, body } }
   } as unknown as H3Event)
 }
+
+it('queues identical recordings in one web upload only once', async () => {
+  const { dispatchTask } = await import('../../server/utils/task-dispatcher')
+  vi.mocked(dispatchTask).mockClear()
+  const { results } = await send(generateSampleFitBuffer(), 'ride.fit', 'copy.fit')
+  expect(results).toMatchObject({
+    processed: 1,
+    duplicates: 1,
+    items: [
+      { filename: 'ride.fit', state: 'queued', jobId: 'job' },
+      { filename: 'copy.fit', state: 'queued', jobId: 'job' }
+    ]
+  })
+  expect(dispatchTask).toHaveBeenCalledOnce()
+})
 
 it('shares the file and workout when both devices upload before the first insert finishes', async () => {
   const file = generateSampleFitBuffer()

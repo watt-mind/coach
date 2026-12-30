@@ -125,3 +125,37 @@ it('repeats a template report whose answer was lost under the same request id', 
   expect(ids[1]).toBe(ids[0])
   vi.unstubAllGlobals()
 })
+
+it('returns to New report when the custom report configuration closes', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(ReportsPage, {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        UDashboardPanel: slots(['header']),
+        UDashboardNavbar: slots(['right']),
+        ReportConfigModal: { template: '<button @click="$emit(\'close\')">Cancel</button>' }
+      }
+    }
+  })
+  try {
+    const trigger = wrapper.get('button').element
+    trigger.focus()
+    trigger.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeTruthy())
+    const custom = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (button) => button.textContent?.includes(hu.type_custom)
+    )!
+    custom.focus()
+    custom.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(hu.config_title)
+    )
+    const cancel = document.querySelector<HTMLButtonElement>('[role="dialog"] fieldset button')!
+    cancel.click()
+    await vi.waitFor(() => expect(document.activeElement === trigger).toBe(true))
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})

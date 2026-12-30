@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { checkRateLimit } from '../../../../server/utils/rate-limit'
+import { checkRateLimit, getRateLimitKeyFromEvent } from '../../../../server/utils/rate-limit'
 
 describe('rate-limit', () => {
+  it('uses the address that the proxy adds, not one the request names', () => {
+    const key = (list?: string) =>
+      getRateLimitKeyFromEvent({ headers: { 'x-forwarded-for': list } })
+    expect(key('198.51.100.7, 203.0.113.5')).toBe('203.0.113.5')
+    expect(key('203.0.113.5')).toBe('203.0.113.5')
+    expect(key()).toBe('unknown')
+  })
+
   it('allows attempts within the configured window', () => {
     const namespace = `test-${Date.now()}-allow`
     const options = { windowMs: 60_000, maxAttempts: 3, minIntervalMs: 0 }

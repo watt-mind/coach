@@ -59,10 +59,14 @@ vi.mock('../../../../../server/utils/services/workoutEditService', () => ({
   editWorkout: vi.fn(async (_userId: string, saved: any, edit: any) => ({ ...saved, ...edit }))
 }))
 
-const { relinkCorrectedWorkout } = vi.hoisted(() => ({ relinkCorrectedWorkout: vi.fn() }))
+const { relinkCorrectedWorkout, followCorrectionOnShownActivity } = vi.hoisted(() => ({
+  relinkCorrectedWorkout: vi.fn(),
+  followCorrectionOnShownActivity: vi.fn()
+}))
 vi.mock('../../../../../server/utils/workout-relink', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  relinkCorrectedWorkout
+  relinkCorrectedWorkout,
+  followCorrectionOnShownActivity
 }))
 
 const getHandler = async () =>
@@ -341,6 +345,27 @@ describe('POST /api/workouts/manual', () => {
       expect(relinkCorrectedWorkout.mock.calls).toEqual(
         relinkedTo === undefined ? [] : [['user-1', 'workout-1', relinkedTo, expect.any(Function)]]
       )
+    })
+
+    it('unlinks the activity that shows a merged entry', async () => {
+      vi.mocked(prisma.workout.findUnique)
+        .mockResolvedValueOnce({ ...saved, isDuplicate: true, plannedWorkoutId: null } as any)
+        .mockResolvedValue({ plannedWorkoutId: null } as any)
+      const request = { context: {}, body: { ...again, plannedWorkoutId: null } } as any
+
+      const result = await (await getHandler())(request)
+
+      expect(followCorrectionOnShownActivity).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ id: 'workout-1', durationSec: 2700 })
+      )
+      expect(relinkCorrectedWorkout).toHaveBeenCalledWith(
+        'user-1',
+        'workout-1',
+        null,
+        expect.any(Function)
+      )
+      expect(result.workout.plannedWorkoutId).toBeNull()
     })
 
     it('changes nothing without the word of the client', async () => {

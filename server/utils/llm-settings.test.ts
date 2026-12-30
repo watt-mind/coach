@@ -7,6 +7,11 @@ import {
 } from './ai-operation-settings'
 import { prisma } from './db'
 
+// Which level a plan allows is tested in ai-model-access.test.ts.
+vi.mock('./ai-model-access', () => ({
+  resolveModelPreference: async (_userId: string, preference: string) => preference
+}))
+
 // Mock Prisma
 vi.mock('./db', () => ({
   prisma: {
@@ -174,7 +179,7 @@ describe('LLM Settings Logic', () => {
       await refreshLlmSettingsCache()
       const settings = await getLlmOperationSettings('user1', 'chat')
 
-      expect(settings.modelId).toBe('gemini-3.1-flash-lite-preview')
+      expect(settings.modelId).toBe('gemini-3.1-flash-lite')
       expect(settings.thinkingBudget).toBe(500)
     })
 

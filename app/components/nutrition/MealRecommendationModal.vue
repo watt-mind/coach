@@ -252,6 +252,8 @@
   const savingWindow = ref<unknown>(null)
   const recommendations = ref<any[]>([])
   const source = ref<'catalog' | 'llm'>('catalog')
+  /** What the server sized the options for: less than the window's target once it is partly eaten. */
+  const sizedCarbs = ref<number | null>(null)
   const selectedOption = ref<any>(null)
   /** Why the last request gave no answer. Not set when the answer was that nothing matches. */
   const failure = ref<{ title: string; description: string } | null>(null)
@@ -353,11 +355,11 @@
   })
   const recommendationSubtitle = computed(() => {
     if (isMergedAssignment.value) {
-      return t.value('merged_subtitle', { grams: props.targetCarbs })
+      return t.value('merged_subtitle', { grams: sizedCarbs.value ?? props.targetCarbs })
     }
     return t.value('window_carbs_subtitle', {
       window: windowName.value || t.value('strategic_meal'),
-      grams: props.targetCarbs
+      grams: sizedCarbs.value ?? props.targetCarbs
     })
   })
   const projectedDayCarbs = computed(() => {
@@ -426,7 +428,8 @@
         recommendations: raw.options,
         source: raw.source || 'llm',
         status: raw.status,
-        message: raw.message
+        message: raw.message,
+        targetCarbs: raw.targetCarbs
       }
     }
 
@@ -510,7 +513,12 @@
     })
   }
 
-  function showRecommendations(payload: { recommendations: any[]; source?: 'catalog' | 'llm' }) {
+  function showRecommendations(payload: {
+    recommendations: any[]
+    source?: 'catalog' | 'llm'
+    targetCarbs?: number
+  }) {
+    sizedCarbs.value = payload.targetCarbs ?? null
     recommendations.value = payload.recommendations
     source.value = payload.source || 'catalog'
     selectedOption.value = null
@@ -569,6 +577,7 @@
     console.log('[MealRecommendationModal] context changed', { isOpen: isOpen.value })
     abandonRequest()
     recommendations.value = []
+    sizedCarbs.value = null
     selectedOption.value = null
     failure.value = null
     if (!isOpen.value) {
@@ -626,20 +635,25 @@
           `/api/nutrition/recommendations/${res.recommendationId}`
         )
         if (generation !== requestGeneration) return
-        const payload = extractRecommendationsPayload(stored?.recommendation?.resultJson)
+        const result = stored?.recommendation?.resultJson
+        const payload =
+          result?.reason === 'NO_MATCH'
+            ? { ...result, recommendations: [] }
+            : extractRecommendationsPayload(result)
 
-        if (payload?.recommendations?.length) {
+        // Also an answer without options: the athlete can ask the model from there
+        if (payload?.recommendations) {
           showRecommendations(payload)
           loading.value = false
           loadingLlm.value = false
           return
         }
 
-        // Empty/unusable cached payload — do not attach to its already-finished runId (spinner hang).
+        // Unusable cached payload — do not attach to its already-finished runId (spinner hang).
         // Bypass reuse once so the athlete still gets a fresh generation.
         if (!forceLlm) {
           console.warn(
-            '[MealRecommendationModal] triggerRecommendations:emptyCachedResult, regenerating'
+            '[MealRecommendationModal] triggerRecommendations:unusableCachedResult, regenerating'
           )
           await triggerRecommendations({ forceLlm: true })
           return

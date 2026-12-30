@@ -154,6 +154,7 @@
               "
               @update:expiry-value="shareExpiryValue = $event"
               @generate="generateShareLink"
+              @stop="stopSharing"
               @copy="copyToClipboard"
             />
           </template>
@@ -216,7 +217,7 @@
 
   const showWizard = ref(false)
   const isPolling = ref(false)
-  const { getUserLocalDate } = useFormat()
+  const { localDay } = useAthleteDay()
   const autoTriggerStructure = ref(false)
   const isArchiveModalOpen = ref(false)
   const toast = useToast()
@@ -237,7 +238,7 @@
   )
   const activePlan = computed(() => loaded.value?.plan)
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'TRAINING_PLAN',
     computed(() => activePlan.value?.id)
   )
@@ -332,7 +333,7 @@
    */
   const ungeneratedBlocks = computed(() => {
     if (!activePlan.value?.goalId) return []
-    const today = getUserLocalDate()
+    const today = localDay.value
     return (activePlan.value.blocks ?? []).filter((block: any) => {
       const weeks = block.weeks ?? []
       return (
@@ -452,14 +453,16 @@
 
       // A plan started in the past stays empty up to the week of today.
       const weeks = (activePlan.value?.blocks ?? []).flatMap((block: any) => block.weeks ?? [])
-      const openWeek = firstOpenWeek(weeks, getUserLocalDate())
-      if (weeks.length > 0 && !openWeek) {
-        // The plan is over or every week left is off, so no workouts will come.
+      const openWeek = firstOpenWeek(weeks, localDay.value)
+      const hasWorkouts = openWeek?.workouts?.length > 0
+      const needsRetry =
+        blocksToRetry.value.length > 0 &&
+        blocksToRetry.value.length === ungeneratedBlocks.value.length
+      if ((weeks.length > 0 && !openWeek) || (needsRetry && !hasWorkouts)) {
         clearInterval(pollingInterval)
         isPolling.value = false
         return
       }
-      const hasWorkouts = openWeek?.workouts?.length > 0
 
       if (hasWorkouts || attempts >= maxAttempts) {
         clearInterval(pollingInterval)

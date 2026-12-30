@@ -200,3 +200,29 @@ export function labelTargetUnits(structure: any, parentTexts: string[] = []): st
   }
   return null
 }
+
+/**
+ * Writes the lengths of new steps under the names the app reads. Returns an error when a step says
+ * two different things.
+ */
+export function readStepLengthNames(structure: any): string | null {
+  for (const step of Array.isArray(structure?.steps) ? structure.steps : []) {
+    if (!step || typeof step !== 'object') continue
+    for (const [name, ...others] of [
+      ['durationSeconds', 'durationSec', 'duration'],
+      ['distance', 'distanceMeters']
+    ] as const) {
+      const written = [name, ...others].filter((key) => step[key] != null)
+      if (!written.length) continue
+      const values = new Set(written.map((key) => Number(step[key])))
+      if (values.size > 1) {
+        return `Nothing was saved: a step has different values in ${written.join(' and ')}. Set only ${name}.`
+      }
+      step[name!] = [...values][0]
+      for (const key of others) Reflect.deleteProperty(step, key)
+    }
+    const error = readStepLengthNames(step)
+    if (error) return error
+  }
+  return null
+}

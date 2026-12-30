@@ -268,7 +268,22 @@ const statedAtOf = (metadata: unknown, savedAt?: Date) => {
 type ReplacedFact = Pick<
   UserMemory,
   'content' | 'normalizedKey' | 'category' | 'confidence' | 'sensitive'
-> & { metadata: Prisma.InputJsonObject }
+> & {
+  metadata: Prisma.InputJsonObject
+  // Missing in what was replaced before they were kept
+  updatedAt?: string
+  lastConfirmedAt?: string | null
+}
+
+/** A restored fact keeps its age: a temporary one must not count as new again. */
+function restoredFact(fact: ReplacedFact, savedAt: Date) {
+  const statedAt = statedAtOf(fact.metadata, savedAt)
+  return {
+    ...fact,
+    updatedAt: fact.updatedAt ?? (Number.isNaN(statedAt) ? undefined : new Date(statedAt)),
+    lastConfirmedAt: fact.lastConfirmedAt ?? null
+  }
+}
 
 /**
  * The latest fact that this one replaced and that does not rest only on the removed messages. The
@@ -446,7 +461,9 @@ class UserMemoryService {
                 category: outdated.category,
                 confidence: outdated.confidence,
                 sensitive: outdated.sensitive,
-                metadata: outdated.metadata
+                metadata: outdated.metadata,
+                updatedAt: outdated.updatedAt?.toISOString(),
+                lastConfirmedAt: outdated.lastConfirmedAt?.toISOString() ?? null
               }
             } as Prisma.InputJsonValue
           }
@@ -534,17 +551,20 @@ class UserMemoryService {
     memoryId: string,
     patch: Partial<MemoryCandidate> & {
       status?: UserMemoryStatus
-    }
+    },
+    /** Returns null, without saving anything, for a memory that was deleted or archived. */
+    { onlyActive = false }: { onlyActive?: boolean } = {}
   ) {
     const existing = await this.getMemoryById(userId, memoryId)
     if (!existing) {
       throw createServiceError(404, 'Memory not found.')
     }
+    if (onlyActive && existing.status !== ACTIVE_MEMORY_STATUS) return null
 
     const content = typeof patch.content === 'string' ? patch.content.trim() : existing.content
 
-    return await prisma.userMemory.update({
-      where: { id: memoryId },
+    const update = prisma.userMemory.update({
+      where: { id: memoryId, ...(onlyActive && { status: ACTIVE_MEMORY_STATUS }) },
       data: {
         ...(patch.scope ? { scope: patch.scope } : {}),
         ...(patch.scope === 'ROOM'
@@ -575,6 +595,10 @@ class UserMemoryService {
           ? { lastConfirmedAt: new Date() }
           : {})
       }
+    })
+    return await update.catch((error) => {
+      if (onlyActive && error?.code === 'P2025') return null
+      throw error
     })
   }
 
@@ -616,7 +640,11 @@ class UserMemoryService {
       const isTakenBack = sources.some((id) => messageIds.includes(id))
       if (remaining.length === 0 && (isTakenBack || !isSafetyFact(memory))) {
         const replaced = findReplacedFact(memory.metadata, removedIds)
-        if (replaced) await tx.userMemory.update({ where: { id: memory.id }, data: replaced })
+        if (replaced)
+          await tx.userMemory.update({
+            where: { id: memory.id },
+            data: restoredFact(replaced, memory.createdAt)
+          })
         else outdatedIds.push(memory.id)
         continue
       }

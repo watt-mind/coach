@@ -4,6 +4,7 @@ import { assertNotFutureRecoveryEvent } from '../../utils/recovery-event-day'
 import { journeyService } from '../../utils/services/journeyService'
 
 const bodySchema = z.object({
+  creationId: z.string().uuid().optional(),
   timestamp: z.string().datetime(),
   eventType: z.enum(['SYMPTOM', 'WELLNESS_CHECK', 'RECOVERY_NOTE']).default('SYMPTOM'),
   category: z.enum([
@@ -28,6 +29,7 @@ export default defineEventHandler(async (event) => {
 
   const result = await journeyService.recordEvent({
     userId: user.id,
+    ...(body.creationId && { creationId: body.creationId }),
     timestamp: new Date(body.timestamp),
     eventType: body.eventType,
     category: body.category,

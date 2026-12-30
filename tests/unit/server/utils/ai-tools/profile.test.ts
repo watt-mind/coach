@@ -159,6 +159,20 @@ describe('profileTools', () => {
     }
   )
 
+  it('takes only a weight on its own for an earlier day (CW-1588)', async () => {
+    const asking = profileTools(userId, timezone, { aiRequireToolApproval: true } as any)
+    const asks = (input: any) => (asking.update_user_profile as any).needsApproval(input, call)
+    const weighIn = { weight: 70, weight_unit: 'kg', effective_date: '2020-01-06' }
+
+    expect(await asks(weighIn)).toBe(true)
+    expect(await asks({ ...weighIn, ftp: 250 })).toBe(false)
+    expect(await asks({ ...weighIn, effective_date: '2020-02-30' })).toBe(false)
+    expect(await asks({ ...weighIn, effective_date: '2999-01-01' })).toBe(false)
+    expect(
+      await (asking.update_user_profile as any).execute({ ...weighIn, ftp: 250 }, call)
+    ).toMatchObject({ success: false })
+  })
+
   it('records thirty inclusive local days in the report', async () => {
     vi.useFakeTimers({ now: new Date('2027-01-01T04:30:00Z'), toFake: ['Date'] })
     try {

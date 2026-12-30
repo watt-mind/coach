@@ -2,6 +2,7 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { findActiveAttempt, lockAttempts } from '../../../../utils/chat/attempts'
 import { findKeptChanges, keepChanges } from '../../../../utils/chat/kept-changes'
+import { countOpenChatTurns } from '../../../../utils/chat/open-turns'
 import { CHAT_TURN_STATUS } from '../../../../utils/chat/turns'
 import { assertNoUncertainChatChange } from '../../../../utils/chat/uncertain-changes'
 import { chatService } from '../../../../utils/services/chatService'
@@ -40,7 +41,8 @@ export default defineEventHandler(async (event) => {
     userId,
     'chat',
     'Chat quota exceeded. Turn retry is unavailable until your limit resets.',
-    event
+    event,
+    { reserved: await countOpenChatTurns(userId) }
   )
 
   const originalMessage = await prisma.chatMessage.findUnique({
@@ -73,6 +75,7 @@ export default defineEventHandler(async (event) => {
         replyToId: originalMessage.replyToId,
         seen: { [userId]: new Date() },
         metadata: {
+          sentAt: originalMessage.createdAt.toISOString(),
           ...originalMetadata,
           retriedFromMessageId: originalMessage.id,
           turnStatus: CHAT_TURN_STATUS.QUEUED

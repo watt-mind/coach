@@ -201,6 +201,13 @@ describe('the target of a template step', () => {
     expect(run[1].power).toEqual({ value: 200, units: 'w' })
   })
 
+  it('fits the target of a repeat to another sport', () => {
+    const steps: any[] = [{ power: { value: 1.1 }, steps: [{ durationSeconds: 60 }] }]
+    convertStepsToType(steps, 'Ride', 'Swim', thresholds, thresholds)
+    expect(steps[0]).toMatchObject({ pace: { value: 1.1, units: 'Pace' } })
+    expect(steps[0].power).toBeUndefined()
+  })
+
   it('fits the steps to another sport', () => {
     const steps: any[] = [
       { durationSeconds: 600, power: { value: 0.8 } },

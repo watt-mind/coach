@@ -10,7 +10,8 @@ import {
   classifyGeminiError,
   GEMINI_MAX_RETRIES,
   GEMINI_CONNECT_TIMEOUT_MS,
-  GEMINI_REQUEST_TIMEOUT_MS
+  GEMINI_REQUEST_TIMEOUT_MS,
+  withoutNulCharacters
 } from '../../../../server/utils/gemini'
 import { executeRegisteredTask, registerTaskHandler } from '../../../../server/utils/task-registry'
 
@@ -607,4 +608,15 @@ it('uses moving time and corrected distance for speed in reports', () => {
   expect(buildWorkoutSummary([{ ...ride, averageSpeed: 5 }], timezone)).toContain(
     '**Avg Speed**: 22.4 km/h'
   )
+})
+
+it('drops NUL characters from an answer, which Postgres would refuse', () => {
+  const answer = {
+    title: 'Rest\u0000 day',
+    sections: [{ text: '\u0000HRV', score: 7, note: null }]
+  }
+  expect(withoutNulCharacters(answer)).toEqual({
+    title: 'Rest day',
+    sections: [{ text: 'HRV', score: 7, note: null }]
+  })
 })

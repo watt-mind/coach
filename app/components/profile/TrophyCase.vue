@@ -1,11 +1,14 @@
 <script setup lang="ts">
+  import { useNow } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
 
   const { t } = useTranslate('profile')
   const NuxtLink = resolveComponent('NuxtLink')
   const { formatRelative } = useCoachingRelativeTime()
-  const { formatUserDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { formatUserDate, formatDateUTC, timezone } = useFormat()
+  const now = useNow({ interval: 60_000 })
+  const today = computed(() => new Date(formatUserDate(now.value, timezone.value)))
 
   const { elevationUnit, elevationValue } = useDistanceUnits()
 
@@ -70,9 +73,8 @@
       const d = new Date(date)
       // The days of the profile's time zone, not of the device
       const day = formatUserDate(d, timezone.value)
-      const today = getUserLocalDate()
       const dayBefore = (days: number) =>
-        formatDateUTC(new Date(today.getTime() - days * 24 * 60 * 60 * 1000), 'yyyy-MM-dd')
+        formatDateUTC(new Date(today.value.getTime() - days * 24 * 60 * 60 * 1000), 'yyyy-MM-dd')
       if (day === dayBefore(0)) return t.value('trophy_today')
       if (day === dayBefore(1)) return t.value('trophy_yesterday')
       return formatRelative(d)
@@ -83,7 +85,7 @@
 
   function isRecent(date: string | Date) {
     const d = new Date(date)
-    const thirtyDaysAgo = new Date()
+    const thirtyDaysAgo = new Date(now.value)
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
     return d > thirtyDaysAgo
   }

@@ -1,7 +1,8 @@
 import { getRouterParam } from 'h3'
+
 import { requireAuth } from '../../../utils/auth-guard'
-import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
-import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
+import { assertSessionAction } from '../../../utils/planned-session-action'
+import { skipPlannedWorkoutForUser } from '../../../utils/planned-workout-service'
 
 defineRouteMeta({
   openAPI: {
@@ -18,6 +19,13 @@ defineRouteMeta({
         schema: { type: 'string' }
       }
     ],
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: { type: 'object', properties: { sourceDate: { type: 'string', format: 'date' } } }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -36,7 +44,9 @@ defineRouteMeta({
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
       404: { description: 'Workout not found' },
-      409: { description: 'A recorded activity is linked to the planned workout' }
+      409: {
+        description: 'The session changed, is a note, is marked as done or has a linked activity'
+      }
     }
   }
 })
@@ -53,34 +63,12 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const plannedWorkout = await plannedWorkoutRepository.getById(plannedWorkoutId, user.id)
-
-    if (!plannedWorkout) {
-      throw createError({
-        statusCode: 404,
-        message: 'Planned workout not found'
-      })
-    }
-
-    const updatedPlannedWorkout = await plannedWorkoutRepository.update(
-      plannedWorkoutId,
-      user.id,
-      { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
-      async (_current, tx) => {
-        const recorded = await tx.workout.count({ where: { plannedWorkoutId, isDuplicate: false } })
-        if (recorded === 0) return
-        throw createError({
-          statusCode: 409,
-          message: 'A planned workout with a linked activity cannot be skipped. Unlink it first.'
-        })
-      }
-    )
-
-    await refreshStoredFuelingPlans(user.id, [plannedWorkout.date], 'PlannedWorkoutSkip')
-
+    const sourceDate = (await readBody(event))?.sourceDate
     return {
       success: true,
-      plannedWorkout: updatedPlannedWorkout
+      plannedWorkout: await skipPlannedWorkoutForUser(user.id, plannedWorkoutId, (current) =>
+        assertSessionAction(current, sourceDate, true)
+      )
     }
   } catch (error: any) {
     if (error.statusCode) {

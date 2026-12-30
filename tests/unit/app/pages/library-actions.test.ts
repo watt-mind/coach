@@ -439,3 +439,83 @@ it.each([
     wrapper.unmount()
   }
 )
+
+it.each([
+  ['workouts', WorkoutsPage, 'showFolderSlideover'],
+  ['plans', PlansPage, 'showFolderModal']
+] as const)('opens the %s folder editor above the mobile folder list', async (kind, page, show) => {
+  const wrapper = await mountSuspended(page as any, {
+    global: {
+      stubs: {
+        UDashboardPanel: true,
+        PlanUseModal: true,
+        PlanShareModal: true,
+        WorkoutTemplatePreviewModal: true,
+        WorkoutFolderSelector: true,
+        TrainingPlanFolderSelector: true
+      }
+    }
+  })
+  try {
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    vm[show] = true
+    await flushPromises()
+    vm.openCreateFolder(null)
+    await flushPromises()
+    const dialogs = document.querySelectorAll('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
+    expect(dialogs[1].textContent).toContain(kind + '_new_folder')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('removes dropped plans from the selection only after a successful move', async () => {
+  const vm = await mountPage(PlansPage)
+  vm.librarySource = 'athlete'
+  await flushPromises()
+  vm.togglePlanSelection('a')
+  vm.togglePlanSelection('b')
+  vm.onPlanDragStart({ id: 'a' })
+  const drop = { planIds: vm.draggedItem.ids, folderId: 'target' }
+  fetchMock.mockRejectedValueOnce(new Error('offline'))
+  await vm.dropPlansToFolder(drop)
+  expect(vm.selectedPlanIds).toEqual(['a', 'b'])
+
+  const move = Promise.withResolvers<unknown>()
+  fetchMock.mockReturnValueOnce(move.promise)
+  const pending = vm.dropPlansToFolder(drop)
+  vm.togglePlanSelection('c')
+  move.resolve({ success: true })
+  await pending
+  expect(vm.selectedPlanIds).toEqual(['c'])
+})
+
+it.each([
+  [PlansPage, 'plans', 'planItems'],
+  [WorkoutsPage, 'loadedTemplates', 'templateItems']
+] as const)(
+  'hides the previous library while loading another source (%#)',
+  async (page, data, items) => {
+    const wrapper = await mountSuspended(page as any, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.librarySource = 'athlete'
+    await flushPromises()
+    vm[data] = [{ id: 'athlete-item' }]
+    await flushPromises()
+    expect(vm[items]).toEqual([{ id: 'athlete-item' }])
+
+    const next = Promise.withResolvers<never[]>()
+    listRequest.mockReturnValueOnce(next.promise)
+    try {
+      vm.librarySource = 'coach'
+      await vi.waitFor(() => expect(vm.loading).toBe(true))
+      expect(vm[items]).toEqual([])
+    } finally {
+      next.resolve([])
+      await flushPromises()
+      wrapper.unmount()
+    }
+  }
+)

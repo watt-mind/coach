@@ -1,13 +1,18 @@
+import { createError } from 'h3'
+import type { PlannedWorkout, Prisma } from '@prisma/client'
+
+import { publishActivityEvent } from '../activity-realtime'
 import { prisma } from '../db'
 import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
-import type { PlannedWorkout, Prisma } from '@prisma/client'
-import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { withAnalysesLosingPlans } from '../workout-analysis-result'
 import { workoutRepository } from './workoutRepository'
 
 /** What a check together with an update sees of the workout as it is then. */
 const CURRENT_SESSION_SELECT = {
+  title: true,
+  type: true,
+  category: true,
   structuredWorkout: true,
   date: true,
   startTime: true,
@@ -24,6 +29,17 @@ const CURRENT_SESSION_SELECT = {
 export type CurrentSession = Prisma.PlannedWorkoutGetPayload<{
   select: typeof CURRENT_SESSION_SELECT
 }>
+
+/** Reads a workout that nothing else can change until the transaction ends. Needs the user lock. */
+async function lockCurrentSession(tx: Prisma.TransactionClient, id: string, userId: string) {
+  // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
+  await tx.$queryRaw`
+    SELECT "id" FROM "WorkoutStructureGenerationRun"
+    WHERE "plannedWorkoutId" = ${id} AND "status" IN ('PENDING', 'RUNNING')
+    ORDER BY "id" FOR UPDATE`
+  await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
+  return tx.plannedWorkout.findFirst({ where: { id, userId }, select: CURRENT_SESSION_SELECT })
+}
 
 export const plannedWorkoutRepository = {
   /**
@@ -135,16 +151,7 @@ export const plannedWorkoutRepository = {
       beforeUpdate || afterUpdate
         ? await prisma.$transaction(async (tx) => {
             await lockUser(tx, userId)
-            // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
-            await tx.$queryRaw`
-            SELECT "id" FROM "WorkoutStructureGenerationRun"
-            WHERE "plannedWorkoutId" = ${id} AND "status" IN ('PENDING', 'RUNNING')
-            ORDER BY "id" FOR UPDATE`
-            await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
-            const current = await tx.plannedWorkout.findFirst({
-              where: { id, userId },
-              select: CURRENT_SESSION_SELECT
-            })
+            const current = await lockCurrentSession(tx, id, userId)
             if (current) await beforeUpdate?.(current, tx)
             const saved = await tx.plannedWorkout.update(args)
             await afterUpdate?.(saved, tx)
@@ -164,10 +171,20 @@ export const plannedWorkoutRepository = {
 
   /**
    * Delete a planned workout. A recording of it stays, and its analysis is marked as outdated.
+   * With `beforeDelete`, nothing is deleted when it throws for the workout as it is stored then;
+   * what it writes with `tx` is saved together with the delete.
    */
-  async delete(id: string, userId: string) {
+  async delete(
+    id: string,
+    userId: string,
+    beforeDelete?: (current: CurrentSession, tx: Prisma.TransactionClient) => void | Promise<void>
+  ) {
     const { result: deleted, outdatedIds } = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
+      if (beforeDelete) {
+        const current = await lockCurrentSession(tx, id, userId)
+        if (current) await beforeDelete(current, tx)
+      }
       return withAnalysesLosingPlans(tx, [id], () =>
         tx.plannedWorkout.delete({ where: { id, userId } })
       )

@@ -25,12 +25,18 @@ export async function loadRaceLoads(
     tss: Math.round((race.durationSec / 3600) * race.workIntensity ** 2 * 100)
   }))
 
-  let events: { title: string; date: Date; endDate: Date | null; priority: string | null }[] = []
+  let events: {
+    title: string
+    date: Date
+    endDate: Date | null
+    priority: string | null
+    subType: string | null
+  }[] = []
   try {
     events = await prisma.event.findMany({
       where: { userId, ...notEndedEventWhere(from), date: { lt: new Date(to.getTime() + DAY_MS) } },
       orderBy: { date: 'asc' },
-      select: { title: true, date: true, endDate: true, priority: true }
+      select: { title: true, date: true, endDate: true, priority: true, subType: true }
     })
   } catch (error) {
     console.warn('[loadRaceLoads] Could not read the races:', error)

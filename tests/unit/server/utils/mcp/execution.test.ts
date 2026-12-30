@@ -228,3 +228,45 @@ describe('MCP retries with an idempotency key', () => {
     expect((await call({}, 'token-7')).isError).toBeUndefined()
   })
 })
+
+describe('the arguments of an MCP client', () => {
+  const runTool = (toolName: string, tool: any, args: object) =>
+    executeMcpTool(
+      {
+        userId: 'user-1',
+        appId: 'app-1',
+        tokenId: 'token-args',
+        scopes: ['health:write'],
+        requestId: 'request-1',
+        authInfo: {} as any
+      },
+      toolName,
+      args as any,
+      { enabledPhases: new Set(['write']) as any, registryTools: { [toolName]: tool } }
+    )
+
+  it('get the defaults and conversions of the schema, such as the day of today', async () => {
+    const { wellnessTools } = await import('../../../../../server/utils/ai-tools/wellness')
+    const { update_daily_wellness } = wellnessTools('user-1', 'UTC', {
+      aiRequireToolApproval: false
+    })
+    const { inputSchema } = update_daily_wellness
+    const execute = vi.fn(async (_args: any) => ({ success: true }))
+    const tool = { inputSchema, execute }
+
+    await runTool('update_daily_wellness', tool, { mood: 7 })
+    expect(execute).toHaveBeenCalledWith({
+      mood: 7,
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    })
+    await runTool('update_daily_wellness', tool, { mood: 7, date: '2026-03-04' })
+    expect(execute).toHaveBeenLastCalledWith({ mood: 7, date: '2026-03-04' })
+
+    const refused = await runTool('update_daily_wellness', tool, { mood: 70 })
+    expect(refused).toMatchObject({
+      isError: true,
+      structuredContent: { error: expect.stringContaining('mood') }
+    })
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+})

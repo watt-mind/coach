@@ -8,7 +8,6 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { userReportsQueue } from './queues'
-import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
 import {
   formatCompletedExercisesForPrompt,
   formatStructuredPlanForPrompt,
@@ -621,21 +620,6 @@ export const analyzePlanAdherenceTask = task({
         return SUPERSEDED_RUN_RESULT
       }
       usage = undefined
-
-      try {
-        const emailResult = await queueWorkoutInsightEmail({
-          workoutId,
-          triggerType: 'on-adherence-ready',
-          adherenceSummary: analysis.summary,
-          adherenceScore: analysis.overallScore
-        })
-        logger.log('Workout insight email decision (adherence-ready)', {
-          workoutId,
-          emailResult
-        })
-      } catch (emailError) {
-        logger.warn('Failed to trigger adherence insight email', { workoutId, error: emailError })
-      }
 
       return { success: true, workoutId }
     } catch (error: any) {

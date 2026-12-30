@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  adaptStructuredWorkout,
+  createZoneProfileSnapshot
+} from '../../../../../shared/structured-workout-contract'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -489,6 +493,40 @@ describe('activating a template', () => {
     await activate(event)
     const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
     expect(workout.startTime).toBe('07:00')
+  })
+
+  it('books a session at its own time for as long as it takes this athlete', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../../server/utils/repositories/sportSettingsRepository')
+    db.prisma.plannedWorkout.findMany.mockResolvedValueOnce([])
+    await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+      async () => ({ thresholdPace: 3 }) as any,
+      async () => {
+        // 50 minutes at the threshold pace of 4 m/s that the template was made with
+        const pace = {
+          metric: 'pace',
+          kind: 'relative',
+          relativeToThreshold: { min: 0.8, max: 0.8 },
+          rangeMps: { min: 3.2, max: 3.2 }
+        }
+        const structuredWorkout = adaptStructuredWorkout(
+          { steps: [{ type: 'Active', distance: 9600, prescribedBy: 'distance', pace }] },
+          {
+            source: 'TEMPLATE',
+            zoneProfileSnapshot: createZoneProfileSnapshot({ thresholdPace: 4 })
+          }
+        )
+        const run = { dayIndex: 0, title: 'Run', type: 'Run', durationSec: 3000 }
+        template([
+          { ...run, startTime: '05:10', structuredWorkout },
+          { dayIndex: 0, title: 'Core', type: 'Ride', durationSec: 1800 }
+        ])
+        await activate(event)
+      }
+    )
+    const [run, core] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(run).toMatchObject({ startTime: '05:10', durationSec: 4000 })
+    expect(core.startTime >= '06:17').toBe(true)
   })
 
   it("starts workouts around the athlete's own ones (CW-1381)", async () => {

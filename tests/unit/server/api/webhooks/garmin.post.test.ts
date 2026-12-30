@@ -5,6 +5,7 @@ vi.stubGlobal('defineRouteMeta', vi.fn())
 vi.stubGlobal('readBody', async (event: any) => event?.body)
 vi.stubGlobal('getRequestHeaders', (event: any) => event?.headers || {})
 vi.stubGlobal('getQuery', (event: any) => event?.query || {})
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event?.params?.[name])
 vi.stubGlobal('createError', (err: any) => {
   const error = new Error(err.message || err.statusMessage)
   // @ts-expect-error test helper property
@@ -183,6 +184,19 @@ describe('POST /api/webhooks/garmin key (CW-13)', () => {
   it('stores a push with the right key, without the key', async () => {
     vi.stubEnv('GARMIN_WEBHOOK_SECRET', 'right')
     await expect(push({ key: 'right', token: 'pull' })).resolves.toEqual({ success: true })
+    expect(mockLogWebhookRequest.mock.calls[0]![0].query).toEqual({ token: 'pull' })
+  })
+
+  it('takes the key from the path, which wins over the query', async () => {
+    vi.stubEnv('GARMIN_WEBHOOK_SECRET', 'right')
+    const { default: handler } =
+      await import('../../../../../server/api/webhooks/garmin/[key].post')
+    const pushTo = (key: string, query = {}) =>
+      handler(buildEvent({ params: { key }, query }) as any)
+
+    await expect(pushTo('wrong', { key: 'right' })).rejects.toMatchObject({ statusCode: 401 })
+    expect(mockLogWebhookRequest).not.toHaveBeenCalled()
+    await expect(pushTo('right', { token: 'pull' })).resolves.toEqual({ success: true })
     expect(mockLogWebhookRequest.mock.calls[0]![0].query).toEqual({ token: 'pull' })
   })
 

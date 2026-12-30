@@ -28,7 +28,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     chatTurnToolExecution: ledger,
     chatTurnEvent: { create: vi.fn() },
-    plannedWorkout: { findUnique: async () => null }
+    plannedWorkout: { findUnique: async () => null },
+    workoutStructureGenerationRun: { findFirst: async () => null }
   }
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({

@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { refuseWrite } from './ai-tools/write-refusal'
 import { prisma } from './db'
 import {
@@ -33,6 +34,7 @@ const MAX_PUBLISH_ATTEMPTS = 3
 export type PublishPlannedWorkoutIntervalsCode =
   | 'not_found'
   | 'no_integration'
+  | 'skipped'
   | 'no_structure'
   | 'generation_in_flight'
   | 'sync_conflict'
@@ -111,7 +113,8 @@ async function markIntervalsPublishSuccess(
   structuredWorkout: unknown,
   structureRevision: number | null | undefined,
   created: boolean,
-  event: unknown
+  event: unknown,
+  previousEvent: unknown
 ): Promise<boolean> {
   const syncedAt = new Date()
   const publishFields = buildStructurePublishFields(structuredWorkout, syncedAt)
@@ -120,7 +123,7 @@ async function markIntervalsPublishSuccess(
     syncStatus: 'SYNCED',
     lastSyncedAt: syncedAt,
     ...publishFields,
-    ...buildPublishedEventFields(event, syncedAt)
+    ...buildPublishedEventFields(event, syncedAt, previousEvent)
   }
 
   // A new event and the record that Coach Watts created it are saved in one write.
@@ -285,7 +288,8 @@ async function publishSavedWorkout(
         workout.structuredWorkout,
         workout.structureRevision,
         true,
-        intervalsWorkout
+        intervalsWorkout,
+        workout.rawJson
       )
     } else {
       try {
@@ -304,7 +308,8 @@ async function publishSavedWorkout(
           workout.structuredWorkout,
           workout.structureRevision,
           false,
-          intervalsWorkout
+          intervalsWorkout,
+          workout.rawJson
         )
       } catch (updateError: any) {
         if (!isIntervalsNotFoundError(updateError)) throw updateError
@@ -321,7 +326,8 @@ async function publishSavedWorkout(
           workout.structuredWorkout,
           workout.structureRevision,
           true,
-          intervalsWorkout
+          intervalsWorkout,
+          workout.rawJson
         )
       }
     }
@@ -375,6 +381,7 @@ export function throwPublishPlannedWorkoutHttpError(
   const statusByCode: Record<PublishPlannedWorkoutIntervalsCode, number> = {
     not_found: 404,
     no_integration: 400,
+    skipped: 409,
     no_structure: 422,
     generation_in_flight: 409,
     sync_conflict: 409,
@@ -398,6 +405,7 @@ export function throwPublishPreconditionHttpError(
   code:
     | PublishPlannedWorkoutIntervalsCode
     | 'not_found'
+    | 'skipped'
     | 'no_structure'
     | 'generation_in_flight'
     | 'sync_conflict',

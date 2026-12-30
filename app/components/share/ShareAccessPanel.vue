@@ -128,6 +128,16 @@
           </div>
         </div>
       </div>
+
+      <ShareStopButton
+        v-if="isGeneratedMode"
+        :loading="loading"
+        @stop="
+          () => {
+            emit('stop')
+          }
+        "
+      />
     </div>
 
     <div v-else class="flex flex-col items-start">
@@ -181,6 +191,7 @@
   const emit = defineEmits<{
     generate: [payload?: { expiresIn?: number | null; forceNew?: boolean }]
     copy: []
+    stop: []
     networkClick: [network: string]
     'update:expiryValue': [value: string]
   }>()

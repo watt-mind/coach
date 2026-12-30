@@ -1,4 +1,5 @@
 import { prisma } from '../../utils/db'
+import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 import { getServerSession } from '../../utils/session'
 import { parseScopeString, validateMcpOAuthScopes } from '../../utils/oauth/scopes'
 import { assertMcpResource, isMcpResourceRequest } from '../../utils/oauth/resource'
@@ -119,12 +120,7 @@ export default defineEventHandler(async (event) => {
   if (app.isOfficial && prompt !== 'consent') {
     const session = prompt === 'login' ? null : await getServerSession(event)
 
-    if (session?.user?.isCoaching) {
-      throw createError({
-        statusCode: 403,
-        message: 'Exit the athlete view before authorizing an application.'
-      })
-    }
+    rejectCredentialsForOthers(session)
 
     if (session?.user?.id) {
       const location = await issueAuthorizationCodeRedirect({

@@ -1,5 +1,11 @@
 /** What a sync keeps of a stored day, shared by the providers that import food. */
-import { recalculateNutritionTotals } from './totals'
+import {
+  hasOlderNotes,
+  isStated,
+  recalculateNutritionTotals,
+  withoutDeletedFoods,
+  type StatedTotals
+} from './totals'
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 const NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const
@@ -12,15 +18,68 @@ const itemsOf = (day: Day): any[] =>
 /** The athlete put another food in the place of an imported one. */
 export const isImportReplaced = (item: any) => item?.importReplaced === true
 
-/** The incoming day without the foods that the athlete has replaced here, also in its totals. */
+const isFromProvider = (item: any) => item?.source === 'yazio' || item?.source === 'fitbit'
+
+const idsIn = (rawJson: unknown, field: string): string[] => {
+  const ids = (rawJson as Day | null | undefined)?.[field]
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []
+}
+
+/** The IDs of imported foods that the athlete has deleted here. */
+export const deletedImports = (rawJson: unknown) => idsIn(rawJson, 'deletedImports')
+
+/** Only a retry looks them up, and it comes soon. */
+const MAX_DELETED_ENTRIES = 50
+
+/** The IDs of the last entries that were logged here or uploaded, and deleted since. */
+export const deletedEntries = (rawJson: unknown) => idsIn(rawJson, 'deletedEntries')
+
+/**
+ * The `rawJson` to save with meals from which food was deleted. It names the foods that are gone, so
+ * that neither the next sync nor a late retry of the request that added one brings them back. Empty
+ * when no food with an ID is gone, unless what apps stated is still noted in an older form.
+ */
+export function withDeletions(day: Day, mealChanges: Day): { rawJson?: any } {
+  const left = new Set(itemsOf({ ...day, ...mealChanges }).map((item) => item?.id))
+  const gone = itemsOf(day).filter((item) => typeof item?.id === 'string' && !left.has(item.id))
+  if (!gone.length && !hasOlderNotes(day.rawJson)) return {}
+  const idsOf = (items: any[]) => items.map((item) => item.id as string)
+
+  const rawJson =
+    day.rawJson && (typeof day.rawJson !== 'object' || Array.isArray(day.rawJson))
+      ? { uploaded: day.rawJson }
+      : day.rawJson
+  const imports = new Set([...deletedImports(rawJson), ...idsOf(gone.filter(isFromProvider))])
+  const entries = idsOf(gone.filter((item) => !isFromProvider(item)))
+  return {
+    rawJson: {
+      ...withStatedTotals(rawJson, withoutDeletedFoods(day, gone)),
+      ...(imports.size ? { deletedImports: [...imports] } : {}),
+      ...(entries.length
+        ? {
+            deletedEntries: [...new Set([...deletedEntries(rawJson), ...entries])].slice(
+              -MAX_DELETED_ENTRIES
+            )
+          }
+        : {})
+    }
+  }
+}
+
+/**
+ * The incoming day without the foods that the athlete has replaced or deleted here, also in its
+ * totals.
+ */
 export function withoutReplacedFoods<T extends Day>(
   incoming: T,
   existing: Day,
   identityOf: (item: any) => string | null
 ): T {
   const replaced = new Set(
-    itemsOf(existing)
-      .filter(isImportReplaced)
+    [
+      ...itemsOf(existing).filter(isImportReplaced),
+      ...deletedImports(existing.rawJson).map((id) => ({ id }))
+    ]
       .map(identityOf)
       .filter((identity) => identity !== null)
   )
@@ -46,7 +105,17 @@ export function withoutReplacedFoods<T extends Day>(
   return { ...incoming, ...kept, ...totals }
 }
 
-const PROVIDER_KEYS = ['summary', 'items', 'waterLog', 'independentTotals', 'appliedUploads']
+const PROVIDER_KEYS = [
+  'summary',
+  'items',
+  'waterLog',
+  'independentTotals',
+  'appliedUploads',
+  'deletedImports',
+  'deletedEntries',
+  'belowItems',
+  'statedTotals'
+]
 
 /**
  * The `rawJson` of a day after an upload. What the food sync stored there stays: without it, the
@@ -119,6 +188,36 @@ export function withAppliedUploads(rawJson: unknown, entries: string[]) {
   return { ...metadata, appliedUploads: withoutExpired(entries) }
 }
 
+/** Notes in `rawJson` what apps stated for the day. An upload can't bring notes of its own. */
+export function withStatedTotals(
+  rawJson: unknown,
+  { apps, floors, gone }: StatedTotals
+): Day | null {
+  const metadata: Day | null =
+    rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
+      ? { uploaded: rawJson }
+      : (rawJson as Day | null)
+  const noted = [apps, floors, gone].map((ofApps) =>
+    Object.fromEntries(
+      Object.entries(ofApps).filter(([, totals]) => Object.keys(totals).length > 0)
+    )
+  )
+  if (noted.every((ofApps) => Object.keys(ofApps).length === 0)) {
+    if (!metadata || !('statedTotals' in metadata)) return rawJson as Day | null
+    const { statedTotals: _none, ...others } = metadata
+    return others
+  }
+  const [notedApps, notedFloors, notedGone] = noted
+  return {
+    ...metadata,
+    statedTotals: {
+      apps: notedApps,
+      floors: notedFloors,
+      ...(Object.keys(notedGone!).length ? { gone: notedGone } : {})
+    }
+  }
+}
+
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>
 
 /** What `rawJson.independentTotals` remembers, as the floor can't be read off a day above it. */
@@ -139,6 +238,7 @@ export function keepIndependentTotals(
     stored,
     merged,
     lastSync,
+    stated,
     isSynced,
     identityOf
   }: {
@@ -147,6 +247,8 @@ export function keepIndependentTotals(
     merged: Day
     /** The provider's last import of the day, as normalized then. */
     lastSync: Day | null
+    /** Notes say what these totals are made of, so there is nothing to find out. */
+    stated: StatedTotals
     isSynced: (item: any) => boolean
     identityOf: (item: any) => string | null
   }
@@ -156,7 +258,7 @@ export function keepIndependentTotals(
   const isUnexplained = itemsOf(stored).some((item) => {
     if (isImportReplaced(item)) return false
     if (isSynced(item)) return !lastSync
-    return item?.source === 'yazio' || item?.source === 'fitbit'
+    return isFromProvider(item)
   })
   if (isUnexplained) return { kept: {}, record: null }
 
@@ -187,6 +289,7 @@ export function keepIndependentTotals(
   const record: IndependentTotals = { kept: {}, surplus: {}, own: {} }
 
   for (const key of NUTRIENTS) {
+    if (isStated(stated, key)) continue
     const beyondItems = Math.max(0, Number(lastSync?.[key] ?? 0) - ofLastItems[key])
     const total = Number(stored[key] ?? 0)
     let independent: number | undefined

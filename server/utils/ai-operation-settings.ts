@@ -1,5 +1,6 @@
+import { resolveModelPreference } from './ai-model-access'
 import { prisma } from './db'
-import { resolveModelId, type GeminiModel } from './ai-config'
+import { MODEL_NAMES, resolveModelId, type GeminiModel } from './ai-config'
 
 export interface LlmOperationSettings {
   model: GeminiModel
@@ -17,7 +18,7 @@ const CACHE_TTL = 60 * 1000 // 1 minute
 
 const DEFAULT_FLASH_SETTINGS: LlmOperationSettings = {
   model: 'flash',
-  modelId: 'gemini-3.1-flash-lite-preview',
+  modelId: MODEL_NAMES.flash,
   thinkingBudget: 2000,
   thinkingLevel: 'low',
   maxSteps: 3
@@ -52,7 +53,7 @@ export async function getLlmOperationSettings(
     })
 
     if (user?.aiModelPreference) {
-      level = user.aiModelPreference
+      level = await resolveModelPreference(userId, user.aiModelPreference)
     }
   }
 

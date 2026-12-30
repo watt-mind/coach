@@ -68,8 +68,8 @@ export function normalizeIntervalsSportType(type?: string | null): string {
   if (!type) return 'Ride'
   if (type === 'Gym') return 'WeightTraining'
   if (type === 'Active Recovery') return 'Ride'
-  if (type === 'Brick') return 'Other'
-  if (type === 'Rest') return 'Other'
+  // Intervals.icu refuses a sport it doesn't know, such as a triathlon.
+  if (['Brick', 'Rest', 'Triathlon', 'Duathlon', 'Aquathlon'].includes(type)) return 'Other'
   return type
 }
 

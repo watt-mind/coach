@@ -5,6 +5,7 @@ import { prisma } from '../../../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../../../server/utils/repositories/sportSettingsRepository'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../../server/utils/canonical-planned-workout-write'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../../../server/utils/planned-workout-structure-trigger'
+import { adaptStructuredWorkout } from '../../../../../../shared/structured-workout-contract'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (_event: any, name: string) => (_event.params || {})[name])
@@ -108,6 +109,31 @@ describe('planned workout conflict resolution', () => {
       })
     )
     expect(response).toMatchObject({ success: true, resolution: 'accept_remote' })
+  })
+
+  it('saves the numbers of a pending version without steps', async () => {
+    const handler = await getHandler()
+    const remoteNumbers = { tss: 20, workIntensity: 0.69, distanceMeters: null }
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+      id: 'pw-1',
+      userId: 'user-1',
+      type: 'Ride',
+      syncConflict: true,
+      pendingRemoteStructuredWorkout: {
+        // As an import saves it: this shape is taken over as it is
+        ...adaptStructuredWorkout({ steps: [] }, { source: 'INTERVALS_IMPORT' }),
+        duration: 1500,
+        remoteNumbers
+      },
+      rawJson: {}
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout: {} } as any)
+
+    await handler({ params: { id: 'pw-1' }, body: { resolution: 'accept_remote' } } as any)
+
+    const write = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0]
+    expect(write).toMatchObject({ preservePlannedDuration: 1500, extra: remoteNumbers })
+    expect(write.structure).not.toHaveProperty('remoteNumbers')
   })
 
   it('queues regeneration without clearing conflict metadata prematurely', async () => {

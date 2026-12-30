@@ -11,6 +11,7 @@
       )
     "
     :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
+    @after:leave="reportTrigger?.focus()"
   >
     <template #body>
       <ReportConfigModal
@@ -105,11 +106,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              @click="
-                () => {
-                  showSelectModal = true
-                }
-              "
+              @click="openReportSelector"
             >
               <span class="hidden sm:inline">{{ t('list_new_report', 'New Report') }}</span>
               <span class="sm:hidden">{{ t('list_new_report_short', 'New') }}</span>
@@ -199,11 +196,7 @@
             <UButton
               :loading="reportStore.generating"
               icon="i-ph-plus-bold"
-              @click="
-                () => {
-                  showSelectModal = true
-                }
-              "
+              @click="openReportSelector"
             >
               {{ t('list_empty_cta', 'Create First Report') }}
             </UButton>
@@ -352,6 +345,13 @@
   // State
   const showConfigModal = ref(false)
   const showSelectModal = ref(false)
+  let reportTrigger: HTMLElement | null = null
+
+  function openReportSelector(event: MouseEvent) {
+    reportTrigger = event.currentTarget as HTMLElement
+    showSelectModal.value = true
+  }
+
   const templates = ref<any[]>([])
   const loadingTemplates = ref(false)
   const toast = useToast()

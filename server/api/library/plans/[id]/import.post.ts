@@ -3,6 +3,7 @@ import { USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 import { z } from 'zod/v3'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
+import { copiedEnteredLoad, enteredLoadMark } from '../../../../utils/template-load'
 import { createOnce } from '../../../../utils/create-once'
 import { toPrismaNullableJsonValue } from '../../../../utils/prisma-json'
 import { isPlanFullyPublic } from '../../../../../shared/public-plans'
@@ -160,6 +161,10 @@ export default defineEventHandler(async (event) => {
                       durationSec: workout.durationSec,
                       distanceMeters: workout.distanceMeters,
                       tss: workout.tss,
+                      rawJson:
+                        copiedEnteredLoad(workout) === undefined
+                          ? undefined
+                          : enteredLoadMark(workout.tss!),
                       workIntensity: workout.workIntensity,
                       syncStatus: 'LOCAL_ONLY',
                       modifiedLocally: true,

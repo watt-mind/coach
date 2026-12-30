@@ -58,8 +58,8 @@ export function calculateVirtualStream(
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const c = cadence[i]
-        if (w === null) continue
-        if (w !== undefined && c !== undefined && c > 10) {
+        if (w == null || c == null) continue
+        if (c > 10) {
           // Torque (Nm) = (Watts * 60) / (2 * PI * Cadence)
           result[i] = Number(((w * 60) / (2 * Math.PI * c)).toFixed(1))
         } else {
@@ -106,7 +106,7 @@ export function calculateVirtualStream(
     case 'w_balance': {
       if (!hasReadings(watts) || !hasReadings(time) || !settings?.ftp || !settings?.w_prime)
         return []
-      const power = result.map((_, i) => (watts[i] === null ? null : watts[i] || 0))
+      const power = result.map((_, i) => watts[i] ?? null)
       return calculateWPrimeBalance(
         power,
         time.slice(0, length),

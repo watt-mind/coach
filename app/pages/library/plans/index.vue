@@ -351,6 +351,29 @@
 
   <PlanUseModal v-model:open="isUseModalOpen" :plan="planToUse" />
 
+  <UModal v-model:open="showFolderModal" :title="tl('plans_folders')">
+    <template #body>
+      <TrainingPlanFolderSelector
+        :title="tl('plans_my_folders')"
+        :tree="folderTree"
+        :counts="folderCounts"
+        :selected-scope="selectedScope"
+        :expanded-set="expandedSet"
+        :dragged-item="draggedItem"
+        allow-manage
+        @select-scope="selectFolderInModal"
+        @toggle-folder="toggleExpanded"
+        @create-folder="openCreateFolder"
+        @rename-folder="openRenameFolder"
+        @delete-folder="openDeleteFolder"
+        @move-folder="moveFolder"
+        @drop-plans="dropPlansToFolder"
+        @drag-start="draggedItem = $event"
+        @drag-end="draggedItem = null"
+      />
+    </template>
+  </UModal>
+
   <UiSaveModal
     v-model:open="isFolderModalOpen"
     :saving="savingFolder"
@@ -467,29 +490,6 @@
       </div>
     </template>
   </UiSaveModal>
-
-  <UModal v-model:open="showFolderModal" :title="tl('plans_folders')">
-    <template #body>
-      <TrainingPlanFolderSelector
-        :title="tl('plans_my_folders')"
-        :tree="folderTree"
-        :counts="folderCounts"
-        :selected-scope="selectedScope"
-        :expanded-set="expandedSet"
-        :dragged-item="draggedItem"
-        allow-manage
-        @select-scope="selectFolderInModal"
-        @toggle-folder="toggleExpanded"
-        @create-folder="openCreateFolder"
-        @rename-folder="openRenameFolder"
-        @delete-folder="openDeleteFolder"
-        @move-folder="moveFolder"
-        @drop-plans="dropPlansToFolder"
-        @drag-start="draggedItem = $event"
-        @drag-end="draggedItem = null"
-      />
-    </template>
-  </UModal>
 
   <PlanShareModal v-model:open="isShareModalOpen" :plan="activePlan" @updated="refresh" />
 
@@ -641,8 +641,7 @@
   )
 
   const planItems = computed(() => {
-    const list =
-      lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : (plans.value ?? [])
+    const list = lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : []
     if (Array.isArray(list)) return list
     return [...(list.coach || []), ...(list.athlete || [])]
   })
@@ -1043,6 +1042,7 @@
         method: 'POST',
         body: { planIds, folderId, ownerScope: planOwner(planIds) }
       })
+      selectedPlanIds.value = selectedPlanIds.value.filter((id) => !planIds.includes(id))
       await Promise.all([refresh(), refreshFolders()])
       toast.add({ title: tl.value('plans_toast_moved'), color: 'success' })
     } catch (e) {

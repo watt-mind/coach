@@ -145,6 +145,18 @@ describe('mealRecommendationService', () => {
     expect(result).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
     expect(result.options[0].totals.carbs).toBe(60)
     expect(prisma.nutritionRecommendation.create).toHaveBeenCalledTimes(1)
+    // A later read says which window of which day the meals were made for
+    const stored = vi.mocked(prisma.nutritionRecommendation.update).mock.lastCall![0].data
+    expect(stored.resultJson).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
+
+    // A repeated request finds the same window, so it can reuse this suggestion (CW-1602)
+    const saved = vi
+      .mocked(prisma.nutritionRecommendation.update)
+      .mock.calls.map(([{ data }]) => data.contextJson as any)
+      .find((context) => context?.targetWindow)
+    const current = await mealRecommendationService.getCurrentTarget(userId, date)
+    expect(saved.targetWindow).toMatchObject({ windowKey: 'PRE_WORKOUT#1', requiredCarbs: 60 })
+    expect(JSON.parse(JSON.stringify(saved.targetWindow))).toEqual(current.window)
   })
 
   it('does not tell the model a weight the athlete never set', async () => {
@@ -590,6 +602,77 @@ describe('mealRecommendationService', () => {
       expect(option.totals.carbs).toBe(120)
     })
 
+    it('sizes a request for a partly eaten window by what is open', async () => {
+      const window = (key: number, openCarbs: number) => ({
+        type: 'INTRA_WORKOUT',
+        windowKey: `INTRA_WORKOUT#${key}`,
+        startTime: ride.startTime,
+        endTime: '2026-02-13T10:00:00Z',
+        targetCarbs: 60,
+        openCarbs,
+        planMealId: null
+      })
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+        windowProgress: [window(1, 30), window(2, 60)]
+      } as any)
+      const recommend = async (targetCarbs: number): Promise<number> => {
+        const result: any = await mealRecommendationService.getRecommendations(userId, date, {
+          scope: 'MEAL',
+          windowType: 'INTRA_WORKOUT#1',
+          targetCarbs
+        })
+        expect(result.options[0].totals.carbs).toBe(result.targetCarbs)
+        return result.targetCarbs
+      }
+
+      expect(await recommend(60)).toBe(30)
+      // One meal for both windows that start together
+      expect(await recommend(120)).toBe(90)
+    })
+
+    it('asks the model about an eaten window only on request, and about the open part else', async () => {
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+      const request = async (openCarbs: number, options: object = {}): Promise<any> => {
+        const window = { type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch', targetFat: 20 }
+        vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+          windowProgress: [{ ...window, targetCarbs: 80, openCarbs, planMealId: null }]
+        } as any)
+        return mealRecommendationService.getRecommendations(userId, date, {
+          scope: 'MEAL',
+          windowType: 'DAILY_BASE:lunch',
+          targetCarbs: 80,
+          targetProtein: 30,
+          targetKcal: 640,
+          ...options
+        })
+      }
+
+      for (const open of [0, 4]) {
+        expect(await request(open)).toMatchObject({ status: 'ready', options: [] })
+      }
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      const savedContext = () =>
+        vi
+          .mocked(prisma.nutritionRecommendation.update)
+          .mock.calls.map(([{ data }]) => data.contextJson as any)
+          .findLast(Boolean)
+      expect(savedContext().skippedCatalog).toBe(false)
+      await request(0, { forceLlm: true })
+      expect(savedContext().skippedCatalog).toBe(true)
+      expect(generateStructuredAnalysis).toHaveBeenCalled()
+
+      // Where the catalog has nothing either, the answer of the model holds for any request
+      await request(20, { forceLlm: true })
+      expect(savedContext().skippedCatalog).toBe(false)
+
+      await request(20)
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+      expect(prompt).toContain('Carbs for this window: 20g')
+      expect(prompt).toContain('Protein for this window: 8g')
+      expect(prompt).toContain('Fat for this window: 5g')
+      expect(prompt).toContain('Calories for this window: 160 kcal')
+    })
+
     it('takes the next window of a type, not one that is over', async () => {
       const preWorkout = (key: number, startsInHours: number, requiredCarbs: number) => ({
         type: 'PRE_WORKOUT',
@@ -809,6 +892,15 @@ describe('choosing from the seeded catalog', () => {
     expect(option.ingredients.map((i: any) => i.quantity)).toEqual([12, 3600])
     expect(option.totals).toMatchObject({ carbs: 360, kcal: 1440 })
     expect(option.portionCarbs).toBe(60)
+  })
+
+  it.each([
+    [50, []],
+    [55, []],
+    [70, [2]]
+  ])('keeps whole gels within a target of %s g', async (carbs, expected) => {
+    const options: any[] = await pick('INTRA_WORKOUT', [gels], { carbs, durationHours: 1 })
+    expect(options.map((option) => option.ingredients[0].quantity)).toEqual(expected)
   })
 
   it.each([

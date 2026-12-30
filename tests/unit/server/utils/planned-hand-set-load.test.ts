@@ -9,8 +9,10 @@ vi.mock('../../../../server/utils/outdated-adherence', () => ({
   discardAdherenceIfReplanned: vi.fn()
 }))
 
-const { writeCanonicalPlannedWorkoutStructure } =
+const { buildIntervalsImportPersistenceFields, writeCanonicalPlannedWorkoutStructure } =
   await import('../../../../server/utils/canonical-planned-workout-write')
+
+const { architectWorkoutWrite } = await import('../../../../server/utils/plans/architect-workout')
 
 const ride = (
   durationSeconds: number,
@@ -94,5 +96,72 @@ describe('the load of a planned session after an edit of its steps', () => {
 
   it('is the one that the caller gives', async () => {
     expect(await edit(85, ride(3600), { extra: { tss: 70 } })).toBe(70)
+  })
+})
+
+describe('a load entered before there were steps', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.update.mockResolvedValue({ id: 'pw-1' })
+  })
+
+  it.each([0, 40])(
+    'keeps %i TSS entered in the plan editor through the first generated steps',
+    async (tss) => {
+      const session = {
+        type: 'Ride',
+        title: 'Ride',
+        category: 'Workout',
+        durationSec: 3600,
+        structuredWorkout: null
+      }
+      const before = { ...session, tss: 30, rawJson: { id: 8 } }
+      const { fields } = architectWorkoutWrite({ ...session, tss }, before, [], true)
+
+      expect(await edit(tss, ride(3600), { source: 'AI_GENERATION' }, null, fields.rawJson)).toBe(
+        tss
+      )
+      expect(fields.rawJson).toEqual({ id: 8, coachWattsEnteredLoad: tss })
+      const added = architectWorkoutWrite(
+        { ...session, tss, structuredWorkout: ride(3600) },
+        fields,
+        [],
+        true
+      )
+      expect(added.fields.structuredWorkout.isLoadHandSet).toBe(true)
+      const removed = architectWorkoutWrite({ ...session, tss }, added.fields, [], true)
+      expect(removed.fields.rawJson).toEqual({ coachWattsEnteredLoad: tss })
+      const cleared = architectWorkoutWrite({ ...session, tss: null }, fields, [], true)
+      expect(cleared.fields.rawJson).toEqual({ id: 8 })
+    }
+  )
+
+  it('is not replaced by the first generated steps', async () => {
+    const first = { source: 'AI_GENERATION' }
+    expect(await edit(40, ride(3600), first, null, { coachWattsEnteredLoad: 40 })).toBe(40)
+    expect(h.update.mock.lastCall![0].data.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(await edit(40, ride(3600), first, null)).toBe(64)
+  })
+
+  it('counts only while the session has this load', async () => {
+    const first = { source: 'AI_GENERATION' }
+    expect(await edit(55, ride(3600), first, null, { coachWattsEnteredLoad: 40 })).toBe(64)
+  })
+
+  it('stays marked when Intervals.icu sends its event', () => {
+    const existingRecord = {
+      type: 'Ride',
+      tss: 40,
+      durationSec: 3600,
+      rawJson: { coachWattsEnteredLoad: 40 }
+    }
+    const event = { id: 5, name: 'Ride', type: 'Ride', icu_training_load: 40 }
+    const { rawJson } = buildIntervalsImportPersistenceFields({
+      existingRecord,
+      normalizedPlanned: { externalId: '5', type: 'Ride', tss: 40, rawJson: event },
+      sportSettings: null,
+      seenAt: new Date()
+    })
+    expect(rawJson).toMatchObject({ id: 5, coachWattsEnteredLoad: 40 })
   })
 })

@@ -1025,7 +1025,7 @@ async function deleteImportedEvents(
 async function importRace(
   userId: string,
   externalId: string,
-  data: object,
+  data: ReturnType<typeof racingEventData>,
   versions: Map<string, number>
 ) {
   const seen = { updatedAt: versions.get(externalId) }
@@ -1036,10 +1036,13 @@ async function importRace(
     if (await hasRaceChanged(userId, externalId, versions, tx)) return null
     const where = { userId_source_externalId: { userId, source: 'intervals', externalId } }
     const before = await tx.event.findUnique({ where })
+    // A triathlon is sent as 'Other', so that answer doesn't change the race here.
+    const isSameSport = before?.type && normalizeIntervalsSportType(before.type) === data.type
+    const imported = isSameSport ? { ...data, type: before.type } : data
     await keepGoalDeadlines(
       userId,
       { source: 'intervals', externalId },
-      () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx, seen),
+      () => eventRepository.upsertExternal(userId, 'intervals', externalId, imported, tx, seen),
       tx
     )
     const race = await tx.event.findUnique({ where })
@@ -1068,9 +1071,7 @@ function racingEventData(planned: any, normalized: any, category: string) {
     type: planned.type || 'Other',
     priority: priorities[category] ?? null,
     distance: normalized.distanceMeters ? normalized.distanceMeters / 1000 : undefined,
-    expectedDuration: normalized.durationSec
-      ? parseFloat((normalized.durationSec / 3600).toFixed(2))
-      : undefined,
+    expectedDuration: normalized.durationSec ? normalized.durationSec / 3600 : undefined,
     location: planned.location || undefined,
     syncStatus: 'SYNCED'
   }
@@ -2631,7 +2632,7 @@ export const IntervalsService = {
               mode: 'fitness'
             })
           }
-          await triggerReadinessCheckIfNeeded(userId)
+          // Follows each activity and brings nothing that the advice of the day is renewed for.
         }
         break
       }

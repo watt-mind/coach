@@ -337,7 +337,7 @@ export function detectIntervals(
   // Use provided smoothedValues (e.g. rolling NP) or calculate centered SMA
   const smoothed = smoothedValues || smoothData(values, 10)
 
-  const plannedGuided = detectIntervalsFromPlannedSteps(
+  const plannedGuided = detectPlannedAfterStart(
     times,
     values,
     metricType,
@@ -1599,7 +1599,8 @@ function resolvePlannedLevels(steps: NormalizedPlannedDetectionStep[]): number[]
 function resolvePlannedStepEndTimes(
   times: number[],
   values: number[],
-  steps: NormalizedPlannedDetectionStep[]
+  steps: NormalizedPlannedDetectionStep[],
+  firstStepCanBeCut: boolean
 ): { endTimes: number[]; fit: number } {
   const firstTime = times[0]!
   const lastTime = times[times.length - 1]!
@@ -1659,7 +1660,9 @@ function resolvePlannedStepEndTimes(
   // Extra or missing time can only belong to the first step when it is not a rep itself
   const canShift = steps[0]!.type !== 'WORK'
   const firstStep = steps[0]!.durationSeconds
-  const minOffset = canShift ? -Math.floor(firstStep / 2) : 0
+  const minOffset = canShift
+    ? -Math.floor(firstStepCanBeCut ? firstStep - PLAN_OFFSET_STEP_SEC : firstStep / 2)
+    : 0
   const maxOffset = canShift ? PLAN_MAX_OFFSET_SEC : 0
   const stoppedEarly = actualDuration < plannedDuration * 0.9
 
@@ -1716,11 +1719,12 @@ function resolveEndTimesAroundPauses(
   times: number[],
   recorded: number[],
   values: number[],
-  steps: NormalizedPlannedDetectionStep[]
+  steps: NormalizedPlannedDetectionStep[],
+  firstStepCanBeCut: boolean
 ): number[] {
-  const withPauses = resolvePlannedStepEndTimes(times, values, steps)
+  const withPauses = resolvePlannedStepEndTimes(times, values, steps, firstStepCanBeCut)
   if (recorded === times) return withPauses.endTimes
-  const withoutPauses = resolvePlannedStepEndTimes(recorded, values, steps)
+  const withoutPauses = resolvePlannedStepEndTimes(recorded, values, steps, firstStepCanBeCut)
   if (withoutPauses.fit > withPauses.fit) return withoutPauses.endTimes
 
   const lastRecorded = recorded[recorded.length - 1]!
@@ -2361,6 +2365,264 @@ function removeSegment(segments: PlannedSegment[], removed: PlannedSegment): Pla
     .filter((_, other) => other !== index)
 }
 
+/** The last interval counts up to where it was stopped when at least this share of it was done. */
+const LAST_EFFORT_MIN_SHARE = 0.75
+/** A shorter easy end, in seconds, changes little and can be the end of any interval. */
+const LAST_EFFORT_MIN_REST_SEC = 30
+/** How far above the easy riding, as a share of the way up to the effort, a rest can be. */
+const LAST_EFFORT_MAX_REST_LEVEL = 1 / 3
+
+/**
+ * End the last interval where the athlete stopped it, when that was somewhat earlier than planned
+ * and only easy riding followed. Otherwise that riding would lower its average (CW-1584). Earlier
+ * intervals keep their planned length, and so does one that only got weaker.
+ */
+function endLastEffortWhereItStopped(
+  { times, values, secondsPerSample }: PlannedPlacementContext,
+  segments: PlannedSegment[]
+): PlannedSegment[] {
+  const index = segments.findLastIndex(({ step }) => step.type === 'WORK')
+  const segment = segments[index]
+  if (!segment) return segments
+  const { start, end, step } = segment
+  const meanOf = (from: number, to: number) => computeSegmentAverage(values, from, to) ?? 0
+
+  const required = findLastIndexBeforeTime(
+    times,
+    times[start]! + step.durationSeconds * LAST_EFFORT_MIN_SHARE,
+    start
+  )
+  if (required >= end) return segments
+  const after = segments[index + 1]
+  const easy = after ? [after] : segments.filter((other) => other.step.type !== 'WORK')
+  if (easy.length === 0) return segments
+  const easyLevel = medianOfNumbers(easy.map((other) => meanOf(other.start, other.end)))
+  const effortLevel = meanOf(start, required)
+  if (effortLevel - easyLevel < effortLevel * ALIGN_MIN_CONTRAST) return segments
+
+  const middle = (effortLevel + easyLevel) / 2
+  const window = Math.max(1, Math.round(ATTEMPT_WINDOW_SEC / secondsPerSample))
+  const smoothed = smoothData(values.slice(start, end + 1), window)
+  const lastHard = start + smoothed.findLastIndex((value) => value >= middle)
+  if (lastHard < required) return segments
+  const stop = refineStepEdge(values, lastHard + 1, start, end, { direction: -1 }) - 1
+  if (stop < required || times[end]! - times[stop]! < LAST_EFFORT_MIN_REST_SEC) return segments
+
+  // Weaker is not stopped, and a planned ramp down ends easier too
+  const restLevel = easyLevel + (effortLevel - easyLevel) * LAST_EFFORT_MAX_REST_LEVEL
+  if (meanOf(stop + 1, end) > restLevel) return segments
+
+  const rest: PlannedSegment = after
+    ? { ...after, start: stop + 1 }
+    : {
+        // Not a step of the plan, so without an id and a target
+        step: {
+          id: '',
+          type: 'COOLDOWN',
+          durationSeconds: times[end]! - times[stop]!,
+          metricTarget: null,
+          metricUnits: '',
+          cadence: null,
+          ramp: false
+        },
+        start: stop + 1,
+        end,
+        confidence: segment.confidence
+      }
+  return [
+    ...segments.slice(0, index),
+    { ...segment, end: stop },
+    rest,
+    ...segments.slice(index + 2)
+  ]
+}
+
+/** More time than this, in seconds, after a plan that ends with an interval can be a way home. */
+const WAY_HOME_MIN_SEC = 120
+/** Riding at up to this share of the hardest part of the recording is easy. */
+const WAY_HOME_MAX_EFFORT_SHARE = 0.75
+
+/**
+ * Add an easy step to a plan that ends with an interval when the recording goes on with easy
+ * riding. The last step takes the rest of the recording, and an interval that long would not be
+ * found (CW-1589). Nothing is added when the athlete just went on for longer.
+ */
+function addWayHome(
+  steps: NormalizedPlannedDetectionStep[],
+  times: number[],
+  values: number[]
+): NormalizedPlannedDetectionStep[] {
+  const last = steps[steps.length - 1]
+  const easySteps = steps.filter(({ type }) => type !== 'WORK')
+  if (last?.type !== 'WORK' || easySteps.length === 0) return steps
+
+  const lastTime = times[times.length - 1]!
+  const planned = steps.reduce((sum, step) => sum + step.durationSeconds, 0)
+  const extra = lastTime - times[0]! - planned
+  if (extra < WAY_HOME_MIN_SEC) return steps
+
+  const meanOf = (part: number[]) =>
+    part.reduce((sum, value) => sum + (value || 0), 0) / Math.max(1, part.length)
+  const samples = Math.round((last.durationSeconds * times.length) / (lastTime - times[0]!))
+  const effort = meanOf([...values].sort((a, b) => (b || 0) - (a || 0)).slice(0, samples))
+  const meanBetween = (from: number, to: number) =>
+    meanOf(values.filter((_, i) => times[i]! > lastTime - from && times[i]! <= lastTime - to))
+  // The interval can have ended later than planned. With longer rests the extra time lies between
+  // the intervals and the recording ends with one, so its last part is looked at in quarters
+  const quarter = WAY_HOME_MIN_SEC / 4
+  const isEasyEnd = [
+    meanBetween(extra / 2, 0),
+    ...[0, 1, 2, 3].map((index) => meanBetween((index + 1) * quarter, index * quarter))
+  ].every((mean) => mean < effort * WAY_HOME_MAX_EFFORT_SHARE)
+  if (!isEasyEnd) return steps
+
+  const easiest = easySteps.reduce((a, b) =>
+    (b.metricTarget ?? Infinity) < (a.metricTarget ?? Infinity) ? b : a
+  )
+  // Not a step of the plan, so without an id
+  return [
+    ...steps,
+    {
+      ...easiest,
+      id: '',
+      name: undefined,
+      type: 'COOLDOWN',
+      durationSeconds: extra,
+      cadence: null,
+      ramp: true
+    }
+  ]
+}
+
+/** Standing around for this long before the first watt can be taken for the start of the plan. */
+const LATE_START_MIN_SEC = 60
+const START_SAMPLES = 30
+
+/**
+ * The recording can run for minutes before the ride starts. That time then takes the place of the
+ * warm-up, or even of the first efforts. It only stays out when the plan clearly fits better
+ * without it: a power meter that woke up late looks the same, and its silent minutes are part of
+ * the workout.
+ */
+function detectPlannedAfterStart(
+  times: number[],
+  values: number[],
+  metricType: 'power' | 'heartrate' | 'pace',
+  threshold?: number,
+  plannedSteps?: PlannedStep[],
+  smoothed?: number[],
+  cadenceValues?: number[],
+  hrRefs?: HrZoneRefs
+): Interval[] {
+  const whole = detectIntervalsFromPlannedSteps(
+    times,
+    values,
+    metricType,
+    threshold,
+    plannedSteps,
+    smoothed,
+    cadenceValues,
+    hrRefs
+  )
+  if (metricType !== 'power' || whole.length === 0) return whole
+  // One turn of the pedals is no start
+  const start = values.findIndex((value, index) => {
+    if (!(value > 0)) return false
+    const next = values.slice(index, index + START_SAMPLES)
+    return next.filter((watts) => watts > 0).length > next.length / 2
+  })
+  if (start < 1 || times[start]! - times[0]! < LATE_START_MIN_SEC) return whole
+
+  const matchFrom = (from: number) =>
+    detectIntervalsFromPlannedSteps(
+      times.slice(from),
+      values.slice(from),
+      metricType,
+      threshold,
+      plannedSteps,
+      smoothed?.slice(from),
+      cadenceValues?.slice(from),
+      hrRefs,
+      true,
+      true
+    ).map((interval) => ({
+      ...interval,
+      start_index: interval.start_index + from,
+      end_index: interval.end_index + from
+    }))
+  const ridden = matchFrom(start)
+  const best = fitsClearlyBetter(ridden, whole) ? ridden : whole
+
+  // Easy riding before a plan that begins with an effort is no step of the plan
+  const steps = flattenPlannedStepsForDetection(plannedSteps, metricType)
+  if (steps[0]?.type !== 'WORK') return best
+  const firstEffort = findFirstEffort(times, values, start, steps[0].durationSeconds)
+  if (firstEffort <= start) return best
+  const fromEffort = matchFrom(firstEffort)
+  // With one missing, it can be the first, while the power meter was still asleep
+  const powers = fromEffort.filter(({ type }) => type === 'WORK').map((i) => i.avg_power ?? 0)
+  const isComplete =
+    powers.length >= steps.filter(({ type }) => type === 'WORK').length &&
+    Math.min(...powers) >= Math.max(...powers) * 0.5
+  return isComplete && fitsClearlyBetter(fromEffort, best) ? fromEffort : best
+}
+
+/** The sample from `from` on at which power first stays high for `duration` seconds, or -1. */
+function findFirstEffort(times: number[], values: number[], from: number, duration: number) {
+  const averages: number[] = []
+  let sum = 0
+  for (let index = from, end = from; index < times.length; index++) {
+    while (end < times.length && times[end]! - times[index]! < duration) sum += values[end++] || 0
+    if (end === times.length && times[end - 1]! - times[index]! < duration / 2) break
+    averages.push(sum / (end - index))
+    sum -= values[index] || 0
+  }
+  const high = averages.reduce((highest, average) => Math.max(highest, average), 0) * 0.75
+  const first = averages.findIndex((average) => average >= high)
+  if (high === 0 || first < 0) return -1
+  // The window that reaches the level can begin on easy riding
+  for (let index = from + first; index < times.length; index++) {
+    if ((values[index] || 0) >= high) return index
+  }
+  return -1
+}
+
+/** Whether `candidate` keeps every hard effort of `current` in its place and finds more work. */
+function fitsClearlyBetter(candidate: Interval[], current: Interval[]): boolean {
+  const effortsOf = (intervals: Interval[]) => intervals.filter(({ type }) => type === 'WORK')
+  const powerOf = (interval: Interval) => interval.avg_power ?? 0
+  const sum = (intervals: Interval[]) => intervals.reduce((total, i) => total + powerOf(i), 0)
+  const [found, before] = [effortsOf(candidate), effortsOf(current)]
+  if (found.length === 0 || found.length < before.length) return false
+  if (before.length === 0) return true
+
+  const hardest = Math.max(...before.map(powerOf))
+  const keepsEfforts = before
+    .filter((effort) => powerOf(effort) >= hardest * 0.8)
+    .every((effort) =>
+      found.some((other) => {
+        const from = Math.max(effort.start_index, other.start_index)
+        const to = Math.min(effort.end_index, other.end_index)
+        const longer = Math.max(
+          effort.end_index - effort.start_index,
+          other.end_index - other.start_index
+        )
+        return (
+          to - from >= longer * 0.8 &&
+          (powerOf(other) > powerOf(effort) * 1.02 ||
+            (Math.abs(other.start_time - effort.start_time) <= 15 &&
+              Math.abs(other.end_time - effort.end_time) <= 15))
+        )
+      })
+    )
+  return (
+    keepsEfforts &&
+    sum(found) > sum(before) * 1.02 &&
+    // More intervals on easy riding are no gain
+    sum(found) / found.length >= (sum(before) / before.length) * 0.97
+  )
+}
+
 function detectIntervalsFromPlannedSteps(
   times: number[],
   values: number[],
@@ -2369,17 +2631,17 @@ function detectIntervalsFromPlannedSteps(
   plannedSteps?: PlannedStep[],
   smoothedValues?: number[],
   cadenceValues?: number[],
-  hrRefs?: HrZoneRefs
+  hrRefs?: HrZoneRefs,
+  canHaveWayHome = true,
+  /** The warm-up can be far shorter than planned. */
+  firstStepCanBeCut = false
 ): Interval[] {
-  const flattened = flattenPlannedStepsForDetection(plannedSteps, metricType)
-  if (flattened.length < 2) return []
+  const planned = flattenPlannedStepsForDetection(plannedSteps, metricType)
+  if (planned.length < 2) return []
 
   const firstTime = times[0]
   const lastTime = times[times.length - 1]
   if (firstTime === undefined || lastTime === undefined || lastTime <= firstTime) return []
-
-  const plannedDuration = flattened.reduce((sum, step) => sum + step.durationSeconds, 0)
-  if (plannedDuration <= 0) return []
 
   const recorded = toRecordedClock(times)
   const pauses: RecordingPause[] = []
@@ -2393,6 +2655,8 @@ function detectIntervalsFromPlannedSteps(
   const smoothed = smoothedValues || smoothData(values, 10)
   // Heart rate follows an effort with a delay, which would move every step
   const canPlaceSteps = metricType !== 'heartrate'
+  const flattened =
+    canPlaceSteps && canHaveWayHome ? addWayHome(planned, recorded, smoothed) : planned
   const shortestWork = Math.min(
     ...flattened.filter(isShortEffortStep).map(({ durationSeconds }) => durationSeconds)
   )
@@ -2414,7 +2678,13 @@ function detectIntervalsFromPlannedSteps(
     secondsPerSample,
     steps: flattened
   }
-  const planEndTimes = resolveEndTimesAroundPauses(times, recorded, placing, flattened)
+  const planEndTimes = resolveEndTimesAroundPauses(
+    times,
+    recorded,
+    placing,
+    flattened,
+    firstStepCanBeCut
+  )
   let segments: PlannedSegment[]
   if (canPlaceSteps) {
     const endTimes = alignPlannedStepEndTimes(recorded, placing, flattened, planEndTimes, pauses)
@@ -2460,9 +2730,31 @@ function detectIntervalsFromPlannedSteps(
         }
       }
     }
-    segments = absent.reduce(removeSegment, segments)
+    segments = endLastEffortWhereItStopped(context, absent.reduce(removeSegment, segments))
   } else {
     segments = locatePlannedSegments(context, planEndTimes)
+  }
+
+  if (flattened !== planned) {
+    const lastEffort = segments.find(({ step }) => step === planned[planned.length - 1])
+    const wayHome = segments[segments.length - 1]!
+    const meanOf = ({ start, end }: PlannedSegment) =>
+      computeSegmentAverage(values, start, end) ?? 0
+    // A steady ride over hills or with a tired end that went on for longer has no way home
+    if (!lastEffort || meanOf(wayHome) >= meanOf(lastEffort) * WAY_HOME_MAX_EFFORT_SHARE) {
+      return detectIntervalsFromPlannedSteps(
+        times,
+        values,
+        metricType,
+        threshold,
+        plannedSteps,
+        smoothedValues,
+        cadenceValues,
+        hrRefs,
+        false,
+        firstStepCanBeCut
+      )
+    }
   }
 
   return segments
@@ -2492,7 +2784,7 @@ function detectIntervalsFromPlannedSteps(
             : Math.max(onRecord, Math.min(elapsed, step.durationSeconds) - secondsPerSample)
       }
       interval.label = step.name
-      interval.planned_step_id = step.id
+      interval.planned_step_id = step.id || undefined
       interval.match_score = Math.max(
         0,
         Math.min(
@@ -2646,7 +2938,7 @@ function bestWindowInBlock(
  * Without a usable clock each sample is taken as one second.
  */
 export function findBestWindows(
-  times: number[] | null | undefined,
+  recordingTimes: number[] | null | undefined,
   values: number[],
   durations: readonly number[],
   options: { pauses: 'zero' | 'break'; isReading?: (value: number) => boolean }
@@ -2654,6 +2946,9 @@ export function findBestWindows(
   const n = values.length
   if (n === 0) return durations.map(() => null)
 
+  // The recorder can run on after the sensor stops. Only its matching timestamps describe the effort.
+  const times =
+    recordingTimes && recordingTimes.length > n ? recordingTimes.slice(0, n) : recordingTimes
   const hasClock = Array.isArray(times) && times.length === n && hasUsableClock(times)
   const step = hasClock ? sampleCadenceSeconds(times) || 1 : 1
   const pauseAfter = hasClock ? estimatePauseGapSeconds(times) : MIN_PAUSE_GAP_SEC

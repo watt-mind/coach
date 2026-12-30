@@ -24,7 +24,12 @@ import {
   sourceRating,
   scheduledStructure
 } from '../../../utils/canonical-planned-workout-write'
-import { isHandSetLoad, markHandSetLoad } from '../../../utils/template-load'
+import {
+  copiedEnteredLoad,
+  enteredLoadMark,
+  isHandSetLoad,
+  markHandSetLoad
+} from '../../../utils/template-load'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
@@ -57,6 +62,7 @@ import {
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
 import { findStoredFuelingDays } from '../../../utils/nutrition/stored-fueling-days'
+import { scheduledDurationSec } from '../../../utils/scheduled-duration'
 
 type Activation = {
   success: boolean
@@ -297,9 +303,11 @@ const activate = async (event: H3Event): Promise<Activation> => {
       }
     }
 
-    const templateLoadFields = (workout: any) => {
+    const scheduledFields = (workout: any) => {
       if (!workout.structuredWorkout) {
+        const enteredLoad = copiedEnteredLoad(workout)
         return {
+          rawJson: enteredLoad === undefined ? undefined : enteredLoadMark(enteredLoad),
           durationSec: workout.durationSec,
           distanceMeters: workout.distanceMeters,
           tss: workout.tss,
@@ -307,14 +315,21 @@ const activate = async (event: H3Event): Promise<Activation> => {
         }
       }
       const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
+      const structure = scheduledStructure(
+        workout.structuredWorkout,
+        withIndoorFtp(sportSettings, workout.type)
+      )
       const { data } = buildTemplateStructureWriteData({
         sourceRating: sourceRating(workout),
-        structure: scheduledStructure(
-          workout.structuredWorkout,
-          withIndoorFtp(sportSettings, workout.type)
-        ),
+        structure,
         sportSettings,
-        preservePlannedDuration: workout.durationSec,
+        preservePlannedDuration: scheduledDurationSec({
+          saved: workout.structuredWorkout,
+          scheduled: structure,
+          durationSec: workout.durationSec,
+          sportSettings,
+          workoutType: workout.type
+        }),
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })
@@ -327,6 +342,14 @@ const activate = async (event: H3Event): Promise<Activation> => {
         // Only the mark tells that the load was chosen, when the steps are edited later.
         ...(load !== null && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }
+    }
+
+    // A session can take longer than in the template, so its time is booked with these fields too.
+    const loadFieldsByWorkout = new Map<object, ReturnType<typeof scheduledFields>>()
+    const templateLoadFields = (workout: any) => {
+      const fields = loadFieldsByWorkout.get(workout) ?? scheduledFields(workout)
+      loadFieldsByWorkout.set(workout, fields)
+      return fields
     }
 
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
@@ -406,7 +429,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
             week.workouts.map((workout: any) => ({
               date: templateWorkoutDate(weekStartOf(block, week), templateWeekday(workout)),
               startTime: workout.startTime,
-              durationSec: workout.durationSec,
+              durationSec: templateLoadFields(workout).durationSec,
               type: workout.type,
               category: workout.category
             }))

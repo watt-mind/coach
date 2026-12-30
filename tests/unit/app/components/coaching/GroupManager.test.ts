@@ -115,3 +115,10 @@ it('shows a confirmed membership even when the member list cannot be reloaded', 
   expect(state.availableAthleteOptions).toEqual([])
   expect(state.selectedAthleteId).toBe('')
 })
+
+it('keeps namesakes distinguishable when one is already a group member', async () => {
+  const athletes = ['a', 'b'].map((id) => ({ id, name: 'Alex', email: id + '@example.test' }))
+  const state = await mountGroups(undefined, athletes)
+  state.currentMembers = [{ athleteId: 'a', athlete: athletes[0] }]
+  expect(state.availableAthleteOptions[0].label).toBe('Alex (b@example.test)')
+})

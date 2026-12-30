@@ -6,6 +6,7 @@ import {
   MERGED_VALUE_FIELDS
 } from '../../../../../server/utils/services/deduplicationService'
 import * as linking from '../../../../../server/utils/planned-workout-linking'
+import { correctCopiedLoad } from '../../../../../server/utils/merge-record'
 import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { getUserTimezone } from '../../../../../server/utils/date'
@@ -771,6 +772,65 @@ describe('deduplicationService on a sync of an account with older workouts (CW-1
     expect(sync([wahoo, hidden])).toEqual([])
   })
 
+  describe('and the athlete corrected one of them (CW-1301)', () => {
+    const shown = (corrected: object, other: object, edited = ['type']) => {
+      const [group] = deduplicationService.findDuplicateGroups([
+        row('strava', { manuallyEditedFields: edited, ...corrected }),
+        row('garmin', { averageHr: 100, averageWatts: 200, normalizedPower: 210, ...other })
+      ])
+      return group?.bestWorkoutId
+    }
+
+    it.each([
+      ['type'],
+      ['date'],
+      ['durationSec'],
+      ['distanceMeters'],
+      ['elevationGain'],
+      ['calories']
+    ])('keeps showing the one with a corrected %s', (field) => {
+      expect(shown({}, {}, [field])).toBe('strava')
+      expect(shown({}, { isDuplicate: true, duplicateOf: 'strava' }, [field])).toBeUndefined()
+    })
+
+    it('shows the one with more data after another edit, or one of an entry by hand', () => {
+      expect(shown({}, {}, ['title', 'plannedWorkoutId'])).toBe('garmin')
+      expect(shown({ source: 'manual' }, {})).toBe('garmin')
+      expect(shown({ isDuplicate: true, duplicateOf: 'garmin' }, {})).toBeUndefined()
+    })
+
+    it('shows the whole activity instead of one cut short, unless its size was corrected', () => {
+      const short = { durationSec: 1800, distanceMeters: 10000 }
+      const whole = { durationSec: 3600, distanceMeters: 20000 }
+      expect(shown(short, whole)).toBe('garmin')
+      expect(shown(short, whole, ['durationSec'])).toBe('strava')
+    })
+
+    describe('and it no longer resembles a third copy', () => {
+      const data = { averageHr: 100, averageWatts: 200 }
+      const corrected = row('strava', { durationSec: 4800, manuallyEditedFields: ['durationSec'] })
+      const between = row('intervals', { durationSec: 9000, ...data })
+      const longest = row('garmin', { durationSec: 10800, ...data, normalizedPower: 210 })
+
+      it('does not show both of them', () => {
+        expect(deduplicationService.areDuplicates(corrected, between)).toBe(true)
+        expect(deduplicationService.areDuplicates(corrected, longest)).toBe(false)
+        const [group] = deduplicationService.findDuplicateGroups([corrected, between, longest])
+        expect(group!.bestWorkoutId).toBe('intervals')
+      })
+
+      it('does not take the hidden one from it', () => {
+        const hidden = { ...between, isDuplicate: true, duplicateOf: 'garmin' }
+        const [group] = deduplicationService.findDuplicateGroups([corrected, hidden, longest])
+        expect(group).toMatchObject({ bestWorkoutId: 'intervals', keepWinnerHidden: true })
+      })
+    })
+
+    it('prefers the one the athlete chose to show', () => {
+      expect(shown({}, { manuallyEditedFields: ['chosenCopy'] })).toBe('garmin')
+    })
+  })
+
   it('keeps showing the fuller recording that the second comparison chose', () => {
     const size = { time: 1200, track: 0, power: 0 }
     const rows = [
@@ -1007,6 +1067,35 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       deduplicationService.calculateCompletenessScore(ride('garmin', extra))
     expect(score({ tss: 54, tssEstimate: 54 })).toBe(score())
     expect(score({ tss: 90, tssEstimate: 54 })).toBeGreaterThan(score())
+  })
+
+  it('follows corrections from the recording that supplied the load until the athlete edits it', async () => {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['strava', 'intervals'] })
+    const winner = ride('strava', { tss: 58, tssEstimate: 58, manuallyEditedFields: ['title'] })
+    const copy = ride('intervals', { tss: 64, trainingLoad: 64 })
+    await deduplicationService.mergeDuplicateGroup({
+      workouts: [winner, copy],
+      bestWorkoutId: winner.id,
+      toDelete: [copy.id]
+    })
+    const visible = { ...winner, ...workoutUpdate.mock.calls[0]![0].data }
+    const correction = {
+      ...copy,
+      isDuplicate: true,
+      duplicateOf: winner.id,
+      tss: 72,
+      trainingLoad: 72
+    }
+    expect(visible).toMatchObject({ tss: 64, trainingLoad: 64 })
+    const updated = correctCopiedLoad(visible, correction)
+    expect(updated).toMatchObject({ tss: 72, trainingLoad: 72 })
+    expect(correctCopiedLoad({ ...visible, ...updated }, { ...correction, tss: 73 })).toMatchObject(
+      { tss: 73 }
+    )
+    expect(correctCopiedLoad({ ...visible, manuallyEditedFields: ['tss'] }, correction)).toBeNull()
+    expect(correctCopiedLoad({ ...visible, tss: 70 }, correction)).toBeNull()
+    expect(correctCopiedLoad({ ...visible, customMetrics: {} }, correction)).toBeNull()
+    expect(correctCopiedLoad(visible, { ...correction, id: 'wahoo' })).toBeNull()
   })
 
   it.each([
@@ -1531,6 +1620,51 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
 })
 
 describe('deduplicationService.mergeDuplicateGroup with a skipped plan', () => {
+  it('detaches a skipped plan when a repair treats the hidden winner as visible', async () => {
+    const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+    const group = buildGroup('best', 'copy')
+    Object.assign(group.workouts[0]!, {
+      isDuplicate: false,
+      storedDuplicateOf: 'old',
+      plannedWorkoutId: 'skipped',
+      manuallyEditedFields: ['plannedWorkoutId']
+    })
+    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'best' } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([{ id: 'skipped' }] as any)
+
+    await deduplicationService.mergeDuplicateGroup(group)
+
+    expect(workoutUpdate.mock.calls[0]![0].data).toMatchObject({
+      plannedWorkoutId: null,
+      manuallyEditedFields: []
+    })
+  })
+
+  it.each(['best', 'copy'])(
+    'leaves a skipped plan on the hidden %s out of the visible activity',
+    async (hidden) => {
+      const { workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
+      const group = buildGroup('best', 'copy')
+      for (const workout of group.workouts) {
+        const isDuplicate = workout.id === hidden
+        Object.assign(workout, { isDuplicate, plannedWorkoutId: isDuplicate ? 'skipped' : null })
+      }
+      vi.mocked(prisma.workout.findMany).mockImplementation((async ({ select }: any) =>
+        select.streams ? [group.workouts[1]] : []) as any)
+      if (hidden === 'best')
+        vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'best' } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([{ id: 'skipped' }] as any)
+      const match = vi.spyOn(deduplicationService, 'findProposedLink').mockResolvedValue(null)
+      try {
+        await deduplicationService.mergeDuplicateGroup(group)
+        const visible = { ...group.workouts[0], ...workoutUpdate.mock.calls[0]![0].data }
+        expect(visible.plannedWorkoutId).toBeNull()
+      } finally {
+        match.mockRestore()
+      }
+    }
+  )
+
   it('does not complete the plan of a copy', async () => {
     const { tx } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
     vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>

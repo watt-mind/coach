@@ -310,6 +310,18 @@ describe('workout explorer summaries without some readings (CW-1431)', () => {
     expect(split.datasets[0].data).toEqual([200, 100])
   })
 
+  it('leaves strap spikes out of durability and heart rate averages', async () => {
+    state.streams = {
+      time,
+      watts: time.map(() => 200),
+      heartrate: time.map((s) => (s >= 450 && s < 480 ? 255 : 150))
+    }
+
+    const split = await advanced('half_split_power_hr')
+    expect(split.datasets[1].data).toEqual([150, 150])
+    expect(split.annotations[0].label).toBe('Decoupling 0.0%')
+  })
+
   it('leaves heart rate dropouts out of the halves', async () => {
     const seconds = Array.from({ length: 60 }, (_, i) => i)
     state.streams = {
@@ -348,6 +360,17 @@ describe('workout explorer coasting segments', () => {
     state.streams = { time, velocity: moving, ...streams }
 
     expect((await coasting()).datasets[0].data).toEqual([0, 100])
+  })
+
+  it('does not report 100% pedaling during a stored power meter outage', async () => {
+    state.streams = {
+      time,
+      velocity: moving,
+      watts: descent(200),
+      extrasMeta: { powerReadings: { gaps: [[60, 119]] } }
+    }
+
+    expect((await coasting()).datasets).toEqual([])
   })
 
   it('takes empty samples for missing readings, not for coasting', async () => {

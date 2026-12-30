@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { getToolResultError } from './tool-execution'
@@ -199,6 +200,7 @@ export async function findPendingApproval(roomId: string, approvalId: string) {
     approval: findPendingApprovalInMetadata(metadata, approvalId),
     message: {
       id: draft.id,
+      createdAt: draft.createdAt,
       approvals: Array.isArray(metadata.pendingApprovals) ? metadata.pendingApprovals : []
     }
   }

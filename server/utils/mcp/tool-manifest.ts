@@ -236,6 +236,20 @@ export const MCP_TOOL_MANIFEST: McpToolPolicy[] = [
     timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
   },
   {
+    name: 'swap_planned_workouts',
+    phase: 'write',
+    scopes: ['planning:write'],
+    mutates: true,
+    timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
+  },
+  {
+    name: 'skip_planned_workout',
+    phase: 'write',
+    scopes: ['planning:write'],
+    mutates: true,
+    timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
+  },
+  {
     name: 'delete_planned_workout',
     phase: 'write',
     scopes: ['planning:write'],
@@ -323,6 +337,13 @@ export const MCP_TOOL_MANIFEST: McpToolPolicy[] = [
     name: 'update_training_availability',
     phase: 'write',
     scopes: ['planning:write'],
+    mutates: true,
+    timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
+  },
+  {
+    name: 'update_daily_wellness',
+    phase: 'write',
+    scopes: ['health:write'],
     mutates: true,
     timeoutMs: DEFAULT_WRITE_TIMEOUT_MS
   },

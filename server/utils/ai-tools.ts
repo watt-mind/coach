@@ -1,5 +1,6 @@
 import { workoutTools } from './ai-tools/workouts'
 import { planningTools } from './ai-tools/planning'
+import { weekGenerationTools } from './ai-tools/week-generation'
 import { libraryTools } from './ai-tools/library'
 import { recommendationTools } from './ai-tools/recommendations'
 import { analysisTools } from './ai-tools/analysis'
@@ -12,6 +13,7 @@ import { wellnessTools } from './ai-tools/wellness'
 import { journeyTools } from './ai-tools/journey'
 import { availabilityTools } from './ai-tools/availability'
 import { memoryTools } from './ai-tools/memory'
+import { goalTools } from './ai-tools/goals'
 import { timeTools } from './ai-tools/time'
 import { temporalTools } from './ai-tools/temporal'
 import { summaryTools } from './ai-tools/summary'
@@ -56,6 +58,7 @@ export const getToolsWithContext = (
   const tools = {
     ...workoutTools(userId, timezone, settings, mcpContext),
     ...planningTools(userId, timezone, settings, mcpContext),
+    ...weekGenerationTools(userId, timezone),
     ...libraryTools(userId, settings, executionContext?.actorUserId || userId),
     ...recommendationTools(userId, timezone, mcpContext),
     ...analysisTools(userId, timezone, settings),
@@ -64,12 +67,13 @@ export const getToolsWithContext = (
     ...mathTools(),
     ...metricTools(userId, timezone),
     ...conditionalNutritionTools,
-    ...wellnessTools(userId, timezone),
+    ...wellnessTools(userId, timezone, settings),
     ...journeyTools(userId, timezone, settings),
     ...availabilityTools(userId, settings),
     ...memoryTools(userId, chatRoomId),
+    ...goalTools(userId, timezone),
     ...timeTools(userId, timezone),
-    ...temporalTools(userId, timezone),
+    ...temporalTools(userId, timezone, executionContext?.messageSentAt),
     ...summaryTools(userId, timezone, mcpContext),
     ...integrationTools(userId)
   }

@@ -31,7 +31,7 @@
     "preview": "试用将于{date}结束。继续享受 Supporter 的 AI 功能。",
     "heading": "你的 Supporter 试用即将结束",
     "intro": "你的 Supporter 试用将于{date}结束。如果不升级，之后 AI 使用额度将恢复为 Free 方案的额度。",
-    "usage": "本周使用情况",
+    "usage": "你过去 7 天的使用情况",
     "benefits": "Supporter 可保留的功能",
     "action": "查看方案和价格",
     "feature": "AI 功能"
@@ -55,9 +55,9 @@
     "action": "连接应用"
   },
   "OnboardingDripDay7": {
-    "preview": "使用 Coach Watts 的第一周过得怎么样？",
+    "preview": "第一周后可以查看的内容。",
     "heading": "你在 Coach Watts 的第一周",
-    "intro": "你已使用 Coach Watts 一周！前往仪表板，查看更新后的运动员资料、体能趋势和个性化建议。",
+    "intro": "你使用 Coach Watts 已经一周了。仪表板上有今天的建议；训练同步后，还能看到体能变化趋势。如果仍是空的，请连接你训练时使用的应用。",
     "action": "查看仪表板和趋势"
   },
   "PaymentFailed": {
@@ -90,7 +90,7 @@
     "action": "重新订阅"
   },
   "WorkoutReceived": {
-    "preview": "{title} 已同步。查看负荷和训练情况。",
+    "preview": "{title} 已同步。查看详情。",
     "heading": "你的训练已同步",
     "intro": "{title} 已添加到你的训练记录。",
     "synthesis": "教练总结",
@@ -158,7 +158,7 @@
     "top_ride": "你骑车时接近了自己的上限。今晚请优先恢复。",
     "top_other": "你今天达到了高端区间。今晚请优先恢复。",
     "consistency": "最近 7 天已完成 {count} 次训练。坚持得很好。",
-    "load_none": "继续规律训练，建立你的个人负荷基线。",
+    "load_none": "还需要几周的训练数据，才能把本周与你平常的负荷作比较。",
     "load_aggressive": "你近期的负荷明显高于 4 周基线。恢复得当时非常有利于适应。",
     "load_progressive": "你的训练高于近期基线，处于有利于进步的有效区间。",
     "load_balanced": "你近期的负荷接近基线，有利于保持节奏和连贯性。",
@@ -188,10 +188,12 @@
     "intensity": "强度分布：冲刺 {surges} 次，共 {seconds} 秒，W' 消耗 {depletion}。",
     "intensity_high": "强度分布：冲刺 {surges} 次，共 {seconds} 秒，W' 消耗 {depletion}，高强度 {high} 秒。",
     "na": "无数据",
-    "means_drift": "这意味着：有氧耐久性随训练进行而下降，实际疲劳可能比功率显示的更大。",
+    "means_drift": "这意味着：随着训练进行，你的心率相对于强度有所上升，所以它带来的疲劳可能比数据显示的更多。",
     "means_gaps": "这意味着：本次训练数据有少量缺失，解读趋势时请稍加谨慎。",
     "means_controlled": "这意味着：这是一次总体受控的有氧训练，提供了有用的配速与耐久信息。",
+    "means_hard": "这意味着：这次训练包含多次高强度用力。",
     "next_drift": "下次训练建议：前三分之一放轻 3-5%，并尽早补给，减少后程漂移。",
-    "next_steady": "下次训练建议：前半程保持稳定，最后做一小段可控的递增来检验配速。"
+    "next_steady": "下次训练建议：前半程保持稳定，最后做一小段可控的递增来检验配速。",
+    "next_hard": "下次训练：再次进行高强度训练前，先留意身体感受。"
   }
 }

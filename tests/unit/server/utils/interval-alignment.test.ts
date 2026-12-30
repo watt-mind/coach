@@ -449,6 +449,146 @@ describe('interval sessions with more than their main set (CW-1298)', () => {
     expect(analyze(skipped, tens(60)).adherence.workIntervalHitRate).toBe(75)
   })
 
+  describe('a last interval that was stopped early (CW-1584)', () => {
+    const block = [step(900, 50), repeat(5, step(180, 116), step(180, 50)), step(600, 100)]
+    const ridden = (...last: Array<[number, number]>) =>
+      ride([[900, 150], ...times(5, [180, 348], [180, 150]), ...last])
+
+    it.each([
+      ['with a cooldown in the plan', [...block, step(600, 45)], 720],
+      ['at the end of the plan', block, 120],
+      ['at the end of the plan, with ten easy minutes', block, 600]
+    ])('counts what was done of it, %s', (_name, steps, easySeconds) => {
+      const workout = ridden([480, 294], [easySeconds, 145])
+      const { watts, adherence } = analyze(workout, steps)
+      expect(largestError(watts, workout)).toBeLessThanOrEqual(3)
+      expect(adherence.workIntervalHitRate).toBe(100)
+      expect(adherence.executionClassification).toBe('as_prescribed')
+
+      const intervals = buildDetectedIntervalCandidate(
+        workout,
+        { structuredWorkout: { steps } },
+        REFS
+      ).intervals
+      const last = intervals.findLastIndex(({ type }) => type === 'WORK')
+      expect(Math.abs(intervals[last]!.duration - 480)).toBeLessThanOrEqual(5)
+      expect(intervals).toHaveLength(last + 2)
+      expect(intervals[last + 1]!.start_index).toBe(intervals[last]!.end_index + 1)
+      expect(intervals[last + 1]!.end_index).toBe(workout.durationSec - 1)
+    })
+
+    it('still counts it as missed when it was too short or too weak', () => {
+      const steps = [...block, step(600, 45)]
+      for (const last of [
+        [
+          [330, 300],
+          [870, 145]
+        ],
+        [
+          [480, 240],
+          [720, 145]
+        ],
+        // Got weaker, but went on
+        [
+          [450, 280],
+          [150, 215],
+          [600, 145]
+        ]
+      ] as Array<Array<[number, number]>>) {
+        expect(analyze(ridden(...last), steps).adherence.workIntervalHitRate).toBe(83.3)
+      }
+    })
+
+    it('keeps an interval whole that only got weaker, and a ramp down', () => {
+      const lengthOf = (workout: any, ...last: any[]) => {
+        const plan = { structuredWorkout: { steps: [...block.slice(0, 2), ...last] } }
+        const { intervals } = buildDetectedIntervalCandidate(workout, plan, REFS)
+        return intervals.findLast(({ type }) => type === 'WORK')!.duration
+      }
+      const intervals = times(5, [180, 348], [180, 150])
+      const faded = ride([[900, 150], ...intervals, [450, 290], [150, 200], [600, 145]], 0)
+      expect(Math.abs(lengthOf(faded, step(600, 100), step(600, 45)) - 600)).toBeLessThanOrEqual(5)
+
+      const down = Array.from({ length: 90 }, (_, i): [number, number] => [10, 345 - i * 1.7])
+      const ramp = { ...step(900, 85), power: { range: { start: 1.15, end: 0.65 }, ramp: true } }
+      const ramped = ride([[900, 150], ...intervals, ...down, [600, 130]], 0)
+      expect(Math.abs(lengthOf(ramped, ramp, step(600, 45)) - 900)).toBeLessThanOrEqual(15)
+    })
+
+    it('keeps an interval with a short stop before its end whole', () => {
+      const workout = ridden([460, 300], [60, 100], [80, 300], [600, 145])
+      const { intervals } = buildDetectedIntervalCandidate(
+        workout,
+        { structuredWorkout: { steps: [...block, step(600, 45)] } },
+        REFS
+      )
+      const last = intervals.findLast(({ type }) => type === 'WORK')!
+      expect(Math.abs(last.duration - 600)).toBeLessThanOrEqual(5)
+    })
+  })
+
+  describe('a plan that ends with its last interval (CW-1589)', () => {
+    const steps = [step(900, 50), repeat(5, step(180, 116), step(180, 50)), step(600, 100)]
+    const intervals = times(5, [180, 348], [180, 150])
+
+    it.each(['durationSec', 'elapsed_time'])(
+      'finds the last effort stored with %s before the ride home',
+      (key) => {
+        const workout = ride([[900, 150], ...intervals, [600, 294], [600, 145]])
+        const { durationSeconds, ...last } = step(600, 100)
+        const plan = {
+          structuredWorkout: { steps: [...steps.slice(0, -1), { ...last, [key]: durationSeconds }] }
+        }
+        const result = buildDetectedIntervalCandidate(workout, plan, REFS)
+        const effort = result.intervals.findLast(({ type }) => type === 'WORK')
+        expect(effort?.planned_step_id).toBe('step-11')
+        expect(effort?.avg_power).toBeCloseTo(294, -1)
+      }
+    )
+
+    it.each([
+      [600, 5, 145],
+      [600, 5, 200],
+      [600, 60, 200],
+      [480, 15, 145],
+      [480, 60, 145]
+    ])('finds %i seconds of it before %i minutes at %i W', (seconds, minutes, watts) => {
+      const workout = ride([[900, 150], ...intervals, [seconds, 294], [minutes * 60, watts]])
+      const { watts: found, adherence } = analyze(workout, steps)
+      expect(largestError(found, workout)).toBeLessThanOrEqual(4)
+      expect(adherence.workIntervalHitRate).toBe(100)
+      expect(adherence.structureMatched).toBe(true)
+    })
+
+    it('keeps the last interval of a set with longer rests than planned', () => {
+      const hard = step(120, 110)
+      const plan = [step(900, 50), repeat(4, hard, step(120, 50)), hard]
+      const workout = ride([[900, 150], ...times(4, [120, 330], [300, 150]), [120, 330]])
+      expect(analyze(workout, plan).adherence).toMatchObject({
+        workIntervalHitRate: 100,
+        executionClassification: 'as_prescribed'
+      })
+    })
+
+    it.each([
+      ['steady', [[4800, 225]]],
+      ['hilly', times(5, [600, 270], [420, 175])],
+      ['fading', [260, 250, 240, 220, 200, 185, 170].map((watts) => [700, watts])]
+    ] as Array<[string, Array<[number, number]>]>)(
+      'leaves a %s ride whole that went on for longer',
+      (_name, main) => {
+        const workout = ride([[600, 120], ...main])
+        const { intervals: found } = buildDetectedIntervalCandidate(
+          workout,
+          { structuredWorkout: { steps: [step(600, 50, { type: 'Warmup' }), step(3000, 76)] } },
+          REFS
+        )
+        expect(found.map(({ type }) => type)).toEqual(['WARMUP', 'WORK'])
+        expect(found[1]!.duration).toBeGreaterThan(4700)
+      }
+    )
+  })
+
   it('keeps soft recoveries out of the intervals', () => {
     for (const watts of [20, 60, 90]) {
       const workout = ride([[900, 150], ...times(4, [600, 300], [300, watts]), [900, 150]])
@@ -697,6 +837,36 @@ describe('pauses, short efforts and skipped intervals (CW-1329)', () => {
     expect(intervals.map((interval) => interval.type)).toEqual(['WARMUP', 'WORK', 'COOLDOWN'])
   })
 })
+
+it.each([{ restSeconds: 20 }, { sendoffSeconds: 120 }])(
+  'keeps wall rests out of swimming pace for six repeats with %o',
+  (rest) => {
+    const time = Array.from({ length: 720 }, (_, index) => index)
+    const workout = {
+      type: 'Swim',
+      durationSec: 720,
+      streams: { time, velocity: time.map((second) => (second % 120 < 100 ? 1 : 0)) }
+    }
+    const swim = {
+      type: 'Active',
+      durationSeconds: 100,
+      pace: { value: 1, units: 'm/s' },
+      reps: 6,
+      ...rest
+    }
+    const plannedWorkout = { type: 'Swim', durationSec: 720, structuredWorkout: { steps: [swim] } }
+    const { adherence } = buildWorkoutAnalysisFactsV2({
+      workout,
+      plannedWorkout,
+      sportSettings: { thresholdPace: 1 } as any
+    })
+    expect(adherence).toMatchObject({
+      workIntervalHitRate: 100,
+      recoveryHitRate: null,
+      executionClassification: 'as_prescribed'
+    })
+  }
+)
 
 describe('steady blocks, long series of skipped reps and stopped sets (CW-1329)', () => {
   const watts = (durationSeconds: number, value: number, type = 'Active') => ({

@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import type { GoalError } from '../../shared/goal-checks'
 import { findGoalErrors } from '../../shared/goal-checks'
 import { BODY_RANGE_ERRORS } from './body-range-errors'

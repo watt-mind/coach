@@ -5,24 +5,28 @@ import {
   resolveRelativeDateReference,
   buildInvalidCalendarDateResult,
   formatDateUTC,
-  getUserLocalDate
+  getUserLocalDate,
+  parseCalendarDate
 } from '../date'
+import { resolveWeekReference } from './week-range'
 
-export const temporalTools = (_userId: string, timezone: string) => ({
+export const temporalTools = (_userId: string, timezone: string, messageSentAt?: Date) => ({
   resolve_temporal_reference: tool({
     description:
-      'Resolve relative date phrases and simple date arithmetic into a mathematically valid calendar date. Use this before any date-sensitive write when the user said things like "yesterday", "last night", "day before yesterday", "next Monday", or when you need to add/subtract days from a known YYYY-MM-DD date.',
+      'Resolve relative date phrases and simple date arithmetic into a mathematically valid calendar date. A week or weekend gives `start_date` and `end_date` instead of `resolved_date`. Use this before any date-sensitive write when the user said things like "yesterday", "last night", "day before yesterday", "next Monday", or when you need to add/subtract days from a known YYYY-MM-DD date.',
     inputSchema: z.object({
       reference: z
         .string()
         .optional()
         .describe(
-          'Relative phrase like "yesterday", "last night", "day before yesterday", or "next Monday".'
+          'Relative phrase like "yesterday", "last night", "day before yesterday", "next Monday", "this week", "next two weeks" or "this weekend". Always in English: translate it first.'
         ),
       base_date: z
         .string()
         .optional()
-        .describe('Optional base date in YYYY-MM-DD. Defaults to the user local date today.'),
+        .describe(
+          'Optional base date in YYYY-MM-DD. Defaults to the local date on which the user sent the message.'
+        ),
       offset_days: z
         .number()
         .int()
@@ -30,6 +34,8 @@ export const temporalTools = (_userId: string, timezone: string) => ({
         .describe('Days to add after resolving reference, or to base_date without a phrase.')
     }),
     execute: async ({ reference, base_date, offset_days }) => {
+      // The answer can be written after midnight, or much later when it is tried again.
+      const sentOn = () => formatDateUTC(getUserLocalDate(timezone, messageSentAt), 'yyyy-MM-dd')
       if (!reference && offset_days === undefined) {
         return {
           success: false,
@@ -39,7 +45,30 @@ export const temporalTools = (_userId: string, timezone: string) => ({
       }
 
       if (reference) {
-        const resolved = resolveRelativeDateReference(reference, timezone, base_date)
+        const base = parseCalendarDate(base_date?.trim() || sentOn())
+        const range = base && resolveWeekReference(reference, formatDateUTC(base))
+        if (range) {
+          const shift = (day: string) => {
+            const shifted = adjustCalendarDate(day, offset_days ?? 0)
+            return shifted.success ? shifted.resolvedDateString : day
+          }
+          return {
+            success: true,
+            reference,
+            ...(offset_days !== undefined && { offset_days }),
+            base_date: formatDateUTC(base),
+            start_date: shift(range.start),
+            end_date: shift(range.end),
+            timezone,
+            explanation: `Resolved "${reference}" relative to ${formatDateUTC(base)}. Weeks run from Monday to Sunday.`
+          }
+        }
+
+        const resolved = resolveRelativeDateReference(
+          reference,
+          timezone,
+          base_date?.trim() ? base_date : sentOn()
+        )
         if (!resolved.success) {
           if (resolved.error_code === 'INVALID_BASE_DATE' && base_date) {
             return buildInvalidCalendarDateResult('base_date', base_date, {
@@ -83,7 +112,7 @@ export const temporalTools = (_userId: string, timezone: string) => ({
         }
       }
 
-      const baseDate = base_date || formatDateUTC(getUserLocalDate(timezone), 'yyyy-MM-dd')
+      const baseDate = base_date || sentOn()
       const adjusted = adjustCalendarDate(baseDate, offset_days || 0)
       if (!adjusted.success) {
         return buildInvalidCalendarDateResult('base_date', baseDate, {

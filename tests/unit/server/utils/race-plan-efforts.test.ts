@@ -6,18 +6,23 @@ const state = vi.hoisted(() => ({ streams: {} as any, run: {} as any }))
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     workout: {
-      findMany: async () => [
-        {
-          id: 'w1',
-          title: 'Run',
-          date: new Date('2026-12-20T08:00:00Z'),
-          type: 'Run',
-          distanceMeters: 5000,
-          durationSec: 1800,
-          elapsedTimeSec: 1800,
-          ...state.run
-        }
-      ]
+      findMany: async ({ where }: any) =>
+        [
+          {
+            id: 'w1',
+            title: 'Run',
+            date: new Date('2026-12-20T08:00:00Z'),
+            type: 'Run',
+            distanceMeters: 5000,
+            durationSec: 1800,
+            elapsedTimeSec: 1800,
+            ...state.run
+          }
+        ].filter(({ type }) =>
+          (where.OR ?? [where]).some((clause: any) =>
+            type.toLowerCase().includes(clause.type.contains.toLowerCase())
+          )
+        )
     }
   }
 }))
@@ -91,4 +96,16 @@ it('predicts no time for a wheelchair race from runs', async () => {
   )
 
   expect(plan).toMatchObject({ prediction: null, noPrediction: null, sections: [] })
+})
+
+it('predicts a road race from a recorded treadmill run', async () => {
+  state.run = { type: 'Treadmill' }
+  state.streams = {}
+  const plan = await buildRacePlan(
+    { id: 'u1', timezone: 'UTC' },
+    { type: 'Run', distance: 5, date: new Date('2027-01-10') } as any,
+    new Date('2026-12-26T12:00:00Z')
+  )
+
+  expect(plan?.prediction?.basis.workout?.id).toBe('w1')
 })

@@ -1390,6 +1390,21 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     })
   })
 
+  it.each(imports)('%s preserves the finish time down to the second', async (_, run) => {
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({
+      externalId: '12345',
+      title: 'Sunday ride',
+      date: new Date('2026-07-13'),
+      type: 'Ride',
+      userId: 'user-1',
+      durationSec: 4825
+    } as any)
+
+    await run('RACE_A')
+
+    expect(Math.round(events[0]!.expectedDuration * 3600)).toBe(4825)
+  })
+
   it.each(imports)('%s keeps what Intervals.icu does not send about a race', async (_, run) => {
     events = [race({ distance: 21.1, location: 'Town', isVirtual: true, isPublic: true })]
 

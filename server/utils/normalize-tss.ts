@@ -109,11 +109,12 @@ function estimateTSSFromDuration(
     return Math.round(durationHours * 100 * (estimatedIF * estimatedIF))
   }
 
-  if (sportFamily(type) === 'Strength') return strengthSessionTss(durationSeconds)
+  const family = sportFamily(type)
+  if (family === 'Strength') return strengthSessionTss(durationSeconds)
 
   // Fallback if no HR data: Assume moderate activity (IF ~0.6)
   // 0.6^2 = 0.36 -> 36 TSS/hr. Walks and hikes are easier, at about 0.4.
-  return Math.round(durationHours * (/walk|\bhik/i.test(type ?? '') ? 16 : 36))
+  return Math.round(durationHours * (family === 'Walk' || family === 'Hike' ? 16 : 36))
 }
 
 /**
@@ -495,16 +496,21 @@ async function deriveTSS(
 
   // 6. Estimate from duration and average HR
   if (workout.durationSec > 0) {
+    const averageHr =
+      workout.averageHr ||
+      (hrData?.length
+        ? averageOverTime(hrData, parseStreamData(workout.streams?.time), isPlausibleHeartRate)
+        : null)
     const estimatedTSS = estimateTSSFromDuration(
       workout.durationSec,
-      workout.averageHr,
+      averageHr,
       maxHr,
       workout.type
     )
 
     // Only save if it's a reasonable value (don't save obviously bad estimates). More than 500 takes
     // a very long day: without a heart rate it is rather a device that was left running.
-    const isLongDay = Boolean(workout.averageHr) && workout.durationSec <= MAX_LOAD_HOURS * 3600
+    const isLongDay = Boolean(averageHr) && workout.durationSec <= MAX_LOAD_HOURS * 3600
     if (
       estimatedTSS > 0 &&
       (estimatedTSS < estimateLimit || isLongDay) &&

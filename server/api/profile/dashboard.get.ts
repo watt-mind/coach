@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours, SLEEPLESS_NIGHT_WHERE } from '../../utils/wellness-edits'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { usesPower } from '../../../shared/power-use'
@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
             { readiness: { not: null } },
             { sleepHours: { gt: 0 } },
             { sleepSecs: { gt: 0 } },
+            SLEEPLESS_NIGHT_WHERE,
             { recoveryScore: { not: null } },
             { spO2: { not: null } },
             { respiration: { not: null } },
@@ -146,11 +147,12 @@ export default defineEventHandler(async (event) => {
           date: {
             lte: latestAllowedDate
           },
-          OR: [{ sleepHours: { gt: 0 } }, { sleepSecs: { gt: 0 } }]
+          OR: [{ sleepHours: { gt: 0 } }, { sleepSecs: { gt: 0 } }, SLEEPLESS_NIGHT_WHERE]
         },
         orderBy: { date: 'desc' },
         select: {
           date: true,
+          history: true,
           sleepHours: true,
           sleepSecs: true,
           sleepDeepSecs: true,
@@ -322,7 +324,7 @@ export default defineEventHandler(async (event) => {
       latestSleepData = dailyMetricSleepData
     }
 
-    const recentSleep = toSleepHours(latestSleepData?.sleepHours, latestSleepData?.sleepSecs)
+    const recentSleep = latestSleepData ? recordedSleepHours(latestSleepData) : null
     const recentSleepDate = latestSleepData?.date ?? null
     const recentRecoveryScore = wellnessData?.recoveryScore ?? null
     const wellnessSource = wellnessData.lastSource || fallback?.source || null

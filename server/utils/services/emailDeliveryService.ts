@@ -1,3 +1,4 @@
+import { isTrialActive } from '../../../shared/effective-tier'
 import { getUserLocalDate, formatDateUTC } from '../date'
 import type { findAdviceToSend } from '../daily-recommendation-delivery'
 import { dailyEmailProps, dailyRecommendationLocale } from '../daily-recommendation-i18n'
@@ -209,6 +210,13 @@ async function getOptOutReason(delivery: EmailDelivery) {
   const key = getEmailTemplateDefinition(delivery.templateKey)?.preferenceKey
   if (key && preference && !(preference as any)[key]) {
     return 'Recipient disabled this email preference'
+  }
+
+  if (delivery.templateKey === 'TrialEndingSoon') {
+    const metadata = delivery.metadata as { trialEndInstant?: string } | null
+    if (!user || !isTrialActive(user)) return 'Trial is no longer active'
+    if (metadata?.trialEndInstant && metadata.trialEndInstant !== user.trialEndsAt?.toISOString())
+      return 'Trial end date changed'
   }
 
   if (delivery.templateKey === 'DailyRecommendation') {

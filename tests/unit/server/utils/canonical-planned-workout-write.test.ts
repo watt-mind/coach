@@ -82,6 +82,24 @@ describe('canonical planned workout write', () => {
       return vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
     }
 
+    it('saves the numbers of an accepted event without steps, not as set by hand', async () => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        type: 'Run',
+        structuredWorkout: { steps: [{ distance: 1000 }] },
+        distanceMeters: 1000
+      } as any)
+      const numbers = { tss: 20, workIntensity: 0.6, distanceMeters: 5000 }
+      await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'INTERVALS_IMPORT',
+        structure: { steps: [] },
+        extra: numbers
+      })
+      const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0]
+      expect(data).toMatchObject(numbers)
+      expect(data.structuredWorkout).not.toHaveProperty('isLoadHandSet')
+    })
+
     it('keeps the provider distance through import and a manual save of a partly paced swim', async () => {
       const sportSettings = { thresholdPace: 1.25 }
       const structuredWorkout = {

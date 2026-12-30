@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { dispatchTaskMock, prismaMock, streamTextMock, executeToolMock } = vi.hoisted(() => ({
   dispatchTaskMock: vi.fn(),
   prismaMock: {
-    chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
+    chatTurn: { count: async () => 0, findUnique: vi.fn(), updateMany: vi.fn() },
     chatMessage: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn() },
     llmUsage: { create: vi.fn(), update: vi.fn() },
     $queryRaw: vi.fn(async () => [])
@@ -688,6 +688,24 @@ describe('write repair prompt helpers', () => {
     expect(result).toContain('- Easy (10 min)')
   })
 
+  it.each([
+    [50, 8],
+    [5, 5]
+  ])('names all matches of a workout list cut to %i results', (returned, shown) => {
+    const result = buildEmptyResponseFallbackFromToolResults([
+      {
+        toolName: 'search_workouts',
+        result: {
+          total: 63,
+          has_more: true,
+          workouts: Array.from({ length: returned }, (_, i) => ({ title: `Ride ${i}` }))
+        }
+      }
+    ])
+
+    expect(result).toContain(`Showing ${shown} of 63 workouts`)
+  })
+
   it('synthesizes a workout-analysis fallback from successful structured results', () => {
     const result = buildEmptyResponseFallbackFromToolResults([
       {
@@ -856,7 +874,7 @@ describe('write repair prompt helpers', () => {
       )
       expect(
         buildEmptyResponseFallbackFromToolResults([...results, create('2026-01-06', true)])
-      ).toBe('Created.')
+      ).toBe('- 2026-01-08: Created.\n- 2026-01-06: Created.')
     })
 
     const call = (toolName: string, workoutId: string | undefined, success: boolean) => ({
@@ -988,6 +1006,69 @@ describe('write repair prompt helpers', () => {
       ['record_wellness_event', { category: 'TIRED' }, { category: 'FATIGUE' }]
     ])('does not name a %s that was corrected', (toolName, failed, saved) => {
       expect(text(change(toolName, failed, false), change(toolName, saved, true))).toBe('Saved.')
+    })
+
+    it('does not name a combined move that the edit tool saved, unless a part is missing', () => {
+      const move = { workout_id: 'w1', new_date: '2026-01-08', duration_minutes: 45 }
+      const failed = change('reschedule_planned_workout', move, false)
+      const edit = (args: any) =>
+        change('update_planned_workout', { workout_id: 'w1', ...args }, true)
+
+      expect(text(failed, edit({ date: '2026-01-08', duration_minutes: 45 }))).toBe('Saved.')
+      expect(text(failed, edit({ date: '2026-01-08' }))).toContain('reported an error')
+    })
+
+    it('names a move whose start time the edit tool left out', () => {
+      const move = { workout_id: 'w1', new_date: '2026-01-08', new_time_of_day: '18:00' }
+      const failed = change('reschedule_planned_workout', move, false)
+      const edit = (args: any) =>
+        change('update_planned_workout', { workout_id: 'w1', date: '2026-01-08', ...args }, true)
+
+      expect(text(failed, edit({}))).toContain('reported an error')
+      expect(text(failed, edit({ time_of_day: '18:00' }))).toBe('Saved.')
+    })
+
+    const meal = (items: any[], success: boolean) =>
+      change('log_nutrition_meal', { ...DAY, meal_type: 'snacks', items }, success)
+    const banana = { name: 'Banana' }
+
+    it.each<[any[], any[]]>([
+      [[banana, banana], [banana]],
+      [
+        [
+          { ...banana, logged_at: '09:00' },
+          { ...banana, logged_at: '14:00' }
+        ],
+        [{ ...banana, logged_at: '09:00' }]
+      ],
+      [[{ ...banana, logged_at: '14:00' }], [{ ...banana, logged_at: '09:00' }]],
+      [[{ name: 'Milk' }, { name: 'Chocolate milk' }], [{ name: 'Chocolate milk' }]]
+    ])('still names the food of %j that %j leaves out (CW-1588)', (failed, saved) => {
+      expect(text(meal(failed, false), meal(saved, true))).toContain('reported an error')
+    })
+
+    it.each<[any[], any[][]]>([
+      [
+        [banana, banana],
+        [[banana], [banana]]
+      ],
+      [
+        [
+          { ...banana, logged_at: '09:00' },
+          { ...banana, logged_at: '14:00' }
+        ],
+        [[{ ...banana, logged_at: '14:00' }], [{ ...banana, logged_at: '09:00' }]]
+      ],
+      [[{ ...banana, quantity: '0 g' }], [[{ ...banana, quantity: '120 g' }]]],
+      [[{ ...banana, logged_at: '09:00' }], [[{ ...banana, logged_at: '2026-01-06T08:00:00Z' }]]],
+      [
+        [{ name: 'Milk' }, { name: 'Chocolate milk' }],
+        [[{ name: 'Chocolate milk' }, { name: 'Milk' }]]
+      ]
+    ])('does not name the food of %j that %j saved', (failed, saved) => {
+      expect(text(meal(failed, false), ...saved.map((items) => meal(items, true)))).not.toContain(
+        'reported an error'
+      )
     })
 
     it('does not name a change that was repaired in two calls', () => {
@@ -1267,6 +1348,7 @@ describe('executeChatTurn approval continuation', () => {
 
     const { context } = executeToolMock.mock.calls[0]![1]
     expect(context.isApproved).toBe(true)
+    expect(context.preparedAt).toEqual(messages[0].createdAt)
     await expect(context.refuseBeforeRun()).resolves.toBe(refusal)
     expect(refuse).toHaveBeenCalledWith('user-1', {
       toolName: approval.toolName,
@@ -1546,5 +1628,72 @@ describe('fallback answers that list only a part (CW-1496)', () => {
     ])
 
     expect(answer).toContain('Showing 8 of 12 workouts.')
+  })
+})
+
+describe('fallback answers for several sessions', () => {
+  const create = (date: string, result: object = {}) => ({
+    toolName: 'create_planned_workout',
+    args: { date, title: 'Easy' },
+    result: { success: true, date, workout_id: date, message: 'Created.', ...result }
+  })
+  const noSteps = {
+    workout_saved: true,
+    structure_generation: 'failed',
+    structure_error: 'x',
+    message: 'Saved.'
+  }
+
+  it('lists every saved session with what is missing', () => {
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      create('2027-01-04', noSteps),
+      create('2027-01-05'),
+      { toolName: 'create_planned_workout', args: { date: '2027-01-06' }, result: { error: 'No.' } }
+    ])
+
+    expect(answer).toContain(
+      '- 2027-01-04 Easy: The workout was saved, but interval generation failed'
+    )
+    expect(answer).toContain('- 2027-01-05 Easy: Created.')
+    expect(answer).toContain('create planned workout (2027-01-06)')
+  })
+
+  it('no longer reports steps that a retry added', () => {
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      create('2027-01-04', noSteps),
+      {
+        toolName: 'generate_planned_workout_structure',
+        args: { workout_id: '2027-01-04' },
+        result: { success: true, message: 'Structure regeneration started.' }
+      }
+    ])
+
+    expect(answer).toBe('Structure regeneration started.')
+  })
+
+  const warning = (minutes: number) => ({
+    training_load_warning: `Saved as asked, but it is far more than the athlete is used to: the week from 2027-01-04 now has ${minutes} minutes of training, against 60 minutes a week lately. Tell the athlete so.`
+  })
+
+  it('keeps one load warning for a week, with its latest numbers', () => {
+    const answer = buildEmptyResponseFallbackFromToolResults(
+      [create('2027-01-04', warning(300)), create('2027-01-05', warning(360))],
+      'de'
+    )!
+
+    expect(answer).toContain('die Woche ab 2027-01-04 hat jetzt 360 Minuten Training')
+    expect(answer).not.toContain('300 Minuten')
+    expect(answer).not.toContain('Tell the athlete')
+  })
+
+  it('keeps the load warning of an approval that no model answers', () => {
+    const answer = buildApprovedContinuationConfirmation('create_planned_workout', {
+      success: true,
+      message: 'Created.',
+      ...warning(300)
+    })
+
+    expect(answer).toContain('Created.\n\nSaved, but this is far more than you are used to')
+    expect(answer).toContain('now has 300 minutes of training')
   })
 })

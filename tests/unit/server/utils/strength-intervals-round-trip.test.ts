@@ -165,6 +165,8 @@ describe('strength workouts through Intervals.icu', () => {
 
   it.each([
     ['1m', '60'],
+    ['1.5m', '90'],
+    ['1,5 min', '90'],
     ['2 min', '120'],
     ['1:30', '90'],
     ['1m 15s', '75']

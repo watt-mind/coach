@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { readPlannedSteps } from '../../shared/planned-step-reading'
 import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { createError } from 'h3'
@@ -17,6 +18,7 @@ import {
 import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus,
+  hasRenderableStructure,
   hasUnratedSteps
 } from './structured-workout-persistence'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
@@ -25,7 +27,13 @@ import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
-import { findEditedSessionLoad, hasHandSetMark, markHandSetLoad } from './template-load'
+import {
+  enteredLoadMark,
+  enteredLoadOf,
+  findEditedSessionLoad,
+  hasHandSetMark,
+  markHandSetLoad
+} from './template-load'
 import { reopenIfSkipped, trainingWeekAfterMove } from './planned-workout-move'
 import { markSkippedBeforeDone, wasSkippedBeforeDone } from './planned-workout-completion'
 import { PUBLISHED_EVENT_TARGETS } from './published-event'
@@ -140,7 +148,8 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
     durationSec: options.preservePlannedDuration || metrics.durationSec || undefined,
     distanceMeters: metrics.distanceMeters || undefined,
     tss: metrics.tss > 0 ? metrics.tss : null,
-    workIntensity: metrics.workIntensity || undefined,
+    // Without one, that of the replaced steps must not stay.
+    workIntensity: metrics.workIntensity || null,
     syncStatus:
       options.source === 'INTERVALS_IMPORT' ? 'SYNCED' : getPendingSyncStatus(options.syncStatus),
     syncError: null,
@@ -213,7 +222,9 @@ type SessionContext = { workoutType?: string | null; refs: LoadRefs }
 function ratedSteps(structure: any, { workoutType, refs }: SessionContext) {
   if (!Array.isArray(structure?.steps)) return null
   // The editor writes the rest of a swim as a step of its own.
-  const steps = expandWallRests(structure.steps, { thresholdPace: refs.thresholdPace })
+  const steps = expandWallRests(readPlannedSteps(structure.steps), {
+    thresholdPace: refs.thresholdPace
+  })
   return listRepeatedLeafSteps({ steps }).map(({ step, reps }) => {
     const hasTarget = RATED_METRICS.some((metric) => step[metric]) || step.rpe != null
     const { type, value } = prescribedStepLength(step, workoutType)
@@ -529,6 +540,8 @@ const STEPS_MISSING = 'coachWattsStepsMissing'
 /** The event to compare the next one with. An answer may leave out what has not changed. */
 function eventToSave(existing: any, event: RemoteEvent) {
   const previous: RemoteEvent = existing.rawJson
+  const enteredLoad = enteredLoadOf(previous)
+  if (event && enteredLoad !== undefined) event = { ...event, ...enteredLoadMark(enteredLoad) }
   if (!event || !previous?.id || String(previous.id) !== String(event.id)) return event
   const saved: Record<string, any> = { ...event }
   for (const key of [
@@ -572,8 +585,7 @@ function eventToSave(existing: any, event: RemoteEvent) {
  * none.
  */
 export async function savePublishedEvent(workoutId: string, event: any, publishedAt: Date) {
-  const fields = buildPublishedEventFields(event, publishedAt)
-  if (!('rawJson' in fields)) return false
+  if (!('rawJson' in buildPublishedEventFields(event, publishedAt, null))) return false
   const workout = await prisma.plannedWorkout.findUnique({
     where: { id: workoutId },
     select: { syncConflict: true, rawJson: true }
@@ -587,7 +599,7 @@ export async function savePublishedEvent(workoutId: string, event: any, publishe
   await prisma.plannedWorkout.updateMany({
     where: { id: workoutId },
     data: {
-      ...fields,
+      ...buildPublishedEventFields(event, publishedAt, saved),
       ...(isImported && { syncConflict: false, pendingRemoteStructuredWorkout: Prisma.DbNull })
     }
   })
@@ -949,11 +961,17 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
     keepNumbers(updateData, existing, false)
     const { durationSec } = normalized
     const pending = incoming ?? { steps: [], ...(durationSec && { duration: durationSec }) }
+    // Without steps the accepted version has only the numbers of the event
+    const remoteNumbers = !hasStructuredWorkoutContent(pending) && {
+      tss: normalized.tss ?? null,
+      workIntensity: normalized.workIntensity ?? null,
+      distanceMeters: normalized.distanceMeters ?? null
+    }
     return {
       ...updateData,
       remoteStructureHash: computeStructuredWorkoutHash(pending),
       syncConflict: true,
-      pendingRemoteStructuredWorkout: pending
+      pendingRemoteStructuredWorkout: { ...pending, ...(remoteNumbers && { remoteNumbers }) }
     }
   }
 
@@ -1012,6 +1030,8 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
   }
 }
 
+const RAMP_WITHOUT_POWER = /\bramp (?=\d+-\d+% (?:LTHR|HR|Pace)\b|\d+:\d{2}-\d+:\d{2}\/)/g
+
 /**
  * Whether an event has the text that publishing the workout sends. A publication that was
  * interrupted, or is still on its way, has not saved its event yet.
@@ -1022,11 +1042,20 @@ async function isOwnPublication(client: DbClient, workoutId: string, event: Remo
     if (!workout || !event?.description) return false
     const payload = await buildIntervalsSyncPayload(workout.userId, workout)
     const text = (value: string) => comparable(value.replaceAll('[CoachWatts]', ''))
+    const written = String(payload.workout_doc || payload.description)
+    // Earlier releases left out "ramp" in front of a heart rate or a pace. Once the event has been
+    // seen with it, its absence is a change made there.
+    const lastSeen = (workout.rawJson as RemoteEvent)?.description
+    const isSeenWithRamps = typeof lastSeen === 'string' && text(lastSeen) === text(written)
+    const sent = [
+      written,
+      ...(isSeenWithRamps ? [] : [written.replace(RAMP_WITHOUT_POWER, '')])
+    ].map(text)
     return (
       comparable(event.name) === comparable(workout.title) &&
       (!event.type || event.type === normalizeIntervalsSportType(workout.type)) &&
       String(event.start_date_local).slice(0, 10) === workout.date.toISOString().slice(0, 10) &&
-      text(event.description) === text(payload.workout_doc || payload.description)
+      sent.includes(text(event.description))
     )
   } catch (error) {
     console.error(`Failed to compare workout ${workoutId} with its Intervals.icu event:`, error)
@@ -1227,6 +1256,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   options: CanonicalWriteOptions & {
     plannedWorkoutId: string
     expectedGenerationRevision?: number
+    /** With `expectedGenerationRevision`: a new load does not move that one, but it was read. */
+    expectedTss?: number | null
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
     /** Writes only while the description is still this one: editing it alone moves no revision. */
@@ -1277,10 +1308,10 @@ export async function writeCanonicalPlannedWorkoutStructure(
         previous?.completionStatus === 'COMPLETED' ||
         previous?.completedWorkouts?.length
       ))
-  // Callers only supply a load that somebody chose.
+  // Callers only supply a load that somebody chose, except an import with that of its event.
   let isHandSet = keepsTotals
     ? hasHandSetMark(previous?.structuredWorkout)
-    : typeof options.extra?.tss === 'number'
+    : options.source !== 'INTERVALS_IMPORT' && typeof options.extra?.tss === 'number'
   if (keepsTotals) {
     for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
       data[field] = undefined
@@ -1307,9 +1338,17 @@ export async function writeCanonicalPlannedWorkoutStructure(
       hasUnratedSteps(previous.structuredWorkout, context) &&
       hasSameThresholds(previous.structuredWorkout, context.refs) &&
       hasSameRatedSteps(previous.structuredWorkout, canonical, context)
+    // A load entered for a session that had no steps yet, which its first steps do not replace.
+    const enteredLoad =
+      previous &&
+      !hasRenderableStructure(previous.structuredWorkout) &&
+      previous.tss !== null &&
+      enteredLoadOf(previous.rawJson) === previous.tss
+        ? previous.tss
+        : null
     const load = keepsRating
       ? previous.tss
-      : findEditedSessionLoad(previous, canonical, context, loadMode)
+      : (enteredLoad ?? findEditedSessionLoad(previous, canonical, context, loadMode))
     if (load !== null) data.tss = load
     isHandSet = keepsRating ? hasHandSetMark(previous.structuredWorkout) : load !== null
     if (keepsRating) {
@@ -1336,7 +1375,12 @@ export async function writeCanonicalPlannedWorkoutStructure(
     } else if (stored > 0) {
       data.distanceMeters = stored < after ? after : undefined
     }
-  } else if (!metrics.distanceMeters && !metrics.partialDistance && !keepsTotals) {
+  } else if (
+    !metrics.distanceMeters &&
+    !metrics.partialDistance &&
+    !keepsTotals &&
+    options.extra?.distanceMeters === undefined
+  ) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||
@@ -1358,7 +1402,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
     const result = await client.plannedWorkout.updateMany({
       where: {
         id: options.plannedWorkoutId,
-        generationRevision: options.expectedGenerationRevision
+        generationRevision: options.expectedGenerationRevision,
+        ...(options.expectedTss !== undefined && { tss: options.expectedTss })
       },
       data
     })

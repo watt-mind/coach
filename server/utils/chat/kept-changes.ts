@@ -112,6 +112,8 @@ const ADDING_TOOLS = new Set([
   'log_hydration_intake',
   'create_planned_workout',
   'create_manual_workout',
+  'create_goal',
+  'create_event',
   'record_wellness_event',
   'save_to_workout_library',
   'ticket_create'

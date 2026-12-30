@@ -73,15 +73,165 @@ describe('usePlanArchitect Composable', () => {
     expect(hasUnsavedChanges.value).toBe(true)
   })
   it('keeps the details open while the address cannot be used', () => {
-    const { draftPlan, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
+    const { planDetails, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
     isPlanEditorOpen.value = true
-    draftPlan.value.slug = '???'
+    planDetails.value.slug = '???'
     applyPlanDetails()
     expect(isPlanEditorOpen.value).toBe(true)
 
-    draftPlan.value.slug = 'base'
+    planDetails.value.slug = 'base'
     applyPlanDetails()
     expect(isPlanEditorOpen.value).toBe(false)
+  })
+  it('takes over the details only when they are applied', () => {
+    const { draftPlan, planDetails, applyPlanDetails, isPlanEditorOpen, hasUnsavedChanges } =
+      usePlanArchitect('plan-123')
+    isPlanEditorOpen.value = true
+    planDetails.value.name = 'Canceled'
+    planDetails.value.recoveryRhythm = 3
+    isPlanEditorOpen.value = false
+    expect(hasUnsavedChanges.value).toBe(false)
+
+    isPlanEditorOpen.value = true
+    expect(planDetails.value.name).not.toBe('Canceled')
+    planDetails.value.name = 'Applied'
+    applyPlanDetails()
+    expect([draftPlan.value.name, hasUnsavedChanges.value]).toEqual(['Applied', true])
+  })
+  it('keeps a week without a focus without one when weeks are renumbered (CW-1627)', () => {
+    const { draftPlan, renumberPlan } = usePlanArchitect('plan-123')
+    draftPlan.value.blocks[0].weeks[0].focus = null
+    renumberPlan()
+    expect(draftPlan.value.blocks[0].weeks[0].focus).toBeNull()
+  })
+  it('turns a week off when the table sets its hours to 0, and keeps a typed load', () => {
+    const { draftPlan, updateWeekTarget } = usePlanArchitect('plan-123')
+    const week = draftPlan.value.blocks[0].weeks[0]
+    Object.assign(week, { volumeTargetMinutes: 300, tssTarget: 200 })
+    updateWeekTarget(week.id, 'volumeTargetMinutes', 0)
+    expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 0])
+    updateWeekTarget(week.id, 'tssTarget', 120)
+    expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 120])
+  })
+  describe('the removal of a block', () => {
+    const removal = (workout: object, isTemplate = false) => {
+      const architect = usePlanArchitect('plan-123')
+      const open = {
+        id: 'w',
+        dayIndex: 0,
+        date: '2999-01-04T00:00:00.000Z',
+        managedBy: 'COACH_WATTS'
+      }
+      architect.draftPlan.value.isTemplate = isTemplate
+      architect.draftPlan.value.blocks[0].weeks[0].workouts = [{ ...open, ...workout }]
+      architect.requestBlockRemoval('block-1')
+      return architect
+    }
+
+    it('asks first when it takes open sessions off the calendar', () => {
+      const { draftPlan, blockToRemove, confirmBlockRemoval } = removal({})
+      expect([blockToRemove.value?.id, draftPlan.value.blocks.length]).toEqual(['block-1', 1])
+      confirmBlockRemoval()
+      expect([blockToRemove.value, draftPlan.value.blocks.length]).toEqual([null, 0])
+    })
+
+    it.each<[string, object, boolean?]>([
+      ['of a library plan', {}, true],
+      ['with sessions of the athlete', { managedBy: 'USER' }],
+      ['with sessions added in this editor before', { externalId: 'tmpl_plan-123_x' }],
+      ['with finished sessions', { completed: true }],
+      ['with past sessions', { date: '2020-01-04T00:00:00.000Z' }]
+    ])('needs no question %s', (_, workout, isTemplate) => {
+      const { draftPlan, blockToRemove } = removal(workout, isTemplate)
+      expect([blockToRemove.value, draftPlan.value.blocks.length]).toEqual([null, 0])
+    })
+  })
+  describe('what a save says about removed sessions (CW-1630)', () => {
+    const open = { dayIndex: 0, date: '2999-01-04T00:00:00.000Z', managedBy: 'COACH_WATTS' }
+    const start = (...workouts: object[]) => {
+      const architect = usePlanArchitect('plan-123')
+      const { value: draft } = architect.draftPlan
+      draft.isTemplate = false
+      Object.assign(draft.blocks[0].weeks[0], {
+        volumeTargetMinutes: 300,
+        tssTarget: 250,
+        workouts
+      })
+      const sent = async () => {
+        await architect.savePlan()
+        const { removedWorkoutIds, removedGeneratedIds } = vi
+          .mocked(globalThis.$fetch as any)
+          .mock.calls.findLast(([url]: any) => url.endsWith('/architect'))![1].body
+        return [removedWorkoutIds, removedGeneratedIds]
+      }
+      return { ...architect, week: draft.blocks[0].weeks[0], sent }
+    }
+
+    it('names a session removed by itself, but not one that went with a new block', async () => {
+      const own = { ...open, managedBy: 'USER' }
+      const architect = start({ ...own, id: 'moved' }, { ...own, id: 'gone' }, { ...open, id: 'g' })
+      architect.addBlock()
+      const added = architect.draftPlan.value.blocks[1]
+      architect.moveWorkout('week-1', 'moved', added.weeks[0].id, 1)
+      architect.moveWorkout('week-1', 'g', added.weeks[0].id, 2)
+      architect.removeWorkout('week-1', 'gone')
+      architect.addWorkout('week-1', 3)
+      architect.removeWorkout('week-1', architect.week.workouts[0].id)
+      architect.requestBlockRemoval(added.id)
+      architect.confirmBlockRemoval()
+      expect(await architect.sent()).toEqual([['gone'], ['g']])
+      expect(architect.hasUnsavedChanges.value).toBe(false)
+    })
+
+    it('asks before a week off, which then takes only its open generated sessions along', async () => {
+      const architect = start(
+        { ...open, id: 'g' },
+        { ...open, id: 'skipped', completionStatus: 'SKIPPED' },
+        { ...open, id: 'own', managedBy: 'USER' }
+      )
+      const { week, updateWeekTarget, weekToTurnOff } = architect
+      updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      architect.cancelWeekOff()
+      expect([week.volumeTargetMinutes, week.workouts.length]).toEqual([300, 3])
+
+      updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      expect(weekToTurnOff.value).not.toBeNull()
+      architect.confirmWeekOff()
+      expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 0])
+      expect(week.workouts.map(({ id }: any) => id)).toEqual(['skipped', 'own'])
+      expect(await architect.sent()).toEqual([[], ['g']])
+    })
+
+    it('keeps the week editor open until a week off is confirmed', () => {
+      const architect = start({ ...open, id: 'g' })
+      architect.openWeekEditor('block-1', architect.week)
+      Object.assign(architect.editingWeek.value, { volumeTargetMinutes: 0, focus: 'Holiday' })
+      architect.applyWeekEditor()
+      expect([architect.isWeekEditorOpen.value, architect.week.focus]).toEqual([true, null])
+      architect.confirmWeekOff()
+      expect([architect.isWeekEditorOpen.value, architect.week.focus]).toEqual([false, 'Holiday'])
+    })
+
+    it('needs no question for a week off in a library plan', () => {
+      const architect = start({ ...open, id: 'g' })
+      architect.draftPlan.value.isTemplate = true
+      architect.updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      expect([architect.weekToTurnOff.value, architect.week.volumeTargetMinutes]).toEqual([null, 0])
+      expect(architect.week.workouts).toHaveLength(1)
+    })
+  })
+  it('keeps what the save made of the weeks when publishing fails after it', async () => {
+    const { draftPlan, savePlan, hasUnsavedChanges } = usePlanArchitect('plan-123')
+    const { visibility, accessState } = draftPlan.value
+    const adjusted = { isRecovery: true, volumeTargetMinutes: 180, tssTarget: 150 }
+    vi.mocked(globalThis.$fetch).mockResolvedValue({ adjustedWeeks: { 'week-1': adjusted } } as any)
+    Object.assign(draftPlan.value.blocks[0].weeks[0], { volumeTargetMinutes: 300, tssTarget: 250 })
+    Object.assign(draftPlan.value, { visibility: 'PUBLIC', accessState: 'FREE' })
+    await savePlan()
+    expect(draftPlan.value.blocks[0].weeks[0]).toMatchObject(adjusted)
+    // Nothing else is left to save
+    Object.assign(draftPlan.value, { visibility, accessState })
+    expect(hasUnsavedChanges.value).toBe(false)
   })
   it('initializes plan architect state and normalizes plan response', () => {
     const { draftPlan, loading, viewMode } = usePlanArchitect('plan-123')
@@ -122,6 +272,41 @@ describe('usePlanArchitect Composable', () => {
     addWorkoutFromTemplate('week-1', 1, { title: 'Spin', durationSec: 1200, tss: null })
 
     expect(draftPlan.value.blocks[0].weeks[0].workouts.map((w: any) => w.tss)).toEqual([0, 20])
+  })
+
+  it('fits the targets of a session to its new sport (CW-1618)', () => {
+    const { draftPlan, openWorkoutEditor, editingWorkout, applyWorkoutEditor } =
+      usePlanArchitect('plan-123')
+    const structuredWorkout = { steps: [{ durationSeconds: 1800, power: { value: 0.8 } }] }
+    const workout = { id: 'w1', title: 'Ride', type: 'Ride', durationSec: 1800, structuredWorkout }
+    draftPlan.value.blocks[0].weeks[0].workouts = [workout]
+
+    openWorkoutEditor('week-1', 0, workout)
+    editingWorkout.value.type = 'Swim'
+    applyWorkoutEditor()
+
+    const [step] = draftPlan.value.blocks[0].weeks[0].workouts[0].structuredWorkout.steps
+    expect(step).toMatchObject({ durationSeconds: 1800, pace: { value: 0.8, units: 'Pace' } })
+    expect(step.power).toBeUndefined()
+  })
+
+  it('keeps distances and the duration between two kinds of ride (CW-1618)', () => {
+    const { draftPlan, openWorkoutEditor, editingWorkout, applyWorkoutEditor } =
+      usePlanArchitect('plan-123')
+    const structuredWorkout = { steps: [{ durationSeconds: 600 }, { distance: 40000 }] }
+    const workout = { id: 'w1', title: 'Ride', type: 'Ride', durationSec: 5400, structuredWorkout }
+    draftPlan.value.blocks[0].weeks[0].workouts = [workout]
+    const changeTo = (type: string) => {
+      openWorkoutEditor('week-1', 0, draftPlan.value.blocks[0].weeks[0].workouts[0])
+      editingWorkout.value.type = type
+      applyWorkoutEditor()
+      return draftPlan.value.blocks[0].weeks[0].workouts[0]
+    }
+
+    expect(changeTo('GravelRide')).toMatchObject({ durationSec: 5400, structuredWorkout })
+    const rowing = changeTo('Rowing')
+    expect(rowing.structuredWorkout.steps[1].distance).toBeUndefined()
+    expect(rowing.durationSec).toBe(600 + rowing.structuredWorkout.steps[1].durationSeconds)
   })
 
   it('keeps a duration of zero and defaults a missing one', () => {

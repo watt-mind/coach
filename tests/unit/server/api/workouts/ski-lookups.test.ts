@@ -1,3 +1,4 @@
+import { activityTypeKey } from '../../../../../shared/activity-type-spellings'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { H3Event } from 'h3'
 
@@ -50,7 +51,10 @@ describe('activity lookups of a skiing type (CW-1189)', () => {
 
     const found = mocks.workouts.mock.lastCall![0].where.type.in
     expect(found).toEqual(expect.arrayContaining(types))
-    if (type === 'NordicSki') expect(found).toHaveLength(types.length)
+    // No other sport, in whatever spelling
+    if (type === 'NordicSki') {
+      expect(new Set(found.map(activityTypeKey))).toEqual(new Set(types.map(activityTypeKey)))
+    }
     expect(new Set(found).size).toBe(found.length)
   })
 
@@ -88,9 +92,9 @@ describe('activity lookups of a skiing type (CW-1189)', () => {
 
     await handler(event)
 
-    expect(mocks.workouts.mock.lastCall![0].where.type).toEqual({
-      in: ['NordicSki', 'Ski', 'RollerSki']
-    })
+    const found = mocks.workouts.mock.lastCall![0].where.type.in
+    expect(found).toEqual(expect.arrayContaining(['NordicSki', 'Ski', 'RollerSki']))
+    expect(new Set(found.map(activityTypeKey))).toEqual(new Set(['nordicski', 'ski', 'rollerski']))
   })
 })
 

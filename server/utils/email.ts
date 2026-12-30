@@ -23,6 +23,7 @@ interface SendEmailOptions {
   html: string
   from?: string
   text?: string
+  replyTo?: string
 }
 
 export const sendEmail = async (options: SendEmailOptions) => {
@@ -42,7 +43,8 @@ export const sendEmail = async (options: SendEmailOptions) => {
     to: options.to,
     subject: options.subject,
     html: options.html,
-    text: options.text
+    text: options.text,
+    replyTo: options.replyTo
   })
 
   if (response.error) {

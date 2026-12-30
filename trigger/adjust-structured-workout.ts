@@ -5,6 +5,7 @@ import {
 } from '../server/utils/template-load'
 import { strengthSessionTss } from '../shared/strength-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
+import { fitStepsToDuration } from '../shared/planned-step-scaling'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -74,7 +75,7 @@ import {
   buildSportSpecificInstructions,
   buildStructureAiCallOptions,
   isStrengthWorkoutType,
-  looksLikeIntervalWorkout,
+  prescribesRepeatedWork,
   resolveStructureContextProfile
 } from './utils/structure-generation-prompt'
 import { strengthWorkoutStructureSchema } from './utils/structure-generation-schemas'
@@ -624,7 +625,7 @@ function validateStructuredCoverage(params: {
   }
 
   // Strength sessions have no interval steps, whatever their title says.
-  if (!isStrengthWorkoutType(workout.type) && looksLikeIntervalWorkout(workout)) {
+  if (!isStrengthWorkoutType(workout.type) && prescribesRepeatedWork(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -1233,7 +1234,34 @@ OUTPUT JSON matching the schema.`
         valid: coverageValidation.valid,
         reason: coverageValidation.reason
       })
-      if (coverageValidation.valid) break
+      if (coverageValidation.valid) {
+        // Only a duration that was asked for now; the feedback may change the length itself.
+        const fitted = adjustments.durationMinutes
+          ? fitStepsToDuration(
+              structure,
+              validationDurationSec,
+              Number(workout.durationSec),
+              workout.type
+            )
+          : null
+        if (fitted) {
+          structure = fitted
+          const metrics = computeStructuredWorkoutMetrics(structure, {
+            // With the zones: without them, a target given as a zone counts as a guess.
+            refs: metricRefs(),
+            fallbackOrder: targetPolicy.fallbackOrder as Array<
+              'power' | 'heartRate' | 'pace' | 'rpe'
+            >,
+            workoutType: workout.type || ''
+          })
+          totals = {
+            distance: metrics.distanceMeters,
+            duration: metrics.durationSec,
+            tss: metrics.tss || totals.tss
+          }
+        }
+        break
+      }
       if (attempt >= 2) {
         throw new Error(
           `Adjusted structured workout failed validation: ${coverageValidation.reason}`
@@ -1264,10 +1292,8 @@ OUTPUT JSON matching the schema.`
       })
     }
 
-    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
-    function calculateTotals(steps: any[]) {
-      const { distance, tss } = normalizeAndCalculate(steps)
-      const refs = {
+    function metricRefs() {
+      return {
         ftp,
         lthr,
         maxHr,
@@ -1276,6 +1302,12 @@ OUTPUT JSON matching the schema.`
         powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
         paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
       }
+    }
+
+    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
+    function calculateTotals(steps: any[]) {
+      const { distance, tss } = normalizeAndCalculate(steps)
+      const refs = metricRefs()
       const metrics = computeStructuredWorkoutMetrics(
         { steps },
         {
@@ -1554,54 +1586,69 @@ OUTPUT JSON matching the schema.`
     }
     if (entityType === 'PlannedWorkout') {
       // Read again: the load may have been set while the model was working
-      const current = await prisma.plannedWorkout.findUnique({
-        where: { id: plannedWorkoutId! }
-      })
-      const handSetLoad =
-        current && hasRenderableStructure(current.structuredWorkout)
-          ? await findAdjustedHandSetLoad(
-              { ...current, type: current.type || '' },
-              canonicalStructure,
-              [workout.userId]
-            )
-          : null
-      const write = await writeCanonicalPlannedWorkoutStructure({
-        plannedWorkoutId: plannedWorkoutId!,
-        source: 'AI_GENERATION',
-        structure: canonicalStructure,
-        zoneProfileSnapshot: canonicalStructure.zoneProfileSnapshot,
-        expectedGenerationRevision: payload.generationRevision,
-        syncStatus: workout.syncStatus,
-        refs: {
-          ...resolveSportLoadTargeting(sportSettings).refs,
-          ftp,
-          lthr,
-          maxHr,
-          thresholdPace
-        },
-        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        // The duration that was asked for is only met roughly; what counts is that of the steps.
-        preservePlannedDuration: resolvePreservedPlannedDurationSec({
-          canonical: canonicalStructure,
-          existingDurationSec: workout.durationSec,
-          refs: { ftp, lthr, maxHr, thresholdPace },
+      const readCurrent = () =>
+        prisma.plannedWorkout.findUnique({ where: { id: plannedWorkoutId! } })
+      const writeAdjusted = async (current: Awaited<ReturnType<typeof readCurrent>>) => {
+        const handSetLoad =
+          current && hasRenderableStructure(current.structuredWorkout)
+            ? await findAdjustedHandSetLoad(
+                { ...current, type: current.type || '' },
+                canonicalStructure,
+                [workout.userId]
+              )
+            : null
+        return writeCanonicalPlannedWorkoutStructure({
+          plannedWorkoutId: plannedWorkoutId!,
+          source: 'AI_GENERATION',
+          structure: canonicalStructure,
+          zoneProfileSnapshot: canonicalStructure.zoneProfileSnapshot,
+          expectedGenerationRevision: payload.generationRevision,
+          expectedTss: current?.tss,
+          syncStatus: workout.syncStatus,
+          refs: {
+            ...resolveSportLoadTargeting(sportSettings).refs,
+            ftp,
+            lthr,
+            maxHr,
+            thresholdPace
+          },
           fallbackOrder: targetPolicy.fallbackOrder as Array<
             'power' | 'heartRate' | 'pace' | 'rpe'
           >,
-          workoutType: workout.type
-        }),
-        extra: {
-          ...(adjustments.intensity
-            ? { workIntensity: getIntensityScore(adjustments.intensity) }
-            : {}),
-          ...(handSetLoad !== null ? { tss: handSetLoad } : {}),
-          lastGenerationSettingsSnapshot: settingsSnapshot,
-          lastGenerationContext: generationContext,
-          ...(!(workout as any).createdFromSettingsSnapshot
-            ? { createdFromSettingsSnapshot: settingsSnapshot }
-            : {})
-        }
-      })
+          // Where the steps could not be fitted to the asked duration, theirs counts.
+          preservePlannedDuration: resolvePreservedPlannedDurationSec({
+            canonical: canonicalStructure,
+            existingDurationSec: workout.durationSec,
+            refs: { ftp, lthr, maxHr, thresholdPace },
+            fallbackOrder: targetPolicy.fallbackOrder as Array<
+              'power' | 'heartRate' | 'pace' | 'rpe'
+            >,
+            workoutType: workout.type
+          }),
+          extra: {
+            ...(adjustments.intensity
+              ? { workIntensity: getIntensityScore(adjustments.intensity) }
+              : {}),
+            ...(handSetLoad !== null ? { tss: handSetLoad } : {}),
+            lastGenerationSettingsSnapshot: settingsSnapshot,
+            lastGenerationContext: generationContext,
+            ...(!(workout as any).createdFromSettingsSnapshot
+              ? { createdFromSettingsSnapshot: settingsSnapshot }
+              : {})
+          }
+        })
+      }
+      let current = await readCurrent()
+      let write = await writeAdjusted(current)
+      // A new load alone leaves the adjustment wanted: work it out again from that one
+      for (let attempt = 1; write.stale && attempt < 3; attempt++) {
+        const latest = await readCurrent()
+        const isLoadChanged =
+          latest?.generationRevision === payload.generationRevision && latest?.tss !== current?.tss
+        if (!isLoadChanged) break
+        current = latest
+        write = await writeAdjusted(current)
+      }
       if (write.stale) return discardResult()
       // The adjusted session is the athlete's own. The steps are saved, so a failure here must not
       // report the adjustment as failed.

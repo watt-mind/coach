@@ -98,3 +98,21 @@ it('releases the exercise editor when the save finishes before its list reload',
     page.unmount()
   }
 })
+
+it('does not show results from a different search after a failed request', async () => {
+  const fetch = vi.fn().mockResolvedValue([{ id: 'squat', title: 'Squat' }])
+  vi.stubGlobal('$fetch', fetch)
+  const page = await mountSuspended(ExercisesPage, { shallow: true })
+  const vm = page.vm as any
+  try {
+    await vm.refresh()
+    expect(vm.filteredExercises).toHaveLength(1)
+    fetch.mockRejectedValue(new Error('offline'))
+    vm.searchQuery = 'deadlift'
+    await vi.waitFor(() => expect(vm.loadError).toBeTruthy())
+    expect(vm.filteredExercises).toEqual([])
+  } finally {
+    vi.unstubAllGlobals()
+    page.unmount()
+  }
+})

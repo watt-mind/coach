@@ -105,9 +105,15 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
     }),
     execute: async ({ memoryId, content }) => {
       if (memoryId) {
-        const memory = await userMemoryService.updateMemory(userId, memoryId, {
-          status: 'ARCHIVED'
-        })
+        const memory = await userMemoryService.updateMemory(
+          userId,
+          memoryId,
+          { status: 'ARCHIVED' },
+          { onlyActive: true }
+        )
+        if (!memory) {
+          return refuseWrite({ success: false, error: 'This memory was forgotten already.' })
+        }
         return {
           success: true,
           status: 'archived',
@@ -162,14 +168,26 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
         })
       }
 
-      const memory = await userMemoryService.updateMemory(userId, memoryId, {
-        ...(content ? { content } : {}),
-        ...(scope ? { scope, roomId: scope === 'ROOM' ? chatRoomId : null } : {}),
-        ...(category ? { category } : {}),
-        ...(typeof sensitive === 'boolean' ? { sensitive } : {}),
-        ...(typeof pinned === 'boolean' ? { pinned } : {}),
-        source: 'USER_EXPLICIT'
-      })
+      const memory = await userMemoryService.updateMemory(
+        userId,
+        memoryId,
+        {
+          ...(content ? { content } : {}),
+          ...(scope ? { scope, roomId: scope === 'ROOM' ? chatRoomId : null } : {}),
+          ...(category ? { category } : {}),
+          ...(typeof sensitive === 'boolean' ? { sensitive } : {}),
+          ...(typeof pinned === 'boolean' ? { pinned } : {}),
+          source: 'USER_EXPLICIT'
+        },
+        { onlyActive: true }
+      )
+      if (!memory) {
+        return refuseWrite({
+          success: false,
+          error:
+            'This memory was deleted, so it was not changed. Nothing was saved. Tell the user, and offer to save it as a new memory with remember_memory.'
+        })
+      }
 
       return {
         success: true,

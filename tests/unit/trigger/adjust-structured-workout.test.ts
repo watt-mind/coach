@@ -479,8 +479,8 @@ describe('adjusting a workout the athlete made (CW-1375)', () => {
     await adjust('legacy_json')
 
     const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
-    // The steps go from 43 to 38 TSS.
-    expect(extra).toMatchObject({ tss: 80 })
+    // The steps go from 43 to 39 TSS, the last one with the cool-down that fills the 45 minutes.
+    expect(extra).toMatchObject({ tss: 82 })
     expect(extra).not.toHaveProperty('title')
     expect(extra).not.toHaveProperty('date')
   })

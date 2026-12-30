@@ -236,8 +236,7 @@ export default defineNuxtConfig({
     'nuxt-gtag',
     'nuxt-api-shield',
     '@sentry/nuxt/module',
-    '@nuxt/eslint',
-    '@vue-email/nuxt'
+    '@nuxt/eslint'
   ],
 
   // Filled from the build at the first request. The production container runs without root, and
@@ -259,11 +258,6 @@ export default defineNuxtConfig({
         initCommands: GTAG_INIT_COMMANDS
       }
     ]
-  },
-
-  vueEmail: {
-    baseUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://app.coachwatts.com',
-    emailsDir: 'app/emails'
   },
 
   colorMode: {

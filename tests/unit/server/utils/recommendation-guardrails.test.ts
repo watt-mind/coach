@@ -234,3 +234,36 @@ describe('skipped workouts', () => {
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining('skipped') })
   })
 })
+
+describe('changes that change nothing', () => {
+  const session = { id: 'p', title: 'Intervals', type: 'Run', durationSec: 3630, tss: 60.4 }
+
+  it.each([
+    {},
+    {
+      action: 'proceed',
+      new_title: 'Intervals',
+      new_type: 'Run',
+      new_duration_min: 61,
+      new_tss: 60
+    }
+  ])('are not stored with the advice: %j', (suggested_modifications) => {
+    const stored = attachRecommendationGuardrails(
+      { recommendation: 'proceed', suggested_modifications },
+      session,
+      [session]
+    )
+    expect(stored).not.toHaveProperty('suggested_modifications')
+  })
+
+  it('leaves those that shorten it', () => {
+    const suggested_modifications = { new_duration_min: 30 }
+    expect(
+      attachRecommendationGuardrails(
+        { recommendation: 'modify', suggested_modifications },
+        session,
+        [session]
+      )
+    ).toMatchObject({ suggested_modifications })
+  })
+})

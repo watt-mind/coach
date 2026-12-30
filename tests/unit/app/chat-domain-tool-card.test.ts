@@ -87,6 +87,13 @@ describe('ChatDomainToolCard', () => {
     expect(text).toContain('Jan 10, 8:00 PM')
   })
 
+  it('shows the values that were saved for a day', async () => {
+    const values = { sleep_hours: 0, resting_hr: 48, stress: 8 }
+    const text = await expandedText('update_daily_wellness', { date: '2026-01-10', values })
+    for (const badge of ['Sleep 0 h', 'Resting HR 48', 'Stress 8']) expect(text).toContain(badge)
+    expect(text).not.toContain('Mood')
+  })
+
   it('shows wellness events and other dates in the timezone of the athlete', async () => {
     const event = { id: '1', category: 'FATIGUE', timestamp: '2026-01-11T04:00:00Z' }
     expect(await expandedText('record_wellness_event', { event })).toContain('Jan 10, 8:00 PM')

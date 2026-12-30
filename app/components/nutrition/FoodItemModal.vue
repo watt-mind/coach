@@ -153,6 +153,7 @@
     state.value.sugar = food.sugar
     // The fluid belonged to the food that was there before
     delete state.value.water_ml
+    state.value.absorptionType = 'BALANCED'
     replaced.value = true
     portionBase = { ...state.value }
     filledIn = {}
@@ -517,7 +518,14 @@
           mealType: original.meal || original.mealType || state.value.mealType,
           ...(currentItemId.value
             ? { itemId: currentItemId.value }
-            : { item: { name: original.name, calories: original.calories } })
+            : {
+                item: {
+                  name: original.name,
+                  calories: original.calories,
+                  // Names the serving among equal ones, also when the request is repeated
+                  ...(original.logged_at ? { logged_at: original.logged_at } : {})
+                }
+              })
         }
       })
       if (isSameDialog()) isOpen.value = false

@@ -1,6 +1,7 @@
 import { sportFamily } from '../../shared/sport-family'
 import { getStressScore, type WorkoutLoad } from '../../shared/training-load'
 import { formatDateUTC } from './date'
+import { recordedSleepHours } from './wellness-edits'
 
 export type ProactiveAlert =
   | { kind: 'load'; percent: number }
@@ -35,6 +36,8 @@ export interface AlertInputs {
     hrvSdnn: number | null
     sleepSecs: number | null
     sleepHours: number | null
+    /** Tells a night without sleep from one that was not recorded. */
+    history?: unknown
     tags: string | null
     injury: string | null
   }[]
@@ -90,12 +93,17 @@ function findLoadAlert({ loads }: AlertInputs): ProactiveAlert | null {
 }
 
 /** The last nights and the ones before them, or nothing when either says too little. */
-function recentNights(inputs: AlertInputs, read: (day: AlertInputs['wellness'][number]) => number) {
+function recentNights(
+  inputs: AlertInputs,
+  read: (day: AlertInputs['wellness'][number]) => number | null
+) {
   const nights = inputs.wellness
     .filter((day) => day.date <= inputs.today)
     .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .map((day) => ({ date: day.date, value: read(day) }))
-    .filter(({ value }) => value > 0)
+    .flatMap((day) => {
+      const value = read(day)
+      return value === null ? [] : [{ date: day.date, value }]
+    })
   const recent = nights.slice(-NIGHTS)
   const usual = nights.slice(0, -NIGHTS).map(({ value }) => value)
   if (usual.length < MIN_BASELINE_NIGHTS) return null
@@ -109,7 +117,7 @@ function recentNights(inputs: AlertInputs, read: (day: AlertInputs['wellness'][n
 function findHrvAlert(inputs: AlertInputs): ProactiveAlert | null {
   // The two measures have different scales, so the nights must all come from the same one.
   for (const key of ['hrv', 'hrvSdnn'] as const) {
-    const nights = recentNights(inputs, (day) => day[key] ?? 0)
+    const nights = recentNights(inputs, (day) => day[key] || null)
     if (!nights) continue
     const average = mean(nights.usual)
     const deviation = Math.sqrt(mean(nights.usual.map((value) => (value - average) ** 2)))
@@ -120,7 +128,7 @@ function findHrvAlert(inputs: AlertInputs): ProactiveAlert | null {
 }
 
 function findSleepAlert(inputs: AlertInputs): ProactiveAlert | null {
-  const nights = recentNights(inputs, (day) => day.sleepHours ?? (day.sleepSecs ?? 0) / 3600)
+  const nights = recentNights(inputs, recordedSleepHours)
   if (!nights) return null
   const limit = Math.min(SHORT_NIGHT_HOURS, mean(nights.usual) - MIN_SLEEP_LOSS_HOURS)
   if (!nights.recent.every((hours) => hours < limit)) return null

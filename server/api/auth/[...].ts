@@ -104,8 +104,12 @@ adapter.linkAccount = async (account: any) => {
 const originalCreateUser = adapter.createUser
 adapter.createUser = async (user: any) => {
   const context = (await currentEvent())?.context
+  // Stored with the account, so that no account can exist without its trial.
+  const trialEndsAt = new Date()
+  trialEndsAt.setDate(trialEndsAt.getDate() + DEFAULT_TRIAL_DAYS)
   const created = await originalCreateUser!({
     ...user,
+    trialEndsAt,
     emailOwnershipConfirmed: context?.providerEmail?.isConfirmed ?? null
   })
   if (context) context.createdUserId = created.id
@@ -482,17 +486,6 @@ const authHandler = NuxtAuthHandler({
       if (event && event.context.createdUserId !== user.id) return
 
       try {
-        const trialDays = DEFAULT_TRIAL_DAYS
-        const trialEndsAt = new Date()
-        trialEndsAt.setDate(trialEndsAt.getDate() + trialDays)
-
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { trialEndsAt }
-        })
-
-        console.log(`[Auth] New user ${user.id} trial set until ${trialEndsAt.toISOString()}`)
-
         await tryAttributeReferralDuringAuth(user.id)
 
         // Trigger Welcome Email & Onboarding Drip Sequence
@@ -512,7 +505,7 @@ const authHandler = NuxtAuthHandler({
           userId: user.id
         })
       } catch (error) {
-        console.error('[Auth] Failed to set user trial period or send welcome email:', error)
+        console.error('[Auth] Failed to attribute a referral or send the welcome email:', error)
       }
     },
     async linkAccount({ user, account }: any) {

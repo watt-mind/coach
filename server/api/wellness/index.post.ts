@@ -1,16 +1,9 @@
 import { z } from 'zod/v3'
-import { impossibleFields } from '../../../shared/body-ranges'
-import { athleteMetricsService } from '../../utils/athleteMetricsService'
-import { scheduleStressRecalculation } from '../../utils/calculate-workout-stress'
 import { parseWellnessDay } from '../../utils/date'
-import { impossibleWellnessError } from '../../utils/body-range-errors'
 import { requireAuth } from '../../utils/auth-guard'
-import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
-import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
+import { saveWellnessDay } from '../../utils/services/wellnessDayService'
 import { normalizeWellnessFields } from '../../utils/wellnessNormalization'
 import { prisma } from '../../utils/db'
-
-const FUELING_UPLOAD_DAYS = 7
 
 const wellnessUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
@@ -181,13 +174,6 @@ export default defineEventHandler(async (event) => {
 
   const { date, rawJson, ...data } = normalizeWellnessFields(result.data)
 
-  // Sleep is stored in both units and reads prefer hours, so a correction in one updates the other.
-  if (data.sleepHours === undefined && data.sleepSecs !== undefined) {
-    data.sleepHours = Math.round((data.sleepSecs / 3600) * 10) / 10
-  } else if (data.sleepHours !== undefined && data.sleepSecs === undefined) {
-    data.sleepSecs = Math.round(data.sleepHours * 3600)
-  }
-
   let writeSource =
     event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
   const platformSource =
@@ -213,68 +199,12 @@ export default defineEventHandler(async (event) => {
 
   // A script with an API key writes as 'manual' too, but only the web app is the athlete.
   const isAthlete = athleteEntry || event.context.authType === 'session'
-  let impossible = impossibleFields(data)
-  // One pressure value on its own has to fit the stored one.
-  const isHalfPressure = (data.systolic === undefined) !== (data.diastolic === undefined)
-  if (isHalfPressure || (impossible.length > 0 && isAthlete)) {
-    const stored = await prisma.wellness.findUnique({
-      where: { userId_date: { userId: user.id, date: targetDate } }
-    })
-    if (isAthlete) {
-      impossible = impossibleFields(data, stored)
-      if (impossible.length > 0) {
-        throw impossibleWellnessError(impossible)
-      }
-    } else {
-      const { systolic, diastolic } = data
-      impossible = [
-        ...new Set([...impossible, ...impossibleFields({ systolic, diastolic }, stored)])
-      ]
-    }
-  }
-  // One odd reading of a device must not stop its sync, so the upload goes on without it.
-  Object.assign(data, Object.fromEntries(impossible.map((field) => [field, undefined])))
-
-  const save = async () => {
-    const { record } = await wellnessRepository.upsert(
-      user.id,
-      targetDate,
-      { ...data, userId: user.id, date: targetDate, rawJson: rawJson || null },
-      { ...data, rawJson: rawJson || null },
-      writeSource,
-      { ...(athleteEntry ? { athleteEntry } : {}), rejectImpossible: isAthlete }
-    )
-
-    // Only measurements sent in this request belong to this source; the merged record
-    // also holds values from other sources. A value the athlete cleared stays cleared there.
-    await bodyMeasurementService.recordWellnessMetrics(
-      user.id,
-      {
-        id: record.id,
-        date: record.date,
-        weight: data.weight,
-        bodyFat: data.bodyFat,
-        rawJson,
-        stored: record,
-        athleteEntry: isAthlete
-      },
-      writeSource
-    )
-    return record
-  }
-
-  // A device's first sync sends its history day by day; old days need no new fueling plans each.
-  const isOldUpload =
-    !isAthlete && Date.now() - targetDate.getTime() > FUELING_UPLOAD_DAYS * 86_400_000
-  const record =
-    data.weight === undefined || isOldUpload
-      ? await save()
-      : await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
-
-  // Workouts from that day on store loads that build on these.
-  if (data.ctl !== undefined || data.atl !== undefined) {
-    await scheduleStressRecalculation(user.id, targetDate)
-  }
+  const record = await saveWellnessDay(user.id, targetDate, data, {
+    source: writeSource,
+    isAthlete,
+    athleteEntry,
+    rawJson
+  })
 
   return {
     success: true,

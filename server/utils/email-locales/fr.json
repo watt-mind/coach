@@ -31,7 +31,7 @@
     "preview": "Votre essai se termine le {date}. Conservez l’accès à l’IA du forfait Supporter.",
     "heading": "Votre essai Supporter se termine bientôt",
     "intro": "Votre essai Supporter se termine le {date}. Sans changement de forfait, les limites d’IA du forfait Free s’appliqueront ensuite à nouveau.",
-    "usage": "Votre utilisation cette semaine",
+    "usage": "Votre utilisation ces 7 derniers jours",
     "benefits": "Ce que vous gardez avec Supporter",
     "action": "Voir les forfaits et les tarifs",
     "feature": "Fonction d’IA"
@@ -55,9 +55,9 @@
     "action": "Connecter mes applications"
   },
   "OnboardingDripDay7": {
-    "preview": "Comment s’est passée votre première semaine avec Coach Watts ?",
+    "preview": "Ce que vous pouvez consulter après votre première semaine.",
     "heading": "Votre première semaine avec Coach Watts",
-    "intro": "Voilà une semaine que vous utilisez Coach Watts ! Consultez votre profil sportif actualisé, vos tendances de forme et vos recommandations personnalisées sur votre tableau de bord.",
+    "intro": "Vous êtes sur Coach Watts depuis une semaine. Votre tableau de bord affiche la recommandation du jour et, une fois vos séances synchronisées, l’évolution de votre forme. S’il est encore vide, connectez l’application avec laquelle vous vous entraînez.",
     "action": "Voir le tableau de bord et les tendances"
   },
   "PaymentFailed": {
@@ -90,7 +90,7 @@
     "action": "M’abonner à nouveau"
   },
   "WorkoutReceived": {
-    "preview": "{title} est synchronisée. Consultez votre charge et le déroulement de la séance.",
+    "preview": "{title} est synchronisé. Consultez les détails.",
     "heading": "Votre séance est synchronisée",
     "intro": "{title} a été ajoutée à votre historique d'entraînement.",
     "synthesis": "Le résumé de votre coach",
@@ -158,7 +158,7 @@
     "top_ride": "Vous avez approché votre plafond à vélo. Privilégiez la récupération ce soir.",
     "top_other": "Vous êtes monté très haut aujourd’hui. Privilégiez la récupération ce soir.",
     "consistency": "Cela fait {count} séances sur les 7 derniers jours. Belle régularité.",
-    "load_none": "Continuez à enchaîner les séances pour établir votre charge de référence.",
+    "load_none": "Il nous faut encore quelques semaines d’entraînement pour comparer cette semaine à votre charge habituelle.",
     "load_aggressive": "Votre charge récente dépasse nettement votre référence sur 4 semaines. Idéal pour progresser si la récupération suit.",
     "load_progressive": "Vous vous entraînez au-dessus de votre référence récente, dans une plage productive favorable à la progression.",
     "load_balanced": "Votre charge récente est proche de la référence, parfait pour garder l’élan et la régularité.",
@@ -184,14 +184,16 @@
     "drift_stable": "signal aérobie stable",
     "pacing": "Allure : en seconde moitié, puissance {power} % et fréquence cardiaque {hr} %.",
     "pacing_drift": "Allure : en seconde moitié, puissance {power} % alors que la fréquence cardiaque a monté de {hr} %, de façon disproportionnée.",
-    "intensity_aerobic": "Profil d’intensité : {surges} accélérations, {seconds} s d’accélération, dépense de W' {depletion} % ({high} s à haute intensité). Sollicitation surtout aérobie.",
-    "intensity": "Profil d’intensité : {surges} accélérations, {seconds} s d’accélération, dépense de W' {depletion}.",
-    "intensity_high": "Profil d’intensité : {surges} accélérations, {seconds} s d’accélération, dépense de W' {depletion}, {high} s à haute intensité.",
+    "intensity_aerobic": "Profil d’intensité : {surges} × accélération, {seconds} s d’accélération, dépense de W' {depletion} % ({high} s à haute intensité). Sollicitation surtout aérobie.",
+    "intensity": "Profil d’intensité : {surges} × accélération, {seconds} s d’accélération, dépense de W' {depletion}.",
+    "intensity_high": "Profil d’intensité : {surges} × accélération, {seconds} s d’accélération, dépense de W' {depletion}, {high} s à haute intensité.",
     "na": "n/d",
-    "means_drift": "Ce que cela signifie : l’endurance aérobie a baissé au fil de la séance, qui a sans doute fatigué davantage que la puissance ne le suggère.",
+    "means_drift": "Ce que cela signifie : votre fréquence cardiaque a augmenté par rapport à l’effort au fil de la séance. Elle vous a donc sans doute plus fatigué que les chiffres ne le suggèrent.",
     "means_gaps": "Ce que cela signifie : les données de la séance ont de petites lacunes, interprétez donc les tendances avec un peu de prudence.",
     "means_controlled": "Ce que cela signifie : une séance aérobie plutôt maîtrisée, avec des repères utiles sur l’allure et l’endurance.",
+    "means_hard": "Ce que cela signifie : cette séance comprenait plusieurs efforts intenses.",
     "next_drift": "Pour la prochaine séance : commencez le premier tiers 3 à 5 % plus facile et ravitaillez-vous plus tôt en route pour limiter la dérive finale.",
-    "next_steady": "Pour la prochaine séance : gardez la première moitié régulière et terminez par une courte progression maîtrisée."
+    "next_steady": "Pour la prochaine séance : gardez la première moitié régulière et terminez par une courte progression maîtrisée.",
+    "next_hard": "Pour votre prochaine séance : vérifiez vos sensations avant de repartir sur de l’intensité."
   }
 }

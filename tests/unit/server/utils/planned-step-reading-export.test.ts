@@ -237,12 +237,12 @@ describe('a warm-up or cool-down range that does not say whether it is a ramp', 
   })
 })
 
-it('keeps a heart rate ramp in the text of our own editor', () => {
+it('keeps a heart rate ramp in the text, also in the one for Intervals.icu', () => {
   const heartRate = { range: { start: 0.6, end: 0.7 }, units: 'LTHR', ramp: true }
   const structure = ride(active({ type: 'Warmup', heartRate }))
   const text = send('intervals', structure, 'Ride', { exactTargets: true })
   expect(WorkoutParser.parseIntervalsICU(text)[0]!.heartRate).toEqual(heartRate)
-  expect(send('intervals', structure)).not.toContain('ramp')
+  expect(send('intervals', structure)).toContain('ramp 60-70% LTHR')
 })
 
 describe('lengths', () => {

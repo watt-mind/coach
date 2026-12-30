@@ -380,7 +380,10 @@ describe('updatePlannedWorkoutForUser publishing', () => {
 
 describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
   const stored = {
+    title: 'Endurance ride',
+    type: 'Ride',
     id: 'w1',
+    category: 'WORKOUT',
     externalId: 'x',
     syncStatus: 'LOCAL_ONLY',
     date: new Date('2026-12-30T00:00:00.000Z'),
@@ -419,6 +422,31 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
   ])('refuses %j before it writes anything', async (body) => {
     await expect(edit(body)).rejects.toMatchObject({ statusCode: 409 })
     expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
+
+  const saved = () => vi.mocked(plannedWorkoutRepository.update).mock.calls[0]![2]
+
+  it.each([
+    ['the scheduling dialog with another day', { date: '2026-12-31', startTime: '07:00' }],
+    ['the scheduling dialog with another time', { date: '2026-12-31', startTime: '18:00' }],
+    [
+      'the stored values sent back',
+      { title: 'Endurance ride ', description: '', type: 'Ride', durationSec: 3600, tss: 60 }
+    ]
+  ])('leaves a plan session the plan’s after %s (CW-1618)', async (_name, body) => {
+    await edit(body)
+    expect(saved()).not.toHaveProperty('managedBy')
+  })
+
+  it.each([
+    { title: 'Tempo ride' },
+    { description: 'Easy' },
+    { tss: 61 },
+    { durationSec: 1800 },
+    { fuelingStrategy: 'TRAIN_LOW' }
+  ])('makes a session the athlete’s own after %j (CW-1618)', async (body) => {
+    await edit(body)
+    expect(saved()).toMatchObject({ managedBy: 'USER' })
   })
 
   it('refuses another day for a completed workout, but not another time (CW-1430)', async () => {
@@ -754,6 +782,22 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     ])('leaves no duration and load to a rest day, from %s', async (_name, body) => {
       const cleared = { durationSec: 0, tss: 0, distanceMeters: null, workIntensity: null }
       expect(await edit(body, ride)).toMatchObject(cleared)
+      // The same request again after a lost answer
+      const rest = { ...ride, type: 'Rest', ...cleared }
+      expect(await edit(body, rest)).toMatchObject(cleared)
+    })
+
+    it('keeps the values of a rest day that has some of its own', async () => {
+      const rest = { ...ride, type: 'Rest', durationSec: 1200, tss: 5, distanceMeters: null }
+      const data = await edit({ type: 'Rest', title: 'Stretching', durationSec: 1200 }, rest)
+      expect(data.durationSec).toBe(1200)
+      expect(data.tss).not.toBe(0)
+    })
+
+    it('marks a load given to it, and drops the mark with the load', async () => {
+      expect((await edit({ tss: 42 }, ride)).rawJson).toEqual({ coachWattsEnteredLoad: 42 })
+      const marked = { ...ride, tss: 42, rawJson: { id: 5, coachWattsEnteredLoad: 42 } }
+      expect((await edit({ tss: null }, marked)).rawJson).toEqual({ id: 5 })
     })
 
     it('does not know the load of a session that replaces a rest day', async () => {
@@ -761,6 +805,21 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
       expect((await edit({ type: 'Ride' }, rest)).tss).toBeNull()
       expect((await edit({ type: 'Ride', tss: 50 }, rest)).tss).toBe(50)
     })
+  })
+
+  it('drops the intensity and the generation settings of steps of another sport', async () => {
+    const stored = { workIntensity: 0.85, lastGenerationSettingsSnapshot: { thresholds: {} } }
+    const data = await edit({ type: 'Run', workIntensity: 0.85 }, stored)
+    expect(data).toMatchObject({
+      workIntensity: null,
+      lastGenerationSettingsSnapshot: Prisma.DbNull,
+      createdFromSettingsSnapshot: Prisma.DbNull
+    })
+    expect((await edit({ type: 'Run', workIntensity: 0.6 }, stored)).workIntensity).toBe(0.6)
+
+    const sameSport = await edit({ type: 'VirtualRide', workIntensity: 0.85 }, stored)
+    expect(sameSport.workIntensity).toBe(0.85)
+    expect(sameSport).not.toHaveProperty('lastGenerationSettingsSnapshot')
   })
 
   it('leaves no load to a rest day that had steps', async () => {
@@ -1283,7 +1342,7 @@ describe('movePlannedWorkoutForUser sync', () => {
 describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
   const create = async (
     body: Record<string, unknown>,
-    options?: { publish?: boolean; keepTss?: boolean }
+    options?: { publish?: boolean; keepTss?: boolean; isFromTemplate?: boolean }
   ) => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
@@ -1495,6 +1554,42 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     ])
     expect(saved.structuredWorkout.zoneProfileSnapshot.pace.thresholdMps).toBe(4)
     expect(source.steps[0].steps[0].pace.rangeMps.min).toBe(4)
+  })
+
+  it('times a distance from the library at the athlete’s own pace (CW-1618)', async () => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const step = {
+      type: 'Active',
+      distance: 1000,
+      prescribedBy: 'distance',
+      pace: {
+        metric: 'pace',
+        kind: 'relative',
+        relativeToThreshold: { min: 0.8, max: 0.8 },
+        rangeMps: { min: 3.2, max: 3.2 }
+      }
+    }
+    const structuredWorkout = adaptStructuredWorkout(
+      { steps: [step] },
+      { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ thresholdPace: 4 }) }
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      thresholdPace: 5
+    } as any)
+    const schedule = (durationSec: number) =>
+      create(
+        { type: 'Run', libraryTemplateId: 'template-1', durationSec, structuredWorkout },
+        { publish: false }
+      )
+    expect((await schedule(313)).durationSec).toBe(250)
+    expect((await schedule(600)).durationSec).toBe(600)
+
+    // An applied plan does the same. A session of one's own keeps the duration it is sent with.
+    const session = { type: 'Run', durationSec: 313, structuredWorkout }
+    const applied = await create(session, { publish: false, isFromTemplate: true })
+    expect(applied.durationSec).toBe(250)
+    expect((await create(session, { publish: false })).durationSec).toBe(313)
   })
 
   it('keeps a copied distance unless the steps prescribe their own', async () => {

@@ -1,4 +1,4 @@
-import { knownIntake } from '../shared/nutrition-intake'
+import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -265,7 +265,7 @@ export const analyzeLast7NutritionTask = task({
       const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate: getUserLocalDate(timezone, startDate),
         endDate: getUserLocalDate(timezone, requestedAt),
-        where: { calories: { gt: 0 } },
+        where: LOGGED_FOOD_WHERE,
         limit: 7,
         orderBy: { date: 'desc' }
       })

@@ -21,6 +21,7 @@ mockNuxtImport('useFormat', () => () => ({
   formatDateUTC: (date: Date) => date.toISOString().slice(0, 10),
   formatDuration: () => ''
 }))
+mockNuxtImport('useAthleteDay', () => () => ({ dayKey: computed(() => clock.today) }))
 
 const setupOf = async (component: any, props: Record<string, unknown>) =>
   ((await mountSuspended(component, { shallow: true, props })).vm as any).$.setupState

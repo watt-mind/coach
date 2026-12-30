@@ -24,6 +24,7 @@ const token = (overrides = {}) => ({
   id: 'token_1',
   accessToken: 'access_1',
   refreshToken: 'refresh_1',
+  accessTokenExpiresAt: new Date(0),
   refreshTokenExpiresAt: null,
   refreshTokenRotatedAt: null,
   clientAuthRequired: false,

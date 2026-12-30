@@ -1,5 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
+import { failRecommendation } from '../../utils/recommendation-failure'
 import { cancelTaskRun, getTaskRun, listActiveTaskRuns } from '../../utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../utils/task-run-events'
 import { prisma } from '../../utils/db'
@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
 
     const recommendationId = taggedId(run.tags, 'recommendation')
     if (recommendationId) {
-      await activityRecommendationRepository.failUnfinished(recommendationId, user.id)
+      await failRecommendation(user.id, recommendationId)
     }
 
     const analyzed = ANALYSIS_RECORDS[run.taskIdentifier]

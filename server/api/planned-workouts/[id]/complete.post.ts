@@ -1,28 +1,30 @@
 import type { Prisma } from '@prisma/client'
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
-import { requireAuth } from '../../../utils/auth-guard'
+
 import { publishActivityEvent } from '../../../utils/activity-realtime'
+import { requireAuth } from '../../../utils/auth-guard'
+import { getUserTimezone } from '../../../utils/date'
+import { assertExpectedLink } from '../../../utils/expected-link'
+import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-fueling'
+import { assertSessionAction } from '../../../utils/planned-session-action'
+import {
+  assertNotOnFutureDay,
+  markSkippedBeforeDone,
+  wasSkippedBeforeDone
+} from '../../../utils/planned-workout-completion'
 import {
   assertSameDayAsPlan,
   findVisibleWorkout,
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
-import {
-  assertNotOnFutureDay,
-  markSkippedBeforeDone,
-  wasSkippedBeforeDone
-} from '../../../utils/planned-workout-completion'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
-import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
-import { metabolicService } from '../../../utils/services/metabolicService'
-import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
-import { getUserTimezone } from '../../../utils/date'
-import { refreshReopenedPlanDay } from '../../../utils/nutrition/refresh-stored-fueling'
 import { runSerializable } from '../../../utils/serializable-transaction'
+import { metabolicService } from '../../../utils/services/metabolicService'
 import { lockUser } from '../../../utils/user-lock'
-import { assertExpectedLink } from '../../../utils/expected-link'
+import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 
 defineRouteMeta({
   openAPI: {
@@ -45,6 +47,7 @@ defineRouteMeta({
           schema: {
             type: 'object',
             properties: {
+              sourceDate: { type: 'string', format: 'date' },
               workoutId: { type: 'string', nullable: true },
               expectUnlinked: {
                 type: 'boolean',
@@ -117,6 +120,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    assertSessionAction(plannedWorkout, body.sourceDate)
     let updatedWorkout = null
     let updatedPlannedWorkout
     let reopenedPlanId: string | null = null
@@ -136,6 +140,7 @@ export default defineEventHandler(async (event) => {
           })
         }
         const workout = await findVisibleWorkout(tx, selected)
+        assertSessionAction(currentPlan, body.sourceDate)
         assertSameDayAsPlan(workout, currentPlan, timezone)
         assertExpectedLink(workout.plannedWorkoutId, plannedWorkoutId, body)
         return {
@@ -173,6 +178,7 @@ export default defineEventHandler(async (event) => {
         userId,
         changes,
         (current) => {
+          assertSessionAction(current, body.sourceDate)
           if (current.completed && current.completedWorkouts.length > 0) {
             throw new CompletedByActivity()
           }
@@ -207,6 +213,7 @@ export default defineEventHandler(async (event) => {
           await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true
           })
+          await metabolicService.recloseDays(userId, [updatedPlannedWorkout.date])
         }
       }
     } catch (err) {

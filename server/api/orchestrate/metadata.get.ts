@@ -307,11 +307,9 @@ export default defineEventHandler(async (event) => {
       where: {
         userId,
         status: 'COMPLETED',
-        date: {
-          gte: today
-        }
+        // After a flight over the date line there can be advice for tomorrow already
+        date: today
       },
-      orderBy: { date: 'desc' },
       select: { date: true }
     })
 

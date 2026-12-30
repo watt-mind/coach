@@ -24,6 +24,11 @@ const RACE_TYPES_BY_SPORT: Record<string, string[]> = {
   ]
 }
 
+/** What the event form stores as sport and race type of an event that is none of these races. */
+export const NO_RACE_TYPE = 'Other'
+
+export const RACE_TYPES = Object.values(RACE_TYPES_BY_SPORT).flat()
+
 /** Undefined for a value that isn't a known race type. */
 export function sportForRaceType(raceType: string | null | undefined) {
   return Object.keys(RACE_TYPES_BY_SPORT).find((sport) =>

@@ -84,7 +84,7 @@ it.each([
       { steps },
       { refs, workoutType: 'Run', fallbackOrder: ['pace'] }
     )
-  ).toMatchObject({ durationSec: 313, tss: 6, workIntensity: 0.83 })
+  ).toMatchObject({ durationSec: 313, tss: 6, workIntensity: 0.8 })
 })
 
 it('uses a written time per kilometre in distance and effort estimates', () => {

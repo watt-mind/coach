@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
-import { dispatchTask } from '../../utils/task-dispatcher'
-import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
+import { getUserTimezone } from '../../utils/date'
+import { startWeekGeneration } from '../../utils/plans/start-week-generation'
 
 defineRouteMeta({
   openAPI: {
@@ -53,28 +53,23 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   // Default to 7 days if not specified
   const daysToPlan = body.days || 7
   const startDate = body.startDate ? new Date(body.startDate) : new Date()
 
   // Trigger the plan generation job with per-user concurrency
-  const handle = await dispatchTask(
-    'generate-weekly-plan',
+  const handle = await startWeekGeneration(
     {
       userId,
       startDate,
       daysToPlan,
+      timezone: await getUserTimezone(userId),
       requestedAt: new Date().toISOString()
     },
-    {
-      concurrencyKey: userId,
-      tags: [`user:${userId}`]
-    }
+    { concurrencyKey: userId }
   )
-
-  await publishTaskRunStartedEvent(userId, 'generate-weekly-plan', handle)
 
   return {
     success: true,

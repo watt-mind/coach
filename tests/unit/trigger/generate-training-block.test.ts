@@ -5,6 +5,8 @@ import { getCurrentFitnessSummary } from '../../../server/utils/training-stress'
 import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 import { runGenerateTrainingBlock } from '../../../trigger/generate-training-block'
 
+import { loadRecoveryState } from '../../../server/utils/plans/recovery-need'
+
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   upload: vi.fn(),
@@ -46,7 +48,6 @@ const mocks = vi.hoisted(() => ({
     syncQueue: { create: vi.fn() }
   }
 }))
-
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -58,6 +59,10 @@ vi.mock('../../../server/utils/task-registry', () => ({
 }))
 vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
+}))
+vi.mock('../../../server/utils/plans/recovery-need', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/plans/recovery-need')>()),
+  loadRecoveryState: vi.fn(async () => ({ events: [], need: null }))
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: mocks.prisma }))
 vi.mock('../../../server/utils/plans/replaced-plans', () => ({
@@ -1184,6 +1189,119 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       .flatMap(([{ data }]) => data)
       .filter((row: Workout) => row.type === 'Run')
     expect(runs.map((row: Workout) => row.durationSec! / 60)).toEqual([85, 100])
+  })
+
+  describe('after a break (CW-1534)', () => {
+    const target = { volumeTargetMinutes: 600, tssTarget: 500, updatedAt: new Date('2027-01-02') }
+    const ride = (durationMinutes: number, tssEstimate: number) => (day: number) => ({
+      ...workout(day, 'Ride'),
+      durationMinutes,
+      tssEstimate
+    })
+    const answer = (session: ReturnType<typeof ride>) =>
+      mocks.generate.mockResolvedValue({
+        weeks: [1, 2].map((weekNumber) => ({ weekNumber, workouts: [2, 3, 5, 6].map(session) }))
+      })
+    const storedWeeks = (values = {}) =>
+      mocks.tx.trainingWeek.findMany.mockResolvedValue(
+        [1, 2].map((weekNumber) => ({
+          ...target,
+          id: `old-week-${weekNumber}`,
+          weekNumber,
+          ...values
+        }))
+      )
+    const totals = (field: 'durationSec' | 'tss') =>
+      mocks.tx.plannedWorkout.createMany.mock.calls.map(([{ data }]) =>
+        data.reduce((sum: number, row: any) => sum + row[field], 0)
+      )
+    beforeEach(async () => {
+      mocks.prisma.workout.findMany.mockResolvedValueOnce(
+        [21, 28, 35, 42].map((days) => ({
+          type: 'Ride',
+          date: new Date(Date.parse('2026-10-12T08:00:00Z') - days * 86400000),
+          durationSec: 36000,
+          tss: 500
+        }))
+      )
+      const read = mocks.prisma.plannedWorkout.findMany.getMockImplementation()!
+      mocks.prisma.plannedWorkout.findMany.mockImplementation(async (query) =>
+        query.where.completed === true ? [] : read(query)
+      )
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      for (const week of block.weeks) Object.assign(week, target)
+      mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    })
+
+    it('puts recovery first in the coming week only (CW-1635)', async () => {
+      vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+        events: [],
+        need: { reason: 'a recent illness', share: 0.6 }
+      } as any)
+      mocks.prisma.workout.findMany.mockReset().mockResolvedValue(
+        [2, 9, 16, 23].map((days) => ({
+          type: 'Ride',
+          date: new Date(Date.parse('2026-10-12T08:00:00Z') - days * 86400000),
+          durationSec: 36000,
+          tss: 500
+        }))
+      )
+      storedWeeks()
+      answer(ride(150, 120))
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      const prompt = mocks.generate.mock.calls[0]![0]
+      expect(prompt).toContain('Week 1: 360 mins (TSS ~300) - lighter, RECOVERY FIRST')
+      expect(prompt).toMatch(/Week 2: 600 mins \(TSS ~500\)\n/)
+      expect(prompt).toContain('RECOVERY FIRST in week 1, because of a recent illness')
+      expect(prompt).not.toContain('BACK AFTER A BREAK')
+      expect(totals('durationSec')[0]).toBeLessThanOrEqual(400 * 60)
+    })
+
+    it('takes an empty week for an answer while the athlete is ill (CW-1635)', async () => {
+      vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+        events: [],
+        need: { reason: 'a recent illness', share: 0.6 }
+      } as any)
+      storedWeeks()
+      mocks.generate.mockResolvedValue({
+        weeks: [
+          { weekNumber: 1, workouts: [] },
+          { weekNumber: 2, workouts: [2, 3, 5].map(ride(150, 120)) }
+        ]
+      })
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      const prompts = mocks.generate.mock.calls.map(([text]) => text)
+      expect(prompts.some((text) => text.includes('no training session'))).toBe(false)
+      const saved = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+      expect(saved.length).toBeGreaterThan(0)
+      expect(saved.every((row: any) => row.date >= new Date('2026-10-19'))).toBe(true)
+    })
+
+    it('starts below the plan and builds up again', async () => {
+      storedWeeks()
+      answer(ride(150, 120))
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      const [prompt, feedback] = mocks.generate.mock.calls.map(([text]) => text)
+      expect(prompt).toContain('Week 1: 360 mins (TSS ~300) - lighter after a break')
+      expect(prompt).toContain('Week 2: 468 mins (TSS ~390) - lighter after a break')
+      expect(prompt).toContain('BACK AFTER A BREAK')
+      expect(feedback).toContain('the volume target is 360 minutes')
+      expect(totals('durationSec')[0]).toBeLessThanOrEqual(400 * 60)
+      expect(totals('durationSec')[1]).toBeLessThanOrEqual(520 * 60)
+      // The plan itself keeps its targets.
+      expect(mocks.tx.trainingWeek.create.mock.calls[0]![0].data.volumeTargetMinutes).toBe(600)
+    })
+
+    it('also lowers a target that changes while the model answers', async () => {
+      storedWeeks({ tssTarget: 200 })
+      answer(ride(90, 75))
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+      expect(totals('tss')[0]).toBeLessThanOrEqual(180)
+      expect(totals('tss')[0]).toBeGreaterThan(150)
+    })
   })
 
   it('asks again when a week exceeds its TSS target', async () => {

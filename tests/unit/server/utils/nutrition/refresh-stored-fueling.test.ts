@@ -65,6 +65,15 @@ describe('refreshStoredFuelingPlans', () => {
     ])
   })
 
+  it.each([
+    [true, 1],
+    [false, 0]
+  ])('with past days %s closes the ended days again %i times', async (includePast, times) => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    await refreshStoredFuelingPlans('u', [day('2026-07-18')], 'Test', { includePast })
+    expect(metabolicService.recloseDays).toHaveBeenCalledTimes(times)
+  })
+
   it('does not rebuild a day already calculated during the settings refresh', async () => {
     const today = day('2026-07-21')
     const tomorrow = day('2026-07-22')
