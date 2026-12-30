@@ -40,22 +40,50 @@ describe('repairMissingRecovery', () => {
     expect(JSON.stringify(steps)).toContain('"value":0.4')
   })
 
-  it('leaves over-unders without a pause, but not a block that changes only length or cadence', () => {
-    const over = { ...effort(60), power: { value: 1.05, units: '%' } }
-    const under = { ...effort(120), power: { value: 0.9, units: '%' } }
-    const steps: any[] = [{ ...warmup }, { reps: 4, steps: [over, under] }, { ...cooldown }]
+  const part = (seconds: number, target: object) => ({
+    type: 'Active',
+    durationSeconds: seconds,
+    ...target
+  })
+  const power = (value: number) => ({ power: { value, units: '%' } })
+  const overUnder = { reps: 4, steps: [part(60, power(1.05)), part(120, power(0.9))] }
+
+  it('leaves over-unders without a pause', () => {
+    const steps: any[] = [{ ...warmup }, structuredClone(overUnder), { ...cooldown }]
     const before = structuredClone(steps)
 
     expect(hasValidRepeatBlockRecovery(steps)).toEqual({ valid: true, reason: null })
     expect(repairMissingRecovery(steps, { plannedDurationSec: 1920 })).toBe(0)
     expect(steps).toEqual(before)
+  })
 
-    for (const other of [
-      { ...over, durationSeconds: 120 },
-      { ...over, cadence: 60 }
-    ]) {
-      expect(hasValidRepeatBlockRecovery([{ reps: 4, steps: [over, other] }]).valid).toBe(false)
-    }
+  it.each<[string, any[]]>([
+    ['sets of over-unders without rest between them', [structuredClone(overUnder)]],
+    ['two efforts above threshold', [part(180, power(1.2)), part(180, power(1.1))]],
+    ['nearly the same effort', [part(480, power(1)), part(480, power(0.99))]],
+    ['another length only', [part(60, power(1.05)), part(120, power(1.05))]],
+    ['another cadence only', [part(60, power(0.9)), part(60, { ...power(0.9), cadence: 60 })]],
+    ['targets that cannot be compared', [part(180, power(1.2)), part(180, { rpe: 9 })]],
+    [
+      'targets in watts without a threshold',
+      [
+        part(180, { power: { value: 300, units: 'w' } }),
+        part(180, { power: { value: 280, units: 'w' } })
+      ]
+    ],
+    [
+      'lengths in a pool',
+      [1.05, 0.95].map((value) => ({
+        type: 'Active',
+        distance: 100,
+        pace: { value, units: 'Pace' }
+      }))
+    ]
+  ])('still asks for a rest in %s', (_name, children) => {
+    const steps = [{ reps: 3, steps: children }]
+    expect(hasValidRepeatBlockRecovery(steps).valid).toBe(false)
+    repairMissingRecovery(steps, { plannedDurationSec: 0 })
+    expect(hasValidRepeatBlockRecovery(steps).valid).toBe(true)
   })
 
   it('keeps warmup and cooldown at three minutes or more', () => {

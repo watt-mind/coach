@@ -108,16 +108,55 @@ function findFlattenedRepeatWithoutRecovery(steps: any[]): string | null {
   return runLength > 1 ? violation() : null
 }
 
+/** Effort of a step as a share of the threshold, on a metric where that can be told. */
+function relativeEffort(step: any, metric: 'power' | 'heartRate' | 'pace' | 'rpe') {
+  const target = step[metric]
+  if (target == null) return null
+  const { range, units } = Object(target)
+  const value = range
+    ? (Number(range.start) + Number(range.end)) / 2
+    : Number(typeof target === 'object' ? target.value : target)
+  if (!(value > 0)) return null
+  // RPE 7.5 is about the threshold.
+  if (metric === 'rpe') return value / 7.5
+  const isRelative =
+    metric === 'pace'
+      ? /^(pace|relative|%pace)$/i.test(units ?? '')
+      : /%|lthr/i.test(units ?? (value <= 3 ? '%' : ''))
+  if (!isRelative) return null
+  return value > 3 ? value / 100 : value
+}
+
+/** How far the easier effort has to lie below the harder one to be a relief. */
+const MIN_RELIEF = 0.05
+
 /**
- * An over-under: the efforts of the block change in intensity, so the easier one is the relief and
- * the block is ridden without a pause. A change of length or cadence alone gives no relief.
+ * An over-under: one timed effort of the block stays at or below the threshold and clearly below
+ * the hardest, so it is the relief and the block needs no pause. Efforts that can't be compared, and
+ * efforts by distance as in a pool, still need one.
  */
 function isOverUnder(children: any[]): boolean {
-  if (children.length < 2 || !children.every(isLeafWorkStep)) return false
-  const [first, ...others] = children.map((child) =>
-    (['power', 'heartRate', 'pace', 'rpe'] as const).map((field) => targetKey(child[field])).join()
-  )
-  return others.some((intensity) => intensity !== first)
+  if (children.length < 2) return false
+  const isTimed = (step: any) =>
+    isLeafWorkStep(step) &&
+    (Number(step.durationSeconds) || Number(step.duration) || 0) > 0 &&
+    !(Number(step.distanceMeters) || Number(step.distance))
+  if (!children.every(isTimed)) return false
+
+  for (const metric of ['power', 'pace', 'heartRate', 'rpe'] as const) {
+    const efforts = children.map((child) => relativeEffort(child, metric))
+    if (!efforts.every((effort) => effort !== null)) continue
+    const easiest = Math.min(...(efforts as number[]))
+    const hardest = Math.max(...(efforts as number[]))
+    return easiest <= 1 && hardest - easiest >= MIN_RELIEF - 1e-9
+  }
+  return false
+}
+
+/** Whether a rest is in there somewhere; an over-under within a set gives the set none. */
+function containsRest(step: any): boolean {
+  if (Array.isArray(step?.steps) && step.steps.length > 0) return step.steps.some(containsRest)
+  return isRecoveryStep(step)
 }
 
 type RecoveryCheck = { valid: boolean; reason: string | null }
@@ -170,7 +209,7 @@ function checkRepeatRecovery(steps: any[]): RecoveryCheck {
             const childReps = Number(child.reps ?? child.repeat ?? child.intervals ?? 1)
             if (childReps > 1) {
               const nestedRes = checkRepeatRecovery([child])
-              return nestedRes.valid
+              return nestedRes.valid && containsRest(child)
             }
           }
 
