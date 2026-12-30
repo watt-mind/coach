@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import {
   createIntervalsPlannedWorkout,
@@ -155,6 +156,21 @@ afterAll(async () => {
 })
 
 describe('a published edit', () => {
+  it.each([
+    ['at once', async () => {}],
+    ['from the queue', () => processQueue()]
+  ])('keeps the mark of an entered load when published %s', async (name, publish) => {
+    await save({ structuredWorkout: Prisma.DbNull, structureHash: null })
+    if (name === 'from the queue') offline()
+    await edit({ tss: 42 })
+    online()
+    await publish()
+
+    const { syncStatus, rawJson } = await plan()
+    expect(syncStatus).toBe('SYNCED')
+    expect(rawJson).toMatchObject({ id: EVENT_ID, coachWattsEnteredLoad: 42 })
+  })
+
   it.each(imports)('is clean and keeps its steps after a %s', async (_name, run) => {
     const { structuredWorkout } = (await plan()) as any
     structuredWorkout.steps[0].description = 'Relaxed shoulders'
@@ -217,6 +233,57 @@ describe('a published edit', () => {
     await run()
     expect(await plan()).toMatchObject({ ...conflict, structuredWorkout })
   })
+
+  it.each(imports)(
+    'keeps a ramp that the text of an earlier release left out (%s)',
+    async (_, run) => {
+      const imported = await plan()
+      const heartRate = { range: { start: 0.7, end: 0.9 }, units: 'LTHR', ramp: true }
+      const { structuredWorkout } = imported as any
+      structuredWorkout.steps[0] = { type: 'Active', durationSeconds: 1800, heartRate }
+      await save({ structuredWorkout })
+      await edit({ durationSec: 2400 })
+      const sent = calendar.get(EVENT_ID).description
+      expect(sent).toContain('ramp 70-90% LTHR')
+
+      const former = sent.replace('ramp ', '')
+      for (const isInterrupted of [false, true]) {
+        change(EVENT_ID, { description: former })
+        await save({
+          rawJson: isInterrupted ? (imported.rawJson as any) : calendar.get(EVENT_ID),
+          lastSyncedAt: new Date(),
+          ...(isInterrupted && {
+            modifiedLocally: true,
+            syncStatus: 'PENDING',
+            lastSyncedAt: null,
+            lastStructureEditSource: 'USER',
+            lastRemoteStructureSeenAt: imported.lastRemoteStructureSeenAt
+          })
+        })
+        vi.mocked(updateIntervalsPlannedWorkout).mockClear()
+        await run()
+        const kept = await plan()
+        expect(kept.syncConflict).toBe(false)
+        expect((kept.structuredWorkout as any).steps[0].heartRate).toMatchObject({ ramp: true })
+        expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+        expect(await queue()).toEqual([])
+      }
+
+      // Once the event was seen with the ramp, leaving it out is a change made there.
+      await edit({ durationSec: 1800 })
+      await run()
+      const { description } = calendar.get(EVENT_ID)
+      expect(description).toContain('ramp ')
+      change(EVENT_ID, {
+        description: description.replace('ramp ', ''),
+        moving_time: 1800
+      })
+      calendar.get(EVENT_ID).updated = new Date(Date.now() + 120_000).toISOString()
+      await run()
+      const [step] = ((await plan()).structuredWorkout as any).steps
+      expect(step.heartRate.ramp).not.toBe(true)
+    }
+  )
 
   it('takes a change of the event that did not move its time of change', async () => {
     await edit({ durationSec: 2400 })

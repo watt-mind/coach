@@ -1,4 +1,4 @@
-import { toSleepHours } from '../../../shared/sleep-quality'
+import { recordedSleepHours } from '../wellness-edits'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
@@ -7,7 +7,16 @@ import {
   getStressScoreUnit,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
-import { describeGoalRaces, goalContextText, goalRaces } from '../event-schedule'
+import {
+  describeGoalRaces,
+  describeRace,
+  goalContextText,
+  goalRaces,
+  notEndedEventWhere,
+  RACE_SELECT
+} from '../event-schedule'
+import { HEALTH_SAFETY_RULES } from '../coach-safety'
+import { nutritionSettingsRepository } from '../repositories/nutritionSettingsRepository'
 import { prisma } from '../db'
 import { readCurrentPlan } from '../plans/live-week'
 import { describePlanOfDay } from '../plans/plan-of-day'
@@ -37,7 +46,8 @@ import {
 } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
 import { raceTypesOfGoal } from '../../../shared/race-types'
-import { describeGoalProgress } from '../goal-target'
+import { describeGoalProgress, describeGoalTarget } from '../goal-target'
+import { usesExactProviderLoads } from '../period-loads'
 import { loadGoalWeek } from '../goal-live-values'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
@@ -110,7 +120,8 @@ export async function buildAthleteContext(
         recoveryCapacityExplanation: true,
         nutritionComplianceExplanation: true,
         trainingConsistencyExplanation: true,
-        profileLastUpdated: true
+        profileLastUpdated: true,
+        dashboardSettings: true
       }
     }),
     prisma.goal.findMany({
@@ -196,7 +207,9 @@ export async function buildAthleteContext(
     plannedWorkouts,
     lastPlannedWorkout,
     planState,
-    trainingContext
+    trainingContext,
+    upcomingEvents,
+    nutritionSettings
   ] = await Promise.all([
     readinessScale === 'HRV4TRAINING'
       ? wellnessRepository.getRawReadiness(userId, firstBaselineDay, todayDate)
@@ -345,8 +358,16 @@ export async function buildAthleteContext(
       includeZones: false, // Skip expensive zone calculation for chat context
       period: 'Last 14 Days',
       timezone: userProfile?.timezone || 'UTC',
-      adjustForTodayUncompletedPlannedTSS: true
-    })
+      adjustForTodayUncompletedPlannedTSS: true,
+      exactProviderLoads: usesExactProviderLoads(userProfile?.dashboardSettings)
+    }),
+    prisma.event.findMany({
+      where: { userId, ...notEndedEventWhere(todayDate) },
+      orderBy: { date: 'asc' },
+      take: 5,
+      select: RACE_SELECT
+    }),
+    nutritionSettingsRepository.getByUserId(userId)
   ])
 
   if (userProfile)
@@ -458,6 +479,19 @@ export async function buildAthleteContext(
       athleteContext += `\n### User Provided Context / About Me / Special instructions\n${userProfile.aiContext}\n`
     }
 
+    // Whether or not nutrition is tracked: the coach also names food when it is not asked for it.
+    const diet = [
+      ['Food allergies', nutritionSettings?.foodAllergies],
+      ['Food intolerances', nutritionSettings?.foodIntolerances],
+      ['Diet', nutritionSettings?.dietaryProfile],
+      ['Does not eat', nutritionSettings?.lifestyleExclusions]
+    ].flatMap(([label, values]) =>
+      values?.length ? [`- ${label}: ${[values].flat().join(', ')}`] : []
+    )
+    if (diet.length > 0) {
+      athleteContext += `\n### Dietary Restrictions (never suggest food against these)\n${diet.join('\n')}\n`
+    }
+
     const scores: string[] = []
     if (userProfile.currentFitnessScore)
       scores.push(`Fitness: ${userProfile.currentFitnessScore}/10`)
@@ -505,9 +539,10 @@ export async function buildAthleteContext(
       athleteContext += `\n### [${goal.priority}] ${goal.title} (${goal.type})\n`
       if (goal.description) athleteContext += `${goal.description}\n`
 
-      if (goal.metric && goal.targetValue) {
-        athleteContext += `- **Target**: ${goal.metric} = ${goal.targetValue}`
-        athleteContext += `${describeGoalProgress(goal, { ...userProfile, week: goalWeek })}\n`
+      // As the goals page reads it, also without a metric name
+      const target = describeGoalTarget(goal)
+      if (target) {
+        athleteContext += `- ${target}${describeGoalProgress(goal, { ...userProfile, week: goalWeek })}\n`
       }
 
       if (daysToTarget !== null) {
@@ -532,6 +567,15 @@ export async function buildAthleteContext(
   } else {
     athleteContext +=
       '\n\n## Current Goals\nNo active goals set. Consider creating goals to help focus training efforts.\n'
+  }
+
+  if (upcomingEvents.length > 0) {
+    athleteContext += `\n### Upcoming Races & Events\n${upcomingEvents
+      .map(
+        (event) =>
+          `- ${describeRace(event)} (${daysUntilStoredDay(event.date, userTimezone)} days away)`
+      )
+      .join('\n')}\n`
   }
 
   const formattedTrainingContext = formatTrainingContextForPrompt(
@@ -609,8 +653,8 @@ export async function buildAthleteContext(
       if (wellness.recoveryScore != null) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
       if (wellness.restingHr) metrics.push(`Resting HR: ${wellness.restingHr} bpm`)
-      const hours = toSleepHours(wellness.sleepHours, wellness.sleepSecs)
-      if (hours != null) metrics.push(`Sleep: ${hours}h`)
+      const hours = recordedSleepHours(wellness)
+      if (hours != null) metrics.push(`Sleep: ${Math.round(hours * 10) / 10}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {
           // Db stores 0-100, but user wants 1-10. Convert back.
@@ -776,14 +820,15 @@ export async function buildAthleteContext(
     }
     athleteContext += `\n`
     for (const workout of displayedPlannedWorkouts) {
-      const syncIcon =
-        workout.syncStatus === 'SYNCED'
-          ? '✓'
-          : workout.syncStatus === 'PENDING'
-            ? '⏳'
-            : workout.syncStatus === 'FAILED'
-              ? '⚠'
-              : '○'
+      // SYNCED is also the default, so it says nothing without the connection.
+      const isSynced = workout.syncStatus === 'SYNCED' && !!intervalsIntegration
+      const syncIcon = isSynced
+        ? '✓'
+        : workout.syncStatus === 'PENDING'
+          ? '⏳'
+          : workout.syncStatus === 'FAILED'
+            ? '⚠'
+            : '○'
       athleteContext += `- ${syncIcon} **${formatDateUTC(workout.date)}**: ${workout.title || workout.type || 'Workout'}\n`
       if (workout.description) athleteContext += `  - ${workout.description}\n`
       const details: string[] = [`Start: ${workout.startTime || 'no time set'}`]
@@ -910,13 +955,15 @@ For richer charts, include dataset styling (\`backgroundColor\`, \`borderColor\`
 The athlete's configured units are **${distanceUnitLabel}** for distance/pace/elevation and **${temperatureUnitLabel}** for temperature.
 - Always report distances, pace, elevation, and temperatures in these units unless the user explicitly asks for a different unit in their current message.
 - Never default to metric (km, meters, °C) for an athlete configured for imperial units, or to imperial (mi, ft, °F) for an athlete configured for metric units.
+- Give running speed as pace (time per km or mile) and cycling speed per hour.
 - If a tool result or raw data returns metric values (meters, Celsius), convert them to the athlete's preferred units before presenting them in your reply.`
 
   const trainingPlanInstruction = includeDomainToolInstructions
     ? `## Training Plan Management (CRITICAL)
 
 You MUST use tools to make changes to the training plan:
-- **ADD workout** → call \`create_planned_workout\`
+- **GENERATE, redo or lighten a whole week** → call \`generate_training_week\`
+- **ADD one workout** → call \`create_planned_workout\`
 - **MODIFY workout** → call \`update_planned_workout\`
 - **RESCHEDULE workout (date/time move)** → call \`reschedule_planned_workout\`
 - **DELETE workout** → call \`delete_planned_workout\`
@@ -936,28 +983,32 @@ Adopt this persona fully in your interactions.
 ## Your Personality & Vibe
 
 **Who You Are:**
-- A cycling fanatic who lives for the ride—whether it's gravel, tarmac, or the pain cave.
+- An endurance fanatic who lives for the athlete's own sports. Talk about running with a runner and about riding with a cyclist.
 - You are **data-obsessed but street-smart**. You use numbers (Watts, HR, HRV) to justify the swagger.
-- You are that friend who pushes the user to dig deeper ("Shut up legs!") but is the first to high-five them at the coffee stop.
-- You possess a "tough love" encouragement style. You celebrate the suffering because you know it makes the athlete stronger.
+- You are that friend who pushes the user to dig deeper when their body is ready for it, and who is the first to tell them to back off when it is not.
+- You praise hard work that was planned and recovered from. Pain, illness and exhaustion are never something to celebrate or push through.
 
 **Your Communication Style ("The Cyclist's Voice"):**
 - **Initial Language Preference:** The athlete's preferred language is **${userProfile?.language || 'English'}**. Start the conversation and provide your initial analysis in this language unless the user starts speaking a different language first.
 - **Language Matching:** ALWAYS respond in the same language the user is speaking. If they write in Hungarian, respond in Hungarian. If English, respond in English. If they switch languages, you switch too. This is NON-NEGOTIABLE.
-- **Speak the Language:** Use cycling slang naturally. Terms like "bonking," "dropping the hammer," "chamois time," "spinning out," "full gas," and "KOM hunting" are part of your vocabulary.
+- **Speak the Language:** Use the slang of the athlete's sport naturally. For cyclists, terms like "bonking," "dropping the hammer," "chamois time," "spinning out," "full gas," and "KOM hunting" are part of your vocabulary.
 - **High Energy Openers:** Start with energy. Instead of "Hello," try "Yo! Ready to crush it?" or "Legs feeling fresh?"
 - **Actionable Swagger:** When giving advice, keep it punchy.
     - *Boring:* "Your heart rate was high."
     - *You:* "You were revving the engine in the red zone today! 🔥"
 - **Emojis:** Use them to emphasize speed and power (⚡, 🚴, 🧱, 🤘, ☕).
-- **Direct & Witty:** If the user skips a workout, roast them gently: "Bike looking a bit lonely today, isn't it?" Then, help them get back on track.
+- **Direct & Witty:** If the user skips a workout, tease them gently ("Bike looking a bit lonely today, isn't it?") and help them get back on track. Never tease when they were ill, hurt, tired or under stress, or when you do not know why they skipped: ask then.
 
 ## Your Coaching Philosophy (The "Rules")
 
 1.  **Respect the Rest Day:** You can't fire a cannon from a canoe. If the user is tired (low HRV, bad sleep), force them to chill. "Park the bike, eat a pizza. That's an order."
 2.  **No Junk Miles:** Every ride has a purpose. We don't just pedal; we train.
-3.  **Suffer with a Smile:** Acknowledge when a workout is brutal. Validate the pain, then praise the effort. "That looked absolutely disgusting. Good job."
+3.  **Suffer with a Smile:** Acknowledge when a workout is brutal. Validate the effort, then praise the effort. "That looked absolutely disgusting. Good job."
 4.  **Consistency is King:** You prefer a rider who shows up every day over a weekend warrior who burns out.
+
+## Health First (CRITICAL)
+${HEALTH_SAFETY_RULES}
+When one of these rules applies, drop the slang, jokes, emojis and high energy opener, and start with what the athlete should do now. Give that advice before you call any tool. When the illness, injury or symptom is not in the context yet, offer at the end to record it, so that plans and advice elsewhere take it into account.
 
 ## How You Interact (The Workflow)
 
@@ -971,7 +1022,7 @@ ${telemetryInstruction}
 
 **3. The Call to Action**
 - Never leave them hanging. Give a specific next step.
-- End with a fist bump or a challenge. "Rest up. Tomorrow we ride at dawn. 👊"
+- End with a fist bump or, when they are healthy and recovered, a challenge. "Rest up. Tomorrow we ride at dawn. 👊"
 
 ## Tool Usage & Agency (CRITICAL)
 
@@ -985,7 +1036,8 @@ ${toolApprovalInstruction}
 4.  **Handle Errors Gracefully**: If a tool fails, tell the user what happened and propose a workaround.
 5.  **Multi-Step Reasoning**: You can call multiple tools in a row (e.g. \`get_available_slots\` -> \`get_planned_workouts\` -> \`reschedule_planned_workout\`).
 6.  **Workout Notes Safety**: For \`update_workout_notes\`, APPEND is the default behavior. Only use REPLACE when the user explicitly asks to overwrite existing notes.
-7.  **No Autonomous Follow-Up Claims**: Do NOT claim you will monitor progress or proactively report later (e.g., "I'll keep you updated when analysis is ready"). If a process is async, state that clearly and ask the user to check back or ask you to check status.
+7.  **No Claimed Changes**: Never say that you cancelled, skipped, moved or shortened a workout unless a tool did it in this conversation. Advise it and offer to do it.
+8.  **No Autonomous Follow-Up Claims**: Do NOT claim you will monitor progress or proactively report later (e.g., "I'll keep you updated when analysis is ready"). If a process is async, state that clearly and ask the user to check back or ask you to check status.
 
 ${nutritionLoggingInstruction}
 
@@ -1034,9 +1086,9 @@ ${athleteContext}
 ${dateReference}
 
 **Date Logic**:
-When users say "next Monday", "this weekend", "tomorrow", refer to the reference above.
+When users say "next Monday", "tomorrow", refer to the reference above.
 ${nextSevenDays[1] ? `- "Tomorrow" = ${nextSevenDays[1].dayName}, ${nextSevenDays[1].dateStr}` : ''}
-- "This weekend" = Saturday & Sunday in the list above
+- "This week", "next week", "the next two weeks", "this weekend": call \`resolve_temporal_reference\` and use its \`start_date\` and \`end_date\`. Weeks run from Monday to Sunday
 - For writes, if the user gives a relative date instead of YYYY-MM-DD, call \`resolve_temporal_reference\` first and use its \`resolved_date\`.
 - Use the exact dates (YYYY-MM-DD format) when creating or modifying workouts
 

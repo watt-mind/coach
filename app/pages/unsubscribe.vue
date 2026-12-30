@@ -35,7 +35,7 @@
 
       if (response.success) {
         status.value = 'success'
-        message.value = response.message
+        message.value = t.value('unsubscribe_success')
       }
     } catch (err: any) {
       status.value = 'error'

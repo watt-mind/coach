@@ -35,6 +35,13 @@ vi.stubGlobal('prisma', {
   }
 })
 
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    workout: { updateMany: workoutUpdate },
+    shareToken: { deleteMany: shareTokenDeleteMany },
+    $transaction: (writes: Promise<unknown>[]) => Promise.all(writes)
+  }
+}))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: getServerSessionMock
 }))
@@ -91,8 +98,18 @@ describe('POST /api/workouts/[id]/share ShareToken rows', () => {
       }
     })
     expect(workoutUpdate).toHaveBeenCalledWith({
-      where: { id: 'workout-1' },
+      where: { id: 'workout-1', userId: 'user-1', shareToken: { not: null } },
       data: { shareToken: null }
     })
+  })
+
+  it.each(['isCoaching', 'isImpersonating'])('leaves links to the athlete: %s', async (flag) => {
+    getServerSessionMock.mockResolvedValue({ user: { id: 'user-1', [flag]: true } })
+    const { default: handler } = await import('../../../../../server/api/workouts/[id]/share.post')
+
+    await expect(handler({ body: { action: 'generate' } } as any)).rejects.toMatchObject({
+      statusCode: 403
+    })
+    expect(shareTokenCreate).not.toHaveBeenCalled()
   })
 })

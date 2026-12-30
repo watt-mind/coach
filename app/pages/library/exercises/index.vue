@@ -1177,9 +1177,21 @@
       watch: [librarySource, searchQuery]
     }
   )) as any
-  const exercises = useLastLoaded<StrengthLibraryExercise[]>(
+  const lastExercises = useLastLoaded<StrengthLibraryExercise[]>(
     loadedExercises,
     () => librarySource.value
+  )
+  const loadedQuery = ref(searchQuery.value)
+  watch(
+    loadedExercises,
+    (value) => {
+      if (value) loadedQuery.value = searchQuery.value
+    },
+    { flush: 'sync' }
+  )
+  // The results of the last search stay while the next one loads, not when it fails
+  const exercises = computed(() =>
+    loadError.value && loadedQuery.value !== searchQuery.value ? undefined : lastExercises.value
   )
   const loading = computed(() => status.value === 'pending')
 

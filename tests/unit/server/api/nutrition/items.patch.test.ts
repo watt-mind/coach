@@ -5,7 +5,6 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../../../../server/utils/repositories/nutritionRepository'
-
 import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -39,7 +38,10 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', async (i
 })
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
-  metabolicService: { calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: {} }) }
+  metabolicService: {
+    calculateFuelingPlanForDate: vi.fn().mockResolvedValue({ plan: {} }),
+    recloseDays: vi.fn()
+  }
 }))
 
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
@@ -408,6 +410,23 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  it('returns the saved day totals including the water left after deleting a meal', async () => {
+    const nutrition = {
+      ...baseNutrition(),
+      waterMl: 750,
+      lunch: baseNutrition().breakfast,
+      breakfast: []
+    }
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+    const handler = await getHandler()
+    const result = await handler({
+      params: { id: 'n1' },
+      body: { action: 'delete', mealType: 'lunch', itemId: 'item-1' }
+    } as any)
+    expect(result).toMatchObject({ items: [], totals: { waterMl: 350, calories: 0 } })
+  })
+
   it('updates a stored meal type when the item moves to another meal', async () => {
     const nutrition = baseNutrition()
     Object.assign(nutrition.breakfast[0]!, { mealType: 'breakfast' })
@@ -572,6 +591,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
       it('succeeds without a second entry', async () => {
         const breakfast = await saved()
         await expect(add({ breakfast })).resolves.toMatchObject({ success: true, items: breakfast })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+
+      it('does not bring back food that was deleted in between (CW-1602)', async () => {
+        const breakfast = await saved()
+        await patch(
+          { breakfast },
+          { action: 'delete', mealType: 'breakfast', itemId: breakfast[0].id }
+        )
+        const { rawJson }: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock
+          .calls[0]![2]
+        vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+        await expect(add({ rawJson } as any)).resolves.toMatchObject({ success: true, items: [] })
         expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
       })
 
@@ -774,6 +806,98 @@ describe('PATCH /api/nutrition/:id/items', () => {
       gels([gel('a', '08:15'), gel('b', '09:00'), gel('c', '08:40')])
 
       expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(left)
+    })
+
+    it('keeps the other serving when a delete without an id is sent again', async () => {
+      gels([gel('b', '16:00')])
+
+      await expect(
+        removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21T09:00:00.000Z' })
+      ).rejects.toMatchObject({ statusCode: 404 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['another zone', '2026-07-21T10:15:00+02:00'],
+      ['whole seconds', '2026-07-21T08:15:00Z'],
+      ['minutes only', '2026-07-21T08:15'],
+      ['a clock time', '08:15']
+    ])('finds the serving of a time written in %s', async (_name, logged_at) => {
+      gels([{ ...gel('a', '08:15'), logged_at: '2026-07-21T08:15:00.420Z' }, gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['b'])
+    })
+
+    const atSecond = (id: string, time: string) => ({
+      ...gel(id, '08:15'),
+      logged_at: `2026-07-21T08:15:${time}Z`
+    })
+
+    it.each([
+      ['a clock time', '08:15:45'],
+      ['a time without an offset', '2026-07-21T08:15:45'],
+      ['another zone', '2026-07-21T10:15:45+02:00']
+    ])('keeps the seconds of %s, also when sent again', async (_name, logged_at) => {
+      gels([atSecond('a', '05.000'), atSecond('b', '45.000')])
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['a'])
+
+      gels([atSecond('a', '05.000')])
+      await expect(removeGel({ name: 'Gel', calories: 100, logged_at })).rejects.toMatchObject({
+        statusCode: 404
+      })
+    })
+
+    it.each(['08:15', '2026-07-21T08:15:45Z'])(
+      'deletes none when "%s" fits two servings',
+      async (logged_at) => {
+        gels([atSecond('a', '45.200'), atSecond('b', '45.700'), gel('c', '16:00')])
+
+        await expect(removeGel({ name: 'Gel', calories: 100, logged_at })).rejects.toMatchObject({
+          statusCode: 404
+        })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      }
+    )
+
+    it.each(['08:15', '2026-07-21T08:15:45Z'])(
+      'deletes one of two servings of the very same time for "%s"',
+      async (logged_at) => {
+        gels([atSecond('a', '45.200'), atSecond('b', '45.200'), gel('c', '16:00')])
+
+        expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toHaveLength(2)
+      }
+    )
+
+    it('takes a written millisecond of zero as exact', async () => {
+      gels([atSecond('a', '45.400')])
+
+      await expect(
+        removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21T08:15:45.000Z' })
+      ).rejects.toMatchObject({ statusCode: 404 })
+    })
+
+    it('takes the day of the entry alone as no time', async () => {
+      gels([gel('a', '08:15'), gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at: '2026-07-21' })).toEqual([
+        'a'
+      ])
+    })
+
+    it.each(['8:15 in the morning', 'morning', '2026-07-20'])(
+      'takes the last logged one when the client sends "%s" as its time',
+      async (logged_at) => {
+        gels([gel('a', '08:15'), gel('b', '09:00')])
+
+        expect(await removeGel({ name: 'Gel', calories: 100, logged_at })).toEqual(['a'])
+      }
+    )
+
+    it('finds a food that only has its time as its date', async () => {
+      const { logged_at: date, ...food } = gel('a', '08:15')
+      gels([{ ...food, date }, gel('b', '09:00')])
+
+      expect(await removeGel({ name: 'Gel', calories: 100, logged_at: date })).toEqual(['b'])
     })
 
     it('fails instead of reporting success when nothing matches', async () => {

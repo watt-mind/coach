@@ -135,6 +135,8 @@ vim .env # or on MacOS: open -a TextEdit .env
 
 > **Self-hosting without an Intervals.icu OAuth app:** set `NUXT_PUBLIC_INTERVALS_OAUTH_ENABLED=false`. The Intervals.icu sign-in buttons disappear, and users connect the account in the settings with their athlete ID and API key.
 
+> **Self-hosting without Stripe:** leave the Stripe variables empty and set `SELF_HOSTED=true`. Everyone then has the full feature set, in the web app and in the background jobs.
+
 ### 4. Run Migrations
 
 ```bash

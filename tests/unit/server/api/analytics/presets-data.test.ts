@@ -550,6 +550,26 @@ describe('analytics presets thresholds', () => {
     )
   })
 
+  it('leaves time above threshold unknown between a clear and a later setting', async () => {
+    const history = {
+      workouts: [],
+      changes: [
+        { date: new Date('2026-10-12'), value: 0, oldValue: 230 },
+        { date: new Date('2026-11-15'), value: 250, oldValue: null }
+      ]
+    }
+    mocks.ftpHistory.mockResolvedValueOnce(history)
+    mocks.historicFtp.mockResolvedValueOnce(null)
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC', ftp: 250 }])
+    mocks.workouts.mockResolvedValue([workout('gap', { intensity: 1.1 })])
+    const time = Array.from({ length: 3600 }, (_, i) => i)
+    mocks.streams.set('gap', { time, watts: time.map(() => 300) })
+
+    const chart = await run('power-duration', { mode: 'time-above-threshold' })
+
+    expect(chart.datasets[0].data).toEqual([null])
+  })
+
   it('reads the FTP history once for all rides, and not for rides that name theirs', async () => {
     const rides = ['one', 'two', 'three']
     for (const id of rides) mocks.streams.set(id, { time: [0, 1, 2], watts: [300, 300, 300] })

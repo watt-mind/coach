@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
 
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { llmUsageId, feedback, feedbackText, roomId } = body
 
   if ((!llmUsageId && !roomId) || !feedback) {

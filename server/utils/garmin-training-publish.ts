@@ -461,7 +461,10 @@ export async function syncSentGarminWorkouts(now = new Date()) {
       const isSeen =
         workout.updatedAt <= sent.workoutUpdatedAt &&
         settingsChangedAt(integration.user) <= sent.updatedAt
-      if (isSameDay && isSeen) continue
+      // Also one that was sent after it was skipped, as older versions allowed
+      const isStillThere =
+        workout.completionStatus === 'SKIPPED' && sent.contentHash !== SKIPPED_CONTENT
+      if (isSameDay && isSeen && !isStillThere) continue
     }
     const changedSinceFailure = workout && workout.updatedAt > sent.updatedAt
     const isResting =

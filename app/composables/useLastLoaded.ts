@@ -11,7 +11,7 @@ export function useLastLoaded<T>(data: Ref<T | null | undefined>, key: () => str
     (value) => {
       if (value) last.value = { key: key(), value }
     },
-    { immediate: true }
+    { immediate: true, flush: 'sync' }
   )
-  return computed(() => data.value ?? (last.value?.key === key() ? last.value.value : undefined))
+  return computed(() => (last.value?.key === key() ? last.value.value : undefined))
 }

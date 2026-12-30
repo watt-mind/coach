@@ -1,5 +1,6 @@
 import { verifyUnsubscribeToken } from '../../utils/unsubscribe-token'
 import { prisma } from '../../utils/db'
+import { wantsDailyEmail } from '../../utils/daily-recommendation-email'
 import { z } from 'zod/v3'
 
 const unsubscribeSchema = z.object({
@@ -35,6 +36,13 @@ export default defineEventHandler(async (event) => {
   })
 
   if (user) {
+    const existing = await prisma.emailPreference.findUnique({
+      where: { userId_channel: { userId, channel: 'EMAIL' } },
+      select: { dailyCoach: true, createdAt: true, consentUpdatedAt: true }
+    })
+    // The new consent date would make the old default look like a choice, see wantsDailyEmail.
+    const unchosenDailyCoach = existing?.dailyCoach === true && !wantsDailyEmail(existing)
+
     // Update preferences to global unsubscribe
     await prisma.emailPreference.upsert({
       where: {
@@ -44,6 +52,7 @@ export default defineEventHandler(async (event) => {
         }
       },
       update: {
+        ...(unchosenDailyCoach ? { dailyCoach: false } : {}),
         globalUnsubscribe: true,
         consentUpdatedAt: new Date()
       },

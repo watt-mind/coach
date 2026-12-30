@@ -31,6 +31,19 @@ export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
 
 export const hasHandSetMark = (structure: unknown) => Boolean((structure as any)?.isLoadHandSet)
 
+/**
+ * Marks a load that the athlete gave for a session without steps, in its `rawJson`: there is no
+ * structure to mark yet. It counts only while the session has this very load.
+ */
+export const enteredLoadMark = (load: number) => ({ coachWattsEnteredLoad: load })
+
+export const enteredLoadOf = (rawJson: unknown): number | undefined =>
+  (rawJson as any)?.coachWattsEnteredLoad
+
+/** What a copy of a session needs, so that the load the athlete gave it stays theirs. */
+export const copiedEnteredLoad = (session: { tss?: number | null; rawJson?: unknown }) =>
+  session.tss != null && enteredLoadOf(session.rawJson) === session.tss ? session.tss : undefined
+
 type TemplateSession = {
   type: string
   durationSec?: number | null
@@ -108,7 +121,7 @@ function computeFormerMetrics(structure: unknown, targeting: Targeting) {
   const marked = markImportedLengths(structure as any)
   return computeStructuredWorkoutMetrics(
     { ...marked, steps: marked.steps.map(formerStep) },
-    { ...targeting, refs, workoutType }
+    { ...targeting, refs, workoutType, asBefore: true }
   )
 }
 
@@ -151,6 +164,12 @@ function isCalculated(
     [
       computeStructuredWorkoutMetrics(structure, { ...targeting, sessionDurationSec }),
       computeStructuredWorkoutMetrics(structure, targeting),
+      computeStructuredWorkoutMetrics(structure, {
+        ...targeting,
+        sessionDurationSec,
+        asBefore: true
+      }),
+      computeStructuredWorkoutMetrics(structure, { ...targeting, asBefore: true }),
       computeFormerMetrics(structure, targeting) ?? []
     ].flat()
   )

@@ -187,6 +187,26 @@ describe('the FTP of a workout (CW-1392)', () => {
     expect(await ftpOf('2026-04-01', 'GravelRide')).toBe(270)
   })
 
+  it('does not carry an old ride FTP past a manual clear', async () => {
+    db.userFtp = null
+    db.workouts = [workout('2026-01-02', 250)]
+    db.changes = [change('2026-03-01', 0, 250)]
+    expect(await ftpOf('2026-02-01')).toBe(250)
+    expect(await ftpOf('2026-04-01')).toBeNull()
+    expect(await ftpOf('2026-07-01')).toBeNull()
+
+    db.workouts.push(workout('2026-05-01', 260, 'Ride', { source: 'intervals' }))
+    expect(await ftpOf('2026-06-01')).toBe(260)
+  })
+
+  it('keeps the gap between clearing and entering an FTP, even on a recent ride', async () => {
+    db.changes = [change('2026-03-01', 0, 250), { ...change('2026-06-30', 280, 0), oldValue: null }]
+    expect(await ftpOf('2026-02-01')).toBe(250)
+    expect(await ftpOf('2026-04-01')).toBeNull()
+    expect(await ftpOf('2026-06-29')).toBeNull()
+    expect(await ftpOf('2026-07-01')).toBe(280)
+  })
+
   it('is unknown when nothing is set', async () => {
     db.userFtp = null
     expect(await ftpOf('2026-05-01')).toBeNull()

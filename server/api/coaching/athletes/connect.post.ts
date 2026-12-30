@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../../utils/acting-as-athlete'
 import { coachingRepository } from '../../../utils/repositories/coachingRepository'
 import { enforceInviteRedemptionRateLimit } from '../../../utils/invite-redemption-rate-limit'
 
@@ -52,9 +53,10 @@ export default defineEventHandler(async (event) => {
       message: 'Athletes cannot be connected while acting as an athlete'
     })
   }
+  rejectCredentialsForOthers(event.context.session)
   enforceInviteRedemptionRateLimit(event, user.id)
 
-  const { code } = await readBody(event)
+  const { code } = (await readBody(event)) ?? {}
   const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : ''
 
   if (!normalizedCode) {

@@ -27,6 +27,20 @@ export const activityRecommendationRepository = {
     })
   },
 
+  /** Dismisses advice that waits for a decision. An accepted one has changed the plan. */
+  async dismissPending(id: string, userId: string) {
+    const { count } = await prisma.activityRecommendation.updateMany({
+      where: {
+        id,
+        userId,
+        status: 'COMPLETED',
+        OR: [{ userAccepted: null }, { userAccepted: false }]
+      },
+      data: { status: 'DISMISSED', userAccepted: false }
+    })
+    return count > 0
+  },
+
   async findById(id: string, userId: string) {
     return prisma.activityRecommendation.findUnique({
       where: { id, userId },
@@ -42,9 +56,10 @@ export const activityRecommendationRepository = {
     })
   },
 
-  async createProcessingPlaceholder(userId: string, date: Date) {
+  async createProcessingPlaceholder(userId: string, date: Date, id?: string) {
     return prisma.activityRecommendation.create({
       data: {
+        id,
         user: { connect: { id: userId } },
         date,
         // No advice yet: it is replaced when the analysis succeeds.

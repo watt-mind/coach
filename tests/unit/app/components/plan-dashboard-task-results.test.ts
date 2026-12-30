@@ -40,6 +40,20 @@ describe('PlanDashboard generation results', () => {
     })
   })
 
+  it('shows the translated training focus of the selected block', async () => {
+    const week = { id: 'w', startDate: '2026-12-21', endDate: '2026-12-27', workouts: [] }
+    const block = { id: 'b', primaryFocus: 'SWEET_SPOT', weeks: [week] }
+    const wrapper = await mountSuspended(PlanDashboard, {
+      shallow: true,
+      props: { plan: { id: 'p', blocks: [block] } }
+    })
+    const vm = wrapper.vm as any
+    vm.selectedBlockId = block.id
+    vm.selectedWeekId = week.id
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Sweet spot')
+  })
+
   it('loads every independent workout of the week', async () => {
     const request = vi.fn().mockResolvedValue([])
     vi.stubGlobal('$fetch', request)
@@ -109,6 +123,15 @@ describe('PlanDashboard generation results', () => {
       output: { success: false, skipped: true, reason: 'SUPERSEDED' }
     })
     expect(toastAdd).not.toHaveBeenCalled()
+  })
+
+  it('does not call a plan ended that was only changed (CW-1596)', async () => {
+    await completed.get('generate-weekly-plan')!({
+      output: { success: false, skipped: true, reason: 'PLAN_CHANGED' }
+    })
+    expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ description: expect.stringContaining('The plan was changed') })
+    )
   })
 
   it('reports a generated block', async () => {
@@ -559,6 +582,21 @@ describe('generating a whole week and late answers', () => {
     answers[0]!([session('of-a')])
     await new Promise((resolve) => setTimeout(resolve))
     expect(vm.visibleWorkouts.map((w: any) => w.id)).toEqual(['of-b'])
+  })
+
+  it('loads the independent sessions again when the week moved to other days', async () => {
+    const request = vi.fn(async (..._args: any[]) => [session('own')])
+    const { wrapper, vm } = await open([week('a')], request)
+    vm.showIndependentWorkouts = true
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(vm.visibleWorkouts).toHaveLength(1)
+
+    request.mockResolvedValue([])
+    const moved = { ...week('a'), startDate: day(23), endDate: day(29) }
+    const { plan } = wrapper.props() as any
+    await wrapper.setProps({ plan: { ...plan, blocks: [{ ...plan.blocks[0], weeks: [moved] }] } })
+    expect(vm.visibleWorkouts).toHaveLength(0)
+    expect(request.mock.lastCall![1].query).toMatchObject({ startDate: day(23), endDate: day(29) })
   })
 
   it('moves the independent session of a swap as well', async () => {

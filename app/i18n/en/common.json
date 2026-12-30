@@ -248,6 +248,8 @@
   "navigation_settings_profile_sport": "Profile: sport settings",
   "navigation_settings_release_notes": "Release notes",
   "navigation_settings_title": "Settings",
+  "timezone_set_title": "Time zone set",
+  "timezone_set_desc": "We took {timezone} from your browser. You can change it in your profile settings.",
   "navigation_todays_wellness": "Today's wellness",
   "navigation_training_plan": "Training plan",
   "navigation_workouts": "Workouts",

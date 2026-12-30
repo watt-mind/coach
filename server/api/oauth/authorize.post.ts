@@ -1,3 +1,4 @@
+import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { isMcpResourceRequest } from '../../utils/oauth/resource'
@@ -111,12 +112,7 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, errorUrl.toString(), 303)
   }
 
-  if (session.user?.isCoaching) {
-    throw createError({
-      statusCode: 403,
-      message: 'Exit the athlete view before authorizing an application.'
-    })
-  }
+  rejectCredentialsForOthers(session)
 
   const location = await issueAuthorizationCodeRedirect({
     app,

@@ -31,6 +31,16 @@
   const shareLink = ref('')
   const generatingShareLink = ref(false)
   const sharedRoomName = ref('')
+  const sharedRoomId = ref<string | null>(null)
+  const { stopSharing, generatingShareLink: stoppingShare } = useResourceShare(
+    'CHAT_ROOM',
+    sharedRoomId
+  )
+
+  async function endShare() {
+    if (await stopSharing()) isShareModalOpen.value = false
+  }
+
   const toast = useToast()
   const showAllRooms = ref(false)
   const ROOM_PREVIEW_LIMIT = 25
@@ -97,6 +107,7 @@
 
   async function createPublicChat(room: any) {
     sharedRoomName.value = roomName(room) || t.value('controls_chat')
+    sharedRoomId.value = room.roomId
     isShareModalOpen.value = true
     generatingShareLink.value = true
     shareLink.value = ''
@@ -437,6 +448,14 @@
           <p class="text-xs text-muted">
             {{ t('modal_share_note') }}
           </p>
+          <ShareStopButton
+            :loading="stoppingShare"
+            @stop="
+              () => {
+                void endShare()
+              }
+            "
+          />
         </div>
       </template>
       <template #footer>

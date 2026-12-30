@@ -72,6 +72,16 @@ describe('generateGPX', () => {
     expect(gpx.match(/<\/trkseg>/g)).toHaveLength(2)
   })
 
+  it.each([
+    [[0, 1, 2, 602, 603, 604], 2],
+    [[0, 60, 120, 180, 240, 300], 1]
+  ] as const)('splits a recording pause but keeps a slow GPS clock %j', (time, count) => {
+    const points = time.map((_, i): [number, number] => [47.5 + i * 0.001, 19])
+    const gpx = generateGPX('Ride', start, points, [...time])
+    expect(gpx.match(/<trkseg>/g)).toHaveLength(count)
+    expect(gpx.match(/<trkpt /g)).toHaveLength(time.length)
+  })
+
   it('keeps one segment when every other sample has a position', () => {
     const gpx = generateGPX(
       'Sparse',
@@ -80,5 +90,16 @@ describe('generateGPX', () => {
       [0, 1, 2, 3, 4]
     )
     expect(gpx.match(/<trkseg>/g)).toHaveLength(1)
+  })
+
+  it('keeps five-second GPS fixes connected on a one-second clock except through a tunnel', () => {
+    const time = Array.from({ length: 31 }, (_, i) => i)
+    const points = time.map((i): [number, number] | null =>
+      i % 5 === 0 && i !== 15 ? [47.5 + i * 0.0001, 19] : null
+    )
+    const gpx = generateGPX('Ride', start, points, time)
+    const segments = gpx.split('<trkseg>').slice(1)
+    expect(segments.map((segment) => segment.match(/<trkpt /g)?.length)).toEqual([3, 3])
+    expect(segments[1]).toContain('<time>2026-07-01T08:00:20.000Z</time>')
   })
 })

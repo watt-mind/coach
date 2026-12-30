@@ -422,6 +422,19 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(addToast).not.toHaveBeenCalled()
   })
 
+  it('shows no fueling of another session where the endpoint has none', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    page.dayNutrition = { fuelingPlan: { windows: [{ plannedWorkoutIds: ['ride'] }] } }
+
+    // Not answered: only windows of this session
+    page.workoutFuelingPlan = undefined
+    expect(page.fuelingPlan).toBeNull()
+    page.workoutFuelingPlan = null
+    page.dayNutrition = { fuelingPlan: { windows: [{ plannedWorkoutIds: [WORKOUT_ID] }] } }
+    expect(page.fuelingPlan).toBeNull()
+  })
+
   it('loads the fueling again after a schedule change (CW-1410)', async () => {
     const wrapper = await mountPage()
     const page = proxyRefs((wrapper as any).setupState) as any

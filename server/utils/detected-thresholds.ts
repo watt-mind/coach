@@ -1,8 +1,12 @@
 import type { Prisma } from '@prisma/client'
+import { notificationEventId } from './notifications'
 import { THRESHOLD_FIELDS } from './threshold-target'
 
 export type ThresholdMetric = 'FTP' | 'LTHR' | 'MAX_HR' | 'THRESHOLD_PACE'
 export const THRESHOLD_METRICS = Object.keys(THRESHOLD_FIELDS) as ThresholdMetric[]
+
+/** Names the notification about the thresholds that a workout suggests. */
+export const thresholdNoticeEvent = (workoutId: string) => `thresholds:${workoutId}`
 
 /** Rounding only; a pace is in seconds per km. */
 const ROUNDING = 1
@@ -100,6 +104,12 @@ export async function withdrawDetectedThresholds(
   metrics: ThresholdMetric[] = THRESHOLD_METRICS
 ) {
   if (workoutIds.length === 0) return
+  await tx.userNotification.deleteMany({
+    where: {
+      userId,
+      id: { in: workoutIds.map((id) => notificationEventId(userId, thresholdNoticeEvent(id))) }
+    }
+  })
   await tx.$queryRaw`
     DELETE FROM "Recommendation"
     WHERE "userId" = ${userId} AND "sourceType" = 'workout' AND "status" = 'ACTIVE'

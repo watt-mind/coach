@@ -4,7 +4,8 @@ import { updateEventForUser } from '../../utils/event-service'
 import {
   invalidStartTime,
   parseEventEndDate,
-  parseEventStartTime
+  parseEventStartTime,
+  readEventDay
 } from '../../utils/event-schedule'
 import { prisma } from '../../utils/db'
 
@@ -17,8 +18,8 @@ const eventSchema = z.object({
   type: z.string().optional(),
   subType: z.string().optional(),
   priority: z.enum(['A', 'B', 'C']).or(z.literal('')).nullable().optional(),
-  isVirtual: z.boolean().default(false),
-  isPublic: z.boolean().default(false),
+  isVirtual: z.boolean().optional(),
+  isPublic: z.boolean().optional(),
   country: z.string().optional(),
   city: z.string().optional(),
   location: z.string().optional(),
@@ -48,8 +49,11 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   const { updatedAt, ...input } = result.data
-  const date = new Date(input.date)
-  const endDate = parseEventEndDate(date, input.endDate)
+  const date = await readEventDay(userId, input.date)
+  const endDate = parseEventEndDate(
+    date,
+    input.endDate && (await readEventDay(userId, input.endDate))
+  )
 
   let { startTime } = input
   if (startTime !== undefined) {
@@ -70,7 +74,13 @@ export default defineEventHandler(async (event) => {
     const updated = await updateEventForUser(
       userId,
       id,
-      { ...input, startTime, priority: input.priority || null, date, endDate },
+      {
+        ...input,
+        startTime,
+        priority: input.priority === '' ? null : input.priority,
+        date,
+        endDate
+      },
       updatedAt ? new Date(updatedAt) : undefined
     )
 

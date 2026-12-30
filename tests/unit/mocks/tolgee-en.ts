@@ -5,6 +5,7 @@ import serverErrors from '../../../app/i18n/en/server-errors.json'
 import chat from '../../../app/i18n/en/chat.json'
 import common from '../../../app/i18n/en/common.json'
 import nutrition from '../../../app/i18n/en/nutrition.json'
+import share from '../../../app/i18n/en/share.json'
 
 /** `useTranslate` backed by the English texts, for components mounted without the plugin. */
 const tolgee = Tolgee()
@@ -15,7 +16,8 @@ const tolgee = Tolgee()
       'en:server-errors': serverErrors,
       'en:chat': chat,
       'en:common': common,
-      'en:nutrition': nutrition
+      'en:nutrition': nutrition,
+      'en:share': share
     }
   })
 // Not started: run() looks for the Tolgee browser extension on a timer that outlives the test.

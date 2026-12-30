@@ -58,6 +58,7 @@
   "form_distance": "距離 ({unit})",
   "form_duration": "時間 (h)",
   "form_priority": "レース優先度",
+  "form_priority_other_help": "合宿や休暇は優先度を「なし」にしてください。レースとして扱われず、その期間の練習予定はそのまま残ります。",
   "form_priority_none": "なし",
   "form_priority_a": "Aレース（本命）",
   "form_priority_b": "Bレース（調整）",

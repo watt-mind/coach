@@ -47,6 +47,12 @@ describe('saveImportedNutritionDay', () => {
     expect(save.mock.calls[0]![3].rawJson).toEqual({ summary: {}, appliedUploads })
   })
 
+  it('keeps which entries were deleted (CW-1602)', async () => {
+    getByDate.mockResolvedValue({ rawJson: { deletedEntries: ['x'] } })
+    await run(() => ({ ...incoming, rawJson: { summary: {} } }) as any)
+    expect(save.mock.calls[0]![3].rawJson).toEqual({ summary: {}, deletedEntries: ['x'] })
+  })
+
   it('gives up after a few conflicts', async () => {
     getByDate.mockResolvedValue({})
     save.mockResolvedValue(CONFLICT)

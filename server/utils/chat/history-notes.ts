@@ -116,6 +116,16 @@ ${lines.join('\n')}]`
 }
 
 /**
+ * When the athlete sent a message. An edit sends it anew. A retry saves a copy of it, which keeps the
+ * time of the original.
+ */
+export function readSentAt(message: any): Date | undefined {
+  const { editedAt, sentAt } = message?.metadata ?? {}
+  const time = new Date(editedAt ?? sentAt ?? message?.createdAt ?? NaN)
+  return Number.isNaN(time.getTime()) ? undefined : time
+}
+
+/**
  * Puts the local date before messages of an earlier day, which gives "yesterday" its meaning. Only
  * the first message of a day has it, so the same history always reads the same, for the cache of the
  * provider. A conversation of today has no dates.
@@ -124,8 +134,8 @@ export function addMessageDates(messages: any[], timezone: string, now = new Dat
   let lastDay = formatUserDate(now, timezone)
 
   return messages.map((message) => {
-    const sentAt = new Date(message?.createdAt ?? NaN)
-    if (!isUserMessage(message) || Number.isNaN(sentAt.getTime())) return message
+    const sentAt = readSentAt(message)
+    if (!isUserMessage(message) || !sentAt) return message
     const day = formatUserDate(sentAt, timezone)
     if (day === lastDay) return message
     lastDay = day

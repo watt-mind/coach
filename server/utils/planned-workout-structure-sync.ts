@@ -1,6 +1,7 @@
 import { getStructuredWorkoutStepDurationSec } from '../../shared/planned-step-scaling'
 import { createHash } from 'node:crypto'
 import { Prisma, type PlannedWorkout } from '@prisma/client'
+import { enteredLoadMark, enteredLoadOf } from './template-load'
 
 export {
   getStructuredWorkoutStepDurationSec,
@@ -62,10 +63,12 @@ export function durationMatches(expected: number, actual: number | null): boolea
 
 export function computeStructuredWorkoutHash(structuredWorkout: unknown): string | null {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return null
-  // The rating belongs to the athlete's thresholds, the mark to its load. The steps have neither.
+  // The rating belongs to the athlete's thresholds, the mark to its load, and the numbers of a
+  // pending version to its event. The steps have none of them.
   const {
     loadRating: _rating,
     isLoadHandSet: _handSet,
+    remoteNumbers: _numbers,
     ...structure
   } = structuredWorkout as Record<string, unknown>
   const normalized = JSON.stringify(sortJson(structure))
@@ -94,10 +97,17 @@ export function buildStructureEditFields(
   }
 }
 
+/** The settings that the steps were generated with, which no longer count for another sport. */
+export const NO_GENERATION_SETTINGS = {
+  lastGenerationSettingsSnapshot: Prisma.DbNull,
+  createdFromSettingsSnapshot: Prisma.DbNull
+}
+
 /** Removes a session's executable structure, as when it becomes a rest day. */
 export function buildStructureClearFields(now = new Date()) {
   return {
     structuredWorkout: Prisma.JsonNull,
+    ...NO_GENERATION_SETTINGS,
     distanceMeters: null,
     workIntensity: null,
     lastStructureEditedAt: now,
@@ -160,10 +170,15 @@ export function publishedVersionWhere(
  * Saves the event that a publication returned as the one seen last. An import compares events with
  * it to tell what the athlete changed in Intervals.icu afterwards.
  */
-export function buildPublishedEventFields(event: any, publishedAt: Date) {
+export function buildPublishedEventFields(event: any, publishedAt: Date, previous: unknown) {
   // Without the text, what Intervals.icu has afterwards would look like a change.
   if (!event?.id || !event.start_date_local || event.description === undefined) return {}
-  return { rawJson: event, lastRemoteStructureSeenAt: publishedAt, remoteStructureHash: null }
+  const enteredLoad = enteredLoadOf(previous)
+  return {
+    rawJson: enteredLoad === undefined ? event : { ...event, ...enteredLoadMark(enteredLoad) },
+    lastRemoteStructureSeenAt: publishedAt,
+    remoteStructureHash: null
+  }
 }
 
 export function buildRemoteStructureCreateFields(structuredWorkout: unknown, now = new Date()) {

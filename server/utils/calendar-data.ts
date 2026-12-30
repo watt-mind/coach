@@ -1,6 +1,8 @@
 import { FUELING_SPORT_SETTINGS_SELECT } from './nutrition-domain/energy'
 import { getReadinessScore, getReadinessStatus } from '../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from './readiness-scale'
+import { getSleepHistories } from './recorded-sleep'
+import { recordedSleepHours } from './wellness-edits'
 import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
@@ -501,8 +503,9 @@ export async function getCalendarDataForUser(
     }
   }
 
-  const [histories, scale] = await Promise.all([
+  const [histories, sleepHistories, scale] = await Promise.all([
     getReadinessHistories(wellness),
+    getSleepHistories(wellness),
     wellness.some((w) => w.readiness != null && w.readiness <= 10)
       ? getReadinessScale(userId)
       : null
@@ -528,7 +531,8 @@ export async function getCalendarDataForUser(
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
       sleepScore: w.sleepScore ?? sleepQualityPercent(w.sleepQuality) ?? existing.sleepScore,
-      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
+      hoursSlept:
+        recordedSleepHours({ ...w, history: sleepHistories.get(w.id) }) ?? existing.hoursSlept,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       weight: w.weight ?? existing.weight
     })
@@ -570,15 +574,24 @@ export async function getCalendarDataForUser(
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
     const goalDay = goalDate ? formatStoredDay(goalDate, timezone) : null
-    // A goal stands on each day of its events; other events than the main one have their own title
-    const titles = new Map<string, string>(goalDay ? [[goalDay, g.title]] : [])
+    const goalDays = new Set(goalDay ? [goalDay] : [])
+    const racesByDay = new Map<string, string[]>()
+    if (goalDay) racesByDay.set(goalDay, [])
     for (const event of g.events ?? []) {
       const days = eventDays(event)
-      const title = goalDay && days.includes(goalDay) ? g.title : event.title
-      for (const day of days) if (!titles.has(day)) titles.set(day, title)
+      const mainRace = goalDay && days.includes(goalDay)
+      for (const day of days) {
+        if (mainRace) goalDays.add(day)
+        if (!racesByDay.has(day)) racesByDay.set(day, [])
+        racesByDay.get(day)!.push(event.title)
+      }
     }
-    for (const [dateKey, title] of titles) {
+    for (const [dateKey, races] of racesByDay) {
       if (dateKey < firstDay || dateKey > lastDay) continue
+      // Keep one marker per goal, but name every race on a shared day.
+      const titles = goalDays.has(dateKey) ? [g.title] : []
+      if (!titles.length || races.length > 1) titles.push(...races)
+      const title = [...new Set(titles)].join(' · ')
       if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
       const existing = activitiesByDate.get(dateKey)!
       if (existing.some((a: any) => a.id === g.id && a.source === 'goal')) continue

@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+  import { athleteLabels } from '~/utils/athlete-labels'
   import { useTranslate } from '@tolgee/vue'
 
   /** Starts a plan of the library on a day, for the athlete or for somebody they coach. */
@@ -91,10 +92,19 @@
   const selectedTargetUserId = ref<string>('self')
   const replaceFutureWorkouts = ref(false)
 
+  watch(selectedTargetUserId, () => {
+    replaceFutureWorkouts.value = false
+  })
+
   const athleteTargetOptions = computed(() => {
     const base = [{ label: t.value('overview_my_calendar'), value: 'self' }]
-    const athletes = (coachedAthletes.value || []).map((entry: any) => ({
-      label: entry.athlete?.name || entry.athlete?.email || t.value('overview_athlete'),
+    const roster = coachedAthletes.value || []
+    const labels = athleteLabels(
+      roster.map((entry: any) => entry.athlete),
+      t.value('overview_athlete')
+    )
+    const athletes = roster.map((entry: any) => ({
+      label: labels.get(entry.athleteId),
       value: entry.athleteId
     }))
     return [...base, ...athletes]
@@ -162,7 +172,7 @@
       })
 
       open.value = false
-      await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
+      await navigateTo(`/coaching/calendar?athlete=${body.athleteId}&date=${body.startDate}`)
     } catch (error: any) {
       toast.add({
         title: t.value('overview_apply_failed'),

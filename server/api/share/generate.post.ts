@@ -1,19 +1,10 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 import { getActingCoachId } from '../../utils/library-access'
+import { SHARE_TYPES, isShareType, shareLinkUrl } from '../../utils/share-links'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
-
-// Sharing a resource needs the scope that its read endpoint requires.
-const SHARE_SCOPES = new Map([
-  ['WORKOUT', 'workout:read'],
-  ['PLANNED_WORKOUT', 'workout:read'],
-  ['NUTRITION', 'nutrition:read'],
-  ['WELLNESS', 'health:read'],
-  ['CHAT_ROOM', 'chat:read'],
-  ['REPORT', 'profile:read'],
-  ['TRAINING_PLAN', 'plan:read']
-])
 
 defineRouteMeta({
   openAPI: {
@@ -78,19 +69,30 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  const { resourceType, resourceId, expiresIn, forceNew } = await readBody(event)
+  const { resourceType, resourceId, expiresIn, forceNew } = (await readBody(event)) ?? {}
 
   if (!resourceType || !resourceId) {
     throw createError({ statusCode: 400, message: 'Missing resourceType or resourceId' })
   }
 
-  const requiredScope = SHARE_SCOPES.get(resourceType)
-  if (!requiredScope) {
+  if (!isShareType(resourceType)) {
     throw createError({ statusCode: 400, message: 'Unknown resourceType' })
   }
 
-  const user = await requireAuth(event, [requiredScope])
+  const user = await requireAuth(event, [...SHARE_TYPES[resourceType].scopes])
   let userId = user.id
+
+  // Acting as an athlete, a coach shares their own templates, and nothing of the athlete's. The
+  // link belongs to the plan's owner.
+  const session = event.context?.session
+  const coachId = resourceType === 'TRAINING_PLAN' ? getActingCoachId(session?.user) : null
+  const template = coachId
+    ? await prisma.trainingPlan.findFirst({
+        where: { id: resourceId, userId: coachId, isTemplate: true }
+      })
+    : null
+  if (coachId && template) userId = coachId
+  else rejectCredentialsForOthers(session)
 
   // Verify resource existence and ownership
   let resourceExists = false
@@ -109,19 +111,12 @@ export default defineEventHandler(async (event) => {
     const planned = await plannedWorkoutRepository.getById(resourceId, userId)
     resourceExists = !!planned
   } else if (resourceType === 'TRAINING_PLAN') {
-    const plan = await prisma.trainingPlan.findFirst({
-      where: { id: resourceId, userId }
-    })
+    const plan =
+      template ??
+      (await prisma.trainingPlan.findFirst({
+        where: { id: resourceId, userId }
+      }))
     resourceExists = !!plan
-    // Acting as an athlete, a coach shares their own templates. The link belongs to the plan's owner.
-    const coachId = plan ? null : getActingCoachId(event.context?.session?.user)
-    if (coachId) {
-      const template = await prisma.trainingPlan.findFirst({
-        where: { id: resourceId, userId: coachId, isTemplate: true }
-      })
-      resourceExists = !!template
-      if (template) userId = coachId
-    }
   } else if (resourceType === 'WELLNESS') {
     const wellness = await prisma.wellness.findFirst({
       where: { id: resourceId, userId }
@@ -185,37 +180,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig()
-  const siteUrl = (config.public.siteUrl || 'http://localhost:3000').replace(/\/+$/, '')
-  let sharePath: string
-
-  switch (resourceType) {
-    case 'REPORT':
-      sharePath = '/share/profile'
-      break
-    case 'WORKOUT':
-      sharePath = '/share/workouts'
-      break
-    case 'NUTRITION':
-      sharePath = '/share/nutrition'
-      break
-    case 'PLANNED_WORKOUT':
-      sharePath = '/share/planned-workout'
-      break
-    case 'TRAINING_PLAN':
-      sharePath = '/training-plans/access'
-      break
-    case 'WELLNESS':
-      sharePath = '/share/wellness'
-      break
-    case 'CHAT_ROOM':
-      sharePath = '/share/chat'
-      break
-    default:
-      sharePath = `/share/${resourceType.toLowerCase()}`
-  }
-
   return {
     token: shareToken.token,
-    url: `${siteUrl}${sharePath}/${shareToken.token}`
+    url: shareLinkUrl(resourceType, shareToken.token, config.public.siteUrl)
   }
 })

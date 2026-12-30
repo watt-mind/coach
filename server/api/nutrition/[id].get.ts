@@ -5,6 +5,7 @@ import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import {
   applyCanonicalNutritionTargets,
+  applyPlanTargets,
   withLockedTargets
 } from '../../utils/nutrition/canonical-targets'
 import { metabolicService } from '../../utils/services/metabolicService'
@@ -173,10 +174,7 @@ export default defineEventHandler(async (event) => {
     }
 
     if (nutrition) {
-      nutrition = applyCanonicalNutritionTargets({
-        ...nutrition,
-        fuelingPlan: withLockedTargets(nutrition.fuelingPlan, nutrition)
-      })
+      nutrition = applyPlanTargets(nutrition, nutrition.fuelingPlan)
     }
   }
 

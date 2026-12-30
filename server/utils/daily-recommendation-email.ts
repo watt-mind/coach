@@ -19,7 +19,7 @@ export function getDecisionLabel(recommendation: string, hasPlannedWorkout: bool
 /**
  * Opening the settings page stores a row with the defaults, and this email used to be on by default.
  * Only a save, which always shows and sends this setting, moves the consent date away from the
- * creation date.
+ * creation date. Unsubscribing moves it too, so that switches an unchosen daily email off.
  */
 export const wantsDailyEmail = (
   preference: Pick<EmailPreference, 'dailyCoach' | 'createdAt' | 'consentUpdatedAt'>
@@ -109,7 +109,12 @@ export async function emailNewRecommendation(
   const todayDayName = formatDateUTC(today, 'EEEE').toUpperCase()
   const isTimeToSend =
     emailForDay === formatDateUTC(today, 'yyyy-MM-dd') ||
-    isWithinPreferredEmailTime({ timezone, preferredTime: preferences.dailyCoachTime })
+    isWithinPreferredEmailTime({
+      timezone,
+      preferredTime: preferences.dailyCoachTime,
+      // As early as the scheduled job would send it
+      leadMinutes: 15
+    })
 
   if (!preferences.dailyCoachDays.includes(todayDayName) || !isTimeToSend) {
     logger.log('Skipping email: not in scheduled day/time window.', {

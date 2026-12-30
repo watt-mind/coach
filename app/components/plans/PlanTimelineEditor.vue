@@ -103,7 +103,7 @@
             size="xs"
             @click="
               () => {
-                void removeBlock(index)
+                void requestBlockRemoval(index)
               }
             "
           >
@@ -131,18 +131,38 @@
         :loading="saving"
         @click="
           () => {
-            void saveChanges()
+            void requestSave()
           }
         "
         >{{ t('editor_save_structure') }}</UButton
       >
     </div>
+
+    <PlanRemovalModal
+      :open="Boolean(blockToRemove)"
+      :title="`${t('architect_remove')}: ${blockToRemove?.name ?? ''}`"
+      :description="t('architect_remove_block_description')"
+      :confirm-label="t('architect_remove')"
+      @cancel="blockToRemove = null"
+      @confirm="confirmBlockRemoval"
+    />
+    <PlanRemovalModal
+      :open="blocksToShorten.length > 0"
+      :title="`${t('editor_save_structure')}: ${blocksToShorten.map(({ name }) => name).join(', ')}`"
+      :description="t('editor_shorten_block_description')"
+      :confirm-label="t('editor_save_structure')"
+      @cancel="blocksToShorten = []"
+      @confirm="saveChanges"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+  import { planBlockStarts } from '#shared/plan-block-dates'
+  import PlanRemovalModal from '~/components/plans/PlanRemovalModal.vue'
+  import { openGeneratedWorkouts } from '~/utils/open-generated-workouts'
 
   const { serverError } = useServerMessage()
 
@@ -156,6 +176,7 @@
 
   const emit = defineEmits(['save', 'cancel'])
   const { formatLocalizedDate } = useLocalizedDate()
+  const { getUserLocalDate } = useFormat()
   const toast = useToast()
 
   const localBlocks = ref<any[]>(
@@ -206,11 +227,9 @@
   }
 
   function calculateBlockStartDate(index: number) {
-    const start = new Date(props.startDate)
-    for (let i = 0; i < index; i++) {
-      start.setUTCDate(start.getUTCDate() + localBlocks.value[i].durationWeeks * 7)
-    }
-    return start
+    return planBlockStarts(props.startDate, props.blocks, localBlocks.value, getUserLocalDate())[
+      index
+    ]!
   }
 
   function addBlockAtEnd() {
@@ -225,12 +244,26 @@
     })
   }
 
-  function removeBlock(index: number) {
+  /** The block that waits for a confirmation, as its open sessions leave the calendar on save. */
+  const blockToRemove = ref<any | null>(null)
+
+  function requestBlockRemoval(index: number) {
     if (localBlocks.value.length <= 1) {
       toast.add({ title: t.value('editor_min_one_block'), color: 'error' })
       return
     }
-    localBlocks.value.splice(index, 1)
+    const block = localBlocks.value[index]
+    if (openGeneratedWorkouts(block.weeks, getUserLocalDate()).length) blockToRemove.value = block
+    else removeBlock(block)
+  }
+
+  function confirmBlockRemoval() {
+    removeBlock(blockToRemove.value)
+    blockToRemove.value = null
+  }
+
+  function removeBlock(block: any) {
+    localBlocks.value = localBlocks.value.filter((entry) => entry !== block)
   }
 
   function moveBlock(index: number, delta: number) {
@@ -242,7 +275,19 @@
     localBlocks.value[newIndex] = temp
   }
 
+  /** Blocks that wait for a confirmation, as the open sessions of their cut weeks go on save. */
+  const blocksToShorten = ref<any[]>([])
+
+  async function requestSave() {
+    blocksToShorten.value = localBlocks.value.filter(({ weeks, durationWeeks }) => {
+      const cutWeeks = (weeks || []).filter((week: any) => week.weekNumber > durationWeeks)
+      return openGeneratedWorkouts(cutWeeks, getUserLocalDate()).length > 0
+    })
+    if (!blocksToShorten.value.length) await saveChanges()
+  }
+
   async function saveChanges() {
+    blocksToShorten.value = []
     saving.value = true
     try {
       const answer = await $fetch<any, string & {}>(`/api/plans/${props.planId}/replan-structure`, {

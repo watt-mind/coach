@@ -68,6 +68,49 @@ describe('GET /api/nutrition/active-feed', () => {
     expect(Boolean(result.mealRecommendation)).toBe(kept)
   })
 
+  it('takes no meal from dismissed advice, nor from the one before it', async () => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    const analysisJson = { meal_recommendation: { item: 'Toast' } }
+    const find = vi.fn(async ({ where }: any) =>
+      where.status.in.includes('DISMISSED')
+        ? { status: 'DISMISSED', analysisJson }
+        : { status: 'COMPLETED', analysisJson }
+    )
+    const { findFirst } = (globalThis as any).prisma.activityRecommendation
+    ;(globalThis as any).prisma.activityRecommendation.findFirst = find
+    const result: any = await (handler as any)({})
+    ;(globalThis as any).prisma.activityRecommendation.findFirst = findFirst
+    expect(result.mealRecommendation).toBe(null)
+  })
+
+  it.each([
+    [['ride'], ['run'], false],
+    [['ride', 'run'], ['run'], false],
+    [['ride'], ['completed', 'ride'], true],
+    [undefined, ['run'], true]
+  ])('keeps advice for the sessions %j when the window serves %j: %s', async (made, next, kept) => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    const window = { type: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1' }
+    vi.mocked(metabolicService.getMealTargetContext).mockResolvedValueOnce({
+      nextFuelingWindow: { ...window, plannedWorkoutIds: next }
+    } as any)
+    stored.recommendation = {
+      analysisJson: {
+        meal_recommendation: {
+          item: 'Toast',
+          windowType: window.type,
+          windowKey: window.windowKey,
+          plannedWorkoutIds: made
+        }
+      }
+    }
+
+    const result: any = await (handler as any)({})
+    stored.recommendation = null
+
+    expect(Boolean(result.mealRecommendation)).toBe(kept)
+  })
+
   it.each([
     ['2026-03-29', '2026-03-29T10:00:00.000Z'],
     ['2026-10-25', '2026-10-25T11:00:00.000Z']

@@ -85,14 +85,14 @@
                   {
                     label: t('detail_save_to_library'),
                     icon: 'i-ph-bookmark-simple-bold',
-                    class: '2xl:hidden',
+                    inToolbar: showLibraryButton,
                     disabled: savingToLibrary,
                     onSelect: () => saveToLibrary()
                   },
                   {
                     label: t('controls_customize'),
                     icon: 'i-ph-sliders-horizontal-bold',
-                    class: 'sm:hidden',
+                    inToolbar: showToolbarActions,
                     onSelect: () => (isWorkoutSectionsModalOpen = true)
                   },
                   {
@@ -119,10 +119,10 @@
                   {
                     label: t('controls_share'),
                     icon: 'i-ph-share-network-bold',
-                    class: 'sm:hidden',
+                    inToolbar: showToolbarActions,
                     onSelect: () => (isShareModalOpen = true)
                   }
-                ],
+                ].filter((item) => !item.inToolbar),
                 [
                   {
                     label: t('controls_delete'),
@@ -757,6 +757,7 @@
         "
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
+        @stop="stopSharing"
         @copy="copyToClipboard"
       />
     </template>
@@ -891,7 +892,7 @@
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
-  import { useIntervalFn, useNow } from '@vueuse/core'
+  import { breakpointsTailwind, useBreakpoints, useIntervalFn, useNow } from '@vueuse/core'
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -940,6 +941,10 @@
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError, errorText } = useServerMessage()
+
+  const breakpoints = useBreakpoints(breakpointsTailwind)
+  const showToolbarActions = breakpoints.greaterOrEqual('sm')
+  const showLibraryButton = breakpoints.greaterOrEqual('2xl')
 
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
@@ -1101,7 +1106,7 @@
     })
   }
 
-  const { shareLink, generatingShareLink, generateShareLink } = useResourceShare(
+  const { shareLink, generatingShareLink, generateShareLink, stopSharing } = useResourceShare(
     'WORKOUT',
     computed(() => workout.value?.id)
   )

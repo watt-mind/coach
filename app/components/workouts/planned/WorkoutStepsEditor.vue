@@ -634,7 +634,12 @@
   )
 
   function applyScaling() {
-    editedSteps.value = rescaleSteps(editedSteps.value, appliedFactor, durationFactor.value)
+    editedSteps.value = rescaleSteps(
+      editedSteps.value,
+      appliedFactor,
+      durationFactor.value,
+      props.workoutType
+    )
     appliedFactor = durationFactor.value
   }
 

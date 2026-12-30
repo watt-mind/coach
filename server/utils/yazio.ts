@@ -8,16 +8,23 @@ import {
   isEncryptedCredential
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
+import { withCorrectedFields } from './nutrition/items'
 import {
+  deletedImports,
   isImportReplaced,
   keepIndependentTotals,
-  withoutReplacedFoods
+  withoutReplacedFoods,
+  withStatedTotals
 } from './nutrition/synced-day'
 import {
+  beyondYazioFoods,
+  dayTotals,
   hasAssumedWater,
   isHydrationLikeItem,
+  isStated,
   mergeSyncedWaterMl,
-  recalculateNutritionTotals
+  recalculateNutritionTotals,
+  statedTotalsOf
 } from './nutrition/totals'
 import { roundOptionalInt } from './number'
 
@@ -189,6 +196,8 @@ function extractMacroFields(nutrients: Record<string, number> | null | undefined
   }
 }
 
+const NUTRIENT_KEYS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const
+
 function emptyMacroTotals(): MacroTotals {
   return {
     calories: 0,
@@ -295,7 +304,13 @@ export function mergeYazioNutritionWithExisting(
   syncedNutrition: any,
   existingNutrition: any | null
 ) {
-  if (!existingNutrition) return syncedNutrition
+  if (!existingNutrition) {
+    const ofItems = recalculateNutritionTotals(syncedNutrition)
+    const beyond = reportedBeyondItems(syncedNutrition)
+    const totals = NUTRIENT_KEYS.map((key) => [key, ofItems[key] + beyond[key] || null])
+    const { calories, ...macros } = Object.fromEntries(totals)
+    return { ...syncedNutrition, ...macros, calories: roundOptionalInt(calories) }
+  }
 
   const incomingNutrition = withoutReplacedFoods(
     syncedNutrition,
@@ -396,7 +411,7 @@ export function mergeYazioNutritionWithExisting(
         preserveFluidOverride || (isCorrected && (toFiniteNumber(existing.amount) ?? 0) > 0)
 
       const mergedItem: any = {
-        ...incomingItem,
+        ...withCorrectedFields(incomingItem, existing),
         id: existing.id || incomingItem.id,
         ...(preserveManualLoggedAt || existing.yazioTimeDerived === false
           ? { logged_at: existing.logged_at, yazioTimeDerived: false }
@@ -443,6 +458,24 @@ export function mergeYazioNutritionWithExisting(
         }
       }
 
+      // Set back to what Yazio says for the same portion, it is no correction any more
+      const corrected = ((existing.correctedNutrients ?? []) as (keyof MacroTotals)[]).filter(
+        (field) =>
+          (Number(existing[field]) || 0) !== (Number(incomingItem[field]) || 0) ||
+          toFiniteNumber(existing.amount) !== toFiniteNumber(incomingItem.amount)
+      )
+      if (corrected.length) {
+        mergedItem.correctedNutrients = corrected
+        // Another amount in Yazio: the athlete's figures are brought to it
+        const factor = Number(mergedItem.amount) / Number(existing.amount)
+        for (const field of corrected) {
+          mergedItem[field] =
+            factor > 0 && factor !== 1 && Number.isFinite(factor)
+              ? scaleNutrient(Number(existing[field]) || 0, factor)
+              : existing[field]
+        }
+      }
+
       const existingMeal = identity ? existingMealByIdentity.get(identity) : null
       const preserveManualMeal =
         !!existingMeal &&
@@ -466,45 +499,77 @@ export function mergeYazioNutritionWithExisting(
     ...mergedMeals
   }
   const totals = recalculateNutritionTotals(mergedNutrition)
+  const ofItems = { ...totals }
 
-  // Without a product's nutrients the items add up to too little: take Yazio's own figures for
-  // its part of the day.
-  if (hasUnresolvedYazioItems(incomingNutrition)) {
-    const others = recalculateNutritionTotals(
-      Object.fromEntries(
-        MEAL_KEYS.map((mealKey) => [
-          mealKey,
-          mergedMealItems[mealKey].filter((item) => !isLikelyYazioItem(item, incomingIdentities))
-        ])
-      )
-    )
-    for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const) {
-      totals[key] = Math.max(totals[key], (incomingNutrition[key] ?? 0) + others[key])
-    }
-  }
+  // What the athlete replaced or deleted here takes the figures about it along
+  const isAllGone = countItems(syncedNutrition) > 0 && countItems(incomingNutrition) === 0
+  const beyond = isAllGone ? emptyMacroTotals() : reportedBeyondItems(incomingNutrition)
+  for (const key of NUTRIENT_KEYS) totals[key] += beyond[key]
 
+  // What Yazio reported beyond its items last time is worked out anew
+  const former = statedTotalsOf(existingNutrition)
+  const { yazio: _last, ...apps } = former.apps
+  const stated = { ...former, apps }
   const independent = keepIndependentTotals(totals, {
     stored: existingNutrition,
     merged: mergedMeals,
     lastSync,
+    stated,
     isSynced: (item) => isLikelyYazioItem(item, incomingIdentities),
     identityOf: getYazioIdentity
   })
   Object.assign(totals, independent.kept)
 
+  const deleted = deletedImports(existingNutrition.rawJson)
+  const waterMl = mergeWaterMl(incomingNutrition.waterMl ?? null, mergedMeals)
+
+  const beyondItems = Object.fromEntries(
+    NUTRIENT_KEYS.filter((key) => totals[key] > ofItems[key] && isStated(stated, key)).map(
+      (key) => [key, beyondYazioFoods(mergedMeals, totals[key] - ofItems[key])]
+    )
+  )
+  const notes = { ...stated, apps: { ...apps, yazio: beyondItems } }
+  const rawJson = withStatedTotals(
+    {
+      ...incomingNutrition.rawJson,
+      ...(independent.record ? { independentTotals: independent.record } : {}),
+      ...(deleted.length ? { deletedImports: deleted } : {})
+    },
+    notes
+  )
+  const noted = dayTotals({ ...mergedMeals, rawJson }, notes)
+  for (const key of NUTRIENT_KEYS) {
+    if (isStated(notes, key)) totals[key] = noted[key]
+  }
+
   return {
     ...mergedNutrition,
-    ...(independent.record
-      ? { rawJson: { ...incomingNutrition.rawJson, independentTotals: independent.record } }
-      : {}),
+    rawJson,
     calories: roundOptionalInt(totals.calories),
     protein: totals.protein,
     carbs: totals.carbs,
     fat: totals.fat,
     fiber: totals.fiber,
     sugar: totals.sugar,
-    waterMl: mergeWaterMl(incomingNutrition.waterMl ?? null, mergedMeals)
+    waterMl: isStated(notes, 'waterMl') ? noted.waterMl : waterMl
   }
+}
+
+const countItems = (nutrition: any) =>
+  MEAL_KEYS.reduce((count, mealKey) => count + asItemArray(nutrition[mealKey]).length, 0)
+
+/**
+ * What Yazio reports for a day beyond the values of its foods, for example because a product could
+ * not be looked up. One unit can be rounding.
+ */
+function reportedBeyondItems(nutrition: any): MacroTotals {
+  const ofItems = recalculateNutritionTotals(nutrition)
+  const beyond = emptyMacroTotals()
+  for (const key of NUTRIENT_KEYS) {
+    const difference = (nutrition[key] ?? 0) - ofItems[key]
+    if (difference > 1) beyond[key] = difference
+  }
+  return beyond
 }
 
 function lastYazioImport(rawJson: any) {

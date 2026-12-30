@@ -41,7 +41,13 @@ function areEquivalentValues(left: unknown, right: unknown) {
   return false
 }
 
-const MAX_WRITE_ATTEMPTS = 5
+const MAX_WRITE_ATTEMPTS = 8
+
+/** Writers of the same day that retry at once would keep meeting each other. */
+function waitBeforeRetry(attempt: number) {
+  const longestMs = Math.min(10 * 2 ** attempt, 400)
+  return new Promise((resolve) => setTimeout(resolve, Math.random() * longestMs))
+}
 
 function isWriteConflict(error: unknown) {
   return (
@@ -51,7 +57,7 @@ function isWriteConflict(error: unknown) {
   )
 }
 
-interface WellnessUpsertOptions {
+export interface WellnessUpsertOptions {
   /** Set to null when the provider's last record had a value and this one has none. */
   clearFields?: string[]
   initialRecord?: Wellness | null
@@ -66,6 +72,8 @@ interface WellnessUpsertOptions {
    * another write left behind. Null means that nothing is left to store.
    */
   rebuild?: (existing: Wellness | null) => Record<string, any> | null
+  /** Gets the row that is about to be changed, on every attempt. When it throws, nothing is saved. */
+  assertCurrent?: (existing: Wellness | null) => void
 }
 
 const PRESSURE_FIELDS = ['systolic', 'diastolic'] as const
@@ -455,6 +463,7 @@ export const wellnessRepository = {
         return
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+        await waitBeforeRetry(attempt)
       }
     }
   },
@@ -500,6 +509,7 @@ export const wellnessRepository = {
         return
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+        await waitBeforeRetry(attempt)
       }
     }
   },
@@ -525,6 +535,7 @@ export const wellnessRepository = {
           : await prisma.wellness.findUnique({
               where: { userId_date: { userId, date } }
             })
+      options.assertCurrent?.(existing)
       if (attempt > 1 && options.rebuild) {
         const rebuilt = options.rebuild(existing)
         if (!rebuilt && existing) {
@@ -585,6 +596,7 @@ export const wellnessRepository = {
         return { record, isNew: !existing, isChanged }
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+        await waitBeforeRetry(attempt)
       }
     }
   }

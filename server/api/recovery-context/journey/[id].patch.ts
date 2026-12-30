@@ -3,6 +3,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { assertNotFutureRecoveryEvent } from '../../../utils/recovery-event-day'
 import {
+  correctedEventType,
   JOURNEY_EVENT_EDIT_ATTEMPTS,
   updateJourneyEventAsRead
 } from '../../../utils/services/journey-event-edit'
@@ -55,15 +56,16 @@ export default defineEventHandler(async (event) => {
     const timestamp = body.timestamp ? new Date(body.timestamp) : existing.timestamp
     if (body.timestamp) await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
 
+    const eventType = correctedEventType(existing, body)
     const explained = await reexplainedFields(user.id, existing, {
       timestamp,
       category: body.category ?? existing.category,
-      eventType: body.eventType ?? existing.eventType
+      eventType: eventType ?? existing.eventType
     })
 
     const updated = await updateJourneyEventAsRead(existing, {
       timestamp: body.timestamp ? timestamp : undefined,
-      eventType: body.eventType,
+      eventType,
       category: body.category,
       severity: body.severity,
       // Left out, the note stays

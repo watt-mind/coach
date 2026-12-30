@@ -32,7 +32,7 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   const { token, client_id, client_secret } = body
 
   if (!token) {

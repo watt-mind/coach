@@ -6,12 +6,12 @@ import { getBestPowersByWorkout } from '../../../../../server/utils/analytics/wo
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     findWattsByWorkoutIds: vi.fn(),
-    findPowerVersionsByWorkoutIds: vi.fn()
+    findSeriesVersionsByWorkoutIds: vi.fn()
   }
 }))
 vi.mock('../../../../../server/utils/shared-lock', () => ({ getFailFastRedis: vi.fn() }))
 
-const { findWattsByWorkoutIds, findPowerVersionsByWorkoutIds } = vi.mocked(workoutStreamRepository)
+const { findWattsByWorkoutIds, findSeriesVersionsByWorkoutIds } = vi.mocked(workoutStreamRepository)
 const steady = (watts: number) => ({
   watts: Array(60).fill(watts),
   time: Array.from({ length: 60 }, (_, second) => second)
@@ -38,7 +38,7 @@ beforeEach(() => {
     hset: async (_key: string, entries: Record<string, string>) => Object.assign(hash, entries),
     expire: async () => 1
   } as any)
-  findPowerVersionsByWorkoutIds.mockImplementation(
+  findSeriesVersionsByWorkoutIds.mockImplementation(
     async (ids) => new Map(ids.filter((id) => rides[id]).map((id) => [id, rides[id]!.version]))
   )
   findWattsByWorkoutIds.mockImplementation(

@@ -9,7 +9,7 @@ import {
 import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { assertTemplateHasWorkouts } from '../../../../utils/plans/template-content'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { isHandSetLoad } from '../../../../utils/template-load'
+import { isHandSetLoad, copiedEnteredLoad } from '../../../../utils/template-load'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import {
   preparePlannedWorkoutForUser,
@@ -116,10 +116,12 @@ export default defineEventHandler(async (event) => {
       weekStartDate.setUTCDate(weekStartDate.getUTCDate() + (week.weekNumber - 1) * 7)
 
       for (const workout of week.workouts) {
+        const enteredLoad = copiedEnteredLoad(workout)
         const workoutDate = templateWorkoutDate(weekStartDate, templateWeekday(workout))
 
         newWorkouts.push({
           week: weeksBefore + week.weekNumber,
+          enteredLoad,
           data: {
             date: workoutDate.toISOString(),
             startTime: workout.startTime,
@@ -141,11 +143,13 @@ export default defineEventHandler(async (event) => {
 
   // Nothing may be deleted for a template that cannot be scheduled in full.
   const prepared: Awaited<ReturnType<typeof preparePlannedWorkoutForUser>>[] = []
-  for (const { week, data } of newWorkouts) {
+  for (const { week, data, enteredLoad } of newWorkouts) {
     try {
       prepared.push(
         await preparePlannedWorkoutForUser(targetUserId, data, {
+          isFromTemplate: true,
           publish: !hasNoDuration(data),
+          enteredLoad,
           keepTss:
             !data.structuredWorkout ||
             (await isHandSetLoad(

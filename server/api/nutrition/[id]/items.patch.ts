@@ -1,31 +1,34 @@
 import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod/v3'
+
 import { requireAuth } from '../../../utils/auth-guard'
 import {
-  CONCURRENT_UPDATE_CONFLICT,
-  nutritionRepository
-} from '../../../utils/repositories/nutritionRepository'
-import { z } from 'zod/v3'
-import { metabolicService } from '../../../utils/services/metabolicService'
-import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
-import {
-  isPlainWater,
-  normalizeFluidFields,
-  recalculateTotalsAfterItemChange
-} from '../../../utils/nutrition/totals'
+  buildZonedDateTimeFromUtcDate,
+  getUserTimezone,
+  parseCalendarDate,
+  parseDateTimeInTimezone
+} from '../../../utils/date'
 import {
   applyItemEdit,
   keepAtNextSync,
   pickChangedFields,
   separateDuplicateIds
 } from '../../../utils/nutrition/items'
-import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 import { assertPlausibleFood } from '../../../utils/nutrition/limits'
+import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+import { deletedEntries, withDeletions } from '../../../utils/nutrition/synced-day'
 import {
-  buildZonedDateTimeFromUtcDate,
-  getUserTimezone,
-  parseCalendarDate
-} from '../../../utils/date'
+  isPlainWater,
+  normalizeFluidFields,
+  recalculateTotalsAfterItemChange
+} from '../../../utils/nutrition/totals'
+import {
+  CONCURRENT_UPDATE_CONFLICT,
+  nutritionRepository
+} from '../../../utils/repositories/nutritionRepository'
+import { metabolicService } from '../../../utils/services/metabolicService'
+import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -98,13 +101,57 @@ const PatchSchema = z.object({
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** The moment a time names, with its seconds, which a clock time would lose otherwise. */
+function toInstant(value: string, day: Date, timezone: string) {
+  const at = parseDateTimeInTimezone(value, timezone, day)
+  const [, seconds] = /^\d{1,2}:\d{2}:(\d{2}(?:\.\d+)?)$/.exec(value.trim()) ?? []
+  return at && seconds ? new Date(at.getTime() + Math.floor(Number(seconds) * 1000)) : at
+}
+
+/**
+ * Of equal foods, the ones whose time is the sent one: exactly, or else as exactly as the sent one
+ * is written. Servings of the very same time are as good as one: no client can tell them apart.
+ */
+function findOfSentTime<T extends { food: any }>(
+  equal: T[],
+  sent: string,
+  day: Date,
+  timezone: string
+): T[] {
+  // Foods of older imports have their time in `date`
+  const timeOf = ({ food }: T) => food.logged_at ?? food.date
+  const asWritten = equal.filter((entry) => timeOf(entry) === sent)
+  const sentAt = DAY_ONLY.test(sent) ? null : toInstant(sent, day, timezone)
+  if (asWritten.length || !sentAt) return asWritten.slice(0, 1)
+  const [, seconds, fraction] = /\d:\d{2}(:\d{2}(\.\d+)?)?/.exec(sent) ?? []
+  const precision = fraction ? 1 : seconds ? 1000 : 60_000
+  const near: { entry: T; at: number }[] = []
+  for (const entry of equal) {
+    const stored = timeOf(entry)
+    const at = typeof stored === 'string' && toInstant(stored, day, timezone)?.getTime()
+    if (at === sentAt.getTime()) return [entry]
+    if (at !== false && at !== undefined) {
+      if (Math.floor(at / precision) === Math.floor(sentAt.getTime() / precision)) {
+        near.push({ entry, at })
+      }
+    }
+  }
+  const isOneMoment = near.every(({ at }) => at === near[0]!.at)
+  return (isOneMoment ? near.slice(0, 1) : near).map(({ entry }) => entry)
+}
+
 /**
  * The food that an app which sends no ID means. Of equal ones it is the one of the sent time, else
- * the last logged one.
+ * the last logged one, unless the time must match.
  */
 function findUnidentified(
   items: any[],
-  wanted: { name: string; calories?: number; logged_at?: string }
+  wanted: { name: string; calories?: number; logged_at?: string },
+  day: Date,
+  timezone: string,
+  { timeMustMatch = false } = {}
 ) {
   const equal = items
     .map((food, index) => ({ food, index }))
@@ -112,14 +159,21 @@ function findUnidentified(
       ({ food }) =>
         food.name === wanted.name && Math.abs((food.calories || 0) - (wanted.calories || 0)) < 1
     )
+  const sent = wanted.logged_at?.trim()
+  const ofSentTime = sent ? findOfSentTime(equal, sent, day, timezone) : []
+  if (ofSentTime.length === 1) return ofSentTime[0]!.index
+  // A time that fits several servings does not say which one to delete
+  if (ofSentTime.length > 1 && timeMustMatch) return -1
+  // A day alone, or what is no time at all, names no serving
+  const namesTime =
+    sent && !DAY_ONLY.test(sent) && Boolean(parseDateTimeInTimezone(sent, timezone, day))
+  // A repeated request must not take another serving once the one it named is gone
+  if (namesTime && timeMustMatch) return -1
   const timeOf = (food: any) => Date.parse(food.logged_at) || 0
-  const ofSentTime = equal.find(
-    ({ food }) =>
-      wanted.logged_at &&
-      (food.logged_at === wanted.logged_at || timeOf(food) === Date.parse(wanted.logged_at))
+  const lastLogged = (ofSentTime.length ? ofSentTime : equal).sort(
+    (a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index
   )
-  const lastLogged = equal.sort((a, b) => timeOf(a.food) - timeOf(b.food) || a.index - b.index)
-  return (ofSentTime ?? lastLogged.at(-1))?.index ?? -1
+  return lastLogged.at(-1)?.index ?? -1
 }
 
 function rejectAmount(): never {
@@ -271,11 +325,19 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       // Keeps the food in that meal, also when it was eaten around a session
       ...(mealChosen ? { mealChosen: true } : {})
     })
-    if (item.id && countInDay(item.id) > 0) {
+    // A late retry must not bring back what was deleted since
+    const isDeleted = item.id && deletedEntries(nutrition.rawJson).includes(item.id)
+    if (item.id && (isDeleted || countInDay(item.id) > 0)) {
       // The answer to the first request was lost, so the same food is sent again
       const asStored = JSON.parse(JSON.stringify(added))
-      if (currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
-        return { success: true, mealType, items: currentItems }
+      if (isDeleted || currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
+        const { calories, protein, carbs, fat, fiber, sugar, waterMl } = nutrition
+        return {
+          success: true,
+          mealType,
+          items: currentItems,
+          totals: { calories, protein, carbs, fat, fiber, sugar, waterMl }
+        }
       }
       throw createError({
         statusCode: 409,
@@ -295,7 +357,8 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
     } else {
       // Fallback matching for items without IDs. A supplied ID is the identity, so
       // a same-named food in this meal must never stand in for it.
-      index = findUnidentified(updatedItems, item)
+      // The sent time may be the new one of this edit
+      index = findUnidentified(updatedItems, item, nutrition.date, await getUserTimezone(userId))
     }
 
     // If still not found, search in other meals if ID is provided
@@ -366,7 +429,10 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       if (countById(currentItems, targetId) > 1) await rejectAmbiguousId()
       updatedItems = updatedItems.filter((i) => i.id !== targetId)
     } else if (item) {
-      const index = findUnidentified(updatedItems, item)
+      const timezone = await getUserTimezone(userId)
+      const index = findUnidentified(updatedItems, item, nutrition.date, timezone, {
+        timeMustMatch: true
+      })
       if (index !== -1) {
         updatedItems.splice(index, 1)
       }
@@ -389,7 +455,7 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
 
   const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
-  const data = { ...mealChanges, ...totals }
+  const data = { ...mealChanges, ...totals, ...withDeletions(nutrition, mealChanges) }
   const result = nutrition.id
     ? await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, data)
     : await nutritionRepository.saveWithVersionCheck(userId, nutrition.date, null, {
@@ -406,9 +472,10 @@ async function saveItems(userId: string, parsed: any, nutrition: any) {
       persist: true
     })
     await nutritionPlanService.reconcileLoggedMealsForDate(userId, updatedNutrition.date)
+    await metabolicService.recloseDays(userId, [updatedNutrition.date])
   } catch (err) {
     console.error('[NutritionItemsPatch] Failed to trigger regeneration:', err)
   }
 
-  return { success: true, mealType, items: updatedItems }
+  return { success: true, mealType, items: updatedItems, totals }
 }

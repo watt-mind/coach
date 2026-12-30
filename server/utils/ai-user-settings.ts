@@ -1,5 +1,6 @@
 import { prisma } from './db'
 import { allowsAutomaticAi } from './ai-consent'
+import { resolveModelPreference } from './ai-model-access'
 import type { GeminiModel } from './ai-config'
 
 export interface AiSettings {
@@ -81,8 +82,11 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
 
   return {
     aiPersona: user.aiPersona || DEFAULT_SETTINGS.aiPersona,
-    aiModelPreference:
-      (user.aiModelPreference as GeminiModel) || DEFAULT_SETTINGS.aiModelPreference,
+    // The level that may be used, which can be lower than the one that is stored.
+    aiModelPreference: (await resolveModelPreference(
+      userId,
+      user.aiModelPreference || DEFAULT_SETTINGS.aiModelPreference
+    )) as GeminiModel,
     aiAutoAnalyzeWorkouts:
       automaticAi && (user.aiAutoAnalyzeWorkouts ?? DEFAULT_SETTINGS.aiAutoAnalyzeWorkouts),
     aiAutoAnalyzeNutrition:

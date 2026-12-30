@@ -8,6 +8,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import {
+  getEffectiveTss,
   getStressScore,
   getStressScoreUnit,
   isOutOfTraining,
@@ -29,6 +30,8 @@ export interface PMCMetrics {
   /** The part of `tss` from workouts with TRIMP alone, and how many of them there are. */
   trimpLoad?: number
   trimpWorkoutCount?: number
+  /** Workouts without any load: in `workoutCount`, but their TSS is unknown, not zero. */
+  unmeasuredWorkoutCount?: number
 }
 
 export interface FormStatus {
@@ -508,6 +511,7 @@ export async function calculatePMCForDateRange(
   const dailyTSS = new Map<number, number>()
   const dailyWorkouts = new Map<number, number>()
   const dailyTrimp = new Map<number, { load: number; count: number }>()
+  const dailyUnmeasured = new Map<number, number>()
   // Stored CTL/ATL: wellness is the source of truth, the day's last workout the fallback
   const storedLoads = new Map<number, Loads>()
 
@@ -515,7 +519,9 @@ export async function calculatePMCForDateRange(
     const day = getUserLocalDate(timezone, workout.date).getTime()
     const load = getStressScore(workout)
     dailyTSS.set(day, (dailyTSS.get(day) || 0) + load)
-    // A session without load is still a session in the average per workout
+    if (getEffectiveTss(workout) === null) {
+      dailyUnmeasured.set(day, (dailyUnmeasured.get(day) || 0) + 1)
+    }
     dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
     if (getStressScoreUnit(workout) === 'TRIMP') {
       const trimp = dailyTrimp.get(day)
@@ -575,7 +581,8 @@ export async function calculatePMCForDateRange(
       tsb: calculateTSB(ctl, atl)!,
       tss,
       workoutCount,
-      ...(trimp && { trimpLoad: trimp.load, trimpWorkoutCount: trimp.count })
+      ...(trimp && { trimpLoad: trimp.load, trimpWorkoutCount: trimp.count }),
+      ...(dailyUnmeasured.has(dayKey) && { unmeasuredWorkoutCount: dailyUnmeasured.get(dayKey) })
     })
   }
 

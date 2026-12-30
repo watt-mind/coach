@@ -69,10 +69,17 @@ export default defineEventHandler(async (event) => {
       streams.extrasMeta?.gpsSampleIndices
     )
 
-    const filename = `${(workout.title || 'workout').replace(/\W/g, '_')}_${workout.id.slice(0, 8)}.gpx`
+    const title = workout.title || 'workout'
+    const suffix = `_${workout.id.slice(0, 8)}.gpx`
+    const fallback = title.replace(/\W/g, '_') + suffix
+    const filename = title.replace(/[^\p{L}\p{M}\p{N}_]/gu, '_') + suffix
 
     setResponseHeader(event, 'Content-Type', 'application/gpx+xml')
-    setResponseHeader(event, 'Content-Disposition', `attachment; filename="${filename}"`)
+    setResponseHeader(
+      event,
+      'Content-Disposition',
+      `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+    )
 
     return gpxContent
   } catch (error: any) {

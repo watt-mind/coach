@@ -42,6 +42,8 @@
     'update_workout_notes',
     'update_workout',
     'get_workout_streams',
+    'create_manual_workout',
+    'update_workout_plan_link',
     'delete_workout'
   ])
 
@@ -49,9 +51,18 @@
     'get_planned_workouts',
     'search_planned_workouts',
     'get_current_plan',
+    'swap_planned_workouts',
+    'skip_planned_workout',
     'delete_planned_workout',
     'modify_training_plan_structure',
-    'update_training_week'
+    'update_training_week',
+    'generate_training_week',
+    'get_generation_status',
+    'get_goals_and_events',
+    'create_goal',
+    'update_goal',
+    'create_event',
+    'update_event'
   ])
 
   const recommendationToolNames = new Set([
@@ -76,6 +87,7 @@
 
   const wellnessToolNames = new Set([
     'get_wellness_metrics',
+    'update_daily_wellness',
     'record_wellness_event',
     'get_wellness_events',
     'update_wellness_event',
@@ -713,7 +725,7 @@
           formatBadgeValue('HRV', metric.recovery?.hrv),
           formatBadgeValue(
             t.value('label_sleep'),
-            metric.sleep?.hours
+            metric.sleep?.hours != null
               ? `${formatNumber(metric.sleep.hours, 2, { trimZeros: true })} h`
               : undefined
           ),
@@ -727,6 +739,33 @@
           .filter(Boolean)
           .join(' • ')
       }))
+    }
+
+    if (props.toolName === 'update_daily_wellness') {
+      const { values } = response
+      return values
+        ? [
+            {
+              title: response.date || t.value('card_title_wellness_entry'),
+              badges: [
+                formatBadgeValue(
+                  t.value('label_sleep'),
+                  values.sleep_hours != null
+                    ? `${formatNumber(values.sleep_hours, 2, { trimZeros: true })} h`
+                    : undefined
+                ),
+                formatBadgeValue(t.value('label_sleep_quality'), values.sleep_quality),
+                formatBadgeValue(t.value('label_resting_hr'), values.resting_hr),
+                formatBadgeValue('HRV', values.hrv),
+                formatBadgeValue(t.value('label_mood'), values.mood),
+                formatBadgeValue(t.value('label_motivation'), values.motivation),
+                formatBadgeValue(t.value('label_fatigue'), values.fatigue),
+                formatBadgeValue(t.value('label_soreness'), values.soreness),
+                formatBadgeValue(t.value('label_stress'), values.stress)
+              ].filter(Boolean) as string[]
+            }
+          ]
+        : []
     }
 
     if (props.toolName === 'record_wellness_event' || props.toolName === 'update_wellness_event') {

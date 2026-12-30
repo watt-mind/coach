@@ -32,13 +32,16 @@ const openWith = async (
 }
 
 const taskHandlers = vi.hoisted(() => ({
-  completed: undefined as ((run: unknown) => Promise<void>) | undefined
+  completed: undefined as ((run: unknown) => Promise<void>) | undefined,
+  failed: undefined as ((run: unknown) => Promise<void>) | undefined
 }))
 mockNuxtImport('useUserRunsState', () => () => ({
   onTaskCompleted: (_task: string, handler: (run: unknown) => Promise<void>) => {
     taskHandlers.completed = handler
   },
-  onTaskFailed: () => {}
+  onTaskFailed: (_task: string, handler: (run: unknown) => Promise<void>) => {
+    taskHandlers.failed = handler
+  }
 }))
 
 describe('DailyCheckinModal reopened', () => {
@@ -245,10 +248,6 @@ it('keeps replaced questions hidden while the job is queued and running', async 
   today = { ...old, status: 'PROCESSING' }
   await vm.fetchToday(true)
   expect(vm.localQuestions).toEqual([])
-  // After a minute the read endpoint recovers a slow run to its previous questions.
-  today = { ...old, updatedAt: '2026-03-15T10:01Z' }
-  await vm.fetchToday(true)
-  expect(vm.localQuestions).toEqual([])
   today = {
     ...old,
     updatedAt: '2026-03-15T10:02Z',
@@ -257,6 +256,47 @@ it('keeps replaced questions hidden while the job is queued and running', async 
   await vm.fetchToday(true)
   expect(vm.localQuestions[0].text).toBe('New?')
   expect(vm.answers.q).toBeUndefined()
+})
+
+it.each(['a poll', 'the failed job'])(
+  'shows the earlier answers again after a failed regeneration, told by %s',
+  async (told) => {
+    const old = {
+      id: 'c1',
+      updatedAt: '2026-03-15T10:00Z',
+      status: 'COMPLETED',
+      questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }]
+    }
+    let today = old
+    const { vm, fetchMock } = await openWith(old, () => today)
+    fetchMock.mockResolvedValueOnce({ ...old, status: 'PENDING' })
+    await vm.generate(true)
+    today = { ...old, updatedAt: '2026-03-15T10:01Z' }
+    if (told === 'a poll') await vm.fetchToday(true)
+    else await taskHandlers.failed!({ status: 'FAILED' })
+    expect(vm.isPending).toBe(false)
+    expect(vm.error).toBe(null)
+    expect(vm.answers).toEqual({ q: 'YES' })
+  }
+)
+
+it('stops waiting for a regeneration that never started', async () => {
+  const old = {
+    id: 'c1',
+    updatedAt: '2026-03-15T10:00Z',
+    status: 'COMPLETED',
+    questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }]
+  }
+  const { vm, fetchMock } = await openWith(old)
+  fetchMock.mockResolvedValueOnce({ ...old, status: 'PENDING' })
+  await vm.generate(true)
+  await vm.fetchToday()
+  expect(vm.isPending).toBe(true)
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000)
+  await vm.fetchToday()
+  now.mockRestore()
+  expect(vm.isPending).toBe(false)
+  expect(vm.answers).toEqual({ q: 'YES' })
 })
 
 it('accepts repeated questions after the job confirms completion', async () => {

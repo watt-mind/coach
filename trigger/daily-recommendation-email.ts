@@ -14,7 +14,8 @@ import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import {
   AUDIT_SOURCE,
   AUTO_RUN_ACTION,
-  findTodaysRecommendationRun
+  findTodaysRecommendationRun,
+  FINISHED_STATUSES
 } from '../server/utils/recommendation-inputs'
 import { startAutomaticRun } from '../server/utils/recommendation-renewal'
 
@@ -45,6 +46,7 @@ const RUN_MAX_MS = 35 * 60 * 1000
 const MEASURED_WELLNESS = {
   OR: [
     { hrv: { not: null } },
+    { hrvSdnn: { not: null } },
     { sleepSecs: { not: null } },
     { sleepHours: { not: null } },
     { sleepScore: { not: null } },
@@ -163,7 +165,7 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
         userId,
         date: { in: days.map((day) => new Date(day)) },
         OR: [
-          { status: 'COMPLETED' },
+          { status: { in: FINISHED_STATUSES } },
           { status: 'PROCESSING', createdAt: { gte: new Date(now.getTime() - RUN_MAX_MS) } }
         ]
       },
@@ -210,7 +212,7 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
     // The latest one of a day wins.
     recommendations: new Map(
       recommendations
-        .filter((r) => r.status === 'COMPLETED')
+        .filter((r) => FINISHED_STATUSES.includes(r.status))
         .map((r) => [`${r.userId}:${formatDateUTC(r.date, 'yyyy-MM-dd')}`, r])
     ),
     ownRuns,
@@ -287,7 +289,8 @@ export const dailyRecommendationEmailCron = task({
 
     const emails = open.flatMap((athlete) => {
       const recommendation = recommendations.get(`${athlete.id}:${athlete.day}`)
-      if (!recommendation) return []
+      // Dismissed advice is not sent, and neither is what it had replaced.
+      if (recommendation?.status !== 'COMPLETED') return []
       // A newer one is on its way. The last run of the day sends what there is.
       const startedAt = runningSince.get(athlete.id)
       if (startedAt && startedAt > recommendation.createdAt && !athlete.isLastRun) return []

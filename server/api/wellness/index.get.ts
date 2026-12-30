@@ -1,3 +1,5 @@
+import { getSleepHistories } from '../../utils/recorded-sleep'
+import { recordedSleepHours } from '../../utils/wellness-edits'
 import { getUserLocalDate } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
@@ -252,7 +254,7 @@ export default defineEventHandler(async (event) => {
     const wellness = await applyMeasurementCorrections(userId, stored)
     const wellnessIds = wellness.map((w) => w.id)
     const rowsNeedingHistory = wellness.filter((w: any) => w.readiness != null && w.readiness <= 10)
-    const [llmUsages, readinessScale, readinessHistories] = await Promise.all([
+    const [llmUsages, readinessScale, readinessHistories, sleepHistories] = await Promise.all([
       !compact && wellnessIds.length > 0
         ? prisma.llmUsage.findMany({
             where: {
@@ -273,7 +275,8 @@ export default defineEventHandler(async (event) => {
       getReadinessScale(userId),
       rowsNeedingHistory.length > 0
         ? getReadinessHistories(rowsNeedingHistory)
-        : Promise.resolve(new Map<string, unknown>())
+        : Promise.resolve(new Map<string, unknown>()),
+      getSleepHistories(wellness)
     ])
 
     const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
@@ -283,10 +286,7 @@ export default defineEventHandler(async (event) => {
       const isSmallReadiness = w.readiness != null && w.readiness <= 10
       return {
         ...w,
-        // Some providers send the seconds only
-        ...(w.sleepHours == null && w.sleepSecs != null
-          ? { sleepHours: Math.round(w.sleepSecs / 360) / 10 }
-          : {}),
+        sleepHours: recordedSleepHours({ ...w, history: sleepHistories.get(w.id) }),
         readinessScale,
         ...(isSmallReadiness
           ? {

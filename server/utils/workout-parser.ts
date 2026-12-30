@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { followsNumberLabel } from '../../shared/number-labels'
 import { extractSwimDistanceFromText } from './swim-structure'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
@@ -44,7 +45,7 @@ const PACE_UNITS = String.raw`km|kilomet(?:er|re)s?|mi(?:les?)?|m(?:trs?|et(?:er
 const PER_DISTANCE = String.raw`\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d+)?\s*(${PACE_UNITS})\b`
 /** "5:00/km", "4:45-5:00 min/km" or, with a unit on both ends, "8:00/mi - 5:30/km" */
 const TIMED_PACE = new RegExp(
-  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}(?:\s+pace\b)?`,
+  String.raw`(?:\bramp\s+)?(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}(?:\s+pace\b)?`,
   'i'
 )
 
@@ -80,7 +81,7 @@ function paceMeters(amount: string | undefined, unit: string): number {
   return Number(amount) * (name.startsWith('y') ? 0.9144 : 1)
 }
 
-/** m/s from a match of TIMED_PACE. */
+/** m/s from a match of TIMED_PACE. A ramp keeps its direction. */
 function timedPace(match: RegExpMatchArray): ParsedWorkoutStep['pace'] | null {
   const [, minutes, seconds, amount, unit, endMinutes, endSeconds, lastAmount, lastUnit] = match
   const speed = (min: string, sec: string, meters: number) =>
@@ -89,10 +90,16 @@ function timedPace(match: RegExpMatchArray): ParsedWorkoutStep['pace'] | null {
   const speeds = [speed(minutes!, seconds!, unit ? paceMeters(amount, unit) : lastMeters)]
   if (endMinutes) speeds.push(speed(endMinutes, endSeconds!, lastMeters))
   if (!speeds.every((value) => Number.isFinite(value) && value > 0)) return null
-  return speeds.length > 1
-    ? { range: { start: Math.min(...speeds), end: Math.max(...speeds) }, units: 'm/s' }
-    : { value: speeds[0], units: 'm/s' }
+  if (speeds.length < 2) return { value: speeds[0], units: 'm/s' }
+  if (/^ramp\b/i.test(match[0])) {
+    return { range: { start: speeds[0]!, end: speeds[1]! }, ramp: true, units: 'm/s' }
+  }
+  return { range: { start: Math.min(...speeds), end: Math.max(...speeds) }, units: 'm/s' }
 }
+
+/** The word "ramp" says something only in front of a range. */
+const withoutPace = (match: RegExpMatchArray, pace: ParsedWorkoutStep['pace']) =>
+  !pace?.ramp && /^ramp\b/i.test(match[0]) ? 'ramp ' : ''
 
 /**
  * "400m" on a run. Intervals.icu reads "m" as minutes, but a track or road distance is meant when
@@ -132,12 +139,36 @@ function looksLikeInterval(line: string) {
 const SET_PREFIX = /^([1-9]\d*)\s*[x×](?:\s+|(?=\d))(?=\S)/i
 
 const CLOCK = String.raw`\d{1,2}:\d{2}|\d+m(?:\d+s)?|\d+\s*s`
-/** In "50m rest 15s" the time behind the word is the rest, and "50m" is the swim. */
+const UNIT = String.raw`(?:h|m|s|km|mi(?:les?)?|mtrs?|y(?:r?ds?|ards?)?)`
+/** The length of a rest: "0:20", "1m30s", "200m" or "0.5km". Not the "5:30" of "5:30-6:00/km". */
+const REST_LENGTH = String.raw`(?:\d{1,2}:[0-5]\d(?!\s*(?:[-–]\s*\d|min|per\b))|\d+(?:[.,]\d+)?\s*${UNIT}(?:\d+[ms])*)(?![\w:]|\s*(?:\/|per\b))`
+const REST_WORD = String.raw`(?:rest|recover(?:y)?)\b`
+/** In "50m rest 15s" the length behind the word is the rest, and "50m" is the swim. */
 const NO_CLOCK_BEHIND = String.raw`(?!\s*:?\s*(?:${CLOCK})(?![\w:/]))`
-const SET_REST = new RegExp(
-  String.raw`[\s,(+]*(?:\b(?:with|and)\s+|\bw\/\s*)?(?:\b(?:rest|recover(?:y)?)\s*:?\s*(${CLOCK})(?![\w:/])|(?<![\w.,:/-])(${CLOCK})\s*(?:rest|recover(?:y)?)\b${NO_CLOCK_BEHIND})\)?`,
-  'i'
+/** What can stand between the word and the length: "recovery jog 200m", "2m of easy recovery". */
+const REST_CUE = String.raw`(?:of|for|easy|light|slow|gentle|full|complete|active|passive|jog(?:ging)?|walk(?:ing)?|float|swim(?:ming)?|spin(?:ning)?)\b`
+const REST_CUES = String.raw`(?:\s+${REST_CUE})`
+const NO_LENGTH_BEHIND = String.raw`(?!${REST_CUES}*\s*:?\s*${REST_LENGTH})`
+/** The words of a rest with its length, on either side: "with 3m recovery", "(rest 200m". */
+const REST_PART = new RegExp(
+  String.raw`[\s,(+]*(?:\b(?:with|and)\s+|\bw\/\s*)?(?:\b${REST_WORD}(?:(?<=\(\s*\w+),)?(${REST_CUES}*)\s*:?\s*(${REST_LENGTH}(?:(?:(?<=h)\s[0-5]?\d\s?m|(?<=m)\s[0-5]?\d\s?s)(?![\w/]))?)|(?<![\w.,:/-])(${REST_LENGTH})(${REST_CUES}*)\s*${REST_WORD}${NO_LENGTH_BEHIND})`,
+  'gi'
 )
+/** Words that make a step a recovery. */
+const RECOVERY_LABELS = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', 'rest']
+const RECOVERY_LABEL = new RegExp(String.raw`^(?:${RECOVERY_LABELS.join('|')})(?!\S)`, 'i')
+/** Words behind a rest that are about it and not about the work. */
+const RECOVERY_CUE = new RegExp(String.raw`${RECOVERY_LABEL.source}|^(?:walk|jogg)(?:ing)?\b`, 'i')
+/**
+ * From 85%, zone 3 or RPE 6 on, a target is that of the work: "4x 8m with 2m recovery easy 95%". A
+ * range counts by its first number.
+ */
+const HARD_TARGET =
+  /^(?:(?:8[5-9]|9\d|[12]\d\d)(?:[.,]\d+)?\s*(?:[-–]\s*[\d.,]+\s*)?%|z(?:one\s*)?[3-9]|rpe\s*(?:[6-9]|10))/i
+/** The cue of a recovery at the start of a text. */
+const CUES_AHEAD = new RegExp(String.raw`^,?(?:[\s/]+(?:${REST_CUE}|off\b))+`, 'i')
+/** "1h 30m recovery" is one time with a name, not an hour and a rest. */
+const SPLIT_TIME = /(?:\d\s*h\s+\d+\s*m|\d\s*m\s+[0-5]?\d\s*s)$/i
 const SENDOFF = new RegExp(
   String.raw`[\s,(]*(?:\b(?:on|every|leaving|leave|send[\s-]?off|s\/o)\s*:?\s*(${CLOCK})(?![\w:]|\s*(?:[-–/]|min|per\b))|(?<![\w.,:/-])(${CLOCK})\s*send[\s-]?off\b${NO_CLOCK_BEHIND})\)?`,
   'i'
@@ -152,26 +183,136 @@ function clockSeconds(text: string) {
   )
 }
 
+/** A target with its label: "at 95% FTP". */
+const LABELLED_TARGET = new RegExp(
+  String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
+  'giu'
+)
+
+/** The targets at the start of a text, as they are written: "ramp 85-95%", "at 95%-105% FTP". */
+const TARGETS_AHEAD = new RegExp(
+  String.raw`^(?:[\s,;–-]*(?:(?:\b(?:at|ramp|ftp|lthr|hr|pace)\b|@)\s*)*(?:${TARGET.source})(?:\s*[-–]\s*\d+(?![\d:])\s*%?)?(?:\s*(?:ftp|lthr|hr|pace)\b)?)+`,
+  'iu'
+)
+
+/** The words of a text that are no target with its label, nor a stroke or equipment. */
+const withoutTargets = (text: string) => text.replace(LABELLED_TARGET, '').replace(SWIM_FIELD, '')
+
+const hasWords = (text: string) => /[^\s,;.)]/.test(text)
+
 /** Stroke and equipment as the editor writes them behind a swim: "[stroke: Kick]". */
 const SWIM_FIELD = /\s*\[(stroke|equipment):\s*([^\]]*)\]/gi
 
-/** Whether a set on one line has more in it than the length of its repeat, a rest and a send-off. */
-function isUnclearSet(text: string, step: ParsedWorkoutStep, isSwim: boolean) {
-  if (!SET_PREFIX.test(text)) return false
-  if (step.durationSeconds && step.distance) return true
+const cueText = (text: string) =>
+  text.replace(/^[\s,;:.()]*(?:(?:\b(?:at|of|for)(?![a-z])|@)\s*)?|[\s,;.)]+$/gi, '')
+
+/** Where the bracket that is open at `from` closes, or -1. */
+function closingBracket(text: string, from: number) {
+  let depth = 1
+  for (let index = from; index < text.length; index++) {
+    if (text[index] === '(') depth++
+    else if (text[index] === ')' && --depth === 0) return index
+  }
+  return -1
+}
+
+/** A rest as it is written in a line, from a match of REST_PART. */
+function restClause(text: string, match: RegExpMatchArray) {
+  const end = match.index! + match[0].length
+  const closing = closingBracket(text, end)
+  let start = match.index!
+  let lead = ''
+  let isInBrackets = closing >= 0 && match[0].includes('(')
+  if (closing >= 0 && !isInBrackets) {
+    // "(55% recovery 3m)": a target or cue in front belongs to the rest, but not the work itself.
+    const open = text.lastIndexOf('(', start)
+    const words = text.slice(open + 1, start)
+    const others = ` ${words.replace(TARGET, ' ')}`.replace(
+      new RegExp(String.raw`${REST_CUES}|\s(?:at\b|@|ftp\b|lthr\b|hr\b|pace\b)`, 'gi'),
+      ''
+    )
+    if (open >= 0 && !words.includes(')') && !/[^\s,;]/.test(others)) {
+      isInBrackets = true
+      start = open
+      lead = words
+    }
+  }
+  return {
+    start,
+    end: isInBrackets ? closing + 1 : end,
+    length: (match[2] || match[3])!,
+    /** What stands inside the clause besides its word and length. */
+    cues: [lead, match[1], match[4]].map((cue) => cueText(cue || '')).filter(Boolean),
+    /** The text behind the length, up to the bracket that closes. */
+    own: text.slice(end, closing < 0 ? undefined : closing),
+    other: closing < 0 ? '' : text.slice(closing + 1),
+    isInBrackets
+  }
+}
+
+/** A text without its rests, and without the cue of a rest that ends it. */
+const withoutRests = (text: string) =>
+  [...text.matchAll(REST_PART)].reduceRight((left, match) => {
+    const { start, end, isInBrackets } = restClause(left, match)
+    const behind = left.slice(end)
+    return left.slice(0, start) + (!isInBrackets && RECOVERY_CUE.test(behind.trim()) ? '' : behind)
+  }, text)
+
+type StepLine = {
+  steps: ParsedWorkoutStep[]
+  reps?: number
+  /** The text of the work and of the rest, with " | " where something was taken out. */
+  work: string
+  rest?: string
+}
+
+/** Whether a text holds anything but one length. */
+function hasUnclearLength(text: string) {
   // The separator keeps amounts apart that would read as one, such as "3m 110% 2m".
-  let work = text.replace(SET_PREFIX, '').replace(SWIM_FIELD, '').replace(SET_REST, ' | ')
-  if (isSwim) work = work.replace(SENDOFF, ' | ')
-  work = work.replace(TARGET, ' | ')
-  const amounts = work.match(AMOUNT) || []
+  const rest = text.replace(SWIM_FIELD, '').replace(TARGET, ' | ')
+  const amounts = rest.match(AMOUNT) || []
   return (
     amounts.length !== 1 ||
     // "400m 90s" is two amounts, "1m 30s" is one.
     /\d{3,}\s*m\s+\d|m\s+(?:[6-9]\d|\d{3,})\s*s/i.test(amounts[0]!) ||
-    /(?<![\w-])\d+\s*[x×](?![a-z])/i.test(work) ||
+    /(?<![\w-])\d+\s*[x×](?![a-z])/i.test(rest) ||
     // "30s/30s" is work and rest
-    /\d\s*[hms]\s*\/\s*\d/i.test(work)
+    /\d\s*[hms]\s*\/\s*\d/i.test(rest)
   )
+}
+
+/** A rest behind the length of a step that is in no form we read: "400m 5:00/km rest 2 min". */
+const UNREAD_REST = new RegExp(
+  String.raw`${REST_WORD}\s*:?\s*(?:\d[\d.,:]*\s*[-–]\s*)?(?:${AMOUNT.source})`,
+  'giu'
+)
+
+/** The name of a step with a rest in it, which behind a length would be read as one. */
+export const namesRest = (name: string) =>
+  name.search(UNREAD_REST) >= 0 || name.search(REST_PART) >= 0
+
+/** Whether a line has more in it than the length of its work, a rest and a send-off. */
+function isUnclearLine(text: string, { steps, work, rest }: StepLine, isSwim: boolean) {
+  const [step, pause] = steps
+  if (SET_PREFIX.test(text)) {
+    if (step!.durationSeconds && step!.distance) return true
+    if (hasUnclearLength(work)) return true
+  } else if (isSwim) {
+    if (!rest) return false
+  } else if (!rest) {
+    const plain = work.replace(TARGET, (target) => ' '.repeat(target.length))
+    const length = plain.match(LENGTH)
+    return Boolean(
+      length &&
+      [...plain.matchAll(UNREAD_REST)].some(
+        ({ index }) => index >= length.index! + length[0].length
+      )
+    )
+  } else if (hasUnclearLength(work)) return true
+  if (!rest || !pause) return false
+  // Next to a distance, "50m" is neither a likely time nor certainly a distance.
+  const isDoubtful = !isSwim && step!.distance && /^(?:2[5-9]|[3-9]\d)\s*m(?![\w])/i.test(rest)
+  return Boolean(isDoubtful) || hasUnclearLength(rest)
 }
 
 /** "8 %" is the grade of a climb. "80 %" is a target. */
@@ -222,8 +363,41 @@ export function protectNameTargets(name: string, withLabels: boolean) {
     .replace(new RegExp(String.raw`${NAME_ZONE}(?=\s*\d)`, 'gi'), '$1-')
 }
 
-const replaceProtected = (text: string, replacement: string) =>
-  text
+const SENDOFF_WORD = String.raw`\b(on|every|leaving|leave|send[\s-]?off|s\/o)`
+
+/** For the name of a swim, where "on 2:00" would be read as its send-off. */
+export const protectNameSendoffs = (name: string) =>
+  name
+    .replace(
+      new RegExp(
+        String.raw`(${SENDOFF_WORD}\s*:?\s*)(\d+)m(\d+)s\b|\b(\d+)m(\d+)s(?=\s*send[\s-]?off\b)`,
+        'gi'
+      ),
+      (_, words = '', _word, minutes, seconds, minutesFirst, secondsFirst) =>
+        `${words}${minutes ?? minutesFirst} min ${seconds ?? secondsFirst} sec`
+    )
+    .replace(new RegExp(String.raw`${SENDOFF_WORD}\s*:?\s*(?=\d{1,2}:\d{2}(?!\w))`, 'gi'), '$1-')
+    .replace(/((?<!\w)\d{1,2}:\d{2})\s*(?=send[\s-]?off\b)/gi, '$1-')
+
+/** For a name behind the length, where "rest 1:30" would be read as the rest of the step. */
+export const protectNameRests = (name: string) =>
+  name
+    .replace(new RegExp(String.raw`\b(${REST_WORD}${REST_CUES}*)\s*:?\s*(?=\d)`, 'gi'), '$1-')
+    .replace(new RegExp(String.raw`(\d:\d{2})(?=${REST_CUES}*\s*${REST_WORD})\s*`, 'gi'), '$1-')
+
+const PROTECTED_SENDOFF = new RegExp(
+  String.raw`${SENDOFF_WORD}-(?=\d{1,2}:\d{2}(?!\w))|((?<!\w)\d{1,2}:\d{2})-(?=send[\s-]?off\b)`,
+  'gi'
+)
+
+const PROTECTED_REST = new RegExp(
+  String.raw`\b(${REST_WORD}${REST_CUES}*)-(?=\d)|(\d:\d{2})-(?=(?:${REST_CUE}\s+)*${REST_WORD})`,
+  'gi'
+)
+
+const replaceProtected = (text: string, replacement: '$1' | 'x', isSwim: boolean) =>
+  (isSwim ? text.replace(PROTECTED_SENDOFF, replacement === 'x' ? 'x' : '$1$2 ') : text)
+    .replace(PROTECTED_REST, replacement === 'x' ? 'x' : '$1$2 ')
     .replace(new RegExp(String.raw`(\d)-${NAME_UNIT}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`(\d:\d{2}(?:[.,]\d+)?)-${NAME_PER_DISTANCE}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`${NAME_ZONE}-(?=\s*\d)`, 'gi'), replacement)
@@ -344,6 +518,14 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
   )
 }
 
+const TARGET_FIELDS = ['power', 'heartRate', 'pace', 'rpe'] as const
+
+/** Whether a step has every target that the other one has. */
+const hasTargetsOf = (step: ParsedWorkoutStep, other: ParsedWorkoutStep) =>
+  TARGET_FIELDS.every(
+    (field) => other[field] === undefined || isDeepStrictEqual(step[field], other[field])
+  )
+
 const isSwimType = (workoutType?: string | null) =>
   String(workoutType || '')
     .toLowerCase()
@@ -378,11 +560,12 @@ export const WorkoutParser = {
       }
       if (trimmed.startsWith('-')) {
         isPreamble = false
-        const stepText = replaceProtected(trimmed.substring(1).trim(), 'x')
-        const { steps } = this.parseStepOrSet(stepText, 'Active', options)
+        const stepText = replaceProtected(trimmed.substring(1).trim(), 'x', isSwim)
+        const stepLine = this.parseStepOrSet(stepText, 'Active', options)
+        const { steps } = stepLine
         const hasLength = Boolean(steps[0]!.durationSeconds || steps[0]!.distance)
         const isUnread =
-          isUnclearSet(stepText, steps[0]!, isSwim) || steps.some((step) => hasUnreadTarget(step))
+          isUnclearLine(stepText, stepLine, isSwim) || steps.some((step) => hasUnreadTarget(step))
         if (hasLength && isUnread) {
           return [index + 1]
         }
@@ -463,6 +646,7 @@ export const WorkoutParser = {
           reps: currentStackItem.reps
         })
         // The rest that a name repeats, as in "100m Free rest 0:20", has a line of its own already.
+        // One of the two may leave out the target, but two different targets are two rests.
         const [step] = steps
         const isSameRest =
           inlineRest &&
@@ -470,9 +654,11 @@ export const WorkoutParser = {
           steps.length === 1 &&
           step!.type === 'Rest' &&
           !step!.distance &&
-          step!.durationSeconds === inlineRest.durationSeconds
+          Boolean(step!.durationSeconds) &&
+          step!.durationSeconds === inlineRest.durationSeconds &&
+          (hasTargetsOf(step!, inlineRest) || hasTargetsOf(inlineRest, step!))
         if (isSameRest) {
-          currentContainer[currentContainer.length - 1] = step!
+          currentContainer[currentContainer.length - 1] = { ...inlineRest, ...step! }
           inlineRest = undefined
           continue
         }
@@ -489,52 +675,165 @@ export const WorkoutParser = {
     return rootSteps
   },
 
-  /** A line with a step, and the rest behind it, or with a set such as "8x 100m on 2:00". */
+  /**
+   * A line with a step, and the rest behind it, or with a set such as "8x 100m on 2:00". The rest
+   * can have a target of its own: "4x 400m 4:00/km recovery 200m at 6:00/km".
+   */
   parseStepOrSet(
     text: string,
     defaultType: 'Warmup' | 'Active' | 'Rest' | 'Cooldown',
     options?: { workoutType?: string | null; reps?: number }
-  ): { steps: ParsedWorkoutStep[]; reps?: number } {
+  ): StepLine {
     const isSwim = isSwimType(options?.workoutType)
     const set = text.match(SET_PREFIX)
+    const reps = set ? Number(set[1]) : undefined
+    const lineOptions = { ...options, reps: (options?.reps || 1) * (reps || 1) }
+    const read = (part: string) => this.parseStepLine(part, defaultType, lineOptions)
+    const hasLength = (step: ParsedWorkoutStep) => Boolean(step.durationSeconds || step.distance)
     let work = set ? text.slice(set[0].length) : text
-    const take = (pattern: RegExp) => {
-      const match = work.match(pattern)
-      // Outside a set the words can be part of a name, unless they are the end of the line.
-      const isEnd = match && match.index! > 0 && !work.slice(match.index! + match[0].length).trim()
-      if (!match || !(set || (isSwim && isEnd))) return 0
-      work = work.replace(match[0], ' ').trim()
-      return clockSeconds((match[1] || match[2])!)
-    }
-    const rest = take(SET_REST)
-    const sendoff = isSwim ? take(SENDOFF) : 0
+    let written = work
 
-    if (set || rest || sendoff) {
-      const reps = set ? Number(set[1]) : undefined
-      const step = this.parseStepLine(work, defaultType, {
-        ...options,
-        reps: (options?.reps || 1) * (reps || 1)
-      })
-      // Without a length of its own, "Easy 20s rest" or "3x drill" is a plain step with that name.
-      if (step.durationSeconds || step.distance) {
-        if (sendoff) step.sendoffSeconds = sendoff
-        // A distance on a send-off is swum, however easy: the rest is what is left at the wall.
-        if (sendoff && step.distance && step.type === 'Rest') {
-          step.type = defaultType
-          if (step.name === 'Rest') step.name = undefined
-        }
-        const steps = [step]
-        if (rest) steps.push({ type: 'Rest', name: 'Rest', durationSeconds: rest })
-        return { steps, ...(reps ? { reps } : {}) }
+    let sendoff = 0
+    if (isSwim) {
+      const matches = [...work.matchAll(new RegExp(SENDOFF, 'gi'))]
+      // Outside a set the words can be part of a name, unless they are the end of the line, or
+      // follow the length and only targets come behind them, or any words in a repeat.
+      const match = set
+        ? matches[0]
+        : matches.findLast(({ index, 0: words }) => {
+            if (!index) return false
+            const behind = withoutRests(work.slice(index + words.length)).replace(/^\s*\)/, '')
+            if (!behind.trim()) return true
+            if (!hasLength(read(work.slice(0, index)))) return false
+            const isRepeated = (options?.reps || 1) > 1 && !/^\s*(?:pace|off)\b/i.test(behind)
+            return isRepeated || !hasWords(withoutTargets(behind))
+          })
+      const end = match ? match.index + match[0].length : 0
+      if (match) {
+        sendoff = clockSeconds((match[1] || match[2])!)
+        written = work.replace(match[0], () => ' | ')
+        work = `${work.slice(0, match.index)} ${work.slice(end)}`.trim()
       }
     }
-    return { steps: [this.parseStepLine(text, defaultType, options)] }
+
+    let step: ParsedWorkoutStep | undefined
+    let rest: ParsedWorkoutStep | undefined
+    let restText: string | undefined
+    for (const match of work.matchAll(REST_PART)) {
+      const { start, length, cues, isInBrackets, ...clause } = restClause(work, match)
+      const before = work.slice(0, start).trim()
+      const first = read(before)
+      const words = work.slice(match.index + match[0].length)
+      // "4x 5m recovery jog" repeats the jog itself, where nothing else has a length.
+      const isNamedRecovery =
+        set && !before && /recover\w*$/i.test(match[0]) && /^\s+\p{L}/u.test(words)
+      if (isNamedRecovery && !hasLength(read(words))) continue
+      if (!hasLength(first)) {
+        // "4x recovery jog 200m" is the name of what is repeated.
+        if (!set || (cues.length && !isInBrackets)) continue
+      } else if (!set && !isSwim && !isInBrackets && match[3]) {
+        if (SPLIT_TIME.test(`${before} ${length}`)) continue
+      }
+
+      // Brackets hold everything that belongs to the rest. Without them, a target or cue behind it
+      // is the rest's when the work has one already, or when it is that of a recovery.
+      let { own, other } = clause
+      if (!before && !isInBrackets) {
+        // "4x rest 90s easy 400m hard": the work follows the rest and its cue.
+        const cueEnd = own.match(new RegExp(String.raw`^${REST_CUES}+`, 'i'))?.[0].length ?? 0
+        if (cueEnd && hasLength(read(own.slice(cueEnd)))) {
+          other = `${own.slice(cueEnd)} ${other}`
+          own = own.slice(0, cueEnd)
+        }
+      }
+      const hasTarget = Boolean(first.power || first.heartRate || first.pace || first.rpe)
+      const targetsOf = (part: string) => part.replace(SWIM_FIELD, '').match(TARGET) || []
+      const isRpm = (target: string) => /rpm$/i.test(target)
+      const steady = targetsOf(own).filter((target) => !isRpm(target))
+      if (
+        before &&
+        !isInBrackets &&
+        !hasTarget &&
+        !/^\s*\(/.test(own) &&
+        steady.length &&
+        steady.every((target) => HARD_TARGET.test(target))
+      ) {
+        // The recovery keeps its cue, on either side of the target, and the work gets the rest.
+        const lead = own.match(CUES_AHEAD)?.[0] ?? ''
+        const left = own.slice(lead.length)
+        const hard = left.match(TARGETS_AHEAD)?.[0] ?? ''
+        const tail = left.slice(hard.length)
+        const trail = tail.match(CUES_AHEAD)?.[0] ?? ''
+        const target = hard.replace(/^[\s,;]*(?:(?:at\b|@)\s*)?/i, '')
+        other = `${target} ${tail.slice(trail.length).replace(/^[\s,;]+/, '')} ${other}`
+        own = `${lead}${trail}`
+      }
+      const cue = cueText(own)
+      const targets = targetsOf(own)
+      const ownsTarget = targets.some((target) => !isRpm(target))
+      const isOwn =
+        isInBrackets ||
+        RECOVERY_CUE.test(cue) ||
+        (ownsTarget && first.type !== 'Rest' && read(`1m ${cue}`).type === 'Rest') ||
+        (hasTarget &&
+          !/^\s*\(/.test(own) &&
+          (ownsTarget || (!isSwim && (!targets.length || Boolean(first.cadence)))))
+      if (!isOwn) {
+        other = `${own} ${other}`
+        own = ''
+      }
+
+      const workText = [before, other.replace(/^[\s)]+/, '')].join(' ').trim()
+      const workStep = read(workText)
+      const restCue = [...cues, ...(own ? [cue] : [])].filter(Boolean).join(' ')
+      const pause = this.parseStepLine(
+        `${length.includes(':') ? `${clockSeconds(length)}s` : length} ${restCue}`.trim(),
+        'Rest',
+        { ...lineOptions, hasMeters: !isSwim && Boolean(workStep.distance) }
+      )
+      for (const part of [work.slice(start, match.index + match[0].length).trim(), own.trim()]) {
+        if (part) written = written.replace(part, () => ' | ')
+      }
+      restText = `${length} | ${restCue}`
+      if (!hasLength(workStep) || !hasLength(pause)) break
+      step = workStep
+      // In a line of its own, a name such as "walk" would not tell that this is a rest.
+      const name = pause.name && !RECOVERY_LABEL.test(pause.name) && `Recovery ${pause.name}`
+      rest = { ...pause, type: 'Rest', name: name || pause.name || 'Rest' }
+      break
+    }
+
+    if (!step && (set || sendoff)) {
+      const plain = read(work)
+      // Without a length of its own, "Easy 20s rest" or "3x drill" is a plain step with that name.
+      if (!restText && hasLength(plain)) step = plain
+    }
+    if (!step) {
+      return {
+        steps: [this.parseStepLine(text, defaultType, options)],
+        work: written,
+        ...(restText && { rest: restText })
+      }
+    }
+    if (sendoff) step.sendoffSeconds = sendoff
+    // A distance on a send-off is swum, however easy: the rest is what is left at the wall.
+    if (sendoff && step.distance && step.type === 'Rest') {
+      step.type = defaultType
+      if (step.name === 'Rest') step.name = undefined
+    }
+    return {
+      steps: rest ? [step, rest] : [step],
+      ...(reps ? { reps } : {}),
+      work: written,
+      ...(restText && { rest: restText })
+    }
   },
 
   parseStepLine(
     text: string,
     defaultType: 'Warmup' | 'Active' | 'Rest' | 'Cooldown',
-    options?: { workoutType?: string | null; reps?: number }
+    /** With `hasMeters`, "200m" is a distance also where the line itself does not tell. */
+    options?: { workoutType?: string | null; reps?: number; hasMeters?: boolean }
   ): ParsedWorkoutStep {
     const isSwim = isSwimType(options?.workoutType)
     const fields: Pick<ParsedWorkoutStep, 'stroke' | 'equipment'> = {}
@@ -594,8 +893,13 @@ export const WorkoutParser = {
     )
     if (speedMatch) {
       const start = Number(speedMatch[1])
+      const isRamp = /^ramp\b/i.test(speedMatch[0])
       step.pace = speedMatch[2]
-        ? { range: { start, end: Number(speedMatch[2]) }, units: 'm/s' }
+        ? {
+            range: { start, end: Number(speedMatch[2]) },
+            ...(isRamp && { ramp: true }),
+            units: 'm/s'
+          }
         : { value: start, units: 'm/s' }
       text = text.replace(speedMatch[0], '').trim()
     }
@@ -606,7 +910,7 @@ export const WorkoutParser = {
     if (splitPace) {
       step.pace = splitPace
       text = text
-        .replace(splitMatch[0], ' ')
+        .replace(splitMatch[0], ` ${withoutPace(splitMatch, splitPace)}`)
         .replace(/\s{2,}/g, ' ')
         .trim()
     }
@@ -635,7 +939,7 @@ export const WorkoutParser = {
       const pace = paceMatch && timedPace(paceMatch)
       if (pace) {
         step.pace = pace
-        targets = targets.replace(paceMatch[0], '')
+        targets = targets.replace(paceMatch[0], withoutPace(paceMatch, pace))
       }
 
       // A bare zone is a power target
@@ -662,8 +966,11 @@ export const WorkoutParser = {
     const hasPace = Boolean(step.pace) || /%\s*pace\b/i.test(text)
     const isRow = sport === 'other' && /row/i.test(options?.workoutType || '')
     const hasMeters = isRun || isRow || (!isRide && !isSwim && step.pace?.units === 'm/s')
-    const metersOf = (token: string) =>
-      hasMeters ? runMeters(token, hasPace, options?.reps) : null
+    const metersOf = (token: string) => {
+      const amount = options?.hasMeters ? Number(token.match(/^(\d+)m$/i)?.[1]) : 0
+      if (amount >= 100) return amount
+      return hasMeters ? runMeters(token, hasPace, options?.reps) : null
+    }
     const intervalsDurationMatch = amounts.filter((token) => metersOf(token) === null)
     // Next to a duration, a distance such as "10m with 100m strides" is part of the name.
     const meters = amounts.find((token) => metersOf(token) !== null)
@@ -868,8 +1175,7 @@ export const WorkoutParser = {
             (step.heartRate?.range
               ? (step.heartRate.range.start + step.heartRate.range.end) / 2
               : (pace?.value ?? (pace?.range ? (pace.range.start + pace.range.end) / 2 : null)))))
-      const recoveryLabels = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', 'rest']
-      const hasRecoveryLabel = recoveryLabels.some(
+      const hasRecoveryLabel = RECOVERY_LABELS.some(
         (label) =>
           normalizedName === label ||
           normalizedName.startsWith(`${label} `) ||
@@ -885,7 +1191,12 @@ export const WorkoutParser = {
       }
     }
 
-    step.name = replaceProtected(text.trim(), '$1') || undefined
+    // Without a word about it, the range of a warm-up or cool-down would be saved as a ramp.
+    if (['Warmup', 'Cooldown'].includes(step.type) && step.pace?.units === 'm/s') {
+      if (step.pace.range) step.pace.ramp ??= false
+    }
+
+    step.name = replaceProtected(text.trim(), '$1', isSwim) || undefined
     if (step.type === 'Rest' && !step.name) step.name = 'Rest'
 
     return step

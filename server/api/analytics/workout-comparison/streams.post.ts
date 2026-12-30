@@ -7,11 +7,14 @@ import {
   workoutStreamRepository,
   type WorkoutStreamOptionalField
 } from '../../../utils/repositories/workoutStreamRepository'
+import { drawSeries } from '../../../utils/analytics/stream-outages'
+import { lttb } from '../../../utils/analytics/lttb'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
+import { measuredAltitude } from '../../../../shared/altitude-gaps'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 import { MAX_COMPARED_WORKOUTS } from '../../../../shared/workout-comparison'
@@ -38,15 +41,6 @@ function toNumberArray(stream: unknown) {
     .filter((value): value is number => value !== null)
 }
 
-function evenlySampleIndices(length: number, targetPoints: number) {
-  if (length <= targetPoints) {
-    return Array.from({ length }, (_, index) => index)
-  }
-
-  const step = (length - 1) / (targetPoints - 1)
-  return Array.from({ length: targetPoints }, (_, index) => Math.round(index * step))
-}
-
 function resolveAlignedSeries(
   workoutStream: any,
   field: 'watts' | 'heartrate' | 'cadence' | 'velocity' | 'altitude' | 'grade',
@@ -55,26 +49,41 @@ function resolveAlignedSeries(
   workoutType?: string | null
 ) {
   const rawValues = toStreamReadings(
-    field === 'watts' ? measuredPower(workoutStream ?? {}) : workoutStream?.[field],
+    field === 'watts'
+      ? measuredPower(workoutStream ?? {})
+      : field === 'altitude'
+        ? measuredAltitude(workoutStream?.altitude)
+        : workoutStream?.[field],
     field
   )
   const valueStream =
     field === 'cadence' ? toCanonicalCadenceStream(rawValues, workoutType) : rawValues
   if (!hasReading(valueStream)) return null
 
+  const time = toNumberArray(workoutStream?.time)
   let axisStream: number[] = []
 
   if (alignment === 'elapsed_time') {
-    axisStream = toNumberArray(workoutStream?.time)
+    axisStream = time
   } else if (alignment === 'distance') {
     axisStream = toNumberArray(workoutStream?.distance)
   } else {
-    axisStream = percentCompleteAxis(toNumberArray(workoutStream?.time), valueStream.length)
+    axisStream = percentCompleteAxis(time, valueStream.length)
   }
 
   if (axisStream.length === 0) return null
 
-  const indices = evenlySampleIndices(Math.min(axisStream.length, valueStream.length), 180)
+  const readings: number[] = []
+  for (let i = 0; i < Math.min(axisStream.length, valueStream.length); i++) {
+    if (valueStream[i] != null) readings.push(i)
+  }
+  if (!readings.length) return null
+  const indices = lttb(
+    readings,
+    180,
+    (i) => axisStream[i]!,
+    (i) => valueStream[i]!
+  )
   const sampledAxis = indices.map((index) => axisStream[index] ?? 0)
   const sampledValues = indices.map((index) => {
     const value = valueStream[index] ?? null
@@ -84,6 +93,7 @@ function resolveAlignedSeries(
   })
 
   return {
+    ...drawSeries(indices, valueStream, time),
     labels: sampledAxis.map((value) => formatAlignmentLabel(value, alignment, distanceUnits)),
     points: sampledAxis.map((value, index) => ({
       x: Number(value.toFixed(2)),
@@ -180,10 +190,11 @@ export default defineEventHandler(async (event) => {
     labels,
     datasets: resolvedSeries.map((series: any) => ({
       label: series.label,
-      data: series.points.filter((point: any) => point.y !== null),
+      data: series.points,
       type: 'line',
       showLine: true,
-      pointRadius: 0
+      pointRadius: series.pointRadius,
+      outages: series.outages
     }))
   }
 })

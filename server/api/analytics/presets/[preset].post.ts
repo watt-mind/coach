@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Unknown analytics preset endpoint' })
   }
 
-  const body = await readBody<PresetRequestBody>(event)
+  const body = (await readBody<PresetRequestBody>(event)) ?? {}
   const scope = body.scope || { target: 'self' }
   const { startDate, endDate } = resolveTimeRange(body.timeRange)
   const userIds = await resolveAnalyticsScopeUserIds(getAnalyticsViewer(user.id, session), scope)
@@ -1171,6 +1171,17 @@ async function buildPowerDurationChart(
       ftpHistories.set(userId, history)
       return history
     }
+    const rideFtp = async (workout: (typeof workouts)[number]) => {
+      if (workout.ftp) return workout.ftp
+      const history = ftpHistoryOf(workout.userId)
+      const ftp = await findWorkoutFtp(
+        workout.userId,
+        { ...workout, date: recordedAt.get(workout.id)! },
+        () => history
+      )
+      // With a history, a missing FTP can be a deliberate gap between settings.
+      return ftp ?? ((await history).changes?.length ? null : userProfiles.get(workout.userId)?.ftp)
+    }
     for (const workout of workouts) {
       let seconds = 0
       const watts = (workout.streams?.watts as number[] | undefined) || []
@@ -1179,15 +1190,7 @@ async function buildPowerDurationChart(
       const ftp = !hasPower
         ? 0
         : Number(
-            usesGeneralFtp(workout.type)
-              ? (await findWorkoutFtp(
-                  workout.userId,
-                  { ...workout, date: recordedAt.get(workout.id)! },
-                  () => ftpHistoryOf(workout.userId)
-                )) ||
-                  userProfiles.get(workout.userId)?.ftp ||
-                  0
-              : (await findSportFtp(workout)) || 0
+            usesGeneralFtp(workout.type) ? await rideFtp(workout) : await findSportFtp(workout)
           )
 
       if (ftp > 0) {

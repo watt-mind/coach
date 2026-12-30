@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { prisma } from '../../../../../server/utils/db'
 
 const { tx, publish, stored } = vi.hoisted(() => ({
@@ -73,6 +74,16 @@ describe('POST /api/planned-workouts/:id/complete', () => {
     tx.plannedWorkout.update.mockResolvedValue({ id: 'new' })
   })
 
+  it('checks for notes again before linking an activity', async () => {
+    tx.plannedWorkout.findFirst.mockResolvedValueOnce({
+      id: 'new',
+      type: 'Note',
+      date: new Date('2026-12-09')
+    })
+    await expect(complete()).rejects.toMatchObject({ statusCode: 409 })
+    expect(tx.workout.update).not.toHaveBeenCalled()
+  })
+
   describe('without an activity', () => {
     const markDone = async (now: string) => {
       vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
@@ -85,6 +96,20 @@ describe('POST /api/planned-workouts/:id/complete', () => {
         vi.useRealTimers()
       }
     }
+
+    it('closes the ended days again after a past session was marked done', async () => {
+      const { isNutritionTrackingEnabled } =
+        await import('../../../../../server/utils/nutrition/feature')
+      const { metabolicService } =
+        await import('../../../../../server/utils/services/metabolicService')
+      const recloseDays = vi.fn()
+      Object.assign(metabolicService, { calculateFuelingPlanForDate: vi.fn(), recloseDays })
+      vi.mocked(isNutritionTrackingEnabled).mockResolvedValueOnce(true)
+
+      await markDone('2026-12-13T12:00:00Z')
+
+      expect(recloseDays).toHaveBeenCalledWith('user-1', [stored.date])
+    })
 
     it('refuses a day after today where the athlete is', async () => {
       await expect(markDone('2026-12-10T04:00:00Z')).rejects.toMatchObject({ statusCode: 400 })

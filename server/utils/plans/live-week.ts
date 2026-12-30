@@ -5,6 +5,7 @@ import { sortByStartTime } from '../planned-start-time'
 import { prisma } from '../db'
 import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { findWeeklyPlan } from './current-weekly-plan'
+import { planTargetsForPeriod } from './period-targets'
 import { readPlanOfDay } from './plan-of-day'
 
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
@@ -90,6 +91,7 @@ export async function readLiveWeek(
       type: true,
       category: true,
       durationSec: true,
+      distanceMeters: true,
       tss: true,
       description: true,
       ...COMPLETION_FIELDS
@@ -104,11 +106,12 @@ export async function readLiveWeek(
     (session) => sessionStatus(session) !== 'SKIPPED' && !hasNoDuration(session)
   )
 
+  const totalSeconds = live.reduce((sum, session) => sum + (session.durationSec || 0), 0)
+
   return {
     totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
-    totalMinutes: Math.round(
-      live.reduce((sum, session) => sum + (session.durationSec || 0), 0) / 60
-    ),
+    totalSeconds,
+    totalMinutes: Math.round(totalSeconds / 60),
     workoutCount: live.length,
     days: sessions.map((session) => ({
       workout_id: session.id,
@@ -119,11 +122,38 @@ export async function readLiveWeek(
       title: session.title,
       description: session.description,
       durationMinutes: Math.round((session.durationSec || 0) / 60),
+      distanceMeters: session.distanceMeters,
       targetTSS: session.tss,
       reasoningText: reasons.get(session.id),
       ...completionField(session)
     }))
   }
+}
+
+/**
+ * The targets of a week in which the next plan starts: the days from there on hold the sessions of
+ * that plan, so they count with its targets.
+ */
+async function targetsUntilNextPlan(
+  week: Parameters<typeof planTargetsForPeriod>[0][number],
+  nextPlanId: string,
+  { weekStartDate, weekEndDate }: { weekStartDate: Date; weekEndDate: Date }
+) {
+  const nextWeeks = await prisma.trainingWeek.findMany({
+    where: {
+      block: { trainingPlanId: nextPlanId },
+      startDate: { lt: new Date(weekEndDate.getTime() + 24 * 60 * 60 * 1000) }
+    },
+    orderBy: { startDate: 'asc' },
+    select: {
+      startDate: true,
+      endDate: true,
+      volumeTargetMinutes: true,
+      tssTarget: true,
+      updatedAt: true
+    }
+  })
+  return planTargetsForPeriod([...nextWeeks, week], weekStartDate, weekEndDate)
 }
 
 /**
@@ -152,6 +182,13 @@ export async function readCurrentPlan(userId: string, today: Date) {
         weekEndDate: currentWeeklyPlan.weekEndDate
       }
 
+  const { nextPlan, startsOn } = planOfDay
+  const sharedTargets =
+    trainingWeek && dates && nextPlan && startsOn && startsOn <= formatDateUTC(dates.weekEndDate)
+      ? await targetsUntilNextPlan(trainingWeek, nextPlan.id, dates)
+      : null
+  const planTargets = sharedTargets ?? trainingWeek
+
   return {
     weeklyPlan: currentWeeklyPlan,
     endedWeeklyPlan: isCurrent ? null : weeklyPlan,
@@ -162,9 +199,9 @@ export async function readCurrentPlan(userId: string, today: Date) {
     week: dates
       ? {
           ...dates,
-          targetTss: trainingWeek ? trainingWeek.tssTarget : (currentWeeklyPlan?.totalTSS ?? null),
-          targetMinutes: trainingWeek
-            ? trainingWeek.volumeTargetMinutes
+          targetTss: planTargets ? planTargets.tssTarget : (currentWeeklyPlan?.totalTSS ?? null),
+          targetMinutes: planTargets
+            ? planTargets.volumeTargetMinutes
             : currentWeeklyPlan?.totalDuration
               ? Math.round(currentWeeklyPlan.totalDuration / 60)
               : null,

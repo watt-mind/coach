@@ -12,7 +12,11 @@ import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-wor
 import { hasEditedTss } from '../../utils/workout-edits'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { editWorkout } from '../../utils/services/workoutEditService'
-import { readSettledEntry, relinkCorrectedWorkout } from '../../utils/workout-relink'
+import {
+  followCorrectionOnShownActivity,
+  readSettledEntry,
+  relinkCorrectedWorkout
+} from '../../utils/workout-relink'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -88,7 +92,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
 
   const userId = user.id
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   const id = z.string().uuid().optional().safeParse(body.clientId)
   if (!id.success) throw createError({ statusCode: 400, message: 'clientId must be a UUID' })
@@ -171,6 +175,8 @@ export default defineEventHandler(async (event) => {
     checkPlan(plannedWorkout)
   }
 
+  // The link of the activity that shows a merged entry, for the answer
+  let shownPlan: { plannedWorkoutId: string | null } | undefined
   const correct = async (saved: Workout) => {
     const storedRpe = rpe && Math.trunc(rpe)
     const notes = body.notes || null
@@ -200,9 +206,15 @@ export default defineEventHandler(async (event) => {
       undefined,
       { isLoadEntered: tss !== null }
     )
+    if (corrected.isDuplicate) await followCorrectionOnShownActivity(userId, corrected)
     const planId = body.plannedWorkoutId === undefined ? undefined : body.plannedWorkoutId || null
-    if (planId !== undefined && planId !== (corrected.plannedWorkoutId ?? null)) {
+    // A merged entry is hidden: its own link says nothing about the activity that shows it
+    if (
+      planId !== undefined &&
+      (corrected.isDuplicate || planId !== (corrected.plannedWorkoutId ?? null))
+    ) {
       await relinkCorrectedWorkout(userId, saved.id, planId, checkPlan)
+      shownPlan = { plannedWorkoutId: planId }
     }
     return corrected
   }
@@ -247,7 +259,7 @@ export default defineEventHandler(async (event) => {
 
     // The calculation can have stored an estimated load, and a correction another plan.
     try {
-      Object.assign(workout, await readSettledEntry(workout.id))
+      Object.assign(workout, await readSettledEntry(workout.id), shownPlan)
     } catch (error) {
       console.error('Error reading the calculated load:', error)
     }

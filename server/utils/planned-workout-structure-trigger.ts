@@ -22,7 +22,14 @@ import {
 export type StructureGenerationStatus = 'queued' | 'skipped' | 'failed' | 'exists'
 
 export type StructureEnqueueResult =
-  | { status: 'queued'; runId: string; generationRunId: string; generationRevision: number }
+  | {
+      status: 'queued'
+      runId: string
+      generationRunId: string
+      generationRevision: number
+      /** An adjustment that was still running is done together with this one. */
+      includesEarlier?: boolean
+    }
   | { status: 'failed'; error: string }
 
 const structureUsageOperation = (mode: StructureGenerationMode) =>
@@ -223,6 +230,33 @@ export async function restartStructureGeneration(options: {
   }
 }
 
+type AdjustmentRequest = {
+  adjustments: Record<string, unknown>
+  targetingOverride: WorkoutTargetingOverride | null
+  quotaCheckedAtEnqueue: boolean
+}
+
+/** One request for both. Where they differ, the new one counts. */
+function withEarlierRequest(
+  request: AdjustmentRequest,
+  earlier: Record<string, any>
+): AdjustmentRequest {
+  const { adjustments } = request
+  const earlierFeedback = earlier.adjustments?.feedback
+  return {
+    ...request,
+    adjustments: {
+      ...adjustments,
+      feedback: earlierFeedback
+        ? `${adjustments.feedback}\n\nAn earlier request that is not done yet. Do it too, except where the request above says otherwise:\n${earlierFeedback}`
+        : adjustments.feedback,
+      durationMinutes: adjustments.durationMinutes ?? earlier.adjustments?.durationMinutes,
+      intensity: adjustments.intensity ?? earlier.adjustments?.intensity
+    },
+    targetingOverride: request.targetingOverride || earlier.targetingOverride || null
+  }
+}
+
 /** Throws the quota error when `quotaCheckedAtEnqueue` is set and no allowance is left. */
 export async function enqueuePlannedWorkoutStructureAdjustment(options: {
   userId: string
@@ -231,15 +265,15 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
   targetingOverride?: WorkoutTargetingOverride | null
   source?: StructureRunSource
   quotaCheckedAtEnqueue?: boolean
+  /** Also does what an adjustment that still runs was asked for. */
+  includeRunning?: boolean
 }): Promise<StructureEnqueueResult> {
-  const {
-    userId,
-    plannedWorkoutId,
-    adjustments,
-    targetingOverride = null,
-    source = 'api',
-    quotaCheckedAtEnqueue = false
-  } = options
+  const { userId, plannedWorkoutId, source = 'api', quotaCheckedAtEnqueue = false } = options
+  const requested: AdjustmentRequest = {
+    adjustments: options.adjustments,
+    targetingOverride: options.targetingOverride ?? null,
+    quotaCheckedAtEnqueue
+  }
 
   let generationRunId: string | null = null
   try {
@@ -248,14 +282,15 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
       userId,
       mode: 'adjust',
       source,
-      requestSnapshot: {
-        adjustments,
-        targetingOverride,
-        quotaCheckedAtEnqueue
-      },
+      requestSnapshot: requested,
+      ...(options.includeRunning && {
+        mergeRunning: (running: Record<string, any>) => withEarlierRequest(requested, running)
+      }),
       reserveQuota: quotaCheckedAtEnqueue
     })
     generationRunId = generation.runId
+    const { adjustments, targetingOverride } = (generation.mergedRequest ??
+      requested) as AdjustmentRequest
     const tags = structureGenerationRunTags({
       userId,
       plannedWorkoutId,
@@ -293,7 +328,8 @@ export async function enqueuePlannedWorkoutStructureAdjustment(options: {
       status: 'queued',
       runId: handle.id,
       generationRunId: generation.runId,
-      generationRevision: generation.generationRevision
+      generationRevision: generation.generationRevision,
+      ...(generation.mergedRequest && { includesEarlier: true })
     }
   } catch (error) {
     if (isQuotaExceededError(error)) throw error

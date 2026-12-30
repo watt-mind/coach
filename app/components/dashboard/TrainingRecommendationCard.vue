@@ -777,26 +777,29 @@
     return 'border-success/25 text-success hover:border-success/25'
   }
 
+  /** The advice that was on the page when the athlete started to write. */
+  let refinedAdviceId: string | undefined
+
   function openRefineModal() {
+    refinedAdviceId = recommendation.value?.id
     showRefine.value = true
   }
 
   async function handleAccept() {
-    if (!recommendationStore.todayRecommendation?.id) return
+    // Advice that turns out to be out of date is gone after the request.
+    const accepted = recommendationStore.todayRecommendation
+    if (!accepted?.id) return
 
     accepting.value = true
-    await recommendationStore.acceptRecommendation(recommendationStore.todayRecommendation.id)
+    await recommendationStore.acceptRecommendation(accepted.id)
     accepting.value = false
 
-    trackRecommendationAccept(
-      recommendationStore.todayRecommendation.id,
-      recommendationStore.todayRecommendation.recommendation
-    )
+    trackRecommendationAccept(accepted.id, accepted.recommendation)
   }
 
   const waitingForProfile = ref(false)
 
-  async function checkProfileAndGenerate(feedback?: string) {
+  async function checkProfileAndGenerate(feedback?: string, adviceId?: string) {
     if (waitingForProfile.value) return false
 
     // Check if profile needs update before generating recommendation
@@ -833,7 +836,7 @@
 
     trackRecommendationRequest(!!feedback, !!feedback)
 
-    return recommendationStore.generateTodayRecommendation(feedback)
+    return recommendationStore.generateTodayRecommendation(feedback, undefined, adviceId)
   }
 
   const refineUnsent = ref(false)
@@ -843,7 +846,7 @@
     // does not wait for it, and shows the text again when it is opened after a failure.
     refineUnsent.value = true
     showRefine.value = false
-    if (!(await checkProfileAndGenerate(feedback))) return
+    if (!(await checkProfileAndGenerate(feedback, refinedAdviceId))) return
     refineUnsent.value = false
     // Opened again meanwhile, it still shows the text that was sent
     showRefine.value = false

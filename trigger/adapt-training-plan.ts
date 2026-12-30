@@ -4,6 +4,7 @@ import type { PlannedWorkout } from '@prisma/client'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { formatDateUTC, getUserTimezone, getUserLocalDate } from '../server/utils/date'
+import { weeksOn } from '../server/utils/plans/plan-of-day'
 import { dispatchTaskAndWait } from '../server/utils/task-dispatcher'
 import { getRunCreatedAt, type TaskAttemptContext } from '../server/utils/task-retry'
 
@@ -31,8 +32,7 @@ export async function runAdaptTrainingPlan(
   const currentWeek = await prisma.trainingWeek.findFirst({
     where: {
       block: { plan: { id: planId, userId } },
-      startDate: { lte: today },
-      endDate: { gte: today }
+      ...weeksOn(today)
     },
     orderBy: { startDate: 'desc' }
   })

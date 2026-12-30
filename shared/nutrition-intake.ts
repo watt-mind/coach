@@ -40,16 +40,13 @@ export function hasNutritionData(day: NutritionDay): boolean {
   )
 }
 
-/** `hasLoggedIntake` as a database filter. */
-export const LOGGED_INTAKE_WHERE = {
-  OR: [
-    { calories: { gt: 0 } },
-    { protein: { gt: 0 } },
-    { carbs: { gt: 0 } },
-    { fat: { gt: 0 } },
-    { waterMl: { gt: 0 } }
-  ]
+/** Days with food, whether its calories are known or only a macro, as a database filter. */
+export const LOGGED_FOOD_WHERE = {
+  OR: [{ calories: { gt: 0 } }, { protein: { gt: 0 } }, { carbs: { gt: 0 } }, { fat: { gt: 0 } }]
 }
+
+/** `hasLoggedIntake` as a database filter. */
+export const LOGGED_INTAKE_WHERE = { OR: [...LOGGED_FOOD_WHERE.OR, { waterMl: { gt: 0 } }] }
 
 /**
  * A day's logged intake of one nutrient, or null when it is not known.

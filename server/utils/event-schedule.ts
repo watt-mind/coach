@@ -2,18 +2,29 @@ import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { eventDayCount, eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
 import { TAPER_DAYS } from '../../shared/race-plan'
-import { getTimestampDateKey } from './date'
+import { NO_RACE_TYPE } from '../../shared/race-types'
+import {
+  getTimestampDateKey,
+  getUserLocalDate,
+  getUserTimezone,
+  startsWithImpossibleDay
+} from './date'
 
 const MAX_EVENT_DAYS = 366
 
 /** The longest stage races take three weeks. */
 export const MAX_STAGE_RACE_DAYS = 21
 
-type RankedEvent = EventDates & { priority?: string | null }
+type RankedEvent = EventDates & { priority?: string | null; subType?: string | null }
 
-/** A longer event without a priority is rather a holiday or a camp, and training goes on. */
+/**
+ * Without a priority, an event of the type "Other" or a longer one is rather a holiday or a camp, and
+ * training goes on. The type is read from `subType`, because an import without a sport has the
+ * `type` "Other" too.
+ */
 export function isRacing(event: RankedEvent): boolean {
-  return Boolean(event.priority) || eventDayCount(event) <= MAX_STAGE_RACE_DAYS
+  if (event.priority) return true
+  return event.subType !== NO_RACE_TYPE && eventDayCount(event) <= MAX_STAGE_RACE_DAYS
 }
 
 /** Whether a race that has not ended is close enough to `today`, a stored day, to change its training. */
@@ -49,16 +60,37 @@ export function invalidStartTime() {
   })
 }
 
+/**
+ * The calendar day that a client sent for a race, at UTC midnight as it is stored. A date alone, a
+ * time without a zone and a time with an offset name the day as written, and so do midnight, noon and
+ * the last second of a day in UTC, which stand for a day in our clients and in stored events. Any
+ * other moment in UTC is usually midnight on the athlete's device and means their local day.
+ */
+export async function readEventDay(userId: string, value: string | Date): Promise<Date> {
+  const text = typeof value === 'string' ? value.trim() : value.toISOString()
+  const moment = new Date(text)
+  if (Number.isNaN(moment.getTime()) || startsWithImpossibleDay(text)) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  const written = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(text)?.[1]
+  const isUtc = /(?:Z|[+-]00:?00)$/i.test(text)
+  if (written && !isUtc) return new Date(written)
+  const isDayMarker =
+    moment.getTime() % (12 * 60 * 60 * 1000) === 0 ||
+    moment.toISOString().slice(11, 19) === '23:59:59'
+  if (isDayMarker) return new Date(moment.toISOString().slice(0, 10))
+  return getUserLocalDate(await getUserTimezone(userId), moment)
+}
+
 /** The last day to store. Null for an event on one day, undefined when none was sent. */
 export function parseEventEndDate(
   date: Date,
-  endDate: string | null | undefined
+  endDate: Date | '' | null | undefined
 ): Date | null | undefined {
   if (endDate === undefined) return undefined
   if (!endDate) return null
 
-  const end = new Date(endDate)
-  const lastDay = Number.isNaN(end.getTime()) ? '' : end.toISOString().slice(0, 10)
+  const lastDay = endDate.toISOString().slice(0, 10)
   const firstDay = date.toISOString().slice(0, 10)
   if (lastDay < firstDay) {
     throw createError({ statusCode: 400, message: 'The event cannot end before it starts' })
@@ -107,7 +139,7 @@ export async function loadEventDays(
   const end = new Date(until.getTime() + 24 * 60 * 60 * 1000)
   const events = await db.event.findMany({
     where: { userId, ...notEndedEventWhere(from), date: { lt: end } },
-    select: { date: true, endDate: true, priority: true }
+    select: { date: true, endDate: true, priority: true, subType: true }
   })
   return new Set(events.filter(isRacing).flatMap(eventDays))
 }
@@ -154,7 +186,7 @@ export function describeRace(race: Race): string {
     sport,
     race.distance && `${race.distance} km`,
     race.elevation && `${race.elevation} m of climbing`,
-    race.expectedDuration && `expected time ${race.expectedDuration} h`,
+    race.expectedDuration && `expected time ${Number(race.expectedDuration.toFixed(2))} h`,
     race.terrain && `terrain: ${race.terrain}`
   ]
     .filter(Boolean)

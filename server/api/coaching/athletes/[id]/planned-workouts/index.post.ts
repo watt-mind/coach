@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
   const { id: athleteId } = await getValidatedRouterParams(event, paramsSchema.parse)
   await requireCoachAccessToAthlete(event, athleteId, ['coaching:write'])
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
   assertPlannedDuration(body)
   const result = await createPlannedWorkoutForUser(athleteId, body)
   if (!result.repeated) {

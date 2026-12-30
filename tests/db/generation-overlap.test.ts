@@ -132,3 +132,71 @@ it('publishes a saved week when the attempt that saved it stopped before', async
   await generate.week()
   expect(upload).not.toHaveBeenCalled()
 })
+
+it.each(['before the run', 'while the model answers'])(
+  'keeps a recommendation accepted %s (CW-1596)',
+  async (when) => {
+    const accepted = await prisma.plannedWorkout.create({
+      data: {
+        userId,
+        externalId: `ai_gen_${userId}_2032-01-07_1`,
+        date: new Date('2032-01-07'),
+        title: 'Accepted',
+        type: 'Ride',
+        durationSec: 1800,
+        tss: 20,
+        managedBy: 'COACH_WATTS',
+        trainingWeekId: userId
+      }
+    })
+    const accept = () =>
+      prisma.activityRecommendation.create({
+        data: {
+          userId,
+          date: accepted.date,
+          recommendation: 'modify',
+          confidence: 1,
+          reasoning: 'Tired',
+          status: 'COMPLETED',
+          userAccepted: true,
+          plannedWorkoutId: accepted.id
+        }
+      })
+    if (when === 'before the run') await accept()
+    ai.mockImplementation((async () => {
+      if (when !== 'before the run' && ai.mock.calls.length === 1) await accept()
+      return answer('New')
+    }) as any)
+
+    expect(await generate.week()).toMatchObject({ success: true })
+    expect((await calendar()).map(({ title }) => title)).toEqual(['New', 'Accepted'])
+  }
+)
+
+it('replaces a session on the plan page whose recommendation was accepted before the request', async () => {
+  await prisma.plannedWorkout.create({
+    data: {
+      userId,
+      externalId: `ai_gen_${userId}_2032-01-07_1`,
+      date: new Date('2032-01-07'),
+      title: 'Accepted',
+      type: 'Ride',
+      managedBy: 'COACH_WATTS',
+      trainingWeekId: userId,
+      recommendations: {
+        create: {
+          userId,
+          date: new Date('2032-01-07'),
+          recommendation: 'modify',
+          confidence: 1,
+          reasoning: 'Tired',
+          userAccepted: true,
+          updatedAt: new Date('2025-01-01')
+        }
+      }
+    }
+  })
+  ai.mockResolvedValue(answer('New'))
+  expect(await generate.week()).toMatchObject({ success: true })
+  expect((await calendar()).map(({ title }) => title)).toEqual(['New', 'New'])
+})

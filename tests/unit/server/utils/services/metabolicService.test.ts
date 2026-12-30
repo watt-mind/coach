@@ -16,7 +16,8 @@ import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/
 import {
   formatDateUTC,
   formatUserTime,
-  getTimestampDateKey
+  getTimestampDateKey,
+  getUserTimezone
 } from '../../../../../server/utils/date'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
 import { remediationService } from '../../../../../server/utils/services/remediationService'
@@ -220,6 +221,56 @@ describe('metabolicService smoke coverage', () => {
     })
   })
 
+  it.each([
+    [900, 900],
+    [80, 100]
+  ])(
+    'replaces a stored fluid debt when the day before ended with %i ml (CW-1588)',
+    async (ended, expected) => {
+      const day = new Date('2026-01-02T00:00:00Z')
+      vi.mocked(nutritionRepository.getByDate).mockImplementation(async (_userId, date) =>
+        date.getTime() === day.getTime()
+          ? ({ startingGlycogenPercentage: 70, startingFluidDeficit: 100 } as any)
+          : ({
+              startingGlycogenPercentage: 70,
+              startingFluidDeficit: ended,
+              endingGlycogenPercentage: 70,
+              endingFluidDeficit: ended
+            } as any)
+      )
+      vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
+        points: [{ level: 70, fluidDeficit: ended }]
+      } as any)
+      vi.mocked(nutritionRepository.upsert).mockResolvedValue({} as any)
+
+      const state = { startingGlycogen: 70, startingFluid: expected }
+      expect(await metabolicService.getMetabolicStateForDate(userId, day, 0, null)).toEqual(state)
+      expect(await metabolicService.repairMetabolicChain(userId, day)).toEqual(state)
+    }
+  )
+
+  it('does not follow a long chain of days that do not fit further than five days (CW-1588)', async () => {
+    let reads = 0
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => {
+      if (++reads > 50) throw new Error('No limit')
+      return {
+        startingGlycogenPercentage: 70,
+        startingFluidDeficit: 100,
+        endingGlycogenPercentage: 70,
+        endingFluidDeficit: 900
+      } as any
+    })
+    const timeline = vi
+      .spyOn(metabolicService, 'getDailyTimeline')
+      .mockResolvedValue({ points: [{ level: 70, fluidDeficit: 900 }] } as any)
+    timeline.mockClear()
+
+    await expect(
+      metabolicService.getMetabolicStateForDate(userId, new Date('2026-01-20T00:00:00Z'), 0, null)
+    ).resolves.toEqual({ startingGlycogen: 70, startingFluid: 900 })
+    expect(timeline).toHaveBeenCalledTimes(5)
+  })
+
   describe('repairMetabolicChain recursion depth & persistence (CW-72)', () => {
     beforeEach(() => {
       vi.mocked(getUserNutritionSettings).mockResolvedValue({ metabolicFloor: 0.6 } as any)
@@ -261,7 +312,8 @@ describe('metabolicService smoke coverage', () => {
 
       const result = await metabolicService.repairMetabolicChain(userId, pastDate)
 
-      expect(result.startingGlycogen).toBe(55)
+      // Nothing was logged on those days, so they hand on the metabolic baseline, not 55
+      expect(result.startingGlycogen).toBe(60)
       expect(nutritionRepository.upsert).toHaveBeenCalledTimes(10)
       expect(metabolicService.getDailyTimeline).toHaveBeenCalledTimes(5)
     })
@@ -510,6 +562,9 @@ describe('metabolicService smoke coverage', () => {
       ['short', { durationSec: 30 * 60 }],
       ['in the afternoon', { startTime: '15:00' }],
       ['already completed', { completed: true }],
+      ['marked done by status', { completionStatus: 'COMPLETED' }],
+      ['recorded early', { completedWorkouts: [{ id: 'ride' }] }],
+      ['now a rest day', { type: 'Rest' }],
       ['skipped', { completionStatus: 'SKIPPED' }]
     ])('does not alert for a session that is %s', async (_, overrides) => {
       planned(overrides)
@@ -580,6 +635,7 @@ describe('metabolicService smoke coverage', () => {
     it.each([
       ['skipped', { ...hardMorningWorkout, completionStatus: 'SKIPPED' }],
       ['moved to the evening', { ...hardMorningWorkout, startTime: '18:00' }],
+      ['recorded', { ...hardMorningWorkout, completedWorkouts: [{ id: 'ride' }] }],
       ['moved to another day or deleted', null]
     ])('does not alert for a session that was %s meanwhile', async (_, now) => {
       planned()
@@ -1300,6 +1356,7 @@ describe('getMealTargetContext window credit (CW-928)', () => {
       dayNutrition: {
         carbs: 60,
         carbsGoal: 400,
+        isManualLock: true,
         [mealType]: [{ id: 'food', carbs: 60, logged_at: storedLoggedAt }]
       },
       liveStatus: { percentage: 80 }
@@ -1419,6 +1476,30 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     expect(progressed).toMatchObject({ planMealId: 'm1', planMealStatus: status, ...expected })
   })
 
+  it.each([
+    ['PLANNED', { totals: { carbs: 90 } }, 100],
+    ['DONE', { totals: { carbs: 60 } }, 40],
+    ['PLANNED', { totals: { carbs: 40 }, eatenBefore: { carbs: 60 } }, 40]
+  ])('leaves open what a new meal has to cover (%s %o)', async (status, mealJson, openCarbs) => {
+    ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
+    const meal = {
+      id: 'm1',
+      date: new Date(at('00:00')),
+      windowType: 'PRE_WORKOUT#1',
+      status,
+      mealJson
+    }
+
+    const [progressed] = await progress(
+      [window('PRE_WORKOUT', '08:00', '09:00')],
+      '15:00',
+      undefined,
+      [meal]
+    )
+
+    expect(progressed).toMatchObject({ openCarbs })
+  })
+
   it('counts a ticked off meal whose food was imported once (CW-1495)', async () => {
     ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
     const meal = {
@@ -1463,6 +1544,7 @@ describe('getMealTargetContext around midnight', () => {
     other: any,
     meals: any[] = []
   ) => {
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
     ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
     vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
       startingGlycogen: 80,
@@ -1470,7 +1552,7 @@ describe('getMealTargetContext around midnight', () => {
     })
     vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
       points: [],
-      dayNutrition: { carbsGoal: 600, ...own },
+      dayNutrition: { carbsGoal: 600, isManualLock: true, ...own },
       liveStatus: { percentage: 80 }
     } as any)
     vi.mocked(nutritionRepository.getByDate).mockImplementation((async (_: string, date: Date) =>
@@ -1569,7 +1651,7 @@ describe('the next window of the live feed', () => {
     })
     vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
       points: [],
-      dayNutrition: { carbs: 0, carbsGoal: 400, ...options.own },
+      dayNutrition: { carbs: 0, carbsGoal: 400, isManualLock: true, ...options.own },
       liveStatus: { percentage: 80 }
     } as any)
     vi.mocked(nutritionRepository.getByDate).mockImplementation(

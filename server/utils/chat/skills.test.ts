@@ -696,6 +696,14 @@ describe('tools the instructions name (CW-1411)', () => {
     expect(isMutatingChatTool('accept_recommendation')).toBe(true)
   })
 
+  it('offers the tool that saves a body weight together with the other values of a day', () => {
+    expect(manifests.wellness.toolNames).toContain('update_user_profile')
+    expect(manifests.wellness.approvalToolNames).toContain('update_user_profile')
+    expect(manifests.wellness.instructionFragment).toContain(
+      'save it with update_user_profile, with effective_date when it is from another day'
+    )
+  })
+
   it('creates a workout with named steps in one call', () => {
     expect(manifests.planning_write.instructionFragment).toContain(
       'call create_planned_workout once, with exactly those steps in structured_workout'

@@ -5,7 +5,7 @@ import { generateObject, type LanguageModelUsage } from 'ai'
 import { createGeminiProvider } from '../../utils/gemini-provider'
 import { requireAuth } from '../../utils/auth-guard'
 
-import { calculateLlmCost, resolveModelId } from '../../utils/ai-config'
+import { calculateLlmCost, MODEL_NAMES } from '../../utils/ai-config'
 import { prisma } from '../../utils/db'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 
@@ -152,7 +152,7 @@ export default defineEventHandler(async (event) => {
       promptText += `\n\nDietary constraints (allergies, intolerances, dietary profile): ${constraints.join(', ')}. Never suggest a food that conflicts with these. Describing what is already in the photo is fine; recommending more of it is not.`
     }
 
-    const modelId = resolveModelId('gemini-3.1-flash-lite')
+    const modelId = MODEL_NAMES.flash
     const result = await generateObject({
       model: google(modelId),
       schema: nutritionEstimateSchema,

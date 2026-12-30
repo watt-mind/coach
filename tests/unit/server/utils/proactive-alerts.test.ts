@@ -146,6 +146,16 @@ describe('proactive alerts (CW-1383)', () => {
       { kind: 'sleep', hours: 5.2 }
     ])
     expect(find({ wellness: nights(() => ({ sleepHours: 5.5 }), short) })).toEqual([])
+    // A 0 is a night without sleep only when the athlete entered it (CW-1588)
+    const withZero = (source: string) => [
+      { sleepHours: 5 },
+      { sleepHours: 0, history: [{ source, changes: { sleepHours: { old: null, new: 0 } } }] },
+      { sleepHours: 4 }
+    ]
+    expect(find({ wellness: nights(() => ({ sleepHours: 7.5 }), withZero('manual')) })).toEqual([
+      { kind: 'sleep', hours: 3 }
+    ])
+    expect(find({ wellness: nights(() => ({ sleepHours: 7.5 }), withZero('garmin')) })).toEqual([])
   })
 
   it('warns about two missed key sessions', () => {

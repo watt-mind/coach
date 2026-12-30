@@ -106,6 +106,15 @@ describe('calculateSegmentMetricsFromStreams', () => {
     expect(metrics.averageWatts).toBeCloseTo((3 * 100 + 40 * 200) / 43)
   })
 
+  it('does not use strap spikes for the selected average or maximum', () => {
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time: [0, 5, 10, 15, 20], heartrate: [140, 255, 140, 150, 255] },
+      0,
+      4
+    )
+    expect(metrics).toMatchObject({ averageHr: 145, maxHr: 150 })
+  })
+
   it('leaves heart-rate sensor gaps out of the average', () => {
     const metrics = calculateSegmentMetricsFromStreams(
       { time: [0, 10, 20, 30], heartrate: [150, 0, 0, 150] },
@@ -193,6 +202,34 @@ describe('findRangeIndices', () => {
 })
 
 describe('calculateSegmentSummary by time (not by sample)', () => {
+  it('counts only recorded seconds when the power stream ends early', async () => {
+    streams.current = {
+      time: [0, 5, 10, 15, 20, 25, 30],
+      watts: [100, 100, 300, 300]
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 2,
+      end: 27,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary.averageWatts).toBeCloseTo((3 * 100 + 10 * 300) / 13)
+    expect(summary.zoneDistribution!.power.zones.map((zone: any) => zone.timeSeconds)).toEqual([
+      3, 10
+    ])
+  })
+
+  it('counts samples as seconds in zones when the recording has no clock', async () => {
+    streams.current = { distance: [0, 10, 20, 30], watts: [100, 100, 300, 300] }
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 30,
+      alignment: 'distance'
+    })
+    expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([2, 2])
+  })
+
   it('weights zones by the time each sample covers', async () => {
     // 60 s at 100 W every second, then 60 s at 300 W every 5 s
     const low = Array.from({ length: 60 }, (_, i) => i + 1)

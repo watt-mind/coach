@@ -190,7 +190,7 @@ describe('GET /api/oauth/authorize', () => {
     expect(sendRedirect).not.toHaveBeenCalled()
   })
 
-  it('still issues a code while an admin impersonates a user', async () => {
+  it('issues no code while an admin impersonates a user', async () => {
     findUnique.mockResolvedValue({
       id: 'app-1',
       clientId: 'client-1',
@@ -200,9 +200,9 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1', isImpersonating: true } })
 
     const handler = await getHandler()
-    await handler({} as any)
+    await expect(handler({} as any)).rejects.toMatchObject({ statusCode: 403 })
 
-    expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
+    expect(createAuthCode).not.toHaveBeenCalled()
   })
 
   it('shows account choices for official apps with a session when prompt=login', async () => {

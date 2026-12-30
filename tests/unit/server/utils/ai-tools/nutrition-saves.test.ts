@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { nutritionTools } from '../../../../../server/utils/ai-tools/nutrition'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 const { read, save } = vi.hoisted(() => ({
   read: vi.fn(),
@@ -12,6 +13,9 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
 }))
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: async () => ({ mealPattern: null })
+}))
+vi.mock('../../../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { recloseDays: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: { reconcileAfterChange: vi.fn() }
@@ -53,6 +57,7 @@ describe('nutrition changes from chat', () => {
       message: expect.stringMatching(/Oats.*20,000.*nothing was saved/i)
     })
     expect(save).not.toHaveBeenCalled()
+    expect(metabolicService.recloseDays).not.toHaveBeenCalled()
   })
   it('checks the day total even when each item fits', async () => {
     const result = await tools.log_nutrition_meal.execute!(
@@ -224,4 +229,11 @@ it.each([
     {} as any
   )
   expect(save.mock.calls[0]![2].snacks[0].name).toBe(stored)
+})
+
+it('closes the day of the changed food again (CW-1588)', async () => {
+  await tools.log_nutrition_meal.execute!({ ...breakfast, items: [oats] }, {} as any)
+  expect(metabolicService.recloseDays).toHaveBeenCalledExactlyOnceWith('runner', [
+    new Date(`${date}T00:00:00Z`)
+  ])
 })

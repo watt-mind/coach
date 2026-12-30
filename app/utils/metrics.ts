@@ -1,6 +1,6 @@
 import { sportFamily } from '#shared/sport-family'
 import { formatNumber } from './number-format'
-import { isSwimActivity, SWIM_PACE_METERS, swimPaceText } from '#shared/swim-pace'
+import { splitPaceMeters, splitPaceText } from '#shared/swim-pace'
 import { MPS_TO_KPH, MPS_TO_MPH } from '#shared/units'
 
 export const KG_TO_LBS = 2.20462262185
@@ -72,7 +72,8 @@ export function convertPaceSeconds(
   distanceUnits: string | null | undefined,
   activityType?: string | null
 ): number {
-  if (isSwimActivity(activityType)) return (secondsPerKm * SWIM_PACE_METERS) / 1000
+  const meters = splitPaceMeters(activityType)
+  if (meters) return (secondsPerKm * meters) / 1000
   return usesImperialDistance(distanceUnits) ? secondsPerKm * KM_TO_MILE_PACE_FACTOR : secondsPerKm
 }
 
@@ -253,16 +254,23 @@ export function formatPace(
 /** Whether the speed of a sport is read as pace. */
 export function isPaceSport(activityType: string | null | undefined): boolean {
   const family = sportFamily(activityType)
-  return family === 'Run' || family === 'Walk' || family === 'Hike' || family === 'Swim'
+  return (
+    family === 'Run' ||
+    family === 'Walk' ||
+    family === 'Hike' ||
+    family === 'Swim' ||
+    family === 'Rowing'
+  )
 }
 
-/** The pace of an activity as its sport is read: a swim per 100 m, all others as `formatPace`. */
+/** The pace of an activity as its sport is read: a swim per 100 m, rowing per 500 m. */
 export function formatActivityPace(
   secondsPerKm: number | null | undefined,
   distanceUnits: string | null | undefined,
   activityType: string | null | undefined
 ): string {
-  if (isSwimActivity(activityType)) return swimPaceText(secondsPerKm) ?? 'N/A'
+  const meters = splitPaceMeters(activityType)
+  if (meters) return splitPaceText(secondsPerKm, meters) ?? 'N/A'
   return formatPace(secondsPerKm, distanceUnits)
 }
 
@@ -271,5 +279,6 @@ export function getPaceUnitLabel(
   distanceUnits: string | null | undefined,
   activityType?: string | null
 ): string {
-  return isSwimActivity(activityType) ? '/100m' : `/${getDistanceUnitLabel(distanceUnits)}`
+  const meters = splitPaceMeters(activityType)
+  return meters ? `/${meters}m` : `/${getDistanceUnitLabel(distanceUnits)}`
 }

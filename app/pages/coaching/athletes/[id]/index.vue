@@ -1120,13 +1120,24 @@
     })
   }
 
+  let latestPreview = 0
+  watch(athleteId, () => {
+    latestPreview++
+    showWorkoutPreviewModal.value = false
+    selectedWorkout.value = null
+  })
+
   async function openCompletedWorkout(workout: { id: string }) {
+    const request = ++latestPreview
     try {
-      selectedWorkout.value = await $fetch<any, string & {}>(
+      const preview = await $fetch<any, string & {}>(
         `/api/coaching/athletes/${athleteId.value}/workouts/${workout.id}`
       )
+      if (request !== latestPreview) return
+      selectedWorkout.value = preview
       showWorkoutPreviewModal.value = true
     } catch (error: any) {
+      if (request !== latestPreview) return
       toast.add({
         title: t.value('athlete_detail_toast_workout_failed'),
         description: serverError(error) || t.value('athlete_detail_toast_workout_failed_desc'),

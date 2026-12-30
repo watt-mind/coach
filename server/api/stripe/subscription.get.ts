@@ -19,6 +19,8 @@ export type CurrentSubscriptionInfo = {
   /** Major units, matching what the pricing UI renders. */
   amount: number | null
   currency: string | null
+  /** What the next invoice charges, with discounts and credits. Null when that is not known. */
+  nextPayment: number | null
   cancelAtPeriodEnd: boolean
   currentPeriodEnd: string | null
   status: string | null
@@ -32,6 +34,7 @@ const EMPTY: CurrentSubscriptionInfo = {
   interval: null,
   amount: null,
   currency: null,
+  nextPayment: null,
   cancelAtPeriodEnd: false,
   currentPeriodEnd: null,
   status: null,
@@ -45,6 +48,19 @@ async function readRunningTier(subscription: Stripe.Subscription) {
   } catch (error) {
     // The page still shows the price and the renewal date, with the stored plan.
     console.error('[stripe] Failed to read the plan of the current subscription', error)
+    return null
+  }
+}
+
+async function readNextPayment(subscription: Stripe.Subscription) {
+  if (!['active', 'trialing'].includes(subscription.status)) return null
+  if (isSubscriptionEnding(subscription)) return null
+  try {
+    const invoice = await stripe.invoices.createPreview({ subscription: subscription.id })
+    return invoice.amount_due / 100
+  } catch (error) {
+    // The page still shows the price of the plan.
+    console.error('[stripe] Failed to preview the next invoice', error)
     return null
   }
 }
@@ -89,12 +105,18 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
       recurring?.interval === 'year' ? 'annual' : recurring?.interval === 'month' ? 'monthly' : null
     const periodEnd = getSubscriptionPeriodEnd(subscription)
 
+    const [tier, nextPayment] = await Promise.all([
+      readRunningTier(subscription),
+      readNextPayment(subscription)
+    ])
+
     return {
-      tier: await readRunningTier(subscription),
+      tier,
       priceId: price.id,
       interval,
       amount: price.unit_amount == null ? null : price.unit_amount / 100,
       currency: price.currency ?? null,
+      nextPayment,
       cancelAtPeriodEnd: isSubscriptionEnding(subscription),
       currentPeriodEnd: periodEnd?.toISOString() ?? null,
       status: subscription.status ?? null,

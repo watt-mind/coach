@@ -288,4 +288,16 @@ describe('plan publication team authorization', () => {
       isFeatured: true
     })
   })
+
+  it('lets a coach edit the texts of an athlete plan, but not who sees it', async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'owner', originalUserId: 'coach', isCoaching: true }
+    } as any)
+
+    await expect(handler({ ...metadata, visibility: 'PUBLIC' })).rejects.toMatchObject({
+      statusCode: 403
+    })
+    noWrites()
+    await expect(handler({ primarySport: 'Run' })).resolves.toMatchObject({ success: true })
+  })
 })

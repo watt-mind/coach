@@ -77,6 +77,21 @@ describe('POST /api/scores/workout-trends-explanation', () => {
     } as any)
   })
 
+  it.each([
+    ['workout', getHandler],
+    [
+      'nutrition',
+      async () =>
+        (await import('../../../../../server/api/scores/nutrition-trends-explanation.post')).default
+    ]
+  ])('refuses a %s request without a summary (CW-1619)', async (_name, load) => {
+    const handler = await load()
+    for (const body of [undefined, { days: 30 }]) {
+      await expect(handler({ body } as any)).rejects.toMatchObject({ statusCode: 400 })
+    }
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+  })
+
   it('formats workout distances in kilometers in the prompt when the athlete prefers Kilometers', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       id: 'user-1',

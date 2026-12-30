@@ -565,6 +565,30 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalledTimes(1)
   })
 
+  it('does not complete a calendar note', async () => {
+    const handler = await getHandler()
+    const workout = { id: 'workout-1', userId: 'user-1', date: new Date(sameDay) }
+    const note = { id: 'note', userId: 'user-1', date: new Date(sameDay), type: 'Note' }
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(note as any)
+    const update = vi.fn()
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) =>
+      cb({
+        $queryRaw: vi.fn(),
+        workout: { findFirst: vi.fn(async () => workout), update },
+        plannedWorkout: { findFirst: vi.fn(async () => note), update }
+      })
+    )
+
+    await expect(
+      handler({
+        context: { params: { id: 'workout-1' } },
+        body: { plannedWorkoutId: 'note' }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('refreshes the fueling of the day of the plan it left', async () => {
     const handler = await getHandler()
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)

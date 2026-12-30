@@ -23,8 +23,7 @@ export default defineEventHandler(async (event) => {
           'declined',
           user.name
         ),
-        icon: 'i-ph-x-circle-bold',
-        link: '/coaching'
+        icon: 'i-ph-x-circle-bold'
       })
     } catch (notifyError) {
       console.error('[DeclineCoachingRequest] Failed to notify athlete:', notifyError)
