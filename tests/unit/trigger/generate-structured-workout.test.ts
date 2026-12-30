@@ -983,6 +983,8 @@ describe('generate structured workout corrective retry', () => {
     await run()
 
     expect(prompts()[1]).toContain('FAILURE:')
+    // The answer replaces the first one, so it needs the rules on targets too.
+    expect(prompts()[1]).toContain('**TARGETING**')
     expect(prompts()[1]).not.toContain('DURATION:')
   })
 })

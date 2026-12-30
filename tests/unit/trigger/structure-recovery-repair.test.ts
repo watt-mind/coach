@@ -40,6 +40,24 @@ describe('repairMissingRecovery', () => {
     expect(JSON.stringify(steps)).toContain('"value":0.4')
   })
 
+  it('leaves over-unders without a pause, but not a block that changes only length or cadence', () => {
+    const over = { ...effort(60), power: { value: 1.05, units: '%' } }
+    const under = { ...effort(120), power: { value: 0.9, units: '%' } }
+    const steps: any[] = [{ ...warmup }, { reps: 4, steps: [over, under] }, { ...cooldown }]
+    const before = structuredClone(steps)
+
+    expect(hasValidRepeatBlockRecovery(steps)).toEqual({ valid: true, reason: null })
+    expect(repairMissingRecovery(steps, { plannedDurationSec: 1920 })).toBe(0)
+    expect(steps).toEqual(before)
+
+    for (const other of [
+      { ...over, durationSeconds: 120 },
+      { ...over, cadence: 60 }
+    ]) {
+      expect(hasValidRepeatBlockRecovery([{ reps: 4, steps: [over, other] }]).valid).toBe(false)
+    }
+  })
+
   it('keeps warmup and cooldown at three minutes or more', () => {
     const steps: any[] = [
       { ...warmup, durationSeconds: 200 },

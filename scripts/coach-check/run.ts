@@ -439,6 +439,8 @@ async function check(athlete: CheckAthlete) {
             })
             const run = await runGenerateStructuredWorkout({ plannedWorkoutId: id })
             const built = await prisma.plannedWorkout.findUnique({ where: { id } })
+            // Not left on the calendar, where the weekly plan would work around it.
+            await prisma.plannedWorkout.deleteMany({ where: { id } })
             return {
               asked: session,
               run,

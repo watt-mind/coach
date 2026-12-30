@@ -1030,6 +1030,7 @@ OUTPUT JSON matching the schema.`
           params.extraInstructions,
           `USER FEEDBACK / ADJUSTMENTS:\n"${feedback}"`,
           currentPrescription,
+          targetingBlock,
           ADJUSTED_SESSION_SAFETY_RULES
         ]
           .filter(Boolean)

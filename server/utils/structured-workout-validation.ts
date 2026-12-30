@@ -108,6 +108,18 @@ function findFlattenedRepeatWithoutRecovery(steps: any[]): string | null {
   return runLength > 1 ? violation() : null
 }
 
+/**
+ * An over-under: the efforts of the block change in intensity, so the easier one is the relief and
+ * the block is ridden without a pause. A change of length or cadence alone gives no relief.
+ */
+function isOverUnder(children: any[]): boolean {
+  if (children.length < 2 || !children.every(isLeafWorkStep)) return false
+  const [first, ...others] = children.map((child) =>
+    (['power', 'heartRate', 'pace', 'rpe'] as const).map((field) => targetKey(child[field])).join()
+  )
+  return others.some((intensity) => intensity !== first)
+}
+
 type RecoveryCheck = { valid: boolean; reason: string | null }
 
 /** Checks the steps with their rests at the wall and send-offs written out. */
@@ -165,7 +177,7 @@ function checkRepeatRecovery(steps: any[]): RecoveryCheck {
           return false
         })
 
-        if (!hasNonZeroRecovery) {
+        if (!hasNonZeroRecovery && !isOverUnder(childSteps)) {
           const stepName = (step as any).name || 'Interval'
           return {
             valid: false,

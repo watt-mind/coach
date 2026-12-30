@@ -182,12 +182,13 @@ function compileDraftTarget(target: WorkoutPlanDraftTarget | undefined) {
   if (!target || !target.metric) return {}
 
   if (target.metric === 'rpe') {
+    // A step holds one RPE, so "7 to 8" becomes 7.5. Without it the step would get a default target.
+    const effort =
+      target.value ??
+      (target.range ? (Number(target.range.start) + Number(target.range.end)) / 2 : NaN)
     return {
       primaryTarget: 'rpe',
-      rpe:
-        typeof target.value === 'number'
-          ? Math.max(1, Math.min(10, Number(target.value)))
-          : undefined
+      rpe: Number.isFinite(effort) ? Math.max(1, Math.min(10, effort)) : undefined
     }
   }
 

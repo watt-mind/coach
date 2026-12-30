@@ -1158,6 +1158,7 @@ OUTPUT JSON matching the schema.`
         ...params,
         extraInstructions: [
           params.extraInstructions,
+          targetingBlock,
           workout.description && `DESCRIPTION: ${workout.description}`,
           aiContextBlock,
           SESSION_SAFETY_RULES
