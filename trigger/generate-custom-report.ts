@@ -1,3 +1,6 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
+import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
+import { HEALTH_SAFETY_RULES, NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
 import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
 import { reportActivityTypes } from '../app/utils/activity-types'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -96,7 +99,8 @@ function buildCustomPrompt(
   metrics: any[],
   user: any,
   timezone: string,
-  readinessScale: string | null
+  readinessScale: string | null,
+  restrictions = ''
 ): string {
   const dataTypeLabel =
     config.dataType === 'workouts'
@@ -157,7 +161,7 @@ ${formatAthleteIdentity(user)}
     prompt += buildMetricsSummary(metrics, undefined, readinessScale) + '\n'
   }
 
-  prompt += `\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
+  prompt += `${restrictions}${describeIntakeLevel(nutrition, user?.weight, getUserLocalDate(timezone))}${config.dataType === 'workouts' ? HEALTH_SAFETY_RULES : NUTRITION_SAFETY_RULES}\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
 
 Create a comprehensive analysis with:
 - Relevant sections based on the data type and focus area (4-6 sections)
@@ -348,7 +352,8 @@ export const generateCustomReportTask = task({
         metrics,
         user,
         timezone,
-        await getReadinessScale(userId)
+        await getReadinessScale(userId),
+        config.dataType === 'workouts' ? '' : await loadDietaryRestrictions(userId)
       )
 
       logger.log('Generating structured report with Gemini')

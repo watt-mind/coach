@@ -1,5 +1,7 @@
 import type { Event } from '@prisma/client'
+import { courseClimb, describeCourse, type CourseLeg } from '../../shared/race-course'
 import {
+  bikeLegSeconds,
   DEFAULT_SWEAT_RATE_LPH,
   MIN_EFFORT_M,
   RACE_EFFORT_WINDOW_DAYS,
@@ -158,6 +160,18 @@ async function ridingPower(userId: string, type: string, now: Date, timezone: st
   return { ftp, longestRideSec: Math.max(0, ...rides.map((ride) => ride.durationSec)) }
 }
 
+/** How much the length of the course file may differ from the distance of the race. */
+const COURSE_TOLERANCE = 0.1
+
+const middle = ({ low, high }: { low: number; high: number }) => (low + high) / 2
+
+/** What a course file is good for; null for races whose pace the others decide. */
+function courseLegOf(isOnFoot: boolean, bikeShare: number | null): CourseLeg | null {
+  if (isOnFoot) return 'run'
+  if (!bikeShare) return null
+  return bikeShare < 1 ? 'bike_leg' : 'ride'
+}
+
 /** Null for events without a race plan: over, several days long, or not an endurance race. */
 export async function buildRacePlan(
   user: {
@@ -175,12 +189,34 @@ export async function buildRacePlan(
   const isMultiDay = Boolean(event.endDate && event.endDate > event.date)
   if (!sport || isMultiDay || event.date < today) return null
 
+  // Running history says nothing about a wheelchair race, which still gets fueling and its week.
+  const isOnFoot = sport === 'RUN' && !adaptiveSport(`${event.type} ${event.subType}`)
+  const bikeShare = steadyBikeShare(event)
+  const courseLeg = courseLegOf(isOnFoot, bikeShare)
+  const file = courseLeg
+    ? await prisma.eventCourse.findUnique({ where: { eventId: event.id } })
+    : null
   const race = {
     type: event.type,
     subType: event.subType,
     distanceKm: event.distance,
     elevationM: event.elevation,
     terrain: event.terrain
+  }
+  const statedM = raceDistance(race)
+  const climb = file ? courseClimb(file) : null
+  // A bike leg is most of the race, and by how much differs from race to race.
+  const isOtherDistance = Boolean(
+    file &&
+    statedM &&
+    (courseLeg === 'bike_leg'
+      ? file.distanceM > statedM || file.distanceM < statedM / 2
+      : Math.abs(file.distanceM - statedM) > statedM * COURSE_TOLERANCE)
+  )
+  // What the event doesn't say. The profile of a bike leg says nothing about the whole race.
+  if (file && climb && courseLeg !== 'bike_leg' && !isOtherDistance) {
+    if (!statedM) race.distanceKm = file.distanceM / 1000
+    race.elevationM ??= climb.ascentM
   }
   const plan: RacePlan = {
     prediction: null,
@@ -190,14 +226,14 @@ export async function buildRacePlan(
     sections: [],
     power: null,
     powerNeedsDuration: false,
+    courseLeg,
+    course: null,
     fueling: null,
     hasNutrition: user.nutritionTrackingEnabled ?? true,
     week: []
   }
 
   const distanceM = raceDistance(race)
-  // Running history says nothing about a wheelchair race, which still gets fueling and its week.
-  const isOnFoot = sport === 'RUN' && !adaptiveSport(`${event.type} ${event.subType}`)
   if (isOnFoot) plan.noPrediction = noPredictionReason(race)
   if (isOnFoot && !plan.noPrediction && distanceM) {
     const [{ efforts, longestRunM }, settings] = await Promise.all([
@@ -208,7 +244,7 @@ export async function buildRacePlan(
     ])
     plan.prediction = predictRace({
       distanceM,
-      elevationM: event.elevation,
+      elevationM: race.elevationM,
       efforts,
       threshold: thresholdEffort(settings?.thresholdPace),
       longestRunM,
@@ -227,7 +263,6 @@ export async function buildRacePlan(
     plan.target = { seconds: expectedSec, source: 'event' }
   }
 
-  const bikeShare = steadyBikeShare(event)
   const rideType = (bikeShare === 1 && event.type) || 'Ride'
   const riding = bikeShare ? await ridingPower(user.id, rideType, now, timezone) : null
   plan.powerNeedsDuration = Boolean(riding && !plan.target)
@@ -238,18 +273,38 @@ export async function buildRacePlan(
       raceSec: plan.target.seconds,
       bikeShare,
       hasRunAfter: bikeShare < 1 && format !== 'aquabike',
-      hasClimbs: (event.elevation ?? 0) > 0
+      hasClimbs: ((isOtherDistance ? null : climb?.ascentM) ?? race.elevationM ?? 0) > 0
     })
   }
 
+  const weight =
+    plan.target && (plan.hasNutrition || file)
+      ? await bodyMetricResolver.resolveEffectiveWeight(user.id)
+      : null
+  if (file && courseLeg) {
+    const { target, power } = plan
+    const seconds =
+      target && (bikeShare ? bikeLegSeconds(target.seconds, bikeShare) : target.seconds)
+    plan.course = {
+      ...describeCourse(file, {
+        leg: courseLeg,
+        ...(!isOtherDistance && {
+          seconds,
+          raceDistanceM: courseLeg === 'bike_leg' ? null : distanceM,
+          watts: power && middle(power.watts),
+          climbWatts: power?.climbWatts,
+          weightKg: weight?.value
+        })
+      }),
+      isOtherDistance
+    }
+  }
+
   if (plan.hasNutrition && plan.target) {
-    const [settings, weight] = await Promise.all([
-      getUserNutritionSettings(user.id),
-      bodyMetricResolver.resolveEffectiveWeight(user.id)
-    ])
+    const settings = await getUserNutritionSettings(user.id)
     plan.fueling = raceFueling({
       seconds: plan.target.seconds,
-      weightKg: weight.value,
+      weightKg: weight?.value ?? null,
       carbLimitPerHour: settings.currentCarbMax,
       sweatRateLph: settings.sweatRate || DEFAULT_SWEAT_RATE_LPH,
       sodiumMgPerLiter: settings.sodiumTarget

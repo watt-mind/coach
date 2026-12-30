@@ -46,10 +46,9 @@ const MUSCLE = wordSet(
   'muscle muscles muscular left right both calf calves quad quads hamstring hamstrings glute glutes legs in my the wade waden beine den der mollet mollets cuisses en las los piernas gemelos muscolare kuit kuiten'
 )
 
-export function isHarmlessNote(note: string) {
-  if (note.length > MAX_LENGTH) return false
-  // Marks, and numbers such as "80%", stay, so that a longer text is no known note.
-  const text = note
+/** Marks, and numbers such as "80%", stay, so that a longer text is no known note. */
+const normalizeNote = (note: string) =>
+  note
     .toLowerCase()
     .trim()
     // A line break or a dash between words can start another complaint.
@@ -58,6 +57,10 @@ export function isHarmlessNote(note: string) {
     .replace(/, (?=no |without )/g, ' ')
     .replace(/[.!]+ ?$/, '')
     .trim()
+
+export function isHarmlessNote(note: string) {
+  if (note.length > MAX_LENGTH) return false
+  const text = normalizeNote(note)
   if (HARMLESS.some((pattern) => pattern.test(text))) return true
   const words = text.split(' ')
   return (

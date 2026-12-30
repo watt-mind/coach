@@ -9,7 +9,8 @@ import path from 'node:path'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { generateText, generateObject, jsonSchema } from 'ai'
-import { assertGeminiText, createGeminiProvider } from './gemini-provider'
+import { assertGeminiText } from './gemini-provider'
+import { buildModelProviderOptions, buildNoThinkingOptions, createModelProvider } from './ai-models'
 import {
   getMoodLabel,
   getStressLabel,
@@ -39,7 +40,7 @@ import { formatReadiness } from '../../shared/readiness'
 import { isPlanLeg } from '../../shared/multisport'
 import { assertBelowCostCeiling } from './quotas/cost-ceiling'
 
-const google = createGeminiProvider()
+const languageModel = createModelProvider()
 
 /**
  * Extract preview text (first 500 chars) for debugging
@@ -229,7 +230,14 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
 
   const looksLikeContentFilter = () =>
     chain.some((e) => e?.finishReason === 'content-filter') ||
-    has('safety', 'prohibited_content', 'recitation', 'content policy', 'blocked by')
+    has(
+      'safety',
+      'prohibited_content',
+      'recitation',
+      'content policy',
+      'content management policy',
+      'blocked by'
+    )
 
   /* --- Pass 1: structured signals (error codes, class names, HTTP status).
      These are unambiguous, so they win over any message text. --- */
@@ -447,47 +455,6 @@ export interface LlmTrackingContext {
   timeoutMs?: number
 }
 
-/**
- * Build Google Provider Options based on model constraints
- */
-export function buildGoogleProviderOptions(
-  modelId: string,
-  thinkingLevel: string,
-  thinkingBudget: number
-) {
-  const resolvedModelId = resolveModelId(modelId)
-  const providerOptions: any = {}
-
-  if (resolvedModelId.includes('gemini-3')) {
-    // Gemini 3 uses level.
-    // Gemini 3 Pro supports 'low' and 'high'
-    // Gemini 3 Flash supports 'minimal', 'low', 'medium', 'high'
-    let level = thinkingLevel
-    if (resolvedModelId.includes('pro') && !['low', 'high'].includes(level)) {
-      level = level === 'minimal' ? 'low' : 'high' // Map minimal/medium for Pro
-    }
-
-    providerOptions.google = {
-      thinkingConfig: {
-        thinkingLevel: level,
-        includeThoughts: true
-      }
-    }
-  } else {
-    // For 2.5/Latest models, budget is the driver
-    if (thinkingBudget > 0) {
-      providerOptions.google = {
-        thinkingConfig: {
-          thinkingBudget: thinkingBudget,
-          includeThoughts: true
-        }
-      }
-    }
-  }
-
-  return providerOptions
-}
-
 /** Postgres refuses a NUL character, so an answer that holds one could not be saved. */
 export function withoutNulCharacters<T>(value: T): T {
   if (typeof value === 'string') return value.replaceAll('\0', '') as T
@@ -517,8 +484,8 @@ export async function generateCoachAnalysis(
 
   // Configure thinking based on model version and tier settings
   const providerOptions = trackingContext?.disableThinking
-    ? {}
-    : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
+    ? buildNoThinkingOptions(modelName)
+    : buildModelProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
   // Set when a background task runs this call: its deadline also ends the call.
   const taskSignal = getCurrentTaskExecution()?.signal
@@ -526,7 +493,7 @@ export async function generateCoachAnalysis(
 
   try {
     const { text, usage, finishReason } = await generateText({
-      model: google(modelName),
+      model: languageModel(modelName),
       prompt: prompt,
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
       maxRetries: trackingContext?.maxRetries ?? GEMINI_MAX_RETRIES,
@@ -644,8 +611,8 @@ export async function generateStructuredAnalysis<T>(
 
   // Configure thinking based on model version and tier settings
   const providerOptions = trackingContext?.disableThinking
-    ? {}
-    : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
+    ? buildNoThinkingOptions(modelName)
+    : buildModelProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
   // Set when a background task runs this call: its deadline also ends the call.
   const taskSignal = getCurrentTaskExecution()?.signal
@@ -653,7 +620,7 @@ export async function generateStructuredAnalysis<T>(
 
   try {
     const { object, usage } = await generateObject({
-      model: google(modelName),
+      model: languageModel(modelName),
       prompt: prompt,
       schema: jsonSchema(schema),
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.

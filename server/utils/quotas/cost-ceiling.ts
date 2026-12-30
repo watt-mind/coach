@@ -57,22 +57,16 @@ export function resetAppCostCache() {
 async function findReachedCeiling(userId: string | undefined, client: Prisma.TransactionClient) {
   const since = new Date(Date.now() - DAY_MS)
   const appLimit = appDailyCostLimit()
-  const [appCost, athlete] = await Promise.all([
-    readAppCost(client, since),
-    userId
-      ? client.llmUsage.aggregate({
-          where: {
-            userId,
-            createdAt: { gte: since },
-            ...MODEL_CALLS
-          },
-          _sum: { estimatedCost: true },
-          _count: true
-        })
-      : null
-  ])
-  const usd = athlete?._sum.estimatedCost ?? 0
-  const calls = athlete?._count ?? 0
+  const appCost = await readAppCost(client, since)
+  const athlete =
+    userId &&
+    (await client.llmUsage.aggregate({
+      where: { userId, createdAt: { gte: since }, ...MODEL_CALLS },
+      _sum: { estimatedCost: true },
+      _count: true
+    }))
+  const usd = (athlete && athlete._sum.estimatedCost) || 0
+  const calls = (athlete && athlete._count) || 0
   const reaches = (ceiling: { usd: number; calls: number }) =>
     usd >= ceiling.usd || calls >= ceiling.calls
 

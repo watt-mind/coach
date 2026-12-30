@@ -1,3 +1,4 @@
+import { SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
 import { checkQuota } from '../server/utils/quotas/engine'
@@ -117,7 +118,7 @@ export const generateWorkoutMessagesTask = task({
       5. Educational tidbits about WHY we are doing this zone/effort.
       6. Fun/Engaging banter to keep them motivated.
     - Ensure messages align with the workout intensity (don't joke during a VO2 max interval, encourage instead).
-    
+    ${SESSION_SAFETY_RULES}
     OUTPUT JSON format matching the schema.`
 
     const result = await generateStructuredAnalysis<{ messages: any[] }>(

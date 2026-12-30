@@ -13,8 +13,8 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('@ai-sdk/google', () => ({ createGoogle: () => (model: string) => model }))
 vi.mock('ai', () => ({ generateText: vi.fn() }))
-vi.mock('../../../server/utils/ai-config', () => ({
-  describeLlmUsage: () => ({ estimatedCost: 0 })
+vi.mock('../../../server/utils/ai-operation-settings', () => ({
+  getSmallJobModelId: async () => 'gemini-3.1-flash-lite'
 }))
 vi.mock('../../../server/utils/chat/memory-extraction', () => ({
   extractMemoryCandidatesFromConversation: vi.fn()

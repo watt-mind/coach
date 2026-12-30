@@ -1,3 +1,6 @@
+import { describeIntakeLevel } from '../../utils/nutrition/intake-level'
+import { NUTRITION_SAFETY_RULES } from '../../utils/coach-safety'
+import { loadDietaryRestrictions } from '../../utils/nutrition/dietary-restrictions'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { formatAthleteIdentity } from '../../utils/athlete-identity'
@@ -150,7 +153,7 @@ ${nutrition
     return `- ${n.date.toISOString().split('T')[0]}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%)`
   })
   .join('\n')}
-
+${await loadDietaryRestrictions(user.id)}${describeIntakeLevel(nutrition, user.weight, today)}${NUTRITION_SAFETY_RULES}
 Provide structured analysis focusing on patterns and actionable nutrition improvements.
 Maintain your **${aiSettings.aiPersona}** persona throughout.`
 

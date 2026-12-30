@@ -25,7 +25,8 @@ vi.mock('../ai-user-settings', () => ({
   getUserAiSettings: async () => ({ aiRequireToolApproval: true, aiMemoryEnabled: false })
 }))
 vi.mock('../ai-operation-settings', () => ({
-  getLlmOperationSettings: async () => ({ model: 'flash', modelId: 'gemini-test' })
+  getLlmOperationSettings: async () => ({ model: 'flash', modelId: 'gemini-test' }),
+  getSmallJobModelId: async () => 'gemini-test'
 }))
 vi.mock('../date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../date')>()),

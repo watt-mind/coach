@@ -144,7 +144,10 @@ export class UserUniverseCollector {
         where: { userId: this.userId },
         include: { events: { select: { id: true } } }
       }),
-      events: await this.prisma.event.findMany({ where: { userId: this.userId } }),
+      events: await this.prisma.event.findMany({
+        where: { userId: this.userId },
+        include: { course: true }
+      }),
       trainingPlans: await this.prisma.trainingPlan.findMany({
         where: { userId: this.userId },
         include: {

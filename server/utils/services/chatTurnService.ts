@@ -12,7 +12,7 @@ import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { getToolResultError } from '../chat/tool-execution'
 import { answerText, getChatAnswerLocale } from '../chat/answer-texts'
 import { findUnstartedDenial, settlesApproval } from '../chat/approval-continuation'
-import { resolveSavedChange } from '../chat/uncertain-changes'
+import { resolveSavedChange, withConfirmation } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
   ACTIVE_CHAT_TURN_STATUSES,
@@ -955,7 +955,7 @@ class ChatTurnService {
         const draftMetadata = ((draft.metadata as any) || {}) as Record<string, any>
         const terminalMessage =
           savedChangeConfirmation !== null
-            ? savedChangeConfirmation
+            ? withConfirmation(draft.content, savedChangeConfirmation)
             : typeof draft.content === 'string' && draft.content.trim()
               ? draft.content
               : answerText(locale, 'chat_not_finished')

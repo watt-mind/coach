@@ -92,6 +92,7 @@
   "chat_day_totals": "Neue Tageswerte: {calories} kcal, {carbs} g Kohlenhydrate, {protein} g Eiweiß, {fat} g Fett, {water} ml Flüssigkeit.",
   "chat_part_failed": "Ein Teil hat einen Fehler gemeldet: {steps}. Prüfe bitte das Ergebnis oder bitte mich, diesen Teil noch einmal zu versuchen.",
   "chat_stopped_early": "Die Antwort wurde vorzeitig beendet. Prüfe deshalb, ob alles gespeichert wurde, worum du gebeten hast.",
+  "chat_question_open": "Die Antwort wurde vorzeitig beendet. Wenn deine Frage noch offen ist, stelle sie bitte noch einmal.",
   "chat_not_finished": "Ich konnte diese Antwort nach der erneuten Verbindung nicht beenden. Bereits ausgeführte Änderungen wurden nicht wiederholt. Bitte versuche es noch einmal.",
   "chat_empty_answer": "Bei der Antwort ist ein Problem aufgetreten. Bitte sende deine letzte Nachricht noch einmal.",
   "chat_analysis_running": "Die ausführliche Analyse für {title} wird noch erstellt.\n\nDie Einheit ist geladen. Frag in Kürze noch einmal nach der vollständigen Auswertung.",

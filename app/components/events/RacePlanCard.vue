@@ -31,8 +31,8 @@
           <p class="text-2xl font-semibold text-highlighted tabular-nums">
             {{
               t('race_plan_range', {
-                from: formatClock(prediction.fastSec),
-                to: formatClock(prediction.slowSec)
+                from: formatRaceClock(prediction.fastSec),
+                to: formatRaceClock(prediction.slowSec)
               })
             }}
           </p>
@@ -65,16 +65,16 @@
 
       <section v-if="plan.target && plan.sections.length">
         <h3 class="text-sm font-semibold text-highlighted">
-          {{ t('race_plan_pacing', { time: formatClock(plan.target.seconds) }) }}
+          {{ t('race_plan_pacing', { time: formatRaceClock(plan.target.seconds) }) }}
         </h3>
         <p v-if="plan.unlikelyDuration" class="mt-1 text-sm text-muted">
           {{
             t(durationNoteKey, {
-              time: formatClock(plan.unlikelyDuration.seconds)
+              time: formatRaceClock(plan.unlikelyDuration.seconds)
             })
           }}
         </p>
-        <table class="mt-2 w-full text-sm">
+        <table v-if="!hasCoursePacing" class="mt-2 w-full text-sm">
           <thead>
             <tr class="text-left text-muted">
               <th class="py-2 pr-3 font-medium">{{ t('race_plan_section') }}</th>
@@ -88,11 +88,13 @@
               <td class="py-2 pr-3 text-right text-highlighted">
                 {{ formatPace(section.paceSecPerKm, units) }}
               </td>
-              <td class="py-2 text-right text-muted">{{ formatClock(section.endSec) }}</td>
+              <td class="py-2 text-right text-muted">{{ formatRaceClock(section.endSec) }}</td>
             </tr>
           </tbody>
         </table>
-        <p v-if="hasClimb" class="mt-2 text-sm text-muted">{{ t('race_plan_climbs') }}</p>
+        <p v-if="hasClimb && !hasCoursePacing" class="mt-2 text-sm text-muted">
+          {{ t('race_plan_climbs') }}
+        </p>
       </section>
 
       <section v-if="power || plan.powerNeedsDuration">
@@ -109,7 +111,7 @@
           <p class="mt-2 text-sm text-muted">
             {{
               t(power.isLeg ? 'race_plan_power_leg' : 'race_plan_power_ride', {
-                time: formatClock(power.seconds)
+                time: formatRaceClock(power.seconds)
               })
             }}
             {{
@@ -123,7 +125,9 @@
             {{ t('race_plan_power_climbs', { watts: formatNumber(power.climbWatts) }) }}
           </p>
           <p v-if="power.shortLongestRideSec !== null" class="mt-1 text-sm text-muted">
-            {{ t('race_plan_power_long_ride', { time: formatClock(power.shortLongestRideSec) }) }}
+            {{
+              t('race_plan_power_long_ride', { time: formatRaceClock(power.shortLongestRideSec) })
+            }}
           </p>
         </template>
         <div v-else class="mt-1 space-y-3">
@@ -141,11 +145,19 @@
         </div>
       </section>
 
+      <RaceCourseSection
+        v-if="plan.courseLeg"
+        :event-id="event.id"
+        :leg="plan.courseLeg"
+        :course="plan.course"
+        @changed="load"
+      />
+
       <section v-if="plan.hasNutrition">
         <h3 class="text-sm font-semibold text-highlighted">{{ t('race_plan_fueling') }}</h3>
         <template v-if="fueling">
           <p v-if="!plan.sections.length && plan.target" class="mt-1 text-sm text-muted">
-            {{ t('race_plan_fueling_for', { time: formatClock(plan.target.seconds) }) }}
+            {{ t('race_plan_fueling_for', { time: formatRaceClock(plan.target.seconds) }) }}
           </p>
           <p v-if="fueling.isShort" class="mt-2 text-sm text-muted">
             {{ t('race_plan_no_fuel') }}
@@ -209,8 +221,10 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import RaceCourseSection from '~/components/events/RaceCourseSection.vue'
   import type { RacePlan, RaceSection, RaceWeekStep } from '~~/shared/race-plan'
   import { convertDistance, formatPace } from '~/utils/metrics'
+  import { formatRaceClock } from '~/utils/race-clock'
 
   /** The likely finish time, pacing, fueling and last week of a coming race. */
   const props = defineProps<{
@@ -242,6 +256,12 @@
   const fueling = computed(() => plan.value?.fueling)
   const hasClimb = computed(() => (props.event.elevation ?? 0) > 0)
 
+  // The paces for the parts of the course replace those for the start, the middle and the end.
+  const hasCoursePacing = computed(() => {
+    const sections = plan.value?.course?.sections ?? []
+    return sections.length > 1 && sections.some(({ paceSecPerKm }) => paceSecPerKm !== null)
+  })
+
   // Next to "the slower end is more likely" it would say the opposite.
   const isMaybeFaster = computed(
     () => prediction.value?.mayBeFaster && prediction.value.shortLongestRunM === null
@@ -258,7 +278,7 @@
     if (!basis.workout) return t.value('race_plan_basis_threshold')
     return t.value('race_plan_basis_run', {
       distance: distanceLabel(basis.distanceM, 1),
-      time: formatClock(basis.durationSec),
+      time: formatRaceClock(basis.durationSec),
       date: formatLocalizedDate(basis.workout.date, {
         month: 'short',
         day: 'numeric',
@@ -266,17 +286,6 @@
       })
     })
   })
-
-  /** Race times read like a clock: 45:10 or 3:31:00. */
-  function formatClock(seconds: number) {
-    const total = Math.round(seconds)
-    const pad = (value: number) => String(value).padStart(2, '0')
-    const hours = Math.floor(total / 3600)
-    const minutes = Math.floor((total % 3600) / 60)
-    return hours > 0
-      ? `${hours}:${pad(minutes)}:${pad(total % 60)}`
-      : `${minutes}:${pad(total % 60)}`
-  }
 
   const distanceNumber = (meters: number, decimals: number) =>
     formatNumber(convertDistance(meters, units.value), decimals, { trimZeros: true })

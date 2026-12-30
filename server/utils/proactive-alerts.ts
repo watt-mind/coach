@@ -1,6 +1,7 @@
 import { sportFamily } from '../../shared/sport-family'
 import { getStressScore, type WorkoutLoad } from '../../shared/training-load'
 import { formatDateUTC } from './date'
+import { deniesInjury } from './injury-notes'
 import { recordedSleepHours } from './wellness-edits'
 
 export type ProactiveAlert =
@@ -149,9 +150,9 @@ export const isKeySession = ({
  * An injury is a grade from Intervals.icu (1 none, 2 niggle, 3 poor, 4 injured), a status or the
  * athlete's own words, in any language of the app. Only a grade from 3 keeps from training.
  */
-const NO_INJURY =
-  /^\s*([0-2]|healthy|normal|ok|n\/?a|-+|(none|no|not|nope|nothing|kein\w*|nein|ning\S*|nada|nessun\w*|aucun\w*|non|geen|nee|nincs\w*|nem|нет|без|なし|无|没有)(\s.*)?)?[\s.!]*$/i
-export const isInjured = (injury: string | null | undefined) => !NO_INJURY.test(injury ?? '')
+const NO_INJURY = /^\s*([0-2]|healthy|normal|ok|n\/?a|-+)?[\s.!]*$/i
+export const isInjured = (injury: string | null | undefined) =>
+  !NO_INJURY.test(injury ?? '') && !deniesInjury(injury!)
 const UNWELL_TAGS = /\b(sick|ill|injur)/i
 const AWAY_TAGS = /\b(travel|holiday|vacation)/i
 

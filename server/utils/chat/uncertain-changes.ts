@@ -8,6 +8,16 @@ import { CHAT_TOOL_EXECUTION_STATUS, isMutatingChatTool } from './turns'
 export const UNCERTAIN_CHANGE_MESSAGE =
   'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.'
 
+/** These only note how the athlete is. The message is rarely about the note alone. */
+const RECORDS_STATE = new Set(['record_wellness_event', 'update_daily_wellness'])
+
+/** The text that reached the athlete before the turn stopped stays in front of the confirmation. */
+export const withConfirmation = (text: string | null | undefined, confirmation: string) =>
+  // A turn that broke off while it was being completed already has it.
+  text?.trim().endsWith(confirmation)
+    ? text.trim()
+    : [text?.trim(), confirmation].filter(Boolean).join('\n\n')
+
 /**
  * Tells whether a turn that stopped early had already saved a change. `confirmation` is the text for
  * the athlete, or null when no change was saved, the last one failed, or one may still be half done.
@@ -30,9 +40,10 @@ export function resolveSavedChange(
     return { confirmation: null, hasUncertainMutation, hasSavedChange }
   }
 
+  const onlyRecordsState = edits.every(({ toolName }) => RECORDS_STATE.has(toolName))
   const saved = describeToolOutcome(locale, last.toolName, last.result)
   return {
-    confirmation: `${saved}\n\n${answerText(locale, 'chat_stopped_early')}`,
+    confirmation: `${saved}\n\n${onlyRecordsState ? answerText(locale, 'chat_question_open') : answerText(locale, 'chat_stopped_early')}`,
     hasUncertainMutation,
     hasSavedChange
   }
