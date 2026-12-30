@@ -1,3 +1,4 @@
+import { withoutImpossibleValues } from '../impossible-import-values'
 import { discardAdherenceIfRemeasured } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { lockImportedWorkout } from '../lock-imported-workout'
@@ -122,8 +123,8 @@ export async function processWahooWebhookEvent(payload: any) {
           const existing = await lockImportedWorkout(tx, userId, 'wahoo', externalId)
           const workout = await tx.workout.upsert({
             where: { userId_source_externalId: { userId, source: 'wahoo', externalId } },
-            create: normalized,
-            update: keepManualEdits(update, existing)
+            create: withoutImpossibleValues(normalized),
+            update: keepManualEdits(withoutImpossibleValues(update, existing), existing)
           })
           await discardAdherenceIfRemeasured(existing, workout, tx)
           const isAnalysisOutdated = await workoutRepository.markAnalysisOutdatedIfRemeasured(
