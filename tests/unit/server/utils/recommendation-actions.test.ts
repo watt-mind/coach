@@ -11,6 +11,10 @@ import { prisma } from '../../../../server/utils/db'
 import { refreshStoredFuelingPlans } from '../../../../server/utils/nutrition/refresh-stored-fueling'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 
+vi.mock('../../../../server/utils/first-power-loads', () => ({ scheduleFirstPowerLoads: vi.fn() }))
+vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: vi.fn(async () => []) }
+}))
 vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
 }))

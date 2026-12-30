@@ -76,6 +76,17 @@
     }
   },
   {
+    "id": "calculate-first-power-loads",
+    "maxDuration": 900,
+    "retry": {
+      "maxAttempts": 4,
+      "factor": 5,
+      "minTimeoutInMs": 60000,
+      "maxTimeoutInMs": 1800000,
+      "randomize": true
+    }
+  },
+  {
     "id": "recalculate-training-load",
     "maxDuration": 300,
     "retry": {

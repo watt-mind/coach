@@ -117,7 +117,7 @@
   "input_remove_attachment": "添付ファイルを削除",
   "input_start_dictation": "音声入力を開始",
   "input_stop_dictation": "音声入力を停止",
-  "input_transcribing": "Gemini があなたの音声メモを書き起こしています...",
+  "input_transcribing": "音声メモを書き起こしています...",
   "input_transcription_failed": "文字起こしに失敗しました",
   "input_transcription_failed_desc": "ボイスメモを文字起こしできませんでした。",
   "input_upload_failed": "アップロードに失敗しました",

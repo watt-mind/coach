@@ -542,7 +542,10 @@
                   </UButton>
                 </div>
               </div>
-              <div v-else-if="win.targetCarbs > 0 || win.targetProtein > 0" class="mt-2">
+              <div
+                v-else-if="win.status !== 'done' && (win.targetCarbs > 0 || win.targetProtein > 0)"
+                class="mt-2"
+              >
                 <UButton
                   size="xs"
                   variant="outline"
@@ -881,7 +884,8 @@
               planMealStatus: matchingMeal?.status || null,
               planDate: window.planDate,
               plannedWorkoutIds: windowWorkoutIds(window),
-              status: toWindowStatus(matchingMeal)
+              // Enough was logged for it, so a draft planned no meal there.
+              status: !matchingMeal && window.isCovered ? 'done' : toWindowStatus(matchingMeal)
             }
           })
         : []

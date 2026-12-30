@@ -117,7 +117,7 @@
   "input_remove_attachment": "Retirer la pièce jointe",
   "input_start_dictation": "Démarrer la dictée",
   "input_stop_dictation": "Arrêter la dictée",
-  "input_transcribing": "Gemini transcrit votre note vocale...",
+  "input_transcribing": "Transcription de votre note vocale...",
   "input_transcription_failed": "Échec de la transcription",
   "input_transcription_failed_desc": "Impossible de transcrire votre note vocale.",
   "input_upload_failed": "Échec de l'envoi",

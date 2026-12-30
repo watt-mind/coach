@@ -207,6 +207,17 @@ describe('the FTP of a workout (CW-1392)', () => {
     expect(await ftpOf('2026-07-01')).toBe(280)
   })
 
+  it('is the first one ever entered for the time before it', async () => {
+    db.userFtp = 250
+    db.changes = [
+      { ...change('2026-02-01', 200, 0), oldValue: null },
+      change('2026-03-01', 250, 200)
+    ]
+    expect(await ftpOf('2026-01-01')).toBe(200)
+    expect(await ftpOf('2026-02-15')).toBe(200)
+    expect(await ftpOf('2026-04-01')).toBe(250)
+  })
+
   it('is unknown when nothing is set', async () => {
     db.userFtp = null
     expect(await ftpOf('2026-05-01')).toBeNull()

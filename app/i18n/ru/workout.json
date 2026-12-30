@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Связана ли тренировка с запланированной.",
   "detail_fact_tip_targetOvershootPct": "Среднее превышение цели, когда спортсмен работал слишком жёстко.",
   "detail_fact_tip_targetUndershootPct": "Средний недобор до цели, когда спортсмен работал слишком легко.",
-  "detail_fact_tip_timeAboveThresholdPct": "Доля тренировки выше околопороговой интенсивности.",
+  "detail_fact_tip_timeAboveThresholdPct": "Доля времени тренировки выше вашего порога (FTP, иначе пороговый пульс).",
   "detail_fact_tip_torqueProfile": "Простая характеристика стиля педалирования по каденсу.",
   "detail_fact_tip_warmupExcludedMinutes": "Минуты, исключённые из расчёта дрейфа, чтобы разминка не давала ложных срабатываний.",
   "detail_fact_tip_workIntervalHitRate": "Доля рабочих интервалов, близких к цели.",

@@ -129,3 +129,17 @@ export function getSessionRpe(rpe: number | null | undefined, durationSec: numbe
 export function isOutOfTraining(ctl: number, atl: number): boolean {
   return ctl > 0 && atl < ctl * 0.1
 }
+
+/**
+ * The days that an average over a period counts. Who has been recording for less than the period is
+ * averaged over the days since the first recording, at least a week. Rest days after it count.
+ */
+export function averagedDays(
+  firstRecorded: Date | null | undefined,
+  end: Date,
+  periodDays: number
+) {
+  if (!firstRecorded) return periodDays
+  const knownDays = (end.getTime() - firstRecorded.getTime()) / (24 * 60 * 60 * 1000)
+  return Math.min(periodDays, Math.max(7, knownDays))
+}

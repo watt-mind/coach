@@ -632,7 +632,7 @@
   "availability_template_walk": "Herstelwandeling",
   "availability_template_commute": "Woon-werkverkeer",
   "ai_consent_withdrawn_title": "AI-toestemming ingetrokken",
-  "ai_consent_withdrawn_desc": "Je hebt de toestemming ingetrokken om je gegevens te delen met Google Gemini, onze AI-aanbieder. Automatische analyses zijn gepauzeerd. Als je zelf een AI-functie start, worden je gegevens nog wel verstuurd.",
+  "ai_consent_withdrawn_desc": "Je hebt de toestemming ingetrokken om je gegevens te delen met onze AI-aanbieders, Google (Gemini) en Microsoft (Azure OpenAI). Automatische analyses zijn gepauzeerd. Als je zelf een AI-functie start, worden je gegevens nog wel verstuurd.",
   "ai_consent_allow_again": "Opnieuw toestaan",
   "ai_consent_allowed_toast": "AI-toestemming gegeven",
   "danger_modal_delete_account_email": "Je verwijdert het account {email}.",

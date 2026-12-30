@@ -117,7 +117,7 @@
   "input_remove_attachment": "Rimuovi allegato",
   "input_start_dictation": "Avvia dettatura",
   "input_stop_dictation": "Interrompi dettatura",
-  "input_transcribing": "Gemini sta trascrivendo la tua nota vocale...",
+  "input_transcribing": "Trascrizione della tua nota vocale...",
   "input_transcription_failed": "Trascrizione non riuscita",
   "input_transcription_failed_desc": "Impossibile trascrivere la tua nota vocale.",
   "input_upload_failed": "Caricamento non riuscito",

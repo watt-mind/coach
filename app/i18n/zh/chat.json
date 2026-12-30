@@ -117,7 +117,7 @@
   "input_remove_attachment": "移除附件",
   "input_start_dictation": "开始听写",
   "input_stop_dictation": "停止语音输入",
-  "input_transcribing": "Gemini 正在转录你的语音留言……",
+  "input_transcribing": "正在转录你的语音留言……",
   "input_transcription_failed": "转写失败",
   "input_transcription_failed_desc": "无法转写你的语音备忘。",
   "input_upload_failed": "上传失败",

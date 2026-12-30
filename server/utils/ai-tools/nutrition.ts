@@ -123,13 +123,40 @@ const chatContext = (options: unknown) =>
 /** Without the mark, the chat would confirm a refused change as done. */
 const refused = (message: string) => ({ success: false, message })
 
+/** The last change of each day that is still being saved. */
+const runningDayChanges = new Map<string, Promise<void>>()
+
+/**
+ * The model logs several meals of a day in one step, and those calls run at the same time. They
+ * wait for each other here, because each of them changes the same row.
+ */
+async function changeNutritionDay(
+  ...args: Parameters<typeof writeNutritionDay>
+): ReturnType<typeof writeNutritionDay> {
+  const [userId, date] = args
+  const key = `${userId}:${date.toISOString()}`
+  const write = (runningDayChanges.get(key) ?? Promise.resolve()).then(() =>
+    writeNutritionDay(...args)
+  )
+  const settled = write.then(
+    () => undefined,
+    () => undefined
+  )
+  runningDayChanges.set(key, settled)
+  try {
+    return await write
+  } finally {
+    if (runningDayChanges.get(key) === settled) runningDayChanges.delete(key)
+  }
+}
+
 /**
  * Changes a day's log in one version-checked write. When the day changed since it was read, it is
  * read again and `change` runs on the new state. `change` returns a message to write nothing, which
  * the chat then treats as a refused change. An approved change is refused when the food it was
  * approved for is not the same in the state that would be written.
  */
-async function changeNutritionDay(
+async function writeNutritionDay(
   userId: string,
   date: Date,
   options: unknown,

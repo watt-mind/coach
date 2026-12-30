@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Of deze training aan een geplande sessie is gekoppeld.",
   "detail_fact_tip_targetOvershootPct": "Gemiddelde overschrijding van het doel als de atleet te hard ging.",
   "detail_fact_tip_targetUndershootPct": "Gemiddeld onder het doel als de atleet te rustig ging.",
-  "detail_fact_tip_timeAboveThresholdPct": "Deel van de sessie boven drempelachtige intensiteit.",
+  "detail_fact_tip_timeAboveThresholdPct": "Deel van de sessietijd boven je drempel (FTP, anders drempelhartslag).",
   "detail_fact_tip_torqueProfile": "Eenvoudige typering van de traptechniek op basis van cadans.",
   "detail_fact_tip_warmupExcludedMinutes": "Minuten die buiten de ontkoppeling vallen zodat de warming-up geen vals alarm geeft.",
   "detail_fact_tip_workIntervalHitRate": "Percentage geplande werkintervallen dicht bij het doel.",

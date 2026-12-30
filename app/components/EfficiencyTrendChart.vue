@@ -3,7 +3,7 @@
     <USkeleton v-if="loading" class="h-52 w-full" />
 
     <p v-else-if="trends.length === 0" class="py-6 text-center text-sm text-muted">
-      {{ t('chart_no_efficiency') }}
+      {{ total ? t('efficiency_none_comparable') : t('chart_no_efficiency') }}
     </p>
 
     <div v-else class="h-full flex flex-col">
@@ -55,6 +55,10 @@
   const props = defineProps<{
     trends: any[]
     loading: boolean
+    /** Meters per heartbeat for runs without power. */
+    metric?: 'power' | 'pace' | null
+    /** Sessions that have the values, also those that can't be compared. */
+    total?: number
     settings?: any
   }>()
 
@@ -71,15 +75,17 @@
     ...props.settings
   }))
 
+  const isPace = computed(() => props.metric === 'pace')
+
   // Chart data
   const chartData = computed(() => {
     return {
       datasets: [
         {
-          label: t.value('chart_efficiency_factor'),
+          label: t.value(isPace.value ? 'efficiency_meters_per_beat' : 'chart_efficiency_factor'),
           data: props.trends.map((t: any) => ({
             x: t.timestamp || t.date,
-            y: t.efficiencyFactor,
+            y: isPace.value ? t.metersPerBeat : t.efficiencyFactor,
             workoutId: t.workoutId,
             date: t.date
           })),
@@ -148,7 +154,10 @@
             return timestamp ? formatDateTime(timestamp, 'MMM d, yyyy h:mm a') : ''
           },
           label: function (context: any) {
-            return t.value('chart_efficiency_value', { value: formatNumber(context.parsed.y, 2) })
+            const value = formatNumber(context.parsed.y, 2)
+            return isPace.value
+              ? `${t.value('efficiency_meters_per_beat')}: ${value}`
+              : t.value('chart_efficiency_value', { value })
           }
         }
       }

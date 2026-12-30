@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Whether this workout was linked to a planned session.",
   "detail_fact_tip_targetOvershootPct": "Average amount the athlete overshot planned targets when they went too hard.",
   "detail_fact_tip_targetUndershootPct": "Average amount the athlete undershot planned targets when they went too easy.",
-  "detail_fact_tip_timeAboveThresholdPct": "Share of the session spent above threshold-like intensity bins.",
+  "detail_fact_tip_timeAboveThresholdPct": "Share of the session time above your threshold (FTP, otherwise threshold heart rate).",
   "detail_fact_tip_torqueProfile": "Simple cadence-based characterization of pedaling style for cycling workouts.",
   "detail_fact_tip_warmupExcludedMinutes": "Minutes excluded from decoupling logic so warm-up kinetics do not create false positives.",
   "detail_fact_tip_workIntervalHitRate": "Percentage of planned work intervals that landed near their intended target.",

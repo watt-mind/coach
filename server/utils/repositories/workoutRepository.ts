@@ -21,6 +21,7 @@ import { hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { assertSessionAction } from '../planned-session-action'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { lockImportedWorkout } from '../lock-imported-workout'
+import { withoutImpossibleValues } from '../impossible-import-values'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -350,7 +351,7 @@ export const workoutRepository = {
       await lockUser(tx, owner.userId)
       await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${id} FOR NO KEY UPDATE`
       const stored = await tx.workout.findUniqueOrThrow({ where: { id } })
-      const data = keepManualEdits(build(stored), stored)
+      const data = keepManualEdits(withoutImpossibleValues(build(stored), stored), stored)
       const updated = await tx.workout.update({ where: { id }, data })
       await discardAdherenceIfRemeasured(stored, updated, tx)
       await this.markAnalysisOutdatedIfRemeasured(stored, updated, tx)
@@ -541,7 +542,7 @@ export const workoutRepository = {
           : existing
             ? updateData(existing)
             : (createData as Prisma.WorkoutUncheckedUpdateInput)
-      const changes = keepManualEdits(update, existing)
+      const changes = keepManualEdits(withoutImpossibleValues(update, existing), existing)
       // Normalization keeps an old estimate across profile changes. A corrected recording needs a new
       // one. A provider without a heart rate leaves the one that a merge copied here out of account.
       const resetEstimate =
@@ -559,7 +560,7 @@ export const workoutRepository = {
             externalId
           }
         },
-        create: createData,
+        create: withoutImpossibleValues(createData),
         update: resetEstimate ? { ...changes, tss: null, tssEstimate: null } : changes
       })
       await discardAdherenceIfRemeasured(existing, record, tx)

@@ -117,7 +117,7 @@
   "input_remove_attachment": "Удалить вложение",
   "input_start_dictation": "Начать диктовку",
   "input_stop_dictation": "Остановить диктовку",
-  "input_transcribing": "Gemini расшифровывает вашу голосовую заметку...",
+  "input_transcribing": "Расшифровываем вашу голосовую заметку...",
   "input_transcription_failed": "Ошибка расшифровки",
   "input_transcription_failed_desc": "Не удалось расшифровать голосовую заметку.",
   "input_upload_failed": "Ошибка загрузки",

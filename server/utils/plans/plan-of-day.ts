@@ -1,3 +1,4 @@
+import { isRestWeek } from '../../../shared/rest-week'
 import type { Prisma } from '@prisma/client'
 import { formatDateUTC } from '../date'
 import { prisma } from '../db'
@@ -92,7 +93,11 @@ export function describePlanOfDay(
     ]
   }
   const active = nextPlan ?? plan
+  const isWeekOff = plan.blocks?.some((block) => block.weeks?.some(isRestWeek))
   return [
+    isWeekOff
+      ? 'This week is a week off that the athlete planned (0 hours). Respect it like a rest day and suggest no training of your own. Sessions and races that are on the calendar all the same are the wish of the athlete: treat them as planned.'
+      : '',
     nextPlan
       ? `The training plan${name(plan)} covers today. It was replaced and runs until the next one starts.`
       : '',
