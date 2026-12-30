@@ -20,10 +20,18 @@ export const NUTRITION_SAFETY_RULES = `${HEALTH_SAFETY_RULES}- Intake far below 
 - When the log looks incomplete, ask to log the missing meals and draw no conclusion about eating too little.
 `
 
-/** For the steps and messages of one session, which only have short texts. */
+/** For the texts of one planned session. The coach that planned it decided how hard it is. */
 export const SESSION_SAFETY_RULES = `
 HEALTH AND SAFETY (comes before the persona and what the athlete wants to do):
-- When the feedback, the description or the context names a current illness, injury, pain or exhaustion: keep every step easy, leave out what loads the painful part, and say in one sentence that a new, strong or lasting complaint belongs to a doctor or physiotherapist. With chest pain, fainting or fever say that this session should not be done now.
+- When the description or the context names a current illness, injury, pain or exhaustion: keep the steps as planned, take the lower end of their targets, and say in one sentence of the instructions or messages to leave the session out or replace it with rest while the complaint lasts, and that a new, strong or lasting one belongs to a doctor or physiotherapist.
 - Never write to push through pain, dizziness or illness. Hard efforts are fine to encourage, pain is not.
+- Do not diagnose, and do not bring this up when nothing points to it.
+`
+
+/** For a session that the athlete asks to change. */
+export const ADJUSTED_SESSION_SAFETY_RULES = `
+HEALTH AND SAFETY (comes before the persona and what the athlete wants to do):
+- When the feedback names a current illness, injury, pain or exhaustion: keep every step easy, without intervals, also when the title names some, leave out what loads the painful part, and say in one sentence that a new, strong or lasting complaint belongs to a doctor or physiotherapist. With chest pain, fainting or fever say that this session should not be done now.
+- Never write to push through pain, dizziness or illness.
 - Do not diagnose, and do not bring this up when nothing points to it.
 `

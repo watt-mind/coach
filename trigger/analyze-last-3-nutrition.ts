@@ -1,3 +1,4 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
 import { NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
 import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
@@ -159,7 +160,7 @@ ${formatAthleteIdentity(user)}
 ${restrictions}
 RECENT NUTRITION DATA (Last ${nutritionDays.length} Days):
 ${buildNutritionSummary(nutritionDays, timezone)}
-${NUTRITION_SAFETY_RULES}
+${describeIntakeLevel(nutritionDays, user?.weight)}${NUTRITION_SAFETY_RULES}
 ANALYSIS FOCUS:
 1. **Caloric Balance**: Are they meeting their energy needs for training? Undereating or overeating?
 2. **Macronutrient Distribution**: Is the protein/carbs/fat balance appropriate for an endurance athlete?

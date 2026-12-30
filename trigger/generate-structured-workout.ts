@@ -1152,6 +1152,20 @@ ${sportSpecificInstructions}
 OUTPUT JSON matching the schema.`
         : ''
 
+    // A corrective retry replaces the prompt, so it needs to know again what the session is about.
+    const buildRetryPrompt = (params: Parameters<typeof buildCorrectiveStructureRetryPrompt>[0]) =>
+      buildCorrectiveStructureRetryPrompt({
+        ...params,
+        extraInstructions: [
+          params.extraInstructions,
+          workout.description && `DESCRIPTION: ${workout.description}`,
+          aiContextBlock,
+          SESSION_SAFETY_RULES
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      })
+
     let promptForAttempt = generatorMode === 'draft_json_v1' ? draftPrompt : legacyPrompt
     logStage('prompt-built', {
       promptChars: promptForAttempt.length,
@@ -1228,7 +1242,7 @@ OUTPUT JSON matching the schema.`
           attempt
         })
         if (attempt === 1) {
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: aiError.message,
             previousDraft: lastAiOutputForRetry,
@@ -1295,12 +1309,12 @@ OUTPUT JSON matching the schema.`
             )
           }
 
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: strengthValidation.reason ?? 'Strength validation failed',
             previousDraft: lastAiOutputForRetry,
             generatorMode,
-            extraInstructions: `Return native strength 'blocks' with exercise 'steps' and per-set 'setRows'. Loaded lifts must use real sets/reps/load.\n${SESSION_SAFETY_RULES}`
+            extraInstructions: `Return native strength 'blocks' with exercise 'steps' and per-set 'setRows'. Loaded lifts must use real sets/reps/load.`
           })
           logStage('strength-validation-retry-requested', {
             attempt,
@@ -1312,7 +1326,7 @@ OUTPUT JSON matching the schema.`
 
       const isCyclingRide = workout.type === 'Ride' || workout.type === 'VirtualRide'
       if (!ftp && sanitizePowerWithoutFtp(structure.steps, isCyclingRide) > 0 && attempt === 1) {
-        promptForAttempt = buildCorrectiveStructureRetryPrompt({
+        promptForAttempt = buildRetryPrompt({
           workout,
           reason: 'Power targets were given in watts but the athlete FTP is unknown',
           previousDraft: lastAiOutputForRetry,
@@ -1398,7 +1412,7 @@ OUTPUT JSON matching the schema.`
         workout.type === 'Swim'
           ? 'For swim workouts, account for sendoffSeconds/restSeconds and targetSplit so total pool time matches the planned duration.'
           : undefined
-      promptForAttempt = buildCorrectiveStructureRetryPrompt({
+      promptForAttempt = buildRetryPrompt({
         workout,
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
@@ -1407,8 +1421,7 @@ OUTPUT JSON matching the schema.`
           'durationBounds' in coverageValidation && coverageValidation.durationBounds
             ? buildDurationRetryFeedback(coverageValidation.durationBounds)
             : null,
-          swimCoverageFeedback,
-          SESSION_SAFETY_RULES
+          swimCoverageFeedback
         ]
           .filter(Boolean)
           .join('\n')

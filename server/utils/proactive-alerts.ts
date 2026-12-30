@@ -1,8 +1,8 @@
 import { sportFamily } from '../../shared/sport-family'
 import { getStressScore, type WorkoutLoad } from '../../shared/training-load'
 import { formatDateUTC } from './date'
+import { deniesInjury } from './injury-notes'
 import { recordedSleepHours } from './wellness-edits'
-import { deniesInjury } from './wellness-notes'
 
 export type ProactiveAlert =
   | { kind: 'load'; percent: number }

@@ -18,6 +18,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    userNutritionSettings: { findUnique: vi.fn(async () => null) },
     user: { findUnique: vi.fn().mockResolvedValue({ language: 'English' }) },
     scoreTrendExplanation: {
       upsert: vi.fn(),

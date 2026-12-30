@@ -16,7 +16,8 @@ describe('health rules in the prompts (CW-1642)', () => {
     ['trigger/review-goals.ts', 'HEALTH_SAFETY_RULES'],
     ['server/api/plans/initialize.post.ts', 'HEALTH_SAFETY_RULES'],
     ['trigger/generate-structured-workout.ts', 'SESSION_SAFETY_RULES'],
-    ['trigger/adjust-structured-workout.ts', 'SESSION_SAFETY_RULES'],
+    ['trigger/adjust-structured-workout.ts', 'ADJUSTED_SESSION_SAFETY_RULES'],
+    ['trigger/generate-score-explanations.ts', 'NUTRITION_SAFETY_RULES'],
     ['trigger/generate-workout-messages.ts', 'SESSION_SAFETY_RULES']
   ])('%s has them', (file, rules) => {
     expect(readFileSync(file, 'utf8').split('\n').slice(1).join('\n')).toMatch(

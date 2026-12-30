@@ -1,3 +1,4 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
 import { NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
 import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { formatAthleteIdentity, type AthleteIdentity } from '../server/utils/athlete-identity'
@@ -469,7 +470,7 @@ export async function runAnalyzeNutrition(
     const [user, aiSettings, restrictions] = await Promise.all([
       prisma.user.findUnique({
         where: { id: nutrition.userId },
-        select: { language: true }
+        select: { language: true, weight: true }
       }),
       getUserAiSettings(nutrition.userId),
       loadDietaryRestrictions(nutrition.userId)
@@ -511,7 +512,7 @@ export async function runAnalyzeNutrition(
       aiSettings.aiPersona,
       user?.language || 'English',
       aiSettings,
-      restrictions
+      `${restrictions}${describeIntakeLevel([nutrition], user?.weight)}`
     )
 
     logger.log(`Generating structured analysis with Gemini (${aiSettings.aiModelPreference})`)
@@ -737,7 +738,8 @@ function buildNutritionAnalysisPrompt(
   persona: string = 'Supportive',
   language: string = 'English',
   athlete?: AthleteIdentity,
-  restrictions = ''
+  /** What the athlete can't eat, and whether the day has too little. */
+  limits = ''
 ): string {
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
@@ -756,7 +758,7 @@ Preferred Language: ${language} (CRITICAL: ALL analysis, summaries, and text res
 
 ## Athlete
 ${formatAthleteIdentity(athlete)}
-${restrictions}
+${limits}
 ## Nutrition Summary for ${dateStr}
 
 ### Daily Totals

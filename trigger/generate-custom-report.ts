@@ -1,3 +1,4 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
 import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { HEALTH_SAFETY_RULES, NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
 import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
@@ -160,7 +161,7 @@ ${formatAthleteIdentity(user)}
     prompt += buildMetricsSummary(metrics, undefined, readinessScale) + '\n'
   }
 
-  prompt += `${restrictions}${config.dataType === 'workouts' ? HEALTH_SAFETY_RULES : NUTRITION_SAFETY_RULES}\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
+  prompt += `${restrictions}${describeIntakeLevel(nutrition, user?.weight)}${config.dataType === 'workouts' ? HEALTH_SAFETY_RULES : NUTRITION_SAFETY_RULES}\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
 
 Create a comprehensive analysis with:
 - Relevant sections based on the data type and focus area (4-6 sections)

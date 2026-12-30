@@ -1,3 +1,4 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
 import { NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
 import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
@@ -160,7 +161,7 @@ ${formatAthleteIdentity(user)}
 ${restrictions}
 WEEKLY NUTRITION DATA (Last ${nutritionDays.length} Days):
 ${buildNutritionSummary(nutritionDays, timezone)}
-${NUTRITION_SAFETY_RULES}
+${describeIntakeLevel(nutritionDays, user?.weight)}${NUTRITION_SAFETY_RULES}
 ANALYSIS FOCUS:
 1. **Weekly Caloric Balance**: Overall energy intake trends across the week - consistency and adequacy
 2. **Macronutrient Distribution**: Is the protein/carbs/fat balance appropriate and consistent for an endurance athlete?

@@ -13,7 +13,10 @@ const RECORDS_STATE = new Set(['record_wellness_event', 'update_daily_wellness']
 
 /** The text that reached the athlete before the turn stopped stays in front of the confirmation. */
 export const withConfirmation = (text: string | null | undefined, confirmation: string) =>
-  [text?.trim(), confirmation].filter(Boolean).join('\n\n')
+  // A turn that broke off while it was being completed already has it.
+  text?.trim().endsWith(confirmation)
+    ? text.trim()
+    : [text?.trim(), confirmation].filter(Boolean).join('\n\n')
 
 /**
  * Tells whether a turn that stopped early had already saved a change. `confirmation` is the text for

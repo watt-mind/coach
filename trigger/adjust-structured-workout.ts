@@ -1,4 +1,6 @@
-import { SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
+import { isConcerningNote } from '../server/utils/checkin-concerns'
+import { namesInjury } from '../server/utils/injury-notes'
+import { ADJUSTED_SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
 import {
   findAdjustedHandSetLoad,
   isTemplateSessionEdited,
@@ -595,8 +597,10 @@ function validateStructuredCoverage(params: {
   steps: any[]
   workout: any
   thresholdPace?: number
+  /** An athlete in pain gets an easy session, whatever the title says. */
+  isEased?: boolean
 }) {
-  const { plannedDurationSec, actualDurationSec, steps, workout, thresholdPace } = params
+  const { plannedDurationSec, actualDurationSec, steps, workout, thresholdPace, isEased } = params
 
   const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
   if (!repeatRecoveryCheck.valid) {
@@ -626,7 +630,7 @@ function validateStructuredCoverage(params: {
   }
 
   // Strength sessions have no interval steps, whatever their title says.
-  if (!isStrengthWorkoutType(workout.type) && prescribesRepeatedWork(workout)) {
+  if (!isEased && !isStrengthWorkoutType(workout.type) && prescribesRepeatedWork(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -981,7 +985,7 @@ ${zoneDefinitions}
 
 ${targetingBlock}
 
-${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n` : ''}${SESSION_SAFETY_RULES}`
+${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n` : ''}${ADJUSTED_SESSION_SAFETY_RULES}`
 
     const draftPrompt = `Adjust this structured ${workout.type} workout plan using the compact planning format.
 
@@ -1026,7 +1030,7 @@ OUTPUT JSON matching the schema.`
           params.extraInstructions,
           `USER FEEDBACK / ADJUSTMENTS:\n"${feedback}"`,
           currentPrescription,
-          SESSION_SAFETY_RULES
+          ADJUSTED_SESSION_SAFETY_RULES
         ]
           .filter(Boolean)
           .join('\n\n')
@@ -1221,6 +1225,7 @@ OUTPUT JSON matching the schema.`
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
       const coverageValidation = validateStructuredCoverage({
+        isEased: namesInjury(feedback) || isConcerningNote(feedback ?? ''),
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],

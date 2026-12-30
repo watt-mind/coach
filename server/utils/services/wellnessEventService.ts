@@ -11,7 +11,8 @@ import {
   getUserTimezone
 } from '../date'
 import { isInjured } from '../proactive-alerts'
-import { isBareSeverity, isHarmlessNote } from '../wellness-notes'
+import { namesInjury } from '../injury-notes'
+import { isHarmlessNote } from '../wellness-notes'
 import { resetAnalysesOfEvents } from '../wellness-analysis-reset'
 
 export interface WellnessEventOverlay {
@@ -140,7 +141,7 @@ function wellnessEntryEvents(entry: WellnessEntryInput) {
   const isStatus = /^\s*(\d+|injur\w*)\s*$/i.test(entry.injury!)
   const comment = entry.comments?.trim()
   // "Mild" with the comment "stress fracture in my shin": the comment is the complaint.
-  const isExplained = !!comment && isBareSeverity(entry.injury!)
+  const isExplained = !!comment && !isStatus && namesInjury(comment)
   const description =
     (isStatus
       ? comment
@@ -157,6 +158,15 @@ function isWellnessCalendarNote(note: CalendarNoteInput) {
 
   if (['SICK', 'INJURED', 'HOLIDAY'].includes(category)) return true
   return ILLNESS.test(text) || WELLNESS_EVENT_KEYWORDS.some((keyword) => text.includes(keyword))
+}
+
+const MAX_DESCRIPTION = 400
+
+/** Every day can say something else about the same injury. */
+function joinDescriptions(first?: string | null, second?: string | null) {
+  if (!first || !second || first.includes(second)) return first || second
+  const joined = `${first}; ${second}`
+  return joined.length > MAX_DESCRIPTION ? first : joined
 }
 
 function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
@@ -183,7 +193,7 @@ function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
       dayGap <= 1
     ) {
       previous.endDate = event.endDate
-      previous.description = previous.description || event.description
+      previous.description = joinDescriptions(previous.description, event.description)
       continue
     }
 
