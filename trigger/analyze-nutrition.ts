@@ -512,7 +512,7 @@ export async function runAnalyzeNutrition(
       aiSettings.aiPersona,
       user?.language || 'English',
       aiSettings,
-      `${restrictions}${describeIntakeLevel([nutrition], user?.weight)}`
+      `${restrictions}${describeIntakeLevel([nutrition], user?.weight, getUserLocalDate(timezone))}`
     )
 
     logger.log(`Generating structured analysis with Gemini (${aiSettings.aiModelPreference})`)

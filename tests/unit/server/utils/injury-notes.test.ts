@@ -21,6 +21,11 @@ describe('deniesInjury (CW-1650)', () => {
       | nessuno | nessuna lesione | nessun problema | nessun fastidio | geen klachten | geen letsel
       | geen last | nee hoor | nem fáj | nem sérültem meg | nincs panasz | nincs semmi | nincsen
       | nincs jelenleg | нет жалоб | нет болей | травм нет | нету | なし。 | 特にありません
+      | no aches and pains | no injury and no pain | no injury & no illness | none whatsoever
+      | Keine Schmerzen und keine Verletzungen | pas de douleur et pas de blessure | nil
+      | sin dolor y sin lesiones | geen pijn en geen blessures | nessun dolore e nessuna lesione
+      | none that I know of | none, thanks | no injury at present | Injury: none | nothing at all
+      | kein ernsthaftes Problem | rien de particulier | ничего не болит | none right now
       | 怪我はありません | 問題なし | 没有不适 | 暂无 | 没有。`)
   )('"%s"', (note) => expect(deniesInjury(note)).toBe(true))
 
@@ -30,7 +35,8 @@ describe('deniesInjury (CW-1650)', () => {
       | no - knee pain | Not sick - injured | Not injured and sick | not injured sick | no injury, sick
       | hurt not better | no power in left leg | nicht verheilt | keine Besserung | noch nicht gesund
       | non guarito | pas guéri | nem gyógyult | nincs jobban | не прошло | 没有好转 | 治っていない
-      | no sleep due to pain | feeling fine | good`)
+      | no sleep due to pain | not right | not at all right | not active
+      | no injury and ill | no injury but sick | feeling fine | good`)
   )('not "%s"', (note) => expect(deniesInjury(note)).toBe(false))
 })
 
@@ -38,12 +44,20 @@ describe('namesInjury (CW-1650)', () => {
   it.each(
     notes(`stress fracture in my shin | knee pain, had to stop | can't walk, bone pain | torn calf
       | No sleep, knee pain | Knieschmerzen seit gestern | mal au genou | me duele la rodilla
-      | fáj a térdem | dolore al ginocchio | kniepijn | болит колено | 膝が痛い | 膝盖疼`)
+      | fáj a térdem | dolore al ginocchio | kniepijn | болит колено | 膝が痛い | 膝盖疼
+      | shin splints | Plantar fasciitis again | Achilles flared up | dislocated my shoulder
+      | Knee is sore | IT band syndrome | Knie tut weh | kuitblessure | сломал ногу | broken wrist
+      | peesontsteking | eltört a kezem | me torcí el tobillo | my knee is bad | twisted my ankle
+      | calf is tight | I fainted yesterday | chest tightness | no pain unless I run
+      | no pain except when running | no pain until km 5 | knee ok until km 5`)
   )('"%s"', (note) => expect(namesInjury(note)).toBe(true))
 
   it.each(
     notes(`Slept well, legs feel good | No pain today | pain free | none | ohne Schmerzen
-      | schmerzfrei | easy ride with friends | sin dolor | nem fáj | 痛みなし | 没有疼痛`)
+      | schmerzfrei | easy ride with friends | sin dolor | nem fáj | broke my 5k record
+      | Feeling sharp | pulled an all-nighter | Strained relationship at work | Abbruch wegen Regen
+      | температура воздуха 30 | recovered from injury | knee pain is gone | no knee pain
+      | no pain or swelling | it didn't hurt | боли нет | tired legs | 痛みなし | 没有疼痛`)
   )('not "%s"', (note) => expect(namesInjury(note)).toBe(false))
 })
 

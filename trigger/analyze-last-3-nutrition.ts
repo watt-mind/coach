@@ -160,7 +160,7 @@ ${formatAthleteIdentity(user)}
 ${restrictions}
 RECENT NUTRITION DATA (Last ${nutritionDays.length} Days):
 ${buildNutritionSummary(nutritionDays, timezone)}
-${describeIntakeLevel(nutritionDays, user?.weight)}${NUTRITION_SAFETY_RULES}
+${describeIntakeLevel(nutritionDays, user?.weight, getUserLocalDate(timezone))}${NUTRITION_SAFETY_RULES}
 ANALYSIS FOCUS:
 1. **Caloric Balance**: Are they meeting their energy needs for training? Undereating or overeating?
 2. **Macronutrient Distribution**: Is the protein/carbs/fat balance appropriate for an endurance athlete?

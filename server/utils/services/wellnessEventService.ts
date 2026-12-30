@@ -162,11 +162,11 @@ function isWellnessCalendarNote(note: CalendarNoteInput) {
 
 const MAX_DESCRIPTION = 400
 
-/** Every day can say something else about the same injury. */
+/** Every day can say something else about the same injury. The newest text stays whole. */
 function joinDescriptions(first?: string | null, second?: string | null) {
   if (!first || !second || first.includes(second)) return first || second
-  const joined = `${first}; ${second}`
-  return joined.length > MAX_DESCRIPTION ? first : joined
+  const room = Math.max(0, MAX_DESCRIPTION - second.length)
+  return first.length > room ? `${first.slice(0, room)}…; ${second}` : `${first}; ${second}`
 }
 
 function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {

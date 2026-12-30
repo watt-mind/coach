@@ -192,7 +192,7 @@ ${nutrition
     return `- ${formatDateUTC(n.date)}: ${knownIntake(n, 'calories') ?? 'N/A '}kcal (P:${share('protein')} C:${share('carbs')} F:${share('fat')}) Water: ${n.waterMl ? `${(n.waterMl / 1000).toFixed(1)}L` : 'N/A'}`
   })
   .join('\n')}
-${await loadDietaryRestrictions(userId)}${describeIntakeLevel(nutrition, user?.weight)}${NUTRITION_SAFETY_RULES}
+${await loadDietaryRestrictions(userId)}${describeIntakeLevel(nutrition, user?.weight, getUserLocalDate(await getUserTimezone(userId)))}${NUTRITION_SAFETY_RULES}
 INSTRUCTIONS:
 Provide a structured analysis for EACH of the following metrics:
 ${NUTRITION_METRICS.map((m) => `- ${getMetricDisplayName('nutrition', m)} (Key: "${m}")`).join('\n')}

@@ -161,7 +161,7 @@ ${formatAthleteIdentity(user)}
 ${restrictions}
 WEEKLY NUTRITION DATA (Last ${nutritionDays.length} Days):
 ${buildNutritionSummary(nutritionDays, timezone)}
-${describeIntakeLevel(nutritionDays, user?.weight)}${NUTRITION_SAFETY_RULES}
+${describeIntakeLevel(nutritionDays, user?.weight, getUserLocalDate(timezone))}${NUTRITION_SAFETY_RULES}
 ANALYSIS FOCUS:
 1. **Weekly Caloric Balance**: Overall energy intake trends across the week - consistency and adequacy
 2. **Macronutrient Distribution**: Is the protein/carbs/fat balance appropriate and consistent for an endurance athlete?

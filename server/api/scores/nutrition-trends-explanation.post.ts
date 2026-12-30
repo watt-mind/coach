@@ -153,7 +153,7 @@ ${nutrition
     return `- ${n.date.toISOString().split('T')[0]}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%)`
   })
   .join('\n')}
-${await loadDietaryRestrictions(user.id)}${describeIntakeLevel(nutrition, user.weight)}${NUTRITION_SAFETY_RULES}
+${await loadDietaryRestrictions(user.id)}${describeIntakeLevel(nutrition, user.weight, today)}${NUTRITION_SAFETY_RULES}
 Provide structured analysis focusing on patterns and actionable nutrition improvements.
 Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
