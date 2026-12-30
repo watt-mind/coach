@@ -84,7 +84,8 @@ import {
 import { strengthWorkoutStructureSchema } from './utils/structure-generation-schemas'
 import {
   assertRenderableStructure,
-  hasValidRepeatBlockRecovery
+  hasValidRepeatBlockRecovery,
+  type ThresholdRefs
 } from '../server/utils/structured-workout-validation'
 import {
   computeStructuredWorkoutMetrics,
@@ -291,7 +292,7 @@ const workoutStructureSchema = {
             minimum: 1,
             maximum: 50,
             description:
-              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps.'
+              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps, over-unders by time excepted.'
           },
           ...workoutStepProperties
         },
@@ -596,13 +597,16 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
-  thresholdPace?: number
+  refs: ThresholdRefs
   /** An athlete in pain gets an easy session, whatever the title says. */
   isEased?: boolean
 }) {
-  const { plannedDurationSec, actualDurationSec, steps, workout, thresholdPace, isEased } = params
+  const { plannedDurationSec, actualDurationSec, steps, workout, refs, isEased } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, {
+    thresholdPace: refs.thresholdPace,
+    refs
+  })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -1230,7 +1234,7 @@ OUTPUT JSON matching the schema.`
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
-        thresholdPace,
+        refs: metricRefs(),
         workout
       })
       console.log('[AdjustStructuredWorkout] Coverage validation result', {

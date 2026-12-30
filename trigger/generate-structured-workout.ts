@@ -46,7 +46,10 @@ import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
 } from '../server/utils/workout-ai-timeouts'
-import { hasValidRepeatBlockRecovery } from '../server/utils/structured-workout-validation'
+import {
+  hasValidRepeatBlockRecovery,
+  type ThresholdRefs
+} from '../server/utils/structured-workout-validation'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -215,7 +218,7 @@ const workoutStructureSchema = {
             minimum: 1,
             maximum: 50,
             description:
-              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps.'
+              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps, over-unders by time excepted.'
           },
           type: { type: 'string', enum: ['Warmup', 'Active', 'Rest', 'Cooldown'] },
           durationSeconds: { type: 'integer', minimum: 1 },
@@ -678,13 +681,16 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
-  thresholdPace?: number
+  refs: ThresholdRefs
   preserveStructure?: boolean
 }) {
   const { plannedDurationSec, actualDurationSec, steps, workout, preserveStructure } = params
-  const { thresholdPace } = params
+  const { refs } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, {
+    thresholdPace: refs.thresholdPace,
+    refs
+  })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -1337,10 +1343,15 @@ OUTPUT JSON matching the schema.`
       }
 
       // With no retry left, a missing recovery is added here instead of failing the generation.
-      if (attempt >= 2 && !isStrength && !hasValidRepeatBlockRecovery(structure.steps).valid) {
+      if (
+        attempt >= 2 &&
+        !isStrength &&
+        !hasValidRepeatBlockRecovery(structure.steps, { refs: metricRefs() }).valid
+      ) {
         const addedSeconds = repairMissingRecovery(structure.steps, {
           plannedDurationSec: Number(workout.durationSec || 0),
-          workoutType: workout.type
+          workoutType: workout.type,
+          refs: metricRefs()
         })
         logStage('recovery-repaired', { addedSeconds })
       }
@@ -1371,7 +1382,7 @@ OUTPUT JSON matching the schema.`
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
-        thresholdPace,
+        refs: metricRefs(),
         workout,
         preserveStructure: preserveExistingStructure
       })

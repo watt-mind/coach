@@ -975,6 +975,26 @@ describe('generate structured workout corrective retry', () => {
     )
   })
 
+  it('saves over-unders as they are for an athlete with targets in watts', async () => {
+    mocks.sportSettings.mockResolvedValue({
+      ftp: 250,
+      powerZones,
+      targetFormatPolicy: { power: { mode: 'watts', preferRange: false } }
+    })
+    const part = (value: number) => active({ durationSeconds: 120, power: { value, units: '%' } })
+    mocks.generateStructuredAnalysis.mockResolvedValue(
+      ride({ type: 'Active', name: 'Set', reps: 4, steps: [part(1.05), part(0.9)] })
+    )
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()).toHaveLength(1)
+    expect(savedMain().steps).toMatchObject([
+      { power: { value: 263, units: 'w' } },
+      { power: { value: 225, units: 'w' } }
+    ])
+  })
+
   it('adds no duration line for another rejection reason', async () => {
     mocks.generateStructuredAnalysis
       .mockResolvedValueOnce(ride({ type: 'Active', name: 'Set', reps: 3, steps: [main(300)] }))

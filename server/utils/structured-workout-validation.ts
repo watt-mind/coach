@@ -1,4 +1,5 @@
 import { expandWallRests } from '../../shared/planned-wall-rests'
+import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 
 function hasNonEmptySteps(steps: unknown): boolean {
   return Array.isArray(steps) && steps.length > 0
@@ -108,34 +109,20 @@ function findFlattenedRepeatWithoutRecovery(steps: any[]): string | null {
   return runLength > 1 ? violation() : null
 }
 
-/** Effort of a step as a share of the threshold, on a metric where that can be told. */
-function relativeEffort(step: any, metric: 'power' | 'heartRate' | 'pace' | 'rpe') {
-  const target = step[metric]
-  if (target == null) return null
-  const { range, units } = Object(target)
-  const value = range
-    ? (Number(range.start) + Number(range.end)) / 2
-    : Number(typeof target === 'object' ? target.value : target)
-  if (!(value > 0)) return null
-  // RPE 7.5 is about the threshold.
-  if (metric === 'rpe') return value / 7.5
-  const isRelative =
-    metric === 'pace'
-      ? /^(pace|relative|%pace)$/i.test(units ?? '')
-      : /%|lthr/i.test(units ?? (value <= 3 ? '%' : ''))
-  if (!isRelative) return null
-  return value > 3 ? value / 100 : value
-}
+export type ThresholdRefs = Parameters<typeof toIntensityFactorFromTarget>[2]
+/** Without them, targets in watts, bpm or /km can't be compared with the threshold. */
+const NO_REFS: ThresholdRefs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
 
-/** How far the easier effort has to lie below the harder one to be a relief. */
-const MIN_RELIEF = 0.05
+/** How far the easier effort has to lie below the harder one: five points, less some rounding. */
+const MIN_RELIEF = 0.045
+const AT_THRESHOLD = 1.005
 
 /**
  * An over-under: one timed effort of the block stays at or below the threshold and clearly below
  * the hardest, so it is the relief and the block needs no pause. Efforts that can't be compared, and
  * efforts by distance as in a pool, still need one.
  */
-function isOverUnder(children: any[]): boolean {
+function isOverUnder(children: any[], refs: ThresholdRefs): boolean {
   if (children.length < 2) return false
   const isTimed = (step: any) =>
     isLeafWorkStep(step) &&
@@ -144,11 +131,18 @@ function isOverUnder(children: any[]): boolean {
   if (!children.every(isTimed)) return false
 
   for (const metric of ['power', 'pace', 'heartRate', 'rpe'] as const) {
-    const efforts = children.map((child) => relativeEffort(child, metric))
+    const efforts = children.map((child) =>
+      metric === 'rpe'
+        ? // RPE 7.5 is about the threshold.
+          child.rpe > 0
+          ? child.rpe / 7.5
+          : null
+        : toIntensityFactorFromTarget(child[metric], metric, refs)
+    )
     if (!efforts.every((effort) => effort !== null)) continue
     const easiest = Math.min(...(efforts as number[]))
     const hardest = Math.max(...(efforts as number[]))
-    return easiest <= 1 && hardest - easiest >= MIN_RELIEF - 1e-9
+    return easiest <= AT_THRESHOLD && hardest - easiest >= MIN_RELIEF
   }
   return false
 }
@@ -164,13 +158,13 @@ type RecoveryCheck = { valid: boolean; reason: string | null }
 /** Checks the steps with their rests at the wall and send-offs written out. */
 export function hasValidRepeatBlockRecovery(
   steps: unknown,
-  options: { thresholdPace?: number | null } = {}
+  options: { thresholdPace?: number | null; refs?: ThresholdRefs } = {}
 ): RecoveryCheck {
   if (!Array.isArray(steps)) return { valid: true, reason: null }
-  return checkRepeatRecovery(expandWallRests(steps, options))
+  return checkRepeatRecovery(expandWallRests(steps, options), options.refs)
 }
 
-function checkRepeatRecovery(steps: any[]): RecoveryCheck {
+function checkRepeatRecovery(steps: any[], refs = NO_REFS): RecoveryCheck {
   const flattened = findFlattenedRepeatWithoutRecovery(steps)
   if (flattened) return { valid: false, reason: flattened }
 
@@ -208,7 +202,7 @@ function checkRepeatRecovery(steps: any[]): RecoveryCheck {
           if (Array.isArray(child.steps) && child.steps.length > 0) {
             const childReps = Number(child.reps ?? child.repeat ?? child.intervals ?? 1)
             if (childReps > 1) {
-              const nestedRes = checkRepeatRecovery([child])
+              const nestedRes = checkRepeatRecovery([child], refs)
               return nestedRes.valid && containsRest(child)
             }
           }
@@ -216,7 +210,7 @@ function checkRepeatRecovery(steps: any[]): RecoveryCheck {
           return false
         })
 
-        if (!hasNonZeroRecovery && !isOverUnder(childSteps)) {
+        if (!hasNonZeroRecovery && !isOverUnder(childSteps, refs)) {
           const stepName = (step as any).name || 'Interval'
           return {
             valid: false,
@@ -227,7 +221,7 @@ function checkRepeatRecovery(steps: any[]): RecoveryCheck {
     }
 
     if (hasSubSteps) {
-      const childCheck = checkRepeatRecovery((step as any).steps)
+      const childCheck = checkRepeatRecovery((step as any).steps, refs)
       if (!childCheck.valid) return childCheck
     }
   }

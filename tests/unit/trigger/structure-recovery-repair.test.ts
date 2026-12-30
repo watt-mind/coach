@@ -57,6 +57,22 @@ describe('repairMissingRecovery', () => {
     expect(steps).toEqual(before)
   })
 
+  it.each([
+    ['watts', { power: { value: 263, units: 'w' } }, { power: { value: 238, units: 'w' } }],
+    [
+      'bpm',
+      { heartRate: { value: 172, units: 'bpm' } },
+      { heartRate: { value: 153, units: 'bpm' } }
+    ],
+    ['time per km', { pace: { value: 3.97, units: '/km' } }, { pace: { value: 4.4, units: '/km' } }]
+  ])('knows an over-under in %s by the thresholds of the athlete', (_name, over, under) => {
+    const refs = { ftp: 250, lthr: 170, maxHr: 190, thresholdPace: 4 }
+    const steps = [{ reps: 4, steps: [part(120, over), part(120, under)] }]
+    expect(hasValidRepeatBlockRecovery(steps, { refs }).valid).toBe(true)
+    expect(repairMissingRecovery(steps, { plannedDurationSec: 0, refs })).toBe(0)
+    expect(hasValidRepeatBlockRecovery(steps).valid).toBe(false)
+  })
+
   it.each<[string, any[]]>([
     ['sets of over-unders without rest between them', [structuredClone(overUnder)]],
     ['two efforts above threshold', [part(180, power(1.2)), part(180, power(1.1))]],

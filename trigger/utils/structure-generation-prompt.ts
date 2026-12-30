@@ -279,14 +279,14 @@ export function buildLegacyStructureInstructions(params: {
       : `Create a NEW structure matching ${durationMinutes} minutes.`
     return `INSTRUCTIONS:
 - ${structureLine}
-- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps between active work intervals.
+- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps between active work intervals, over-unders by time excepted.
 - Respect feedback; preserve objective unless explicitly changed.
 - In-session steps only. coachInstructions: what changed and why.`
   }
 
   return `INSTRUCTIONS:
 - Create steps (Warmup, Intervals, Rest, Cooldown) matching ${durationMinutes} minutes.
-- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps (e.g. Rest step between Active work intervals) instead of continuous work blocks.
+- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps (e.g. Rest step between Active work intervals) instead of continuous work blocks, over-unders by time excepted.
 - ${
     params.preserveExistingStructure
       ? 'Regenerate while preserving session identity unless title/description require change.'
