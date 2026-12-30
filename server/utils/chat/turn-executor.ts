@@ -8,7 +8,7 @@ import {
 } from 'ai'
 import { cutAtCharacters } from '../../../shared/truncate-text'
 import { createGeminiProvider } from '../gemini-provider'
-import { calculateLlmCost } from '../ai-config'
+import { describeLlmUsage, getModelProvider } from '../ai-config'
 import { getLlmOperationSettings } from '../ai-operation-settings'
 import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
@@ -1944,33 +1944,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         repairPromptUsed: boolean
       }) {
         try {
-          const promptTokens = params.usage?.inputTokens || 0
-          const completionTokens = params.usage?.outputTokens || 0
-          const cachedTokens = params.usage?.inputTokenDetails?.cacheReadTokens || 0
-          const reasoningTokens = params.usage?.outputTokenDetails?.reasoningTokens || 0
-          const estimatedCost = calculateLlmCost(
-            modelName,
-            promptTokens,
-            completionTokens + reasoningTokens,
-            cachedTokens
-          )
-
           await prisma.llmUsage.create({
             data: {
               userId: activeTurn.userId,
               turnId: activeTurn.id,
-              provider: 'gemini',
-              model: modelName,
+              ...describeLlmUsage(modelName, params.usage),
               modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
               operation: 'chat_attempt',
               entityType: 'ChatTurn',
               entityId: activeTurn.id,
-              promptTokens,
-              completionTokens,
-              cachedTokens,
-              reasoningTokens,
-              totalTokens: promptTokens + completionTokens,
-              estimatedCost,
               durationMs: params.durationMs,
               ttft: firstOutputLatencyMs,
               retryCount: params.attemptIndex,
@@ -2006,33 +1988,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         repairPromptUsed: boolean
       }) {
         try {
-          const promptTokens = params.usage.inputTokens || 0
-          const completionTokens = params.usage.outputTokens || 0
-          const cachedTokens = params.usage.inputTokenDetails?.cacheReadTokens || 0
-          const reasoningTokens = params.usage?.outputTokenDetails?.reasoningTokens || 0
-          const estimatedCost = calculateLlmCost(
-            modelName,
-            promptTokens,
-            completionTokens + reasoningTokens,
-            cachedTokens
-          )
-
           await prisma.llmUsage.create({
             data: {
               userId: activeTurn.userId,
               turnId: activeTurn.id,
-              provider: 'gemini',
-              model: modelName,
+              ...describeLlmUsage(modelName, params.usage),
               modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
               operation: 'chat',
               entityType: 'ChatMessage',
               entityId: draft.id,
-              promptTokens,
-              completionTokens,
-              cachedTokens,
-              reasoningTokens,
-              totalTokens: promptTokens + completionTokens,
-              estimatedCost,
               durationMs: params.durationMs,
               ttft: firstOutputLatencyMs,
               retryCount: params.attemptIndex,
@@ -2604,6 +2568,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 .update({
                   where: { id: earlyUsage.id },
                   data: {
+                    provider: getModelProvider(modelName),
                     model: modelName,
                     success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
                     errorType: shouldFallbackForEmptyResponse
@@ -2892,6 +2857,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           .update({
             where: { id: earlyUsage.id },
             data: {
+              provider: getModelProvider(modelName),
               model: modelName,
               success: completedFromMutation,
               errorType:
