@@ -1226,7 +1226,7 @@ DECISION CRITERIA:
    - Recovery 50-67%: Modify if workout is hard (Threshold+).
    - Recovery 67-80%: Proceed as planned.
    - Recovery > 80%: Good day for intensity.
-   - A small drift is not a reason to change the session. When recovery is 67% or higher, the athlete reports low fatigue and soreness, and HRV, sleep or recovery are only a little below their average, keep the planned duration and intensity and mention the drift as something to watch. Illness, injury, pain, the other health rules and point 2 (future load and events) always come first.
+   - A small drift is not a reason to change the session. When recovery is 67% or higher, the athlete reports low fatigue and soreness, and HRV, sleep or recovery are only a little below their average, keep the planned duration and intensity and mention the drift as something to watch. Illness, injury, pain, the other health rules, a very low current TSB and point 2 (future load and events) always come first.
 
 2. **Future Load & Events (PROACTIVE LOAD MANAGEMENT)**:
    - Check the **Upcoming Events** list. If an 'A' or 'B' priority event is within 48-72 hours, ensure freshness (TSB > -10). Recommend tapering/easy rides if fatigue is high.

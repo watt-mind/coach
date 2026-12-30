@@ -44,6 +44,17 @@ describe('withModelForFiles', () => {
     }
   )
 
+  it.each([
+    ['heic', 'gemini-3-flash-preview'],
+    ['jpg', 'gpt-6-luna']
+  ])('goes by the extension of the stored file (.%s) when the type says JPEG', (ext, modelId) => {
+    const data = `https://files.test/chat/photo.${ext}?X-Goog-Signature=a.b`
+    const messages: ModelMessage[] = [
+      { role: 'user', content: [{ type: 'file', data, mediaType: 'image/jpeg' }] }
+    ]
+    expect(withModelForFiles(settings, messages).modelId).toBe(modelId)
+  })
+
   it('leaves a Gemini model as it is', () => {
     const gemini = { ...settings, modelId: 'gemini-helium' }
     expect(withModelForFiles(gemini, chatWith('video/mp4'))).toBe(gemini)
