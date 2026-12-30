@@ -497,11 +497,11 @@ test.describe('Nutrition fueling plan', () => {
     // The glycogen tank is driven by how much of each meal has been absorbed so far. The midpoint
     // approximation this replaced peaked well above the meal size a few hours in, then decayed
     // back toward zero, so the tank read high all afternoon and collapsed in the evening.
-    const today = new Date()
-    const todayKey = today.toISOString().slice(0, 10)
-    const dayStart = new Date(`${todayKey}T00:00:00.000Z`)
     const loggedCarbs = 60
-    const loggedAt = new Date(today.getTime() - 3 * 60 * 60 * 1000)
+    const loggedAt = new Date(Date.now() - 3 * 60 * 60 * 1000)
+    // The day it was eaten on, which is yesterday in the first hours after midnight.
+    const dayKey = loggedAt.toISOString().slice(0, 10)
+    const dayStart = new Date(`${dayKey}T00:00:00.000Z`)
 
     await prisma.nutrition.deleteMany({ where: { userId: athleteId, date: dayStart } })
     await prisma.nutrition.create({
@@ -528,7 +528,7 @@ test.describe('Nutrition fueling plan', () => {
       }
     })
 
-    const response = await authedPage.request.get(`/api/nutrition/${todayKey}`)
+    const response = await authedPage.request.get(`/api/nutrition/${dayKey}`)
     expect(response.ok(), await response.text()).toBeTruthy()
     const day = await response.json()
 

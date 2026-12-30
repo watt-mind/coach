@@ -29,7 +29,7 @@ const find = (input: Partial<Parameters<typeof findRecoveryNeed>[0]> = {}) =>
     ...input
   })
 const recent = { weeklyMinutes: 400, weeklyTss: 350, longestRunMinutes: 100 }
-const need = { reason: 'severe fatigue', share: 0.5 }
+const need = { reason: 'severe fatigue', share: 0.5, isRestFine: true }
 
 describe('findRecoveryNeed (CW-1635)', () => {
   it('needs none for a healthy athlete in normal training', () => {
@@ -83,10 +83,24 @@ describe('findRecoveryNeed (CW-1635)', () => {
     expect(find({ events: [daily, fresh] })?.share).toBe(0.7)
   })
 
+  it('takes only rest as an answer for illness, injury and severe fatigue', () => {
+    expect(find({ fitness: fit(45, 84) })?.isRestFine).toBe(false)
+    expect(find({ fitness: fit(45, 94) })?.isRestFine).toBe(true)
+    const events = [event('injured', '2026-03-15')]
+    expect(find({ events })?.isRestFine).toBe(true)
+    expect(find({ events, fitness: fit(45, 84) })?.isRestFine).toBe(true)
+  })
+
+  it('leaves out what the athlete noted as over, slight or fine', () => {
+    expect(find({ events: [event('sick', '2026-03-15', { isHarmless: true })] })).toBeNull()
+    expect(find({ events: [event('injured', '2026-03-15', { isHarmless: true })] })).toBeNull()
+  })
+
   it('takes the lowest share of several reasons and names them all', () => {
     expect(find({ events: [event('sick', '2026-03-15')], fitness: fit(45, 95) })).toEqual({
       reason: 'a recent illness and severe fatigue',
-      share: 0.5
+      share: 0.5,
+      isRestFine: true
     })
   })
 })
