@@ -1363,9 +1363,13 @@ Return valid JSON matching the schema provided.`
           for (const { weekNumber, startDate, endDate } of emptyWeeks) {
             const left = replaceable.filter((w) => w.date >= startDate && w.date <= endDate)
             leftWorkouts.push(...left)
-            // No rest entries next to the sessions that stay.
+            // Neither rest entries nor a text about them next to the sessions that stay.
             const week = weeksToSave.find((w) => w.weekNumber === weekNumber)
-            if (week && left.length > 0) week.workouts = []
+            if (week && left.length > 0) {
+              week.workouts = []
+              const before = existingWeeks.find((w) => w.weekNumber === weekNumber)
+              if (before?.explanation) week.explanation = before.explanation
+            }
             if (
               left.length === 0 &&
               !recoveryWeek(weekNumber) &&

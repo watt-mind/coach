@@ -33,6 +33,14 @@ describe('isHarmlessNote (CW-1635)', () => {
       | leichte Zerrung | leichter Muskelfaserriss | leichter Ermüdungsbruch
       | leichte Lungenentzündung | Knieschmerzen | pas encore guéri | partiellement guéri
       | légère tendinite | lesión leve de menisco | leve conmoción | medio recuperado
-      | lieve stiramento | lichte hersenschudding | enyhe húzódás | részben gyógyult`)
+      | lieve stiramento | lichte hersenschudding | enyhe húzódás | részben gyógyult
+      | Not sick - injured | No injury -sick | Not injured and sick | not sick now hurt
+      | Nicht krank - verletzt | pas malade - blessé | nem beteg - sérült | Minor left calf
+      | leichte Wade | No new symptoms`)
   )('takes "%s" as a complaint', (note) => expect(isHarmlessNote(note)).toBe(false))
+
+  it('takes a second line as a complaint', () => {
+    expect(isHarmlessNote('No injury\nSick')).toBe(false)
+    expect(isHarmlessNote('good\n')).toBe(true)
+  })
 })
