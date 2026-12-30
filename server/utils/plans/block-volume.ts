@@ -368,7 +368,7 @@ export function formatMissingWeeksFeedback(missing: number[], weekCount: number)
   return [
     `YOUR PREVIOUS RESPONSE WAS REJECTED: week ${missing.join(', ')} was missing, appeared more than once or had no training session on its available days.`,
     '',
-    `Regenerate the FULL response with exactly one entry for each week from 1 to ${weekCount}, numbered within this block, and with training sessions in every week that has a volume target, unless the athlete has to recover in it.`
+    `Regenerate the FULL response with exactly one entry for each week from 1 to ${weekCount}, numbered within this block, and with training sessions in every week that has a volume target. Week ${missing.join(', ')} needs at least one session, which can be short and very easy.`
   ].join('\n')
 }
 

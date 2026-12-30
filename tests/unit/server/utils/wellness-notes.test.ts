@@ -2,57 +2,37 @@ import { describe, expect, it } from 'vitest'
 
 import { isHarmlessNote } from '../../../../server/utils/wellness-notes'
 
-describe('isHarmlessNote (CW-1635)', () => {
-  it.each([
-    'good',
-    'fine',
-    'Feeling good.',
-    'mild',
-    'slight tightness',
-    'minor niggle',
-    'No injury',
-    'Not sick',
-    'no longer injured',
-    'injury_free',
-    'Injury prevention',
-    'Recovered from illness',
-    'recovered, no pain',
-    'gut',
-    'leichter Muskelkater',
-    'ausgeheilt',
-    'léger',
-    'guéri',
-    'recuperado',
-    'leve',
-    'guarito',
-    'hersteld',
-    'enyhe',
-    'gyógyult'
-  ])('takes "%s" as no complaint', (note) => expect(isHarmlessNote(note)).toBe(true))
+const notes = (text: string) =>
+  text
+    .split('|')
+    .map((note) => note.trim())
+    .filter(Boolean)
 
-  it.each([
-    'Injured',
-    'Sick',
-    '3',
-    'left knee',
-    'torn calf',
-    'mild concussion',
-    'slight chest tightness',
-    'minor calf strain',
-    'slightly sick',
-    'very sore knee',
-    "sore, can't walk",
-    'not recovered from injury',
-    'not recovered',
-    'not good',
-    'almost recovered',
-    'recovered, but the shin hurts',
-    'recovering from injury',
-    'No running, calf is torn',
-    'not good at all, knee is swollen',
-    'noch nicht verheilt',
-    'leichte Zerrung',
-    'pas encore guéri',
-    'Knieschmerzen'
-  ])('takes "%s" as a complaint', (note) => expect(isHarmlessNote(note)).toBe(false))
+describe('isHarmlessNote (CW-1635)', () => {
+  it.each(
+    notes(`good | fine | Feeling good. | I'm fine | mild | slight tightness | minor niggle | DOMS
+      | tight left calf | No injury | Not sick | no longer injured | Not injured anymore
+      | No illness or injury | injury_free | Injury prevention | prehab | Recovered from illness
+      | Fully recovered from injury | recovered, no pain | gut | gesund | wieder gesund
+      | leichter Muskelkater | ausgeheilt | keine Schmerzen | Verletzungsprävention | léger | guéri
+      | ça va | recuperado | leve | guarito | hersteld | lichte spierpijn | enyhe izomláz | gyógyult
+      | jól`)
+  )('takes "%s" as no complaint', (note) => expect(isHarmlessNote(note)).toBe(true))
+
+  it.each(
+    notes(`Injured | Sick | 3 | left knee | torn calf | mild concussion | slight chest tightness
+      | minor calf strain | slightly sick | Mild achilles tendinitis | Minor hamstring pull
+      | tight hamstring, pulled it | Tight calf, painful when running | sore knee | Slight knee pain
+      | Minor meniscus damage | minor knee injury | mild pneumonia | mild palpitations
+      | stiff knee | sore, can't walk | not recovered from injury | not recovered | not good
+      | almost recovered | partially recovered | Mostly recovered | 80% recovered | recovered badly
+      | recovering from injury | recovered, but the shin hurts | Recovered from flu, now knee pain
+      | Recovered from injury then sick again | healed ankle, new calf pain | needs to be healed
+      | No running, calf is torn | not good at all, knee is swollen | calf, prehab only
+      | Injury prevention failed | Knee injury, prehab only | noch nicht verheilt | halb geheilt
+      | leichte Zerrung | leichter Muskelfaserriss | leichter Ermüdungsbruch
+      | leichte Lungenentzündung | Knieschmerzen | pas encore guéri | partiellement guéri
+      | légère tendinite | lesión leve de menisco | leve conmoción | medio recuperado
+      | lieve stiramento | lichte hersenschudding | enyhe húzódás | részben gyógyult`)
+  )('takes "%s" as a complaint', (note) => expect(isHarmlessNote(note)).toBe(false))
 })

@@ -957,6 +957,7 @@ Return valid JSON matching the schema provided.`
         !generated.weeks.some((week) => week.weekNumber === number) ||
         !(
           isRestAskedFor(number) ||
+          recoveryWeek(number) ||
           weekTargets.find((target) => target.weekNumber === number)?.allowsRest
         )
     )
@@ -1362,8 +1363,12 @@ Return valid JSON matching the schema provided.`
           for (const { weekNumber, startDate, endDate } of emptyWeeks) {
             const left = replaceable.filter((w) => w.date >= startDate && w.date <= endDate)
             leftWorkouts.push(...left)
+            // No rest entries next to the sessions that stay.
+            const week = weeksToSave.find((w) => w.weekNumber === weekNumber)
+            if (week && left.length > 0) week.workouts = []
             if (
               left.length === 0 &&
+              !recoveryWeek(weekNumber) &&
               !weekTargets.find((t) => t.weekNumber === weekNumber)?.allowsRest
             ) {
               throw new Error(`AI returned no usable session for week ${weekNumber}`)

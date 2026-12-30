@@ -1258,12 +1258,36 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       expect(totals('durationSec')[0]).toBeLessThanOrEqual(400 * 60)
     })
 
+    it('keeps the sessions of a week that only gets rest in high fatigue (CW-1635)', async () => {
+      vi.mocked(loadRecoveryState).mockResolvedValueOnce({
+        events: [],
+        need: { reason: 'high fatigue', share: 0.7, isRestFine: false }
+      } as any)
+      storedWeeks()
+      replacedRows = [oldWorkout('kept', '100', { date: new Date('2026-10-14') })]
+      mocks.generate.mockResolvedValue({
+        weeks: [
+          { weekNumber: 1, workouts: [2, 3].map((day) => workout(day, 'Rest', 'Rest')) },
+          { weekNumber: 2, workouts: [2, 3, 5].map(ride(150, 120)) }
+        ]
+      })
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      const prompts = mocks.generate.mock.calls.map(([text]) => text)
+      expect(prompts.some((text) => text.includes('no training session'))).toBe(true)
+      const saved = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+      expect(committedQueue).toEqual([])
+      expect(saved.length).toBeGreaterThan(0)
+      expect(saved.every((row: any) => row.date >= new Date('2026-10-19'))).toBe(true)
+    })
+
     it('takes an empty week for an answer while the athlete is ill (CW-1635)', async () => {
       vi.mocked(loadRecoveryState).mockResolvedValueOnce({
         events: [],
         need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
       } as any)
       storedWeeks()
+      replacedRows = [oldWorkout('replaced', '100', { date: new Date('2026-10-14') })]
       mocks.generate.mockResolvedValue({
         weeks: [
           { weekNumber: 1, workouts: [] },
@@ -1275,6 +1299,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       const prompts = mocks.generate.mock.calls.map(([text]) => text)
       expect(prompts.some((text) => text.includes('no training session'))).toBe(false)
       const saved = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+      expect(committedQueue.map((item) => item.entityId)).toEqual(['replaced'])
       expect(saved.length).toBeGreaterThan(0)
       expect(saved.every((row: any) => row.date >= new Date('2026-10-19'))).toBe(true)
     })
