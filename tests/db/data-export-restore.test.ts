@@ -123,7 +123,14 @@ async function fillAccount() {
       ...own,
       type: 'EVENT',
       title: 'Race',
-      events: { create: { ...own, title: 'Race', date: day } }
+      events: {
+        create: {
+          ...own,
+          title: 'Race',
+          date: day,
+          course: { create: { name: 'race.gpx', distanceM: 10000, elevations: [100, 140.5, 90] } }
+        }
+      }
     }
   })
 
@@ -403,6 +410,8 @@ it('restores an account that is gone, with the catalog entry under another id', 
   }
   expect(restored.system.notifications).toEqual(expected.system.notifications)
   expect(restored.plans.goals).toEqual(expected.plans.goals)
+  expect(restored.plans.events).toEqual(expected.plans.events)
+  expect(restored.plans.events[0].course).toMatchObject({ distanceM: 10000 })
   expect(restored.plans.trainingPlans).toMatchObject([
     { id: 'export-own-plan', folderId: 'a-child', fromTemplateId: null }
   ])
